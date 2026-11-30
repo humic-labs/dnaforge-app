@@ -1951,7 +1951,7 @@ async function importTypedProjectFile(
         );
       const owner = await findKnownWorkspaceRoot(targetRoot, deps);
       if (!owner) throw new Error('Choose a known project destination.');
-      const library = new MolecularDocumentLibrary();
+      const library = new MolecularDocumentLibrary({ db: () => deps.db });
       const destination = { workspaceRoot: owner, path: replacePath };
       const previous = await library.read(destination);
       const next = parseMolecularDocument(await readFile(captured.entryPath, 'utf8'));
