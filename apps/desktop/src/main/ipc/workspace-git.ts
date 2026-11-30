@@ -368,8 +368,8 @@ export function registerWorkspaceGitHandlers(): void {
         return importFileIntoWorkspaceRoot({ ...admitted, targetRoot }, deps);
       }
       return withSafeWritablePath(request.targetRoot, (targetRoot) =>
-        withDeclaredWorkspaceMutation(deps.db, targetRoot, [targetRoot], () =>
-          importFileIntoWorkspaceRoot({ ...admitted, targetRoot }, deps)
+        withDeclaredWorkspaceMutation(deps.db, targetRoot, [targetRoot], (mutationLease) =>
+          importFileIntoWorkspaceRoot({ ...admitted, targetRoot }, { ...deps, mutationLease })
         )
       );
     },

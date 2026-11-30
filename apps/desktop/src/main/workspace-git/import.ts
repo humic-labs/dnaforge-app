@@ -781,6 +781,7 @@ export interface ImportManagedWorkspaceDeps {
 export interface ImportFileIntoWorkspaceDeps {
   db: Database.Database;
   managedRootDir: string;
+  mutationLease?: () => void;
   sequenceImportFileOps?: {
     link?: (existingPath: string, newPath: string) => Promise<void>;
     mkdir?: (path: string) => Promise<void>;
@@ -1951,7 +1952,10 @@ async function importTypedProjectFile(
         );
       const owner = await findKnownWorkspaceRoot(targetRoot, deps);
       if (!owner) throw new Error('Choose a known project destination.');
-      const library = new MolecularDocumentLibrary({ db: () => deps.db });
+      const library = new MolecularDocumentLibrary({
+        db: () => deps.db,
+        mutationLease: deps.mutationLease,
+      });
       const destination = { workspaceRoot: owner, path: replacePath };
       const previous = await library.read(destination);
       const next = parseMolecularDocument(await readFile(captured.entryPath, 'utf8'));
