@@ -2515,9 +2515,9 @@ export const USER_MESSAGE_TEMPLATES = {
   'assistant.providerApi': '{provider} API',
   'assistant.routeTitle': '{route} / {detail}',
   'sequenceImport.plainFile':
-    '1 sequence file was kept as plain files: {names}. Open one to see why and convert it.',
+    'Kept {names} as a plain file in Files.',
   'sequenceImport.plainFiles':
-    '{count} sequence files were kept as plain files: {names}{more}. Open one to see why and convert it.',
+    'Kept {count} sequence files as plain files in Files ({names}{more}).',
   'sequenceImport.additionalFiles': ' and {count} more',
   'importResult.summary': '{summary}',
   'importResult.summaryIntoProject': '{summary} into "{project}"',
