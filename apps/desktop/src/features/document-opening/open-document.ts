@@ -267,7 +267,9 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
     const previewLargeFastq =
       request.source === 'file_tree' &&
       request.target.kind === 'file' &&
-      (request.target.tabType === undefined || request.target.tabType === 'sequence');
+      (request.target.tabType === undefined ||
+        request.target.tabType === 'sequence' ||
+        request.target.tabType === 'text');
     let resolvedRequest = request;
     let packageRoot: string | undefined;
     let initialLiteral: LiteralOpenSnapshot | undefined;

@@ -59,8 +59,7 @@ async function inspectAvailability(
     let snapshot: LiteralOpenSnapshot | undefined;
     let failure: DocumentReadError | undefined;
     try {
-      if (retainContents && initial.kind !== 'structure')
-        snapshot = await readLiteralDocument(initial.kind, initial.path);
+      if (retainContents) snapshot = await readLiteralDocument(initial.kind, initial.path);
       else await inspectLiteralDocument(initial.kind, initial.path);
     } catch (error) {
       failure = documentReadError(error);

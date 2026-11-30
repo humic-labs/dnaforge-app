@@ -16,10 +16,14 @@ const state = vi.hoisted(() => ({
   open: vi.fn(),
   sourceKind: vi.fn(),
   checkDocument: vi.fn(),
+  stat: vi.fn(),
   toast: vi.fn(),
 }));
 vi.mock('../../platform', () => ({
-  platform: () => ({ workspace: { checkDocument: state.checkDocument } }),
+  platform: () => ({
+    fs: { stat: state.stat },
+    workspace: { checkDocument: state.checkDocument },
+  }),
 }));
 vi.mock('../../utils/environment', () => ({
   isBrowserOnly: () => state.browser,
@@ -180,6 +184,28 @@ describe('selected-document guarded result authority', () => {
     await expect(opening).resolves.toMatchObject({ status: 'cancelled' });
     expect(state.close).toHaveBeenCalledWith('/PRIVATE_SESSION_PATH');
     expect(state.open).not.toHaveBeenCalled();
+  });
+
+  it('opens large FASTQ as text without acquiring a sequence workspace session', async () => {
+    const path = '/PRIVATE_READS.fq';
+    const text = { ...presented, tabType: 'text' } satisfies DocumentOpenResult;
+    state.stat.mockResolvedValue({ isFile: true, size: 3 * 1024 * 1024 });
+    state.open.mockResolvedValue(text);
+    await expect(openSelectedDocument(path, 'sequence')).resolves.toBe(text);
+    expect(state.session).not.toHaveBeenCalled();
+    expect(state.open).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ target: { kind: 'file', path, tabType: 'text' } })
+    );
+  });
+
+  it('keeps the sequence workspace session for small FASTQ', async () => {
+    const path = '/PRIVATE_READS.fastq';
+    state.stat.mockResolvedValue({ isFile: true, size: 64 });
+    await expect(openSelectedDocument(path, 'sequence')).resolves.toBe(presented);
+    expect(state.session).toHaveBeenCalledExactlyOnceWith(path);
+    expect(state.open).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ target: { kind: 'file', path, tabType: 'sequence' } })
+    );
   });
 
   it('preserves the ordinary desktop nonsequence route without a sequence session gate', async () => {

@@ -91,8 +91,7 @@ export async function checkWorkspaceDocument(
       case 'image':
       case 'pdf':
       case 'table':
-      case 'html':
-      case 'structure': {
+      case 'html': {
         const slicedTable = kind === 'table' && /^\.(csv|tsv)$/iu.test(extname(path));
         if (!slicedTable && origin.stat.size > HARD_CAP_BYTES)
           throw new DocumentReadError('too-large');
@@ -118,6 +117,7 @@ export async function checkWorkspaceDocument(
         }
         break;
       }
+      case 'structure':
       case 'sequence':
       case 'protein': {
         const { inspectLooseScientificDocument } = await import('./loose-scientific-open-check');

@@ -73,7 +73,7 @@ export type DocumentAvailabilityProbe =
     }
   | {
       state: 'inspect';
-      kind: LiteralDocumentKind | 'structure';
+      kind: LiteralDocumentKind;
       path: string;
       revision: string;
       paths: string[];

@@ -1,4 +1,7 @@
-import { MVSData } from 'molstar/lib/extensions/mvs/mvs-data';
+import type { MVSData, Snapshot } from 'molstar/lib/extensions/mvs/mvs-data';
+import { MVSAnimationSchema } from 'molstar/lib/extensions/mvs/tree/animation/animation-tree';
+import { treeValidationIssues } from 'molstar/lib/extensions/mvs/tree/generic/tree-validation';
+import { MVSTreeSchema } from 'molstar/lib/extensions/mvs/tree/mvs/mvs-tree';
 import { ComponentExpressionT } from 'molstar/lib/extensions/mvs/tree/mvs/param-types';
 
 export class MolViewSpecSceneError extends Error {
@@ -30,6 +33,28 @@ export function assertMolViewSpecSnapshotIndex(document: MVSData, index: number)
   }
 }
 
+const supportedSceneMajorVersion = 1;
+
+function validateSceneTrees(document: MVSData): void {
+  if (document.kind !== undefined && document.kind !== 'single' && document.kind !== 'multiple')
+    throw new Error("MolViewSpec kind must be 'single' or 'multiple'.");
+  if (document.kind === 'multiple' && !Array.isArray(document.snapshots))
+    throw new Error('"snapshots" missing in MVS');
+  const snapshots: readonly Pick<Snapshot, 'root' | 'animation'>[] =
+    document.kind === 'multiple' ? document.snapshots : [document];
+  const options = { noExtra: true };
+  for (const snapshot of snapshots) {
+    if (!snapshot?.root) throw new Error('"root" missing in snapshot');
+    const issues = [
+      ...(treeValidationIssues(MVSTreeSchema, snapshot.root, options) ?? []),
+      ...(snapshot.animation !== undefined
+        ? (treeValidationIssues(MVSAnimationSchema, snapshot.animation, options) ?? [])
+        : []),
+    ];
+    if (issues.length) throw new Error(issues.slice(0, 12).join('\n'));
+  }
+}
+
 const expressionFields = new Set(
   Object.keys((ComponentExpressionT as unknown as { props: Record<string, unknown> }).props)
 );
@@ -47,14 +72,13 @@ export function validateMolViewSpecScene(
     if (!document || typeof document !== 'object' || !document.metadata)
       throw new Error('Missing MolViewSpec metadata.');
     const version = document.metadata.version;
-    if (typeof version !== 'string' || Number(version.split('.')[0]) !== MVSData.SupportedVersion) {
+    if (typeof version !== 'string' || Number(version.split('.')[0]) !== supportedSceneMajorVersion) {
       throw new MolViewSpecSceneError(
         'MVS_UNSUPPORTED_VERSION',
-        `This Molstar runtime supports MolViewSpec major version ${MVSData.SupportedVersion}.`
+        `This Molstar runtime supports MolViewSpec major version ${supportedSceneMajorVersion}.`
       );
     }
-    const issues = MVSData.validationIssues(document, { noExtra: true });
-    if (issues?.length) throw new Error(issues.slice(0, 12).join('\n'));
+    validateSceneTrees(document);
   } catch (error) {
     if (error instanceof MolViewSpecSceneError) throw error;
     throw new MolViewSpecSceneError(

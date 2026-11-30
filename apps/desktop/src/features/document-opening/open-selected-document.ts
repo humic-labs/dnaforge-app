@@ -25,6 +25,7 @@ import {
 } from './open-document';
 import { inferCatalogFileKind } from '../../shared/catalog-file-kind';
 import { TRACK_VIEW_SUFFIX } from '../../shared/track-view';
+import { isLargeFastqForTextPreview } from '../../shared/text-file-limits';
 import { checkDocumentBeforeOpen } from './check-document-open';
 import { platform } from '../../platform';
 import {
@@ -53,6 +54,10 @@ export async function openSelectedDocument(
       const sourceKind = await resolveFileDocumentKindFromSource({ kind: 'file', path, tabType });
       if (sourceKind === 'protein' || sourceKind === 'sequence') acceptedTabType = sourceKind;
       legacyFasta = sourceKind === 'legacy-fasta';
+    }
+    if (acceptedTabType === 'sequence' && inferCatalogFileKind(path) === 'fastq') {
+      const stat = await platform().fs.stat(path).catch(() => undefined);
+      if (stat?.isFile && isLargeFastqForTextPreview(path, stat.size)) acceptedTabType = 'text';
     }
     if (signal?.aborted) return cancelledDocumentOpen();
     if (acceptedTabType === 'sequence' && path.endsWith(TRACK_VIEW_SUFFIX)) {
