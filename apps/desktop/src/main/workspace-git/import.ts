@@ -90,7 +90,10 @@ import {
   rememberOriginalDefaultProject,
   resolveOriginalDefaultProject,
 } from '../original-default-project';
-import { retainSequencePackagesInOrder } from '../retain-sequence-package';
+import {
+  retainSequencePackagesInOrder,
+  stageNewProjectSequenceRevisions,
+} from '../retain-sequence-package';
 import { findKnownWorkspaceRoot } from './known-workspace-scope';
 import { benchlingProjectionLayoutPolicy } from './benchling-projection-layout';
 import { withKnownWorkspacePathMutation } from '../workspace-sync-mutation-lease';
@@ -266,11 +269,13 @@ interface QuickLookWorkspacePreparationRecord {
 }
 
 export interface QuickLookWorkspacePreparationDeps extends ImportFileIntoWorkspaceDeps {
+  readonly deferredPackageRoots?: string[];
   readonly preparationJournalRoot: string;
   readonly packagePromotionJournalRoot: string;
 }
 
 export interface QuickLookPackageImportDeps extends ImportFileIntoWorkspaceDeps {
+  readonly deferredPackageRoots?: string[];
   readonly independentCopies?: boolean;
   readonly promotionJournalRoot: string;
 }
@@ -811,11 +816,15 @@ async function assertKnownImportDestination(
 }
 
 async function retainImportedPackages(
-  deps: Pick<ImportFileIntoWorkspaceDeps, 'db' | 'managedRootDir'>,
+  deps: Pick<QuickLookPackageImportDeps, 'db' | 'managedRootDir' | 'deferredPackageRoots'>,
   targetRoot: string,
   packageRoots: readonly string[]
 ): Promise<void> {
   if (packageRoots.length === 0) return;
+  if (deps.deferredPackageRoots) {
+    deps.deferredPackageRoots.push(...packageRoots);
+    return;
+  }
   const workspaceRoot = await findKnownWorkspaceRoot(targetRoot, deps);
   if (!workspaceRoot) throw new Error('The imported package has no owning project.');
   const physicalWorkspace = await realpath(workspaceRoot);
@@ -3994,19 +4003,29 @@ export async function activatePreparedQuickLookDestinationWorkspace(
     throw new Error('Prepared Quick Look destination journal no longer matches its workspace.');
   }
 
+  const publishRevisions = await stageNewProjectSequenceRevisions(
+    deps.db,
+    workspace.repoPath,
+    deps.deferredPackageRoots ?? []
+  );
   deps.db
-    .prepare(
-      `INSERT INTO workspaces
+    .transaction(() => {
+      const inserted = deps.db
+        .prepare(
+          `INSERT INTO workspaces
          (name, path, repo_uuid, origin_path, created_at, last_opened_at)
        VALUES (?, ?, ?, NULL, ?, ?)`
-    )
-    .run(
-      workspace.displayName,
-      workspace.repoPath,
-      workspace.workspaceUuid,
-      journal.createdAt,
-      Date.now()
-    );
+        )
+        .run(
+          workspace.displayName,
+          workspace.repoPath,
+          workspace.workspaceUuid,
+          journal.createdAt,
+          Date.now()
+        );
+      publishRevisions(Number(inserted.lastInsertRowid));
+    })
+    .immediate();
 
   await Promise.all([
     rm(join(workspace.workspaceContainerPath, QUICK_LOOK_WORKSPACE_OWNER_FILE), { force: true }),

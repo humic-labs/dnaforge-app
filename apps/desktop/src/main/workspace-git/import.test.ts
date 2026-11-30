@@ -1,3 +1,7 @@
+import {
+  activatePreparedQuickLookDestinationWorkspace,
+  prepareQuickLookDestinationWorkspace,
+} from './import';
 import { listSavedFileVersions, restoreSavedFileSource } from '../saved-file-sources';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -600,6 +604,47 @@ describe('importFileIntoWorkspaceRoot ', () => {
       ],
     };
   }
+
+  it.each([1, 2])(
+    'publishes %i preview record revisions with their new project owner',
+    async (count) => {
+      const deferredPackageRoots: string[] = [];
+      const deps = {
+        db,
+        managedRootDir: managedRoot,
+        preparationJournalRoot: join(tmp, 'preparations'),
+        packagePromotionJournalRoot: join(tmp, 'promotions'),
+        deferredPackageRoots,
+      };
+      const project = await prepareQuickLookDestinationWorkspace('New project', deps);
+      try {
+        const records = Array.from({ length: count }, (_, i) =>
+          makeQuickLookSnapshot('record' + i)
+        );
+        await importQuickLookGenerationIntoWorkspaceRoot(
+          { sourceFileName: 'records.gb', records },
+          project.repoPath,
+          {
+            ...deps,
+            independentCopies: true,
+            promotionJournalRoot: deps.packagePromotionJournalRoot,
+          }
+        );
+        expect(db.prepare('SELECT path FROM workspaces').all()).toEqual([]);
+        await activatePreparedQuickLookDestinationWorkspace(project, deps);
+        const owners = db.prepare('SELECT path FROM workspaces').all();
+        expect(owners).toEqual([{ path: project.repoPath }]);
+        const revisions = db
+          .prepare(
+            'SELECT w.path FROM retained_file_source_revisions AS r JOIN workspaces AS w ON w.id = r.workspace_id'
+          )
+          .all();
+        expect(revisions).toEqual(records.map(() => ({ path: project.repoPath })));
+      } finally {
+        project.releaseMutationBlock();
+      }
+    }
+  );
 
   it('gives each saved copy its own sequence identity while keeping exact source products and reusing a verified retry', async () => {
     const repoPath = await makeManagedRepo();

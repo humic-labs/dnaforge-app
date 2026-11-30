@@ -107,6 +107,10 @@ export function createFileAssociations() {
       (request) => {
         const db = getDb();
         const managedRoot = managedRootDir();
+        const retention =
+          request.destination.kind === 'new-workspace'
+            ? { deferredPackageRoots: [] as string[] }
+            : {};
         return promoteQuickLookToDestination(request, {
           prepareWorkspace: (name) =>
             prepareQuickLookDestinationWorkspace(name, {
@@ -117,6 +121,7 @@ export function createFileAssociations() {
             }),
           activateWorkspace: (workspace) =>
             activatePreparedQuickLookDestinationWorkspace(workspace, {
+              ...retention,
               db,
               managedRootDir: managedRoot,
               preparationJournalRoot,
@@ -125,6 +130,7 @@ export function createFileAssociations() {
           promoteToRoot: (receipt, targetRoot) =>
             packageStore.promote({ receipt, targetRoot }, (snapshot, physicalTargetRoot) =>
               importQuickLookGenerationIntoWorkspaceRoot(snapshot, physicalTargetRoot, {
+                ...retention,
                 db,
                 managedRootDir: managedRoot,
                 promotionJournalRoot,
