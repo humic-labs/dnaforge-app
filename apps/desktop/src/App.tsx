@@ -189,6 +189,7 @@ import {
   reconcileWorkspaceAfterFilesChanged,
   reconcileWorkspaceOnMount,
 } from './services/workspace-operations';
+import { waitForWorkspaceReconcileIdle } from './services/workspace-reconcile-lifecycle';
 import {
   installWorkspaceFilesChangedAdapter,
   WORKSPACE_FILES_CHANGED_EVENT,
@@ -517,6 +518,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     toggleSidebar,
     commitSidebarWidth,
     handleOpenSettings,
+    revealWorkspace,
   } = useSidebar({ toolboxBadge });
   const activeViewRef = useRef(activeView);
   const activeViewGenerationRef = useRef(0);
@@ -672,7 +674,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     settingsViewActive,
     homeViewActive,
     referencesViewActive,
-    terminalViewActive,
     featureViewActive,
     emptyFilesHomeActive,
     homeWorkbenchActive,
@@ -681,7 +682,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
   } = useWorkspaceMainMode(activeView, sidebarVisible);
 
   const workspaceExplorerInsetRef = useRef(sidebarVisible ? sidebarWidth + 2 : 0);
-  if (!workspaceTakeoverActive && !terminalViewActive) {
+  if (!workspaceTakeoverActive) {
     workspaceExplorerInsetRef.current = sidebarVisible ? sidebarWidth + 2 : 0;
   }
 
@@ -732,6 +733,11 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
       projectHomePath,
       renameFolder,
     });
+
+  const revealTerminalTab = useCallback(() => {
+    if (workspaceTakeoverActive || workspaceOccludedByLimsOverlay) revealWorkspace();
+    setProjectHomePath(null);
+  }, [workspaceTakeoverActive, workspaceOccludedByLimsOverlay, revealWorkspace]);
 
   const [devFixturesMounted] = useDevFixturesMounted();
   const openInFocusedPanel = useCanvasStore((s) => s.openInFocusedPanel);
@@ -1466,6 +1472,11 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           reconcileControllersRef.current.delete(path);
       });
   }, []);
+  const waitForStartupProjectMounts = useCallback(async () => {
+    const roots = useWorkspaceStore.getState().folders.map((folder) => folder.path);
+    for (const path of roots) startProjectIndex(path);
+    await Promise.all(roots.map(waitForWorkspaceReconcileIdle));
+  }, [startProjectIndex]);
   const handleRetryProjectIndex = useCallback(
     (path: string) => {
       if (
@@ -1599,6 +1610,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     handleCreateAssembly,
     handleFindInFolder,
   } = useWorkspaceProjectActions({
+    waitForStartupProjectMounts,
     shellPrepared,
     workspaceLoading,
     workspacePath,
@@ -1820,9 +1832,9 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           onViewChange={handleActivityViewChange}
           onToggleSidebar={toggleSidebar}
           onOpenReferenceGenome={openReferenceLibrary}
-          onOpenTerminal={
+          onNewTerminalTab={
             isDesktopRuntime()
-              ? () => dispatchCommand(COMMAND_IDS.terminalToggle, { source: 'ui' })
+              ? () => dispatchCommand(COMMAND_IDS.terminalNew, { source: 'ui' })
               : undefined
           }
           toolboxBadge={toolboxBadge}
@@ -1885,8 +1897,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           files={fileBrowserContent}
         />
 
-        {terminalViewActive ? rendererFeatureSidebarView('terminal') : null}
-        <div className="dnaforge-terminal-parent flex-1 flex flex-col overflow-hidden">
+        <div className="flex-1 flex flex-col overflow-hidden">
           <RendererFeatureActivations openView={handleViewChange} />
           <WorkspaceMain
             occluded={workspaceOccludedByLimsOverlay || Boolean(projectHomeProject)}
@@ -1936,9 +1947,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           {isDesktopRuntime() ? (
             <TerminalDock
               defaultCwd={workspacePath ?? undefined}
-              workspaceActive={terminalViewActive}
-              onOpenWorkspace={() => handleViewChange('terminal')}
-              onCloseWorkspace={() => handleViewChange('files')}
+              onRevealWorkspace={revealTerminalTab}
             />
           ) : null}
         </div>

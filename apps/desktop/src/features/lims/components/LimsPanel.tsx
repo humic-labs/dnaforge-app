@@ -1,6 +1,6 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { RegistryTemporalFilter } from './registry/RegistryTemporalFilter';
-import type { LimsRegistryDateFilter, LimsQueryRegistrySummariesInput } from '../../../shared/lims';
+import { useEntityViewHistory } from '../../../services/recent-entity-views';
 import { usePresentationListener } from '../../../presentation/PresentationSurface';
 import { importReceiptMessage, sequenceRegistrationFailureMessage } from '../import-user-messages';
 import {
@@ -41,6 +41,8 @@ import {
   type LimsRegistrySummary,
   type LimsRegistrySummaryPage,
   type LimsSchemaDefinitionView,
+  type LimsRegistryDateFilter,
+  type LimsQueryRegistrySummariesInput,
 } from '../../../shared/lims';
 import { safeFocus, scheduleFocus } from '../../../shared/utils/safeFocus';
 import { findContainingPathBoundary, pathRelativeToBoundary } from '../../../shared/path-boundary';
@@ -58,10 +60,6 @@ import {
   trackImportStarted,
   type ImportFailureStage,
 } from '../../import-wizard/public/import-telemetry';
-import type {
-  RegisterableSequenceKind,
-  RegisterImportedSequenceResult,
-} from '../../../shared/workspace-git-types';
 import { buildWorkbookSheetPreviews, type LimsImportFileProvenance } from '../ingress';
 import {
   prepareLimsImportReview as createLimsImportPlan,
@@ -107,7 +105,6 @@ import {
   isRegisterableOpenSequenceKind,
   subscribeLimsRegistryChanged,
 } from '../register-open-sequence';
-import type { TabViewState } from '../../canvas/public/types';
 import {
   LimsImportWizard,
   type ImportDoorKind,
@@ -115,14 +112,18 @@ import {
   type WorkbookReviewView,
 } from './LimsImportWizard';
 import { useLimsImportLaunchStore } from '../lims-import-launch-store';
-import { type WorkbookReviewState, type WorkbookReviewTab } from './workbook-review';
-import { computeImportPlanView } from './import-plan-view';
+import {
+  type WorkbookReviewState,
+  type WorkbookReviewTab,
+  workbookAcceptedCount,
+} from './workbook-review';
 import {
   REGISTRY_GRID_BASE,
   REGISTRY_PAGE_SIZE,
   REGISTRY_SORT_OPTIONS,
   STATUS_FILTER_OPTIONS,
   registryColumnsForSchema,
+  registryKindFilterChoices,
   type DevScenario,
   type RegistryColumnDef,
 } from './registry/registry-columns';
@@ -293,6 +294,7 @@ export function LimsPanel({
     offset: 0,
   });
   const [registryPreview, setRegistryPreview] = useState<LimsRegistryPreview | null>(null);
+  const viewedEntityId = registryPreview?.entity.id;
   const registryPreviewRef = useRef(registryPreview);
   registryPreviewRef.current = registryPreview;
   const [registryLoading, setRegistryLoading] = useState(false);
@@ -312,6 +314,10 @@ export function LimsPanel({
 
   const [registryOverlayMounted, setRegistryOverlayMounted] = useState(false);
   const [registryOverlayShown, setRegistryOverlayShown] = useState(false);
+  useEffect(() => {
+    if (viewedEntityId && registryOverlayShown)
+      useEntityViewHistory.getState().recordView(viewedEntityId);
+  }, [viewedEntityId, registryOverlayShown]);
 
   const [registryMorphRect, setRegistryMorphRect] = useState<{
     top: number;
@@ -388,13 +394,18 @@ export function LimsPanel({
     setDateSort(undefined);
     setRegistrySort(sort);
   }
-  const registryColumns = useMemo(
+  const registryKindChoices = useMemo(
     () =>
-      registryColumnsForSchema(
-        selectedTableSchema,
-        limsSchemas.map((schema) => ({ value: schema.entityKind, label: schema.displayName }))
+      registryKindFilterChoices(
+        registryPage.availableKinds ?? [],
+        selectedSchemaKinds,
+        limsSchemas
       ),
-    [limsSchemas, selectedTableSchema]
+    [registryPage.availableKinds, selectedSchemaKinds, limsSchemas]
+  );
+  const registryColumns = useMemo(
+    () => registryColumnsForSchema(selectedTableSchema, registryKindChoices),
+    [registryKindChoices, selectedTableSchema]
   );
 
   const registryColTrack = (column: RegistryColumnDef) =>
@@ -517,6 +528,7 @@ export function LimsPanel({
     const el = registryPanelRef.current;
     if (!el) return null;
     const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return null;
     return {
       top: r.top,
       left: r.left,
@@ -709,9 +721,9 @@ export function LimsPanel({
       const reqId = ++registryReqRef.current;
       setRegistryLoading(true);
       try {
-        const filters = registryQueryFilters();
+        const filters = currentRegistryQueryFilters.current();
         const page = await queryLimsRegistrySummaries({
-          ...currentRegistryQueryFilters.current(),
+          ...filters,
           limit: REGISTRY_PAGE_SIZE,
           offset: 0,
         });
@@ -785,18 +797,12 @@ export function LimsPanel({
 
   const registryHasMore = registryPage.summaries.length < registryPage.totalCount;
 
-  const multiSheetTotalCount = (() => {
-    const review = workbookReview;
-    if (!review) return 0;
-    const schema = limsSchemas.find((s) => s.entityKind === review.kind);
-    return review.tabs
-      .filter((tab) => tab.selected)
-      .reduce((sum, tab) => {
-        const plan = tab.sheetName === review.activeSheet ? (preview ?? tab.plan) : tab.plan;
-        if (!plan) return sum;
-        return sum + computeImportPlanView(plan, idSchemes, undefined, schema).acceptedCount;
-      }, 0);
-  })();
+  const multiSheetTotalCount = workbookAcceptedCount({
+    workbookReview,
+    preview,
+    idSchemes,
+    limsSchemas,
+  });
 
   useEffect(() => {
     const sentinel = registrySentinelRef.current;
@@ -1163,7 +1169,7 @@ export function LimsPanel({
         return;
       }
 
-      const kind: RegisterableSequenceKind = 'sequence';
+      const kind = 'sequence';
       const previewFileContentHash = record?.source.fileContentHash;
       const expectedSourceSha256 =
         typeof previewFileContentHash === 'string' &&
@@ -1198,7 +1204,7 @@ export function LimsPanel({
         })
       );
 
-      const runRegister = (): Promise<RegisterImportedSequenceResult> =>
+      const runRegister = () =>
         sourcePath
           ? platform().workspace.registerImportedSequence({
               sourcePath,
@@ -1214,7 +1220,7 @@ export function LimsPanel({
               expectedSourceSha256,
             });
 
-      let result: RegisterImportedSequenceResult;
+      let result: Awaited<ReturnType<typeof runRegister>>;
       try {
         try {
           result = await runRegister();
@@ -2720,7 +2726,7 @@ export function LimsPanel({
   ]);
 
   const openRegistrySummary = useCallback(
-    async (summary: LimsRegistrySummary, focus?: TabViewState) => {
+    async (summary: LimsRegistrySummary, focus?: Parameters<typeof openLimsEntity>[0]['focus']) => {
       setMessage(null);
       const result = await openLimsEntity({
         entityId: summary.id,
@@ -2873,6 +2879,25 @@ export function LimsPanel({
   const selectedRegistryOrganization =
     registryOrganizations.find((organization) => organization.orgId === selectedRegistryOrgId) ??
     null;
+  const organizationRecordFilters = {
+    projectIds: registryRemoteFilterProjectIds,
+    kinds: registryCategoricalFilters.kind,
+    nameLike: registryTextFilters.name,
+    registryIdLike: registryTextFilters.registryId,
+    includeArchived: registryShowArchived,
+  };
+  const organizationKindCounts = new Map<string, number>();
+  if (registryScope !== 'local' && organizationRegistry) {
+    for (const record of organizationRegistryRecords(
+      organizationRegistry,
+      registryScope,
+      registryProject,
+      organizationRegistrySearch,
+      { ...organizationRecordFilters, kinds: undefined }
+    )) {
+      organizationKindCounts.set(record.kind, (organizationKindCounts.get(record.kind) ?? 0) + 1);
+    }
+  }
   const registryFilterFacets: RegistryFilterFacet[] = [
     ...(registryOrganizations.length > 0 || registryScope !== 'local'
       ? [
@@ -2931,23 +2956,16 @@ export function LimsPanel({
     },
     {
       key: 'kind',
-      label: 'Schema',
-      searchLabel: 'Search schemas',
+      label: 'Entity type',
+      searchLabel: 'Search entity types',
       options:
         registryScope === 'local'
-          ? limsSchemas.map((schema) => ({ value: schema.entityKind, label: schema.displayName }))
-          : [
-              ...new Set(
-                (organizationRegistry?.entities ?? []).map((entity) =>
-                  typeof entity.kind === 'string'
-                    ? entity.kind
-                    : String(entity.entityKind ?? 'record')
-                )
-              ),
-            ].map((kind) => ({
-              value: kind,
-              label: limsSchemas.find((schema) => schema.entityKind === kind)?.displayName ?? kind,
-            })),
+          ? registryKindChoices
+          : registryKindFilterChoices(
+              [...organizationKindCounts].map(([kind, count]) => ({ kind, count })),
+              selectedSchemaKinds,
+              limsSchemas
+            ),
       selected: getColumnCategoricalFilter('kind'),
       onChange: (values) => setColumnCategoricalFilter('kind', values),
     },
@@ -2964,13 +2982,6 @@ export function LimsPanel({
         ]
       : []),
   ];
-  const organizationRecordFilters = {
-    projectIds: registryRemoteFilterProjectIds,
-    kinds: registryCategoricalFilters.kind,
-    nameLike: registryTextFilters.name,
-    registryIdLike: registryTextFilters.registryId,
-    includeArchived: registryShowArchived,
-  };
   const visibleOrganizationSelection =
     selectedOrganizationRecordId &&
     organizationRegistry &&
@@ -3013,6 +3024,7 @@ export function LimsPanel({
       unresolvedCount={unconnectedEntityIds.size}
       onUnresolvedChange={registryScope === 'local' ? setUnconnectedOnly : undefined}
       search={visibleRegistrySearch}
+      onSearchChange={setVisibleRegistrySearch}
       onClearSearch={() => setVisibleRegistrySearch('')}
       onClearAll={clearRegistryFilters}
       open={registryFiltersOpen}

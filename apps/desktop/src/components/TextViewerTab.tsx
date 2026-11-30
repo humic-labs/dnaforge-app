@@ -20,6 +20,7 @@ import { parseSequenceDataLayerPath } from '../shared/sequence-data-layer-path';
 import type { EditorView } from '@codemirror/view';
 import {
   FileDocumentDraft,
+  saveCurrentFileEdits,
   waitForFileDocumentSaves,
 } from '../features/workspace/public/file-document-draft';
 import {
@@ -30,9 +31,10 @@ import { terminalTextFromEditor } from '../features/terminal/terminal-editor-inp
 import { runInIntegratedTerminal } from '../features/terminal/terminal-events';
 import { COMMAND_IDS, COMMAND_SCOPES, useCommandHandler } from '../commands';
 
+import { MAX_FULL_TEXT_FILE_SIZE } from '../shared/text-file-limits';
+
 const CodeEditor = lazy(() => import('./CodeEditor'));
 
-const MAX_FULL_TEXT_FILE_SIZE = 2 * 1024 * 1024;
 const MAX_LARGE_PREVIEW_SOURCE_BYTES = 16 * 1024 * 1024;
 const LARGE_PREVIEW_BYTES = 128 * 1024;
 const MAX_PRESERVED_RAW_SOURCE_VERIFICATION_BYTES = 64 * 1024 * 1024;
@@ -597,15 +599,16 @@ export function TextViewerTab({
   useDocumentLifecycle({
     target: { kind: 'file', filePath },
     tabId: canvasTabId,
+    readRevision: () => document.revision,
     isDirty: () => !readOnly && document.content !== document.persistedContent,
-    save: async () => {
-      let success: boolean;
-      do {
-        success = await handleSave();
-        if (!mountedRef.current || currentDocumentRef.current !== document) return false;
-      } while (success && !readOnly && document.content !== document.persistedContent);
-      return success;
-    },
+    save: () =>
+      readOnly
+        ? Promise.resolve(true)
+        : saveCurrentFileEdits(
+            document,
+            handleSave,
+            () => mountedRef.current && currentDocumentRef.current === document
+          ),
     discard: () => {
       if (document instanceof FileDocumentClient) document.discard();
       else document.change(document.persistedContent);

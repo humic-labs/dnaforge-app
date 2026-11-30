@@ -1,4 +1,5 @@
 import type { NucleicAcid } from '@waypoint/sequence-utils';
+import { userMessage } from '@waypoint/user-messages';
 
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
 import type { DedupPreviewItem } from '../../shared/import-dedup';
@@ -102,7 +103,10 @@ async function expandSequencePackagePreviews(
 ): Promise<ImportItem[]> {
   const expanded: ImportItem[] = [];
   for (const item of items) {
-    if (item.block?.kind === 'sequence-preview-failed') {
+    if (
+      item.block?.kind === 'sequence-preview-failed' ||
+      item.block?.kind === 'unreadable-source'
+    ) {
       expanded.push(item);
       continue;
     }
@@ -144,10 +148,17 @@ export async function buildImportItemsFromPaths(
   const items: ImportItem[] = [];
   for (const path of paths) {
     const stat = await ctx.stat(path).catch(() => null);
-    const kind: 'file' | 'folder' = stat?.isDirectory ? 'folder' : 'file';
+    if (!stat) {
+      items.push({
+        ...buildImportItem({ path, name: basename(path), kind: 'file' }),
+        block: { kind: 'unreadable-source', message: userMessage('import.readFailed') },
+      });
+      continue;
+    }
+    const kind: 'file' | 'folder' = stat.isDirectory ? 'folder' : 'file';
     const family = kind === 'file' ? externalFormatForPath(path) : null;
     if (family && ctx.captureInput) {
-      const item = { path, kind, name: basename(path), format: family, size: stat?.size };
+      const item = { path, kind, name: basename(path), format: family, size: stat.size };
       try {
         items.push({ ...item, packageInputPath: await ctx.captureInput(path, family) });
       } catch (error) {
@@ -163,11 +174,11 @@ export async function buildImportItemsFromPaths(
       }
       continue;
     }
-    let content: string | undefined;
-    if (kind === 'file' && (stat?.size ?? 0) <= CONTENT_READ_MAX_BYTES) {
-      content = await ctx.readText(path).catch(() => undefined);
-    }
-    items.push(buildImportItem({ path, name: basename(path), kind, content, size: stat?.size }));
+    const content =
+      kind === 'file' && stat.size <= CONTENT_READ_MAX_BYTES
+        ? await ctx.readText(path).catch(() => undefined)
+        : undefined;
+    items.push(buildImportItem({ path, name: basename(path), kind, content, size: stat.size }));
   }
   return items;
 }
