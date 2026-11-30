@@ -10,6 +10,7 @@ import type {
   SessionMode,
   SessionAlignmentOperation,
 } from '../types';
+import { resolveSessionViewPreferences } from '../utils/helpers';
 import { getAlignmentEvidence } from '../utils/mutation-computation';
 
 export const SIDECAR_VERSION = '3.0' as const;
@@ -66,15 +67,17 @@ export function getAlignmentSidecarPath(referencePath: string): string {
 export function stateToSidecar(
   referenceName: string,
   refState: ReferenceVerificationState,
-  viewPreferences: Record<string, SessionViewPreferences>,
+  viewPreferences: Record<string, Partial<SessionViewPreferences>>,
   referenceChecksum: string
 ): AlignmentSidecar {
   const prefix = `${refState.documentId}::`;
 
+  const sessions = new Map(refState.sessions.map((session) => [session.id, session]));
   const relevantPrefs: Record<string, SessionViewPreferences> = {};
   for (const [key, prefs] of Object.entries(viewPreferences)) {
     if (key.startsWith(prefix)) {
-      relevantPrefs[key.slice(prefix.length)] = prefs;
+      const sessionId = key.slice(prefix.length);
+      relevantPrefs[sessionId] = resolveSessionViewPreferences(sessions.get(sessionId), prefs);
     }
   }
 
