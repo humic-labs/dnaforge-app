@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { getFileSystem } from '../../../hooks/useMockedFileSystem';
 import { useSequence } from './useSequence';
@@ -11,10 +12,14 @@ import { parseTextSequenceFileAsAnnotated } from '../../../shared/parse-sequence
 import { validateTraceQuality } from '../../trace/public';
 import { resetWorkspaceSyncRendererGenerationsForTest } from '../../../services/workspace-sync-renderer-generation';
 import type { SequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import { openSequenceFileResult } from '../openSequenceFile';
 
 const io = vi.hoisted(() => ({
   readFile: vi.fn<(path: string) => Promise<Uint8Array>>(),
   readTextFile: vi.fn<(path: string) => Promise<string>>(),
+  catalogEntity: vi.fn<(path: string) => Promise<{ id: string } | null>>(),
+  track: vi.fn<(event: string, properties?: Record<string, unknown>) => boolean>(() => false),
+  captureReady: false,
 }));
 
 vi.mock('../../../hooks/useMockedFileSystem', () => ({
@@ -25,6 +30,38 @@ vi.mock('../../../hooks/useMockedFileSystem', () => ({
       readDir: async () => [],
       exists: async () => true,
     }) satisfies Awaited<ReturnType<typeof getFileSystem>>,
+}));
+
+vi.mock('../../../platform', () => ({
+  platform: () => ({
+    fs: {
+      canonicalPath: async (path: string) => path,
+      stat: async () => ({
+        size: currentReadBytes.byteLength,
+        isFile: true,
+        isDirectory: false,
+        mtime: 0,
+        ctime: 0,
+      }),
+    },
+  }),
+}));
+
+vi.mock('../../../db/workspace-catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../db/workspace-catalog')>()),
+  getCatalogEntityForFilePath: io.catalogEntity,
+}));
+
+vi.mock('../../workspace-loader/project-edit-folders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../workspace-loader/project-edit-folders')>()),
+  listProjectEditFolders: async () => [],
+}));
+
+vi.mock('../../../lib/analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/analytics')>()),
+  getAnalyticsCaptureGeneration: () => 11,
+  isAnalyticsCaptureReady: () => io.captureReady,
+  trackRendererEvent: io.track,
 }));
 
 const READ_PATH = '/owned-reopen/read.ab1';
@@ -133,6 +170,9 @@ function syntheticAb1(qualityCount = 6): Uint8Array {
 }
 
 beforeEach(() => {
+  io.captureReady = false;
+  io.track.mockReset().mockReturnValue(false);
+  io.catalogEntity.mockReset().mockResolvedValue(null);
   previousFolders = useWorkspaceStore.getState().folders;
   useWorkspaceStore.setState({ folders: [] });
   useCanvasStore.getState().reset();
@@ -162,6 +202,136 @@ afterEach(() => {
 });
 
 describe('sequence reopen ownership', () => {
+  it('classifies a created AB1 reopen separately from StrictMode remount and existing-tab reuse', async () => {
+    let now = 1_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    io.captureReady = true;
+    io.catalogEntity.mockImplementation(async (path) => {
+      expect(path).toBe(READ_PATH);
+      return { id: READ_ID };
+    });
+    currentReadBytes = syntheticAb1();
+    const originalBytes = Uint8Array.from(currentReadBytes);
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const rows = () =>
+      io.track.mock.calls
+        .filter(([event]) => event === 'sanger_read_stage')
+        .map(([, properties]) => properties ?? {});
+    const parsed = () => rows().filter((row) => row.sanger_stage === 'parsed');
+    const openRead = () =>
+      openSequenceFileResult({
+        filePath: READ_PATH,
+        label: 'Owned read',
+        sourceSurface: 'file_tree',
+      });
+    const mountOwner = () =>
+      renderHook(() => useSequence(READ_PATH, READ_ID), { wrapper: StrictMode });
+
+    try {
+      const firstOpen = await openRead();
+      expect(firstOpen).toMatchObject({ status: 'presented', disposition: 'created' });
+      if (firstOpen.status !== 'presented') throw new Error('FIRST_AB1_TAB_REQUIRED');
+      const first = mountOwner();
+      await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+      expect(parsed()).toHaveLength(1);
+      const initial = parsed()[0];
+      if (!initial) throw new Error('FIRST_ACCEPTED_AB1_READ_REQUIRED');
+      expect(initial).toMatchObject({
+        sanger_origin: 'initial_read',
+        sanger_classification: 'decoded_ab1',
+        sanger_started_at_ms: 1_000,
+        sanger_parse_started_at_ms: 1_000,
+        occurred_at_ms: 1_000,
+      });
+      expect(rows().every((row) => row.sanger_origin === 'initial_read')).toBe(true);
+      const accepted = first.result.current.data;
+      expect(accepted?.sequence.toUpperCase()).toBe('ACGTAC');
+      expect(accepted?.quality).toEqual([40, 40, 40, 40, 40, 40]);
+      expect(() => validateTraceQuality(accepted?.quality, 6)).not.toThrow();
+      first.unmount();
+
+      now = 2_000;
+      const beforeRemount = rows();
+      const readsBeforeRemount = io.readFile.mock.calls.length;
+      const retained = mountOwner();
+      await waitFor(() => expect(retained.result.current.isLoading).toBe(false));
+      expect(retained.result.current.data).toBe(accepted);
+      await act(async () => {
+        const reused = await openRead();
+        expect(reused).toMatchObject({
+          status: 'presented',
+          disposition: 'reused',
+          tabId: firstOpen.tabId,
+        });
+      });
+      expect(io.readFile).toHaveBeenCalledTimes(readsBeforeRemount);
+      expect(rows()).toEqual(beforeRemount);
+      expect(rows().every((row) => row.sanger_origin === 'initial_read')).toBe(true);
+      retained.unmount();
+      act(() => useCanvasStore.getState().closeTab(firstOpen.panelId, firstOpen.tabId));
+      expect(useCanvasStore.getState().findTab('sequence', READ_ID)).toBeNull();
+      expect(useSequenceStore.getState().sequences[READ_ID]).toBeUndefined();
+
+      now = 3_000;
+      const beforeReopen = rows().length;
+      const reopened = await openRead();
+      expect(reopened).toMatchObject({ status: 'presented', disposition: 'created' });
+      if (reopened.status !== 'presented') throw new Error('REOPENED_AB1_TAB_REQUIRED');
+      expect(reopened.tabId).not.toBe(firstOpen.tabId);
+      const reopenedOwner = mountOwner();
+      await waitFor(() => expect(reopenedOwner.result.current.isLoading).toBe(false));
+      expect(parsed()).toHaveLength(2);
+      const later = parsed()[1];
+      if (!later) throw new Error('REOPENED_ACCEPTED_AB1_READ_REQUIRED');
+      expect(later).toMatchObject({
+        sanger_origin: 'reopen',
+        sanger_classification: 'decoded_ab1',
+        sanger_started_at_ms: 3_000,
+        sanger_parse_started_at_ms: 3_000,
+        occurred_at_ms: 3_000,
+      });
+      expect(rows().slice(beforeReopen).every((row) => row.sanger_origin === 'reopen')).toBe(true);
+      for (const row of [initial, later]) {
+        expect(row.operation_id).toMatch(uuid);
+        expect(row.sanger_read_revision_id).toMatch(uuid);
+      }
+      expect(
+        new Set([
+          initial.operation_id,
+          initial.sanger_read_revision_id,
+          later.operation_id,
+          later.sanger_read_revision_id,
+        ]).size
+      ).toBe(4);
+      expect(reopenedOwner.result.current.data?.sequence.toUpperCase()).toBe('ACGTAC');
+      expect(reopenedOwner.result.current.data?.quality).toEqual([40, 40, 40, 40, 40, 40]);
+      expect(useSequenceStore.getState().isDirty(READ_ID)).toBe(false);
+      expect(currentReadBytes).toEqual(originalBytes);
+      expectReadInputsUnchanged();
+      const serialized = JSON.stringify(rows());
+      for (const privateValue of [READ_PATH, READ_ID, 'read.ab1', 'ACGTAC', '[40,40,40,40,40,40]'])
+        expect(serialized).not.toContain(privateValue);
+      const allowed = new Set([
+        'feature_area',
+        'operation_id',
+        'sanger_read_revision_id',
+        'sanger_stage',
+        'sanger_origin',
+        'sanger_classification',
+        'sanger_reason',
+        'sanger_started_at_ms',
+        'sanger_parse_started_at_ms',
+        'occurred_at_ms',
+      ]);
+      for (const row of rows())
+        expect(Object.keys(row).every((key) => allowed.has(key))).toBe(true);
+      reopenedOwner.unmount();
+      act(() => useCanvasStore.getState().closeTab(reopened.panelId, reopened.tabId));
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('refuses the same malformed read on remount and recovers its corrected source after closing', async () => {
     const corrupt = syntheticAb1(5);
     const corrected = syntheticAb1(6);
