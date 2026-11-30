@@ -6,12 +6,117 @@ import {
   trackRendererEvent,
 } from '../../lib/analytics';
 import type {
+  SangerReadOrigin,
   SangerReadReason,
   SangerReadStage,
   SangerReadViewportKind,
 } from '../../shared/sanger-read-telemetry-vocab';
+import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
+import { useCanvasStore } from '../canvas/public/store';
+import type { CanvasState, Tab } from '../canvas/public/types';
 
-type FileReadOrigin = 'initial_read' | 'local_reload' | 'native_reload';
+type FileReadOrigin = Extract<
+  SangerReadOrigin,
+  'initial_read' | 'reopen' | 'local_reload' | 'native_reload'
+>;
+type InitialReadOrigin = Extract<FileReadOrigin, 'initial_read' | 'reopen'>;
+
+export interface SangerReadOwner {
+  readonly documentKey: string;
+  readonly sourcePath: string;
+}
+
+interface LiveSangerDocument {
+  readonly sourcePath: string;
+  readonly origin: InitialReadOrigin;
+  tabIds: Set<string>;
+}
+
+const liveDocuments = new Map<string, LiveSangerDocument>();
+const recentlyClosedDocuments = new Map<string, string>();
+const MAX_RECENTLY_CLOSED_SANGER_DOCUMENTS = 128;
+
+function ownsSangerTab(tab: Tab, owner: SangerReadOwner): boolean {
+  if (tab.entityId !== owner.documentKey) return false;
+  if (tab.type === 'file') return true;
+  if (tab.type !== 'sequence' || !tab.sequenceDocument) return false;
+  if (sequenceDocumentKey(tab.sequenceDocument) !== owner.documentKey) return false;
+  return (
+    tab.sequenceDocument.kind !== 'import-source-sequence' ||
+    tab.sequenceDocument.sourcePath === owner.sourcePath
+  );
+}
+
+export function resetSangerDocumentOpens(): void {
+  liveDocuments.clear();
+  recentlyClosedDocuments.clear();
+}
+
+export function reconcileSangerDocumentOpens(
+  state: Pick<CanvasState, 'panels' | 'recentlyClosed'>
+): void {
+  const tabs = Object.values(state.panels).flatMap((panel) => panel.tabs);
+  if (tabs.length === 0 && state.recentlyClosed.length === 0) {
+    resetSangerDocumentOpens();
+    return;
+  }
+  const tabIds = new Set(tabs.map((tab) => tab.id));
+  for (const [documentKey, document] of liveDocuments) {
+    const owner = { documentKey, sourcePath: document.sourcePath };
+    const ownedTabs = tabs.filter((tab) => ownsSangerTab(tab, owner));
+    if (ownedTabs.length > 0) {
+      document.tabIds = new Set(ownedTabs.map((tab) => tab.id));
+      continue;
+    }
+    liveDocuments.delete(documentKey);
+    if (Array.from(document.tabIds).some((tabId) => tabIds.has(tabId))) continue;
+    recentlyClosedDocuments.delete(documentKey);
+    recentlyClosedDocuments.set(documentKey, document.sourcePath);
+    if (recentlyClosedDocuments.size > MAX_RECENTLY_CLOSED_SANGER_DOCUMENTS) {
+      const oldest = recentlyClosedDocuments.keys().next();
+      if (!oldest.done) recentlyClosedDocuments.delete(oldest.value);
+    }
+  }
+}
+
+export function claimSangerInitialReadOrigin(
+  owner: SangerReadOwner | undefined
+): InitialReadOrigin {
+  if (!owner) return 'initial_read';
+  const state = useCanvasStore.getState();
+  reconcileSangerDocumentOpens(state);
+  const current = liveDocuments.get(owner.documentKey);
+  if (current) return current.sourcePath === owner.sourcePath ? current.origin : 'initial_read';
+  const ownedTabs = Object.values(state.panels).flatMap((panel) =>
+    panel.tabs.filter((tab) => ownsSangerTab(tab, owner))
+  );
+  if (ownedTabs.length === 0) return 'initial_read';
+  const origin =
+    recentlyClosedDocuments.get(owner.documentKey) === owner.sourcePath ? 'reopen' : 'initial_read';
+  recentlyClosedDocuments.delete(owner.documentKey);
+  liveDocuments.set(owner.documentKey, {
+    sourcePath: owner.sourcePath,
+    origin,
+    tabIds: new Set(ownedTabs.map((tab) => tab.id)),
+  });
+  return origin;
+}
+
+export function registerSangerDocumentOpen(input: SangerReadOwner & { tabId: string }): void {
+  const state = useCanvasStore.getState();
+  reconcileSangerDocumentOpens(state);
+  const tab = Object.values(state.panels)
+    .flatMap((panel) => panel.tabs)
+    .find((candidate) => candidate.id === input.tabId);
+  if (!tab || !ownsSangerTab(tab, input)) return;
+  const previous = liveDocuments.get(input.documentKey);
+  if (previous && previous.sourcePath !== input.sourcePath) {
+    liveDocuments.delete(input.documentKey);
+    recentlyClosedDocuments.delete(input.documentKey);
+  }
+  claimSangerInitialReadOrigin(input);
+}
+
 export type SangerReadPaintReceipt = NonNullable<
   ReturnType<IndexedPixiLinearRenderer['getSequenceReadPaintReceipt']>
 >;

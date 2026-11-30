@@ -16,7 +16,12 @@ import { useWorkspaceStore } from '../stores/workspaceStore';
 import { readStableWorkspaceGeneration } from '../services/workspace-sync-renderer-generation';
 import { readSequenceText } from '../features/sequence/read-sequence-text';
 import type { ScientificAcceptedDocumentRevision } from '@waypoint/domain-services';
-import { beginSangerRead } from '../features/sequence/sanger-read-lifecycle-telemetry';
+import {
+  beginSangerRead,
+  claimSangerInitialReadOrigin,
+  type SangerReadOwner,
+} from '../features/sequence/sanger-read-lifecycle-telemetry';
+import type { SangerReadOrigin } from '../shared/sanger-read-telemetry-vocab';
 
 export interface UseFileContentReturn {
   sequence: AnnotatedSequence | null;
@@ -61,9 +66,14 @@ const emptyContent: FileContentData = {
   format: null,
 };
 
-type FileReadOrigin = 'initial_read' | 'local_reload';
+type FileReadOrigin = Extract<SangerReadOrigin, 'initial_read' | 'local_reload'>;
 
-export function useFileContent(filePath: string | null): UseFileContentReturn {
+export function useFileContent(
+  filePath: string | null,
+  readOwner?: SangerReadOwner
+): UseFileContentReturn {
+  const documentKey = readOwner?.documentKey;
+  const sourcePath = readOwner?.sourcePath;
   const [state, setState] = useState<FileContentState>({ phase: 'idle', path: null });
   const scope = useRef<{ path: string | null } | null>(null);
   const currentRequest = useRef<{
@@ -78,7 +88,11 @@ export function useFileContent(filePath: string | null): UseFileContentReturn {
       const request = {
         sanger:
           sequenceFormatFromFilename(filePath ?? undefined) === 'ab1'
-            ? beginSangerRead(origin)
+            ? beginSangerRead(
+                origin === 'initial_read' && documentKey !== undefined && sourcePath === filePath
+                  ? claimSangerInitialReadOrigin({ documentKey, sourcePath })
+                  : origin
+              )
             : undefined,
       };
       currentRequest.current = request;
@@ -173,7 +187,7 @@ export function useFileContent(filePath: string | null): UseFileContentReturn {
         });
       }
     },
-    [filePath]
+    [filePath, documentKey, sourcePath]
   );
 
   useEffect(() => {
