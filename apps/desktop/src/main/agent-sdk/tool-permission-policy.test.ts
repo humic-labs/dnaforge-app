@@ -183,6 +183,7 @@ describe('classifyToolCall', () => {
 
   it.each([
     'curl -s https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=nuccore',
+    'git -C "project files" -C history log --oneline',
     'ls -la',
     'grep -R "origin" .',
     'cat README.md',

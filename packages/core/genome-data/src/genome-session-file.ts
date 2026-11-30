@@ -272,13 +272,12 @@ function allTags(text: string, name: string): string[] {
 }
 
 function attributesOf(tag: string): Record<string, string> {
-  const attributes: Record<string, string> = {};
-  const pattern = /([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(tag)) !== null) {
-    attributes[match[1]!] = decodeXmlEntities(match[2] ?? match[3] ?? '');
-  }
-  return attributes;
+  return readSettings(
+    tag,
+    /[A-Za-z_:][-A-Za-z0-9_:.]*/gu,
+    /\s*=\s*(?:"([^"]*)"|'([^']*)')/uy,
+    true
+  );
 }
 
 function decodeXmlEntities(value: string): string {
@@ -295,11 +294,29 @@ function decodeXmlEntities(value: string): string {
 }
 
 function parseTrackLine(line: string): Record<string, string> {
+  return readSettings(
+    line.slice('track'.length),
+    /[A-Za-z_][A-Za-z0-9_]*/gu,
+    /=(?:"([^"]*)"|'([^']*)'|(\S+))/uy,
+    false
+  );
+}
+
+function readSettings(
+  text: string,
+  names: RegExp,
+  values: RegExp,
+  xml: boolean
+): Record<string, string> {
   const settings: Record<string, string> = {};
-  const pattern = /([A-Za-z_][A-Za-z0-9_]*)=(?:"([^"]*)"|'([^']*)'|(\S+))/gu;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(line.slice('track'.length))) !== null) {
-    settings[match[1]!.toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? '';
+  let name: RegExpExecArray | null;
+  while ((name = names.exec(text)) !== null) {
+    values.lastIndex = names.lastIndex;
+    const match = values.exec(text);
+    if (!match) continue;
+    const value = match[1] ?? match[2] ?? match[3] ?? '';
+    settings[xml ? name[0] : name[0].toLowerCase()] = xml ? decodeXmlEntities(value) : value;
+    names.lastIndex = values.lastIndex;
   }
   return settings;
 }
