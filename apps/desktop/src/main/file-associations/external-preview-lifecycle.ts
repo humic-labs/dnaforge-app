@@ -197,7 +197,8 @@ export function createExternalPreviewLifecycle(
           input.receipts.map((item) => key(normalize(item)))
         );
       }),
-    detach: (sender: number) => cache.run(() => cache.detach(sender)),
+    detach: (sender: number, reason: 'reload' | 'closed') =>
+      cache.run(() => cache.detach(sender, reason)),
     sweep: () => cache.run(() => cache.sweep()),
     read: (input: ExternalPreviewReceipt) =>
       cache.run(async () => {

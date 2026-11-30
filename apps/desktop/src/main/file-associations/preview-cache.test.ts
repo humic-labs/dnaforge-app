@@ -111,3 +111,27 @@ it('hands an old caller’s acquisition to the published tabs and preserves an u
     expect(await exists(b)).toBe(true);
   });
 });
+
+it.each(['reload', 'closed'] as const)(
+  'preserves saved tabs until a window reports its restored layout after %s',
+  async (reason) => {
+    const cache = open();
+    await create(a);
+    await cache.run(async () => {
+      await cache.sync(1, 'workspace-canvas', [a]);
+      if (reason === 'reload') await cache.sync(2, 'workspace-canvas', []);
+      await cache.detach(1, reason);
+      now += 21;
+      await cache.sweep();
+      now += 21;
+      await cache.sweep();
+      expect(await exists(a)).toBe(true);
+      const restoredWindow = reason === 'reload' ? 1 : 3;
+      await cache.sync(restoredWindow, 'workspace-canvas', [a]);
+      await cache.sync(restoredWindow, 'workspace-canvas', []);
+      now += 21;
+      await cache.sweep();
+      expect(await exists(a)).toBe(false);
+    });
+  }
+);

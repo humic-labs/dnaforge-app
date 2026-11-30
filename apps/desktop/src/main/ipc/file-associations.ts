@@ -161,12 +161,14 @@ export function registerFileAssociationHandlers(deps: RegisterFileAssociationHan
     if (!watched.has(sender)) {
       watched.add(sender);
       const id = sender.id;
-      const detach = () => {
-        void deps.lifecycle.detach(id).catch((error) => console.warn('[Preview ownership]', error));
+      const detach = (reason: 'reload' | 'closed') => {
+        void deps.lifecycle
+          .detach(id, reason)
+          .catch((error) => console.warn('[Preview ownership]', error));
       };
-      sender.on('did-navigate', detach);
-      sender.on('render-process-gone', detach);
-      sender.once('destroyed', detach);
+      sender.on('did-navigate', () => detach('reload'));
+      sender.on('render-process-gone', () => detach('reload'));
+      sender.once('destroyed', () => detach('closed'));
     }
     return sender.id;
   };

@@ -44,7 +44,6 @@ export class PreviewCache {
   >();
   private readonly windows = new Map<number, Set<PreviewCacheKey>>();
   private journal?: CacheJournal;
-  private hydrated = false;
 
   constructor(
     private readonly roots: { sequence: string; source: string },
@@ -147,13 +146,12 @@ export class PreviewCache {
     const active = this.active();
     for (const key of previous) if (!active.has(key)) this.journal!.idle[key] = this.now();
     for (const key of keys) delete this.journal!.idle[key];
-    this.hydrated = true;
     await this.persist();
   }
 
-  async detach(sender: number) {
-    const keys = new Set(this.windows.get(sender));
-    this.windows.delete(sender);
+  async detach(sender: number, reason: 'reload' | 'closed') {
+    const keys = new Set(reason === 'closed' ? this.windows.get(sender) : []);
+    if (reason === 'closed') this.windows.delete(sender);
     for (const [id, lease] of this.acquired)
       if (sender === lease.sender) {
         keys.add(lease.key);
@@ -203,7 +201,8 @@ export class PreviewCache {
     const journal = this.journal!;
     const now = this.now();
     for (const [key, path] of found) {
-      if (active.has(key) || !this.hydrated || (journal.recovery[key] ?? 0) > now) continue;
+      if (active.has(key) || this.windows.size === 0 || (journal.recovery[key] ?? 0) > now)
+        continue;
       if (journal.idle[key] === undefined) {
         journal.idle[key] = now;
         if (journal.recovery[key] === undefined) journal.recovery[key] = now + this.retention;
