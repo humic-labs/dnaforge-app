@@ -96,6 +96,22 @@ it('preserves independent editable products across projects, reuses an edited in
     }
   }
   expect(ids.size).toBe(4);
+  expect(db.prepare('SELECT path FROM workspaces ORDER BY id').pluck().all()).toEqual([
+    first.workspaceRoot,
+    second.workspaceRoot,
+  ]);
+  const owners = db.prepare(
+    'SELECT r.entity_id, w.path FROM retained_file_source_revisions r JOIN workspaces w ON w.id = r.workspace_id'
+  );
+  expect(owners.all()).toHaveLength(4);
+  for (const project of [first, second]) {
+    for (const product of project.descriptor.productPaths) {
+      const marker = parseSequencePackageDocument(
+        await readFile(join(dirname(product), '.forge/plasmid.json'), 'utf8')
+      );
+      expect(owners.all()).toContainEqual({ entity_id: marker.id, path: project.workspaceRoot });
+    }
+  }
   const original = await readFile(first.destPath, 'utf8');
   await writeFile(first.destPath, original.replace('ORIGIN', 'COMMENT     locally edited\nORIGIN'));
   expect(await readFile(first.destPath, 'utf8')).not.toBe(original);

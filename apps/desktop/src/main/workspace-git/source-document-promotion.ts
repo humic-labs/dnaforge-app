@@ -36,7 +36,9 @@ export async function importSourceDocumentPackage(
     QUICK_LOOK_PACKAGE_STORE_DIRECTORY,
     '.promotions'
   );
+  const retention = targetRoot ? {} : { deferredPackageRoots: [] as string[] };
   const preparation = {
+    ...retention,
     ...deps,
     preparationJournalRoot: join(promotionJournalRoot, 'workspace-preparations'),
     packagePromotionJournalRoot: promotionJournalRoot,
@@ -76,7 +78,7 @@ export async function importSourceDocumentPackage(
         ],
       },
       destination,
-      { ...deps, promotionJournalRoot },
+      { ...deps, ...retention, promotionJournalRoot },
       { packageName: name, publicationKey: source.packageId }
     );
     const { descriptor } = await readProjectSourceDocumentPackage(destination, promoted.destPath);

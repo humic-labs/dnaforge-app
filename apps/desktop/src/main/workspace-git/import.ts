@@ -1084,6 +1084,15 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
     throw new Error('Quick Look package manifest is incomplete.');
   }
 
+  const retainPublishedSequences = (packageRoot: string) =>
+    retainImportedPackages(
+      deps,
+      targetRoot,
+      sequenceRootsFromPackageFiles(
+        snapshot.files.map((file) => fromPackageRelative(file.relativePath, packageRoot))
+      )
+    );
+
   const productName = basename(snapshot.productRelativePath);
   const productExtension = extname(productName);
   const rawStem = productExtension
@@ -1122,8 +1131,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         priorRecord.productRelativePath,
         join(targetRoot, priorRecord.candidateName)
       );
-      if (lockManagedWorkspace)
-        await retainImportedPackages(deps, targetRoot, [priorRecord.candidateRoot]);
+      if (lockManagedWorkspace) await retainPublishedSequences(priorRecord.candidateRoot);
       return {
         destPath,
         relPath: relative(targetRoot, destPath),
@@ -1263,8 +1271,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
           error
         )
       );
-      if (lockManagedWorkspace)
-        await retainImportedPackages(deps, targetRoot, [lexicalPackageRoot]);
+      if (lockManagedWorkspace) await retainPublishedSequences(lexicalPackageRoot);
       return {
         destPath,
         relPath,
