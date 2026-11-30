@@ -16,6 +16,7 @@ import {
 } from 'react';
 
 import type { TrackPresentationDrag } from '@waypoint/genome-renderer/pure';
+import { UI_TRACK_GUTTER_BACKGROUND_CLASS, UI_READ_TRACK_GUTTER_CLASS } from '../../../components/ui/styles';
 import { cn } from '../../../shared/lib/cn';
 import { Tooltip } from '../../../shared/components/Tooltip';
 import { safeFocus } from '../../../shared/utils/safeFocus';
@@ -30,7 +31,7 @@ export const GUTTER_MAX_WIDTH = 480;
 export const GUTTER_DEFAULT_WIDTH = 220;
 export const GUTTER_COLLAPSED_WIDTH = 28;
 export const GUTTER_STYLE = {
-  bg: 'bg-[var(--indexed-viewer-track-background,hsl(var(--color-bg)))]',
+  bg: UI_TRACK_GUTTER_BACKGROUND_CLASS,
   edgeLine: 'w-[3px] bg-border/40',
   rowDivider: '',
   resizeLine: 'h-px bg-transparent',
@@ -62,7 +63,7 @@ export interface TrackGutterProps {
   onAddTrack?: () => void;
   onOpenMutationNavigator?: () => void;
   width?: number;
-  className?: string;
+  readLayout?: boolean;
   onResize?: (width: number) => void;
   collapsed?: boolean;
   annotationTrackRegistry?: ReadonlyArray<AnnotationTrackDefinition>;
@@ -902,7 +903,7 @@ export function TrackGutter({
   onAddTrack,
   onOpenMutationNavigator,
   width = GUTTER_DEFAULT_WIDTH,
-  className,
+  readLayout,
   onResize,
   collapsed = false,
   annotationTrackRegistry,
@@ -1431,7 +1432,7 @@ export function TrackGutter({
       ref={gutterRef}
       data-testid="track-gutter"
       style={{ width }}
-      className={cn('relative h-full shrink-0 overflow-visible', GUTTER_BG_CLASS, className)}
+      className={`relative h-full shrink-0 overflow-visible ${UI_TRACK_GUTTER_BACKGROUND_CLASS} ${readLayout ? UI_READ_TRACK_GUTTER_CLASS : ''}`}
     >
       <GutterEdgeLine />
       <div data-testid="track-gutter-scroll-viewport" className="absolute inset-0 overflow-hidden">

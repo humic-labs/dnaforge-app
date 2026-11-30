@@ -1,4 +1,11 @@
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
+export const UI_TRACK_GUTTER_BACKGROUND_CLASS =
+  'bg-[var(--indexed-viewer-track-background,hsl(var(--color-bg)))]';
+export const UI_READ_TRACK_GUTTER_CLASS =
+  'max-w-[40%] [container:read-track-gutter/inline-size] ' +
+  '[@container_read-track-gutter_(max-width:9rem)]:[&_[data-track-parameter-label]]:hidden ' +
+  '[@container_read-track-gutter_(max-width:9rem)]:[&_[data-track-gutter-row]]:px-1 ' +
+  '[@container_read-track-gutter_(max-width:9rem)]:[&_[data-track-gutter-row][data-track-group]]:ps-2';
 export const UI_PROSE_WRAP_CLASS = 'min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]';
 export const UI_ENTITY_REFERENCE_CHIP_CLASS =
   'px-[calc(0.3em+1px)] py-[calc(0.1em+1px)] text-[0.875rem] font-medium leading-[1.25rem] [transition:background-color_0.15s_ease]';
