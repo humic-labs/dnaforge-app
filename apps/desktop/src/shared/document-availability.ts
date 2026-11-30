@@ -31,6 +31,7 @@ const documentKind = z.enum([
   'selection',
   'sequence-package',
   'table-package',
+  'text',
   'protocol',
   'protocol-run',
   'track-view',
@@ -72,7 +73,7 @@ export type DocumentAvailabilityProbe =
     }
   | {
       state: 'inspect';
-      kind: z.infer<typeof literalDocumentKind>;
+      kind: LiteralDocumentKind | 'structure';
       path: string;
       revision: string;
       paths: string[];
@@ -82,6 +83,7 @@ export type DocumentAvailabilityRequest = Readonly<{
   path: string;
   package?: boolean;
   literalKind?: LiteralDocumentKind;
+  previewLargeFastq?: boolean;
 }>;
 
 export function isMolecularDocumentFile(path: string): boolean {

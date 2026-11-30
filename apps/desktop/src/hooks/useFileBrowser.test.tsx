@@ -423,7 +423,7 @@ describe('useFileBrowser — package rows ', () => {
     expect(pkg.extension).toBeNull();
   });
 
-  it('uses a neutral label rather than a physical directory when sequence metadata is unreadable', async () => {
+  it('keeps an unreadable sequence package findable by its physical folder name', async () => {
     mockTree({
       '/ws': [{ name: 'raw-import__seq_123', isDirectory: true }],
       '/ws/raw-import__seq_123/.forge': [{ name: 'plasmid.json', isDirectory: false }],
@@ -431,7 +431,11 @@ describe('useFileBrowser — package rows ', () => {
     platformMocks.readTextFile.mockRejectedValue(new Error('Unreadable metadata'));
     const { result } = renderHook(() => useFileBrowser('/ws'));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
-    expect(result.current.entries[0]).toMatchObject({ name: 'Sequence', packageKind: 'sequence' });
+    expect(result.current.entries[0]).toMatchObject({
+      name: 'raw-import__seq_123',
+      path: '/ws/raw-import__seq_123',
+      packageKind: 'sequence',
+    });
     expect(result.current.entries[0].sequenceDocument).toBeUndefined();
   });
 

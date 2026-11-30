@@ -5436,6 +5436,7 @@
                                 "selection",
                                 "sequence-package",
                                 "table-package",
+                                "text",
                                 "protocol",
                                 "protocol-run",
                                 "track-view"

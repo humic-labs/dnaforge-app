@@ -59,7 +59,8 @@ async function inspectAvailability(
     let snapshot: LiteralOpenSnapshot | undefined;
     let failure: DocumentReadError | undefined;
     try {
-      if (retainContents) snapshot = await readLiteralDocument(initial.kind, initial.path);
+      if (retainContents && initial.kind !== 'structure')
+        snapshot = await readLiteralDocument(initial.kind, initial.path);
       else await inspectLiteralDocument(initial.kind, initial.path);
     } catch (error) {
       failure = documentReadError(error);
@@ -92,11 +93,18 @@ export async function checkDocumentOpen(
 function explicitOpenRequest(
   path: string,
   isPackage: boolean,
-  literalKind?: LiteralDocumentKind
+  literalKind?: LiteralDocumentKind,
+  previewLargeFastq?: boolean
 ): DocumentAvailabilityRequest {
   const workspaceRoot =
     findWorkspaceRootForPath(useWorkspaceStore.getState().folders, path) ?? undefined;
-  return { workspaceRoot, path, package: isPackage, literalKind };
+  return {
+    workspaceRoot,
+    path,
+    package: isPackage,
+    literalKind,
+    ...(previewLargeFastq ? { previewLargeFastq } : {}),
+  };
 }
 
 export function checkDocumentBeforeOpen(path: string, isPackage = false) {
@@ -106,7 +114,11 @@ export function checkDocumentBeforeOpen(path: string, isPackage = false) {
 export function prepareDocumentOpen(
   path: string,
   isPackage: boolean,
-  literalKind?: LiteralDocumentKind
+  literalKind?: LiteralDocumentKind,
+  previewLargeFastq?: boolean
 ) {
-  return inspectAvailability(explicitOpenRequest(path, isPackage, literalKind), true);
+  return inspectAvailability(
+    explicitOpenRequest(path, isPackage, literalKind, previewLargeFastq),
+    true
+  );
 }

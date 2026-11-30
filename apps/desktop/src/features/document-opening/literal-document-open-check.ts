@@ -1,6 +1,7 @@
 import { resolveFilePathWithFallback } from '../../hooks/resolveFilePath';
 import { platform } from '../../platform';
 import { DocumentReadError } from '../../shared/document-read-failure';
+import { getStructureFileFormat } from '../../shared/scientific-file-types';
 import type { TabularParseResult, TabularPreview } from '../../shared/tabular-file';
 import type { PdfLoadTask } from '../pdf/runtime';
 import { createImageFileUrl, decodeImageFileUrl, readImageFileBytes } from './image-file-content';
@@ -9,9 +10,25 @@ import type { LiteralDocumentKind, LiteralOpenSnapshot } from './literal-open-sn
 export type { LiteralDocumentKind, LiteralOpenSnapshot } from './literal-open-snapshot';
 
 export async function inspectLiteralDocument(
-  kind: LiteralDocumentKind,
+  kind: LiteralDocumentKind | 'structure',
   path: string
 ): Promise<void> {
+  if (kind === 'structure') {
+    const format = getStructureFileFormat(path);
+    if (!format) throw new DocumentReadError('unsupported-format');
+    const bytes = await platform().fs.readFile(path);
+    let data: string | Uint8Array = bytes;
+    if (format.encoding === 'text') {
+      try {
+        data = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch (cause) {
+        throw new DocumentReadError('malformed', false, { cause });
+      }
+    }
+    const { readLooseCoordinateModel } = await import('../../shared/loose-coordinate-reader');
+    await readLooseCoordinateModel(data, format);
+    return;
+  }
   if (kind === 'pdf') return inspectPdfBytes(await platform().fs.readFile(path));
   await readLiteralDocument(kind, path);
 }

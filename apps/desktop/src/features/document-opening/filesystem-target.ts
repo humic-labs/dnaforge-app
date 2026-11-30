@@ -1,10 +1,11 @@
 import type { FilesystemStat } from '../../shared/filesystem-stat';
+import { isLargeFastqForTextPreview } from '../../shared/text-file-limits';
 import { detectDocumentPackage, type DocumentPackageIo } from '../../shared/document-package';
 import type { DocumentTarget } from './types';
 import { typedDocumentKindForPath } from '../../shared/document-availability';
 
 interface FilesystemDocumentIo extends DocumentPackageIo {
-  stat(path: string): Promise<Pick<FilesystemStat, 'isFile' | 'isDirectory'>>;
+  stat(path: string): Promise<Pick<FilesystemStat, 'isFile' | 'isDirectory' | 'size'>>;
 }
 type TargetResolution =
   | { status: 'resolved'; target: DocumentTarget; packageRoot?: string }
@@ -14,10 +15,11 @@ type TargetResolution =
 export function resolveFilesystemDocumentTarget(
   target: Extract<DocumentTarget, { kind: 'file' }>,
   io: FilesystemDocumentIo,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  previewLargeReadFile = false
 ): Promise<TargetResolution> {
   if (signal?.aborted) return Promise.resolve({ status: 'cancelled' });
-  const inspection = inspectFilesystemDocumentTarget(target, io);
+  const inspection = inspectFilesystemDocumentTarget(target, io, previewLargeReadFile);
   if (!signal) return inspection;
   return new Promise((resolve, reject) => {
     const cancel = () => {
@@ -41,7 +43,8 @@ export function resolveFilesystemDocumentTarget(
 
 async function inspectFilesystemDocumentTarget(
   target: Extract<DocumentTarget, { kind: 'file' }>,
-  io: FilesystemDocumentIo
+  io: FilesystemDocumentIo,
+  previewLargeReadFile: boolean
 ): Promise<TargetResolution> {
   const source = await io.stat(target.path);
   if (source.isFile) {
@@ -52,6 +55,13 @@ async function inspectFilesystemDocumentTarget(
         target: { kind: 'sequence-package', path: packageRoot },
         packageRoot,
       };
+    }
+    if (
+      previewLargeReadFile &&
+      (target.tabType === undefined || target.tabType === 'sequence') &&
+      isLargeFastqForTextPreview(target.path, source.size)
+    ) {
+      return { status: 'resolved', target: { ...target, tabType: 'text' } };
     }
     return { status: 'resolved', target };
   }

@@ -15,12 +15,10 @@ import { inferCatalogFileKind } from '../shared/catalog-file-kind';
 import { readCompressedGenBank } from '../shared/compressed-genbank-reader';
 import { DocumentReadError } from '../shared/document-read-failure';
 import type { FastaKindReadAuthority } from '../shared/fasta-kind';
-import { readLooseCoordinateModel } from '../shared/loose-coordinate-reader';
 import { NATIVE_WORKSPACE_MANIFEST_PATH } from '../shared/native-workspace-manifest';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
 import { parseSequenceFileAsDocument } from '../shared/parse-sequence-file';
 import {
-  getStructureFileFormat,
   isCompressedGenBankPath,
   sequenceParserRouteForPath,
 } from '../shared/scientific-file-types';
@@ -34,14 +32,11 @@ import {
 import { ScientificObjectStore } from './scientific-object-store';
 import { scientificWorkspaceIdForRoot } from './scientific-workspace-identity';
 
-export type LooseScientificKind = 'structure' | 'sequence' | 'protein';
-
 export async function inspectLooseScientificDocument(
-  kind: LooseScientificKind,
+  kind: 'sequence' | 'protein',
   source: DocumentOpenSource
 ): Promise<void> {
   await source.observe(source.path);
-  if (kind === 'structure') return inspectStructure(source);
   const fasta = await readLooseFastaKind(source);
   const readerKind = fasta
     ? fasta.status === 'declared'
@@ -199,14 +194,4 @@ async function inspectProtein(source: DocumentOpenSource): Promise<void> {
       { cause: error }
     );
   }
-}
-
-async function inspectStructure(source: DocumentOpenSource): Promise<void> {
-  const format = getStructureFileFormat(source.path);
-  if (!format) throw new DocumentReadError('unsupported-format');
-  const content =
-    format.encoding === 'binary'
-      ? await source.readBytes(source.path, HARD_CAP_BYTES)
-      : await source.readText(source.path, HARD_CAP_BYTES);
-  await readLooseCoordinateModel(content, format);
 }

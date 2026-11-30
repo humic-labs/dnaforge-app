@@ -15,7 +15,11 @@ const state = vi.hoisted(() => ({
   close: vi.fn(),
   open: vi.fn(),
   sourceKind: vi.fn(),
+  checkDocument: vi.fn(),
   toast: vi.fn(),
+}));
+vi.mock('../../platform', () => ({
+  platform: () => ({ workspace: { checkDocument: state.checkDocument } }),
 }));
 vi.mock('../../utils/environment', () => ({
   isBrowserOnly: () => state.browser,
@@ -50,6 +54,7 @@ beforeEach(() => {
   state.hosted = false;
   state.session.mockResolvedValue('/PRIVATE_SESSION_PATH');
   state.open.mockResolvedValue(presented);
+  state.checkDocument.mockResolvedValue({ state: 'unchecked' });
   state.sourceKind.mockImplementation(async (target) => target.tabType);
   useCanvasStore.setState({
     panels: { main: { id: 'main', tabs: [], activeTabId: null } },
@@ -64,8 +69,10 @@ describe('selected-document guarded result authority', () => {
   it('returns the original admitted saved-view receipt without presenting it twice', async () => {
     const path = '/PRIVATE_GENOME_VIEW.dnaforge-track-view.json';
     const opening = openSelectedDocument(path, 'sequence');
+    await vi.waitFor(() => expect(state.session).toHaveBeenCalledWith(path));
     const original = pendingGenomeViewFileOpen()!;
     expect(original.path).toBe(path);
+    expect(state.checkDocument).toHaveBeenCalledWith(expect.objectContaining({ path }));
     await state.session.mock.results[0].value;
     finishGenomeViewFileOpen(original.tabId, original.id);
     await expect(opening).resolves.toEqual({ ...presented, tabId: original.tabId });

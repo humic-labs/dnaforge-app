@@ -11,6 +11,8 @@ import { detectDocumentPackage } from '../shared/document-package';
 import { blockedDocument, DocumentReadError } from '../shared/document-read-failure';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
+import { isLargeFastqForTextPreview, MAX_LARGE_PREVIEW_SOURCE_BYTES } from '../shared/text-file-limits';
+import { isBinaryContent } from '../utils/fileTypes';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { createDocumentOpenSource, documentOpenPath } from './document-open-source';
 import { developerImportSourceRootsInDb } from './registry-source-eligibility';
@@ -75,13 +77,22 @@ export async function checkWorkspaceDocument(
     if (!kind) throw new DocumentReadError('unsupported-format');
 
     const readerSource = source.forPath(path);
+    if (
+      request.previewLargeFastq &&
+      kind === 'sequence' &&
+      origin.stat.isFile() &&
+      isLargeFastqForTextPreview(path, origin.stat.size)
+    )
+      kind = 'text';
+
     let fileRevision: string | undefined;
     let sequencePackage: ReadySequencePackage | void = undefined;
     switch (kind) {
       case 'image':
       case 'pdf':
       case 'table':
-      case 'html': {
+      case 'html':
+      case 'structure': {
         const slicedTable = kind === 'table' && /^\.(csv|tsv)$/iu.test(extname(path));
         if (!slicedTable && origin.stat.size > HARD_CAP_BYTES)
           throw new DocumentReadError('too-large');
@@ -90,6 +101,13 @@ export async function checkWorkspaceDocument(
         assertProjectCurrent?.();
         return { state: 'inspect', kind, path, revision, paths: source.paths() };
       }
+      case 'text':
+        if (origin.stat.size > MAX_LARGE_PREVIEW_SOURCE_BYTES) {
+          await source.checkReadable(path);
+        } else if (isBinaryContent(await readerSource.readBytes(path, MAX_LARGE_PREVIEW_SOURCE_BYTES))) {
+          throw new DocumentReadError('malformed');
+        }
+        break;
       case 'molecular-document': {
         if (!request.workspaceRoot || !project) throw new DocumentReadError('project');
         try {
@@ -100,7 +118,6 @@ export async function checkWorkspaceDocument(
         }
         break;
       }
-      case 'structure':
       case 'sequence':
       case 'protein': {
         const { inspectLooseScientificDocument } = await import('./loose-scientific-open-check');

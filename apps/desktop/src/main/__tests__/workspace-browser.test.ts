@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 
+import { MAX_FULL_TEXT_FILE_SIZE } from '../../shared/text-file-limits';
 import { ensureSchema } from '../schema';
 import { createTestDb } from './test-db';
 
@@ -104,6 +105,40 @@ describe('workspace:listChildren', () => {
       recognized: false,
     });
     expect(readFileSync(path, 'utf8')).toBe('{');
+  });
+
+  it('checks large FASTQ as text only for the Files preview', async () => {
+    const path = join(root, 'Reads.fastq');
+    const request = { workspaceRoot: root, path, previewLargeFastq: true };
+    const plainText = 'display as raw text\n'.padEnd(MAX_FULL_TEXT_FILE_SIZE + 1, 'x');
+    writeFileSync(path, plainText);
+    await expect(checkWorkspaceDocument(db, request)).resolves.toMatchObject({
+      state: 'ready',
+      kind: 'text',
+      paths: [path],
+    });
+    await expect(checkWorkspaceDocument(db, { workspaceRoot: root, path })).resolves.toMatchObject({
+      state: 'blocked',
+      code: 'malformed',
+    });
+
+    writeFileSync(path, Buffer.alloc(plainText.length));
+    await expect(checkWorkspaceDocument(db, request)).resolves.toMatchObject({
+      state: 'blocked',
+      code: 'malformed',
+    });
+  });
+
+  it('passes a pinned loose coordinate file to the viewer reader', async () => {
+    const path = join(root, 'Structure.pdb');
+    writeFileSync(path, 'test coordinates');
+    await expect(checkWorkspaceDocument(db, { workspaceRoot: root, path })).resolves.toMatchObject({
+      state: 'inspect',
+      kind: 'structure',
+      path,
+      revision: expect.any(String),
+      paths: [path],
+    });
   });
 
   it('recognizes the actual native schema before reporting a newer format', async () => {

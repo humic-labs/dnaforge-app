@@ -77,6 +77,7 @@ export function useDocumentAvailability(
               workspaceRoot,
               path,
               package: isPackage,
+              previewLargeFastq: true,
             });
             if (disposed) return;
             if (current !== attempt) continue;

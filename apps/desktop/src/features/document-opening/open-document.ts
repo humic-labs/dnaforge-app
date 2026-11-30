@@ -222,6 +222,7 @@ export function resolveFileDocumentKind(
 ): FileDocumentKind | null {
   if (isMolecularDocumentFile(target.path)) return 'molecular-document';
   if (target.tabType === 'page') return 'page';
+  if (target.tabType === 'text' && inferCatalogFileKind(target.path) === 'fastq') return 'text';
   if (target.path.endsWith(TRACK_VIEW_SUFFIX)) return 'track-view';
   if (isEntityArtifactPath(target.path)) return 'entity';
   const recognized = getTabTypeForFile(target.path);
@@ -263,6 +264,10 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
         )
       : null;
   try {
+    const previewLargeFastq =
+      request.source === 'file_tree' &&
+      request.target.kind === 'file' &&
+      (request.target.tabType === undefined || request.target.tabType === 'sequence');
     let resolvedRequest = request;
     let packageRoot: string | undefined;
     let initialLiteral: LiteralOpenSnapshot | undefined;
@@ -271,13 +276,15 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
       const resolution = await resolveFilesystemDocumentTarget(
         request.target,
         platform().fs,
-        request.signal
+        request.signal,
+        previewLargeFastq
       ).catch(async (error) => {
         const kind = resolveFileDocumentKind(target);
         const { availability } = await prepareDocumentOpen(
           target.path,
           false,
-          isLiteralDocumentKind(kind) ? kind : undefined
+          isLiteralDocumentKind(kind) ? kind : undefined,
+          previewLargeFastq
         );
         if (availability.state === 'blocked')
           throw new Error(availability.reason, { cause: error });
@@ -304,7 +311,8 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
         const { availability, snapshot } = await prepareDocumentOpen(
           path,
           Boolean(packageRoot) || target.kind === 'sequence-package',
-          isLiteralDocumentKind(kind) ? kind : undefined
+          isLiteralDocumentKind(kind) ? kind : undefined,
+          previewLargeFastq
         );
         if (request.signal?.aborted) return cancelledDocumentOpen();
         if (availability.state === 'blocked') {
@@ -312,6 +320,14 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
           admitImageOpen(imageRequest, result);
           return result;
         }
+        if (
+          previewLargeFastq &&
+          kind &&
+          inferCatalogFileKind(path) === 'fastq' &&
+          availability.state === 'ready' &&
+          (availability.kind === 'text') !== (kind === 'text')
+        )
+          return { status: 'blocked', message: documentReadReason('changed') };
         initialLiteral = snapshot;
       }
     }
