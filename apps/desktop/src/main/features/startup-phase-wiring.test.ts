@@ -33,6 +33,7 @@ vi.mock('./benchling-migration', () => ({
 }));
 vi.mock('./auth', () => ({ authFeature: { id: 'auth' } }));
 vi.mock('./memory-pressure', () => ({ memoryPressureFeature: { id: 'memory-pressure' } }));
+vi.mock('./download-open', () => ({ downloadOpenFeature: { id: 'download-open' } }));
 vi.mock('./beta-attribution', () => ({ betaAttributionFeature: { id: 'beta-attribution' } }));
 vi.mock('./share-links', () => ({ shareLinksFeature: { id: 'share-links' } }));
 vi.mock('./native-documents', () => ({ nativeDocuments: {} }));
