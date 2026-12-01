@@ -1149,6 +1149,19 @@ const repairSlotsByOptions = new WeakMap<
   readonly FloatingAnnotationLabelSlot[]
 >();
 const MAX_REPAIR_ATTEMPTS_PER_FRAME = 512;
+const MAX_REPAIR_ANCHOR_DISTANCE_PX =
+  FLOATING_LABEL_MAX_LEADER_PX + FLOATING_LABEL_TEXT_GAP_PX + FLOATING_LABEL_TERMINAL_TICK_PX;
+
+const REPAIR_SLOT_ORDER = FLOATING_LABEL_TANGENT_STEPS.flatMap((tangentStep) =>
+  Array.from({ length: REPAIR_OUTWARD_ROW_COUNT }, (_, outwardRow) => ({ outwardRow, tangentStep }))
+).sort(
+  (left, right) =>
+    Math.abs(left.tangentStep) +
+      left.outwardRow -
+      (Math.abs(right.tangentStep) + right.outwardRow) ||
+    left.outwardRow - right.outwardRow ||
+    left.tangentStep - right.tangentStep
+);
 
 function repairSlots(
   candidate: FloatingAnnotationLabelCandidate
@@ -1159,23 +1172,13 @@ function repairSlots(
   for (const option of candidate.placementOptions) {
     clearanceByStep.set(option.tangentStep, option.outwardClearance);
   }
-  const slots: FloatingAnnotationLabelSlot[] = [];
-  for (const tangentStep of FLOATING_LABEL_TANGENT_STEPS) {
-    const outwardClearance = clearanceByStep.get(tangentStep) ?? 0;
-    for (let outwardRow = 0; outwardRow < REPAIR_OUTWARD_ROW_COUNT; outwardRow += 1) {
-      slots.push({ outwardRow, tangentStep, outwardClearance });
-    }
-  }
-  const sorted = slots.sort(
-    (left, right) =>
-      Math.abs(left.tangentStep) +
-        left.outwardRow -
-        (Math.abs(right.tangentStep) + right.outwardRow) ||
-      left.outwardRow - right.outwardRow ||
-      left.tangentStep - right.tangentStep
-  );
-  repairSlotsByOptions.set(candidate.placementOptions, sorted);
-  return sorted;
+  const slots = REPAIR_SLOT_ORDER.map(({ outwardRow, tangentStep }) => ({
+    outwardRow,
+    tangentStep,
+    outwardClearance: clearanceByStep.get(tangentStep) ?? 0,
+  }));
+  repairSlotsByOptions.set(candidate.placementOptions, slots);
+  return slots;
 }
 
 interface SlotAttempt {
@@ -1334,7 +1337,7 @@ export function planFloatingAnnotationLabels(
       candidate.anchor.x <= viewport.width &&
       candidate.anchor.y >= 0 &&
       candidate.anchor.y <= viewport.height;
-    if (anchorOnScreen && !first?.outsideRunway) {
+    if (anchorOnScreen && !first?.outsideRunway && repairAttemptsRemaining > 0) {
       let repaired: { result: SlotAttempt; leader: FloatingAnnotationLabelLeader } | null = null;
       for (const slot of repairSlots(candidate)) {
         if (
@@ -1348,6 +1351,11 @@ export function planFloatingAnnotationLabels(
         if (repairAttemptsRemaining <= 0) break;
         repairAttemptsRemaining -= 1;
         testedSlotCount += 1;
+        const radialGap =
+          LABEL_BODY_GAP_PX +
+          slot.outwardClearance * candidate.normalScale +
+          slot.outwardRow * OUTWARD_ROW_STEP_PX;
+        if (radialGap > MAX_REPAIR_ANCHOR_DISTANCE_PX) continue;
         const result = attempt(candidate, outward, slot, false);
         if (result.outsideRunway || result.blockers !== null) continue;
         if (slot.outwardRow >= OUTWARD_ROW_COUNT && !insidePane(result.bounds, viewport)) continue;
