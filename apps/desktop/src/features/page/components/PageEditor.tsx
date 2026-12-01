@@ -342,11 +342,13 @@ function PageEditorInner({
           if (nativeNotebookRef.current) {
             const client = nativeNotebookRef.current;
             await client.flush();
-            if (!(await client.save()))
+            if (!(await client.save())) {
+              if (client.lastSaveSuperseded && !client.lastCommandError) return 'superseded';
               throw (
                 client.lastCommandError ??
                 new Error('The native notebook owner did not confirm the save.')
               );
+            }
             recordOwnSave(client.snapshot?.canonicalFingerprint);
             return;
           }
@@ -375,6 +377,16 @@ function PageEditorInner({
       onSaved: handleSaved,
       debounceMs: 1000,
       nativeOwner: Boolean(nativeNotebook),
+      shouldRetry: (error) => {
+        if (isExternalConflictError(error)) return false;
+        const client = nativeNotebookRef.current;
+        if (!client) return true;
+        return (
+          !client.error &&
+          !client.snapshot?.readOnly &&
+          client.snapshot?.publication?.status !== 'conflict'
+        );
+      },
     });
   discardPendingChangesRef.current = discardPendingChanges;
   const isSaving = nativeNotebook ? nativeNotebook.saving : saveStatus === 'saving';
@@ -490,7 +502,14 @@ function PageEditorInner({
       if (nativeNotebook.saving) return;
       if (nativeNotebook.dirty) {
         if (!usePageStore.getState().dirtyIds.has(pageId)) handleDirtyTransition(pageId);
-        if (!snapshot.recovery && !nativeNotebook.lastCommandError) markDirty();
+        if (
+          !snapshot.recovery &&
+          !snapshot.readOnly &&
+          snapshot.publication?.status !== 'conflict' &&
+          !nativeNotebook.error &&
+          !nativeNotebook.lastCommandError
+        )
+          markDirty();
       } else {
         acceptOwnerClean();
         handleSaved(pageId);

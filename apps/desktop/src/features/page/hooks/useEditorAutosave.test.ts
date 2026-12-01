@@ -771,4 +771,126 @@ describe('useEditorAutosave', () => {
       expect(result.current.api.saveStatus).toBe('clean');
     });
   });
+
+  describe('retry backoff and non-retryable errors', () => {
+    it('caps automatic retries with exponential backoff instead of spinning forever', async () => {
+      const onSave = vi.fn(async () => {
+        throw new Error('persistent disk failure');
+      });
+      const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { result, unmount } = setupHook({
+        initialContent: { type: 'doc' },
+        onSave,
+        debounceMs: 100,
+      });
+
+      try {
+        act(() => result.current.api.markDirty());
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(onSave).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1500);
+        });
+        expect(onSave).toHaveBeenCalledTimes(2);
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1500);
+        });
+        expect(onSave).toHaveBeenCalledTimes(2);
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1500);
+        });
+        expect(onSave).toHaveBeenCalledTimes(3);
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(600_000);
+        });
+        expect(onSave.mock.calls.length).toBeLessThanOrEqual(6);
+      } finally {
+        act(() => result.current.api.discardPendingChanges());
+        unmount();
+        report.mockRestore();
+      }
+    });
+
+    it('does not schedule automatic retries on external conflict errors', async () => {
+      const conflictError = Object.assign(
+        new Error('NOTEBOOK_EXTERNAL_CONFLICT: file changed on disk'),
+        { code: 'NOTEBOOK_EXTERNAL_CONFLICT' }
+      );
+      const onSave = vi.fn(async () => {
+        throw conflictError;
+      });
+      const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { result, unmount } = setupHook({
+        initialContent: { type: 'doc' },
+        onSave,
+        debounceMs: 100,
+      });
+
+      try {
+        act(() => result.current.api.markDirty());
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(result.current.api.saveStatus).toBe('dirty');
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(60_000);
+        });
+        expect(onSave).toHaveBeenCalledTimes(1);
+      } finally {
+        act(() => result.current.api.discardPendingChanges());
+        unmount();
+        report.mockRestore();
+      }
+    });
+
+    it('treats superseded native saves as normal follow-up work rather than save failures', async () => {
+      let calls = 0;
+      const onSave = vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) return 'superseded' as const;
+        return undefined;
+      });
+      const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { result, unmount } = renderHook(() => {
+        const contentRef = useRef<JSONContent | null>({ type: 'doc' });
+        const api = useEditorAutosave({
+          pageId: 'page-superseded',
+          contentRef,
+          onSave,
+          debounceMs: 200,
+          nativeOwner: true,
+        });
+        return { api };
+      });
+
+      try {
+        act(() => result.current.api.markDirty());
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(200);
+        });
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(report).not.toHaveBeenCalled();
+        expect(captureSaveFailure).not.toHaveBeenCalled();
+        expect(result.current.api.saveStatus).toBe('dirty');
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(200);
+        });
+        expect(onSave).toHaveBeenCalledTimes(2);
+        expect(result.current.api.saveStatus).toBe('clean');
+      } finally {
+        act(() => result.current.api.discardPendingChanges());
+        unmount();
+        report.mockRestore();
+      }
+    });
+  });
 });
