@@ -2995,6 +2995,130 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         240
       );
 
+    it.each([
+      { authority: 'static', count: 4, withMarks: false, firstVertices: 24 },
+      { authority: 'static', count: 5, withMarks: false, firstVertices: 0 },
+      { authority: 'tile-engine', count: 4, withMarks: false, firstVertices: 0 },
+      { authority: 'static', count: 4, withMarks: true, firstVertices: 0 },
+    ] as const)(
+      'publishes a prepared first mesh for $count $authority reads with marks=$withMarks',
+      ({ authority, count, withMarks, firstVertices }) => {
+        const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
+        const container = renderer.mount(mountArgs);
+        const records = makeWindowReads(count, 1_000);
+        if (withMarks) {
+          records[0] = { ...records[0], mismatches: [{ pos: 102, kind: 'sub', readBase: 'T' }] };
+        }
+        const args = readPaint(container, records, 1_000);
+        const paint = { ...args, data: { ...args.data, dataAuthority: authority } };
+        let time = 0;
+        const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+        const begin = PileupReadDifferenceLayer.prototype.beginPreparation;
+        const setup = vi.spyOn(PileupReadDifferenceLayer.prototype, 'beginPreparation');
+        try {
+          setup.mockImplementationOnce(function (this: PileupReadDifferenceLayer, input) {
+            time += 3;
+            return begin.call(this, input);
+          });
+          renderer.paint(paint);
+          const first = renderer.getDiagnostics(container)!;
+          expect(first.rowsUsed).toBeGreaterThan(0);
+          expect(first.rowsVertexCount).toBe(firstVertices);
+          renderer.paint(paint);
+          expect(renderer.getDiagnostics(container)!.rowsVertexCount).toBe(count * 6);
+        } finally {
+          setup.mockRestore();
+          clock.mockRestore();
+        }
+      }
+    );
+
+    it.each([
+      { name: 'a small static input', count: 3, expectedVertices: 18 },
+      { name: 'a fifth record', count: 5, expectedVertices: 0 },
+      { name: 'tile input', count: 3, tiled: true, expectedVertices: 0 },
+      { name: 'mismatch marks', count: 3, marked: true, expectedVertices: 0 },
+      { name: 'a wide height field', count: 3, recordEnd: 100_000, expectedVertices: 0 },
+      { name: 'a wide aggregate field', count: 3, windowEnd: 100_000, expectedVertices: 0 },
+      { name: 'a shorter elapsed budget', count: 3, budgetMs: 0.25, expectedVertices: 0 },
+    ])(
+      'handles $name when the first row assignment starts after its deadline',
+      ({ count, expectedVertices, tiled, marked, recordEnd, windowEnd, budgetMs }) => {
+        const renderer = new PixiPileupTrackRenderer({
+          type: 'pileup-test',
+          maxRows: 16,
+          readRowsAssignWorkBudgetMs: budgetMs,
+        });
+        const container = renderer.mount(mountArgs);
+        const records = makeWindowReads(count, 1_000);
+        if (marked) records[0].mismatches = [{ pos: 102, kind: 'sub', readBase: 'T' }];
+        if (recordEnd) records[0].end = recordEnd;
+        const args = readPaint(container, records, windowEnd ?? 1_000);
+        const data: PileupTrackData = {
+          ...args.data,
+          dataAuthority: tiled ? 'tile-engine' : 'static',
+        };
+        if (!windowEnd) delete data.readSource;
+        let time = 0;
+        const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+        const begin = PersistentRowLayout.prototype.beginAssignment;
+        const setup = vi.spyOn(PersistentRowLayout.prototype, 'beginAssignment');
+        try {
+          setup.mockImplementationOnce(function (this: PersistentRowLayout, ...args) {
+            time += 3;
+            return begin.apply(this, args);
+          });
+          renderer.paint({ ...args, data });
+          const first = renderer.getDiagnostics(container)!;
+          expect(first.rowsVertexCount).toBe(expectedVertices);
+          expect(first.rowsUsed > 0).toBe(expectedVertices > 0);
+          renderer.paint({ ...args, data });
+          expect(renderer.getDiagnostics(container)!.rowsVertexCount).toBe(count * 6);
+        } finally {
+          setup.mockRestore();
+          clock.mockRestore();
+        }
+      }
+    );
+
+    it.each([
+      { marks: 3, firstMarks: 3 },
+      { marks: 4, firstMarks: 0 },
+    ])('bounds first-paint preparation for a row with $marks marks', ({ marks, firstMarks }) => {
+      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
+      const container = renderer.mount(mountArgs);
+      const record = read(100, 106, 'marked', {
+        mismatches: Array.from({ length: marks }, (_, i) => ({ pos: 100 + i, kind: 'sub' })),
+      });
+      const args = paintArgsZoom(
+        container,
+        { records: [record] },
+        10,
+        { start: 100, end: 106 },
+        60
+      );
+      let time = 0;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+      const begin = PersistentRowLayout.prototype.beginAssignment;
+      const setup = vi.spyOn(PersistentRowLayout.prototype, 'beginAssignment');
+      try {
+        setup.mockImplementationOnce(function (this: PersistentRowLayout, ...args) {
+          time += 3;
+          return begin.apply(this, args);
+        });
+        renderer.paint(args);
+        expect(renderer.getDiagnostics(container)?.readDifferenceInstanceCount).toBe(firstMarks);
+        renderer.paint(args);
+        const settled = renderer.getDiagnostics(container)!;
+        expect(settled.readDifferenceInstanceCount).toBe(marks);
+        expect(settled.readDifferenceBuildCount).toBe(1);
+      } finally {
+        setup.mockRestore();
+        clock.mockRestore();
+        renderer.unmount(container);
+      }
+    });
+
     it('shares the elapsed allowance with height finalization before publishing new reads', () => {
       const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
       const container = renderer.mount(mountArgs);
@@ -3188,17 +3312,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       };
     }
 
-    it.each([
-      [0.75, 0.75],
-      [15, 2],
-    ])(
+    it.each([[0.75, 0.75], [15, 2]])(
       'advances dense rows within %d ms of spare time and publishes them on paint',
       (availableMs, expectedBudgetMs) => {
         const { callbacks, slices, restore } = idleAssignmentClock();
-        const r = new PixiPileupTrackRenderer({
-          type: 'pileup',
-          readRowsAssignRecordsPerFrame: 10,
-        });
+        const r = new PixiPileupTrackRenderer({ type: 'pileup', readRowsAssignRecordsPerFrame: 10 });
         const c = r.mount(mountArgs);
         const records = makeWindowReads(12, 100_000);
         try {
@@ -3254,41 +3372,41 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
       const c = r.mount(mountArgs);
       const records = makeWindowReads(5_500, 100_000);
-      const advance = PersistentRowLayout.prototype.advanceAssignmentWithinBudget;
-      const assignment = vi
-        .spyOn(PersistentRowLayout.prototype, 'advanceAssignmentWithinBudget')
-        .mockImplementation(function (this: PersistentRowLayout, job, maxRecords, budgetMs) {
-          return advance.call(this, job, maxRecords, budgetMs, () => job.processedCount * 0.001);
-        });
-      let meshClock: ReturnType<typeof vi.spyOn> | undefined;
+      const msPerRecord = 0.001;
+      const recordsPerBudgetCheck = 4;
+      let clockReads = 0;
+      const clock = vi
+        .spyOn(performance, 'now')
+        .mockImplementation(() => ++clockReads * recordsPerBudgetCheck * msPerRecord);
+      const assignment = vi.spyOn(PersistentRowLayout.prototype, 'advanceAssignmentWithinBudget');
       try {
         r.paint(readPaint(c, records));
         expect(assignment.mock.lastCall?.[1]).toBe(4_096);
         expect(assignment.mock.lastCall?.[2]).toBeGreaterThan(0);
         expect(assignment.mock.lastCall?.[2]).toBeLessThanOrEqual(2);
         let d = r.getDiagnostics(c)!;
-        const expectedRecords = Math.floor(assignment.mock.lastCall![2] * 1_000);
+        const expectedRecords = Math.floor(assignment.mock.lastCall![2] / msPerRecord);
         expect(d.rowsAssignmentBuildRecordsLastFrame).toBeGreaterThanOrEqual(expectedRecords);
-        expect(d.rowsAssignmentBuildRecordsLastFrame).toBeLessThanOrEqual(expectedRecords + 4);
+        expect(d.rowsAssignmentBuildRecordsLastFrame).toBeLessThanOrEqual(
+          expectedRecords + recordsPerBudgetCheck
+        );
         expect(d.rowsAssignmentBuildInProgress).toBe(true);
-        while (d.rowsAssignmentBuildInProgress) {
+        for (let frame = 0; d.rowsAssignmentBuildInProgress && frame < 100; frame++) {
           r.paint(readPaint(c, records));
           d = r.getDiagnostics(c)!;
         }
-        let clock = 0;
-        meshClock = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.01));
-        let mesh = r.getDiagnostics(c)!;
-        for (let frame = 0; frame < 100; frame++) {
+        expect(d.rowsAssignmentBuildInProgress).toBe(false);
+        let mesh = d;
+        for (let frame = 0; mesh.rowsMeshBuildRecordsLastFrame === 0 && frame < 100; frame++) {
+          expect(r.hasPendingPaintWork(c)).toBe(true);
           r.paint(readPaint(c, records));
           mesh = r.getDiagnostics(c)!;
-          if (mesh.rowsMeshBuildRecordsLastFrame > 0) break;
-          expect(r.hasPendingPaintWork(c)).toBe(true);
         }
         expect(mesh.rowsMeshBuildRecordsLastFrame).toBeGreaterThan(0);
         expect(mesh.rowsMeshBuildRecordsLastFrame).toBeLessThan(records.length);
         expect(mesh.rowsMeshBuildInProgress).toBe(true);
       } finally {
-        meshClock?.mockRestore();
+        clock.mockRestore();
         assignment.mockRestore();
         r.unmount(c);
       }

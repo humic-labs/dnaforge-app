@@ -1,3 +1,4 @@
+import { HANDLER_FAMILIES } from '../shared/file-associations';
 import { persistedSchemaEntityTypeLabel } from '@waypoint/scientific-artifacts/shared/entity-types';
 import { createRegistryQuery } from '../shared/registry-query';
 import type { AuthorizedProjectFolder } from '../shared/agent-project-scope';
@@ -315,6 +316,36 @@ export const browserMockBridge: PlatformBridge = {
     },
   },
   fileAssociations: {
+    openPreview: async () => {
+      throw new Error('External document packages require the desktop app.');
+    },
+    adoptPreview: async () => {
+      throw new Error('External document packages require the desktop app.');
+    },
+    releasePreview: async () => {},
+    syncPreviewTabs: async () => {},
+    savePreview: async () => {
+      throw new Error('External document packages require the desktop app.');
+    },
+    readPreviewPackage: async () => {
+      throw new Error('External document packages require the desktop app.');
+    },
+    resolvePreviewImportSource: async () => {
+      throw new Error('External document packages require the desktop app.');
+    },
+    describeProjectPreviewPackage: async () => {
+      throw new Error('External document packages require the desktop app.');
+    },
+    readPreviewPresentation: async () => {
+      throw new Error('External document packages require the desktop app.');
+    },
+    readProjectPreviewPresentation: async () => {
+      throw new Error('External document packages require the desktop app.');
+    },
+    readProjectPreviewPackage: async () => {
+      throw new Error('External document packages require the desktop app.');
+    },
+    readPreviewBytes: (path, maxBytes) => browserMockBridge.fs.readFileBounded(path, maxBytes),
     takePendingActivations: async () => [],
     materializeQuickLookPackage: async (request) => {
       const sourceFileName = request.sourcePath.split(/[\\/]/u).pop() ?? request.sourcePath;
@@ -377,24 +408,15 @@ export const browserMockBridge: PlatformBridge = {
       };
     },
     onOpenFiles: () => () => undefined,
-    queryHandlers: async () => [
-      {
-        familyId: 'genbank',
+    queryHandlers: async () =>
+      HANDLER_FAMILIES.map((family) => ({
+        familyId: family.id,
         state: 'unsupported',
         handlerName: null,
         handlerPath: null,
         defaultAction: 'none',
         detail: 'Desktop file associations are available in the desktop app.',
-      },
-      {
-        familyId: 'snapgene',
-        state: 'unsupported',
-        handlerName: null,
-        handlerPath: null,
-        defaultAction: 'none',
-        detail: 'Desktop file associations are available in the desktop app.',
-      },
-    ],
+      })),
     requestDefault: async (familyId) => ({
       familyId,
       outcome: 'unavailable',
@@ -2196,6 +2218,7 @@ export const browserMockBridge: PlatformBridge = {
     },
   },
   molecularDocuments: {
+    resolveImportedCoordinate: async () => null,
     reconcileSourceLinks: async () => {
       throw new Error('Molecular document source projection requires the desktop app.');
     },
