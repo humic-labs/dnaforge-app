@@ -317,13 +317,20 @@ interface BarVertexBuffers {
   color: Float32Array;
 }
 
+class BarGeometry extends Geometry {
+  vertexCount = 0;
+
+  override getSize(): number {
+    return this.vertexCount;
+  }
+}
+
 interface BarMesh {
   mesh: Mesh<Geometry, Shader>;
-  geometry: Geometry;
+  geometry: BarGeometry;
   shader: Shader;
   buffers: PixiBuffer[];
   viewportUniform: Float32Array;
-  vertexCount: number;
   surfaceKind: BarSurfaceKind;
 }
 
@@ -4116,7 +4123,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       rendererViewportEndBp: state.lastViewportEndBp,
       collapsed: this.collapsed,
       bandVertexCount: 0,
-      rowsVertexCount: state.rows?.vertexCount ?? 0,
+      rowsVertexCount: state.rows?.geometry.getSize() ?? 0,
       rowsMeshStartBp: state.rowsMeshStartBp,
       rowsMeshEndBp: state.rowsMeshEndBp,
       rowsMeshRecordCount: state.rowsMeshRecordCount,
@@ -4311,7 +4318,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const recordCount = state.rows ? state.rowsMeshRecordCount : 0;
     const visible =
       state.rows?.mesh.visible === true &&
-      state.rows.vertexCount > 0 &&
+      state.rows.geometry.getSize() > 0 &&
       recordCount > 0 &&
       state.renderedReadRowsAlpha > READ_LOD_MESH_VISIBLE_ALPHA_EPSILON;
     const sourceCoversViewport = this.incomingReadBandCoversViewport(state);
@@ -4465,7 +4472,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const frontOverlapsViewport =
       state.rows !== null &&
       state.rowsMeshRecordCount > 0 &&
-      state.rows.vertexCount > 0 &&
+      state.rows.geometry.getSize() > 0 &&
       viewportCoverageFraction(state.rowsMeshStartBp, state.rowsMeshEndBp, viewStart, viewEnd) > 0;
     if (
       !targetOverlapsViewport &&
@@ -4748,8 +4755,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       return;
     }
 
-    this.degenerateVertexTail(pool, v.activeVertexCount);
-
     const needRebind = back.mesh === null || back.bufferCapacity < pool.capacityVertices;
     if (needRebind) {
       if (back.mesh) this.destroyBarMesh(back.mesh);
@@ -4758,9 +4763,12 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       this.rowsMeshBufferAllocCount += 1;
       bumpReadRowsBufferAlloc();
     } else {
-      for (const buf of back.mesh!.buffers) buf.update();
+      for (const buffer of back.mesh!.buffers) {
+        const bytesPerVertex = buffer.data.byteLength / pool.capacityVertices;
+        buffer.update(bytesPerVertex * v.activeVertexCount);
+      }
     }
-    back.mesh!.vertexCount = v.activeVertexCount;
+    back.mesh!.geometry.vertexCount = v.activeVertexCount;
 
     const newFront = back.mesh!;
     const oldFront = state.rows;
@@ -4801,16 +4809,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       back.mesh.mesh.visible = false;
     }
     this.applyCamera(state.rows, args, rowsY);
-  }
-
-  private degenerateVertexTail(
-    pool: AnnotationRecordVerticesPool,
-    activeVertexCount: number
-  ): void {
-    const cap = pool.capacityVertices;
-    if (activeVertexCount >= cap) return;
-    pool.halfH.fill(0, activeVertexCount, cap);
-    for (let vtx = activeVertexCount; vtx < cap; vtx++) pool.color[vtx * 4 + 3] = 0;
   }
 
   private retireFrontToBack(state: ContainerState): void {
@@ -6112,7 +6110,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const ySideBuf = mk(v.ySide, `${label}-y-side`);
     const colorBuf = mk(v.color, `${label}-color`);
 
-    const geometry = new Geometry({
+    const geometry = new BarGeometry({
       attributes: {
         aBpStartChunk: { buffer: bpStartChunk, format: 'float32' },
         aBpStartDelta: { buffer: bpStartDelta, format: 'float32' },
@@ -6161,7 +6159,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     mesh.visible = false;
     state.container.addChildAt(mesh, 0);
 
-    const vertexCount = v.offsetCenter.length;
+    geometry.vertexCount = v.offsetCenter.length;
 
     return {
       mesh,
@@ -6179,7 +6177,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
         colorBuf,
       ],
       viewportUniform,
-      vertexCount,
       surfaceKind,
     };
   }
