@@ -26,6 +26,9 @@ import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { useToastStore } from '../../../stores/toast-store';
 import { useWorkspace } from '../../../hooks/useWorkspace';
 import { platform } from '../../../platform';
+import { SequenceSourceText } from '../../../components/SequenceSourceText';
+import { Button } from '../../../components/ui/controls';
+import { isSequenceTextRangeSource } from '../../../shared/sequence-text-range';
 import type { PreparedReferenceAssemblyEntryV1 } from '../../../shared/reference-assets-ipc';
 import type {
   AssemblyAnnotationSceneSourceRequest,
@@ -63,6 +66,7 @@ import type { AssemblySessionChromConfig } from './assembly-session-registry';
 import { INDEXED_ANNOTATION_COLOR_BASIS_THEME } from '@waypoint/genome-renderer/pure';
 import { IndexedGenomeTabChrome, IndexedGenomeTabShell } from './IndexedGenomeTabChrome';
 import { IndexedGenomeTabRuntime } from './IndexedGenomeTabRuntime';
+import { useIndexedSourcePreview } from './useIndexedSourcePreview';
 import type {
   IndexedGenomeContextMenuHandler,
   IndexedGenomeSelectionChangeHandler,
@@ -384,6 +388,9 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   const workspaceFolders = useWorkspaceStore((s) => s.folders);
 
   const initialIndexedState = tab.indexedGenome;
+  const [openedWithoutIndex] = useState(
+    () => tab.loadStatus === 'indexed-pending' && !initialIndexedState?.manifest && !tab.trackView
+  );
   const [localIndexedState, setIndexedState] = useState<IndexedGenomeTabState | null>(
     initialIndexedState ?? null
   );
@@ -1764,9 +1771,33 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
           start: boundedStart,
           end: boundedEnd,
         });
+        return viewerCommandId;
       }
     },
     [length, liveSession, manifest, windowSize]
+  );
+
+  const previewSource =
+    openedWithoutIndex &&
+    !assembly &&
+    workspaceRoot &&
+    genomeOpenSourceSizeBytes &&
+    isSequenceTextRangeSource(genomeOpenSourcePath, genomeOpenSourceSizeBytes) &&
+    !/\.f(?:ast)?q$/iu.test(genomeOpenSourcePath) &&
+    platform().fs.readSequenceTextRange
+      ? { path: genomeOpenSourcePath, workspaceRoot, expectedSize: genomeOpenSourceSizeBytes }
+      : null;
+  const sourcePreview = useIndexedSourcePreview({
+    source: previewSource,
+    readySessionId: sessionShell?.openReady ? sessionShell.sessionId : null,
+    jumpToBase: loadRange,
+  });
+  const sourceViewportPresented = useCallback(
+    (sessionId: string, commandId: number | null) => {
+      handleViewportPresented(sessionId, commandId);
+      sourcePreview.viewportPresented(sessionId, commandId);
+    },
+    [handleViewportPresented, sourcePreview.viewportPresented]
   );
 
   useEffect(() => {
@@ -2862,6 +2893,37 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       assemblyAnnotationSearchReady={assemblyAnnotationSearchReady}
       hostedBackgroundPreparation={visibleHostedBackgroundPreparation}
       eventHandlers={sequenceScope.eventHandlers}
+      foreground={
+        sourcePreview.show && previewSource ? (
+          <div className="flex h-full min-h-0 flex-col" data-testid="indexed-source-preview">
+            <div className="flex shrink-0 items-center gap-3 px-3 py-2">
+              <span className="text-xs text-fg-muted" role="status">
+                {sourcePreview.unavailable
+                  ? 'Index ready. File text stays at its current byte position.'
+                  : sourcePreview.presenting
+                    ? 'Opening this position in the indexed view…'
+                    : prepareStatus === 'error'
+                      ? 'The index could not be prepared. You can still read the file text.'
+                      : 'Preparing index. You can browse the file while it runs.'}
+              </span>
+              {sourcePreview.unavailable && (
+                <Button variant="compact-secondary" onClick={sourcePreview.enterIndexedView}>
+                  Open indexed view at start
+                </Button>
+              )}
+            </div>
+            <SequenceSourceText
+              key={previewSource.path}
+              filePath={previewSource.path}
+              workspaceRoot={previewSource.workspaceRoot}
+              size={previewSource.expectedSize}
+              active={isActive}
+              onReadable={sourcePreview.setReadable}
+              onAnchorChange={sourcePreview.setDisplayedAnchor}
+            />
+          </div>
+        ) : undefined
+      }
     >
       {indexedState?.referenceAnnotationUpdateNotice && (
         <div
@@ -2929,7 +2991,12 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
         contactUnit={contactResource.status === 'ready' ? contactResource.value.unit : undefined}
         onContactCameraChange={handleContactCameraChange}
         assembly={assembly}
-        canShowViewer={canShowViewer && !nativeProjectionLoading && !nativeProjectionError}
+        canShowViewer={
+          canShowViewer &&
+          !nativeProjectionLoading &&
+          !nativeProjectionError &&
+          (!sourcePreview.show || sourcePreview.presenting)
+        }
         rangeStatus={rangeStatus}
         rangeError={toOptionalUserMessage(rangeError)}
         manifest={manifest}
@@ -2944,7 +3011,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
         onSelectionClear={handleIndexedSelectionClear}
         userAnnotationDataset={userAnnotationDataset}
         onTargetViewportCommitted={handleTargetViewportCommitted}
-        onViewportPresented={handleViewportPresented}
+        onViewportPresented={sourceViewportPresented}
         onViewportRangeChange={handleViewportRangeChange}
         onAnnotationIndexBuilt={setAnnotationIndex}
         onVisibleAnnotationTypesChange={handleVisibleAnnotationTypesChange}

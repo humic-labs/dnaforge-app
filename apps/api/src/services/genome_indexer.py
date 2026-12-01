@@ -30,10 +30,11 @@ import os
 import re
 import shutil
 import stat
+import struct
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from typing import BinaryIO, Callable, Optional
 
 
 class GenomeIndexerError(Exception):
@@ -76,6 +77,10 @@ class MissingInputError(GenomeIndexerError, FileNotFoundError):
 
 
 _BUNDLE_RECEIPT_MAX_BYTES = 64 * 1024
+_FASTA_SOURCE_MAP_MEMBER = "fastaSourceMap"
+_FASTA_SOURCE_MAP_SUFFIX = ".fa.source-map"
+_FASTA_SOURCE_MAP_STRIDE = 65536
+_FASTA_SOURCE_MAP_PREFIX = struct.Struct("<8sQQQ")
 
 
 @dataclass(frozen=True)
@@ -105,9 +110,9 @@ def _run_rust_indexer(
 ) -> Optional[tuple[int, bool, int]]:
     """Run `dna-indexer index` on a GenBank or FASTA input into `staging_dir`.
 
-    GenBank writes the sequence triple plus GFF3/tabix; FASTA writes only the
-    sequence triple. Both rename the record to `name`, reject multi-record
-    input, and raise `GenomeIndexerError` on any failure. Returns
+    GenBank writes the sequence triple plus GFF3/tabix. Plain FASTA writes
+    the sequence triple and its source map. Both rename the record to `name`,
+    reject multi-record input, and raise `GenomeIndexerError` on any failure. Returns
     `(length, circular, annotation_rows)` from the binary's terminal status,
     or None when the binary did not report a row count.
     """
@@ -330,17 +335,56 @@ def _bundle_receipt_path(bundle_dir: Path, name: str) -> Path:
     return bundle_dir / f"{name}.waypoint-bundle.json"
 
 
+def _checked_fasta_source_map_prefix(
+    handle: BinaryIO,
+    path: Path,
+    source_size: int,
+    sequence_length: int,
+) -> tuple[bytes, int]:
+    expected_size = (
+        _FASTA_SOURCE_MAP_PREFIX.size + (source_size // _FASTA_SOURCE_MAP_STRIDE) * 8
+    )
+    if os.fstat(handle.fileno()).st_size != expected_size:
+        raise GenomeIndexerError(f"invalid FASTA source map size: {path}")
+    prefix = handle.read(_FASTA_SOURCE_MAP_PREFIX.size)
+    if len(prefix) != _FASTA_SOURCE_MAP_PREFIX.size:
+        raise GenomeIndexerError(f"incomplete FASTA source map header: {path}")
+    magic, sequence_start, length, first_checkpoint = _FASTA_SOURCE_MAP_PREFIX.unpack(prefix)
+    if (
+        magic != b"DFASM001"
+        or length != sequence_length
+        or not 0 < sequence_start <= source_size - length
+        or first_checkpoint != 0
+    ):
+        raise GenomeIndexerError(f"invalid FASTA source map header: {path}")
+    return prefix, expected_size
+
+
 def _member_receipt(
-    path: Path, cancel_check: Optional[Callable[[], bool]]
+    path: Path,
+    cancel_check: Optional[Callable[[], bool]],
+    *,
+    fasta_source_map: Optional[tuple[int, int]] = None,
 ) -> dict[str, int | str]:
     digest = hashlib.sha256()
     size = 0
+    expected_size = None
     with path.open("rb") as handle:
+        if fasta_source_map is not None:
+            prefix, expected_size = _checked_fasta_source_map_prefix(
+                handle, path, *fasta_source_map
+            )
+            digest.update(prefix)
+            size = len(prefix)
         while chunk := handle.read(1024 * 1024):
             _raise_if_cancelled(cancel_check)
             digest.update(chunk)
             size += len(chunk)
+            if expected_size is not None and size > expected_size:
+                raise GenomeIndexerError(f"invalid FASTA source map size: {path}")
         os.fsync(handle.fileno())
+    if expected_size is not None and size != expected_size:
+        raise GenomeIndexerError(f"invalid FASTA source map size: {path}")
     return {"file": path.name, "size": size, "sha256": digest.hexdigest()}
 
 
@@ -376,6 +420,17 @@ def _write_bundle_receipt(
         members["gff"] = _member_receipt(staging_dir / f"{name}.gff3.gz", cancel_check)
         members["tbi"] = _member_receipt(
             staging_dir / f"{name}.gff3.gz.tbi", cancel_check
+        )
+    source_map = staging_dir / f"{name}{_FASTA_SOURCE_MAP_SUFFIX}"
+    if source_map.is_symlink():
+        raise GenomeIndexerError(f"FASTA source map must be a regular file: {source_map}")
+    if source_map.exists():
+        if not source_map.is_file():
+            raise GenomeIndexerError(f"FASTA source map must be a regular file: {source_map}")
+        members[_FASTA_SOURCE_MAP_MEMBER] = _member_receipt(
+            source_map,
+            cancel_check,
+            fasta_source_map=(int(source_identity["size"]), metadata.length),
         )
     receipt: dict[str, object] = {
         "schemaVersion": _BUNDLE_RECEIPT_SCHEMA_VERSION,
@@ -450,7 +505,7 @@ def _read_committed_bundle(
         not isinstance(metadata_raw, dict)
         or set(metadata_raw) != {"length", "circular", "featureCount"}
         or not isinstance(members_raw, dict)
-        or set(members_raw) != {"fasta", "fai", "gzi", "gff", "tbi"}
+        or set(members_raw) - {_FASTA_SOURCE_MAP_MEMBER} != {"fasta", "fai", "gzi", "gff", "tbi"}
     ):
         raise GenomeIndexerError(f"genome index receipt is incomplete: {receipt_path}")
     length = metadata_raw.get("length")
@@ -476,6 +531,8 @@ def _read_committed_bundle(
         "gff": f"{name}.gff3.gz" if feature_count > 0 else None,
         "tbi": f"{name}.gff3.gz.tbi" if feature_count > 0 else None,
     }
+    if _FASTA_SOURCE_MAP_MEMBER in members_raw:
+        expected_names[_FASTA_SOURCE_MAP_MEMBER] = f"{name}{_FASTA_SOURCE_MAP_SUFFIX}"
     committed_paths: dict[str, Path | None] = {}
     for key, expected_name in expected_names.items():
         member = members_raw.get(key)
@@ -495,7 +552,10 @@ def _read_committed_bundle(
             raise GenomeIndexerError(
                 f"genome index committed member is missing or not regular: {member_path}"
             )
-        actual = _member_receipt(member_path, cancel_check)
+        source_map_metadata = (
+            (int(source_identity["size"]), length) if key == _FASTA_SOURCE_MAP_MEMBER else None
+        )
+        actual = _member_receipt(member_path, cancel_check, fasta_source_map=source_map_metadata)
         if actual != member:
             raise GenomeIndexerError(
                 f"genome index committed member does not match its receipt: {member_path}"

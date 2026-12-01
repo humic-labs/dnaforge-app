@@ -7,8 +7,8 @@ use dna_indexer::{
     fasta_input, genbank, gff3_input,
     model::Topology,
     output::{
-        compress_plain_fasta_file, write_bundle, write_bundle_with_opts, write_sequence_bundle,
-        BundleOutcome, SequenceBundleOutcome,
+        compress_plain_fasta_file, write_bundle, write_bundle_with_opts,
+        write_sequence_bundle_with_source_map, BundleOutcome, SequenceBundleOutcome,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -426,11 +426,12 @@ fn run_index_fasta(
     out_dir: &std::path::Path,
     name: &str,
 ) -> Result<TerminalStatus> {
-    let (_source_id, sequence) = fasta_input::read_single_fasta(input)
+    let (sequence, source_map) = fasta_input::read_single_fasta_with_source_map(input)
         .map_err(|e| IndexerError::UnsupportedInputFormat(format!("{e:#}")))?;
     emit_progress(0.6, "writing", 0);
-    let outcome = write_sequence_bundle(&sequence, out_dir, name)
-        .with_context(|| format!("while writing bundle to {}", out_dir.display()))?;
+    let outcome =
+        write_sequence_bundle_with_source_map(&sequence, out_dir, name, source_map.as_ref())
+            .with_context(|| format!("while writing bundle to {}", out_dir.display()))?;
     emit_progress(0.95, "done", 0);
     Ok(TerminalStatus {
         ok: true,

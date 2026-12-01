@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -106,6 +107,49 @@ def test_same_source_writers_commit_one_coherent_generation(tmp_path: Path) -> N
     assert (output / "chr1.gff3.gz").read_bytes() == f"gff-{fasta_marker}".encode()
     assert (output / "chr1.gff3.gz.tbi").read_bytes() == f"tbi-{fasta_marker}".encode()
     assert all(not staging.exists() for staging in stages)
+
+
+def test_committed_fasta_source_map_is_verified_with_the_bundle(tmp_path: Path) -> None:
+    source = tmp_path / "source.fa"
+    source.write_bytes(b">source\nAGGT\n")
+    source_identity = _source_identity(source)
+    output = tmp_path / "chr1-generation"
+    staging = _stage(tmp_path, "chr1", "A")
+    name = "chr1.fa.source-map"
+    index_bytes = struct.pack("<8sQQQ", b"DFASM001", len(b">source\n"), 4, 0)
+    (staging / name).write_bytes(index_bytes)
+
+    result = _publish_staged_bundle(
+        staging_dir=staging,
+        output_dir=output,
+        input_path=source,
+        source_identity=source_identity,
+        name="chr1",
+        metadata=GenomeMetadata(length=4, circular=False, feature_count=0),
+        cancel_check=None,
+    )
+
+    receipt = json.loads((output / "chr1.waypoint-bundle.json").read_text())
+    assert receipt["members"]["fastaSourceMap"]["file"] == name
+    assert receipt["members"]["fastaSourceMap"]["size"] == len(index_bytes)
+    assert (
+        _read_committed_bundle(
+            output_dir=output,
+            name="chr1",
+            source_identity=source_identity,
+            cancel_check=None,
+        )
+        == result
+    )
+
+    (output / name).write_bytes(struct.pack("<8sQQQ", b"DFASM001", len(b">source\n") + 1, 4, 0))
+    with pytest.raises(GenomeIndexerError, match="member does not match its receipt"):
+        _read_committed_bundle(
+            output_dir=output,
+            name="chr1",
+            source_identity=source_identity,
+            cancel_check=None,
+        )
 
 
 def test_different_source_cannot_replace_committed_generation(tmp_path: Path) -> None:

@@ -34,6 +34,7 @@ import type {
 } from '../../shared/workspace-file-atomic';
 import { readFileBoundedFromHandle } from './bounded-file-read';
 import { readAdmittedTextFile } from './admitted-text-file-read';
+import { readSequenceTextRange } from '../read-sequence-text-range';
 import {
   MAX_WORKSPACE_BINARY_WRITE_BYTES,
   serializeWorkspaceTextFileAtomicWriteFailure,
@@ -768,6 +769,15 @@ export function registerFilesystemHandlers(): void {
       return readFile(path, 'utf-8');
     },
     readAdmittedTextFile: (_event, input) => readAdmittedTextFile(input),
+    readSequenceTextRange: async (_event, input) => {
+      const { getDb } = await import('./database');
+      return readSequenceTextRange(getDb(), input);
+    },
+    mapIndexedFastaSourcePosition: async (_event, input) => {
+      const { getDb } = await import('./database');
+      const { mapIndexedFastaSourcePosition } = await import('../indexed-fasta-source-position');
+      return mapIndexedFastaSourcePosition(getDb(), input);
+    },
     beginWorkspaceMutation: async (
       event,
       workspaceRoot: string,

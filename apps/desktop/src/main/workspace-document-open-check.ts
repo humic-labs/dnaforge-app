@@ -11,7 +11,7 @@ import { detectDocumentPackage } from '../shared/document-package';
 import { blockedDocument, DocumentReadError } from '../shared/document-read-failure';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
-import { isLargeFastqForTextPreview, MAX_LARGE_PREVIEW_SOURCE_BYTES } from '../shared/text-file-limits';
+import { isLargeFastqForTextPreview } from '../shared/text-file-limits';
 import { isBinaryContent } from '../utils/fileTypes';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { createDocumentOpenSource, documentOpenPath } from './document-open-source';
@@ -101,9 +101,7 @@ export async function checkWorkspaceDocument(
         return { state: 'inspect', kind, path, revision, paths: source.paths() };
       }
       case 'text':
-        if (origin.stat.size > MAX_LARGE_PREVIEW_SOURCE_BYTES) {
-          await source.checkReadable(path);
-        } else if (isBinaryContent(await readerSource.readBytes(path, MAX_LARGE_PREVIEW_SOURCE_BYTES))) {
+        if (isBinaryContent(await readerSource.readPrefix(path, 8192))) {
           throw new DocumentReadError('malformed');
         }
         break;
@@ -121,7 +119,11 @@ export async function checkWorkspaceDocument(
       case 'sequence':
       case 'protein': {
         const { inspectLooseScientificDocument } = await import('./loose-scientific-open-check');
-        await inspectLooseScientificDocument(kind, readerSource);
+        if ((await inspectLooseScientificDocument(kind, readerSource)) === 'needs-index') {
+          const revision = await source.verifyCurrent();
+          assertProjectCurrent?.();
+          return { state: 'needs-index', kind: 'sequence', revision, paths: source.paths() };
+        }
         break;
       }
       default: {

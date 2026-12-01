@@ -233,6 +233,10 @@ async function openSequenceFileWithTelemetry(
       typeof fs.exists === 'function' &&
       (await fs.exists(opts.filePath))
     ) {
+      const source = await fs.stat(opts.filePath).catch(() => null);
+      if (opts.signal?.aborted) return cancelledDocumentOpen();
+      if (!source || sequenceParserRouteForPath(opts.filePath, source.size) === 'indexed')
+        return openResolvedSequenceFile(opts, undefined, requestedTelemetry);
       try {
         const packageRoot = await automaticallyPackageSequence(root, opts.filePath);
         if (opts.signal?.aborted) return cancelledDocumentOpen();

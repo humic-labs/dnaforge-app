@@ -353,7 +353,7 @@ fn run_index_cli(input: &Path, out_dir: &Path, name: &str) -> (bool, serde_json:
 }
 
 #[test]
-fn index_fasta_renames_record_and_writes_sequence_triple_only() {
+fn index_fasta_renames_record_without_annotations() {
     let dir = unique_tmpdir("index_fasta");
     std::fs::create_dir_all(&dir).unwrap();
     let input = dir.join("source.fa");
@@ -384,6 +384,57 @@ fn index_fasta_renames_record_and_writes_sequence_triple_only() {
         .read_to_string(&mut fasta)
         .unwrap();
     assert_eq!(fasta, ">chr22\nacgtacgtacggtt\n");
+}
+
+#[test]
+fn index_fasta_maps_plain_source_bytes_without_mapping_gzip_offsets() {
+    let dir = unique_tmpdir("index_fasta_source_map");
+    std::fs::create_dir_all(&dir).unwrap();
+    let sequence_start = b"\r\n>toy\r\n";
+    let mut raw = sequence_start.to_vec();
+    raw.extend(b"Ac C\tT\r\n".repeat(8000));
+    raw.resize(2 * 65536 - 2, b'N');
+    raw.extend(b"\t\r\nNg C\x0cT");
+    let first_checkpoint_bases = 32000 + (65536 - sequence_start.len() - 64000) as u64;
+    let second_checkpoint_bases = first_checkpoint_bases + 65536 - 2;
+
+    let input = dir.join("source.fa");
+    std::fs::write(&input, &raw).unwrap();
+    let output = dir.join("plain-index");
+    let (ok, status) = run_index_cli(&input, &output, "reference");
+    assert!(ok, "FASTA index failed: {status}");
+    let map = std::fs::read(output.join("reference.fa.source-map")).unwrap();
+    assert_eq!(&map[..8], b"DFASM001");
+    let words: Vec<u64> = map[8..]
+        .chunks_exact(8)
+        .map(|word| u64::from_le_bytes(word.try_into().unwrap()))
+        .collect();
+    assert_eq!(
+        words,
+        [
+            sequence_start.len() as u64,
+            second_checkpoint_bases + 4,
+            0,
+            first_checkpoint_bases,
+            second_checkpoint_bases,
+        ]
+    );
+    assert_eq!(status["length"], second_checkpoint_bases + 4);
+
+    let compressed = dir.join("compressed-without-gzip-suffix.fa");
+    let mut encoder = flate2::write::GzEncoder::new(
+        std::fs::File::create(&compressed).unwrap(),
+        flate2::Compression::fast(),
+    );
+    encoder.write_all(&raw).unwrap();
+    encoder.finish().unwrap();
+    let output = dir.join("gzip-index");
+    let (ok, status) = run_index_cli(&compressed, &output, "reference");
+    assert!(ok, "gzip FASTA index failed: {status}");
+    assert_eq!(status["length"], second_checkpoint_bases + 4);
+    assert!(!output.join("reference.fa.source-map").exists());
+
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

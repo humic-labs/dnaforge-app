@@ -327,14 +327,14 @@ const nativeIndexerAvailable = (() => {
 })();
 
 describe.skipIf(!nativeIndexerAvailable)(
-  'indexed source checks use the installed normal parser and data reader',
+  'indexed source checks admit cold sources and verify existing products',
   () => {
     it.each(['fa.gz', 'fasta.gz', 'fna.gz'])(
       'decodes %s bytes and detects a damaged compression stream',
       async (extension) => {
         const bytes = gzipSync(fasta);
         const path = await write(`valid.${extension}`, bytes);
-        await expect(openCheck('sequence', path).read()).resolves.toBeUndefined();
+        await expect(openCheck('sequence', path).read()).resolves.toBe('needs-index');
         const short = await write(`truncated.${extension}`, bytes.subarray(0, -8));
         await expect(openCheck('sequence', short).read()).rejects.toMatchObject({
           code: 'malformed',
@@ -354,7 +354,7 @@ describe.skipIf(!nativeIndexerAvailable)(
         });
         await write(`${folder}/toy.fna.gz`, gzipSync(fasta));
         const open = openCheck('sequence', path);
-        await expect(open.read()).resolves.toBeUndefined();
+        await expect(open.read()).resolves.toBe('needs-index');
         await write(`${folder}/toy.fa`, fasta);
         await expect(open.verifyCurrent()).rejects.toMatchObject({ code: 'changed' });
         await writeFile(path, encode(badGff));
@@ -365,48 +365,23 @@ describe.skipIf(!nativeIndexerAvailable)(
       }
     );
 
-    it('checks parallel indexed sources without reporting a busy reader as unavailable', async () => {
-      // These are different real files with the same display stem. GFF uses the paired FASTA.
+    it('admits cold sources concurrently without starting the indexer or creating products', async () => {
       const folder = 'parallel-indexing';
-      const sources = await Promise.all([
-        ...['fa.gz', 'fasta.gz', 'fna.gz'].map((suffix) =>
+      const sources = await Promise.all(
+        ['fa.gz', 'fasta.gz', 'fna.gz'].map((suffix) =>
           write(`${folder}/sample.${suffix}`, gzipSync(fasta))
-        ),
-        ...['gff', 'gff3', 'gff.gz', 'gff3.gz'].map((suffix) =>
-          write(`${folder}/sample.${suffix}`, suffix.endsWith('.gz') ? gzipSync(gff) : gff)
-        ),
-      ]);
-      const malformed = await write(`${folder}/malformed.fa.gz`, gzipSync(fasta).subarray(0, -8));
-      const checks = [...sources, malformed].map((path) => openCheck('sequence', path));
-      const exec = nativeIndexerProcess.execDnaIndexerFile;
-      let active = 0;
-      let peak = 0;
-      const outputs = new Set<string>();
-      const probe = vi
-        .spyOn(nativeIndexerProcess, 'execDnaIndexerFile')
-        .mockImplementation(async (...args) => {
-          const flags = args[1];
-          outputs.add(flags[flags.indexOf('--out-dir') + 1]);
-          active += 1;
-          peak = Math.max(peak, active);
-          try {
-            return await exec(...args);
-          } finally {
-            active -= 1;
-          }
-        });
+        )
+      );
+      const checks = sources.map((path) => openCheck('sequence', path));
+      const probe = vi.spyOn(nativeIndexerProcess, 'execDnaIndexerFile');
       try {
-        const results = await Promise.allSettled(checks.map((check) => check.read()));
-        expect(results.slice(0, sources.length)).toEqual(
-          sources.map(() => ({ status: 'fulfilled', value: undefined }))
+        await expect(Promise.all(checks.map((check) => check.read()))).resolves.toEqual(
+          sources.map(() => 'needs-index')
         );
-        expect(results.at(-1)).toMatchObject({ status: 'rejected', reason: { code: 'malformed' } });
-        expect(peak).toBe(1);
-        expect(outputs.size).toBe(checks.length);
-        await Promise.all(
-          [...outputs].map((path) => expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' }))
-        );
-        await Promise.all(checks.slice(0, sources.length).map((check) => check.verifyCurrent()));
+        expect(probe).not.toHaveBeenCalled();
+        await expect(stat(join(root, '.waypoint', 'genome-index'))).rejects.toMatchObject({
+          code: 'ENOENT',
+        });
       } finally {
         probe.mockRestore();
       }
@@ -443,7 +418,7 @@ describe.skipIf(!nativeIndexerAvailable)(
         recognized: true,
       });
       await writeFile(companion, fasta);
-      await expect(openCheck('sequence', path).read()).resolves.toBeUndefined();
+      await expect(openCheck('sequence', path).read()).resolves.toBe('needs-index');
     });
 
     it('keeps separate catalog identities and reuses the corresponding existing indexes', async () => {

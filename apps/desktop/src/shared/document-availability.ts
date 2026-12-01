@@ -48,6 +48,12 @@ const sequencePackagePreview = z.object({
 export const documentAvailabilitySchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('unchecked') }),
   z.object({
+    state: z.literal('needs-index'),
+    kind: z.literal('sequence'),
+    revision: z.string(),
+    paths: z.array(z.string()).optional(),
+  }),
+  z.object({
     state: z.literal('ready'),
     kind: documentKind,
     revision: z.string(),
@@ -127,5 +133,10 @@ export function isTypedDocumentCandidate(path: string): boolean {
 }
 
 export function canOpenDocument(availability?: DocumentAvailability | { state: 'checking' }) {
-  return !availability || availability.state === 'unchecked' || availability.state === 'ready';
+  return (
+    !availability ||
+    availability.state === 'unchecked' ||
+    availability.state === 'needs-index' ||
+    availability.state === 'ready'
+  );
 }

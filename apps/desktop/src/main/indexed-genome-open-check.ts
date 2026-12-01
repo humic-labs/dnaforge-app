@@ -1,7 +1,7 @@
 import { constants, type Stats } from 'node:fs';
-import { access, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { access, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { constants as zlib, createGunzip } from 'node:zlib';
 import { LocalIndexedGenomeDataSource } from '@waypoint/genome-data/node';
 import { app } from 'electron';
 import {
@@ -10,35 +10,20 @@ import {
 } from '../features/sequence/indexed-genome-paths';
 import { DocumentReadError, documentReadError } from '../shared/document-read-failure';
 import type { IndexedGenomeManifest } from '../shared/indexed-genome';
+import { isBinaryContent } from '../utils/fileTypes';
 import type { DocumentOpenSource } from './document-open-source';
 import { readCurrentIndexedGenomeCache } from './ipc/indexed-genome-session-prep';
-import { execDnaIndexerFile } from './reference-assets/dna-indexer-process';
 import { resolveDnaIndexerHelperPath } from './reference-assets/local-reference-asset-authority';
 import { sidecarSessionAuthority } from './sidecar-session-runtime';
 
-const probeTimeoutMs = 30_000;
-const genomeIndexProbeName = 'source';
+const HEADER_BYTES = 8192;
 const fastaCompanionSuffixes = ['.fa', '.fa.gz', '.fasta', '.fasta.gz', '.fna', '.fna.gz'];
-
-// Serialize scratch index creation so parallel sidebar and agent checks cannot
-// exhaust native readers. A busy reader does not make the next file unopenable.
-let lastProbe = Promise.resolve();
-
-async function acquireProbe(): Promise<() => void> {
-  const previous = lastProbe;
-  let release!: () => void;
-  lastProbe = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await previous;
-  return release;
-}
 
 export async function inspectIndexedGenomeDocument(
   source: DocumentOpenSource,
   canonicalPath: string,
   metadata: Stats
-): Promise<void> {
+): Promise<'needs-index' | void> {
   if (!source.workspaceRoot) throw new DocumentReadError('project');
   const extension = extensionForPath(canonicalPath);
   const cached = await readCurrentIndexedGenomeCache(
@@ -58,72 +43,117 @@ export async function inspectIndexedGenomeDocument(
     }
     return;
   }
-  const isGff = extension === 'gff' || extension === 'gff3';
-  const companionPath = isGff ? await findCompanionFasta(source, canonicalPath) : undefined;
-  const releaseProbe = await acquireProbe();
-  try {
-    await source.observeRevision('genome-index-runtime', () => {
-      const { generation, state } = sidecarSessionAuthority.snapshot();
-      if (state !== 'ready') throw new DocumentReadError('runtime');
-      return String(generation);
-    });
-    const { outputDir } = buildIndexedGenomePaths({
-      sourcePath: canonicalPath,
-      workspaceRoot: source.workspaceRoot,
-      sizeBytes: metadata.size,
-      sourceMtimeMs: metadata.mtimeMs,
-      sourceCtimeMs: metadata.ctimeMs,
-    });
-    await checkIndexDestination(source, dirname(outputDir));
-    const binary = getNativeIndexer();
-    const output = await mkdtemp(join(tmpdir(), 'dnaforge-index-read-'));
-    try {
-      const args = [
-        companionPath ? 'ingest-gff3' : 'index',
-        '--in',
-        canonicalPath,
-        '--out-dir',
-        output,
-        '--name',
-        genomeIndexProbeName,
-        ...(companionPath ? ['--in-fasta', companionPath] : []),
-      ];
-      let stdout: string;
-      try {
-        ({ stdout } = await execDnaIndexerFile(binary, args, probeTimeoutMs));
-      } catch (error) {
-        throw indexerFailure(error);
-      }
-      const response = terminalStatus(stdout);
-      if (response?.ok !== true || typeof response.length !== 'number' || response.length < 1)
-        throw new DocumentReadError('runtime');
 
-      const hasAnnotations = (response.annotation_rows ?? response.feature_count ?? 0) > 0;
-      const prefix = join(output, genomeIndexProbeName);
-      await readPreparedSequence({
-        chrom: genomeIndexProbeName,
-        fastaPath: `${prefix}.fa.gz`,
-        faiPath: `${prefix}.fa.gz.fai`,
-        gziPath: `${prefix}.fa.gz.gzi`,
-        gffPath: hasAnnotations ? `${prefix}.gff3.gz` : null,
-        tbiPath: hasAnnotations ? `${prefix}.gff3.gz.tbi` : null,
-        length: response.length,
-      });
-    } finally {
-      await rm(output, { recursive: true, force: true });
-    }
-  } finally {
-    releaseProbe();
+  const prefix = await readIndexedPrefix(source, source.path, metadata.size);
+  if (extension === 'gff' || extension === 'gff3') {
+    const firstFeature = readGffHeader(prefix);
+    const companion = await findCompanionFasta(source, canonicalPath);
+    const companionSize = (await stat(await source.localPath(companion))).size;
+    const reference = readFastaHeader(await readIndexedPrefix(source, companion, companionSize));
+    if (firstFeature && reference && firstFeature !== reference)
+      throw new DocumentReadError('missing-asset', true);
+  } else if (extension === 'fa' || extension === 'fasta' || extension === 'fna') {
+    readFastaHeader(prefix);
+  } else if (!/^\s*LOCUS\b/u.test(prefix.text)) {
+    throw new DocumentReadError('malformed');
   }
+
+  await source.observeRevision('genome-index-runtime', () => {
+    const { generation, state } = sidecarSessionAuthority.snapshot();
+    if (state !== 'ready') throw new DocumentReadError('runtime');
+    return String(generation);
+  });
+  const { outputDir } = buildIndexedGenomePaths({
+    sourcePath: canonicalPath,
+    workspaceRoot: source.workspaceRoot,
+    sizeBytes: metadata.size,
+    sourceMtimeMs: metadata.mtimeMs,
+    sourceCtimeMs: metadata.ctimeMs,
+  });
+  await checkIndexDestination(source, dirname(outputDir));
+  await checkNativeIndexer();
+  return 'needs-index';
+}
+
+async function readIndexedPrefix(source: DocumentOpenSource, path: string, size: number) {
+  const bytes = await source.readPrefix(path, HEADER_BYTES);
+  const complete = bytes.length === size;
+  let textBytes = bytes;
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const decoder = createGunzip({
+      finishFlush: complete ? zlib.Z_FINISH : zlib.Z_SYNC_FLUSH,
+    });
+    const chunks: Buffer[] = [];
+    let length = 0;
+    try {
+      decoder.end(bytes);
+      for await (const chunk of decoder) {
+        const prefix = chunk.subarray(0, HEADER_BYTES - length) as Buffer;
+        chunks.push(prefix);
+        length += prefix.length;
+        if (length >= HEADER_BYTES) break;
+      }
+    } catch (error) {
+      throw new DocumentReadError('malformed', false, { cause: error });
+    } finally {
+      decoder.destroy();
+    }
+    textBytes = Buffer.concat(chunks, length);
+  }
+  if (isBinaryContent(textBytes)) throw new DocumentReadError('malformed');
+  return {
+    text: textBytes.toString('utf8'),
+    complete: complete && textBytes.length < HEADER_BYTES,
+  };
+}
+
+function readFastaHeader({ text, complete }: { text: string; complete: boolean }) {
+  const lines = text.split(/\r?\n/u);
+  const first = lines.find((line) => line.trim());
+  if (!first && !complete) return;
+  const id = first?.startsWith('>')
+    ? first
+        .slice(1)
+        .split(/[ \t\f\r\n]+/u)
+        .find(Boolean)
+    : undefined;
+  if (!id) throw new DocumentReadError('malformed');
+  if (lines.filter((line) => line.startsWith('>')).length > 1)
+    throw new DocumentReadError('unsupported-format', true);
+  if (complete && !lines.some((line) => line.trim() && !line.startsWith('>')))
+    throw new DocumentReadError('malformed', true);
+  return id;
+}
+
+function readGffHeader({ text, complete }: { text: string; complete: boolean }) {
+  const lines = text.split(/\r?\n/u);
+  if (!complete) lines.pop();
+  const first = lines.find((line) => line.trim() && !line.startsWith('#'));
+  if (!first) {
+    if (complete) throw new DocumentReadError('malformed', text.startsWith('##gff-version'));
+    return;
+  }
+  const columns = first.split('\t');
+  const start = Number(columns[3]);
+  const end = Number(columns[4]);
+  if (
+    columns.length < 9 ||
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start < 1 ||
+    end < start
+  )
+    throw new DocumentReadError('malformed', text.startsWith('##gff-version'));
+  return columns[0];
 }
 
 async function findCompanionFasta(source: DocumentOpenSource, path: string): Promise<string> {
-  // This is the search order used by the sidecar's dna_indexer_shellout.find_companion_fasta.
   const fileStem = basename(path).replace(/\.gff3?(?:\.gz)?$/iu, '');
   for (const suffix of fastaCompanionSuffixes) {
     const candidate = join(dirname(path), `${fileStem}${suffix}`);
     try {
-      return await source.localPath(candidate);
+      await source.localPath(candidate);
+      return candidate;
     } catch (error) {
       const { code } = documentReadError(error);
       if (code !== 'missing' && code !== 'missing-asset' && code !== 'unsupported-format')
@@ -144,14 +174,17 @@ async function checkIndexDestination(source: DocumentOpenSource, directory: stri
   }
 }
 
-function getNativeIndexer(): string {
+async function checkNativeIndexer(): Promise<void> {
   try {
-    return resolveDnaIndexerHelperPath({
-      appPath: app.getAppPath(),
-      resourcesPath: process.resourcesPath,
-      isPackaged: app.isPackaged,
-      explicitPath: process.env.DNA_INDEXER_PATH,
-    });
+    await access(
+      resolveDnaIndexerHelperPath({
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+        isPackaged: app.isPackaged,
+        explicitPath: process.env.DNA_INDEXER_PATH,
+      }),
+      constants.X_OK
+    );
   } catch (error) {
     throw new DocumentReadError('runtime', false, { cause: error });
   }
@@ -166,47 +199,4 @@ async function readPreparedSequence(manifest: IndexedGenomeManifest): Promise<vo
   } finally {
     await reader.close();
   }
-}
-
-interface TerminalStatus {
-  ok?: boolean;
-  code?: string;
-  message?: string;
-  length?: number;
-  annotation_rows?: number;
-  feature_count?: number;
-}
-
-function terminalStatus(stdout: string): TerminalStatus | null {
-  try {
-    return JSON.parse(stdout.trimEnd().split('\n').at(-1) ?? '') as TerminalStatus;
-  } catch {
-    return null;
-  }
-}
-
-function indexerFailure(error: unknown): DocumentReadError {
-  const stdout = error && typeof error === 'object' && 'stdout' in error ? error.stdout : null;
-  const status = typeof stdout === 'string' ? terminalStatus(stdout) : null;
-  const message = typeof status?.message === 'string' ? status.message : '';
-  if (status?.ok !== false) return new DocumentReadError('runtime', false, { cause: error });
-  if (/multi-record (?:FASTA|GenBank) (?:is )?not supported/u.test(message))
-    return new DocumentReadError('unsupported-format', true, { cause: error });
-  if (/FASTA sequence ID \S+ does not match GFF3 sequence ID /u.test(message))
-    return new DocumentReadError('missing-asset', true, { cause: error });
-  if (/Permission denied \(os error 13\)/u.test(message))
-    return new DocumentReadError('permission', false, { cause: error });
-  if (/No such file or directory \(os error 2\)/u.test(message))
-    return new DocumentReadError('changed', false, { cause: error });
-  if (/unexpected end of file|corrupt gzip stream/u.test(message))
-    return new DocumentReadError('malformed', false, { cause: error });
-  if (
-    /expected 9 tab-separated columns|feature (?:start|end) \S+|GFF3 input contained no feature rows|cannot index an empty FASTA sequence/u.test(
-      message
-    )
-  )
-    return new DocumentReadError('malformed', true, { cause: error });
-  if (status?.code === 'GENBANK_PARSE_FAILED' && /Syntax error:/u.test(message))
-    return new DocumentReadError('malformed', false, { cause: error });
-  return new DocumentReadError('unknown', false, { cause: error });
 }

@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  truncateSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -118,6 +126,11 @@ describe('workspace:listChildren', () => {
       paths: [path],
     });
     writeFileSync(path, Buffer.alloc(plainText.length));
+    await expect(checkWorkspaceDocument(db, request)).resolves.toMatchObject({
+      state: 'blocked',
+      code: 'malformed',
+    });
+    truncateSync(path, 80 * 1024 * 1024);
     await expect(checkWorkspaceDocument(db, request)).resolves.toMatchObject({
       state: 'blocked',
       code: 'malformed',

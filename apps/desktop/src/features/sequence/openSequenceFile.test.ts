@@ -247,6 +247,27 @@ describe('openSequenceFile  Layer A)', () => {
     expect(totalTabCount()).toBe(0);
   });
 
+  it.each(['fasta', 'gbff'])(
+    'opens a large .%s with one managed index and skips package inspection',
+    async (extension) => {
+      const root = '/projects/reference';
+      const path = `${root}/large.${extension}`;
+      setMockSize(120 * 1024 * 1024);
+      mockExists.mockResolvedValue(true);
+      mockListProjectFolders.mockResolvedValue([
+        { path: root, name: 'Reference', pinned: false, lifecycle: 'active' },
+      ]);
+      useWorkspaceStore.setState({ folders: [{ path: root, name: 'Reference', addedAt: 1 }] });
+
+      await expect(openSequenceFileResult({ filePath: path, label: 'Reference' })).resolves
+        .toMatchObject({ status: 'presented' });
+
+      expect(mockInspectLoose).not.toHaveBeenCalled();
+      expect(mockConvertLoose).not.toHaveBeenCalled();
+      expect(findTabByPath(path)?.loadStatus).toBe('indexed-pending');
+    }
+  );
+
   it('preserves access to a draft-protected loose source without granting new editing authority', async () => {
     const root = '/projects/migration';
     const source = `${root}/incoming.gb`;

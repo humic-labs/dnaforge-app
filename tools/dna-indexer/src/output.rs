@@ -1,5 +1,6 @@
 
 use crate::error::IndexerError;
+use crate::fasta_input::FastaSourceMap;
 use crate::gff_emit::{emit_gff3_with_opts, EmitOpts};
 use crate::model::{ParsedRecord, Strand};
 use anyhow::{anyhow, Result};
@@ -122,6 +123,15 @@ pub fn write_sequence_bundle(
     out_dir: &Path,
     basename: &str,
 ) -> Result<SequenceBundleOutcome> {
+    write_sequence_bundle_with_source_map(sequence, out_dir, basename, None)
+}
+
+pub fn write_sequence_bundle_with_source_map(
+    sequence: &[u8],
+    out_dir: &Path,
+    basename: &str,
+    source_map: Option<&FastaSourceMap>,
+) -> Result<SequenceBundleOutcome> {
     fs::create_dir_all(out_dir).map_err(|e| {
         IndexerError::OutputWriteFailed(format!(
             "could not create out-dir {}: {}",
@@ -134,15 +144,22 @@ pub fn write_sequence_bundle(
     let fa_tmp = with_tmp(&sequence_paths.fa_gz);
     let gzi_tmp = with_tmp(&sequence_paths.gzi);
     let fai_tmp = with_tmp(&sequence_paths.fai);
-    let tracked = [
-        &sequence_paths.fa_gz,
-        &sequence_paths.gzi,
-        &sequence_paths.fai,
-        &fa_tmp,
-        &gzi_tmp,
-        &fai_tmp,
+    let source_map_output = source_map.map(|map| {
+        let path = out_dir.join(format!("{basename}.fa.source-map"));
+        (map, with_tmp(&path), path)
+    });
+    let mut outputs = vec![
+        (&fa_tmp, &sequence_paths.fa_gz),
+        (&gzi_tmp, &sequence_paths.gzi),
+        (&fai_tmp, &sequence_paths.fai),
     ];
-    for path in tracked {
+    if let Some((_, temporary, path)) = &source_map_output {
+        outputs.push((temporary, path));
+    }
+    let tracked = outputs
+        .iter()
+        .flat_map(|&(temporary, path)| [temporary, path]);
+    for path in tracked.clone() {
         if path.exists() {
             return Err(IndexerError::OutputWriteFailed(format!(
                 "sequence bundle output already exists: {}",
@@ -156,30 +173,23 @@ pub fn write_sequence_bundle(
         write_bgzf_fasta(&fa_tmp, basename, sequence)?;
         write_gzi_for_bgzf(&fa_tmp, &gzi_tmp)?;
         write_fai(&fai_tmp, basename, sequence.len())?;
-        fs::rename(&fa_tmp, &sequence_paths.fa_gz).map_err(|error| {
-            IndexerError::OutputWriteFailed(format!(
-                "rename {} → {} failed: {}",
-                fa_tmp.display(),
-                sequence_paths.fa_gz.display(),
-                error
-            ))
-        })?;
-        fs::rename(&gzi_tmp, &sequence_paths.gzi).map_err(|error| {
-            IndexerError::OutputWriteFailed(format!(
-                "rename {} → {} failed: {}",
-                gzi_tmp.display(),
-                sequence_paths.gzi.display(),
-                error
-            ))
-        })?;
-        fs::rename(&fai_tmp, &sequence_paths.fai).map_err(|error| {
-            IndexerError::OutputWriteFailed(format!(
-                "rename {} → {} failed: {}",
-                fai_tmp.display(),
-                sequence_paths.fai.display(),
-                error
-            ))
-        })?;
+        if let Some((map, temporary, _)) = &source_map_output {
+            let write_map = || -> std::io::Result<()> {
+                let mut writer = BufWriter::new(File::create_new(temporary)?);
+                map.write_to(&mut writer, sequence.len() as u64)?;
+                writer.flush()
+            };
+            write_map().map_err(|error| {
+                IndexerError::OutputWriteFailed(format!(
+                    "write {} failed: {}",
+                    temporary.display(),
+                    error
+                ))
+            })?;
+        }
+        for (temporary, path) in &outputs {
+            rename_or_cleanup(temporary, path, &[])?;
+        }
         Ok(SequenceBundleOutcome {
             fa_path: sequence_paths.fa_gz.clone(),
             fai_path: sequence_paths.fai.clone(),

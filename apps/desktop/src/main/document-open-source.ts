@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { constants, type BigIntStats } from 'node:fs';
-import { lstat, open } from 'node:fs/promises';
+import { lstat, open, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { isPathInsideBoundary } from '../shared/path-boundary';
 import { DocumentReadError, documentReadError } from '../shared/document-read-failure';
@@ -16,9 +16,11 @@ export interface DocumentOpenSource {
   localPath(path: string): Promise<string>;
   readText(path: string, limit?: number): Promise<string>;
   readBytes(path: string, limit?: number): Promise<Buffer>;
+  readPrefix(path: string, limit: number): Promise<Buffer>;
 }
 
 type SourceSnapshot = { canonical: string; stat: BigIntStats | undefined };
+type RegularFileSnapshot = { canonical: string; stat: BigIntStats };
 
 function fingerprint(stat: BigIntStats | undefined) {
   return stat
@@ -72,7 +74,7 @@ export function createDocumentOpenSource(
     return observed;
   }
 
-  async function regularFile(path: string) {
+  async function regularFile(path: string): Promise<RegularFileSnapshot> {
     const observed = await observeFile(path);
     if (!observed.stat)
       throw new DocumentReadError(
@@ -83,40 +85,68 @@ export function createDocumentOpenSource(
   }
 
   async function readBytes(path: string, limit = 64 * 1024 * 1024): Promise<Buffer> {
-    const { canonical, stat } = await regularFile(path);
-    if (stat.size > limit) throw new DocumentReadError('too-large');
+    const observed = await regularFile(path);
+    if (observed.stat.size > limit) throw new DocumentReadError('too-large');
+    return readObservedBytes(observed, 0, Number(observed.stat.size));
+  }
+
+  async function readPrefix(path: string, limit: number): Promise<Buffer> {
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Invalid prefix length.');
+    const observed = await regularFile(path);
+    return readObservedBytes(observed, 0, Math.min(Number(observed.stat.size), limit));
+  }
+
+  async function readRange(path: string, offset: number, length: number): Promise<Buffer> {
+    const end = offset + length;
+    if (
+      !Number.isSafeInteger(offset) ||
+      offset < 0 ||
+      !Number.isSafeInteger(length) ||
+      length < 1 ||
+      !Number.isSafeInteger(end)
+    )
+      throw new RangeError('Invalid document read range.');
+    const observed = await regularFile(path);
+    if (observed.stat.size < end) throw new DocumentReadError('changed');
+    return readObservedBytes(observed, offset, length);
+  }
+
+  async function withObservedFile<T>(
+    { canonical, stat }: RegularFileSnapshot,
+    read: (handle: FileHandle) => T | Promise<T>
+  ): Promise<T> {
     const handle = await open(
       canonical,
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
     );
     try {
-      if (fingerprint(await handle.stat({ bigint: true })) !== fingerprint(stat))
+      const expected = fingerprint(stat);
+      if (fingerprint(await handle.stat({ bigint: true })) !== expected)
         throw new DocumentReadError('changed');
-      const bytes = Buffer.alloc(Number(stat.size));
-      let offset = 0;
-      while (offset < bytes.length) {
-        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
-        if (bytesRead === 0) throw new DocumentReadError('changed');
-        offset += bytesRead;
-      }
-      return bytes;
+      const result = await read(handle);
+      if (fingerprint(await handle.stat({ bigint: true })) !== expected)
+        throw new DocumentReadError('changed');
+      return result;
     } finally {
       await handle.close();
     }
   }
 
+  function readObservedBytes(observed: RegularFileSnapshot, offset: number, length: number) {
+    return withObservedFile(observed, async (handle) => {
+      const bytes = Buffer.alloc(length);
+      let filled = 0;
+      while (filled < length) {
+        const { bytesRead } = await handle.read(bytes, filled, length - filled, offset + filled);
+        if (bytesRead === 0) throw new DocumentReadError('changed');
+        filled += bytesRead;
+      }
+      return bytes;
+    });
+  }
+
   async function checkReadable(path: string): Promise<void> {
-    const { canonical, stat } = await regularFile(path);
-    const handle = await open(
-      canonical,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-    );
-    try {
-      if (fingerprint(await handle.stat({ bigint: true })) !== fingerprint(stat))
-        throw new DocumentReadError('changed');
-    } finally {
-      await handle.close();
-    }
+    await withObservedFile(await regularFile(path), () => undefined);
   }
 
   function forPath(path: string): DocumentOpenSource {
@@ -132,6 +162,7 @@ export function createDocumentOpenSource(
       },
       localPath: async (target) => (await regularFile(target)).canonical,
       readBytes,
+      readPrefix,
       readText: async (target, limit) => {
         const bytes = await readBytes(target, limit);
         try {
@@ -160,5 +191,12 @@ export function createDocumentOpenSource(
     return hash.digest('hex');
   }
 
-  return { forPath, observeFile, verifyCurrent, checkReadable, paths: () => [...observablePaths] };
+  return {
+    forPath,
+    observeFile,
+    verifyCurrent,
+    checkReadable,
+    readRange,
+    paths: () => [...observablePaths],
+  };
 }

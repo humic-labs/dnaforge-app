@@ -5417,6 +5417,17 @@
                         {
                           "type": "object",
                           "properties": {
+                            "state": { "type": "string", "const": "needs-index" },
+                            "kind": { "type": "string", "const": "sequence" },
+                            "revision": { "type": "string" },
+                            "paths": { "type": "array", "items": { "type": "string" } }
+                          },
+                          "required": ["state", "kind", "revision"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
                             "state": { "type": "string", "const": "ready" },
                             "kind": {
                               "type": "string",

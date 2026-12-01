@@ -39,7 +39,7 @@ export type LooseScientificKind = 'structure' | 'sequence' | 'protein';
 export async function inspectLooseScientificDocument(
   kind: LooseScientificKind,
   source: DocumentOpenSource
-): Promise<void> {
+): Promise<'needs-index' | void> {
   await source.observe(source.path);
   if (kind === 'structure') return inspectStructure(source);
   const fasta = await readLooseFastaKind(source);
@@ -53,8 +53,7 @@ export async function inspectLooseScientificDocument(
   const canonicalPath = await source.localPath(source.path);
   const metadata = await stat(canonicalPath);
   if (sequenceParserRouteForPath(source.path, metadata.size) === 'indexed') {
-    await inspectIndexedGenomeDocument(source, canonicalPath, metadata);
-    return;
+    return inspectIndexedGenomeDocument(source, canonicalPath, metadata);
   }
   const fileType = sequenceFileTypeForPath(
     isCompressedGenBankPath(source.path) ? source.path.slice(0, -3) : source.path
