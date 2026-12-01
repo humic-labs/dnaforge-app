@@ -39,11 +39,11 @@ export function useKeyboard(shortcuts: KeyboardShortcut[]) {
           event.key.toLowerCase() === shortcut.key.toLowerCase() ||
           (shortcut.alt && keyFromCode === shortcut.key.toLowerCase());
 
-        const ctrlMatches = !shortcut.ctrl || event.ctrlKey;
-        const metaMatches = !shortcut.meta || event.metaKey;
+        const ctrlMatches = shortcut.ctrl ? event.ctrlKey : shortcut.cmd ? true : !event.ctrlKey;
+        const metaMatches = shortcut.meta ? event.metaKey : shortcut.cmd ? true : !event.metaKey;
         const cmdMatches = !shortcut.cmd || event.metaKey || event.ctrlKey;
-        const shiftMatches = !shortcut.shift || event.shiftKey;
-        const altMatches = !shortcut.alt || event.altKey;
+        const shiftMatches = Boolean(shortcut.shift) === event.shiftKey;
+        const altMatches = Boolean(shortcut.alt) === event.altKey;
 
         if (keyMatches && ctrlMatches && metaMatches && cmdMatches && shiftMatches && altMatches) {
           if (shortcut.preventDefault !== false) {

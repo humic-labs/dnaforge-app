@@ -179,7 +179,6 @@ export function useAppRuntimeCommands({
       handler: handleCpuProfileToggle,
       allowInInput: true,
     },
-    { key: 'r', cmd: true, handler: () => window.location.reload(), allowInInput: true },
     ...(adjacencyGraphAvailable
       ? [
           {
