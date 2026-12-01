@@ -857,7 +857,7 @@ export function registerHostedAiGatewayHandlers(
           stream,
           callLocalTool: (localRequest) =>
             executeHostedCodexLocalTool(localRequest, {
-              callNativeTool: async ({ toolName, input, actionId }) => {
+              callNativeTool: async ({ toolName, input, actionId, userApproved }) => {
                 if (!input || typeof input !== 'object' || Array.isArray(input)) {
                   return {
                     ok: false,
@@ -866,24 +866,47 @@ export function registerHostedAiGatewayHandlers(
                   };
                 }
                 try {
-                  const result = await nativeToolBroker.execute(event.sender.id, {
-                    turnBindingToken,
-                    workflowId: request.workflowId,
-                    runId: request.runId,
-                    turnId: request.turnId,
-                    operationId: actionId,
-                    toolName,
-                    input: input as Record<string, unknown>,
-                    shellSupervision: 'destructive-only',
-                    permissions,
-                  });
+                  const result = await nativeToolBroker.execute(
+                    event.sender.id,
+                    {
+                      turnBindingToken,
+                      workflowId: request.workflowId,
+                      runId: request.runId,
+                      turnId: request.turnId,
+                      operationId: actionId,
+                      toolName,
+                      input: input as Record<string, unknown>,
+                      shellSupervision: supervision.shellSupervision,
+                      permissions,
+                    },
+                    { preapprovedByWorkflow: userApproved === true }
+                  );
                   return { ok: true, ...result };
                 } catch (cause) {
                   return toHostedAiNativeToolFailure(cause);
                 }
               },
-              callRendererTool: ({ turnId, toolName, input, actionId }) =>
-                bridge.callTool({ turnId, toolName, args: input, actionId }),
+              callRendererTool: async ({ turnId, toolName, input, actionId }) => {
+                const scope = await turnAuthority.authorizeScope(
+                  event.sender.id,
+                  turnBindingToken,
+                  request
+                );
+                const projectScope = scope.workspacePath
+                  ? ({ kind: 'project-roots', roots: [scope.workspacePath] } as const)
+                  : ({ kind: 'project-roots', roots: [] } as const);
+                const boundWorkspaceId = scope.workspacePath
+                  ? `folder:${JSON.stringify(scope.workspacePath)}`
+                  : '';
+                return bridge.callTool({
+                  turnId,
+                  toolName,
+                  args: input,
+                  actionId,
+                  boundWorkspaceId,
+                  projectScope,
+                });
+              },
             }),
           requestUserApproval: async ({ toolName, effects, input, actionId }) => {
             const scope = await turnAuthority.authorizeScope(
@@ -905,7 +928,7 @@ export function registerHostedAiGatewayHandlers(
                 operationId: actionId,
                 toolName,
                 input: input as Record<string, unknown>,
-                shellSupervision: 'destructive-only',
+                shellSupervision: supervision.shellSupervision,
                 permissions,
               });
               return approvalChoiceAllows(

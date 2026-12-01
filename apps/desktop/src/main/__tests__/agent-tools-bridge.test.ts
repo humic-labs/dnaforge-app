@@ -526,12 +526,21 @@ describe('agent tools bridge cancellation', () => {
       toolName: 'get_workspace',
       args: {},
       actionId: 'action-hosted-1',
+      boundWorkspaceId: 'folder:"/tmp/project-a"',
+      projectScope: { kind: 'project-roots', roots: ['/tmp/project-a'] },
     });
     await vi.waitFor(() => expect(sends).toHaveLength(1));
-    const payload = sends[0].payload as { requestId: string };
+    const payload = sends[0].payload as {
+      requestId: string;
+      auditMode?: string;
+      boundWorkspaceId?: string;
+      projectScope?: unknown;
+    };
+    expect(payload.auditMode).toBeUndefined();
     expect(payload).toMatchObject({
-      auditMode: 'local',
       turnId: 'turn-hosted-1',
+      boundWorkspaceId: 'folder:"/tmp/project-a"',
+      projectScope: { kind: 'project-roots', roots: ['/tmp/project-a'] },
       agentCapabilities: ['read-workspace'],
       request: {
         tool_name: 'get_workspace',

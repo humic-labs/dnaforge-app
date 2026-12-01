@@ -65,6 +65,9 @@ export interface AgentToolsBridgeServer {
     readonly toolName: string;
     readonly args: unknown;
     readonly actionId: string;
+    readonly boundWorkspaceId?: string;
+    readonly projectScope?: AgentProjectScope;
+    readonly auditMode?: 'local';
   }): Promise<RendererToolCallResponseShape>;
   close(): Promise<void>;
 }
@@ -190,7 +193,11 @@ export async function startAgentToolsBridge(
           {
             requestId: randomUUID(),
             turnId: request.turnId,
-            auditMode: 'local',
+            ...(request.auditMode ? { auditMode: request.auditMode } : {}),
+            ...(request.boundWorkspaceId !== undefined
+              ? { boundWorkspaceId: request.boundWorkspaceId }
+              : {}),
+            ...(request.projectScope ? { projectScope: request.projectScope } : {}),
             request: {
               tool_name: request.toolName,
               args: request.args,

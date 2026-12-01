@@ -28,4 +28,12 @@ describe('hostedAi IPC surface retirement', () => {
     }
     expect(preload).not.toContain('executeNativeTool:');
   });
+
+  it('threads supervision.shellSupervision instead of hardcoding destructive-only in Hosted Codex', () => {
+    const gatewayIpc = readFileSync(resolve(__dirname, 'hosted-ai-gateway.ts'), 'utf8');
+    expect(gatewayIpc).not.toContain("shellSupervision: 'destructive-only'");
+    expect(gatewayIpc).toContain('shellSupervision: supervision.shellSupervision');
+    expect(gatewayIpc).toContain('preapprovedByWorkflow');
+    expect(gatewayIpc).toContain('projectScope');
+  });
 });
