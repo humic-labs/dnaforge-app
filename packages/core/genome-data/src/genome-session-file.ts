@@ -272,12 +272,7 @@ function allTags(text: string, name: string): string[] {
 }
 
 function attributesOf(tag: string): Record<string, string> {
-  return readSettings(
-    tag,
-    /[A-Za-z_:][-A-Za-z0-9_:.]*/gu,
-    /\s*=\s*(?:"([^"]*)"|'([^']*)')/uy,
-    true
-  );
+  return readSettings(tag, 'xml');
 }
 
 function decodeXmlEntities(value: string): string {
@@ -294,29 +289,41 @@ function decodeXmlEntities(value: string): string {
 }
 
 function parseTrackLine(line: string): Record<string, string> {
-  return readSettings(
-    line.slice('track'.length),
-    /[A-Za-z_][A-Za-z0-9_]*/gu,
-    /=(?:"([^"]*)"|'([^']*)'|(\S+))/uy,
-    false
-  );
+  return readSettings(line.slice('track'.length), 'track');
 }
 
-function readSettings(
-  text: string,
-  names: RegExp,
-  values: RegExp,
-  xml: boolean
-): Record<string, string> {
+function skipWhitespace(text: string, start: number): number {
+  let cursor = start;
+  while (cursor < text.length && /\s/u.test(text[cursor]!)) cursor += 1;
+  return cursor;
+}
+
+function readSettings(text: string, format: 'xml' | 'track'): Record<string, string> {
   const settings: Record<string, string> = {};
+  const xml = format === 'xml';
+  const names = xml ? /[A-Za-z_:][-A-Za-z0-9_:.]*/gu : /[A-Za-z_][A-Za-z0-9_]*/gu;
   let name: RegExpExecArray | null;
   while ((name = names.exec(text)) !== null) {
-    values.lastIndex = names.lastIndex;
-    const match = values.exec(text);
-    if (!match) continue;
-    const value = match[1] ?? match[2] ?? match[3] ?? '';
-    settings[xml ? name[0] : name[0].toLowerCase()] = xml ? decodeXmlEntities(value) : value;
-    names.lastIndex = values.lastIndex;
+    const equals = xml ? skipWhitespace(text, names.lastIndex) : names.lastIndex;
+    if (text[equals] !== '=') continue;
+    const start = xml ? skipWhitespace(text, equals + 1) : equals + 1;
+    const quote = text[start];
+    if (quote === '"' || quote === "'") {
+      const close = text.indexOf(quote, start + 1);
+      if (close >= 0) {
+        const value = text.slice(start + 1, close);
+        settings[xml ? name[0] : name[0].toLowerCase()] = xml ? decodeXmlEntities(value) : value;
+        names.lastIndex = close + 1;
+        continue;
+      }
+    }
+    if (xml) continue;
+    let end = start;
+    while (end < text.length && !/\s/u.test(text[end]!)) end += 1;
+    if (end > start) {
+      settings[name[0].toLowerCase()] = text.slice(start, end);
+      names.lastIndex = end;
+    }
   }
   return settings;
 }
