@@ -751,12 +751,14 @@ export const usePageStore = create<PageStore>()(
             rows[0].content === JSON.stringify(content)
           ) {
             const page = rowToPage(rows[0]);
-            const listItem = rowToListItem(rows[0]);
-            set((state) => ({
-              pages: { ...state.pages, [id]: page },
-              pageList: [listItem, ...state.pageList.filter((item) => item.id !== id)],
-            }));
-            return true;
+            if (page) {
+              const listItem = rowToListItem(rows[0]);
+              set((state) => ({
+                pages: { ...state.pages, [id]: page },
+                pageList: [listItem, ...state.pageList.filter((item) => item.id !== id)],
+              }));
+              return true;
+            }
           }
 
           const published = repair.changed

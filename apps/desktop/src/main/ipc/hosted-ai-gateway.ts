@@ -892,9 +892,10 @@ export function registerHostedAiGatewayHandlers(
                   turnBindingToken,
                   request
                 );
-                const projectScope = scope.workspacePath
-                  ? ({ kind: 'project-roots', roots: [scope.workspacePath] } as const)
-                  : ({ kind: 'project-roots', roots: [] } as const);
+                const projectScope = {
+                  kind: 'project-roots' as const,
+                  roots: scope.workspacePath ? [scope.workspacePath] : [],
+                };
                 const boundWorkspaceId = scope.workspacePath
                   ? `folder:${JSON.stringify(scope.workspacePath)}`
                   : '';

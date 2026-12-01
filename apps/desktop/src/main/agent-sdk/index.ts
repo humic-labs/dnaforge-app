@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
 import type {
   AgentAuthBoundaryFailureShape,
+  AgentAuthProviderResultShape,
   AgentCliPathOverridesShape,
   AgentTransport,
 } from '../../shared/agent-runtime-ipc';
@@ -309,13 +310,13 @@ export function registerAgentSdkHandlers(): void {
     }
     const sanitizedAuth = sanitizeAuthOptions(transport, options);
     if (!sanitizedAuth.ok) {
-      const invalidOverrideResult: AgentAuthBoundaryFailureShape = {
+      const invalidOverrideResult: AgentAuthProviderResultShape = {
         authId: sanitizedAuth.authId,
         transport,
         ok: false,
-        status: 'failed' as const,
-        failureKind: 'handler_error' as const,
-        command: [] as string[],
+        status: 'failed',
+        failureKind: 'handler_error',
+        command: [],
         output: '',
         error: sanitizedAuth.error,
         durationMs: 0,
