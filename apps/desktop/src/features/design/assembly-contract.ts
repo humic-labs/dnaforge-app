@@ -1,3 +1,5 @@
+import { GOLDEN_GATE_ENZYME_SPECS } from '@waypoint/sequence-utils';
+
 export type AssemblyMethod = 'gibson' | 'nebuilder' | 'goldengate';
 
 export const GOLDEN_GATE_ENZYME_NAMES = ['BsaI', 'BbsI', 'BsmBI', 'SapI'] as const;
@@ -75,12 +77,7 @@ export const ENZYME_SPECS: Record<
     spacer: string;
     padding5prime: string;
   }
-> = {
-  BsaI: { site: 'GGTCTC', cutOffset: 1, overhangLength: 4, spacer: 'A', padding5prime: 'GCGC' },
-  BbsI: { site: 'GAAGAC', cutOffset: 2, overhangLength: 4, spacer: 'AA', padding5prime: 'GCGC' },
-  BsmBI: { site: 'CGTCTC', cutOffset: 1, overhangLength: 4, spacer: 'A', padding5prime: 'GCGC' },
-  SapI: { site: 'GCTCTTC', cutOffset: 1, overhangLength: 3, spacer: 'AAA', padding5prime: 'GCGC' },
-};
+> = GOLDEN_GATE_ENZYME_SPECS;
 
 export interface GoldenGateConfig {
   enzyme: GoldenGateEnzyme;
