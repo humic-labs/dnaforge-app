@@ -1327,6 +1327,7 @@ productQuit = createQuitPromptBinding({
       freezeRenderer: controls.freezeRenderer,
       restoreRenderer: controls.restoreRenderer,
       concealRenderer: controls.concealRenderer,
+      authorizeQuit: controls.authorizeQuit,
       showUpdateStatus: showMacUpdateStatus,
       killSidecar: async () => {
         await killSidecar();

@@ -98,3 +98,77 @@ it('permits a new quit attempt after the pending attempt is canceled', async () 
   }
   expect(runQuit).toHaveBeenCalledTimes(2);
 });
+
+it('authorizes quit before onQuitFailed re-enters onBeforeQuit when runQuit rejects or throws', async () => {
+  for (const mode of ['reject', 'throw'] as const) {
+    const queued: Array<() => void> = [];
+    const window = { isDestroyed: () => false, hide: vi.fn() };
+    let reenteredPrevented = false;
+    const binding = createQuitPromptBinding({
+      isSuppressed: () => false,
+      isCutoverBuild: () => false,
+      getDirty: () => ({ hasDirtyWork: false, details: '' }),
+      isUpdateStaged: () => false,
+      hasConsent: () => true,
+      grantConsent: vi.fn(),
+      showDialog: async () => 'proceed',
+      getWindow: () => window,
+      schedule: (run) => queued.push(run),
+      runQuit: () => {
+        if (mode === 'throw') throw new Error('sync quit failure');
+        return Promise.reject(new Error('async quit failure'));
+      },
+      onQuitFailed: () => {
+        binding.onBeforeQuit({
+          preventDefault: () => {
+            reenteredPrevented = true;
+          },
+        });
+      },
+    });
+
+    binding.onBeforeQuit({ preventDefault: vi.fn() });
+    queued.shift()!();
+    await settle();
+
+    expect(reenteredPrevented).toBe(false);
+    const closePrevented = vi.fn();
+    binding.onWindowClose({ preventDefault: closePrevented }, window);
+    expect(closePrevented).not.toHaveBeenCalled();
+  }
+});
+
+it('does not deadlock quit when runQuit recovers via authorizeQuit before concealRenderer', async () => {
+  const queued: Array<() => void> = [];
+  const window = { isDestroyed: () => false, hide: vi.fn() };
+  let reenteredPrevented = false;
+  const binding = createQuitPromptBinding({
+    isSuppressed: () => false,
+    isCutoverBuild: () => false,
+    getDirty: () => ({ hasDirtyWork: false, details: '' }),
+    isUpdateStaged: () => false,
+    hasConsent: () => true,
+    grantConsent: vi.fn(),
+    showDialog: async () => 'proceed',
+    getWindow: () => window,
+    schedule: (run) => queued.push(run),
+    runQuit: async (controls) => {
+      controls.authorizeQuit();
+      binding.onBeforeQuit({
+        preventDefault: () => {
+          reenteredPrevented = true;
+        },
+      });
+      return { cancelled: false };
+    },
+  });
+
+  binding.onBeforeQuit({ preventDefault: vi.fn() });
+  queued.shift()!();
+  await settle();
+
+  expect(reenteredPrevented).toBe(false);
+  const closePrevented = vi.fn();
+  binding.onWindowClose({ preventDefault: closePrevented }, window);
+  expect(closePrevented).not.toHaveBeenCalled();
+});
