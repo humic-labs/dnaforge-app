@@ -19,7 +19,12 @@ import { basename, isAbsolute, join } from 'path';
 import { HARD_CAP_BYTES, OversizedFileError } from '../../shared/oversized-guard';
 import { planMoveIntoDirectory } from '../move-path';
 import { movePathWithoutReplacement, renamePathWithoutReplacement } from '../move-path-exclusively';
-import { assertSafePath, withSafeWritablePath, withSafeWritablePaths } from './path-allowlist';
+import {
+  assertSafePath,
+  resolveCanonicalPath,
+  withSafeWritablePath,
+  withSafeWritablePaths,
+} from './path-allowlist';
 import { createRegisteredSequencePackagePublicationContext } from '../sequence-package-registry-publication';
 import { acquireQuickLookRendererMutationLease } from '../workspace-git';
 import {
@@ -1026,8 +1031,12 @@ export function registerFilesystemHandlers(): void {
       return contentHashInMain(input);
     },
     readDir: async (_event, dirPath: string) => {
-      await assertSafePath(dirPath);
-      const entries = await readdir(dirPath, { withFileTypes: true });
+      const canonicalDir = await assertSafePath(dirPath);
+      const canonicalUserData = await resolveCanonicalPath(app.getPath('userData'));
+      if (canonicalDir === canonicalUserData) {
+        throw new Error(`Path access denied: ${canonicalDir}`);
+      }
+      const entries = await readdir(canonicalDir, { withFileTypes: true });
       return entries.map((entry) => ({
         name: entry.name,
         isDirectory: entry.isDirectory(),

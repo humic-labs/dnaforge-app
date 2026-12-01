@@ -1,8 +1,12 @@
 import { app } from 'electron';
-import { getAdmittedProjectRoots } from '../admitted-project-roots';
+import {
+  getAdmittedProjectRoots,
+  getDialogGrantedPaths,
+  getDialogWritablePaths,
+} from '../admitted-project-roots';
 import { lstat, realpath } from 'fs/promises';
-import { basename, dirname, isAbsolute, join, resolve } from 'path';
-import { isPathInsideAnyBoundary } from '../../shared/path-boundary';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
+import { isPathInsideAnyBoundary, isPathInsideBoundary } from '../../shared/path-boundary';
 import type { AdmittedReadPathAdmission } from '../../shared/admitted-file-read';
 import { QUICK_LOOK_PACKAGE_STORE_DIRECTORY } from '../../shared/file-associations';
 import { resolveReferenceAssetCacheRoot } from '../reference-assets/reference-asset-cache-root';
@@ -11,6 +15,115 @@ import {
   acquireQuickLookRendererMutationLease,
   isQuickLookPromotionMutationBlocked,
 } from '../workspace-git';
+import { getProtectedCredentialRoots } from './keyring';
+
+const PROTECTED_USER_DATA_ENTRIES = new Set<string>([
+  'credentials',
+  'cookies',
+  'cookies-journal',
+  'network',
+  'local storage',
+  'session storage',
+  'indexeddb',
+  'partitions',
+  'preferences',
+  'local state',
+  'sharedstorage',
+  'webstorage',
+  'trust tokens',
+  'transportsecurity',
+  'dips',
+  'dips-wal',
+  'dips-shm',
+  'singletonlock',
+  'singletoncookie',
+  'singletonsocket',
+  'service worker',
+  'blob_storage',
+  'databases',
+  'file system',
+  'dawncache',
+  'gpucache',
+  'code cache',
+  'cache',
+  'preview-ownership.json',
+  'telemetry-consent.json',
+]);
+
+const PROTECTED_USER_DATA_DB_PATTERN =
+  /^(?:(?:dnaforge|waypoint)\.db(?:[.-].*)?|.*\.(?:db|db-wal|db-shm|db-journal|sqlite|sqlite3|sqlite-wal|sqlite-shm))$/i;
+
+const PROTECTED_HOME_RELATIVE_PATHS = [
+  '.ssh',
+  '.aws',
+  '.gnupg',
+  '.gpg',
+  '.kube',
+  '.docker',
+  '.azure',
+  '.gcloud',
+  '.config/gcloud',
+  '.config/gh',
+  '.config/op',
+  '.config/1Password',
+  '.password-store',
+  '.pki',
+  '.claude',
+  '.codex',
+  '.grok',
+  '.cargo',
+  '.npm',
+  '.local/share/keyrings',
+  '.mozilla',
+  'Library/Keychains',
+  'Library/Cookies',
+  'Library/Safari',
+  'Library/Mail',
+  'Library/Messages',
+  'Library/Group Containers',
+  'Library/Application Support/Google/Chrome',
+  'Library/Application Support/Firefox',
+  'Library/Application Support/BraveSoftware',
+  'Library/Application Support/Microsoft Edge',
+  'Library/Application Support/1Password',
+  'AppData/Local/Google/Chrome',
+  'AppData/Local/Microsoft/Credentials',
+  'AppData/Roaming/Microsoft/Protect',
+  'AppData/Roaming/Microsoft/Credentials',
+  '.zshrc',
+  '.zshenv',
+  '.zprofile',
+  '.zlogin',
+  '.zlogout',
+  '.bashrc',
+  '.bash_profile',
+  '.bash_login',
+  '.bash_logout',
+  '.profile',
+  '.cshrc',
+  '.tcshrc',
+  '.kshrc',
+  '.shinit',
+  '.gitconfig',
+  '.git-credentials',
+  '.netrc',
+  '.npmrc',
+  '.yarnrc',
+  '.yarnrc.yml',
+  '.pypirc',
+  '.vault-token',
+  '.env',
+  '.curlrc',
+  '.wgetrc',
+  '.bash_history',
+  '.zsh_history',
+  '.python_history',
+  '.node_repl_history',
+  '.lesshst',
+  '.psql_history',
+  '.mysql_history',
+  '.viminfo',
+].map((entry) => entry.toLowerCase());
 
 let allowedRoots: string[] | null = null;
 let canonicalAllowedRoots: Promise<readonly string[]> | null = null;
@@ -18,17 +131,17 @@ let canonicalAllowedRoots: Promise<readonly string[]> | null = null;
 function getDefaultAllowedRoots(): string[] {
   if (!allowedRoots) {
     allowedRoots = [app.getPath('userData'), app.getPath('home')];
-    if (process.platform === 'darwin') {
-      allowedRoots.push('/Volumes');
-    } else if (process.platform === 'linux') {
-      allowedRoots.push('/media', '/mnt', '/run/media');
-    }
   }
   return allowedRoots;
 }
 
 export function getAllowedRoots(): string[] {
-  return [...getDefaultAllowedRoots(), ...getAdmittedProjectRoots()];
+  return [
+    ...getDefaultAllowedRoots(),
+    ...getAdmittedProjectRoots(),
+    ...getDialogGrantedPaths(),
+    ...getDialogWritablePaths(),
+  ];
 }
 
 export interface SafePathOptions {
@@ -68,7 +181,45 @@ async function getCanonicalAllowedRoots(): Promise<readonly string[]> {
   canonicalAllowedRoots ??= Promise.all(
     getDefaultAllowedRoots().map((root) => resolveCanonicalPath(root))
   );
-  return [...(await canonicalAllowedRoots), ...getAdmittedProjectRoots()];
+  return [
+    ...(await canonicalAllowedRoots),
+    ...getAdmittedProjectRoots(),
+    ...getDialogGrantedPaths(),
+    ...getDialogWritablePaths(),
+  ];
+}
+
+async function assertNotProtectedPath(candidatePath: string): Promise<void> {
+  const [canonicalUserData, canonicalHome, ...canonicalCredentialRoots] = await Promise.all([
+    resolveCanonicalPath(app.getPath('userData')),
+    resolveCanonicalPath(app.getPath('home')),
+    ...getProtectedCredentialRoots().map((root) => resolveCanonicalPath(root)),
+  ]);
+
+  if (isPathInsideAnyBoundary(candidatePath, canonicalCredentialRoots)) {
+    throw new Error(`Path access denied: ${candidatePath}`);
+  }
+
+  if (isPathInsideBoundary(candidatePath, canonicalUserData) && candidatePath !== canonicalUserData) {
+    const rel = relative(canonicalUserData, candidatePath).replace(/\\/g, '/');
+    const firstSegment = rel.split('/')[0] ?? '';
+    const firstLower = firstSegment.toLowerCase();
+    if (
+      PROTECTED_USER_DATA_ENTRIES.has(firstLower) ||
+      PROTECTED_USER_DATA_DB_PATTERN.test(firstSegment)
+    ) {
+      throw new Error(`Path access denied: ${candidatePath}`);
+    }
+  }
+
+  if (isPathInsideBoundary(candidatePath, canonicalHome) && candidatePath !== canonicalHome) {
+    const relLower = relative(canonicalHome, candidatePath).replace(/\\/g, '/').toLowerCase();
+    for (const protectedEntry of PROTECTED_HOME_RELATIVE_PATHS) {
+      if (relLower === protectedEntry || relLower.startsWith(`${protectedEntry}/`)) {
+        throw new Error(`Path access denied: ${candidatePath}`);
+      }
+    }
+  }
 }
 
 export async function assertSafePath(
@@ -85,6 +236,7 @@ export async function assertSafePath(
     getCanonicalAllowedRoots(),
   ]);
   assertInsideAllowedRoots(candidatePath, roots);
+  await assertNotProtectedPath(candidatePath);
   return candidatePath;
 }
 
@@ -148,6 +300,16 @@ export async function assertSafeWritablePath(
     throw new Error(
       `Renderer mutation of an active Quick Look promotion is denied: ${candidatePath}`
     );
+  }
+  const [canonicalHome, ...canonicalCredentialRoots] = await Promise.all([
+    resolveCanonicalPath(app.getPath('home')),
+    ...getProtectedCredentialRoots().map((root) => resolveCanonicalPath(root)),
+  ]);
+  if (
+    candidatePath === canonicalHome ||
+    canonicalCredentialRoots.some((root) => isPathInsideBoundary(root, candidatePath))
+  ) {
+    throw new Error(`Path access denied: ${candidatePath}`);
   }
   return candidatePath;
 }
