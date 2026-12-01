@@ -2798,6 +2798,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   const trackViewSession = useTrackViewSessionSource(tab, {
     referenceName: assembly?.displayName ?? tab.label,
     readyForDirtyCheck:
+      Boolean(assembly) &&
       liveViewportRange !== null &&
       visibleAnnotationTrackIds !== null &&
       orderedAnnotationTrackIds !== null &&
