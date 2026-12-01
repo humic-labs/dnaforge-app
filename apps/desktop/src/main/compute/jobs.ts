@@ -85,20 +85,37 @@ function iso(ms: number | null): string | null {
   return ms === null ? null : new Date(ms).toISOString();
 }
 
-function toRecord(row: Row): ComputeJobRecord {
-  let settings: Record<string, unknown> = {};
+function parseJsonOrFallback<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
   try {
-    settings = JSON.parse(row.settings_json) as Record<string, unknown>;
+    return JSON.parse(raw) as T;
   } catch {
-    settings = {};
+    return fallback;
   }
-  let importedPaths: string[] = [];
-  try {
-    importedPaths = row.imported_paths_json
-      ? (JSON.parse(row.imported_paths_json) as string[])
-      : [];
-  } catch {
-    importedPaths = [];
+}
+
+function toRecord(row: Row): ComputeJobRecord {
+  const parsedSettings = parseJsonOrFallback<unknown>(row.settings_json, {});
+  const settings =
+    parsedSettings && typeof parsedSettings === 'object' && !Array.isArray(parsedSettings)
+      ? (parsedSettings as Record<string, unknown>)
+      : {};
+  const parsedImportedPaths = parseJsonOrFallback<unknown>(row.imported_paths_json, []);
+  const importedPaths = Array.isArray(parsedImportedPaths)
+    ? parsedImportedPaths.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+  const parsedInputFiles = parseJsonOrFallback<unknown>(row.input_files_json, []);
+  const inputFiles = Array.isArray(parsedInputFiles)
+    ? (parsedInputFiles as ComputeJobRecord['inputFiles'])
+    : [];
+  const rawResultTarget = parseJsonOrFallback<unknown>(row.result_target_json, null);
+  let resultTarget: ComputeJobRecord['resultTarget'] = null;
+  if (rawResultTarget !== null) {
+    try {
+      resultTarget = parseComputeResultTarget(rawResultTarget);
+    } catch {
+      resultTarget = null;
+    }
   }
   return {
     id: row.id,
@@ -109,10 +126,8 @@ function toRecord(row: Row): ComputeJobRecord {
     settings,
     requestHash: row.request_hash ?? null,
     idempotencyKey: row.idempotency_key ?? null,
-    inputFiles: row.input_files_json ? JSON.parse(row.input_files_json) : [],
-    resultTarget: row.result_target_json
-      ? parseComputeResultTarget(JSON.parse(row.result_target_json))
-      : null,
+    inputFiles,
+    resultTarget,
     remoteId: row.provider_job_ref,
     state: row.state as ComputeJobState,
     providerState: row.provider_state,
@@ -185,7 +200,10 @@ export function relocateImportedResult(
   const removed = new Set(input.removed);
   let updated = 0;
   for (const row of rows) {
-    const paths = row.imported_paths_json ? (JSON.parse(row.imported_paths_json) as string[]) : [];
+    const parsedPaths = parseJsonOrFallback<unknown>(row.imported_paths_json, []);
+    const paths = Array.isArray(parsedPaths)
+      ? parsedPaths.filter((entry): entry is string => typeof entry === 'string')
+      : [];
     if (!paths.some((path) => path in input.moved || removed.has(path))) continue;
     const relocated = [
       ...new Set(
@@ -217,6 +235,7 @@ export class ComputeJobRegistry {
   private readonly requestedRecoveryRetries = new Set<string>();
   private readonly recoveryTails = new Map<string, Promise<void>>();
   private readonly recoveryRetryTimers = new Map<string, { cancel: () => void }>();
+  private readonly activePollControllers = new Set<AbortController>();
 
   constructor(deps: ComputeJobsDeps) {
     this.deps = {
@@ -378,9 +397,7 @@ export class ComputeJobRegistry {
       .db()
       .prepare(`SELECT import_details_json FROM compute_jobs WHERE id = ?`)
       .get(id) as { import_details_json: string | null } | undefined;
-    return row?.import_details_json
-      ? (JSON.parse(row.import_details_json) as ComputeImportDetails)
-      : null;
+    return parseJsonOrFallback<ComputeImportDetails | null>(row?.import_details_json, null);
   }
 
   get(id: string): ComputeJobRecord | null {
@@ -677,6 +694,8 @@ export class ComputeJobRegistry {
     this.stopped = true;
     this.timer?.cancel();
     this.timer = null;
+    for (const controller of this.activePollControllers) controller.abort();
+    this.activePollControllers.clear();
     for (const timer of this.recoveryRetryTimers.values()) timer.cancel();
     this.recoveryRetryTimers.clear();
   }
@@ -703,7 +722,7 @@ export class ComputeJobRegistry {
   }
 
   async pollDue(): Promise<number> {
-    if (this.polling) return 0;
+    if (this.stopped || this.polling) return 0;
     this.polling = true;
     try {
       const now = this.deps.now();
@@ -714,6 +733,7 @@ export class ComputeJobRegistry {
         )
         .all(now) as Row[];
       for (const row of rows) {
+        if (this.stopped) break;
         await this.pollOne(toRecord(row));
       }
       return rows.length;
@@ -723,7 +743,9 @@ export class ComputeJobRegistry {
   }
 
   private async pollOne(job: ComputeJobRecord): Promise<void> {
+    if (this.stopped) return;
     const outcome = await this.readPollOutcome(job);
+    if (this.stopped) return;
     const now = this.deps.now();
     const age = now - new Date(job.createdAt).getTime();
     if (outcome.kind === 'retry') {
@@ -772,10 +794,17 @@ export class ComputeJobRegistry {
   private async readPollOutcome(job: ComputeJobRecord): Promise<PollOutcome> {
     if (!job.remoteId) return { kind: 'retry', error: 'job has no provider id' };
     let pollSignal: AbortSignal | undefined;
+    const stopController = new AbortController();
+    this.activePollControllers.add(stopController);
     try {
       const secret = await this.deps.readCredential(job.provider);
+      if (this.stopped) return { kind: 'retry', error: 'compute job poller stopped' };
       if (!secret) return { kind: 'retry', error: 'no credential connected for this provider' };
       pollSignal = this.deps.createPollAbortSignal();
+      const combinedSignal =
+        pollSignal instanceof AbortSignal
+          ? AbortSignal.any([pollSignal, stopController.signal])
+          : stopController.signal;
       const response = await this.deps.sidecarFetch(
         `/compute/${encodeURIComponent(job.provider)}/status`,
         {
@@ -786,7 +815,7 @@ export class ComputeJobRegistry {
             remote_id: job.remoteId,
             tool_id: job.toolId,
           }),
-          signal: pollSignal,
+          signal: combinedSignal,
         }
       );
       if (!response.ok) {
@@ -807,12 +836,16 @@ export class ComputeJobRegistry {
     } catch (error) {
       return {
         kind: 'retry',
-        error: pollSignal?.aborted
-          ? 'provider status request timed out'
-          : error instanceof Error
-            ? error.message
-            : String(error),
+        error: stopController.signal.aborted
+          ? 'compute job poller stopped'
+          : pollSignal?.aborted
+            ? 'provider status request timed out'
+            : error instanceof Error
+              ? error.message
+              : String(error),
       };
+    } finally {
+      this.activePollControllers.delete(stopController);
     }
   }
 

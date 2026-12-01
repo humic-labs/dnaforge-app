@@ -38,7 +38,7 @@ import { ProfileAlreadyOwnedError } from './profile-already-owned';
 import { RELEASE_BUILD_IDENTITY } from './release-stamp';
 import { isQualificationEphemeralAuthEnabled } from './qualification-auth-state';
 import { migrateClonedDevProfileWorkspacePaths } from './dev-profile-workspace-path-migration';
-import { registerAllIpcHandlers } from './ipc';
+import { registerAllIpcHandlers, stopComputeJobs } from './ipc';
 import { shutdownHostedAiGatewayHandlers } from './ipc/hosted-ai-gateway';
 import { remoteGenomicsRuntime } from './remote-genomics-runtime';
 import { remoteEndpointExplorer } from './remote-endpoint-explorer';
@@ -1284,6 +1284,7 @@ export const productStartup = app
   });
 
 app.once('will-quit', () => {
+  stopComputeJobs();
   stopTerminalSessions();
   mainFeaturesWillQuit();
   assemblyAnnotationSceneResourceRegistry.dispose();
@@ -1330,10 +1331,12 @@ productQuit = createQuitPromptBinding({
       authorizeQuit: controls.authorizeQuit,
       showUpdateStatus: showMacUpdateStatus,
       killSidecar: async () => {
+        stopComputeJobs();
         await killSidecar();
       },
       closeDatabase: async () => {
         await runShutdownSteps([
+          { name: 'compute job poller', run: stopComputeJobs },
           {
             name: 'native terminal sessions',
             run: async () => {

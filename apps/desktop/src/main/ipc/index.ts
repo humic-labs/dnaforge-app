@@ -110,6 +110,13 @@ export interface RegisterAllIpcHandlersDeps {
   sendComputeJobTerminal?: (event: ComputeJobTerminalEvent) => void;
 }
 
+let activeComputeJobs: ComputeJobRegistry | null = null;
+
+export function stopComputeJobs(): void {
+  activeComputeJobs?.stop();
+  activeComputeJobs = null;
+}
+
 export function registerAllIpcHandlers(deps: RegisterAllIpcHandlersDeps = {}): void {
   handleGroup(pathContract, {
     appDataDir: () => app.getPath('userData'),
@@ -242,6 +249,8 @@ export function registerAllIpcHandlers(deps: RegisterAllIpcHandlersDeps = {}): v
     observeLifecycle: trackComputeJobObserved,
     recoverLegacyResult: recoverLegacyComputeResult,
   });
+  activeComputeJobs?.stop();
+  activeComputeJobs = computeJobs;
   registerComputeHandlers({
     sidecarFetch: async (pathOrUrl, init) => {
       await sidecarSessionAuthority.waitForReadySnapshot(30_000);

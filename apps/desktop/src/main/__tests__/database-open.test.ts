@@ -27,10 +27,10 @@ vi.mock('better-sqlite3', async (importOriginal) => {
   };
 });
 
-import { closeDatabase, getDatabaseHealth, getDb } from '../ipc/database';
+import { closeDatabase, getDatabaseHealth, getDb, reopenDatabase } from '../ipc/database';
 
 afterEach(() => {
-  closeDatabase();
+  closeDatabase({ allowReopen: true });
   if (mocks.profile) rmSync(mocks.profile, { recursive: true, force: true });
   vi.clearAllMocks();
 });
@@ -71,4 +71,16 @@ it('reports diagnostics from the active native connection', () => {
     error: null,
     connection: { journalMode: 'wal', foreignKeys: 0, schemaVersion: 37 },
   });
+});
+
+it('refuses silent reopening via getDb after closeDatabase until reopenDatabase is called', () => {
+  mocks.profile = mkdtempSync(join(tmpdir(), 'native-db-close-latch-'));
+  const opened = getDb({ interactive: false });
+  expect(opened.open).toBe(true);
+
+  closeDatabase();
+  expect(() => getDb({ interactive: false })).toThrow(/closed/i);
+
+  const reopened = reopenDatabase();
+  expect(reopened.open).toBe(true);
 });

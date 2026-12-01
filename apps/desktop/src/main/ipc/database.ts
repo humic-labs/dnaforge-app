@@ -118,6 +118,7 @@ import {
 } from '../entity-projection-receipts';
 
 let db: Database.Database | null = null;
+let databaseClosedForShutdown = false;
 
 export { armRendererTransactionCrashCleanup } from '../workspace-sync-database-fence';
 
@@ -141,6 +142,9 @@ export function getDbPath(): string {
 }
 
 export function getDb(options: { interactive?: boolean } = {}): Database.Database {
+  if (databaseClosedForShutdown) {
+    throw new Error('Database has been closed for shutdown.');
+  }
   if (!db) {
     const dbPath = getDbPath();
     console.log('[DB] Opening database at:', dbPath);
@@ -162,6 +166,7 @@ export function getDb(options: { interactive?: boolean } = {}): Database.Databas
 }
 
 export function reopenDatabase(): Database.Database {
+  databaseClosedForShutdown = false;
   if (db) {
     try {
       db.close();
@@ -1004,7 +1009,8 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
   });
 }
 
-export function closeDatabase(): void {
+export function closeDatabase(options: { allowReopen?: boolean } = {}): void {
+  databaseClosedForShutdown = options.allowReopen !== true;
   if (db) {
     db.close();
     db = null;
