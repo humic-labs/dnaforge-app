@@ -130,7 +130,10 @@ class JobEventSubscription:
                     yield event
             yield {
                 "event": self._job.status,
-                "data": self._manager.snapshot(self._job.id) or self._job.snapshot(),
+                "data": self._manager.snapshot(
+                    self._job.id, consume_delivery=False
+                )
+                or self._job.snapshot(),
             }
         finally:
             self.close()
@@ -185,7 +188,9 @@ class JobManager:
             return None
         return job
 
-    def snapshot(self, job_id: str) -> dict[str, Any] | None:
+    def snapshot(
+        self, job_id: str, *, consume_delivery: bool = True
+    ) -> dict[str, Any] | None:
         """Return transport state, loading terminal payloads from SQLite.
 
         JobRecord is deliberately lightweight. Ordinary tool results have one
@@ -205,7 +210,8 @@ class JobManager:
             return snapshot
         if job.delivery_result is not None:
             snapshot["result"] = job.delivery_result
-            job.delivery_result = None
+            if consume_delivery:
+                job.delivery_result = None
             return snapshot
         result = action.get("result_json")
         error = action.get("error_json")
@@ -501,6 +507,8 @@ class JobManager:
             async with get_pool_manager().get(spec.pool).slot():
                 result = await _maybe_await(handler(args, context))
 
+            if job.status in TERMINAL_JOB_STATUSES:
+                return
             if not (isinstance(result, dict) and result.get("ok") is False):
                 validate_tool_value(result, spec.outputs, output=True)
             persisted_result = (
@@ -559,6 +567,8 @@ class JobManager:
             self._push_event(job, job.status, job.snapshot())
             self._compact_terminal(job)
         except ToolExecutionFailure as exc:
+            if job.status in TERMINAL_JOB_STATUSES:
+                return
             is_canceled = exc.code == "CANCELED"
             job.status = "canceled" if is_canceled else "failed"
             error = exc.to_error()
@@ -595,6 +605,8 @@ class JobManager:
             self._push_event(job, job.status, job.snapshot())
             self._compact_terminal(job)
         except Exception as exc:
+            if job.status in TERMINAL_JOB_STATUSES:
+                return
             job.status = "failed"
             error = {"code": "HANDLER_ERROR", "message": str(exc)}
             self._settle_action(job, error=error)
@@ -678,10 +690,8 @@ class JobManager:
         return settled
 
     def _push_event(self, job: JobRecord, event: str, data: dict[str, Any]) -> None:
-        if (
-            event in TERMINAL_JOB_STATUSES
-            and job.events
-            and job.events[-1].get("event") == event
+        if event in TERMINAL_JOB_STATUSES and any(
+            existing.get("event") in TERMINAL_JOB_STATUSES for existing in job.events
         ):
             return
         payload = {"event": event, "data": data}

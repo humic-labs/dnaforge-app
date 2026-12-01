@@ -1123,3 +1123,68 @@ async def test_optional_observation_transport_failure_preserves_job_result_and_c
     assert job.task is None
     assert job.terminal_expires_at is not None
     assert manager.snapshot(job.id)["result"]["ok"] is True
+
+
+@pytest.mark.asyncio
+async def test_event_stream_does_not_consume_projected_delivery_result():
+    manager = JobManager()
+    registered = RegisteredTool(
+        spec=_immediate_tool(),
+        replay_policy=ToolReplayPolicy.EXECUTE,
+        audit_result_projector=lambda _result: {
+            "schema_version": 1,
+            "payload_sha256": "sha256:projection",
+        },
+    )
+
+    async def handler(_args: dict, _context: ToolContext) -> dict:
+        return {"scientific": "LIVE-PAYLOAD"}
+
+    job = await manager.submit(
+        spec=registered.spec,
+        args={},
+        handler=handler,
+        reuse_cached_result=False,
+        persisted_result_projector=registered.persisted_result,
+    )
+
+    first_stream = [event async for event in manager.event_stream(job.id)]
+    second_stream = [event async for event in manager.event_stream(job.id)]
+    assert first_stream[-1]["event"] == "completed"
+    assert first_stream[-1]["data"]["result"] == {"scientific": "LIVE-PAYLOAD"}
+    assert second_stream[-1]["data"]["result"] == {"scientific": "LIVE-PAYLOAD"}
+
+    http_snapshot = manager.snapshot(job.id)
+    assert http_snapshot is not None
+    assert http_snapshot["result"] == {"scientific": "LIVE-PAYLOAD"}
+
+    retained = manager.snapshot(job.id)
+    assert retained is not None
+    assert "result" not in retained
+    assert retained["resultProjection"] == {
+        "schema_version": 1,
+        "payload_sha256": "sha256:projection",
+    }
+
+
+@pytest.mark.asyncio
+async def test_push_event_never_emits_conflicting_terminal_event_after_terminal_state():
+    manager = JobManager()
+    job = await manager.submit(
+        spec=_immediate_tool(),
+        args={},
+        handler=_sleepy_handler,
+    )
+    assert job.status == "completed"
+    terminal_events_before = [
+        e["event"] for e in job.events if e["event"] in ("completed", "failed", "canceled")
+    ]
+    assert terminal_events_before == ["completed"]
+
+    manager._push_event(job, "canceled", {"status": "canceled"})
+    manager._push_event(job, "failed", {"status": "failed"})
+
+    terminal_events_after = [
+        e["event"] for e in job.events if e["event"] in ("completed", "failed", "canceled")
+    ]
+    assert terminal_events_after == ["completed"]
