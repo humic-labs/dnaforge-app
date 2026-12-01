@@ -1,10 +1,10 @@
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::Read;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use dna_assembly::{bind_one_target, Binding, Primer};
+use dna_assembly::{bind_one_target_with_topology, Binding, Primer};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -58,10 +58,16 @@ struct ParseGenbankResponse {
     records: Vec<genbank::ParsedRecord>,
 }
 
+fn default_circular() -> bool {
+    true
+}
+
 #[derive(Debug, Deserialize)]
 struct Target {
     name: String,
     sequence: String,
+    #[serde(default = "default_circular")]
+    circular: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,16 +122,24 @@ fn run_parse_genbank(input: Option<String>) -> Result<()> {
     Ok(())
 }
 
-fn run_bind(input: Option<String>) -> Result<()> {
-    let raw = read_input(input)?;
-    let req: BindRequest = serde_json::from_str(&raw).context("parse bind request JSON")?;
+fn execute_bind(req: BindRequest) -> Result<BindResponse> {
+    let mut seen_targets: HashSet<&str> = HashSet::with_capacity(req.targets.len());
+    for target in &req.targets {
+        if !seen_targets.insert(target.name.as_str()) {
+            anyhow::bail!("duplicate target name: {}", target.name);
+        }
+    }
 
     let per_target: Vec<(String, Vec<Binding>, Vec<usize>)> = req
         .targets
         .par_iter()
         .map(|t| {
-            let (bindings, deferred) =
-                bind_one_target(&t.sequence, &req.primers, req.max_edit.unwrap_or(2));
+            let (bindings, deferred) = bind_one_target_with_topology(
+                &t.sequence,
+                &req.primers,
+                req.max_edit.unwrap_or(2),
+                t.circular,
+            );
             (t.name.clone(), bindings, deferred)
         })
         .collect();
@@ -141,7 +155,7 @@ fn run_bind(input: Option<String>) -> Result<()> {
         bindings_by_target.insert(name, bindings);
     }
 
-    let resp = BindResponse {
+    Ok(BindResponse {
         bound_contract_version: 1,
         requested_max_edit: req.max_edit,
         applied_max_edit: req.max_edit.unwrap_or(2).min(2),
@@ -152,7 +166,13 @@ fn run_bind(input: Option<String>) -> Result<()> {
         binding_count,
         deferred_short_primer_names: deferred_names.into_iter().collect(),
         bindings_by_target,
-    };
+    })
+}
+
+fn run_bind(input: Option<String>) -> Result<()> {
+    let raw = read_input(input)?;
+    let req: BindRequest = serde_json::from_str(&raw).context("parse bind request JSON")?;
+    let resp = execute_bind(req)?;
     println!("{}", serde_json::to_string(&resp)?);
     Ok(())
 }
@@ -172,7 +192,7 @@ fn read_input(input: Option<String>) -> Result<String> {
 
 #[cfg(test)]
 mod bound_tests {
-    use super::BindRequest;
+    use super::{execute_bind, BindRequest};
 
     #[test]
     fn omitted_bound_preserves_legacy_ceiling_and_negative_is_rejected() {
@@ -184,5 +204,41 @@ mod bound_tests {
             r#"{"targets":[],"primers":[],"max_edit":-1}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn duplicate_target_names_are_rejected() {
+        let req: BindRequest = serde_json::from_str(
+            r#"{
+                "targets": [
+                    {"name": "plasmid", "sequence": "ACGTCAGTCAGATCGTACGGGG"},
+                    {"name": "plasmid", "sequence": "TTTTTTTTTTTTTTTTTTTTTT"}
+                ],
+                "primers": [{"name": "p1", "sequence": "ACGTCAGTCAGATCGTAC"}]
+            }"#,
+        )
+        .unwrap();
+        let err = execute_bind(req).unwrap_err();
+        assert!(err.to_string().contains("duplicate target name"));
+    }
+
+    #[test]
+    fn target_circular_flag_controls_origin_wrapping() {
+        let seed = "ACGTCAGTCAGATCGTAC";
+        let wrapped = format!("{}{}{}", &seed[7..], "G".repeat(40), &seed[..7]);
+        let req: BindRequest = serde_json::from_str(&format!(
+            r#"{{
+                "targets": [
+                    {{"name": "circular_default", "sequence": "{wrapped}"}},
+                    {{"name": "linear_fragment", "sequence": "{wrapped}", "circular": false}}
+                ],
+                "primers": [{{"name": "p1", "sequence": "{seed}"}}]
+            }}"#
+        ))
+        .unwrap();
+        let resp = execute_bind(req).unwrap();
+        assert_eq!(resp.bindings_by_target["circular_default"].len(), 1);
+        assert!(resp.bindings_by_target["linear_fragment"].is_empty());
+        assert_eq!(resp.binding_count, 1);
     }
 }
