@@ -161,11 +161,6 @@ export async function compilePackedTranscriptBroadSurfaceRgba8V1(
   ) {
     throw new Error('Annotation appearance does not match the broad surface identity.');
   }
-  const wasm =
-    input.rasterizer === 'wasm'
-      ? new WasmBroadRasterizerV1(rasterPayload, widthPx, heightPx)
-      : null;
-  const typescriptPixels = wasm ? null : new Uint8Array(byteLength);
   const roleWeights = input.roleWeights;
   if (roleWeights) {
     for (const isoformMode of MODE_ORDER) {
@@ -179,19 +174,8 @@ export async function compilePackedTranscriptBroadSurfaceRgba8V1(
       }
     }
   }
-  const accumulator = roleWeights && !wasm ? new Float64Array(widthPx * heightPx * 4) : null;
-  const glyphScratch = createDecodedGlyph();
-  const dataView = new DataView(
-    rasterPayload.buffer,
-    rasterPayload.byteOffset,
-    rasterPayload.byteLength
-  );
-  let emittedCellCount = 0;
-  let transparentCellCount = 0;
-  let primitiveRasterizationCount = 0;
   const shard = input.shard && 'count' in input.shard ? input.shard : undefined;
   const claim = input.shard && 'claim' in input.shard ? input.shard.claim : undefined;
-  let claimed = claim ? claim() : -1;
   if (
     shard &&
     (!Number.isSafeInteger(shard.count) ||
@@ -202,9 +186,26 @@ export async function compilePackedTranscriptBroadSurfaceRgba8V1(
   ) {
     throw new Error('compiled broad surface raster shard is invalid');
   }
+  const useWasm = input.rasterizer === 'wasm';
+  const typescriptPixels = useWasm ? null : new Uint8Array(byteLength);
+  const accumulator = roleWeights && !useWasm ? new Float64Array(widthPx * heightPx * 4) : null;
+  const glyphScratch = createDecodedGlyph();
+  const dataView = new DataView(
+    rasterPayload.buffer,
+    rasterPayload.byteOffset,
+    rasterPayload.byteLength
+  );
+  let emittedCellCount = 0;
+  let transparentCellCount = 0;
+  let primitiveRasterizationCount = 0;
+  let claimed = claim ? claim() : -1;
   let ordinal = 0;
+  let wasm: WasmBroadRasterizerV1 | null = null;
 
   try {
+    if (useWasm) {
+      wasm = new WasmBroadRasterizerV1(rasterPayload, widthPx, heightPx);
+    }
     for (const isoformMode of MODE_ORDER) {
       const mode = source[isoformMode];
       const slabs = input.surfaceManifest.laneSlabs[isoformMode];
