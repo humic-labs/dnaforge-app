@@ -407,6 +407,7 @@ def test_htsget_routes_drive_alignment_tiles_and_variant_pages(
 
     token = "htsget-route-session"
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", token)
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "htsget-human-secret")
     monkeypatch.setenv("DNAFORGE_MCP_GRANT_CAPABILITIES", "*")
     store = ControlPlaneStore(tmp_path / "control.sqlite3")
     store.initialize()
@@ -421,7 +422,13 @@ def test_htsget_routes_drive_alignment_tiles_and_variant_pages(
     app.include_router(external_router)
     app.include_router(tiles_router)
     try:
-        with TestClient(app, headers={"X-DNAForge-Session": token}) as client:
+        with TestClient(
+            app,
+            headers={
+                "X-DNAForge-Session": token,
+                "X-DNAForge-Operation-Authority": "htsget-human-secret",
+            },
+        ) as client:
             reads = client.post(
                 "/external/htsget/prepare",
                 json={

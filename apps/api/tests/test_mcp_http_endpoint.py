@@ -120,6 +120,7 @@ def live_sidecar(tmp_path, monkeypatch) -> Iterator[tuple[str, str]]:
     db_path = tmp_path / "control.sqlite3"
     monkeypatch.setenv("DNAFORGE_SIDECAR_DB_PATH", str(db_path))
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", SESSION)
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "mcp-http-human-token")
     monkeypatch.delenv("DNAFORGE_MCP_AGENT_IDENTITY", raising=False)
     store = initialize_control_plane(db_path)
 
@@ -174,7 +175,10 @@ def live_sidecar(tmp_path, monkeypatch) -> Iterator[tuple[str, str]]:
     created = httpx.post(
         f"{base}/agent-grants/api-keys",
         json={"label": "HTTP MCP client", "scopes": ["read-workspace"]},
-        headers={"X-DNAForge-Session": SESSION},
+        headers={
+            "X-DNAForge-Session": SESSION,
+            "X-DNAForge-Operation-Authority": "mcp-http-human-token",
+        },
     )
     assert created.status_code == 200, created.text
     try:
@@ -267,10 +271,14 @@ def test_browser_origins_and_foreign_hosts_are_refused(live_sidecar):
 
 def test_a_session_cannot_be_used_with_another_key(live_sidecar):
     base, api_key = live_sidecar
+    human_headers = {
+        "X-DNAForge-Session": SESSION,
+        "X-DNAForge-Operation-Authority": "mcp-http-human-token",
+    }
     other = httpx.post(
         f"{base}/agent-grants/api-keys",
         json={"label": "Other client", "scopes": ["read-workspace"]},
-        headers={"X-DNAForge-Session": SESSION},
+        headers=human_headers,
     ).json()["apiKey"]
     opened = httpx.post(
         f"{base}/mcp",
@@ -291,13 +299,13 @@ def test_a_session_cannot_be_used_with_another_key(live_sidecar):
 
 def test_a_revoked_key_loses_access_at_the_next_request(live_sidecar):
     base, api_key = live_sidecar
-    grants = httpx.get(
-        f"{base}/agent-grants", headers={"X-DNAForge-Session": SESSION}
-    ).json()["grants"]
+    human_headers = {
+        "X-DNAForge-Session": SESSION,
+        "X-DNAForge-Operation-Authority": "mcp-http-human-token",
+    }
+    grants = httpx.get(f"{base}/agent-grants", headers=human_headers).json()["grants"]
     grant_id = next(g["id"] for g in grants if g["label"] == "HTTP MCP client")
-    revoked = httpx.delete(
-        f"{base}/agent-grants/{grant_id}", headers={"X-DNAForge-Session": SESSION}
-    )
+    revoked = httpx.delete(f"{base}/agent-grants/{grant_id}", headers=human_headers)
     assert revoked.status_code == 200, revoked.text
 
     response = httpx.post(
@@ -336,13 +344,13 @@ def test_revocation_refuses_an_already_open_http_session(live_sidecar, monkeypat
     before = httpx.post(f"{base}/mcp", json=tools, headers=auth)
     assert before.status_code == 200, before.text
 
-    grants = httpx.get(
-        f"{base}/agent-grants", headers={"X-DNAForge-Session": SESSION}
-    ).json()["grants"]
+    human_headers = {
+        "X-DNAForge-Session": SESSION,
+        "X-DNAForge-Operation-Authority": "mcp-http-human-token",
+    }
+    grants = httpx.get(f"{base}/agent-grants", headers=human_headers).json()["grants"]
     grant_id = next(g["id"] for g in grants if g["label"] == "HTTP MCP client")
-    revoked = httpx.delete(
-        f"{base}/agent-grants/{grant_id}", headers={"X-DNAForge-Session": SESSION}
-    )
+    revoked = httpx.delete(f"{base}/agent-grants/{grant_id}", headers=human_headers)
     assert revoked.status_code == 200, revoked.text
 
     refused = httpx.post(f"{base}/mcp", json=tools | {"id": 3}, headers=auth)

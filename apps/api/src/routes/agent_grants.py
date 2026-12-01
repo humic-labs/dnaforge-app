@@ -9,7 +9,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Header, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
@@ -22,6 +22,7 @@ from ..external_access_observation import (
     emit_external_access_observation,
     observations_enabled,
 )
+from ..security.operation_authority import require_human_operation_authority
 from .mcp_auth import (
     check_sidecar_session,
     error_response,
@@ -30,7 +31,11 @@ from .mcp_auth import (
     hash_api_key,
 )
 
-router = APIRouter(prefix="/agent-grants", tags=["Agent Grants"])
+router = APIRouter(
+    prefix="/agent-grants",
+    tags=["Agent Grants"],
+    dependencies=[Depends(require_human_operation_authority)],
+)
 
 GrantKind = Literal["in-app", "stdio-mcp", "http-api-key"]
 GrantOrigin = Literal["app", "tool-key", "local-mcp", "dev-test"]

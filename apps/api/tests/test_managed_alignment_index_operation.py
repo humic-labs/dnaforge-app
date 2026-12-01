@@ -460,12 +460,15 @@ async def test_canceling_compatibility_wait_detaches_from_the_operation(
     store, service = _service(tmp_path, executor)
     monkeypatch.setenv("DNAFORGE_OPERATION_SCOPE", "workspace-a")
     monkeypatch.setenv("DNAFORGE_OPERATION_OWNER_ID", "local-human")
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "human-operation-secret")
     request = Request(
         {
             "type": "http",
             "method": "POST",
             "path": "/tiles/alignment/index",
-            "headers": [],
+            "headers": [
+                (b"x-dnaforge-operation-authority", b"human-operation-secret")
+            ],
             "app": type(
                 "App",
                 (),

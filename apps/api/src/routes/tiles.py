@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, Literal, Mapping, NoReturn
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
@@ -52,6 +52,7 @@ from ..external.htsget import HtsgetSourceError
 from ..external.runtime_registry import get_external_runtime
 from ..operations import OperationState
 from ..routes.operations import human_principal, operation_errors, operation_owner
+from ..security.operation_authority import require_human_operation_authority
 from ..sequence_variant_contract import (
     SequenceVariantCallsRequest,
     SequenceVariantCallsResult,
@@ -640,7 +641,10 @@ async def coverage_readiness_route(body: CoverageReadinessBody) -> JSONResponse:
     return JSONResponse(content={"chroms": result})
 
 
-@router.post("/coverage/precompute")
+@router.post(
+    "/coverage/precompute",
+    dependencies=[Depends(require_human_operation_authority)],
+)
 async def coverage_precompute_route(
     request: Request,
     body: CoveragePrecomputeBody,
@@ -1292,7 +1296,11 @@ async def coverage_resident_baselayer_route() -> Response:
     return Response(content=payload, media_type="application/octet-stream")
 
 
-@router.post("/variants/prepare", response_model=VariantSourceResult)
+@router.post(
+    "/variants/prepare",
+    response_model=VariantSourceResult,
+    dependencies=[Depends(require_human_operation_authority)],
+)
 async def variant_prepare_route(
     request: Request, body: VariantPrepareBody
 ) -> JSONResponse:
@@ -1722,7 +1730,10 @@ class _AlignmentHeaderBody(_AlignedReadSourceBody):
     pass
 
 
-@router.post("/alignment/index")
+@router.post(
+    "/alignment/index",
+    dependencies=[Depends(require_human_operation_authority)],
+)
 async def alignment_index_route(
     request: Request, body: AlignmentIndexRequest
 ) -> JSONResponse:
