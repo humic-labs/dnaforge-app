@@ -451,7 +451,19 @@ export function parseFeatureLocation(locationStr: string): FeatureLocation {
 
   if (inner.startsWith('join(')) {
     const joinContent = inner.slice(5, -1);
-    const segments = parseJoinSegments(joinContent);
+    const parsed = parseJoinSegments(joinContent);
+    const complement = isComplement || parsed.allComplement;
+    const segments =
+      !isComplement &&
+      parsed.allComplement &&
+      parsed.segments.length > 1 &&
+      parsed.segments.every((seg, i) => i === 0 || seg.end < parsed.segments[i - 1].start)
+        ? [...parsed.segments].reverse()
+        : parsed.segments;
+
+    if (segments.length === 0) {
+      return { start: 1, end: 1, complement, locationString: str };
+    }
 
     let spansOrigin = false;
     for (let i = 1; i < segments.length; i++) {
@@ -466,7 +478,7 @@ export function parseFeatureLocation(locationStr: string): FeatureLocation {
       end: spansOrigin
         ? segments[segments.length - 1].end
         : Math.max(...segments.map((s) => s.end)),
-      complement: isComplement,
+      complement,
       segments,
       locationString: str,
     };
@@ -474,12 +486,18 @@ export function parseFeatureLocation(locationStr: string): FeatureLocation {
 
   if (inner.startsWith('order(')) {
     const orderContent = inner.slice(6, -1);
-    const segments = parseJoinSegments(orderContent);
+    const parsed = parseJoinSegments(orderContent);
+    const complement = isComplement || parsed.allComplement;
+    const segments = parsed.segments;
+
+    if (segments.length === 0) {
+      return { start: 1, end: 1, complement, locationString: str };
+    }
 
     return {
       start: Math.min(...segments.map((s) => s.start)),
       end: Math.max(...segments.map((s) => s.end)),
-      complement: isComplement,
+      complement,
       segments,
       locationString: str,
     };
@@ -524,22 +542,52 @@ export function parseFeatureLocation(locationStr: string): FeatureLocation {
   return { start: 1, end: 1, complement: isComplement, locationString: str };
 }
 
-function parseJoinSegments(content: string): Array<{ start: number; end: number }> {
+function parseJoinSegments(content: string): {
+  segments: Array<{ start: number; end: number }>;
+  allComplement: boolean;
+} {
   const segments: Array<{ start: number; end: number }> = [];
+  let complementCount = 0;
   const parts = content.split(',');
 
   for (const part of parts) {
-    const trimmed = part.trim();
-    const match = trimmed.match(/<?(\d+)\.\.>?(\d+)/);
-    if (match) {
+    let trimmed = part.trim();
+    if (!trimmed) continue;
+    let isPartComplement = false;
+    if (trimmed.startsWith('complement(') && trimmed.endsWith(')')) {
+      isPartComplement = true;
+      trimmed = trimmed.slice(11, -1).trim();
+    }
+    const rangeMatch = trimmed.match(/<?(\d+)\.\.>?(\d+)/);
+    if (rangeMatch) {
       segments.push({
-        start: parseInt(match[1], 10),
-        end: parseInt(match[2], 10),
+        start: parseInt(rangeMatch[1], 10),
+        end: parseInt(rangeMatch[2], 10),
       });
+      if (isPartComplement) complementCount += 1;
+      continue;
+    }
+    const insertMatch = trimmed.match(/(\d+)\^(\d+)/);
+    if (insertMatch) {
+      segments.push({
+        start: parseInt(insertMatch[1], 10),
+        end: parseInt(insertMatch[2], 10),
+      });
+      if (isPartComplement) complementCount += 1;
+      continue;
+    }
+    const singleMatch = trimmed.match(/^<?(\d+)>?$/);
+    if (singleMatch) {
+      const pos = parseInt(singleMatch[1], 10);
+      segments.push({ start: pos, end: pos });
+      if (isPartComplement) complementCount += 1;
     }
   }
 
-  return segments;
+  return {
+    segments,
+    allComplement: segments.length > 0 && complementCount === segments.length,
+  };
 }
 
 function saveCurrentQualifier(

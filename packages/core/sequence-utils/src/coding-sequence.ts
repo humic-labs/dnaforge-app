@@ -64,6 +64,7 @@ function orderedSegments(cds: CodingFeature): Array<Readonly<{ start: number; en
     segments.sort(
       (a, b) => (a.start < cds.start ? 1 : 0) - (b.start < cds.start ? 1 : 0) || a.start - b.start
     );
+  else segments.sort((a, b) => a.start - b.start || a.end - b.end);
   return segments;
 }
 

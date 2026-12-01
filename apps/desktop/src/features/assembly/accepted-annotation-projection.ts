@@ -732,7 +732,7 @@ function wrappedCandidateLocationString(input: {
 }): string {
   const tail = `${input.start + 1}..${input.productLength}`;
   const head = `1..${input.end}`;
-  if (input.direction === -1) return `complement(join(${head},${tail}))`;
+  if (input.direction === -1) return `complement(join(${tail},${head}))`;
   return `join(${tail},${head})`;
 }
 
