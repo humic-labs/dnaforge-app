@@ -1327,6 +1327,7 @@ export function Structure3dPanel({
                       />
                     )}
                     <MolViewSpecColorControls
+                      proteinExtensions={proteinExtensions}
                       plugin={isLoaded ? plugin : null}
                       scene={data.molViewSpec}
                       index={data.molViewSpecSnapshotIndex ?? 0}
