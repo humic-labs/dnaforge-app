@@ -1,10 +1,17 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DBEntityReference } from '../../db/entity-references';
 import { useChatStore } from '../../features/ai/hooks/useChat';
 import type { AttachedFile } from './FilePill';
 import { useConversationComposerDraft } from './useConversationComposerDraft';
+
+const { readChatComposerDraft, writeChatComposerDraft } = vi.hoisted(() => ({
+  readChatComposerDraft: vi.fn(),
+  writeChatComposerDraft: vi.fn(),
+}));
+
+vi.mock('../../db/chat-composer-draft', () => ({ readChatComposerDraft, writeChatComposerDraft }));
 
 function DraftHarness({
   conversationId,
@@ -39,11 +46,94 @@ function DraftHarness({
 
 describe('useConversationComposerDraft', () => {
   beforeEach(() => {
+    readChatComposerDraft.mockReset().mockResolvedValue(null);
+    writeChatComposerDraft.mockReset().mockResolvedValue(undefined);
     useChatStore.setState(useChatStore.getInitialState(), true);
   });
 
   afterEach(() => {
     useChatStore.setState(useChatStore.getInitialState(), true);
+  });
+
+  it('recovers a persisted draft and clears it when the user empties the composer', async () => {
+    const draft = { text: 'Previously typed 雪', references: [], attachments: [] };
+    readChatComposerDraft.mockResolvedValue(draft);
+    render(<DraftHarness conversationId="saved-conv" />);
+    const input = screen.getByTestId('draft-input');
+    await waitFor(() => expect(input).toHaveValue(draft.text));
+    fireEvent.change(input, { target: { value: '' } });
+    await waitFor(() =>
+      expect(writeChatComposerDraft).toHaveBeenLastCalledWith('saved-conv', null)
+    );
+  });
+
+  it('leaves newer typing intact when the original draft read finishes late', async () => {
+    let resolveRead!: (value: unknown) => void;
+    readChatComposerDraft.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRead = resolve;
+        })
+    );
+    render(<DraftHarness conversationId="slow-conv" />);
+    const input = screen.getByTestId('draft-input');
+    fireEvent.change(input, { target: { value: 'Newer typing' } });
+    await act(async () => {
+      resolveRead({ text: 'Old', references: [], attachments: [] });
+    });
+    expect(input).toHaveValue('Newer typing');
+  });
+
+  it('preserves a newer saved draft when a previous refusal hydrates before disk', async () => {
+    let resolveRead!: (draft: unknown) => void;
+    readChatComposerDraft.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRead = resolve;
+        })
+    );
+    const before = {
+      id: 'refusal',
+      role: 'user' as const,
+      createdAt: 1,
+      content: 'Refused original',
+    };
+    render(
+      <DraftHarness
+        conversationId="restart"
+        refusedMessage={before}
+        refusedReferenceIds={[]}
+        referenceMap={new Map()}
+      />
+    );
+    await act(async () => {
+      resolveRead({ text: 'Newer saved edit', attachments: [], references: [] });
+    });
+    expect(screen.getByTestId('draft-input')).toHaveValue('Newer saved edit');
+    expect(
+      writeChatComposerDraft.mock.calls.some(([, draft]) => draft?.text === before.content)
+    ).toBe(false);
+  });
+
+  it('recovers a refusal when switching from another conversation with a draft', async () => {
+    const first = render(<DraftHarness conversationId="first" />);
+    fireEvent.change(screen.getByTestId('draft-input'), { target: { value: 'Independent edit' } });
+    const rejected = {
+      id: 'other-refusal',
+      role: 'user' as const,
+      createdAt: 1,
+      content: 'Refused second input',
+    };
+    first.rerender(
+      <DraftHarness
+        conversationId="second"
+        refusedMessage={rejected}
+        refusedReferenceIds={[]}
+        referenceMap={new Map()}
+      />
+    );
+    await waitFor(() => expect(screen.getByTestId('draft-input')).toHaveValue(rejected.content));
+    expect(useChatStore.getState().composerDrafts.get('first')?.text).toBe('Independent edit');
   });
 
   it('recovers refused input with its reference and attachment after hydration and yields to edits', () => {

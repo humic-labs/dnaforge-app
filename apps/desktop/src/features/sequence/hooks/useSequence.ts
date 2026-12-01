@@ -93,7 +93,8 @@ export function useSequence(filePath: string, documentKey: string): UseSequenceR
   );
 
   const { sequence, acceptedRevision, loading, error, errorClass, reload } = useFileContent(
-    isGuarded || cachedData ? null : filePath
+    isGuarded || cachedData ? null : filePath,
+    { documentKey, sourcePath: filePath }
   );
 
   useEffect(() => {

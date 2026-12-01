@@ -453,6 +453,7 @@ export async function queryClaudeCode(
     options = { ...options, cwd: confinement.cwd, scratchRoot: confinement.scratchRoot };
     const assistantText: string[] = [];
     const resultText: string[] = [];
+    let receivedResult = false;
     const traceEvents: ProviderTraceEvent[] = [];
     const traceAdapter = new ClaudeTraceAdapter({ sdkVersion: null, cliVersion: null });
     let traceSequence = 0;
@@ -692,8 +693,9 @@ export async function queryClaudeCode(
               isProviderContextError
             ));
       }
-      if (m.type === 'result' && typeof m.result === 'string' && m.result.trim().length > 0) {
-        resultText.push(m.result);
+      if (m.type === 'result') {
+        receivedResult = true;
+        if (typeof m.result === 'string' && m.result.trim().length > 0) resultText.push(m.result);
       }
     }
 
@@ -720,6 +722,7 @@ export async function queryClaudeCode(
         ...(providerConversationId ? { providerConversationId } : {}),
       };
     }
+    if (!receivedResult) throw new Error('Claude Code exited before returning a result.');
     const text =
       options.emitTrace && traceEvents.length > 0
         ? traceAdapter.extractFinalText(traceEvents)
@@ -735,7 +738,7 @@ export async function queryClaudeCode(
       ...(providerConversationId ? { providerConversationId } : {}),
     };
   } catch (err) {
-    if (options.abortController?.signal.aborted || isAbortLikeError(err)) {
+    if (options.abortController?.signal.aborted) {
       return stoppedResult(
         'claude-agent-sdk',
         start,
@@ -1204,7 +1207,7 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       ...(providerConversationId ? { providerConversationId } : {}),
     };
   } catch (err) {
-    if (options.abortController?.signal.aborted || isAbortLikeError(err)) {
+    if (options.abortController?.signal.aborted) {
       return stoppedResult('codex-sdk', start, providerConversationId);
     }
     return {

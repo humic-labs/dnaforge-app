@@ -1593,7 +1593,18 @@ function InitializedChatView({
     [messages, turns]
   );
   const [composeReferences, setComposeReferences] = useState<DBEntityReference[]>([]);
-  liveComposerRef.current = { input, attachedFiles, composeReferences, stagedCapability };
+  useLayoutEffect(() => {
+    liveComposerRef.current = { ...liveComposerRef.current, input };
+  }, [input]);
+  useLayoutEffect(() => {
+    liveComposerRef.current = { ...liveComposerRef.current, attachedFiles };
+  }, [attachedFiles]);
+  useLayoutEffect(() => {
+    liveComposerRef.current = { ...liveComposerRef.current, composeReferences };
+  }, [composeReferences]);
+  useLayoutEffect(() => {
+    liveComposerRef.current = { ...liveComposerRef.current, stagedCapability };
+  }, [stagedCapability]);
   useConversationComposerDraft({
     conversationId: viewConversationId,
     refusedMessage,

@@ -92,11 +92,16 @@ export function isWorkspaceSyncReplicaApplying(workspaceRoot: string): boolean {
 
 export async function withWorkspaceMutation<T>(
   workspaceRoot: string,
-  operation: () => Promise<T>
+  operation: (lease: Release) => Promise<T>,
+  heldLease?: Release
 ): Promise<T> {
+  if (heldLease) {
+    assertWorkspaceMutationLease(heldLease, workspaceRoot);
+    return operation(heldLease);
+  }
   const release = await acquireWorkspaceMutationShared(workspaceRoot);
   try {
-    return await operation();
+    return await operation(release);
   } finally {
     release();
   }
@@ -143,7 +148,7 @@ export async function withDeclaredWorkspaceMutation<T>(
   db: Database.Database,
   declaredWorkspaceRoot: string,
   mutationPaths: readonly string[],
-  operation: () => Promise<T>
+  operation: (lease: Release) => Promise<T>
 ): Promise<T> {
   const owningRoot = findKnownWorkspaceRoot(db, declaredWorkspaceRoot);
   if (!owningRoot) throw new Error('WORKSPACE_MUTATION_UNKNOWN_WORKSPACE');
