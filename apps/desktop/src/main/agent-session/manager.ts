@@ -48,6 +48,7 @@ import {
   type PreparedChatReach,
 } from './chat-reach';
 import { defaultApprovalMemory } from '../agent-sdk/approval-memory';
+import { validateAgentCliOverridePath } from '../agent-sdk/cli-override-policy';
 import {
   agentChatFilesRoot,
   isAgentChatFolderId,
@@ -609,6 +610,15 @@ export class AgentSessionManager {
           ? await this.resolveAttachmentText(request.attachments)
           : null;
         const capabilities = await this.describeProviderCapabilities(request.provider);
+        if (request.binaryPathOverride !== undefined) {
+          const validated = validateAgentCliOverridePath(
+            request.provider,
+            request.binaryPathOverride
+          );
+          if (!validated.ok) {
+            throw new Error(validated.error);
+          }
+        }
         if (
           !request.binaryPathOverride &&
           (capabilities.auth === 'missing' || capabilities.auth === 'unauthenticated')

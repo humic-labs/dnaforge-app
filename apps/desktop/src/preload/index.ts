@@ -80,45 +80,13 @@ import {
   type LargeFileImportDialogResponse,
 } from '../shared/large-file-import-dialog';
 import {
-  HOSTED_AI_GATEWAY_GET_WORKFLOW_AUTHORITY_CHANNEL,
   HOSTED_AI_GATEWAY_GET_ROUTE_AVAILABILITY_CHANNEL,
   HOSTED_AI_GATEWAY_REQUEST_RAW_TRACE_DELETION_CHANNEL,
-  HOSTED_AI_GATEWAY_START_STREAM_CHANNEL,
-  HOSTED_AI_GATEWAY_CANCEL_STREAM_CHANNEL,
-  HOSTED_AI_GATEWAY_STREAM_EVENT_CHANNEL,
   HOSTED_AI_GATEWAY_PREPARE_CONTRIBUTION_CHANNEL,
-  HOSTED_AI_GATEWAY_VALIDATE_TURN_BINDING_CHANNEL,
-  HOSTED_AI_GATEWAY_RELEASE_TURN_BINDING_CHANNEL,
-  HOSTED_AI_GATEWAY_RECORD_TOOL_OBSERVATION_CHANNEL,
-  HOSTED_AI_GATEWAY_CLAIM_TOOL_CHANNEL,
-  HOSTED_AI_GATEWAY_COMPLETE_TOOL_CLAIM_CHANNEL,
-  HOSTED_AI_GATEWAY_CANCEL_TOOL_CLAIM_CHANNEL,
-  HOSTED_AI_GATEWAY_CANCEL_WORKFLOW_CHANNEL,
-  HOSTED_AI_GATEWAY_EXECUTE_NATIVE_TOOL_CHANNEL,
-  HOSTED_AI_GATEWAY_CANCEL_NATIVE_TOOL_CHANNEL,
   type HostedAiRawTraceDeletionResult,
   type HostedAiRouteAvailabilityResult,
-  type HostedAiWorkflowAuthorityResult,
-  type HostedAiStreamStartRequest,
-  type HostedAiStreamStartResult,
-  type HostedAiStreamCancelResult,
-  type HostedAiStreamEventEnvelope,
   type HostedAiContributionGateRequest,
   type HostedAiContributionGateResult,
-  type HostedAiTurnBindingRequest,
-  type HostedAiTurnBindingResult,
-  type HostedAiTurnBindingReleaseResult,
-  type HostedAiToolObservationRequest,
-  type HostedAiToolObservationResult,
-  type HostedAiToolClaimRequest,
-  type HostedAiToolClaimCompleteRequest,
-  type HostedAiToolClaimCancelRequest,
-  type HostedAiToolClaimResult,
-  type HostedAiWorkflowTerminalRequest,
-  type HostedAiWorkflowTerminalResult,
-  type HostedAiNativeToolRequest,
-  type HostedAiNativeToolResult,
-  type HostedAiNativeToolCancelResult,
 } from '../shared/hosted-ai-gateway-ipc';
 import type { SqliteIpcValue } from '../shared/sqlite-ipc';
 import type { UpdateSimulationArguments } from '../shared/update-ipc';
@@ -633,48 +601,6 @@ const api = {
       request: HostedAiContributionGateRequest
     ): Promise<HostedAiContributionGateResult> =>
       rendererIpc.invoke(HOSTED_AI_GATEWAY_PREPARE_CONTRIBUTION_CHANNEL, request),
-    validateTurnBinding: (
-      request: HostedAiTurnBindingRequest
-    ): Promise<HostedAiTurnBindingResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_VALIDATE_TURN_BINDING_CHANNEL, request),
-    releaseTurnBinding: (
-      request: HostedAiTurnBindingRequest
-    ): Promise<HostedAiTurnBindingReleaseResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_RELEASE_TURN_BINDING_CHANNEL, request),
-    startStream: (request: HostedAiStreamStartRequest): Promise<HostedAiStreamStartResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_START_STREAM_CHANNEL, request),
-    cancelStream: (clientRequestId: string): Promise<HostedAiStreamCancelResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_CANCEL_STREAM_CHANNEL, clientRequestId),
-    onStreamEvent: (callback: (envelope: HostedAiStreamEventEnvelope) => void): (() => void) => {
-      const subscription = (
-        _event: Electron.IpcRendererEvent,
-        envelope: HostedAiStreamEventEnvelope
-      ) => callback(envelope);
-      rendererIpc.on(HOSTED_AI_GATEWAY_STREAM_EVENT_CHANNEL, subscription);
-      return () => rendererIpc.removeListener(HOSTED_AI_GATEWAY_STREAM_EVENT_CHANNEL, subscription);
-    },
-    recordToolObservation: (
-      request: HostedAiToolObservationRequest
-    ): Promise<HostedAiToolObservationResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_RECORD_TOOL_OBSERVATION_CHANNEL, request),
-    claimTool: (request: HostedAiToolClaimRequest): Promise<HostedAiToolClaimResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_CLAIM_TOOL_CHANNEL, request),
-    completeToolClaim: (
-      request: HostedAiToolClaimCompleteRequest
-    ): Promise<HostedAiToolClaimResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_COMPLETE_TOOL_CLAIM_CHANNEL, request),
-    cancelToolClaim: (request: HostedAiToolClaimCancelRequest): Promise<HostedAiToolClaimResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_CANCEL_TOOL_CLAIM_CHANNEL, request),
-    cancelWorkflow: (
-      request: HostedAiWorkflowTerminalRequest
-    ): Promise<HostedAiWorkflowTerminalResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_CANCEL_WORKFLOW_CHANNEL, request),
-    executeNativeTool: (request: HostedAiNativeToolRequest): Promise<HostedAiNativeToolResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_EXECUTE_NATIVE_TOOL_CHANNEL, request),
-    cancelNativeTool: (operationId: string): Promise<HostedAiNativeToolCancelResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_CANCEL_NATIVE_TOOL_CHANNEL, operationId),
-    getWorkflowAuthority: (): Promise<HostedAiWorkflowAuthorityResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_GET_WORKFLOW_AUTHORITY_CHANNEL),
     getRouteAvailability: (): Promise<HostedAiRouteAvailabilityResult> =>
       rendererIpc.invoke(HOSTED_AI_GATEWAY_GET_ROUTE_AVAILABILITY_CHANNEL),
     requestRawTraceDeletion: (): Promise<HostedAiRawTraceDeletionResult> =>

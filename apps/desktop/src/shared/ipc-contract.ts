@@ -15,7 +15,6 @@ import type {
   DestructiveFileConfirmResponse,
 } from './agent-confirm-types';
 import type { ComputeJobTerminalEvent } from './compute-jobs-ipc';
-import type { HostedAiStreamEventEnvelope } from './hosted-ai-gateway-ipc';
 import type {
   RendererResourceReadResponseShape,
   RendererToolCallResponseShape,
@@ -127,7 +126,6 @@ export interface MainSendContract {
   'compute:jobTerminal': EventEntry<[event: ComputeJobTerminalEvent]>;
   'file-changed': EventEntry<[path: string]>;
   'genome:sessionUpdated': EventEntry<[update: GenomeSessionUpdate]>;
-  'hostedAi:streamEvent': EventEntry<[envelope: HostedAiStreamEventEnvelope]>;
   'menu:check-for-updates': EventEntry<[]>;
   'menu:close-tab': EventEntry<[]>;
   'menu:explorer': EventEntry<[]>;

@@ -109,31 +109,10 @@ import type {
   SerializablePublishNotebookPackageInput,
 } from '../shared/notebook-package-ipc';
 import type {
-  HostedAiToolObservationRequest,
-  HostedAiToolObservationResult,
-  HostedAiToolClaimRequest,
-  HostedAiToolClaimCompleteRequest,
-  HostedAiToolClaimCancelRequest,
-  HostedAiToolClaimResult,
-  HostedAiWorkflowTerminalRequest,
-  HostedAiWorkflowTerminalResult,
-  HostedAiGenerationRequest,
-  HostedAiGenerationResult,
   HostedAiRawTraceDeletionResult,
   HostedAiRouteAvailabilityResult,
-  HostedAiWorkflowAuthorityResult,
-  HostedAiStreamStartRequest,
-  HostedAiStreamStartResult,
-  HostedAiStreamCancelResult,
-  HostedAiStreamEventEnvelope,
   HostedAiContributionGateRequest,
   HostedAiContributionGateResult,
-  HostedAiTurnBindingRequest,
-  HostedAiTurnBindingResult,
-  HostedAiTurnBindingReleaseResult,
-  HostedAiNativeToolRequest,
-  HostedAiNativeToolResult,
-  HostedAiNativeToolCancelResult,
 } from '../shared/hosted-ai-gateway-ipc';
 import type {
   WorkspaceSyncHistoryOptions,
@@ -826,25 +805,6 @@ export interface ElectronAPI {
     prepareContribution(
       request: HostedAiContributionGateRequest
     ): Promise<HostedAiContributionGateResult>;
-    validateTurnBinding(request: HostedAiTurnBindingRequest): Promise<HostedAiTurnBindingResult>;
-    releaseTurnBinding(
-      request: HostedAiTurnBindingRequest
-    ): Promise<HostedAiTurnBindingReleaseResult>;
-    startStream(request: HostedAiStreamStartRequest): Promise<HostedAiStreamStartResult>;
-    cancelStream(clientRequestId: string): Promise<HostedAiStreamCancelResult>;
-    onStreamEvent(callback: (envelope: HostedAiStreamEventEnvelope) => void): () => void;
-    recordToolObservation(
-      request: HostedAiToolObservationRequest
-    ): Promise<HostedAiToolObservationResult>;
-    claimTool(request: HostedAiToolClaimRequest): Promise<HostedAiToolClaimResult>;
-    completeToolClaim(request: HostedAiToolClaimCompleteRequest): Promise<HostedAiToolClaimResult>;
-    cancelToolClaim(request: HostedAiToolClaimCancelRequest): Promise<HostedAiToolClaimResult>;
-    cancelWorkflow(
-      request: HostedAiWorkflowTerminalRequest
-    ): Promise<HostedAiWorkflowTerminalResult>;
-    executeNativeTool(request: HostedAiNativeToolRequest): Promise<HostedAiNativeToolResult>;
-    cancelNativeTool(operationId: string): Promise<HostedAiNativeToolCancelResult>;
-    getWorkflowAuthority(): Promise<HostedAiWorkflowAuthorityResult>;
     getRouteAvailability(): Promise<HostedAiRouteAvailabilityResult>;
     requestRawTraceDeletion(): Promise<HostedAiRawTraceDeletionResult>;
   };
