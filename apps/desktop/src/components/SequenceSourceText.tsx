@@ -14,6 +14,8 @@ import { documentReadReason } from '../shared/document-read-failure';
 import { MAX_SEQUENCE_TEXT_RANGE_BYTES } from '../shared/sequence-text-range';
 import { TAB_PORTAL_HOST_ATTACHED_EVENT } from '../shared/tab-portal-contract';
 import { isBinaryContent } from '../utils/fileTypes';
+import { RangeInput } from './ui/controls';
+import { UI_MONOSPACE_ROW_CLASS } from './ui/styles';
 import {
   readSequenceTextWindow,
   sequenceTextReadOffset,
@@ -405,8 +407,8 @@ function SourceTextReader({
         {window ? (
           <div className="relative" style={{ height: windowHeight(window) }}>
             <div
-              className="absolute left-0 min-w-full w-max px-3 whitespace-pre font-mono text-xs text-fg select-text"
-              style={{ top: start * ROW_HEIGHT, lineHeight: `${ROW_HEIGHT}px` }}
+              className={`absolute left-0 min-w-full w-max px-3 ${UI_MONOSPACE_ROW_CLASS}`}
+              style={{ top: start * ROW_HEIGHT }}
             >
               {rows.map((row) => (
                 <div key={row.offset} data-row-offset={row.offset} style={{ height: ROW_HEIGHT }}>
@@ -424,8 +426,7 @@ function SourceTextReader({
       <div className="flex flex-wrap items-center gap-x-3 border-t border-border bg-bg-subtle px-3 py-1 text-xs text-fg-muted">
         <label className="flex min-w-40 flex-1 items-center gap-2">
           <span className="shrink-0">File position</span>
-          <input
-            type="range"
+          <RangeInput
             min={0}
             max={size}
             step={1}
@@ -433,7 +434,6 @@ function SourceTextReader({
             disabled={!window}
             aria-valuetext={textPositionLabel(position, size)}
             onChange={(event) => seek(event.currentTarget.valueAsNumber)}
-            className="h-4 min-w-0 flex-1 cursor-pointer accent-accent"
           />
         </label>
         <div className="grid shrink-0 whitespace-nowrap tabular-nums">

@@ -38,6 +38,7 @@ import {
   MAX_LARGE_PREVIEW_SOURCE_BYTES,
 } from '../shared/text-file-limits';
 import { SequenceSourceText } from './SequenceSourceText';
+import { Button } from './ui/controls';
 
 const CodeEditor = lazy(() => import('./CodeEditor'));
 
@@ -733,14 +734,9 @@ export function TextViewerTab({
               {formatFileSize(streamingSource.size)} · Read-only
             </span>
           </div>
-          <button
-            type="button"
-            onClick={handleCopyPath}
-            className={`${INTERACTION_CLASS} shrink-0 rounded px-2 py-1 text-xs text-fg-muted`}
-            title={filePath}
-          >
+          <Button variant="appbar" onClick={handleCopyPath} title={filePath}>
             {copied ? 'Copied!' : 'Copy Path'}
-          </button>
+          </Button>
         </div>
         <SequenceSourceText
           {...streamingSource}
