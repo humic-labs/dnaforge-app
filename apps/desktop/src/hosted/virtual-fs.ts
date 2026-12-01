@@ -26,7 +26,12 @@ import type {
   SequenceMetadataRevisionResult,
 } from '../shared/sequence-package-revision';
 import type { FilesystemStat } from '../shared/filesystem-stat';
-import type { WorkspacePathValidationInput } from '../shared/workspace-file-atomic';
+import {
+  MAX_WORKSPACE_BINARY_WRITE_BYTES,
+  type WorkspaceBinaryFileAtomicWriteInput,
+  type WorkspacePathValidationInput,
+  type WorkspaceTextFileAtomicWriteInput,
+} from '../shared/workspace-file-atomic';
 import {
   assertTextFileAtomicWriteInput,
   type TextFileAtomicWriteInput,
@@ -38,7 +43,7 @@ import type {
 } from '../shared/workspace-browser-types';
 import { hostedWorkspaceSessionController, initializeHostedWorkspaceSession } from './controller';
 import { emitHostedFileChanged } from './events';
-import { HostedWorkspaceApiError } from './api';
+import { HostedWorkspaceApiError, sha256Hex } from './api';
 import { HostedCapabilityError } from './errors';
 import { HOSTED_FS_ROOT, hostedAbsolutePath, parseHostedFsPath } from './paths';
 
@@ -51,18 +56,22 @@ const INACTIVE_PEEK_ATTEMPTS = 4;
 export function createHostedVirtualFs(
   controller: WorkspaceSessionController = hostedWorkspaceSessionController
 ) {
-  const pendingWrites = new Map<
-    string,
-    {
-      accountId: string;
-      workspaceId: string;
-      path: string;
-      bytes: Uint8Array;
-      contentType: string;
-      resourceId?: string | null;
-    }
-  >();
-  const pendingDeletes = new Map<string, symbol>();
+  type PendingWriteEntry = {
+    accountId: string;
+    workspaceId: string;
+    path: string;
+    bytes: Uint8Array;
+    contentType: string;
+    resourceId?: string | null;
+  };
+  type PendingDeleteEntry = {
+    accountId: string;
+    workspaceId: string;
+    path: string;
+    generation: symbol;
+  };
+  const pendingWrites = new Map<string, PendingWriteEntry>();
+  const pendingDeletes = new Map<string, PendingDeleteEntry>();
   const watchedFiles = new Map<string, string>();
   let unsubscribeSnapshot: (() => void) | null = null;
   const mutationDepths = new Map<string, number>();
@@ -71,17 +80,7 @@ export function createHostedVirtualFs(
   const inactivePeeks = new Map<string, Promise<WorkspaceSessionSnapshot>>();
   let flushTail: Promise<void> = Promise.resolve();
   function writeKey(accountId: string, workspaceId: string, relativePath: string): string {
-    return `${accountId}:${workspaceId}:${relativePath}`;
-  }
-
-  function parseWriteKey(key: string): { accountId: string; workspaceId: string; path: string } {
-    const accountColon = key.indexOf(':');
-    const workspaceColon = key.indexOf(':', accountColon + 1);
-    return {
-      accountId: key.slice(0, accountColon),
-      workspaceId: key.slice(accountColon + 1, workspaceColon),
-      path: key.slice(workspaceColon + 1),
-    };
+    return JSON.stringify([accountId, workspaceId, relativePath]);
   }
   function assertActor(accountId: string): void {
     if (controller.getState().principal?.id !== accountId) {
@@ -228,10 +227,9 @@ export function createHostedVirtualFs(
     accountId: string
   ): WorkspaceSessionFile[] {
     const byPath = new Map(files.map((file) => [file.path, file]));
-    for (const deleted of pendingDeletes.keys()) {
-      const prefix = `${accountId}:${workspaceId}:`;
-      if (!deleted.startsWith(prefix)) continue;
-      byPath.delete(deleted.slice(prefix.length));
+    for (const deleted of pendingDeletes.values()) {
+      if (deleted.accountId !== accountId || deleted.workspaceId !== workspaceId) continue;
+      byPath.delete(deleted.path);
     }
     for (const write of pendingWrites.values()) {
       if (write.accountId !== accountId || write.workspaceId !== workspaceId) continue;
@@ -540,7 +538,7 @@ export function createHostedVirtualFs(
     if (
       mutationDepth(accountId) > 0 ||
       [...pendingWrites.values()].some((write) => write.accountId === accountId) ||
-      [...pendingDeletes.keys()].some((key) => parseWriteKey(key).accountId === accountId)
+      [...pendingDeletes.values()].some((deleted) => deleted.accountId === accountId)
     )
       throw new Error('Finish the pending project mutation before changing this file.');
   }
@@ -709,6 +707,28 @@ export function createHostedVirtualFs(
     const originalFiles = snapshotFingerprint(files);
     const ownMutation = mutationDepth(accountId) === 0;
     if (ownMutation) mutationDepths.set(accountId, 1);
+    const baseKey = writeKey(accountId, from.workspaceId, '');
+    const hadStagedBase = stagedBases.has(baseKey);
+    const previousBase = stagedBases.get(baseKey);
+    const savedWrites = new Map<string, PendingWriteEntry | undefined>();
+    const savedDeletes = new Map<string, PendingDeleteEntry | undefined>();
+    const backupKey = (key: string) => {
+      if (!savedWrites.has(key)) savedWrites.set(key, pendingWrites.get(key));
+      if (!savedDeletes.has(key)) savedDeletes.set(key, pendingDeletes.get(key));
+    };
+    const rollbackStaged = () => {
+      for (const [key, prev] of savedWrites) {
+        if (prev) pendingWrites.set(key, prev);
+        else pendingWrites.delete(key);
+      }
+      for (const [key, prev] of savedDeletes) {
+        if (prev) pendingDeletes.set(key, prev);
+        else pendingDeletes.delete(key);
+      }
+      if (hadStagedBase && previousBase !== undefined) stagedBases.set(baseKey, previousBase);
+      else stagedBases.delete(baseKey);
+    };
+    let staged = false;
     try {
       const sourceBytes = new Map<string, Uint8Array>();
       for (const source of sources) {
@@ -732,6 +752,9 @@ export function createHostedVirtualFs(
             : `${to.relativePath}${source.path.slice(from.relativePath.length)}`;
         assertActor(accountId);
         const fromKey = writeKey(accountId, from.workspaceId, source.path);
+        const destKey = writeKey(accountId, from.workspaceId, destRelative);
+        backupKey(fromKey);
+        backupKey(destKey);
         const pending = pendingWrites.get(fromKey);
         const bytes = sourceBytes.get(source.path)!;
         assertActor(accountId);
@@ -739,7 +762,12 @@ export function createHostedVirtualFs(
         const resourceId = pending?.resourceId ?? source.resourceId;
         stageBase(accountId, from.workspaceId);
         pendingWrites.delete(fromKey);
-        pendingDeletes.set(fromKey, Symbol());
+        pendingDeletes.set(fromKey, {
+          accountId,
+          workspaceId: from.workspaceId,
+          path: source.path,
+          generation: Symbol(),
+        });
         await writeBytes(
           hostedAbsolutePath(from.workspaceId, destRelative),
           bytes,
@@ -748,10 +776,21 @@ export function createHostedVirtualFs(
           accountId
         );
       }
+      staged = true;
+    } catch (error) {
+      rollbackStaged();
+      throw error;
     } finally {
       if (ownMutation) {
         mutationDepths.set(accountId, Math.max(0, mutationDepth(accountId) - 1));
-        if (mutationDepth(accountId) === 0) await flushPending(accountId);
+      }
+    }
+    if (ownMutation && staged && mutationDepth(accountId) === 0) {
+      try {
+        await flushPending(accountId);
+      } catch (error) {
+        rollbackStaged();
+        throw error;
       }
     }
   }
@@ -768,17 +807,15 @@ export function createHostedVirtualFs(
     if (pendingWrites.size === 0 && pendingDeletes.size === 0) return;
     const writes = [...pendingWrites.values()].filter((write) => write.accountId === accountId);
     const deletes = [...pendingDeletes.entries()].filter(
-      ([key]) => parseWriteKey(key).accountId === accountId
+      ([, deleted]) => deleted.accountId === accountId
     );
     const workspaceIds = new Set([
       ...writes.map((write) => write.workspaceId),
-      ...deletes.map(([key]) => parseWriteKey(key).workspaceId),
+      ...deletes.map(([, deleted]) => deleted.workspaceId),
     ]);
     for (const workspaceId of workspaceIds) {
       const batchWrites = writes.filter((write) => write.workspaceId === workspaceId);
-      const batchDeletes = deletes.filter(
-        ([key]) => parseWriteKey(key).workspaceId === workspaceId
-      );
+      const batchDeletes = deletes.filter(([, deleted]) => deleted.workspaceId === workspaceId);
       await ensureWorkspace(workspaceId, accountId);
       assertActor(accountId);
       const baseKey = writeKey(accountId, workspaceId, '');
@@ -793,24 +830,23 @@ export function createHostedVirtualFs(
       const saved = await controller.commit(
         batchWrites,
         undefined,
-        batchDeletes.map(([key]) => parseWriteKey(key).path)
+        batchDeletes.map(([, deleted]) => deleted.path)
       );
       assertActor(accountId);
       for (const write of batchWrites) {
         const key = writeKey(accountId, workspaceId, write.path);
         if (pendingWrites.get(key) === write) pendingWrites.delete(key);
       }
-      for (const [key, generation] of batchDeletes) {
-        if (pendingDeletes.get(key) === generation) pendingDeletes.delete(key);
+      for (const [key, deleted] of batchDeletes) {
+        if (pendingDeletes.get(key)?.generation === deleted.generation) pendingDeletes.delete(key);
       }
       if (
         [...pendingWrites.values()].some(
           (write) => write.accountId === accountId && write.workspaceId === workspaceId
         ) ||
-        [...pendingDeletes.keys()].some((key) => {
-          const parsed = parseWriteKey(key);
-          return parsed.accountId === accountId && parsed.workspaceId === workspaceId;
-        })
+        [...pendingDeletes.values()].some(
+          (deleted) => deleted.accountId === accountId && deleted.workspaceId === workspaceId
+        )
       ) {
         stagedBases.set(baseKey, snapshotFingerprint(saved.files));
       } else {
@@ -879,13 +915,41 @@ export function createHostedVirtualFs(
       (file) => file.path === parsed.relativePath || file.path.startsWith(`${parsed.relativePath}/`)
     );
     if (sources.length === 0) return;
+    const baseKey = writeKey(accountId, parsed.workspaceId, '');
+    const hadStagedBase = stagedBases.has(baseKey);
+    const previousBase = stagedBases.get(baseKey);
+    const savedWrites = new Map<string, PendingWriteEntry | undefined>();
+    const savedDeletes = new Map<string, PendingDeleteEntry | undefined>();
     stageBase(accountId, parsed.workspaceId);
     for (const source of sources) {
       const key = writeKey(accountId, parsed.workspaceId, source.path);
+      if (!savedWrites.has(key)) savedWrites.set(key, pendingWrites.get(key));
+      if (!savedDeletes.has(key)) savedDeletes.set(key, pendingDeletes.get(key));
       pendingWrites.delete(key);
-      pendingDeletes.set(key, Symbol());
+      pendingDeletes.set(key, {
+        accountId,
+        workspaceId: parsed.workspaceId,
+        path: source.path,
+        generation: Symbol(),
+      });
     }
-    if (mutationDepth(accountId) === 0) await flushPending(accountId);
+    if (mutationDepth(accountId) === 0) {
+      try {
+        await flushPending(accountId);
+      } catch (error) {
+        for (const [key, prev] of savedWrites) {
+          if (prev) pendingWrites.set(key, prev);
+          else pendingWrites.delete(key);
+        }
+        for (const [key, prev] of savedDeletes) {
+          if (prev) pendingDeletes.set(key, prev);
+          else pendingDeletes.delete(key);
+        }
+        if (hadStagedBase && previousBase !== undefined) stagedBases.set(baseKey, previousBase);
+        else stagedBases.delete(baseKey);
+        throw error;
+      }
+    }
   }
 
   async function publishSequenceMetadataRevision(
@@ -1031,10 +1095,9 @@ export function createHostedVirtualFs(
         [...pendingWrites.values()].some(
           (write) => write.accountId === accountId && write.workspaceId === root.workspaceId
         ) ||
-        [...pendingDeletes.keys()].some((key) => {
-          const owner = parseWriteKey(key);
-          return owner.accountId === accountId && owner.workspaceId === root.workspaceId;
-        })
+        [...pendingDeletes.values()].some(
+          (owner) => owner.accountId === accountId && owner.workspaceId === root.workspaceId
+        )
       ) {
         throw new Error(
           'This project changed after the metadata edit was prepared. Reopen and retry.'
@@ -1120,13 +1183,206 @@ export function createHostedVirtualFs(
     mkdir: async () => undefined,
     watchFile,
     unwatchFile,
-    writeWorkspaceTextFileAtomic: async (input: { path: string; content: string }) => {
-      await writeTextFile(input.path, input.content);
-      return { path: input.path, contentHash: '' };
+    writeWorkspaceTextFileAtomic: async (
+      input: Partial<WorkspaceTextFileAtomicWriteInput> & { path: string; content: string }
+    ) => {
+      if (typeof input.content !== 'string') {
+        throw new Error('Atomic text file write requires string content.');
+      }
+      if (input.workspaceRoot !== undefined) {
+        const valid = await validateWorkspacePath({
+          workspaceRoot: input.workspaceRoot,
+          path: input.path,
+          allowMissing: true,
+          artifactNoun: input.artifactNoun,
+        });
+        if (!valid) {
+          throw new Error(
+            `${input.artifactNoun ? input.artifactNoun[0].toUpperCase() + input.artifactNoun.slice(1) : 'Workspace'} files must be saved inside the owning workspace.`
+          );
+        }
+      }
+      const bytes = new TextEncoder().encode(input.content);
+      const contentHash = await sha256Hex(bytes);
+      const noun = input.artifactNoun ?? 'workspace';
+      const expectedHash = input.expectedContentHash
+        ?.trim()
+        .replace(/^sha256:/u, '')
+        .toLowerCase();
+      const accountId = await captureActor();
+      assertActor(accountId);
+      if (input.mutationToken && mutationLeases.get(input.mutationToken) !== accountId) {
+        throw new Error('The signed-in account changed before the staged mutation could finish.');
+      }
+      if (mutationDepth(accountId) > 0) {
+        const parsed = parseHostedFsPath(input.path);
+        if (!parsed?.workspaceId || !parsed.relativePath) {
+          throw new HostedCapabilityError(`fs.writeWorkspaceTextFileAtomic:${input.path}`);
+        }
+        const files = await snapshotFiles(parsed.workspaceId, accountId);
+        const existing = files.find((file) => file.path === parsed.relativePath);
+        if (
+          files.some(
+            (file) =>
+              file.path.startsWith(`${parsed.relativePath}/`) ||
+              parsed.relativePath.startsWith(`${file.path}/`)
+          )
+        ) {
+          throw new Error('Refusing to replace a non-regular text file.');
+        }
+        if (input.mode === 'create' && existing) {
+          throw Object.assign(new Error(`A ${noun} artifact already exists at that location.`), {
+            code: 'EEXIST',
+          });
+        }
+        if (input.mode === 'replace' && expectedHash !== undefined) {
+          if (!existing) {
+            throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
+          }
+          const currentHash = await sha256Hex(await readFile(input.path));
+          if (currentHash !== expectedHash) {
+            throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
+          }
+        }
+        await writeBytes(input.path, bytes, undefined, existing?.resourceId, accountId);
+        return { path: input.path, contentHash };
+      }
+      await withAtomicFileMutation(input.path, async ({ accountId: actor, relativePath, base }) => {
+        const existing = base.files.find((file) => file.path === relativePath);
+        if (
+          base.files.some(
+            (file) =>
+              file.path.startsWith(`${relativePath}/`) || relativePath.startsWith(`${file.path}/`)
+          )
+        ) {
+          throw new Error('Refusing to replace a non-regular text file.');
+        }
+        if (input.mode === 'create' && existing) {
+          throw Object.assign(new Error(`A ${noun} artifact already exists at that location.`), {
+            code: 'EEXIST',
+          });
+        }
+        if (input.mode === 'replace' && expectedHash !== undefined) {
+          if (!existing) {
+            throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
+          }
+          const currentHash = await sha256Hex(await readFile(input.path));
+          assertActor(actor);
+          assertNoPendingMutation(actor);
+          if (controller.getState().snapshot !== base) {
+            throw new Error('The project changed before the prepared file edit.');
+          }
+          if (currentHash !== expectedHash) {
+            throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
+          }
+        }
+        await controller.commit(
+          [
+            {
+              path: relativePath,
+              bytes,
+              contentType: existing?.contentType ?? contentTypeForPath(relativePath),
+              ...(existing ? { resourceId: existing.resourceId } : {}),
+            },
+          ],
+          undefined,
+          undefined,
+          undefined,
+          base
+        );
+      });
+      return { path: input.path, contentHash };
     },
-    writeWorkspaceBinaryFileAtomic: async (input: { path: string; content: Uint8Array }) => {
-      await writeBytes(input.path, input.content);
-      return { path: input.path, contentHash: '' };
+    writeWorkspaceBinaryFileAtomic: async (
+      input: Partial<WorkspaceBinaryFileAtomicWriteInput> & { path: string; content: Uint8Array }
+    ) => {
+      if (!(input.content instanceof Uint8Array)) {
+        throw new Error('Atomic binary file write requires Uint8Array content.');
+      }
+      if (input.content.byteLength > MAX_WORKSPACE_BINARY_WRITE_BYTES) {
+        throw new Error(
+          `Binary file exceeds the maximum allowed size of ${MAX_WORKSPACE_BINARY_WRITE_BYTES} bytes.`
+        );
+      }
+      if (input.workspaceRoot !== undefined) {
+        const valid = await validateWorkspacePath({
+          workspaceRoot: input.workspaceRoot,
+          path: input.path,
+          allowMissing: true,
+          artifactNoun: input.artifactNoun,
+        });
+        if (!valid) {
+          throw new Error(
+            `${input.artifactNoun ? input.artifactNoun[0].toUpperCase() + input.artifactNoun.slice(1) : 'Workspace'} files must be saved inside the owning workspace.`
+          );
+        }
+      }
+      const bytes = input.content.slice();
+      const contentHash = await sha256Hex(bytes);
+      const accountId = await captureActor();
+      assertActor(accountId);
+      if (input.mutationToken && mutationLeases.get(input.mutationToken) !== accountId) {
+        throw new Error('The signed-in account changed before the staged mutation could finish.');
+      }
+      if (mutationDepth(accountId) > 0) {
+        await writeBytes(input.path, bytes, undefined, undefined, accountId);
+        return { path: input.path, contentHash };
+      }
+      await withAtomicFileMutation(input.path, async ({ relativePath, base }) => {
+        const existing = base.files.find((file) => file.path === relativePath);
+        if (
+          base.files.some(
+            (file) =>
+              file.path.startsWith(`${relativePath}/`) || relativePath.startsWith(`${file.path}/`)
+          )
+        ) {
+          throw new Error('Refusing to replace a non-regular file.');
+        }
+        await controller.commit(
+          [
+            {
+              path: relativePath,
+              bytes,
+              contentType: existing?.contentType ?? contentTypeForPath(relativePath),
+              ...(existing ? { resourceId: existing.resourceId } : {}),
+            },
+          ],
+          undefined,
+          undefined,
+          undefined,
+          base
+        );
+      });
+      return { path: input.path, contentHash };
+    },
+    abortWorkspaceMutation: async (token?: string) => {
+      const accountId = await captureActor();
+      const ownedToken =
+        token ??
+        [...mutationLeases.entries()].reverse().find(([, owner]) => owner === accountId)?.[0];
+      if (!ownedToken || mutationLeases.get(ownedToken) !== accountId) {
+        throw new Error('The signed-in account changed before the staged mutation could abort.');
+      }
+      assertActor(accountId);
+      mutationLeases.delete(ownedToken);
+      const nextDepth = Math.max(0, mutationDepth(accountId) - 1);
+      mutationDepths.set(accountId, nextDepth);
+      if (nextDepth === 0) {
+        for (const [key, write] of pendingWrites) {
+          if (write.accountId === accountId) pendingWrites.delete(key);
+        }
+        for (const [key, deleted] of pendingDeletes) {
+          if (deleted.accountId === accountId) pendingDeletes.delete(key);
+        }
+        for (const key of stagedBases.keys()) {
+          try {
+            const parsed = JSON.parse(key) as unknown;
+            if (Array.isArray(parsed) && parsed[0] === accountId) {
+              stagedBases.delete(key);
+            }
+          } catch {}
+        }
+      }
     },
     beginWorkspaceMutation: async (_workspaceRoot?: string, parentToken?: string) => {
       const accountId = await captureActor();

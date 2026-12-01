@@ -2507,4 +2507,135 @@ describe('actual file draft intent across asynchronous hashing', () => {
       await f.close();
     }
   });
+
+  it('handles delete and rename cleanly for colon-delimited demo session account IDs', async () => {
+    const f = await actorBoundFixture();
+    try {
+      await f.setAccount('demo-session:1234-5678');
+      const original = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+      const renamed = hostedAbsolutePath(f.workspaceId, 'renamed.txt');
+      await f.fs.rename(original, renamed);
+      await f.durable.flush(f.workspaceId);
+
+      expect(await f.fs.exists(original)).toBe(false);
+      expect(await f.fs.readTextFile(renamed)).toBe('Shared accepted notes');
+      const snapshotAfterRename = f.controller.getState().snapshot!;
+      expect(snapshotAfterRename.files.map((file) => file.path)).toEqual(['renamed.txt']);
+
+      await f.fs.removeFile(renamed);
+      await f.durable.flush(f.workspaceId);
+      expect(await f.fs.exists(renamed)).toBe(false);
+      expect(f.controller.getState().snapshot!.files).toEqual([]);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it('rolls back staged relocate state on flush failure and allows aborting a stale batch', async () => {
+    const f = await actorBoundFixture();
+    try {
+      const source = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+      const target = hostedAbsolutePath(f.workspaceId, 'moved.txt');
+      vi.spyOn(f.controller, 'commit').mockRejectedValueOnce(new Error('Simulated relocate flush failure'));
+      await expect(f.fs.rename(source, target)).rejects.toThrow('Simulated relocate flush failure');
+
+      await expect(f.fs.exists(source)).resolves.toBe(true);
+      await expect(f.fs.exists(target)).resolves.toBe(false);
+      await expect(
+        f.fs.writeTextFileAtomic({ path: source, content: 'Recovered after failed relocate' })
+      ).resolves.toBeUndefined();
+      await f.durable.flush(f.workspaceId);
+      expect(await f.fs.readTextFile(source)).toBe('Recovered after failed relocate');
+
+      const staleLease = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
+      await f.fs.writeTextFile(source, 'Stale batch draft');
+      await f.setAccount('bob');
+      const bobLease = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
+      await f.fs.writeTextFile(source, 'Bob update');
+      await f.fs.endWorkspaceMutation(bobLease);
+      await f.durable.flush(f.workspaceId);
+
+      await f.setAccount('alice');
+      await expect(f.fs.endWorkspaceMutation(staleLease)).rejects.toThrow(/project changed/i);
+      await f.fs.abortWorkspaceMutation(staleLease);
+
+      await expect(
+        f.fs.writeTextFileAtomic({ path: source, content: 'Unwedged after abort' })
+      ).resolves.toBeUndefined();
+      expect(await f.fs.readTextFile(source)).toBe('Unwedged after abort');
+    } finally {
+      await f.close();
+    }
+  });
+
+  it('enforces workspaceRoot, mode, expectedContentHash, and real SHA-256 digests on workspace atomic writes', async () => {
+    const f = await actorBoundFixture();
+    try {
+      const workspaceRoot = hostedAbsolutePath(f.workspaceId);
+      const proteinPath = hostedAbsolutePath(f.workspaceId, 'proteins/gfp.protein.json');
+      const binaryPath = hostedAbsolutePath(f.workspaceId, 'assets/blob.bin');
+      const created = await f.fs.writeWorkspaceTextFileAtomic({
+        workspaceRoot,
+        path: proteinPath,
+        content: '{"v":1}',
+        mode: 'create',
+        artifactNoun: 'protein',
+      });
+      const expectedFirstHash = await sha256Hex(new TextEncoder().encode('{"v":1}'));
+      expect(created).toEqual({ path: proteinPath, contentHash: expectedFirstHash });
+
+      await expect(
+        f.fs.writeWorkspaceTextFileAtomic({
+          workspaceRoot,
+          path: proteinPath,
+          content: '{"v":2}',
+          mode: 'create',
+          artifactNoun: 'protein',
+        })
+      ).rejects.toMatchObject({ code: 'EEXIST' });
+
+      await expect(
+        f.fs.writeWorkspaceTextFileAtomic({
+          workspaceRoot,
+          path: proteinPath,
+          content: '{"v":2}',
+          mode: 'replace',
+          expectedContentHash: '0'.repeat(64),
+          artifactNoun: 'protein',
+        })
+      ).rejects.toThrow(/FILE_CHANGED/);
+
+      const replaced = await f.fs.writeWorkspaceTextFileAtomic({
+        workspaceRoot,
+        path: proteinPath,
+        content: '{"v":2}',
+        mode: 'replace',
+        expectedContentHash: expectedFirstHash,
+        artifactNoun: 'protein',
+      });
+      expect(replaced.contentHash).toBe(await sha256Hex(new TextEncoder().encode('{"v":2}')));
+
+      await expect(
+        f.fs.writeWorkspaceTextFileAtomic({
+          workspaceRoot: hostedAbsolutePath('22222222-2222-4222-8222-222222222222'),
+          path: proteinPath,
+          content: '{"v":3}',
+          mode: 'replace',
+        })
+      ).rejects.toThrow();
+
+      const binaryBytes = new Uint8Array([1, 2, 3, 4]);
+      const binaryResult = await f.fs.writeWorkspaceBinaryFileAtomic({
+        workspaceRoot,
+        path: binaryPath,
+        content: binaryBytes,
+      });
+      expect(binaryResult).toEqual({
+        path: binaryPath,
+        contentHash: await sha256Hex(binaryBytes),
+      });
+    } finally {
+      await f.close();
+    }
+  });
 });
