@@ -370,11 +370,15 @@ export function createDurableHostedRuntime(
             error instanceof HostedWorkspaceApiError &&
             error.code === 'SYNC_CONFLICT'
           ) {
-            const review = await inspectConflict(workspaceId, false).catch(() => null);
+            const review = await inspectConflict(workspaceId, true).catch(() => null);
             if (review?.result.kind === 'merged') {
-              await replaceReviewedQueue(review);
-              automaticRebases += 1;
-              continue;
+              const replaced = await replaceReviewedQueue(review)
+                .then(() => true)
+                .catch(() => false);
+              if (replaced) {
+                automaticRebases += 1;
+                continue;
+              }
             }
           }
           const state =
@@ -693,6 +697,7 @@ export function createDurableHostedRuntime(
       removePaths: [...review.result.removePaths],
       state: 'queued',
     };
+    const replacedWrites: HostedPendingOperation['writes'][number][] = [];
     const record = await store.update(review.accountId, review.workspaceId, (current) => {
       if (
         !current ||
@@ -700,40 +705,40 @@ export function createDurableHostedRuntime(
         review.operationIds.some((id, index) => current.operations[index]?.id !== id)
       )
         throw new Error('Saved changes changed during review. Review the current draft again.');
-      const supersessions = { ...current.supersessions };
+      for (const operation of current.operations.slice(0, review.operationIds.length)) {
+        replacedWrites.push(...operation.writes);
+      }
+      const rebasedOperationIds = { ...current.rebasedOperationIds };
+      for (const id of review.operationIds) rebasedOperationIds[id] = true;
+      const remaining = current.operations.slice(review.operationIds.length).map((operation) => {
+        if (!review.operationIds.includes(operation.base.localRevisionId ?? '')) return operation;
+        const { localRevisionId: _rebased, ...originalBase } = operation.base;
+        return { ...operation, base: originalBase };
+      });
       if (replacement.writes.length === 0 && replacement.removePaths.length === 0) {
-        const acknowledgements = { ...current.acknowledgements };
-        for (const id of review.operationIds) acknowledgements[id] = review.remote;
         return {
           ...current,
           accepted: review.remote,
-          acknowledgements,
-          operations: current.operations
-            .slice(review.operationIds.length)
-            .map((operation) =>
-              review.operationIds.includes(operation.base.localRevisionId ?? '')
-                ? { ...operation, base: review.remote }
-                : operation
-            ),
+          rebasedOperationIds,
+          operations: remaining,
         };
       }
-      for (const id of review.operationIds) supersessions[id] = replacement.id;
       return {
         ...current,
         accepted: review.remote,
-        supersessions,
-        operations: [
-          replacement,
-          ...current.operations
-            .slice(review.operationIds.length)
-            .map((operation) =>
-              review.operationIds.includes(operation.base.localRevisionId ?? '')
-                ? { ...operation, base: { ...operation.base, localRevisionId: replacement.id } }
-                : operation
-            ),
-        ],
+        rebasedOperationIds,
+        operations: [replacement, ...remaining],
       };
     });
+    for (const write of replacedWrites) {
+      await store.saveBytes(
+        review.accountId,
+        review.workspaceId,
+        `sha256:${write.contentSha256}`,
+        write.path,
+        write.bytes
+      );
+    }
     notify(record);
   }
 
@@ -832,10 +837,16 @@ function acknowledgedBase(
 ): WorkspaceSessionSnapshot {
   let id = base.localRevisionId;
   const seen = new Set<string>();
-  while (id && record?.supersessions?.[id]) {
+  while (id) {
+    if (record?.rebasedOperationIds?.[id]) {
+      const { localRevisionId: _rebased, ...originalBase } = base;
+      return originalBase;
+    }
+    const superseded = record?.supersessions?.[id];
+    if (!superseded) break;
     if (seen.has(id)) throw new Error('Saved operation dependencies are inconsistent.');
     seen.add(id);
-    id = record.supersessions[id];
+    id = superseded;
   }
   return id && record?.acknowledgements?.[id]
     ? record.acknowledgements[id]

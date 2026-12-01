@@ -34,6 +34,7 @@ export interface HostedSyncRecord {
   readonly operations: readonly HostedPendingOperation[];
   readonly acknowledgements?: Readonly<Record<string, WorkspaceSessionSnapshot>>;
   readonly supersessions?: Readonly<Record<string, string>>;
+  readonly rebasedOperationIds?: Readonly<Record<string, true>>;
 }
 
 export class HostedSyncStore {
