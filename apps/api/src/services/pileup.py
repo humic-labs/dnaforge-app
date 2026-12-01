@@ -32,6 +32,10 @@ from ..aligned_read_file_generation import (
     capture_aligned_read_file_generation,
 )
 from .alignment_index_lock import alignment_index_target_lock
+from .alignment_locator import (
+    has_remote_url_scheme,
+    is_admitted_loopback_range_proxy_url,
+)
 
 
 class PileupError(Exception):
@@ -179,29 +183,17 @@ class CoverageRegionResult(TypedDict):
     maxDepth: float
 
 
-_REMOTE_SCHEMES = ("http://", "https://", "s3://", "gs://", "ftp://")
-
-
 def _is_remote_bam(bam_path: str) -> bool:
-    return bam_path.startswith(_REMOTE_SCHEMES)
+    return is_admitted_loopback_range_proxy_url(bam_path)
 
 
 def _resolve_bam_path(bam_path: str) -> str:
-    """Resolve a BAM reference to a path or URL pysam can open.
-
-    REMOTE URLs (http/https/s3/gs/ftp) pass straight through to pysam, which
-    region-queries them over the network without downloading the whole file —
-    this is how the assembly pileup pressure-tests large public datasets (GIAB,
-    ENCODE, 1000G) that are far too big to fetch in full.
-
-    LOCAL absolute paths pass through unchanged. RELATIVE paths resolve against
-    the repo root (nearest ancestor with ``pnpm-workspace.yaml``) so committed dev scenarios
-    carry portable repo-relative fixture paths. Falls back to the given path
-    (cwd-relative) if no repo root is found — a missing local file then surfaces
-    as ``BamNotFoundError`` downstream.
-    """
-    if _is_remote_bam(bam_path):
+    if is_admitted_loopback_range_proxy_url(bam_path):
         return bam_path
+    if has_remote_url_scheme(bam_path):
+        raise ValueError(
+            "Remote alignment sources must be admitted through /external/range-proxy."
+        )
     p = Path(bam_path)
     if p.is_absolute():
         return str(p)
@@ -212,25 +204,14 @@ def _resolve_bam_path(bam_path: str) -> str:
 
 
 def _resolve_index_path(index_path: Optional[str]) -> Optional[str]:
-    """Resolve an OPTIONAL explicit index (.bai/.crai) to a path/URL for pysam.
-
-    The remote-BAM win: pass a LOCAL index for a REMOTE BAM so htslib does not
-    re-fetch the (multi-MB) index over the network on every open. A whole-genome
-    .bai is ~9 MB; downloading it per cold region query is the dominant latency on
-    first access (measured 5.8 s remote-index vs 1.5 s local-index for the same
-    50 kb window). Localizing the 9 MB index — not the 121 GB BAM — buys most of
-    the speed-up for ~0.007% of the bytes.
-
-    Resolution mirrors ``_resolve_bam_path``: remote URLs and absolute paths pass
-    through; a repo-relative path resolves against the repo root. A LOCAL index
-    that does not exist raises ``IndexNotFoundError`` (loud, not a silent fallback
-    to the slow remote-index path). ``None`` means "let htslib find the co-located
-    index" — the unchanged default.
-    """
     if index_path is None:
         return None
-    if _is_remote_bam(index_path):
+    if is_admitted_loopback_range_proxy_url(index_path):
         return index_path
+    if has_remote_url_scheme(index_path):
+        raise ValueError(
+            "Remote alignment index sources must be admitted through /external/range-proxy."
+        )
     p = Path(index_path)
     if not p.is_absolute():
         for parent in Path(__file__).resolve().parents:
@@ -243,27 +224,9 @@ def _resolve_index_path(index_path: Optional[str]) -> Optional[str]:
 
 
 def _resolve_reference_path(reference_path: Optional[str]) -> Optional[str]:
-    """Resolve an OPTIONAL reference FASTA for decoding a CRAM.
-
-    CRAM is reference-compressed, so htslib MUST have the reference to decode any
-    record in a slice — even the position/flag-only reads this service reads (the
-    whole slice is decoded before the first record is yielded; empirically
-    verified against NA12718.final.cram). A BAM ignores this entirely
-    (``reference_filename`` is a no-op), so threading it does not affect BAM
-    callers.
-
-    The reference must be a LOCAL FASTA with a sibling ``.fai``: htslib reads only
-    the per-region slice via faidx random access, so even a REMOTE CRAM pulls just
-    the local reference slice (never the network). pysam cannot use a remote FASTA
-    URL. Repo-relative paths resolve against the repo root, mirroring
-    ``_resolve_index_path``. ``None`` (a BAM, or a CRAM relying on a configured
-    cache) passes through. A missing FASTA / missing ``.fai`` / remote URL raises
-    ``ReferenceNotFoundError`` — loud, because htslib's own error for a
-    referenceless CRAM is a misleading ``"truncated file"``.
-    """
     if reference_path is None:
         return None
-    if _is_remote_bam(reference_path):
+    if has_remote_url_scheme(reference_path):
         raise ReferenceNotFoundError(
             f"reference must be a LOCAL FASTA path, not a remote URL: {reference_path}"
         )

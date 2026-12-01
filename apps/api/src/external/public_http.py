@@ -21,6 +21,17 @@ import idna
 from httpcore._backends.auto import AutoBackend
 from httpcore._backends.base import SOCKET_OPTION
 
+try:
+    import httpx2 as _httpx2
+except ImportError:
+    _httpx2 = None
+
+_IN_MEMORY_TRANSPORTS: tuple[type, ...] = (
+    (httpx.MockTransport, _httpx2.MockTransport)
+    if _httpx2 is not None
+    else (httpx.MockTransport,)
+)
+
 Resolver = Callable[..., Awaitable[list[tuple]]]
 ErrorFactory = Callable[[str], Exception]
 
@@ -179,7 +190,7 @@ class PublicHttpBoundary:
         self._allow_credential_query = allow_credential_query
         self._in_memory_client = (
             client
-            if isinstance(getattr(client, "_transport", None), httpx.MockTransport)
+            if isinstance(getattr(client, "_transport", None), _IN_MEMORY_TRANSPORTS)
             else None
         )
         try:

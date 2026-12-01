@@ -2546,6 +2546,20 @@ def _remote_variant_query_http(exc: Exception) -> HTTPException:
     )
 
 
+LOCAL_PATH_AUTHORITY_SECRET_ENV = "DNAFORGE_LOCAL_PATH_AUTHORITY_SECRET"
+
+
+def _local_path_authority_secret() -> str | None:
+    session_token = os.environ.get("DNAFORGE_MCP_SESSION_TOKEN", "")
+    dedicated = os.environ.get(LOCAL_PATH_AUTHORITY_SECRET_ENV, "").strip()
+    if dedicated and dedicated != session_token:
+        return dedicated
+    human_token = os.environ.get("DNAFORGE_HUMAN_OPERATION_TOKEN", "").strip()
+    if human_token and human_token != session_token:
+        return human_token
+    return None
+
+
 def _enforce_local_indexed_source_authority(
     body: IndexedTrackAdmissionRequestModel,
 ) -> None:
@@ -2557,7 +2571,12 @@ def _enforce_local_indexed_source_authority(
             )
         return
 
-    session_token = os.environ.get("DNAFORGE_MCP_SESSION_TOKEN")
+    signing_secret = _local_path_authority_secret()
+    if signing_secret is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Local indexed source authority is not configured.",
+        )
     if body.source is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -2568,12 +2587,10 @@ def _enforce_local_indexed_source_authority(
         "utf-8"
     )
     expected = hmac.new(
-        (session_token or "").encode("utf-8"), payload, hashlib.sha256
+        signing_secret.encode("utf-8"), payload, hashlib.sha256
     ).hexdigest()
-    if (
-        not body.local_path_authority
-        or not session_token
-        or not hmac.compare_digest(body.local_path_authority, expected)
+    if not body.local_path_authority or not hmac.compare_digest(
+        body.local_path_authority, expected
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

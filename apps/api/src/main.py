@@ -178,7 +178,9 @@ async def _service_lifespan(app: FastAPI) -> AsyncGenerator:
     external_service.register(
         PaperSourceProvider(client=replay_client, resolver=replay_resolver)
     )
-    external_service.register(UcscProvider(client=replay_client))
+    external_service.register(
+        UcscProvider(client=replay_client, resolver=replay_resolver)
+    )
     external_routes.set_service(external_service)
     external_service.start_background_cache_maintenance()
 

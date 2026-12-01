@@ -58,6 +58,10 @@ from ..sequence_variant_contract import (
     SequenceVariantCallsResult,
 )
 from ..services import tile_geometry as tg
+from ..services.alignment_locator import (
+    has_remote_url_scheme,
+    is_admitted_loopback_range_proxy_url,
+)
 from ..variant_source_operation_contract import (
     VariantPageRequest,
     VariantRegionRequest,
@@ -186,6 +190,26 @@ class _AlignedReadSourceBody(BaseModel):
             raise ValueError(
                 "htsget aligned-read request contains incompatible file fields"
             )
+        if (
+            self.bam_path is not None
+            and has_remote_url_scheme(self.bam_path)
+            and not is_admitted_loopback_range_proxy_url(self.bam_path)
+        ):
+            raise ValueError(
+                "Remote alignment sources must be admitted through /external/range-proxy"
+            )
+        if (
+            self.index_path is not None
+            and has_remote_url_scheme(self.index_path)
+            and not is_admitted_loopback_range_proxy_url(self.index_path)
+        ):
+            raise ValueError(
+                "Remote alignment index sources must be admitted through /external/range-proxy"
+            )
+        if self.reference_path is not None and has_remote_url_scheme(
+            self.reference_path
+        ):
+            raise ValueError("Reference FASTA must be a local file path")
         return self
 
 
