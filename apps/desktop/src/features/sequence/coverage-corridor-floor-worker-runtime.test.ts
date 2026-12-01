@@ -1,22 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { OperationSnapshot } from '@waypoint/api-client';
-
 import type { CoverageCorridorFloorWorkerInput } from './coverage-corridor-floor-worker-protocol';
 import { loadPreparedCoverageCorridorFloorInWorker } from './coverage-corridor-floor-worker-runtime';
 
-const { startPreparation, waitForTerminal, fetchFloor, prepareFloor } = vi.hoisted(() => ({
-  startPreparation: vi.fn(),
-  waitForTerminal: vi.fn(),
-  fetchFloor: vi.fn(),
-  prepareFloor: vi.fn(),
-}));
+const { startPreparation, waitForStartedPreparation, fetchFloor, prepareFloor } = vi.hoisted(
+  () => ({
+    startPreparation: vi.fn(),
+    waitForStartedPreparation: vi.fn(),
+    fetchFloor: vi.fn(),
+    prepareFloor: vi.fn(),
+  })
+);
 
-vi.mock('../../services/managed-operations', () => ({
-  managedOperations: { waitForTerminal },
-}));
 vi.mock('./alignment-coverage-operation-client', () => ({
   startAlignmentCoverageOperation: startPreparation,
+  waitForStartedAlignmentCoverageOperation: waitForStartedPreparation,
 }));
 vi.mock('./coverage-corridor-floor-worker?worker&inline', () => ({
   default: class CoverageWorker {},
@@ -75,46 +73,53 @@ const input: CoverageCorridorFloorWorkerInput = {
     ],
   },
 };
-const operation = {
-  id: 'coverage-1',
-  kind: 'alignment-coverage-preparation',
-};
 const payload = { bytes: new ArrayBuffer(8), contractHeader: 'coverage-corridor-floor.v1' };
 
 beforeEach(() => {
   vi.resetAllMocks();
-  startPreparation.mockResolvedValue(operation);
+  waitForStartedPreparation.mockResolvedValue(undefined);
   fetchFloor.mockResolvedValue(payload);
   prepareFloor.mockResolvedValue(null);
 });
 
 describe('local coverage floor preparation', () => {
   it('waits for the exact source and all contigs before requesting the floor', async () => {
-    const settled = Promise.withResolvers<Partial<OperationSnapshot>>();
-    waitForTerminal.mockReturnValue(settled.promise);
+    const settled = Promise.withResolvers<void>();
+    waitForStartedPreparation.mockReturnValue(settled.promise);
     const { signal } = new AbortController();
 
     const loading = loadPreparedCoverageCorridorFloorInWorker(input, signal);
     await Promise.resolve();
 
-    expect(startPreparation).toHaveBeenCalledWith({
-      assemblyId: input.assembly.id,
-      bamPath,
-      indexPath,
-      sourceGeneration: generation,
-      chroms: ['contig-1', 'contig-2'],
-    });
-    expect(waitForTerminal).toHaveBeenCalledWith(operation.id, { signal });
+    expect(waitForStartedPreparation).toHaveBeenCalledWith(
+      {
+        assemblyId: input.assembly.id,
+        bamPath,
+        indexPath,
+        sourceGeneration: generation,
+        chroms: ['contig-1', 'contig-2'],
+      },
+      signal
+    );
+    expect(startPreparation).not.toHaveBeenCalled();
     expect(fetchFloor).not.toHaveBeenCalled();
 
-    settled.resolve({ ...operation, state: 'succeeded', result_status: 'available' });
+    settled.resolve();
     await expect(loading).resolves.toBeNull();
     expect(fetchFloor).toHaveBeenCalledWith({ ...input, signal });
     expect(prepareFloor).toHaveBeenCalledWith(input, payload, signal);
   });
 
+  it('can read a prepared floor without starting a separate alignment operation', async () => {
+    startPreparation.mockRejectedValue(new Error('Coverage operation capacity unavailable'));
+
+    await expect(loadPreparedCoverageCorridorFloorInWorker(input)).resolves.toBeNull();
+    expect(startPreparation).not.toHaveBeenCalled();
+    expect(fetchFloor).toHaveBeenCalledOnce();
+  });
+
   it('reports a failed preparation without fetching an unavailable floor', async () => {
-    waitForTerminal.mockResolvedValue({ ...operation, state: 'failed' });
+    waitForStartedPreparation.mockRejectedValue(new Error('Overview coverage preparation failed'));
 
     await expect(loadPreparedCoverageCorridorFloorInWorker(input)).rejects.toThrow(
       'Overview coverage preparation failed'

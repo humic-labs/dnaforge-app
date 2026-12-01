@@ -38,6 +38,21 @@ export async function startAlignmentCoverageOperation(
   }
 }
 
+export async function waitForStartedAlignmentCoverageOperation(
+  input: AlignmentCoverageInput,
+  signal?: AbortSignal
+): Promise<void> {
+  signal?.throwIfAborted();
+  const existing = startsByInput.get(coverageInputKey(input));
+  if (!existing) return;
+
+  const operation = await existing.started;
+  const settled = await managedOperations.waitForTerminal(operation.id, { signal });
+  if (settled.state !== 'succeeded' || settled.result_status !== 'available') {
+    throw new Error(settled.error?.message ?? 'Overview coverage preparation failed.');
+  }
+}
+
 function pruneSettledStarts(): void {
   for (const [key, entry] of startsByInput) {
     if (entry.admitted && !currentReusableSnapshot(entry.admitted)) startsByInput.delete(key);
