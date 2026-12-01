@@ -3,7 +3,11 @@ import { formatGenBankLocusPrefix, GENBANK_LOCUS_ENCODING_COMMENT } from '../gen
 import { formatGenBankGeneticCodeLines } from '../genbank-genetic-code';
 import { genBankFeatureColor } from '../colors';
 import { inferFeatureTypeFromLabel } from '../annotation-type-inference';
-import { parseFeatureLocation, resolveGenBankFeatureDirection } from '../parsers/genbank';
+import {
+  parseFeatureLocation,
+  unlabeledGenBankFeatureName,
+  resolveGenBankFeatureDirection,
+} from '../parsers/genbank';
 
 export function formatOrigin(sequence: string): string {
   if (!sequence) return 'ORIGIN\n//\n';
@@ -35,9 +39,14 @@ export function formatFeature(annotation: Annotation): string {
     annotation.segments
   );
   const sourceQualifiers = annotation.qualifiers ?? {};
+  const labels =
+    sourceQualifiers.label?.length ||
+    annotation.name !== unlabeledGenBankFeatureName(type, sourceQualifiers)
+      ? [name, ...(sourceQualifiers.label?.slice(1) ?? [])]
+      : [];
   const resolvedType = sourceQualifiers.dnaforge_original_type?.length
     ? type
-    : inferFeatureTypeFromLabel(type, name);
+    : inferFeatureTypeFromLabel(type, labels[0]);
   const inferredDirection = resolveGenBankFeatureDirection(
     parseFeatureLocation(location),
     resolvedType,
@@ -69,7 +78,7 @@ export function formatFeature(annotation: Annotation): string {
   const featureLine = `     ${type.padEnd(16)}${location}`;
   lines.push(featureLine);
 
-  for (const label of [name, ...(annotation.qualifiers?.label?.slice(1) ?? [])]) {
+  for (const label of labels) {
     lines.push(...wrapQualifier('label', label));
   }
 

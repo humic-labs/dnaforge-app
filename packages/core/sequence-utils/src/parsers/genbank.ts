@@ -673,15 +673,16 @@ function mergeSplitCDSAnnotations(annotations: Annotation[]): void {
   }
 }
 
+export function unlabeledGenBankFeatureName(
+  type: string,
+  qualifiers: Record<string, string[]>
+): string {
+  return qualifiers.gene?.[0] || qualifiers.product?.[0] || qualifiers.note?.[0] || type;
+}
+
 function rawFeatureToAnnotation(raw: RawFeature, preserveSourceType = false): Annotation {
   const { qualifiers, location, type } = raw;
-
-  const name =
-    qualifiers.label?.[0] ||
-    qualifiers.gene?.[0] ||
-    qualifiers.product?.[0] ||
-    qualifiers.note?.[0] ||
-    type;
+  const name = qualifiers.label?.[0] || unlabeledGenBankFeatureName(type, qualifiers);
 
   const resolvedType =
     preserveSourceType || qualifiers.dnaforge_original_type?.length
