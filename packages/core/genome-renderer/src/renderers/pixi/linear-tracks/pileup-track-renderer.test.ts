@@ -3410,6 +3410,43 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     });
 
+    it('advances a pending tiled read mesh in idle time and publishes on paint', () => {
+      const callbacks: IdleRequestCallback[] = [];
+      vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) =>
+        callbacks.push(callback)
+      );
+      vi.stubGlobal('cancelIdleCallback', vi.fn());
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      const renderer = new PixiPileupTrackRenderer({
+        type: 'pileup-test',
+        readRowsBuildRecordsPerFrame: 4,
+      });
+      const container = renderer.mount(mountArgs);
+      const paint = readPaint(container, makeWindowReads(12, 1_000), 1_000);
+
+      try {
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(4);
+        expect(callbacks).toHaveLength(1);
+        callbacks[0]({ didTimeout: false, timeRemaining: () => 0 });
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(4);
+
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(8);
+        expect(callbacks).toHaveLength(2);
+        callbacks[1]({ didTimeout: false, timeRemaining: () => 1 });
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(12);
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('pending');
+
+        renderer.paint(paint);
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('reads');
+      } finally {
+        renderer.unmount(container);
+        clock.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('prioritizes a missing read front within the urgent elapsed-work budget', () => {
       const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
       const c = r.mount(mountArgs);

@@ -567,7 +567,7 @@ interface ContainerState {
   rowsMeshCollapsedPileupField: CollapsedPileupField | null;
   rowsMeshBuildJob: ReadRowsMeshBuildJob | null;
   rowsAssignmentBuildJob: ReadRowsAssignmentBuildJob | null;
-  rowsAssignmentIdleHandle: number | null;
+  rowsPreparationIdleHandle: number | null;
   rowsAssignmentBuildChunkCount: number;
   rowsAssignmentBuildRecordsLastFrame: number;
   rowsRetainBuildJob: ReadRowsRetainBuildJob | null;
@@ -1924,7 +1924,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       rowsMeshCollapsedPileupField: null,
       rowsMeshBuildJob: null,
       rowsAssignmentBuildJob: null,
-      rowsAssignmentIdleHandle: null,
+      rowsPreparationIdleHandle: null,
       rowsAssignmentBuildChunkCount: 0,
       rowsAssignmentBuildRecordsLastFrame: 0,
       rowsRetainBuildJob: null,
@@ -2098,7 +2098,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   paint(args: TrackPaintArgs<PileupTrackData>): void {
     const state = this.containerState.get(args.container);
     if (!state) return;
-    this.cancelIdleReadAssignment(state);
+    this.cancelIdleReadWork(state);
     const paintStartedAt = nowMs();
     const data = args.data;
     this.lastRowsAssignmentBuildRecordsThisFrame = 0;
@@ -3077,13 +3077,9 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     assignment: ReadRowsAssignmentBuildJob,
     remainingRecords: number
   ): void {
-    if (remainingRecords <= 0 || typeof globalThis.requestIdleCallback !== 'function') return;
-    const handle = globalThis.requestIdleCallback((deadline) => {
-      if (state.rowsAssignmentIdleHandle !== handle) return;
-      state.rowsAssignmentIdleHandle = null;
+    if (remainingRecords <= 0) return;
+    this.scheduleIdleReadWork(state, (availableMs) => {
       if (state.rowsAssignmentBuildJob !== assignment) return;
-      const availableMs = Math.min(deadline.timeRemaining(), this.readRowsUrgentAssignWorkBudgetMs);
-      if (availableMs <= 0) return;
       const processed = assignment.layout.advanceAssignmentWithinBudget(
         assignment.job,
         remainingRecords,
@@ -3094,13 +3090,31 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
         state.rowsAssignmentBuildChunkCount++;
       }
     });
-    state.rowsAssignmentIdleHandle = handle;
   }
 
-  private cancelIdleReadAssignment(state: ContainerState): void {
-    if (state.rowsAssignmentIdleHandle === null) return;
-    globalThis.cancelIdleCallback?.(state.rowsAssignmentIdleHandle);
-    state.rowsAssignmentIdleHandle = null;
+  private scheduleIdleReadWork(
+    state: ContainerState,
+    advance: (availableMs: number) => void
+  ): void {
+    if (
+      state.rowsPreparationIdleHandle !== null ||
+      typeof globalThis.requestIdleCallback !== 'function'
+    ) {
+      return;
+    }
+    const handle = globalThis.requestIdleCallback((deadline) => {
+      if (state.rowsPreparationIdleHandle !== handle) return;
+      state.rowsPreparationIdleHandle = null;
+      const availableMs = Math.min(deadline.timeRemaining(), this.readRowsUrgentAssignWorkBudgetMs);
+      if (availableMs > 0) advance(availableMs);
+    });
+    state.rowsPreparationIdleHandle = handle;
+  }
+
+  private cancelIdleReadWork(state: ContainerState): void {
+    if (state.rowsPreparationIdleHandle === null) return;
+    globalThis.cancelIdleCallback?.(state.rowsPreparationIdleHandle);
+    state.rowsPreparationIdleHandle = null;
   }
 
   private finishExactReadDerivedAssignment(
@@ -4345,7 +4359,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   unmount(container: Container): void {
     const state = this.containerState.get(container);
     if (state) {
-      this.cancelIdleReadAssignment(state);
+      this.cancelIdleReadWork(state);
       this.disposeBar(state, 'rows');
       this.disposeDensityRows(state);
       this.disposeOverflowRows(state);
@@ -4711,6 +4725,24 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
         state.rowsMeshBuildJob = null;
         this.rowsMeshBuildChunkCount += 1;
         return;
+      }
+
+      const build = active.job;
+      if (
+        urgentReadRowsBuild &&
+        active.input.tileEngineAuthority &&
+        build !== null &&
+        !isAnnotationRecordVerticesJobComplete(build) &&
+        active.records === state.incomingReadInput?.records &&
+        this.incomingReadBandCoversViewport(state)
+      ) {
+        this.scheduleIdleReadWork(state, (availableMs) => {
+          if (state.rowsMeshBuildJob !== active) return;
+          const processed = advanceAnnotationRecordVerticesJob(build, maxRecords, {
+            workBudgetMs: availableMs,
+          });
+          if (processed > 0) this.rowsMeshBuildChunkCount += 1;
+        });
       }
       this.rowsMeshBuildChunkCount += 1;
     }
