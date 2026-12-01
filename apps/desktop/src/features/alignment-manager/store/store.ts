@@ -2747,7 +2747,8 @@ export const useVerificationStore = create<VerificationStore>()(
 
           const releaseFreeze = freezeWorkspaceEditorWrites(mutationScope);
           try {
-            const { applyMutationsToSequence } = await import('../utils/apply-mutations');
+            const { applyMutationsToSequence, buildMutationEditLineage } =
+              await import('../utils/apply-mutations');
             const { readSequenceFileGuarded } =
               await import('../../sequence/public/utils/guarded-read');
 
@@ -2767,7 +2768,11 @@ export const useVerificationStore = create<VerificationStore>()(
             if (result.sequence === parsed.sequence && result.annotations === parsed.annotations) {
               throw new Error('The selected mutations made no change to the sequence.');
             }
-            const draftSequence = `${parsed.sequence}${result.sequence}`;
+            const editLineage = buildMutationEditLineage(
+              parsed.sequence,
+              result.sequence,
+              checkedMutations
+            );
             const nativeSave = await platform().fs.saveSequenceDocument({
               documentId,
               sourcePath,
@@ -2784,14 +2789,10 @@ export const useVerificationStore = create<VerificationStore>()(
                   length: parsed.sequence.length,
                   circular: parsed.circular === true,
                 },
-                draftSequence,
-                insertedRanges:
-                  result.sequence.length > 0
-                    ? [{ start: parsed.sequence.length, end: draftSequence.length }]
-                    : [],
-                deletedRanges:
-                  parsed.sequence.length > 0 ? [{ start: 0, end: parsed.sequence.length }] : [],
-                substitutedRanges: [],
+                draftSequence: editLineage.draftSequence,
+                insertedRanges: editLineage.insertedRanges,
+                deletedRanges: editLineage.deletedRanges,
+                substitutedRanges: editLineage.substitutedRanges,
                 draftLineageId: crypto.randomUUID(),
               },
             });
