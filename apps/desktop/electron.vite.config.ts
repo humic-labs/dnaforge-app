@@ -612,6 +612,19 @@ export default defineConfig(({ mode, command }) => {
         include: [...MOLSTAR_OPTIMIZE_DEPS, ...INDEXED_TRACK_DEV_OPTIMIZE_DEPS],
       },
       plugins: [
+        ...(command === 'serve'
+          ? [
+              {
+                name: 'dev-renderer-csp',
+                transformIndexHtml(html: string) {
+                  return html.replace(
+                    "script-src 'self' 'wasm-unsafe-eval'",
+                    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' http://127.0.0.1:* http://localhost:*"
+                  );
+                },
+              } satisfies Plugin,
+            ]
+          : []),
         fixtureEnzymeModule(),
         react(),
         moduleGraph('renderer'),

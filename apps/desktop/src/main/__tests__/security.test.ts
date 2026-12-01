@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
+  buildRendererCspHeader,
   isLocalUrl,
   isSafeExternalProtocol,
   isTrustedRendererUrl,
@@ -170,5 +173,38 @@ describe('SAFE_EXTERNAL_PROTOCOLS', () => {
 
   it('does not contain ftp:', () => {
     expect(SAFE_EXTERNAL_PROTOCOLS.has('ftp:')).toBe(false);
+  });
+});
+
+describe('renderer Content-Security-Policy', () => {
+  it('enforces default-src, script-src, object-src, base-uri, and frame-ancestors in production', () => {
+    const prod = buildRendererCspHeader({ isDev: false });
+    expect(prod).toContain("default-src 'self'");
+    expect(prod).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    expect(prod).toContain("object-src 'none'");
+    expect(prod).toContain("base-uri 'self'");
+    expect(prod).toContain("frame-src 'self'");
+    expect(prod).toContain("frame-ancestors 'none'");
+    expect(prod).not.toContain("'unsafe-eval'");
+    const scriptDirective = prod
+      .split(';')
+      .map((s) => s.trim())
+      .find((s) => s.startsWith('script-src '));
+    expect(scriptDirective).not.toContain("'unsafe-inline'");
+  });
+
+  it('allows Vite dev refresh scripts only in dev mode', () => {
+    const dev = buildRendererCspHeader({ isDev: true });
+    expect(dev).toContain("default-src 'self'");
+    expect(dev).toContain("object-src 'none'");
+    expect(dev).toContain("'unsafe-inline'");
+  });
+
+  it('declares a strict meta CSP in index.html for packaged file:// loads', () => {
+    const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
+    expect(html).toContain('http-equiv="Content-Security-Policy"');
+    expect(html).toContain("default-src 'self'");
+    expect(html).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    expect(html).toContain("object-src 'none'");
   });
 });

@@ -10,6 +10,7 @@ import {
   parseCmdShimTargets,
   resolveCodexNativeExe,
 } from './cli-layout';
+import { isTrustedVendorNodeEntrypoint, validateAgentCliOverridePath } from './cli-override-policy';
 
 const execFileAsync = promisify(execFile);
 
@@ -40,7 +41,13 @@ export async function resolveWin32SpawnablePath(
   for (const cand of candidates) {
     if (!cand) continue;
     if (isDirectlySpawnableWin32(cand)) return cand;
-    if ((cmd === 'claude' || cmd === 'grok') && isNodeEntrypoint(cand)) return cand;
+    if (
+      (cmd === 'claude' || cmd === 'grok') &&
+      isNodeEntrypoint(cand) &&
+      isTrustedVendorNodeEntrypoint(cmd, cand)
+    ) {
+      return cand;
+    }
     const resolved = await resolveWin32ShimEntrypoint(cmd, cand);
     if (resolved) return resolved;
   }
@@ -101,15 +108,15 @@ async function resolveExplicitCliPath(
   if (cmd !== 'claude' && cmd !== 'codex' && cmd !== 'grok') return null;
   const raw = rawValue.trim();
   if (!raw) return null;
-  const isAbsolute = isWin ? /^(?:[a-z]:[\\/]|\\\\)/i.test(raw) : raw.startsWith('/');
-  if (!isAbsolute) {
-    console.warn(`[detect] ${sourceLabel}="${raw}" is not an absolute path — ignoring`);
+  const validated = validateAgentCliOverridePath(cmd, raw);
+  if (!validated.ok) {
+    console.warn(`[detect] ${sourceLabel}="${raw}" rejected (${validated.error}) — ignoring`);
     return null;
   }
   const resolved = isWin
-    ? await resolveWin32SpawnablePath(cmd, [raw])
-    : (await executablePathExists(raw))
-      ? raw
+    ? await resolveWin32SpawnablePath(cmd, [validated.path])
+    : (await executablePathExists(validated.path))
+      ? validated.path
       : null;
   if (resolved) return resolved;
   console.warn(`[detect] ${sourceLabel}="${raw}" is set but not spawnable — ignoring`);

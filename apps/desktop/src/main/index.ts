@@ -6,7 +6,11 @@ import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { getShellReadiness, installShellReadiness } from './ipc/shell-readiness';
 import { installSequenceWheelMetadata } from './sequence-wheel-ownership';
 import { installFrameTabNavigation } from './frame-tab-navigation';
-import { mainIpc, sendRendererIpc } from '../shared/ipc-contract';
+import {
+  mainIpc,
+  sendRendererIpc,
+  setTrustedIpcSenderValidator,
+} from '../shared/ipc-contract';
 import {
   app,
   BrowserWindow,
@@ -172,7 +176,11 @@ import {
   startDiagnosticsPhoneHome,
 } from './diagnostics-upload';
 import { reportPriorNativeCrashes } from './native-crash-reporter';
-import { isSafeExternalProtocol, isTrustedRendererUrl } from './security';
+import {
+  buildRendererCspHeader,
+  isSafeExternalProtocol,
+  isTrustedRendererUrl,
+} from './security';
 import {
   assemblyAnnotationSceneResourceRegistry,
   installAssemblyAnnotationSceneProtocol,
@@ -1117,8 +1125,7 @@ async function init(): Promise<void> {
         ...details.responseHeaders,
         'Cross-Origin-Opener-Policy': ['same-origin'],
         'Cross-Origin-Embedder-Policy': ['require-corp'],
-
-        'Content-Security-Policy': ["frame-src 'self'"],
+        'Content-Security-Policy': [buildRendererCspHeader({ isDev: is.dev })],
       },
     });
   });
@@ -1187,6 +1194,12 @@ async function init(): Promise<void> {
   await prepareMainFeatures(mainFeatureContext);
   workspaceSync.createActions((url) => shell.openExternal(url), mainFeatureContext.getMainWindow);
   workspaceSync.createOrganizationRegistry();
+  setTrustedIpcSenderValidator((event) => {
+    if (!trustedRendererUrlRef) return false;
+    if (!event.sender || event.sender.isDestroyed()) return false;
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) return false;
+    return isTrustedRendererUrl(event.senderFrame.url, trustedRendererUrlRef);
+  });
   registerAllIpcHandlers({
     googleSheetsTrustedRendererUrl: () => trustedRendererUrlRef,
     terminalTrustedRendererUrl: () => trustedRendererUrlRef,
