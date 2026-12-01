@@ -53,6 +53,12 @@ export function IndexedGenomeTabShell({
   children: ReactNode;
   foreground?: ReactNode;
 }) {
+  const content = useRef<HTMLDivElement>(null);
+  const covered = Boolean(foreground);
+  useLayoutEffect(() => {
+    if (content.current) content.current.inert = covered;
+  }, [covered]);
+
   return (
     <div
       className="relative h-full min-h-0 flex flex-col bg-bg text-fg"
@@ -95,7 +101,7 @@ export function IndexedGenomeTabShell({
       data-assembly-background-preparation={assembly ? hostedBackgroundPreparation.status : ''}
       {...eventHandlers}
     >
-      <div className="flex min-h-0 flex-1 flex-col" inert={Boolean(foreground)}>
+      <div ref={content} className="flex min-h-0 flex-1 flex-col">
         {children}
       </div>
       {foreground && <div className="absolute inset-0 z-30 bg-bg">{foreground}</div>}
