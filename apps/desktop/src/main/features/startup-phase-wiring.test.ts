@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const bootLog = vi.hoisted(() => ({ append: vi.fn() }));
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
+vi.mock('../analytics', () => ({ trackAllowedEvent: vi.fn() }));
 vi.mock('../boot-log', () => ({ appendBootLog: bootLog.append }));
 vi.mock('./startup-phases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./startup-phases')>()),
