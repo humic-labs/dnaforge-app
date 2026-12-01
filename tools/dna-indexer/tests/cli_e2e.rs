@@ -1221,3 +1221,83 @@ fn ingest_gff3_assembly_clamps_zero_finalize_workers() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn ingest_gff3_assembly_emits_normalized_circular_semantic_candidates_and_honors_is_circular() {
+    let exe = env!("CARGO_BIN_EXE_dna-indexer");
+    let root = unique_tmpdir("ingest_gff3_circular_semantic_candidates");
+    let out_dir = root.join("out");
+    std::fs::create_dir_all(&root).unwrap();
+    let input_gff3 = root.join("assembly.gff3");
+    let input_fasta = root.join("assembly.fa");
+    let contig_map = root.join("contig-map.json");
+    std::fs::write(
+        &input_gff3,
+        "##gff-version 3\n\
+         ##sequence-region source-M 1 100\n\
+         source-M\ttest\tregion\t1\t100\t.\t+\t.\tID=source-M;Is_circular=true\n\
+         source-M\ttest\torigin_of_replication\t90\t115\t.\t+\t.\tID=oriC\n\
+         source-M\ttest\tmRNA\t130\t60\t.\t?\t.\tID=rna-wrap;exception=trans-splicing\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &input_fasta,
+        format!(">source-M\n{}\n", "A".repeat(100)),
+    )
+    .unwrap();
+    std::fs::write(
+        &contig_map,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "contract": "dna-indexer-ingest-gff3-assembly.v1",
+            "contigs": [
+                {
+                    "sourceSeqId": "source-M",
+                    "name": "chrM",
+                    "expectedLengthBp": 100
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let output = Command::new(exe)
+        .arg("ingest-gff3-assembly")
+        .arg("--in")
+        .arg(&input_gff3)
+        .arg("--in-fasta")
+        .arg(&input_fasta)
+        .arg("--contig-map")
+        .arg(&contig_map)
+        .arg("--out-dir")
+        .arg(&out_dir)
+        .output()
+        .expect("spawn assembly ingestion");
+    assert!(
+        output.status.success(),
+        "circular assembly ingestion with Is_circular=true failed:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let terminal: serde_json::Value = serde_json::from_str(stdout.lines().last().unwrap()).unwrap();
+    assert_eq!(terminal["ok"], true);
+    let records = terminal["semanticCandidates"]["records"]
+        .as_array()
+        .expect("semantic candidate records");
+    let mut intervals: Vec<(u64, u64)> = records
+        .iter()
+        .map(|rec| {
+            let start = rec["start"].as_u64().unwrap();
+            let end = rec["end"].as_u64().unwrap();
+            assert!(start >= 1 && start <= end && end <= 100, "out-of-bounds candidate: {rec}");
+            assert_eq!(rec["sourceSeqId"], "source-M");
+            assert_eq!(rec["type"], "origin_of_replication");
+            (start, end)
+        })
+        .collect();
+    intervals.sort();
+    assert_eq!(intervals, vec![(1, 15), (90, 100)]);
+
+    let _ = std::fs::remove_dir_all(root);
+}
