@@ -133,6 +133,15 @@ def _run_rust_indexer(
             raise GenomeIndexerError(
                 f"dna-indexer reported success but {staged_path.name} is missing"
             )
+    if result.tbi_path is not None:
+        if result.tbi_path.name not in _allowed_annotation_index_names(name):
+            raise GenomeIndexerError(
+                f"dna-indexer reported unexpected annotation index name: {result.tbi_path.name}"
+            )
+        if not (staging_dir / result.tbi_path.name).is_file():
+            raise GenomeIndexerError(
+                f"dna-indexer reported success but {result.tbi_path.name} is missing"
+            )
     return _reported_metadata(result)
 
 
@@ -357,6 +366,30 @@ def _fsync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
+def _allowed_annotation_index_names(name: str) -> tuple[str, str]:
+    return (f"{name}.gff3.gz.tbi", f"{name}.gff3.gz.csi")
+
+
+def _resolve_staged_annotation_index(
+    staging_dir: Path,
+    name: str,
+    reported_tbi_path: Optional[Path] = None,
+) -> Optional[Path]:
+    allowed_names = _allowed_annotation_index_names(name)
+    if reported_tbi_path is not None:
+        if reported_tbi_path.name not in allowed_names:
+            raise GenomeIndexerError(
+                f"dna-indexer reported unexpected annotation index name: {reported_tbi_path.name}"
+            )
+        candidate = staging_dir / reported_tbi_path.name
+        return candidate if candidate.is_file() else None
+    for filename in allowed_names:
+        candidate = staging_dir / filename
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def _write_bundle_receipt(
     *,
     staging_dir: Path,
@@ -364,7 +397,8 @@ def _write_bundle_receipt(
     source_identity: dict[str, int | str],
     metadata: GenomeMetadata,
     cancel_check: Optional[Callable[[], bool]],
-) -> None:
+    annotation_index_name: Optional[str] = None,
+) -> Optional[str]:
     members: dict[str, dict[str, int | str] | None] = {
         "fasta": _member_receipt(staging_dir / f"{name}.fa.gz", cancel_check),
         "fai": _member_receipt(staging_dir / f"{name}.fa.gz.fai", cancel_check),
@@ -372,11 +406,23 @@ def _write_bundle_receipt(
         "gff": None,
         "tbi": None,
     }
+    resolved_index_name: Optional[str] = None
     if metadata.feature_count > 0:
         members["gff"] = _member_receipt(staging_dir / f"{name}.gff3.gz", cancel_check)
-        members["tbi"] = _member_receipt(
-            staging_dir / f"{name}.gff3.gz.tbi", cancel_check
-        )
+        if annotation_index_name is not None:
+            if annotation_index_name not in _allowed_annotation_index_names(name):
+                raise GenomeIndexerError(
+                    f"unexpected annotation index filename: {annotation_index_name}"
+                )
+            index_stage = staging_dir / annotation_index_name
+        else:
+            index_stage = _resolve_staged_annotation_index(staging_dir, name)
+            if index_stage is None:
+                raise GenomeIndexerError(
+                    f"staged genome index is missing annotation index for {name}"
+                )
+        resolved_index_name = index_stage.name
+        members["tbi"] = _member_receipt(index_stage, cancel_check)
     receipt: dict[str, object] = {
         "schemaVersion": _BUNDLE_RECEIPT_SCHEMA_VERSION,
         "name": name,
@@ -397,6 +443,7 @@ def _write_bundle_receipt(
         handle.flush()
         os.fsync(handle.fileno())
     _fsync_directory(staging_dir)
+    return resolved_index_name
 
 
 def _read_committed_bundle(
@@ -469,28 +516,29 @@ def _read_committed_bundle(
             f"genome index receipt metadata is invalid: {receipt_path}"
         )
 
-    expected_names = {
-        "fasta": f"{name}.fa.gz",
-        "fai": f"{name}.fa.gz.fai",
-        "gzi": f"{name}.fa.gz.gzi",
-        "gff": f"{name}.gff3.gz" if feature_count > 0 else None,
-        "tbi": f"{name}.gff3.gz.tbi" if feature_count > 0 else None,
+    expected_names: dict[str, tuple[str, ...] | None] = {
+        "fasta": (f"{name}.fa.gz",),
+        "fai": (f"{name}.fa.gz.fai",),
+        "gzi": (f"{name}.fa.gz.gzi",),
+        "gff": (f"{name}.gff3.gz",) if feature_count > 0 else None,
+        "tbi": _allowed_annotation_index_names(name) if feature_count > 0 else None,
     }
     committed_paths: dict[str, Path | None] = {}
-    for key, expected_name in expected_names.items():
+    for key, allowed_names in expected_names.items():
         member = members_raw.get(key)
-        if expected_name is None:
+        if allowed_names is None:
             if member is not None:
                 raise GenomeIndexerError(
                     f"genome index receipt unexpectedly includes {key}: {receipt_path}"
                 )
             committed_paths[key] = None
             continue
-        if not isinstance(member, dict) or member.get("file") != expected_name:
+        member_file = member.get("file") if isinstance(member, dict) else None
+        if not isinstance(member_file, str) or member_file not in allowed_names:
             raise GenomeIndexerError(
                 f"genome index receipt has an invalid {key} member: {receipt_path}"
             )
-        member_path = output_dir / expected_name
+        member_path = output_dir / member_file
         if member_path.is_symlink() or not member_path.is_file():
             raise GenomeIndexerError(
                 f"genome index committed member is missing or not regular: {member_path}"
@@ -568,18 +616,20 @@ def _publish_staged_bundle(
     name: str,
     metadata: GenomeMetadata,
     cancel_check: Optional[Callable[[], bool]],
+    annotation_index_name: Optional[str] = None,
 ) -> IndexerResult:
     _raise_if_cancelled(cancel_check)
     if _source_identity(input_path) != source_identity:
         raise GenomeIndexerError(
             f"genome source changed while it was being indexed: {input_path}"
         )
-    _write_bundle_receipt(
+    resolved_index_name = _write_bundle_receipt(
         staging_dir=staging_dir,
         name=name,
         source_identity=source_identity,
         metadata=metadata,
         cancel_check=cancel_check,
+        annotation_index_name=annotation_index_name,
     )
     _raise_if_cancelled(cancel_check)
     if _source_identity(input_path) != source_identity:
@@ -613,7 +663,9 @@ def _publish_staged_bundle(
         fai_path=output_dir / f"{name}.fa.gz.fai",
         gff_path=output_dir / f"{name}.gff3.gz" if metadata.feature_count > 0 else None,
         tbi_path=(
-            output_dir / f"{name}.gff3.gz.tbi" if metadata.feature_count > 0 else None
+            output_dir / resolved_index_name
+            if metadata.feature_count > 0 and resolved_index_name is not None
+            else None
         ),
         metadata=metadata,
     )
@@ -669,7 +721,6 @@ def index_genome(
     fai_stage = staging_dir / f"{name}.fa.gz.fai"
     gzi_stage = staging_dir / f"{name}.fa.gz.gzi"
     gff_gz_stage = staging_dir / f"{name}.gff3.gz"
-    tbi_stage = staging_dir / f"{name}.gff3.gz.tbi"
 
     try:
         feature_count = 0
@@ -706,16 +757,25 @@ def index_genome(
                 ) from exc
 
             _raise_if_cancelled(cancel_check)
+            annotation_index_stage = _resolve_staged_annotation_index(
+                staging_dir, name, gff3_result.tbi_path
+            )
             expected_stage_files = (
                 fasta_stage,
                 fai_stage,
                 gzi_stage,
                 gff_gz_stage,
-                tbi_stage,
             )
             missing_stage_files = [
                 path.name for path in expected_stage_files if not path.is_file()
             ]
+            if annotation_index_stage is None:
+                expected_index_name = (
+                    gff3_result.tbi_path.name
+                    if gff3_result.tbi_path is not None
+                    else f"{name}.gff3.gz.tbi"
+                )
+                missing_stage_files.append(expected_index_name)
             if missing_stage_files:
                 raise GenomeIndexerError(
                     "dna-indexer ingest-gff3 produced an incomplete index: "
@@ -738,6 +798,7 @@ def index_genome(
                 name=name,
                 metadata=metadata,
                 cancel_check=cancel_check,
+                annotation_index_name=annotation_index_stage.name,
             )
 
         reported = _run_rust_indexer(
@@ -754,7 +815,8 @@ def index_genome(
         )
         if feature_count == 0:
             gff_gz_stage.unlink(missing_ok=True)
-            tbi_stage.unlink(missing_ok=True)
+            for index_name in _allowed_annotation_index_names(name):
+                (staging_dir / index_name).unlink(missing_ok=True)
         metadata = GenomeMetadata(
             length=length,
             circular=circular,
