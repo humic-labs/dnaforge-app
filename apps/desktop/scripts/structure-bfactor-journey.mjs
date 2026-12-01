@@ -17,6 +17,15 @@ try {
     .flatMap((context) => context.pages())
     .find((p) => p.url() === base);
   assert.ok(page, 'Start the desktop preview from this checkout.');
+  const session = await page.context().newCDPSession(page);
+  const modules = { cache: new Set(), capture: new Set() };
+  session.on('Debugger.scriptParsed', ({ url }) => {
+    const file = url.split('?')[0];
+    if (file.endsWith('/embeds/structure3d/molstar/cache.ts')) modules.cache.add(url);
+    if (file.endsWith('/embeds/structure3d/molstar/extension-render-capture.ts'))
+      modules.capture.add(url);
+  });
+  await session.send('Debugger.enable');
   await page.waitForFunction(
     () => window.electronAPI?.startup?.getState && document.querySelector('[role=treeitem]'),
     undefined,
@@ -35,53 +44,58 @@ try {
   const color = page.getByTestId('color-mode-select').filter({ visible: true });
 
   async function ribbon() {
-    return page.evaluate(async () => {
-      const { viewerCache } =
-        await import('/src/features/page/embeds/structure3d/molstar/cache.ts');
-      const plugin = [...viewerCache.values()].find(
-        (entry) =>
-          entry.container.getBoundingClientRect().width &&
-          entry.plugin?.managers.structure.hierarchy.current.structures[0]?.cell.obj?.data.models[0]?.entryId.toUpperCase() ===
-            '1L63'
-      )?.plugin;
-      if (!plugin) return null;
-      const { extensionOwnsDrawing } =
-        await import('/src/features/page/embeds/structure3d/molstar/extension-render-capture.ts');
-      const components = plugin.managers.structure.hierarchy.current.structures[0].components;
-      for (const component of components) {
-        const cell = component.representations.find(
-          (r) => r.cell.params?.values.type.name === 'cartoon'
-        )?.cell;
-        if (!cell) continue;
-        const representation = cell.obj.data.repr;
-        const structure = component.cell.obj.data;
-        const atoms = {};
-        for (const unit of structure.units) {
-          if (unit.kind !== 0) continue;
-          const h = unit.model.atomicHierarchy;
-          for (const element of unit.elements) {
-            if (h.atoms.label_atom_id.value(element) !== 'CA') continue;
-            if (h.chains.auth_asym_id.value(h.chainAtomSegments.index[element]) !== 'A') continue;
-            const residue = h.residues.auth_seq_id.value(h.residueAtomSegments.index[element]);
-            if (residue !== 37 && residue !== 99) continue;
-            atoms[residue] = {
-              value: unit.model.atomicConformation.B_iso_or_equiv.value(element),
-              color: representation.theme.color.color(
-                { kind: 'element-location', structure, unit, element },
-                false
-              ),
-            };
+    return page.evaluate(
+      async ({ cache, capture }) => {
+        const viewers = await Promise.all(
+          cache.map(async (url) => [...(await import(url)).viewerCache.values()])
+        );
+        const plugin = viewers
+          .flat()
+          .find(
+            (entry) =>
+              entry.container.getBoundingClientRect().width &&
+              entry.plugin?.managers.structure.hierarchy.current.structures[0]?.cell.obj?.data.models[0]?.entryId.toUpperCase() ===
+                '1L63'
+          )?.plugin;
+        if (!plugin) return null;
+        const renderers = await Promise.all(capture.map((url) => import(url)));
+        const components = plugin.managers.structure.hierarchy.current.structures[0].components;
+        for (const component of components) {
+          const cell = component.representations.find(
+            (r) => r.cell.params?.values.type.name === 'cartoon'
+          )?.cell;
+          if (!cell) continue;
+          const representation = cell.obj.data.repr;
+          const structure = component.cell.obj.data;
+          const atoms = {};
+          for (const unit of structure.units) {
+            if (unit.kind !== 0) continue;
+            const h = unit.model.atomicHierarchy;
+            for (const element of unit.elements) {
+              if (h.atoms.label_atom_id.value(element) !== 'CA') continue;
+              if (h.chains.auth_asym_id.value(h.chainAtomSegments.index[element]) !== 'A') continue;
+              const residue = h.residues.auth_seq_id.value(h.residueAtomSegments.index[element]);
+              if (residue !== 37 && residue !== 99) continue;
+              atoms[residue] = {
+                value: unit.model.atomicConformation.B_iso_or_equiv.value(element),
+                color: representation.theme.color.color(
+                  { kind: 'element-location', structure, unit, element },
+                  false
+                ),
+              };
+            }
           }
+          return {
+            extensionDrawing: renderers.some((renderer) => renderer.extensionOwnsDrawing(plugin)),
+            visible: representation.state.visible,
+            theme: cell.params.values.colorTheme.name,
+            atoms,
+          };
         }
-        return {
-          extensionDrawing: extensionOwnsDrawing(plugin),
-          visible: representation.state.visible,
-          theme: cell.params.values.colorTheme.name,
-          atoms,
-        };
-      }
-      return null;
-    });
+        return null;
+      },
+      { cache: [...modules.cache], capture: [...modules.capture] }
+    );
   }
 
   await expect.poll(async () => Object.keys((await ribbon())?.atoms ?? {})).toEqual(['37', '99']);
