@@ -2338,12 +2338,11 @@ export class PixiLinearRenderer {
         : null;
       if (!preparedCoding && !biologicalRange && !referenceFeature) continue;
 
-      const featureEnd =
-        feature.start +
-        (feature.end > feature.start
-          ? feature.end - feature.start
-          : this.genome.length - feature.start + feature.end);
-      if (featureEnd < viewStartBp || feature.start > viewEndBp) continue;
+      const wrapsOrigin = feature.end < feature.start;
+      const inViewport = wrapsOrigin
+        ? viewEndBp >= feature.start || viewStartBp <= feature.end
+        : feature.end >= viewStartBp && feature.start <= viewEndBp;
+      if (!inViewport) continue;
 
       if (!codonCarrierIntersectsViewport(codingRange, viewStartBp, viewEndBp)) continue;
 
@@ -3272,10 +3271,11 @@ export class PixiLinearRenderer {
   }
 
   screenToBp(screenX: number, _screenY: number, state: RenderState): number {
-    return Math.max(
-      0,
-      Math.min(this.genome.length - 1, this.screenToBoundaryBp(screenX, _screenY, state))
-    );
+    const bpPerPixel = this.genome.length / (state.width * state.zoom);
+    const scrollBp = state.viewOffset * this.genome.length;
+    const xOffset = linearGenomeXOffset(state.width, state.zoom);
+    const bp = scrollBp + (screenX - xOffset) * bpPerPixel;
+    return Math.max(0, Math.min(this.genome.length - 1, Math.floor(bp)));
   }
 
   screenToBoundaryBp(screenX: number, _screenY: number, state: RenderState): number {

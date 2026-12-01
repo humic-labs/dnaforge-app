@@ -37,9 +37,11 @@ export function codonCarrierIntersectsViewport(
   const margin = end - start;
   const lo = start - margin;
   const hi = end + margin;
+  const spanIntersects = (spanStart: number, spanEnd: number): boolean =>
+    spanStart > spanEnd ? hi >= spanStart || lo <= spanEnd : spanEnd >= lo && spanStart <= hi;
   return range.segments
-    ? range.segments.some((segment) => segment.end >= lo && segment.start - 1 <= hi)
-    : range.end >= lo && range.start <= hi;
+    ? range.segments.some((segment) => spanIntersects(segment.start - 1, segment.end))
+    : spanIntersects(range.start, range.end);
 }
 
 export function translateCodonCarrier(
@@ -67,10 +69,17 @@ export function translateCodonCarrier(
         sequenceGeneticCode: genome.geneticCode,
       }
     ),
-    introns: getCDSIntrons(reader, range.start, range.end, feature.direction, {
-      ...options,
-      geneticCodeBasis: genome.geneticCodeBasis,
-      sequenceGeneticCode: genome.geneticCode,
-    }),
+    introns: getCDSIntrons(
+      reader,
+      range.start,
+      range.end,
+      feature.direction,
+      {
+        ...options,
+        geneticCodeBasis: genome.geneticCodeBasis,
+        sequenceGeneticCode: genome.geneticCode,
+      },
+      genome.length
+    ),
   };
 }
