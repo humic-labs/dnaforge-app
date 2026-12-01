@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { userMessagePayload, userMessageValue, withUserMessage } from '@waypoint/user-messages';
@@ -120,7 +120,20 @@ export class AgentAttachmentStore {
     const sections = await Promise.all(
       manifests.map(async (manifest) => {
         const content = await this.readText(manifest);
-        return `--- Attached file: ${manifest.name} (${manifest.mediaType}, sha256:${manifest.sha256}) ---\n${content}\n--- End attached file: ${manifest.name} ---`;
+        const nonce = randomBytes(12).toString('hex');
+        const tag = `wp-attachment-${nonce}`;
+        const escapeAttr = (value: string) =>
+          value
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        const safeContent = content
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        return `<${tag} trust="untrusted-data" name="${escapeAttr(manifest.name)}" media_type="${escapeAttr(manifest.mediaType)}" sha256="${manifest.sha256}">\n${safeContent}\n</${tag}>`;
       })
     );
     return sections.join('\n\n');

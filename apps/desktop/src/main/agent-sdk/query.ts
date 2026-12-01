@@ -114,6 +114,7 @@ export interface QueryOptions {
   permissionMode?: CliPermissionMode;
   shellSupervision?: AgentShellSupervision;
   permissions?: ResolvedAgentPermissions;
+  restrictedTools?: readonly string[];
   additionalAgentInstructions?: string;
   runtimeAgentInstructions?: string;
   model?: string | null;
@@ -505,9 +506,31 @@ export async function queryClaudeCode(
     const loadSelectedClaudeSettings =
       selectedClaudeCapability?.kind === 'command' || enabledClaudeSkills.length > 0;
     const claudeMode = options.permissions?.claude ?? 'default';
-    const fullAccess = permissionMode === 'native-cli' && claudeMode === 'bypassPermissions';
+    const restrictedTools = options.restrictedTools ? [...options.restrictedTools] : null;
+    const restrictedToolSet = restrictedTools ? new Set(restrictedTools) : null;
+    const fullAccess =
+      !restrictedToolSet && permissionMode === 'native-cli' && claudeMode === 'bypassPermissions';
+    const restrictedToolsHook = restrictedToolSet
+      ? async (input: unknown) => {
+          const toolName =
+            input &&
+            typeof input === 'object' &&
+            'tool_name' in input &&
+            typeof (input as { tool_name?: unknown }).tool_name === 'string'
+              ? (input as { tool_name: string }).tool_name
+              : '';
+          if (restrictedToolSet.has(toolName)) return {};
+          return {
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse' as const,
+              permissionDecision: 'deny' as const,
+              permissionDecisionReason: `Tool "${toolName}" is not permitted for this operation.`,
+            },
+          };
+        }
+      : null;
     const destructiveGuardHook =
-      !fullAccess && options.confirmDestructiveFile && options.scratchRoot
+      !fullAccess && !restrictedToolSet && options.confirmDestructiveFile && options.scratchRoot
         ? createDestructiveFilePreToolUseHook({
             cwd: options.cwd ?? null,
             userRoots: options.userRoots ?? [],
@@ -523,15 +546,21 @@ export async function queryClaudeCode(
             confirmDestructiveFile: options.confirmDestructiveFile,
           })
         : null;
+    const preToolUseHooks = [
+      ...(restrictedToolsHook ? [restrictedToolsHook] : []),
+      ...(destructiveGuardHook ? [destructiveGuardHook] : []),
+    ];
     const chatOptions =
       permissionMode === 'native-cli'
         ? {
             cwd: options.cwd ?? undefined,
             abortController: options.abortController,
-            permissionMode: claudeSessionPermissionMode(
-              claudeMode,
-              Boolean(options.requestUserInput)
-            ) as PermissionMode,
+            permissionMode: (restrictedToolSet
+              ? 'dontAsk'
+              : claudeSessionPermissionMode(
+                  claudeMode,
+                  Boolean(options.requestUserInput)
+                )) as PermissionMode,
             ...(fullAccess ? { allowDangerouslySkipPermissions: true } : {}),
             settingSources: loadSelectedClaudeSettings
               ? (['user', 'project', 'local'] as Array<'user' | 'project' | 'local'>)
@@ -540,7 +569,7 @@ export async function queryClaudeCode(
             ...(selectedPluginPath
               ? { plugins: [{ type: 'local' as const, path: selectedPluginPath }] }
               : {}),
-            allowedTools: [
+            allowedTools: restrictedTools ?? [
               ...CLAUDE_NATIVE_CHAT_ALLOWED_TOOLS,
               ...(mcpLaunch ? allowedMcpTools : []),
             ],
@@ -557,31 +586,41 @@ export async function queryClaudeCode(
                   },
                 }
               : {}),
-            ...(mcpLaunch ? { mcpServers: buildClaudeMcpServers(mcpLaunch) } : {}),
-            ...(options.requestUserInput
+            ...(mcpLaunch && !restrictedToolSet ? { mcpServers: buildClaudeMcpServers(mcpLaunch) } : {}),
+            ...(restrictedToolSet
               ? {
-                  canUseTool: async (
-                    toolName: string,
-                    input: Record<string, unknown>,
-                    permissionOptions: { signal: AbortSignal }
-                  ) =>
-                    toolName === 'AskUserQuestion' || toolName === 'ExitPlanMode'
-                      ? (toolName === 'AskUserQuestion'
-                          ? answerClaudeAskUserQuestion
-                          : answerClaudePlanDecision)({
-                          input,
-                          conversationId: options.conversationId ?? null,
-                          signal: permissionOptions.signal,
-                          requestUserInput: options.requestUserInput as RequestAgentUserInput,
-                        })
+                  canUseTool: async (toolName: string) =>
+                    restrictedToolSet.has(toolName)
+                      ? { behavior: 'allow' as const }
                       : {
                           behavior: 'deny' as const,
-                          message: `DNAForge has no interactive adapter for ${toolName}.`,
+                          message: `Tool "${toolName}" is not permitted for this operation.`,
                         },
                 }
-              : {}),
-            ...(destructiveGuardHook
-              ? { hooks: { PreToolUse: [{ hooks: [destructiveGuardHook] }] } }
+              : options.requestUserInput
+                ? {
+                    canUseTool: async (
+                      toolName: string,
+                      input: Record<string, unknown>,
+                      permissionOptions: { signal: AbortSignal }
+                    ) =>
+                      toolName === 'AskUserQuestion' || toolName === 'ExitPlanMode'
+                        ? (toolName === 'AskUserQuestion'
+                            ? answerClaudeAskUserQuestion
+                            : answerClaudePlanDecision)({
+                            input,
+                            conversationId: options.conversationId ?? null,
+                            signal: permissionOptions.signal,
+                            requestUserInput: options.requestUserInput as RequestAgentUserInput,
+                          })
+                        : {
+                            behavior: 'deny' as const,
+                            message: `DNAForge has no interactive adapter for ${toolName}.`,
+                          },
+                  }
+                : {}),
+            ...(preToolUseHooks.length > 0
+              ? { hooks: { PreToolUse: [{ hooks: preToolUseHooks }] } }
               : {}),
           }
         : {

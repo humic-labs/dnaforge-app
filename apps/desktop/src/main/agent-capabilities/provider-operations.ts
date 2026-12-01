@@ -239,9 +239,20 @@ interface ClaudeCliRunner {
   (binaryPath: string, args: string[], cwd: string | null): Promise<string>;
 }
 
+export interface PluginTrustConfirmationRequest {
+  readonly provider: 'claude-agent-sdk' | 'grok-acp';
+  readonly pluginId: string;
+  readonly scope?: string;
+  readonly marketplace?: string;
+  readonly action: 'install' | 'update';
+}
+
+export type ConfirmPluginTrustFn = (request: PluginTrustConfirmationRequest) => Promise<boolean>;
+
 export interface ClaudeCapabilityOperationDependencies {
   detectClaudeCode?: typeof defaultDetectClaudeCode;
   runCli?: ClaudeCliRunner;
+  confirmPluginTrust?: ConfirmPluginTrustFn;
 }
 
 export interface ClaudePluginCatalog {
@@ -463,17 +474,39 @@ export function installOrUpdateClaudePlugin(
     async (plugin, binaryPath, runner) => {
       const scopeArgs = ['--scope', plugin.scope];
       if (!plugin.installed) {
+        let trustFlags: string[] = [];
+        if (dependencies.confirmPluginTrust) {
+          const approved = await dependencies.confirmPluginTrust({
+            provider: 'claude-agent-sdk',
+            pluginId: plugin.id,
+            scope: plugin.scope,
+            action: 'install',
+          });
+          if (!approved) throw new Error('Plugin installation was cancelled by the user.');
+          trustFlags = ['-y'];
+        }
         await runner(
           binaryPath,
-          ['plugin', 'install', plugin.id, ...scopeArgs, '-y'],
+          ['plugin', 'install', plugin.id, ...scopeArgs, ...trustFlags],
           workspacePath
         );
       } else if (plugin.installed.enabled === false) {
         await runner(binaryPath, ['plugin', 'enable', plugin.id, ...scopeArgs], workspacePath);
       } else {
+        let trustFlags: string[] = [];
+        if (dependencies.confirmPluginTrust) {
+          const approved = await dependencies.confirmPluginTrust({
+            provider: 'claude-agent-sdk',
+            pluginId: plugin.id,
+            scope: plugin.scope,
+            action: 'update',
+          });
+          if (!approved) throw new Error('Plugin update was cancelled by the user.');
+          trustFlags = ['-y'];
+        }
         await runner(
           binaryPath,
-          ['plugin', 'update', plugin.id, ...scopeArgs, '-y'],
+          ['plugin', 'update', plugin.id, ...scopeArgs, ...trustFlags],
           workspacePath
         );
       }
@@ -530,6 +563,7 @@ interface GrokCliRunner {
 export interface GrokCapabilityOperationDependencies {
   detectGrok?: typeof defaultDetectGrok;
   runCli?: GrokCliRunner;
+  confirmPluginTrust?: ConfirmPluginTrustFn;
 }
 
 export interface GrokCapabilityCatalog {
@@ -883,6 +917,17 @@ export function installOrUpdateGrokPlugin(
         if (!plugin.available || !plugin.marketplace) {
           throw new Error('The selected Grok plugin is not installable.');
         }
+        let trustFlags: string[] = [];
+        if (dependencies.confirmPluginTrust) {
+          const approved = await dependencies.confirmPluginTrust({
+            provider: 'grok-acp',
+            pluginId: plugin.name,
+            marketplace: plugin.marketplace,
+            action: 'install',
+          });
+          if (!approved) throw new Error('Plugin installation was cancelled by the user.');
+          trustFlags = ['--trust'];
+        }
         await runner(
           binaryPath,
           [
@@ -890,7 +935,7 @@ export function installOrUpdateGrokPlugin(
             'plugin',
             'install',
             `${plugin.name}@${plugin.marketplace}`,
-            '--trust',
+            ...trustFlags,
           ],
           workspacePath
         );
