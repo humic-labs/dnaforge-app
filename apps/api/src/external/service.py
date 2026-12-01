@@ -246,15 +246,7 @@ class ExternalResourcesService(
     PaperServiceMixin,
     UcscServiceMixin,
 ):
-    """Thread-safe service. One instance per sidecar process.
-
-    The DAO it wraps (ControlPlaneStore) uses a single sqlite3 connection that
-    is NOT thread-safe under concurrent commits. The service serializes all
-    DAO writes via an async lock — the sidecar's request handlers all run on
-    the same event loop, so this lock is uncontended in the steady state but
-    prevents the multi-thread commit-race that 's tests had to work
-    around.
-    """
+    """Thread-safe service. One instance per sidecar process."""
 
     def __init__(
         self,
@@ -275,7 +267,6 @@ class ExternalResourcesService(
         self._rate_limit_burst = rate_limit_burst
         self._buckets: dict[str, _TokenBucket] = {}
         self._breakers: dict[str, _CircuitBreaker] = {}
-        self._dao_lock = asyncio.Lock()
         self._persistent_track_cache = _persistent_track_cache_from_env()
         self._cache_maintenance_task: asyncio.Task[None] | None = None
         self._cache_maintenance_started = False
@@ -1049,81 +1040,80 @@ class ExternalResourcesService(
     ) -> FetchResponse:
         """Persist data_file + external_resource + fetch_log + xrefs +
         optional binding in one transaction."""
-        async with self._dao_lock:
-            with self._store.transaction():
-                data_file_sha = result.content_sha256
-                if result.content_bytes is not None:
-                    if data_file_sha is None:
-                        data_file_sha = hashlib.sha256(result.content_bytes).hexdigest()
-                    self._store.upsert_data_file(
-                        sha256=data_file_sha,
-                        byte_size=len(result.content_bytes),
-                        mime_type=result.content_mime_type,
-                        source_url=result.external_url,
-                        source_provider=result.parsed_id.provider,
-                        license=result.license,
-                        attribution=result.attribution,
-                    )
-
-                external_resource_id = self._store.upsert_external_resource(
-                    provider=result.parsed_id.provider,
-                    external_id=result.parsed_id.cache_key(),
-                    metadata=_strip_internal(result.metadata),
-                    external_url=result.external_url,
-                    data_file_id=data_file_sha,
-                    version_identifier=result.version_identifier,
-                    etag=result.etag,
+        with self._store.transaction():
+            data_file_sha = result.content_sha256
+            if result.content_bytes is not None:
+                if data_file_sha is None:
+                    data_file_sha = hashlib.sha256(result.content_bytes).hexdigest()
+                self._store.upsert_data_file(
+                    sha256=data_file_sha,
+                    byte_size=len(result.content_bytes),
+                    mime_type=result.content_mime_type,
+                    source_url=result.external_url,
+                    source_provider=result.parsed_id.provider,
                     license=result.license,
                     attribution=result.attribution,
                 )
 
-                provider = self._providers[result.parsed_id.provider]
-                self._store.insert_external_fetch_log(
-                    provider=result.parsed_id.provider,
-                    endpoint=result.external_url or "",
-                    method="GET",
-                    status_code=result.status_code,
-                    latency_ms=latency_ms,
-                    bytes_received=result.bytes_received,
-                    cache_hit=False,
-                    external_resource_id=external_resource_id,
-                    workspace_id=request.workspace_id,
-                    capability_check=_capability_check_payload(
-                        provider,
-                        request.granted_capabilities,
-                        satisfied=True,
-                        required_capabilities=_ANNOTATION_REQUIRED,
-                    ),
+            external_resource_id = self._store.upsert_external_resource(
+                provider=result.parsed_id.provider,
+                external_id=result.parsed_id.cache_key(),
+                metadata=_strip_internal(result.metadata),
+                external_url=result.external_url,
+                data_file_id=data_file_sha,
+                version_identifier=result.version_identifier,
+                etag=result.etag,
+                license=result.license,
+                attribution=result.attribution,
+            )
+
+            provider = self._providers[result.parsed_id.provider]
+            self._store.insert_external_fetch_log(
+                provider=result.parsed_id.provider,
+                endpoint=result.external_url or "",
+                method="GET",
+                status_code=result.status_code,
+                latency_ms=latency_ms,
+                bytes_received=result.bytes_received,
+                cache_hit=False,
+                external_resource_id=external_resource_id,
+                workspace_id=request.workspace_id,
+                capability_check=_capability_check_payload(
+                    provider,
+                    request.granted_capabilities,
+                    satisfied=True,
+                    required_capabilities=_ANNOTATION_REQUIRED,
+                ),
+            )
+
+            for xref in xrefs:
+                target_id = self._store.upsert_external_resource_stub(
+                    provider=xref.target_provider,
+                    external_id=xref.target_external_id,
+                )
+                self._store.upsert_external_resource_xref(
+                    from_resource_id=external_resource_id,
+                    to_resource_id=target_id,
+                    xref_type=xref.xref_type,
+                    evidence=xref.evidence,
+                    source_provider=xref.source_provider
+                    or result.parsed_id.provider,
+                    confidence=xref.confidence,
+                    version=xref.version,
+                    identity=xref.identity,
+                    coverage=xref.coverage,
+                    alignment_coords=xref.alignment_coords,
+                    metadata=xref.metadata,
                 )
 
-                for xref in xrefs:
-                    target_id = self._store.upsert_external_resource_stub(
-                        provider=xref.target_provider,
-                        external_id=xref.target_external_id,
-                    )
-                    self._store.upsert_external_resource_xref(
-                        from_resource_id=external_resource_id,
-                        to_resource_id=target_id,
-                        xref_type=xref.xref_type,
-                        evidence=xref.evidence,
-                        source_provider=xref.source_provider
-                        or result.parsed_id.provider,
-                        confidence=xref.confidence,
-                        version=xref.version,
-                        identity=xref.identity,
-                        coverage=xref.coverage,
-                        alignment_coords=xref.alignment_coords,
-                        metadata=xref.metadata,
-                    )
+            binding_id = self._maybe_create_binding(request, external_resource_id)
 
-                binding_id = self._maybe_create_binding(request, external_resource_id)
-
-                agent_artifact_id = self._maybe_create_agent_artifact(
-                    request,
-                    result,
-                    external_resource_id=external_resource_id,
-                    data_file_sha=data_file_sha,
-                )
+            agent_artifact_id = self._maybe_create_agent_artifact(
+                request,
+                result,
+                external_resource_id=external_resource_id,
+                data_file_sha=data_file_sha,
+            )
 
         return FetchResponse(
             external_resource_id=external_resource_id,
@@ -1144,36 +1134,29 @@ class ExternalResourcesService(
         request: FetchRequest,
         provider: ExternalProvider,
     ) -> FetchResponse:
-        """Fast path when the (provider, external_id) row is already cached.
-
-        Wrapped in `_dao_lock` + `store.transaction()` so the writes
-        (fetch_log + optional binding + optional agent_artifact) commit
-        atomically — same invariant as the cold-fetch path.
-        """
         external_resource_id = cached["id"]
-        async with self._dao_lock:
-            with self._store.transaction():
-                self._store.insert_external_fetch_log(
-                    provider=request.provider,
-                    endpoint=cached.get("external_url") or "",
-                    method="GET",
-                    status_code=None,
-                    latency_ms=None,
-                    bytes_received=0,
-                    cache_hit=True,
-                    external_resource_id=external_resource_id,
-                    workspace_id=request.workspace_id,
-                    capability_check=_capability_check_payload(
-                        provider,
-                        request.granted_capabilities,
-                        satisfied=True,
-                        required_capabilities=_ANNOTATION_REQUIRED,
-                    ),
-                )
-                binding_id = self._maybe_create_binding(request, external_resource_id)
-                agent_artifact_id = self._maybe_create_agent_artifact_from_cache(
-                    request, cached, parsed
-                )
+        with self._store.transaction():
+            self._store.insert_external_fetch_log(
+                provider=request.provider,
+                endpoint=cached.get("external_url") or "",
+                method="GET",
+                status_code=None,
+                latency_ms=None,
+                bytes_received=0,
+                cache_hit=True,
+                external_resource_id=external_resource_id,
+                workspace_id=request.workspace_id,
+                capability_check=_capability_check_payload(
+                    provider,
+                    request.granted_capabilities,
+                    satisfied=True,
+                    required_capabilities=_ANNOTATION_REQUIRED,
+                ),
+            )
+            binding_id = self._maybe_create_binding(request, external_resource_id)
+            agent_artifact_id = self._maybe_create_agent_artifact_from_cache(
+                request, cached, parsed
+            )
 
         return FetchResponse(
             external_resource_id=external_resource_id,
