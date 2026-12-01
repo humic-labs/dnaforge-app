@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import ipaddress
 import json
 import os
 import re
@@ -26,8 +25,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Awaitable, BinaryIO, Callable, Literal, TypeVar
-from urllib.parse import parse_qsl, urljoin, urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
+import httpcore
 import httpx
 
 from src.storage_capacity import read_storage_capacity
@@ -39,6 +39,12 @@ from .credential_broker import (
     CredentialBrokerError,
 )
 from .persistent_track_cache import PersistentTrackCache
+from .public_http import (
+    PublicHttpBoundary,
+    PublicHttpBoundaryError,
+    ValidatedPublicDestination,
+    resolve_host,
+)
 
 RemoteIndexedFormat = Literal[
     "bigwig",
@@ -62,24 +68,7 @@ _MAGIC_FORMAT = {
     _BIGBED_MAGIC: "bigbed",
 }
 _CONTENT_RANGE_RE = re.compile(r"^bytes (\d+)-(\d+)/(\d+)$")
-_REDIRECT_CODES = {301, 302, 303, 307, 308}
-_CREDENTIAL_QUERY_KEYS = {
-    "access_token",
-    "api_key",
-    "apikey",
-    "auth",
-    "authorization",
-    "credential",
-    "key",
-    "password",
-    "secret",
-    "sig",
-    "signature",
-    "token",
-}
-_CREDENTIAL_QUERY_PREFIXES = ("x-amz-", "x-goog-")
 _PROBE_BYTES = 64
-_MAX_REDIRECTS = 5
 _MAX_READ_BYTES = 8 * 1024 * 1024
 _CONTENT_HASH_CHUNK_BYTES = _MAX_READ_BYTES
 _MAX_TOKENS = 64
@@ -151,14 +140,6 @@ class _BoundedHttpResponse:
 
 
 @dataclass(frozen=True)
-class _ValidatedPublicUrl:
-    canonical_url: str
-    connect_urls: tuple[str, ...]
-    host_header: str
-    sni_hostname: str
-
-
-@dataclass(frozen=True)
 class _RemoteAuthorizationContext:
     auth_ref: str | None
     audience: CredentialAudience
@@ -209,9 +190,11 @@ class RemoteRangeService:
         allowed_hosts: frozenset[str] | None = None,
         persistent_cache: PersistentTrackCache | None = None,
         credential_broker: CredentialBroker | None = None,
+        network_backend: httpcore.AsyncNetworkBackend | None = None,
     ) -> None:
         self._client = client
-        self._resolver = resolver or _resolve_host
+        self._resolver = resolver or resolve_host
+        self._network_backend = network_backend
         self._clock = clock
         self._allowed_hosts = (
             frozenset(host.casefold() for host in allowed_hosts)
@@ -266,7 +249,7 @@ class RemoteRangeService:
         billing_project: str | None = None,
     ) -> RemoteRangeGrant:
         allowed_hosts = None if allow_any_public_host else self._allowed_hosts
-        validated_url = await self._validate_public_url(source_url, allowed_hosts)
+        destination = await self._validate_destination(source_url, allowed_hosts)
         authorization = (
             _RemoteAuthorizationContext(
                 auth_ref=auth_ref,
@@ -274,7 +257,7 @@ class RemoteRangeService:
                 aws_region=aws_region,
                 requester_pays=requester_pays,
                 billing_project=billing_project,
-                initial_origin=_url_origin(validated_url.canonical_url),
+                initial_origin=_url_origin(destination.canonical_url),
             )
             if auth_ref is not None
             or credential_audience != "http"
@@ -282,9 +265,9 @@ class RemoteRangeService:
             or billing_project is not None
             else None
         )
-        response, canonical_url = await self._request_with_validated_redirects(
-            validated_url,
-            headers={"Range": f"bytes=0-{_PROBE_BYTES - 1}"},
+        response, canonical_url = await self._fetch_bounded_range(
+            destination,
+            range_header=f"bytes=0-{_PROBE_BYTES - 1}",
             allowed_hosts=allowed_hosts,
             max_body_bytes=_PROBE_BYTES,
             authorization=authorization,
@@ -542,209 +525,153 @@ class RemoteRangeService:
                 snapshot_directory,
                 source.byte_length,
             )
-            validated_url = await self._validate_public_url(
-                source.canonical_url, source.allowed_hosts
+            response, final_url = await self._open_public_get(
+                source.canonical_url,
+                allowed_hosts=source.allowed_hosts,
+                authorization=source.authorization,
             )
-            current = validated_url
-            for _ in range(_MAX_REDIRECTS + 1):
-                redirect_target: _ValidatedPublicUrl | None = None
-                last_transport_error: httpx.TransportError | None = None
-                for connect_url in current.connect_urls:
-                    try:
-                        request_headers = self._authorized_headers(
-                            source.authorization,
-                            current.canonical_url,
-                            {
-                                "Accept": "application/octet-stream",
-                                "Accept-Encoding": "identity",
-                                "Connection": "close",
-                                "Host": current.host_header,
-                                "User-Agent": "DNAForge/remote-range",
-                            },
-                        )
-                        async with self._client.stream(
-                            "GET",
-                            connect_url,
-                            headers=request_headers,
-                            follow_redirects=False,
-                            timeout=httpx.Timeout(20.0, connect=8.0),
-                            extensions={"sni_hostname": current.sni_hostname},
-                        ) as response:
-                            if response.status_code in _REDIRECT_CODES:
-                                location = response.headers.get("Location")
-                                if not location:
-                                    raise RemoteRangeSourceError(
-                                        "The remote source returned an empty redirect"
-                                    )
-                                redirect_target = await self._validate_public_url(
-                                    urljoin(current.canonical_url, location),
-                                    source.allowed_hosts,
-                                )
-                                break
-                            if current.canonical_url != source.canonical_url:
-                                raise RemoteRangeSourceError(
-                                    "The remote genomic source redirect changed",
-                                    failure_kind="source_changed",
-                                )
-                            if response.status_code != 200:
-                                raise RemoteRangeSourceError(
-                                    _remote_http_failure_message(response.status_code),
-                                    failure_kind="remote_http_error",
-                                    retryable=_is_retryable_remote_http_status(
-                                        response.status_code
-                                    ),
-                                    status_code=response.status_code,
-                                )
-
-                            raw_content_length = response.headers.get("Content-Length")
-                            if raw_content_length is not None:
-                                try:
-                                    content_length = int(raw_content_length)
-                                except ValueError as exc:
-                                    raise RemoteRangeSourceError(
-                                        "The remote genomic source returned an invalid length"
-                                    ) from exc
-                                if content_length != source.byte_length:
-                                    raise RemoteRangeSourceError(
-                                        "The remote genomic source length changed",
-                                        failure_kind="source_changed",
-                                    )
-
-                            etag = _clean_header(response.headers.get("ETag"))
-                            last_modified = _clean_header(
-                                response.headers.get("Last-Modified")
-                            )
-                            if source.etag and etag != source.etag:
-                                raise RemoteRangeSourceError(
-                                    "The remote genomic source validator changed",
-                                    failure_kind="source_changed",
-                                )
-                            if (
-                                source.last_modified
-                                and last_modified != source.last_modified
-                            ):
-                                raise RemoteRangeSourceError(
-                                    "The remote genomic source validator changed",
-                                    failure_kind="source_changed",
-                                )
-
-                            snapshot, snapshot_path = (
-                                await _create_managed_snapshot_off_loop(
-                                    snapshot_directory,
-                                    source.byte_length,
-                                    source.format,
-                                )
-                            )
-                            digest = hashlib.sha256()
-                            bytes_read = 0
-                            bytes_written = 0
-                            pending = bytearray()
-                            try:
-                                async for chunk in response.aiter_bytes():
-                                    bytes_read += len(chunk)
-                                    if bytes_read > source.byte_length:
-                                        raise RemoteRangeSourceError(
-                                            "The remote genomic source length changed",
-                                            failure_kind="source_changed",
-                                        )
-                                    digest.update(chunk)
-                                    pending.extend(chunk)
-                                    while (
-                                        len(pending)
-                                        >= _MANAGED_SNAPSHOT_WRITE_BATCH_BYTES
-                                    ):
-                                        payload = bytes(
-                                            pending[
-                                                :_MANAGED_SNAPSHOT_WRITE_BATCH_BYTES
-                                            ]
-                                        )
-                                        del pending[
-                                            :_MANAGED_SNAPSHOT_WRITE_BATCH_BYTES
-                                        ]
-                                        remaining = source.byte_length - (
-                                            bytes_written + len(payload)
-                                        )
-                                        await _run_snapshot_operation(
-                                            _write_managed_snapshot_batch,
-                                            snapshot,
-                                            snapshot_path,
-                                            payload,
-                                            remaining,
-                                        )
-                                        bytes_written += len(payload)
-                                if bytes_read != source.byte_length:
-                                    raise RemoteRangeSourceError(
-                                        "The remote genomic source returned a truncated body",
-                                        failure_kind="source_changed",
-                                    )
-                                if pending:
-                                    payload = bytes(pending)
-                                    remaining = source.byte_length - (
-                                        bytes_written + len(payload)
-                                    )
-                                    await _run_snapshot_operation(
-                                        _write_managed_snapshot_batch,
-                                        snapshot,
-                                        snapshot_path,
-                                        payload,
-                                        remaining,
-                                    )
-                                    bytes_written += len(payload)
-                                if bytes_written != source.byte_length:
-                                    raise RemoteRangeSourceError(
-                                        "The remote genomic source returned a truncated body",
-                                        failure_kind="source_changed",
-                                    )
-                                await _run_snapshot_operation(
-                                    _finalize_managed_snapshot, snapshot
-                                )
-                                (
-                                    canonical_path,
-                                    local_identity,
-                                    probe,
-                                ) = await _run_snapshot_operation(
-                                    _inspect_local_source, snapshot_path
-                                )
-                                try:
-                                    _require_expected_format(
-                                        probe,
-                                        source.format,
-                                        source_kind="remote",
-                                    )
-                                except RemoteRangeSourceError as exc:
-                                    raise RemoteRangeSourceError(
-                                        "The remote genomic source changed format",
-                                        failure_kind="source_changed",
-                                    ) from exc
-                                return (
-                                    digest.hexdigest(),
-                                    canonical_path,
-                                    local_identity,
-                                )
-                            except BaseException:
-                                await _run_snapshot_operation(
-                                    _abort_managed_snapshot,
-                                    snapshot,
-                                    snapshot_path,
-                                )
-                                raise
-                    except httpx.TransportError as exc:
-                        last_transport_error = exc
-                if redirect_target is not None:
-                    current = redirect_target
-                    continue
-                if last_transport_error is not None:
+            try:
+                if final_url != source.canonical_url:
                     raise RemoteRangeSourceError(
-                        "The remote source could not be reached",
-                        failure_kind="remote_unreachable",
-                        retryable=_is_retryable_transport_error(last_transport_error),
-                    ) from last_transport_error
-                raise RemoteRangeSourceError(
-                    "The remote source host could not be resolved",
-                    failure_kind="remote_unreachable",
-                    retryable=True,
+                        "The remote genomic source redirect changed",
+                        failure_kind="source_changed",
+                    )
+                if response.status_code != 200:
+                    raise RemoteRangeSourceError(
+                        _remote_http_failure_message(response.status_code),
+                        failure_kind="remote_http_error",
+                        retryable=_is_retryable_remote_http_status(
+                            response.status_code
+                        ),
+                        status_code=response.status_code,
+                    )
+
+                raw_content_length = response.headers.get("Content-Length")
+                if raw_content_length is not None:
+                    try:
+                        content_length = int(raw_content_length)
+                    except ValueError as exc:
+                        raise RemoteRangeSourceError(
+                            "The remote genomic source returned an invalid length"
+                        ) from exc
+                    if content_length != source.byte_length:
+                        raise RemoteRangeSourceError(
+                            "The remote genomic source length changed",
+                            failure_kind="source_changed",
+                        )
+
+                etag = _clean_header(response.headers.get("ETag"))
+                last_modified = _clean_header(response.headers.get("Last-Modified"))
+                if source.etag and etag != source.etag:
+                    raise RemoteRangeSourceError(
+                        "The remote genomic source validator changed",
+                        failure_kind="source_changed",
+                    )
+                if source.last_modified and last_modified != source.last_modified:
+                    raise RemoteRangeSourceError(
+                        "The remote genomic source validator changed",
+                        failure_kind="source_changed",
+                    )
+
+                snapshot, snapshot_path = await _create_managed_snapshot_off_loop(
+                    snapshot_directory,
+                    source.byte_length,
+                    source.format,
                 )
-            raise RemoteRangeSourceError("The remote source redirected too many times")
+                digest = hashlib.sha256()
+                bytes_read = 0
+                bytes_written = 0
+                pending = bytearray()
+                try:
+                    async for chunk in response.aiter_bytes():
+                        bytes_read += len(chunk)
+                        if bytes_read > source.byte_length:
+                            raise RemoteRangeSourceError(
+                                "The remote genomic source length changed",
+                                failure_kind="source_changed",
+                            )
+                        digest.update(chunk)
+                        pending.extend(chunk)
+                        while len(pending) >= _MANAGED_SNAPSHOT_WRITE_BATCH_BYTES:
+                            payload = bytes(
+                                pending[:_MANAGED_SNAPSHOT_WRITE_BATCH_BYTES]
+                            )
+                            del pending[:_MANAGED_SNAPSHOT_WRITE_BATCH_BYTES]
+                            remaining = source.byte_length - (
+                                bytes_written + len(payload)
+                            )
+                            await _run_snapshot_operation(
+                                _write_managed_snapshot_batch,
+                                snapshot,
+                                snapshot_path,
+                                payload,
+                                remaining,
+                            )
+                            bytes_written += len(payload)
+                    if bytes_read != source.byte_length:
+                        raise RemoteRangeSourceError(
+                            "The remote genomic source returned a truncated body",
+                            failure_kind="source_changed",
+                        )
+                    if pending:
+                        payload = bytes(pending)
+                        remaining = source.byte_length - (
+                            bytes_written + len(payload)
+                        )
+                        await _run_snapshot_operation(
+                            _write_managed_snapshot_batch,
+                            snapshot,
+                            snapshot_path,
+                            payload,
+                            remaining,
+                        )
+                        bytes_written += len(payload)
+                    if bytes_written != source.byte_length:
+                        raise RemoteRangeSourceError(
+                            "The remote genomic source returned a truncated body",
+                            failure_kind="source_changed",
+                        )
+                    await _run_snapshot_operation(
+                        _finalize_managed_snapshot, snapshot
+                    )
+                    (
+                        canonical_path,
+                        local_identity,
+                        probe,
+                    ) = await _run_snapshot_operation(
+                        _inspect_local_source, snapshot_path
+                    )
+                    try:
+                        _require_expected_format(
+                            probe,
+                            source.format,
+                            source_kind="remote",
+                        )
+                    except RemoteRangeSourceError as exc:
+                        raise RemoteRangeSourceError(
+                            "The remote genomic source changed format",
+                            failure_kind="source_changed",
+                        ) from exc
+                    return (
+                        digest.hexdigest(),
+                        canonical_path,
+                        local_identity,
+                    )
+                except BaseException:
+                    await _run_snapshot_operation(
+                        _abort_managed_snapshot,
+                        snapshot,
+                        snapshot_path,
+                    )
+                    raise
+            except httpx.TransportError as exc:
+                raise RemoteRangeSourceError(
+                    "The remote source could not be reached",
+                    failure_kind="remote_unreachable",
+                    retryable=_is_retryable_transport_error(exc),
+                ) from exc
+            finally:
+                await response.aclose()
 
     async def read_response(
         self, source_token: str, start: int, length: int
@@ -922,12 +849,9 @@ class RemoteRangeService:
 
             if source.canonical_url is None:
                 raise RemoteRangeSourceError("The indexed source locator is missing")
-            validated_url = await self._validate_public_url(
-                source.canonical_url, source.allowed_hosts
-            )
-            response, final_url = await self._request_with_validated_redirects(
-                validated_url,
-                headers={"Range": f"bytes={start}-{start + length - 1}"},
+            response, final_url = await self._fetch_bounded_range(
+                source.canonical_url,
+                range_header=f"bytes={start}-{start + length - 1}",
                 allowed_hosts=source.allowed_hosts,
                 max_body_bytes=length,
                 authorization=source.authorization,
@@ -1080,174 +1004,98 @@ class RemoteRangeService:
         if self._read_limiters.get(identity) is limiter:
             self._read_limiters.pop(identity, None)
 
-    async def _validate_public_url(
+    def _http_boundary(
+        self, allowed_hosts: frozenset[str] | None
+    ) -> PublicHttpBoundary:
+        return PublicHttpBoundary(
+            self._client,
+            resolver=self._resolver,
+            allowed_hosts=allowed_hosts,
+            allowlist_error="The remote source host is not approved for indexed genomic data",
+            network_backend=self._network_backend,
+        )
+
+    async def _validate_destination(
         self, raw_url: str, allowed_hosts: frozenset[str] | None
-    ) -> _ValidatedPublicUrl:
+    ) -> ValidatedPublicDestination:
         try:
-            parsed = urlsplit(raw_url.strip())
-        except ValueError as exc:
-            raise RemoteRangeSourceError("The remote source URL is invalid") from exc
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            raise RemoteRangeSourceError("The remote source must use HTTP or HTTPS")
-        hostname = parsed.hostname.casefold()
-        if allowed_hosts is not None and hostname not in allowed_hosts:
-            raise RemoteRangeSourceError(
-                "The remote source host is not approved for indexed genomic data"
-            )
-        if parsed.username or parsed.password or parsed.fragment:
-            raise RemoteRangeSourceError(
-                "The remote source URL may not contain credentials"
-            )
-        try:
-            port = parsed.port or (443 if parsed.scheme == "https" else 80)
-        except ValueError as exc:
-            raise RemoteRangeSourceError(
-                "The remote source URL has an invalid port"
-            ) from exc
-        if port not in {80, 443}:
-            raise RemoteRangeSourceError(
-                "The remote source URL must use port 80 or 443"
-            )
-        if any(_is_credential_query_key(key) for key, _ in parse_qsl(parsed.query)):
-            raise RemoteRangeSourceError(
-                "The remote source URL may not contain credential parameters"
-            )
+            return await self._http_boundary(allowed_hosts).validate_destination(raw_url)
+        except PublicHttpBoundaryError as exc:
+            raise _translate_boundary_error(exc) from exc
 
-        try:
-            addresses = await self._resolver(
-                parsed.hostname, port, type=socket.SOCK_STREAM
-            )
-        except socket.gaierror as exc:
-            raise RemoteRangeSourceError(
-                "The remote source host could not be resolved",
-                failure_kind="remote_unreachable",
-                retryable=_is_retryable_dns_error(exc),
-            ) from exc
-        except OSError as exc:
-            raise RemoteRangeSourceError(
-                "The remote source host could not be resolved",
-                failure_kind="remote_unreachable",
-                retryable=True,
-            ) from exc
-        if not addresses:
-            raise RemoteRangeSourceError(
-                "The remote source host could not be resolved",
-                failure_kind="remote_unreachable",
-                retryable=False,
-            )
-        public_addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
-        for address in addresses:
-            try:
-                ip = ipaddress.ip_address(address[4][0])
-            except (ValueError, IndexError, TypeError) as exc:
-                raise RemoteRangeSourceError(
-                    "The remote source host returned an invalid address"
-                ) from exc
-            if not ip.is_global:
-                raise RemoteRangeSourceError("The remote source must use a public host")
-            if ip not in public_addresses:
-                public_addresses.append(ip)
-
-        netloc = hostname
-        if (parsed.scheme == "https" and port != 443) or (
-            parsed.scheme == "http" and port != 80
-        ):
-            netloc = f"{hostname}:{port}"
-        canonical_url = urlunsplit(
-            (parsed.scheme, netloc, parsed.path or "/", parsed.query, "")
-        )
-        default_port = 443 if parsed.scheme == "https" else 80
-        connect_urls = tuple(
-            urlunsplit(
-                (
-                    parsed.scheme,
-                    _ip_connect_netloc(ip, port, default_port),
-                    parsed.path or "/",
-                    parsed.query,
-                    "",
-                )
-            )
-            for ip in public_addresses
-        )
-        return _ValidatedPublicUrl(
-            canonical_url=canonical_url,
-            connect_urls=connect_urls,
-            host_header=netloc,
-            sni_hostname=hostname,
-        )
-
-    async def _request_with_validated_redirects(
+    async def _open_public_get(
         self,
-        source_url: _ValidatedPublicUrl,
+        source_url: str | ValidatedPublicDestination,
         *,
-        headers: dict[str, str],
+        allowed_hosts: frozenset[str] | None,
+        range_header: str | None = None,
+        authorization: _RemoteAuthorizationContext | None = None,
+    ) -> tuple[httpx.Response, str]:
+        boundary = self._http_boundary(allowed_hosts)
+        base_headers = {
+            "Accept": "application/octet-stream",
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "DNAForge/remote-range",
+        }
+        try:
+            return await boundary.open_get(
+                source_url,
+                headers_factory=lambda destination: self._authorized_headers(
+                    authorization,
+                    destination.canonical_url,
+                    base_headers,
+                ),
+                range_header=range_header,
+                allow_cross_origin_redirects=True,
+                accept="application/octet-stream",
+                user_agent="DNAForge/remote-range",
+                timeout=httpx.Timeout(20.0, connect=8.0),
+            )
+        except PublicHttpBoundaryError as exc:
+            raise _translate_boundary_error(exc) from exc
+        except httpx.TransportError as exc:
+            raise RemoteRangeSourceError(
+                "The remote source could not be reached",
+                failure_kind="remote_unreachable",
+                retryable=_is_retryable_transport_error(exc),
+            ) from exc
+
+    async def _fetch_bounded_range(
+        self,
+        source_url: str | ValidatedPublicDestination,
+        *,
+        range_header: str,
         allowed_hosts: frozenset[str] | None,
         max_body_bytes: int,
         authorization: _RemoteAuthorizationContext | None = None,
     ) -> tuple[_BoundedHttpResponse, str]:
-        current = source_url
-        for _ in range(_MAX_REDIRECTS + 1):
-            redirect_target: _ValidatedPublicUrl | None = None
-            last_transport_error: httpx.TransportError | None = None
-            for connect_url in current.connect_urls:
-                try:
-                    request_headers = self._authorized_headers(
-                        authorization,
-                        current.canonical_url,
-                        {
-                            **headers,
-                            "Accept": "application/octet-stream",
-                            "Accept-Encoding": "identity",
-                            "Connection": "close",
-                            "Host": current.host_header,
-                            "User-Agent": "DNAForge/remote-range",
-                        },
-                    )
-                    async with self._client.stream(
-                        "GET",
-                        connect_url,
-                        headers=request_headers,
-                        follow_redirects=False,
-                        timeout=httpx.Timeout(20.0, connect=8.0),
-                        extensions={"sni_hostname": current.sni_hostname},
-                    ) as response:
-                        if response.status_code not in _REDIRECT_CODES:
-                            return (
-                                _BoundedHttpResponse(
-                                    status_code=response.status_code,
-                                    headers=response.headers,
-                                    content=await _read_bounded_response_body(
-                                        response, max_body_bytes=max_body_bytes
-                                    ),
-                                ),
-                                current.canonical_url,
-                            )
-                        location = response.headers.get("Location")
-                        if not location:
-                            raise RemoteRangeSourceError(
-                                "The remote source returned an empty redirect"
-                            )
-                        redirect_target = await self._validate_public_url(
-                            urljoin(current.canonical_url, location), allowed_hosts
-                        )
-                        break
-                except httpx.TransportError as exc:
-                    last_transport_error = exc
-            if redirect_target is not None:
-                current = redirect_target
-                continue
-            if last_transport_error is not None:
-                raise RemoteRangeSourceError(
-                    "The remote source could not be reached",
-                    failure_kind="remote_unreachable",
-                    retryable=_is_retryable_transport_error(last_transport_error),
-                ) from last_transport_error
-            raise RemoteRangeSourceError(
-                "The remote source host could not be resolved",
-                failure_kind="remote_unreachable",
-                retryable=True,
+        response, canonical_url = await self._open_public_get(
+            source_url,
+            allowed_hosts=allowed_hosts,
+            range_header=range_header,
+            authorization=authorization,
+        )
+        try:
+            content = await _read_bounded_response_body(
+                response, max_body_bytes=max_body_bytes
             )
-        raise RemoteRangeSourceError("The remote source redirected too many times")
+            return (
+                _BoundedHttpResponse(
+                    status_code=response.status_code,
+                    headers=response.headers,
+                    content=content,
+                ),
+                canonical_url,
+            )
+        except httpx.TransportError as exc:
+            raise RemoteRangeSourceError(
+                "The remote source could not be reached",
+                failure_kind="remote_unreachable",
+                retryable=_is_retryable_transport_error(exc),
+            ) from exc
+        finally:
+            await response.aclose()
 
     def _authorized_headers(
         self,
@@ -1342,12 +1190,6 @@ class RemoteRangeService:
             self._cache_bytes -= len(payload)
 
 
-async def _resolve_host(
-    host: str, port: int, *, type: socket.SocketKind
-) -> list[tuple]:
-    return await asyncio.get_running_loop().getaddrinfo(host, port, type=type)
-
-
 def _clean_header(value: str | None) -> str | None:
     clean = (value or "").strip()
     return clean or None
@@ -1357,13 +1199,29 @@ def _is_retryable_remote_http_status(status_code: int) -> bool:
     return status_code in {408, 425, 429} or status_code >= 500
 
 
-def _ip_connect_netloc(
-    ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
-    port: int,
-    default_port: int,
-) -> str:
-    host = f"[{ip.compressed}]" if ip.version == 6 else ip.compressed
-    return host if port == default_port else f"{host}:{port}"
+def _translate_boundary_error(
+    exc: PublicHttpBoundaryError,
+) -> RemoteRangeSourceError:
+    cause = exc.__cause__
+    if isinstance(cause, socket.gaierror):
+        return RemoteRangeSourceError(
+            str(exc),
+            failure_kind="remote_unreachable",
+            retryable=_is_retryable_dns_error(cause),
+        )
+    if isinstance(cause, OSError):
+        return RemoteRangeSourceError(
+            str(exc),
+            failure_kind="remote_unreachable",
+            retryable=True,
+        )
+    if str(exc) == "The remote source host could not be resolved":
+        return RemoteRangeSourceError(
+            str(exc),
+            failure_kind="remote_unreachable",
+            retryable=False,
+        )
+    return RemoteRangeSourceError(str(exc))
 
 
 def _is_retryable_dns_error(error: socket.gaierror) -> bool:
@@ -1513,13 +1371,6 @@ def _local_cache_identity(
 def _identity_digest(contract: str, *parts: str | int) -> str:
     encoded = json.dumps([contract, *parts], ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(encoded.encode()).hexdigest()
-
-
-def _is_credential_query_key(key: str) -> bool:
-    normalized = key.casefold()
-    return normalized in _CREDENTIAL_QUERY_KEYS or normalized.startswith(
-        _CREDENTIAL_QUERY_PREFIXES
-    )
 
 
 def _url_origin(raw_url: str) -> str:
