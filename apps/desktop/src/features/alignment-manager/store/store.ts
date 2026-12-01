@@ -30,7 +30,7 @@ import {
 } from '../utils/alignment-history-persist';
 import { debugLog, debugWarn } from '../../../utils/debug-log';
 import { withAlignmentHistoryAccess } from '../utils/alignment-history-access';
-import { generateId, getDefaultViewMode, prefsKey } from '../utils/helpers';
+import { generateId, resolveSessionViewPreferences, prefsKey } from '../utils/helpers';
 import {
   computePairwiseQueryId,
   computePairwiseSessionSubjectId,
@@ -98,7 +98,7 @@ interface VerificationStoreState {
 
   referenceSourcePaths: Record<string, string>;
 
-  sessionViewPreferences: Record<string, SessionViewPreferences>;
+  sessionViewPreferences: Record<string, Partial<SessionViewPreferences>>;
 
   alignmentPanelOpen: Set<string>;
 
@@ -325,12 +325,13 @@ async function readCurrentSessionAlignmentMaterialization(
   };
 }
 
-async function retainedEvidencePaths(
+export async function retainedEvidencePaths(
   sourcePath: string,
   runId: string
 ): Promise<{
   packageRoot: string;
   referenceReadPath: string;
+  queryHashes: ReadonlyMap<string, string>;
   queryPaths: ReadonlyMap<string, string>;
 }> {
   const packageRoot = await findSequencePackageRootForReference(sourcePath);
@@ -343,6 +344,7 @@ async function retainedEvidencePaths(
   return {
     packageRoot,
     referenceReadPath: fromPackageRelative(run.reference.artifact.path, packageRoot),
+    queryHashes: new Map(run.queries.map((query) => [query.id, query.artifact.sha256])),
     queryPaths: new Map(
       run.queries.map((query) => [query.id, fromPackageRelative(query.artifact.path, packageRoot)])
     ),
@@ -1320,12 +1322,15 @@ export const useVerificationStore = create<VerificationStore>()(
               const querySequence = queryInReferenceCoordinates(
                 alignmentResult.aligned_reference,
                 alignmentResult.aligned_query,
-                referenceSequence
+                referenceSequence,
+                alignmentResult.circular_offset
               );
               const apiMutations = alignmentResult.mutations ?? [];
               const coverage = calculateCoverage(
                 alignmentResult.aligned_reference,
-                alignmentResult.aligned_query
+                alignmentResult.aligned_query,
+                alignmentResult.circular_offset,
+                referenceSequence.length
               );
               const structuralAnalysis = alignmentResult.analysis
                 ? convertStructuralAnalysis(alignmentResult.analysis)
@@ -1349,6 +1354,8 @@ export const useVerificationStore = create<VerificationStore>()(
                 ...(query.queryFingerprint ? { queryFingerprint: query.queryFingerprint } : {}),
                 alignment: {
                   alignedReference: alignmentResult.aligned_reference,
+                  referenceOffset: alignmentResult.circular_offset,
+                  referenceLength: referenceSequence.length,
                   alignedQuery: alignmentResult.aligned_query,
                   identity: alignmentResult.identity,
                   coverageStart: coverage.start,
@@ -1363,7 +1370,8 @@ export const useVerificationStore = create<VerificationStore>()(
                   structuralAnalysis?.overallAssessment,
                   getAlignmentEvidence(
                     alignmentResult.aligned_reference,
-                    alignmentResult.aligned_query
+                    alignmentResult.aligned_query,
+                    referenceSequence.length
                   ).complete
                 ),
                 alignedAt,
@@ -1730,7 +1738,8 @@ export const useVerificationStore = create<VerificationStore>()(
               const querySeq = queryInReferenceCoordinates(
                 track.alignment.alignedReference,
                 track.alignment.alignedQuery,
-                referenceBases
+                referenceBases,
+                track.alignment.referenceOffset
               );
 
               const enrichedMutations = track.mutations.map((mutation) => {
@@ -2053,18 +2062,12 @@ export const useVerificationStore = create<VerificationStore>()(
         ): void => {
           const key = prefsKey(documentId, sessionId);
 
-          set((state) => {
-            const existing = state.sessionViewPreferences[key];
-            return {
-              sessionViewPreferences: {
-                ...state.sessionViewPreferences,
-                [key]: {
-                  ...existing,
-                  ...prefs,
-                } as SessionViewPreferences,
-              },
-            };
-          });
+          set((state) => ({
+            sessionViewPreferences: {
+              ...state.sessionViewPreferences,
+              [key]: { ...state.sessionViewPreferences[key], ...prefs },
+            },
+          }));
         },
 
         getSessionViewPreferences: (
@@ -2072,32 +2075,13 @@ export const useVerificationStore = create<VerificationStore>()(
           sessionId: string
         ): SessionViewPreferences | undefined => {
           const state = get();
-          const key = prefsKey(documentId, sessionId);
-
-          const explicit = state.sessionViewPreferences[key];
-          if (explicit && explicit.viewMode) {
-            return explicit;
-          }
-
-          const refState = state.verificationState[documentId];
-          if (!refState) return undefined;
-
-          const session = refState.sessions.find((s) => s.id === sessionId);
-          if (!session) return undefined;
-
-          const defaultPrefs: SessionViewPreferences = {
-            viewMode: getDefaultViewMode(session),
-            selectedTrackId: null,
-          };
-
-          if (explicit) {
-            return {
-              viewMode: explicit.viewMode ?? defaultPrefs.viewMode,
-              selectedTrackId: explicit.selectedTrackId ?? defaultPrefs.selectedTrackId,
-            };
-          }
-
-          return defaultPrefs;
+          const saved = state.sessionViewPreferences[prefsKey(documentId, sessionId)];
+          const session = state.verificationState[documentId]?.sessions.find(
+            (entry) => entry.id === sessionId
+          );
+          return session || saved?.viewMode
+            ? resolveSessionViewPreferences(session, saved)
+            : undefined;
         },
 
         getAggregatedMutations: (documentId: string, sessionId: string): AggregatedMutation[] => {
@@ -2226,43 +2210,21 @@ export const useVerificationStore = create<VerificationStore>()(
         },
 
         toggleAlignmentVisibility: (documentId: string, sessionId: string): void => {
-          const key = prefsKey(documentId, sessionId);
-          set((state) => {
-            const existing = state.sessionViewPreferences[key];
-            const current = existing?.alignmentVisible !== false;
-            return {
-              sessionViewPreferences: {
-                ...state.sessionViewPreferences,
-                [key]: {
-                  ...existing,
-                  viewMode: existing?.viewMode ?? 'single',
-                  selectedTrackId: existing?.selectedTrackId ?? null,
-                  alignmentVisible: !current,
-                },
-              },
-            };
+          const state = get();
+          const current = state.sessionViewPreferences[prefsKey(documentId, sessionId)];
+          state.setSessionViewPreferences(documentId, sessionId, {
+            alignmentVisible: current?.alignmentVisible === false,
           });
         },
 
         toggleTrackVisibility: (documentId: string, sessionId: string, trackId: string): void => {
-          const key = prefsKey(documentId, sessionId);
-          set((state) => {
-            const existing = state.sessionViewPreferences[key];
-            const hiddenIds = existing?.hiddenTrackIds ?? [];
-            const isHidden = hiddenIds.includes(trackId);
-            return {
-              sessionViewPreferences: {
-                ...state.sessionViewPreferences,
-                [key]: {
-                  ...existing,
-                  viewMode: existing?.viewMode ?? 'single',
-                  selectedTrackId: existing?.selectedTrackId ?? null,
-                  hiddenTrackIds: isHidden
-                    ? hiddenIds.filter((id) => id !== trackId)
-                    : [...hiddenIds, trackId],
-                },
-              },
-            };
+          const state = get();
+          const current = state.sessionViewPreferences[prefsKey(documentId, sessionId)];
+          const hidden = current?.hiddenTrackIds ?? [];
+          state.setSessionViewPreferences(documentId, sessionId, {
+            hiddenTrackIds: hidden.includes(trackId)
+              ? hidden.filter((id) => id !== trackId)
+              : [...hidden, trackId],
           });
         },
 
