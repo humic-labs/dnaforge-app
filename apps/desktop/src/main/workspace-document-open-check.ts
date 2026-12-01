@@ -14,6 +14,7 @@ import { HARD_CAP_BYTES } from '../shared/oversized-guard';
 import { isLargeFastqForTextPreview } from '../shared/text-file-limits';
 import { isBinaryContent } from '../utils/fileTypes';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
+import { isFastaSource, isPreservedFasta } from '../shared/preserved-fasta';
 import { createDocumentOpenSource, documentOpenPath } from './document-open-source';
 import { developerImportSourceRootsInDb } from './registry-source-eligibility';
 import { createRegisteredProjectAuthority } from './registered-project-authority';
@@ -77,6 +78,17 @@ export async function checkWorkspaceDocument(
     if (!kind) throw new DocumentReadError('unsupported-format');
 
     const readerSource = source.forPath(path);
+    if (
+      isFastaSource(path) &&
+      (await isPreservedFasta(path, {
+        exists: async (marker) => (await source?.observeFile(marker))?.stat?.isFile() === true,
+        readFileBounded: readerSource.readBytes,
+      }))
+    ) {
+      await source.verifyCurrent();
+      assertProjectCurrent?.();
+      return { state: 'unchecked' };
+    }
     if (
       request.previewLargeFastq &&
       kind === 'sequence' &&

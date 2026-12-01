@@ -9,10 +9,12 @@ import { molecularDocumentsContract } from '../../shared/ipc/molecular-documents
 import { documentReadReason } from '../../shared/document-read-failure';
 import { molecularDocumentReadFailure } from '../../shared/molecular-document-read-failure';
 import { readRegisteredMolecularDocument } from '../registered-molecular-document';
+import { resolveImportedCoordinate } from '../imported-coordinate-location';
 
 export function registerMolecularDocumentIpcHandlers(): void {
   const library = new MolecularDocumentLibrary({ db: getDb });
   handleGroup(molecularDocumentsContract, {
+    resolveImportedCoordinate: (_event, request) => resolveImportedCoordinate(getDb(), request),
     reconcileSourceLinks: (event, request, mutationToken) => {
       const db = getDb();
       return withDeclaredRendererWorkspaceMutation({

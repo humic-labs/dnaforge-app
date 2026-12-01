@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type UIEvent,
 } from 'react';
-import { toUserMessage, userMessage } from '@waypoint/user-messages';
+import { toUserMessage, userMessage, type UserMessage } from '@waypoint/user-messages';
 import { platform } from '../platform';
 import { documentReadReason } from '../shared/document-read-failure';
 import { MAX_SEQUENCE_TEXT_RANGE_BYTES } from '../shared/sequence-text-range';
@@ -105,7 +105,7 @@ function SourceTextReader({
   const heightRef = useRef(ROW_HEIGHT);
   const [height, setHeight] = useState(ROW_HEIGHT);
   const [view, setView] = useState<View | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UserMessage | null>(null);
   const [seekPosition, setSeekPosition] = useState<number | null>(null);
   const [reader] = useState<Reader>(() => ({
     mounted: false,

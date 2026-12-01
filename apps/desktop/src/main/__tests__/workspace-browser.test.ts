@@ -137,6 +137,23 @@ describe('workspace:listChildren', () => {
     });
   });
 
+  it('lets the preserved FASTA collection reader own marked imports', async () => {
+    const path = join(root, 'Library.faa');
+    const marker = join(
+      root,
+      '.dnaforge-fasta-' + createHash('sha256').update('Library.faa').digest('hex')
+    );
+    const source = '>first\nMKTW\n>second\nVMKT\n';
+    writeFileSync(path, source);
+    await expect(checkWorkspaceDocument(db, { workspaceRoot: root, path })).resolves.toMatchObject({
+      state: 'blocked',
+    });
+    writeFileSync(marker, createHash('sha256').update(source).digest('hex') + '\n');
+    await expect(checkWorkspaceDocument(db, { workspaceRoot: root, path })).resolves.toEqual({
+      state: 'unchecked',
+    });
+  });
+
   it('recognizes the actual native schema before reporting a newer format', async () => {
     const path = join(root, 'Structure.dnaforge-molecular.json');
     const request = { workspaceRoot: root, path };

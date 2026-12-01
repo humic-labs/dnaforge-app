@@ -18,7 +18,9 @@ import {
   subscribeWorkspaceMutationReleased,
   workspaceMutationRootIdentity,
   waitForWorkspaceMutationShared,
+  withDeclaredWorkspaceMutation,
   withKnownWorkspacePathMutation,
+  withWorkspaceMutation,
 } from '../workspace-sync-mutation-lease';
 
 const temporaryRoots: string[] = [];
@@ -34,6 +36,27 @@ afterEach(() => {
 });
 
 describe('workspace sync mutation lease', () => {
+  it('reuses the declared project lease until the outer import finishes', async () => {
+    const root = join(tmpdir(), crypto.randomUUID());
+    const otherRoot = join(tmpdir(), crypto.randomUUID());
+    const db = fakeDb([root, otherRoot]);
+    const expiredLease = await withDeclaredWorkspaceMutation(db, root, [root], async (lease) => {
+      await withWorkspaceMutation(
+        root,
+        async () => expect(tryAcquireWorkspaceMutationShared(root)).toBeNull(),
+        lease
+      );
+      await expect(withWorkspaceMutation(otherRoot, async () => {}, lease)).rejects.toThrow(
+        'WORKSPACE_MUTATION_LEASE_INVALID'
+      );
+      expect(tryAcquireWorkspaceMutationShared(root)).toBeNull();
+      return lease;
+    });
+    await expect(withWorkspaceMutation(root, async () => {}, expiredLease)).rejects.toThrow(
+      'WORKSPACE_MUTATION_LEASE_INVALID'
+    );
+  });
+
   it('notifies only after the outer capability and its borrowed operations release the owning lease', async () => {
     const root = `/tmp/dnaforge-publication-release-${crypto.randomUUID()}`;
     const identity = workspaceMutationRootIdentity(root);

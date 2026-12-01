@@ -8,7 +8,7 @@ import {
   sequencePackageMetaPaths,
   sequencePrimerArtifactLookupPaths,
 } from '../db/sequence-package';
-import { stageSavedFileMembers, type SavedFileSourceMember } from './saved-file-sources';
+import { stageProjectFileMembers, type SavedFileSourceMember } from './saved-file-sources';
 import { savedFileWorkspace } from './saved-file-publication';
 import { assertPhysicalPackageMember } from './workspace-git/package-member-boundary';
 
@@ -43,10 +43,10 @@ async function existingPrimerExportPaths(root: string, declared: string): Promis
 
 async function prepareSequenceRetention(
   db: Database.Database,
-  input: { workspaceRoot: string; packageRoot: string },
+  input: { workspaceRoot: string; packageRoot: string; awaitingRegistration?: boolean },
   expectedPackageId?: string,
   assertCurrent?: () => void
-): Promise<() => string> {
+): Promise<(newWorkspaceId?: number) => string> {
   const { workspaceRoot, packageRoot } = input;
   assertCurrent?.();
   if (resolve(workspaceRoot) === resolve(packageRoot))
@@ -89,15 +89,15 @@ async function prepareSequenceRetention(
     });
   }
   assertCurrent?.();
-  const workspace = savedFileWorkspace(db, workspaceRoot);
-  if (!workspace) throw new Error('The sequence package has no owning project.');
-  const publish = await stageSavedFileMembers(db, {
-    workspaceId: workspace.id,
+  const workspace = input.awaitingRegistration ? undefined : savedFileWorkspace(db, workspaceRoot);
+  if (!workspace && !input.awaitingRegistration)
+    throw new Error('The sequence package has no owning project.');
+  const publish = await stageProjectFileMembers(db, {
     entityId: document.id,
     path: packageRoot,
     members,
   });
-  return () => {
+  return (newWorkspaceId?: number) => {
     assertCurrent?.();
     for (const { path, stat } of identities) {
       const now = lstatSync(path);
@@ -112,10 +112,30 @@ async function prepareSequenceRetention(
         throw new Error('A sequence package member changed while saving its recoverable version.');
     }
     const currentWorkspace = savedFileWorkspace(db, workspaceRoot);
-    if (currentWorkspace?.id !== workspace.id)
+    if (!currentWorkspace || currentWorkspace.id !== (workspace?.id ?? newWorkspaceId))
       throw new Error('The sequence package workspace ownership changed during retention.');
-    publish();
+    publish(currentWorkspace.id);
     return document.id;
+  };
+}
+
+export async function stageNewProjectSequenceRevisions(
+  db: Database.Database,
+  workspaceRoot: string,
+  packageRoots: readonly string[]
+): Promise<(workspaceId: number) => void> {
+  const revisions: Array<(workspaceId: number) => string> = [];
+  for (const packageRoot of new Set(packageRoots)) {
+    revisions.push(
+      await prepareSequenceRetention(db, {
+        workspaceRoot,
+        packageRoot: await realpath(packageRoot),
+        awaitingRegistration: true,
+      })
+    );
+  }
+  return (workspaceId) => {
+    for (const publish of revisions) publish(workspaceId);
   };
 }
 
