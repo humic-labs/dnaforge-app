@@ -1134,8 +1134,8 @@ fn ingest_gff3_assembly_does_not_deadlock_when_split_fails_on_many_contigs() {
         .arg(&contig_map)
         .arg("--out-dir")
         .arg(&out_dir)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .expect("spawn assembly ingestion");
 
@@ -1198,8 +1198,8 @@ fn ingest_gff3_assembly_clamps_zero_finalize_workers() {
         .arg(&contig_map)
         .arg("--out-dir")
         .arg(&out_dir)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .expect("spawn assembly ingestion");
 
@@ -1298,6 +1298,138 @@ fn ingest_gff3_assembly_emits_normalized_circular_semantic_candidates_and_honors
         .collect();
     intervals.sort();
     assert_eq!(intervals, vec![(1, 15), (90, 100)]);
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn reference_asset_lock_rejects_escape_outside_lock_root_and_allows_bound_commit_root() {
+    let exe = env!("CARGO_BIN_EXE_dna-indexer");
+    let root = unique_tmpdir("reference_asset_lock_containment");
+    let lock_dir = root.join("cache");
+    let outside_dir = root.join("outside");
+    let allowed_pub_dir = root.join("publication");
+    std::fs::create_dir_all(&lock_dir).unwrap();
+    std::fs::create_dir_all(&outside_dir).unwrap();
+    std::fs::create_dir_all(&allowed_pub_dir).unwrap();
+    let lock_path = lock_dir.join("writer.lock");
+
+    let outside_pointer = outside_dir.join("current-reference-assets.v1.json");
+    let outside_tmp = outside_dir.join("current-reference-assets.v1.json.escape.tmp");
+    std::fs::write(&outside_tmp, b"{\"escaped\":true}\n").unwrap();
+
+    let mut owner = Command::new(exe)
+        .arg("reference-asset-lock")
+        .arg("--lock-path")
+        .arg(&lock_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn lock owner");
+    let mut owner_stdout = BufReader::new(owner.stdout.take().expect("owner stdout"));
+    let mut event = String::new();
+    owner_stdout.read_line(&mut event).expect("locked event");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(event.trim()).unwrap()["event"],
+        "locked"
+    );
+
+    writeln!(
+        owner.stdin.as_mut().expect("owner stdin"),
+        "{}",
+        serde_json::json!({
+            "command": "commit-pointer",
+            "temporary_path": outside_tmp,
+            "pointer_path": outside_pointer,
+        })
+    )
+    .expect("send escape commit");
+    let output = owner.wait_with_output().expect("wait for rejected escape");
+    assert!(!output.status.success(), "commit outside lock root must fail");
+    assert!(!outside_pointer.exists(), "outside pointer must not be created");
+
+    #[cfg(unix)]
+    {
+        let symlink_dir = lock_dir.join("symlink-escape");
+        std::os::unix::fs::symlink(&outside_dir, &symlink_dir).unwrap();
+        let symlink_pointer = symlink_dir.join("current-reference-assets.v1.json");
+        let symlink_tmp = symlink_dir.join("current-reference-assets.v1.json.sym.tmp");
+        std::fs::write(&symlink_tmp, b"{\"symlink\":true}\n").unwrap();
+
+        let mut sym_owner = Command::new(exe)
+            .arg("reference-asset-lock")
+            .arg("--lock-path")
+            .arg(&lock_path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn symlink test owner");
+        let mut sym_stdout = BufReader::new(sym_owner.stdout.take().expect("sym stdout"));
+        event.clear();
+        sym_stdout.read_line(&mut event).expect("locked event");
+        writeln!(
+            sym_owner.stdin.as_mut().expect("sym stdin"),
+            "{}",
+            serde_json::json!({
+                "command": "commit-pointer",
+                "temporary_path": symlink_tmp,
+                "pointer_path": symlink_pointer,
+            })
+        )
+        .expect("send symlink commit");
+        let sym_output = sym_owner.wait_with_output().expect("wait for symlink rejection");
+        assert!(!sym_output.status.success(), "commit through symlinked parent must fail");
+        assert!(!outside_pointer.exists(), "symlink escape must not create pointer");
+    }
+
+    let pub_pointer = allowed_pub_dir.join("current-reference-assets.v1.json");
+    let pub_tmp = allowed_pub_dir.join("current-reference-assets.v1.json.pub.tmp");
+    std::fs::write(&pub_tmp, b"{\"publicationId\":\"bound\"}\n").unwrap();
+
+    let mut bound_owner = Command::new(exe)
+        .arg("reference-asset-lock")
+        .arg("--lock-path")
+        .arg(&lock_path)
+        .arg("--allowed-commit-root")
+        .arg(&allowed_pub_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn bound owner");
+    let mut bound_stdout = BufReader::new(bound_owner.stdout.take().expect("bound stdout"));
+    event.clear();
+    bound_stdout.read_line(&mut event).expect("locked event");
+    writeln!(
+        bound_owner.stdin.as_mut().expect("bound stdin"),
+        "{}",
+        serde_json::json!({
+            "command": "commit-pointer",
+            "temporary_path": pub_tmp,
+            "pointer_path": pub_pointer,
+        })
+    )
+    .expect("send bound commit");
+    event.clear();
+    bound_stdout.read_line(&mut event).expect("committed event");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(event.trim()).unwrap()["event"],
+        "committed"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&pub_pointer).unwrap(),
+        "{\"publicationId\":\"bound\"}\n"
+    );
+    writeln!(
+        bound_owner.stdin.as_mut().expect("bound stdin"),
+        "{}",
+        serde_json::json!({ "command": "release" })
+    )
+    .expect("send release");
+    let bound_output = bound_owner.wait_with_output().expect("wait for release");
+    assert!(bound_output.status.success());
 
     let _ = std::fs::remove_dir_all(root);
 }
