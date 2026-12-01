@@ -98,7 +98,7 @@ export function cdsEndsInStopCodon(
   if ((span + 1) % 3 !== 0) return false;
   const finalCodonStart = frameAnchor + step * (span - 2);
   const codon = codonAt(sequence, finalCodonStart, cds.strand, circular);
-  return codon !== null && isStopCodon(codon);
+  return codon !== null && isStopCodon(codon, cds.geneticCode);
 }
 
 export function cdsStartsOnStartCodon(
@@ -137,6 +137,7 @@ export function extendCdsThreePrime(
   const addedTo = (readingPosition: number) =>
     step === 1 ? readingPosition - last : last - readingPosition;
   const maxCodons = codonsAvailableBeyond(cds, length, circular);
+  if (maxCodons === 0) return null;
 
   for (let i = 0; i < maxCodons; i++) {
     const codon = codonAt(sequence, cursor, cds.strand, circular);
@@ -150,7 +151,7 @@ export function extendCdsThreePrime(
       }
       return orient(extensionStart, stopShort, 'three-prime', true, cds.strand, addedTo(stopShort));
     }
-    if (isStopCodon(codon)) {
+    if (isStopCodon(codon, cds.geneticCode)) {
       return orient(
         extensionStart,
         cursor + step * 2,
@@ -191,6 +192,7 @@ export function extendCdsFivePrime(
   const addedTo = (readingPosition: number) =>
     step === 1 ? first - readingPosition : readingPosition - first;
   const maxCodons = codonsAvailableBeyond(cds, length, circular);
+  if (maxCodons === 0) return null;
 
   for (let i = 0; i < maxCodons; i++) {
     const codon = codonAt(sequence, cursor, cds.strand, circular);
@@ -204,7 +206,7 @@ export function extendCdsFivePrime(
     if (isStartCodonForGeneticCode(codon, cds.geneticCode)) {
       return orient(cursor, extensionEnd, 'five-prime', false, cds.strand, addedTo(cursor));
     }
-    if (isStopCodon(codon)) {
+    if (isStopCodon(codon, cds.geneticCode)) {
       const afterStop = cursor + step * 3;
       if ((step === 1 && afterStop > extensionEnd) || (step === -1 && afterStop < extensionEnd)) {
         return null;
