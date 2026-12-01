@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { mayBufferProtocolUrl, parseDownloadOpen } from './download-open-url';
 import Database from 'better-sqlite3';
+import { LOCAL_DOWNLOAD_OPEN_PENDING } from './download-open-settings';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -166,12 +167,31 @@ describe('Mac download open', () => {
           finish = resolve;
         })
     );
+    const install = randomUUID();
+    writeFileSync(join(runtime.profile, 'install-id'), install);
+    const pending = Array.from({ length: 19 }, () => ({
+      download_id: randomUUID(),
+      install_id: install,
+      created: Date.now(),
+      next: Date.now(),
+      attempts: 1,
+    }));
+    db.prepare('INSERT INTO settings VALUES (?,?,?)').run(
+      LOCAL_DOWNLOAD_OPEN_PENDING,
+      JSON.stringify(pending),
+      Date.now()
+    );
     grant();
     delivery.start();
-    for (let i = 0; i < 25; i++) delivery.open('dnaforge://download-open?code=' + randomUUID());
+    delivery.open(link);
+    delivery.open(link);
+    delivery.open('dnaforge://download-open?code=' + randomUUID());
     await vi.advanceTimersByTimeAsync(1);
     const row = db.prepare('SELECT value FROM settings').get() as { value: string };
-    expect(JSON.parse(row.value)).toHaveLength(20);
+    expect(JSON.parse(row.value).map((item: { download_id: string }) => item.download_id)).toEqual([
+      ...pending.map((item) => item.download_id),
+      code,
+    ]);
     expect(send).toHaveBeenCalledTimes(1);
     const signal = send.mock.calls[0]?.[1]?.signal;
     grant('explicit', 'false');
