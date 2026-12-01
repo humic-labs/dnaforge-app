@@ -436,9 +436,14 @@ function SourceTextReader({
             className="h-4 min-w-0 flex-1 cursor-pointer accent-accent"
           />
         </label>
-        {offset !== undefined && (
-          <span className="tabular-nums">{textPositionLabel(offset, size)}</span>
-        )}
+        <div className="grid shrink-0 whitespace-nowrap tabular-nums">
+          <span aria-hidden className="invisible col-start-1 row-start-1">
+            {textPositionLabel(size, size)}
+          </span>
+          {offset !== undefined && (
+            <span className="col-start-1 row-start-1">{textPositionLabel(offset, size)}</span>
+          )}
+        </div>
       </div>
     </div>
   );
