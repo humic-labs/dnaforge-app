@@ -32,10 +32,11 @@ import {
   extBucket,
   sizeBucket,
 } from '../../shared/oversized-guard';
-import { dispatchRouteFor } from '@waypoint/sequence-utils';
+import { dispatchRouteFor, sequenceFormatFromFilename } from '@waypoint/sequence-utils';
 import { useOversizedDialogStore } from './oversized-dialog-store';
 import { logOversizedDecision } from './oversized-telemetry';
 import { registerIndexedGenomeOpen } from './indexed-genome-lifecycle-telemetry';
+import { registerSangerDocumentOpen } from './sanger-read-lifecycle-telemetry';
 import { extensionForPath, safeIndexedGenomeName } from './indexed-genome-paths';
 import { candidatePackagedConstructPath } from './resolve-construct-path';
 import {
@@ -755,6 +756,12 @@ async function openResolvedSequenceFile(
         active.presentationPatch
       );
       if (opened) {
+        if (opened.disposition === 'created' && sequenceFormatFromFilename(filePath) === 'ab1')
+          registerSangerDocumentOpen({
+            documentKey: tabEntityId,
+            sourcePath: filePath,
+            tabId: opened.tabId,
+          });
         useCanvasStore.getState().updateTab(opened.panelId, opened.tabId, {
           loadStatus: 'loaded',
           fileSizeBytes: size,

@@ -4,6 +4,10 @@ import { useCanvasStore } from '../canvas/public/store';
 import { useSequenceStore } from './store';
 import { observeSequenceSavedReopen } from './sequence-activity';
 import { cancelUnclaimedIndexedGenomeOpens } from './indexed-genome-lifecycle-telemetry';
+import {
+  reconcileSangerDocumentOpens,
+  resetSangerDocumentOpens,
+} from './sanger-read-lifecycle-telemetry';
 import type {
   SafeFileSizeBucket,
   SafeFileTypeCategory,
@@ -46,6 +50,7 @@ export interface VisibleFileOpen {
 const visibleFileOpenListeners = new Set<(event: VisibleFileOpen) => void>();
 
 useCanvasStore.subscribe((state) => {
+  reconcileSangerDocumentOpens(state);
   const tabExists = (tabId: string) =>
     Object.values(state.panels).some((panel) => panel.tabs.some((tab) => tab.id === tabId));
   cancelUnclaimedIndexedGenomeOpens(tabExists);
@@ -222,6 +227,7 @@ export function fileSizeBucket(sizeBytes: number): FileSizeBucket {
 export function __resetFileOpenTelemetryForTests(): void {
   pendingByDocument.clear();
   visibleFileOpenListeners.clear();
+  resetSangerDocumentOpens();
 }
 
 export function __pendingFileOpenCountForTests(): number {

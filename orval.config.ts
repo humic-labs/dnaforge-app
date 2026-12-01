@@ -56,6 +56,7 @@ export default defineConfig({
       client: 'fetch',
       clean: true,
       override: {
+        aliasCombinedTypes: true,
         mutator: {
           path: fetcherPath,
           name: 'customFetch',
@@ -73,15 +74,13 @@ export default defineConfig({
       target: path.join(generatedRoot, 'react-query.ts'),
       schemas: modelsDirectory,
       client: 'react-query',
+      httpClient: 'axios',
       clean: false,
       override: {
+        aliasCombinedTypes: true,
         mutator: {
           path: fetcherPath,
           name: 'customFetch',
-        },
-        query: {
-          useQuery: true,
-          useMutation: true,
         },
       },
     },
