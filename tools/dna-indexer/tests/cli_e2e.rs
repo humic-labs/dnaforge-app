@@ -1082,3 +1082,142 @@ fn ingest_gff3_assembly_rejects_linear_inverted_interval_during_split() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn ingest_gff3_assembly_does_not_deadlock_when_split_fails_on_many_contigs() {
+    let exe = env!("CARGO_BIN_EXE_dna-indexer");
+    let root = unique_tmpdir("ingest_gff3_split_fail_no_deadlock");
+    let out_dir = root.join("out");
+    std::fs::create_dir_all(&root).unwrap();
+    let input_gff3 = root.join("assembly.gff3");
+    let input_fasta = root.join("assembly.fa");
+    let contig_map = root.join("contig-map.json");
+    std::fs::write(
+        &input_gff3,
+        "##gff-version 3\n\
+         ##sequence-region source-1 1 8\n\
+         source-1\ttest\tgene\t1\t8\t.\t+\t.\tID=g1\n\
+         ##sequence-region source-2 1 8\n\
+         source-2\ttest\tgene\t1\t8\t.\t+\t.\tID=g2\n\
+         ##sequence-region source-3 1 8\n\
+         source-3\ttest\tgene\t8\t1\t.\t+\t.\tID=g3-invalid\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &input_fasta,
+        ">source-1\nACGTACGT\n>source-2\nACGTACGT\n>source-3\nACGTACGT\n>source-4\nACGTACGT\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &contig_map,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "contract": "dna-indexer-ingest-gff3-assembly.v1",
+            "contigs": [
+                {"sourceSeqId": "source-1", "name": "chr1", "expectedLengthBp": 8, "circular": false},
+                {"sourceSeqId": "source-2", "name": "chr2", "expectedLengthBp": 8, "circular": false},
+                {"sourceSeqId": "source-3", "name": "chr3", "expectedLengthBp": 8, "circular": false},
+                {"sourceSeqId": "source-4", "name": "chr4", "expectedLengthBp": 8, "circular": false}
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let mut child = Command::new(exe)
+        .env("DNA_INDEXER_FINALIZE_WORKERS", "2")
+        .arg("ingest-gff3-assembly")
+        .arg("--in")
+        .arg(&input_gff3)
+        .arg("--in-fasta")
+        .arg(&input_fasta)
+        .arg("--contig-map")
+        .arg(&contig_map)
+        .arg("--out-dir")
+        .arg(&out_dir)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn assembly ingestion");
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let exited = loop {
+        if let Some(status) = child.try_wait().expect("poll child") {
+            break Some(status);
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    };
+
+    let status = exited.expect("ingest-gff3-assembly deadlocked when GFF3 split failed");
+    assert!(!status.success());
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn ingest_gff3_assembly_clamps_zero_finalize_workers() {
+    let exe = env!("CARGO_BIN_EXE_dna-indexer");
+    let root = unique_tmpdir("ingest_gff3_zero_workers");
+    let out_dir = root.join("out");
+    std::fs::create_dir_all(&root).unwrap();
+    let input_gff3 = root.join("assembly.gff3");
+    let input_fasta = root.join("assembly.fa");
+    let contig_map = root.join("contig-map.json");
+    std::fs::write(
+        &input_gff3,
+        "##gff-version 3\n\
+         ##sequence-region source-1 1 8\n\
+         source-1\ttest\tgene\t1\t8\t.\t+\t.\tID=g1\n",
+    )
+    .unwrap();
+    std::fs::write(&input_fasta, ">source-1\nACGTACGT\n").unwrap();
+    std::fs::write(
+        &contig_map,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "contract": "dna-indexer-ingest-gff3-assembly.v1",
+            "contigs": [
+                {"sourceSeqId": "source-1", "name": "chr1", "expectedLengthBp": 8, "circular": false}
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let mut child = Command::new(exe)
+        .env("DNA_INDEXER_FINALIZE_WORKERS", "0")
+        .arg("ingest-gff3-assembly")
+        .arg("--in")
+        .arg(&input_gff3)
+        .arg("--in-fasta")
+        .arg(&input_fasta)
+        .arg("--contig-map")
+        .arg(&contig_map)
+        .arg("--out-dir")
+        .arg(&out_dir)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn assembly ingestion");
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let exited = loop {
+        if let Some(status) = child.try_wait().expect("poll child") {
+            break Some(status);
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    };
+
+    let status = exited.expect("ingest-gff3-assembly deadlocked with DNA_INDEXER_FINALIZE_WORKERS=0");
+    assert!(status.success());
+
+    let _ = std::fs::remove_dir_all(root);
+}

@@ -83,8 +83,9 @@ pub fn ingest_assembly_gff3(
     let result = thread::scope(|scope| {
         let split = scope.spawn(|| {
             let _t = crate::timing::span("split_gff3");
+            let mut guard = SplitGateGuard::new(&split_done);
             let semantic_candidates = split_gff3_once(gff3_path, &plan.contigs, &split_root);
-            split_done.open(semantic_candidates.is_ok());
+            guard.complete(semantic_candidates.is_ok());
             semantic_candidates
         });
         let fasta = {
@@ -318,6 +319,14 @@ impl SplitGate {
         self.opened.notify_all();
     }
 
+    fn failed(&self) -> bool {
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *state == Some(false)
+    }
+
     fn wait(&self) -> bool {
         let mut state = self
             .state
@@ -335,6 +344,33 @@ impl SplitGate {
     }
 }
 
+struct SplitGateGuard<'a> {
+    gate: &'a SplitGate,
+    completed: bool,
+}
+
+impl<'a> SplitGateGuard<'a> {
+    fn new(gate: &'a SplitGate) -> Self {
+        Self {
+            gate,
+            completed: false,
+        }
+    }
+
+    fn complete(&mut self, succeeded: bool) {
+        self.completed = true;
+        self.gate.open(succeeded);
+    }
+}
+
+impl Drop for SplitGateGuard<'_> {
+    fn drop(&mut self) {
+        if !self.completed {
+            self.gate.open(false);
+        }
+    }
+}
+
 fn ingest_fasta_once(
     fasta_path: &Path,
     gff3_path: &Path,
@@ -345,16 +381,17 @@ fn ingest_fasta_once(
     split_done: &SplitGate,
 ) -> Result<AssemblyIngestOutcome> {
     thread::scope(|scope| {
+        let configured_workers = std::env::var("DNA_INDEXER_FINALIZE_WORKERS")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(MAX_CONTIG_FINALIZE_WORKERS)
+            .max(1);
         let worker_count = thread::available_parallelism()
             .map(|parallelism| parallelism.get())
             .unwrap_or(1)
-            .min(
-                std::env::var("DNA_INDEXER_FINALIZE_WORKERS")
-                    .ok()
-                    .and_then(|value| value.parse().ok())
-                    .unwrap_or(MAX_CONTIG_FINALIZE_WORKERS),
-            )
-            .min(contigs.len());
+            .min(configured_workers)
+            .min(contigs.len().max(1))
+            .max(1);
         let (job_sender, job_receiver) = sync_channel::<ContigFinalizeJob>(0);
         let job_receiver = Arc::new(Mutex::new(job_receiver));
         let (result_sender, result_receiver) = channel::<(String, Result<AssemblyBundleOutcome>)>();
@@ -392,12 +429,16 @@ fn ingest_fasta_once(
                 Ok(())
             }));
         }
+        drop(job_receiver);
         drop(result_sender);
 
         let fasta_timer = crate::timing::span("fasta_read_including_waits");
         let mut waiting = std::time::Duration::ZERO;
         let parse_result =
             for_each_assembly_fasta_record(fasta_path, contigs, |mapping, sequence| {
+                if split_done.failed() {
+                    return Err(anyhow!("GFF3 split failed"));
+                }
                 let started = std::time::Instant::now();
                 let sent = job_sender
                     .send(ContigFinalizeJob {
