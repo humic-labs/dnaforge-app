@@ -234,6 +234,16 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
 
   const visibleRef = useRef(true);
   const renderLoopRef = useRef<WebGLRenderLoop | null>(null);
+  const postCommitRenderLoopRef = useRef<WebGLRenderLoop | null>(null);
+  const renderAfterReactCommit = useCallback(() => {
+    const loop = renderLoopRef.current;
+    if (!loop || postCommitRenderLoopRef.current === loop) return;
+    postCommitRenderLoopRef.current = loop;
+    queueMicrotask(() => {
+      if (postCommitRenderLoopRef.current === loop) postCommitRenderLoopRef.current = null;
+      if (renderLoopRef.current === loop) loop.renderNow();
+    });
+  }, []);
   const renderRevisionRef = useRef(0);
 
   const presentedFrameListenersRef = useRef(new Set<(receipt: PixiPresentedFrame) => void>());
@@ -462,11 +472,12 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
     });
     invalidateRender();
 
-    if (backingChanged) renderLoopRef.current?.renderNow();
+    if (backingChanged) renderAfterReactCommit();
   }, [
     frameCircuitIsOpen,
     invalidateRender,
     mutateDisplayGeometryPreservingCenter,
+    renderAfterReactCommit,
     options.width,
     options.height,
     options.geometryHeight,
@@ -746,7 +757,8 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
     const IDLE_RELEASE_MS = hiddenMapIdlePolicy === 'bounded-lru' ? 60_000 : 3_000;
     const idleReleaseReason = hiddenMapIdlePolicy === 'bounded-lru' ? 'idle-release' : 'idle-hide';
 
-    const reusesPixiApplications = hiddenMapIdlePolicy !== 'short-timeout';
+    const reusesPixiApplications =
+      options.rendererKind === 'indexed' || hiddenMapIdlePolicy !== 'short-timeout';
 
     let portalResizeSettling = false;
     let portalResizeStability: PortalWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
@@ -1069,7 +1081,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
       hiddenMapRetention.release(instanceId);
 
       if (app && initLifecycle === 'ready') {
-        renderLoopRef.current?.renderNow();
+        renderAfterReactCommit();
         renderLoopRef.current?.resume();
       } else {
         requestInit();
@@ -1124,6 +1136,8 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
     armDevicePixelRatioWatch();
 
     const initPixi = async () => {
+      await Promise.resolve();
+      if (destroyed) return;
       const current = optionsRef.current;
       if (!current.genome) return;
       const measuredSize = measureContainerSize();
@@ -1503,8 +1517,10 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
   }, [
     !!options.genome,
     mutateDisplayGeometryPreservingCenter,
+    renderAfterReactCommit,
     options.circular,
     options.hiddenMapIdlePolicy,
+    options.rendererKind,
     options.performanceMode,
     options.antialias,
     options.resolution,

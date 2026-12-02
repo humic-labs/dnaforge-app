@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const bootLog = vi.hoisted(() => ({ append: vi.fn() }));
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
+vi.mock('../analytics', () => ({ trackAllowedEvent: vi.fn() }));
 vi.mock('../boot-log', () => ({ appendBootLog: bootLog.append }));
 vi.mock('./startup-phases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./startup-phases')>()),
@@ -33,6 +34,7 @@ vi.mock('./benchling-migration', () => ({
 }));
 vi.mock('./auth', () => ({ authFeature: { id: 'auth' } }));
 vi.mock('./memory-pressure', () => ({ memoryPressureFeature: { id: 'memory-pressure' } }));
+vi.mock('./download-open', () => ({ downloadOpenFeature: { id: 'download-open' } }));
 vi.mock('./beta-attribution', () => ({ betaAttributionFeature: { id: 'beta-attribution' } }));
 vi.mock('./share-links', () => ({ shareLinksFeature: { id: 'share-links' } }));
 vi.mock('./native-documents', () => ({ nativeDocuments: {} }));

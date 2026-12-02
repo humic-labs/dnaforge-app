@@ -99,21 +99,27 @@ function commandSegments(command: string): string[] {
     .filter(Boolean);
 }
 
-function commandName(segment: string): string {
+function commandWords(segment: string): string[] {
   const withoutAssignments = segment.replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)*/, '');
-  const tokens = withoutAssignments.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+  const tokens = withoutAssignments.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+|["']/g) ?? [];
+  if (tokens.some((word) => word === '"' || word === "'")) return [];
   let index = 0;
   while (tokens[index] === 'sudo' || tokens[index] === 'command' || tokens[index] === 'env') {
     index += 1;
   }
-  const raw = tokens[index] ?? '';
+  return tokens.slice(index);
+}
+
+function commandName(segment: string): string {
+  const raw = commandWords(segment)[0] ?? '';
   return raw.slice(raw.lastIndexOf('/') + 1).toLowerCase();
 }
 
 function gitIsReadOnly(segment: string): boolean {
-  return /\bgit(?:\s+-C\s+(?:"[^"]*"|'[^']*'|\S+))*\s+(?:status|diff|log|show|branch|rev-parse|ls-files|grep)\b/i.test(
-    segment
-  );
+  const words = commandWords(segment);
+  let index = 1;
+  while (words[index] === '-C' && words[index + 1] !== undefined) index += 2;
+  return /^(?:status|diff|log|show|branch|rev-parse|ls-files|grep)$/.test(words[index] ?? '');
 }
 
 function hasProgramLaunchingArguments(segment: string, name: string): boolean {

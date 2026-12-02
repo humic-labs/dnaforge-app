@@ -103,11 +103,21 @@ export async function readMolecularDocumentFile(
 }
 
 export class MolecularDocumentLibrary {
-  constructor(private readonly store?: { db(): Database.Database; blobRoot?: string }) {}
+  constructor(
+    private readonly store?: {
+      db(): Database.Database;
+      blobRoot?: string;
+      mutationLease?: () => void;
+    }
+  ) {}
+
+  private withMutation<T>(root: string, operation: () => Promise<T>): Promise<T> {
+    return withWorkspaceMutation(root, operation, this.store?.mutationLease);
+  }
 
   async read(input: MolecularDocumentLocation): Promise<SavedMolecularDocument> {
     const location = locationSchema.parse(input);
-    return withWorkspaceMutation(location.workspaceRoot, () => readMolecularDocumentFile(location));
+    return this.withMutation(location.workspaceRoot, () => readMolecularDocumentFile(location));
   }
 
   async save(input: SaveMolecularDocumentRequest): Promise<SavedMolecularDocument> {
@@ -117,7 +127,7 @@ export class MolecularDocumentLibrary {
       throw new Error('Choose a molecular document destination.');
     await validateMolecularDocumentCoordinates(document);
     const content = serializeMolecularDocument(document);
-    return withWorkspaceMutation(destination.workspaceRoot, async () => {
+    return this.withMutation(destination.workspaceRoot, async () => {
       if (expectedRevision !== null) {
         const previous = await readMolecularDocumentFile(destination);
         if (previous.revision !== expectedRevision)

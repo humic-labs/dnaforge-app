@@ -65,7 +65,9 @@ export const SIDECAR_SESSION_HEADER = 'X-DNAForge-Session';
 
 export function httpTileTransport(opts: HttpTileTransportOptions): TileTransport {
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const base = opts.baseUrl.replace(/\/+$/, '');
+  let end = opts.baseUrl.length;
+  while (end > 0 && opts.baseUrl[end - 1] === '/') end -= 1;
+  const base = opts.baseUrl.slice(0, end);
   return async (req, signal) => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (opts.sessionToken) headers[SIDECAR_SESSION_HEADER] = opts.sessionToken;

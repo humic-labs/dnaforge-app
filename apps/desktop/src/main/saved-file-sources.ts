@@ -197,10 +197,23 @@ export async function captureSavedFileMembers(
 }
 
 export async function stageSavedFileMembers(db: Database.Database, input: SourceWithMembers) {
-  const manifest = await captureMembers(db, input);
-  return () => append(db, input, manifest, 'committed');
+  const publish = await stageProjectFileMembers(db, input);
+  return () => publish(input.workspaceId);
 }
-async function captureMembers(db: Database.Database, input: SourceWithMembers): Promise<Manifest> {
+
+export async function stageProjectFileMembers(
+  db: Database.Database,
+  input: Omit<SourceWithMembers, 'workspaceId'>
+) {
+  const manifest = await captureMembers(db, input);
+  return (workspaceId: number | null) =>
+    append(db, { ...input, workspaceId }, manifest, 'committed');
+}
+
+async function captureMembers(
+  db: Database.Database,
+  input: Omit<SourceWithMembers, 'workspaceId'>
+): Promise<Manifest> {
   const root = blobRoot(db, input.blobRoot),
     members: Member[] = [];
   const directories = new Set<string>();
