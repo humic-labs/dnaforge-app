@@ -74,10 +74,24 @@ export function initPlatform(): Promise<PlatformBridge> {
       const mod = await import('./browser-mock');
       bridge = mod.browserMockBridge;
     }
-    const apiUrl = await bridge.config.getApiUrl();
-    serviceManager.setBaseUrl(apiUrl);
-    configureApiClient({ baseUrl: apiUrl });
-    console.log(`[Platform] API URL from main process: ${apiUrl}`);
+    let currentApiUrl = await bridge.config.getApiUrl();
+    serviceManager.setBaseUrl(currentApiUrl);
+    configureApiClient({ baseUrl: currentApiUrl });
+    console.log(`[Platform] API URL from main process: ${currentApiUrl}`);
+    if (typeof bridge.on === 'function') {
+      bridge.on('sidecar:status', (status: unknown) => {
+        if (status !== 'ready') return;
+        void bridge.config
+          .getApiUrl()
+          .then((nextApiUrl) => {
+            if (!nextApiUrl || nextApiUrl === currentApiUrl) return;
+            currentApiUrl = nextApiUrl;
+            serviceManager.setBaseUrl(nextApiUrl);
+            configureApiClient({ baseUrl: nextApiUrl });
+          })
+          .catch(() => undefined);
+      });
+    }
 
     _bridge = bridge;
     void warmNativeFileChannels(bridge);

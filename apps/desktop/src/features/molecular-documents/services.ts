@@ -39,9 +39,9 @@ import {
 import {
   importMolecularPresentationSnapshot,
   prepareMolecularPresentationRevision,
-} from '../page/public/embeds/structure3d/molecularPresentation';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+} from '../page/embeds/structure3d/utils/molecularPresentation';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   molecularDocumentReferenceFor,
   molecularDocumentReferenceLocator,
@@ -151,8 +151,8 @@ export async function renameMolecularDocument(input: {
 }
 
 async function updateMolecularDocumentPresentation(saved: SavedMolecularDocument): Promise<void> {
-  const { useCanvasStore } = await import('../canvas/public/store');
-  const { useStructure3dStore } = await import('../page/public/embeds/structure3d/store');
+  const { useCanvasStore } = await import('../canvas/store');
+  const { useStructure3dStore } = await import('../page/embeds/structure3d/store');
   const canvas = useCanvasStore.getState();
   for (const panel of Object.values(canvas.panels))
     for (const tab of panel.tabs) {

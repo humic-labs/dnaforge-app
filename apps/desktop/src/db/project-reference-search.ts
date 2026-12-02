@@ -1,6 +1,6 @@
 import { platform } from '../platform';
 import { LINKABLE_CATALOG_ENTITY_TYPES } from '@waypoint/scientific-artifacts/shared/entity-types';
-import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '../shared/path-boundary';
+import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { SqliteIpcValue } from '../shared/sqlite-ipc';
 import { catalogNameSearch } from './catalog-name-search';
 import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from './sequence-package-contract';

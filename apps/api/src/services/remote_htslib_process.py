@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import logging
 import multiprocessing
 import os
 import threading
@@ -18,9 +19,8 @@ from multiprocessing.connection import Connection
 from typing import Callable, Literal, TypeVar
 
 from ..compute_scheduling import prefer_current_thread
-from ..concurrency.pools import get_pool_manager
-from ..concurrency.schema import PoolName
 
+logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
 _LOCK = threading.Lock()
 _Lane = Literal["variant", "alignment", "control"]
@@ -113,7 +113,10 @@ async def _finish_alignment_child(
                 try:
                     receive_result.result()
                 except Exception:
-                    pass
+                    logger.debug(
+                        "Ignoring error from abandoned alignment child receiver",
+                        exc_info=True,
+                    )
         with _LOCK:
             _ALIGNMENT_CHILDREN.discard(child)
         child.close()
@@ -155,19 +158,11 @@ async def _run_alignment_child(
         )
 
 
-def _executor(lane: _Lane) -> ProcessPoolExecutor:
+def _executor(lane: Literal["variant", "control"]) -> ProcessPoolExecutor:
     with _LOCK:
         executor = _EXECUTORS.get(lane)
         if executor is None:
-            workers = (
-                1
-                if lane == "control"
-                else (
-                    get_pool_manager().get(PoolName.TILE_IO.value).config.size
-                    if lane == "alignment"
-                    else min(2, max(1, os.cpu_count() or 1))
-                )
-            )
+            workers = 1 if lane == "control" else min(2, max(1, os.cpu_count() or 1))
             executor = ProcessPoolExecutor(
                 max_workers=workers,
                 mp_context=multiprocessing.get_context("spawn"),

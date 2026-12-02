@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ProviderObjectReference } from '../../shared/provider-object-reference';
+import type { ProviderObjectReference } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import {
   resolveProviderReference,
   type ProviderBindingCandidate,

@@ -15,7 +15,7 @@ import {
   reportPrimerRecoveryInventory,
   reportPrimerReconcileFailures,
 } from '../services/workspace-reconcile-report';
-import { refreshPrimerRecoveryInventory } from '../features/primers/public/primer-recovery-report';
+import { refreshPrimerRecoveryInventory } from '../features/primers/primer-recovery-report';
 
 interface ProjectChoice {
   id: number;

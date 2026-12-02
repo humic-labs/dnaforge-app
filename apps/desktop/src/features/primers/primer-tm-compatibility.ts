@@ -1,1 +1,1 @@
-export * from '../../shared/primers/primer-tm-compatibility';
+export * from '@waypoint/scientific-artifacts/shared/primers/primer-tm-compatibility';

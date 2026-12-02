@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   collectPlasmidPackageGitFiles,
+  convertLooseSequenceFile,
   convertTreeToPlasmidPackages,
 } from './convert-tree-to-packages';
 
@@ -97,6 +98,25 @@ describe('convertTreeToPlasmidPackages', () => {
     expect(await readFile(join(root, 'README.md'), 'utf8')).toBe('# notes');
     expect(await readFile(join(root, 'data', 'results.csv'), 'utf8')).toBe('a,b\n1,2\n');
     expect(result.converted).toBe(1);
+  });
+
+  it('keeps an indexed FASTA beside its .fai during individual open and workspace conversion', async () => {
+    const fasta = '>reference DNA\nACGTACGTACGT\n';
+    const index = 'reference\t12\t15\t12\t13\n';
+    const source = await file('reads/reference.fa', fasta);
+    const paired = await file('reads/reference.fa.fai', index);
+    await file('reads/reference.fna', fasta);
+    await file('other/reference.fa', fasta);
+
+    expect(await convertLooseSequenceFile(root, source, { automatic: true })).toMatchObject({
+      converted: false,
+      packageRoots: [],
+    });
+    const result = await convertTreeToPlasmidPackages(root);
+    expect(result.failures).toEqual([]);
+    expect(result.converted).toBe(2);
+    expect(await readFile(source, 'utf8')).toBe(fasta);
+    expect(await readFile(paired, 'utf8')).toBe(index);
   });
 
   it('leaves an unrelated .gb file in place when it has no GenBank record', async () => {

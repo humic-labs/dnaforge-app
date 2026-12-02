@@ -1,4 +1,4 @@
-import type { SequenceDataLayerViewSelection, TabViewState } from '../../canvas/public/types';
+import type { SequenceDataLayerViewSelection, TabViewState } from '../../canvas/types';
 import {
   sequenceDataLayerIdSchema,
   sequenceDataLayerPresentationSchema,

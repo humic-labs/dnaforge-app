@@ -65,10 +65,23 @@ export function workspaceSyncSensitivePathExclusion(
 export function isSafeRelativePath(value: string): boolean {
   if (typeof value !== 'string') return false;
   const trimmed = value.trim();
-  if (!trimmed || trimmed.includes('\0')) return false;
+  if (!trimmed || hasControlCharacter(trimmed)) return false;
   if (trimmed.startsWith('/') || trimmed.startsWith('\\') || /^[A-Za-z]:/.test(trimmed)) {
     return false;
   }
   const parts = trimmed.split('\\').join('/').split('/');
   return parts.every((part: string) => part !== '' && part !== '.' && part !== '..');
+}
+
+function hasControlCharacter(value: string): boolean {
+  for (const character of value) {
+    const codePoint = character.codePointAt(0);
+    if (
+      codePoint !== undefined &&
+      (codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f))
+    ) {
+      return true;
+    }
+  }
+  return false;
 }

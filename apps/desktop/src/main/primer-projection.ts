@@ -14,7 +14,7 @@ import {
   primerLegacyProjectionFromArtifact,
   primerRegistryProjectionFromArtifact,
 } from '../shared/primers/primer-artifact-projection';
-import { pathIsAtOrUnder, pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathIsAtOrUnder, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { assertWorkspaceWriteAllowed } from './workspace-write-admission';
 import { workspaceMutationRootIdentity } from './workspace-sync-mutation-lease';
@@ -23,7 +23,7 @@ import type {
   LimsRegisterEntityInput,
   LimsUpdateEntityInput,
   LimsEntityActionInput,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type { PrimerLegacyProjectionInput } from '../shared/primer-projection-ipc';
 import { assertCanonicalSequenceSourceInDb } from './sequence-index-command';
 import { isFastaKindSourcePath } from '../shared/fasta-kind';

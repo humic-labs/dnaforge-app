@@ -34,7 +34,12 @@ function restoreLogicalCamera(
 ): void {
   if (!cameraSnapshot) return;
   try {
-    plugin.canvas3d?.camera?.setState?.(JSON.parse(cameraSnapshot), 0);
+    const canvas = plugin.canvas3d;
+    if (!canvas) return;
+    const saved = JSON.parse(cameraSnapshot);
+    canvas.commit(true);
+    canvas.camera.transition.inTransition = false;
+    canvas.camera.setState(saved, 0);
   } catch (error) {
     console.warn('[activateViewerStructure] Failed to restore logical camera:', error);
   }

@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openSqliteConnection } from './sqlite-connection';
 import { existsSync, linkSync, mkdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -23,7 +24,7 @@ export interface StartupProfileDependencies {
   openDatabase?: OpenDatabase;
 }
 
-const openDatabase: OpenDatabase = (path, options) => new Database(path, options);
+const openDatabase: OpenDatabase = (path, options) => openSqliteConnection(path, options);
 
 export function readDatabaseSchemaVersion(
   dbPath: string,

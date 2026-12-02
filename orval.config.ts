@@ -63,27 +63,6 @@ export default defineConfig({
         },
       },
     },
-    hooks: { afterAllFilesWrite: markTypeOnlyModelExports },
-  },
-
-  waypointReactQuery: {
-    input: {
-      target: schemaPath,
-    },
-    output: {
-      target: path.join(generatedRoot, 'react-query.ts'),
-      schemas: modelsDirectory,
-      client: 'react-query',
-      httpClient: 'axios',
-      clean: false,
-      override: {
-        aliasCombinedTypes: true,
-        mutator: {
-          path: fetcherPath,
-          name: 'customFetch',
-        },
-      },
-    },
     hooks: modelHooks,
   },
 

@@ -9,7 +9,9 @@ can use the driver without a provider-id registry entry.
 
 from __future__ import annotations
 
+import time
 import uuid
+from collections import OrderedDict
 from collections.abc import Callable
 from typing import Any, Mapping
 from urllib.parse import quote
@@ -82,7 +84,26 @@ class NvcfBinding(RestProviderBinding):
         self._tools: dict[str, Mapping[str, Any]] = {
             str(tool["id"]): tool for tool in manifest.static_tools
         }
-        self._inline_results: dict[str, tuple[str, Any]] = {}
+        self._inline_results: OrderedDict[str, tuple[float, str, Any]] = OrderedDict()
+        self._max_cached_results = 64
+        self._result_cache_ttl_s = 3600.0
+
+    def _prune_inline_results(self) -> None:
+        cutoff = time.monotonic() - self._result_cache_ttl_s
+        expired = [
+            key
+            for key, (stored_at, _tool_id, _payload) in self._inline_results.items()
+            if stored_at < cutoff
+        ]
+        for key in expired:
+            self._inline_results.pop(key, None)
+        while len(self._inline_results) > self._max_cached_results:
+            self._inline_results.popitem(last=False)
+
+    def _cache_inline_result(self, key: str, tool_id: str, payload: Any) -> None:
+        self._inline_results.pop(key, None)
+        self._inline_results[key] = (time.monotonic(), tool_id, payload)
+        self._prune_inline_results()
 
     async def list_tools(
         self,
@@ -189,13 +210,14 @@ class NvcfBinding(RestProviderBinding):
                 request.tool_id,
             )
         inline_id = f"{INLINE_PREFIX}{uuid.uuid4()}"
-        self._inline_results[inline_id] = (request.tool_id, self.json_of(response))
+        self._cache_inline_result(inline_id, request.tool_id, self.json_of(response))
         return ProviderJobRef(self.provider_id, inline_id, request.tool_id)
 
     async def status(
         self, credential: ProviderCredential, ref: ProviderJobRef
     ) -> JobStatus:
         if ref.remote_id.startswith(INLINE_PREFIX):
+            self._prune_inline_results()
             if ref.remote_id not in self._inline_results:
                 raise UnknownJobError(
                     f"{self.provider_id}: inline result {ref.remote_id} is gone after restart",
@@ -215,12 +237,13 @@ class NvcfBinding(RestProviderBinding):
         )
         if response.status_code == 202:
             return JobStatus(ref, JobState.RUNNING, provider_state="202 pending")
-        self._inline_results[ref.remote_id] = (ref.tool_id, self.json_of(response))
+        self._cache_inline_result(ref.remote_id, ref.tool_id, self.json_of(response))
         return JobStatus(ref, JobState.COMPLETED, provider_state="200")
 
     async def fetch_result(
         self, credential: ProviderCredential, ref: ProviderJobRef
     ) -> ResultBundle:
+        self._prune_inline_results()
         cached = self._inline_results.get(ref.remote_id)
         if cached is None:
             status = await self.status(credential, ref)
@@ -229,8 +252,10 @@ class NvcfBinding(RestProviderBinding):
                     f"{self.provider_id}: job {ref.remote_id} is not finished"
                 )
             cached = self._inline_results[ref.remote_id]
-        tool_id, payload = cached
-        return self._result_codec(ref, tool_id, payload, self._tools.get(tool_id, {}))
+        _stored_at, tool_id, payload = cached
+        bundle = self._result_codec(ref, tool_id, payload, self._tools.get(tool_id, {}))
+        self._inline_results.pop(ref.remote_id, None)
+        return bundle
 
     async def cancel(
         self, credential: ProviderCredential, ref: ProviderJobRef

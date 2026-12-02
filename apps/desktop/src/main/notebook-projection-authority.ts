@@ -17,7 +17,7 @@ import {
   type NotebookProjectionFromFileInput,
 } from '../shared/notebook-projection';
 import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scoped-identity';
-import { normalizePathForBoundary, pathRelativeToBoundary } from '../shared/path-boundary';
+import { normalizePathForBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   assertNativeProjectionBinding,
   readNativeProjectionSources,

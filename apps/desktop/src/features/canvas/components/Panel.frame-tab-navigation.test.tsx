@@ -38,7 +38,7 @@ vi.mock('./PanelContent', () => ({
       <input aria-label={tab.label} />
     ),
 }));
-vi.mock('../../page/public/embeds/structure3d/molstar/cache', () => ({
+vi.mock('../../page/embeds/structure3d/molstar/cache', () => ({
   getPaneRendererHostCacheKey: (key: string) => key,
   acquireCachedViewerLease: vi.fn(),
   releaseCachedViewerLease: vi.fn(),

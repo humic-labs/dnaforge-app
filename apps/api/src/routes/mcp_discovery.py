@@ -7,14 +7,14 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Header
 from starlette.responses import JSONResponse
 
-from ..control_plane import get_control_plane_store
-from ..mcp_discovery import (
+from ..agent.mcp_discovery import (
     WorkspaceResourceDiscoveryError,
     add_open_workspace_resources,
     build_mcp_discovery_projection,
     registered_tool_catalog,
 )
-from ..mcp_tool_names import canonical_renderer_tool_name, portable_tool_catalog
+from ..agent.mcp_tool_names import canonical_renderer_tool_name, portable_tool_catalog
+from ..control_plane import get_control_plane_store
 from .mcp_auth import MCPClientInfo, error_response, resolve_authenticated_agent_context
 
 router = APIRouter(prefix="/mcp/discover", tags=["MCP"])

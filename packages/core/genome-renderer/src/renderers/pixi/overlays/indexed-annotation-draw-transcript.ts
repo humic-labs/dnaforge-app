@@ -1,5 +1,5 @@
 import { annotationMutationBodyColor } from './annotation-mutation-paint';
-import { TRANSCRIPT_INTRON_STYLE, cdsZoomBandCenterOffset } from '@waypoint/platform';
+import { TRANSCRIPT_INTRON_STYLE, cdsZoomBandCenterOffset } from '@waypoint/sequence-utils/rendering';
 
 import type { Graphics, Text } from 'pixi.js';
 import type { Feature, RenderState } from '../../../types';

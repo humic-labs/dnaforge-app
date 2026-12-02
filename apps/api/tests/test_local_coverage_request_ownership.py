@@ -196,7 +196,12 @@ async def test_remote_coverage_preserves_existing_worker_contract(monkeypatch, k
         calls.append(True)
         return {"maxDepth": 0}
 
-    _, route = coverage_route(monkeypatch, kind, worker, "https://reads.example/sample.bam")
+    _, route = coverage_route(
+        monkeypatch,
+        kind,
+        worker,
+        "http://dnaforge-source:test-token-0123456789@127.0.0.1:8000/external/range-proxy/sample.bam",
+    )
     monkeypatch.setattr(tiles, "_assembly_depth_scale", lambda body: None)
     monkeypatch.setattr(tiles, "_assembly_depth_percentiles", lambda body: None)
     request, messages = request_with_disconnect()

@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { basename } from 'node:path';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   ADOPT_OBJECT_UUID_SQL,
   parseCatalogFileBindingRequest,

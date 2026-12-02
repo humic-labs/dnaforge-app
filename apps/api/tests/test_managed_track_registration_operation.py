@@ -6,19 +6,19 @@ from pathlib import Path
 
 import pytest
 
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
-from src.managed_track_registration import execute_managed_track_registration
-from src.operations import OperationExecutionError
-from src.track_registration_operation_audit import (
+from src.operation_kinds.track_registration.audit import (
     track_registration_agent_audit_parameters,
     track_registration_submission_audit_parameters,
 )
-from src.track_registration_operation_contract import (
+from src.operation_kinds.track_registration.contract import (
     RegisterTrackRequest,
     TrackRegistrationSubmission,
     prepare_track_registration_submission,
     track_registration_subject_id,
 )
+from src.operation_kinds.track_registration.executor import execute_managed_track_registration
+from src.operations import OperationExecutionError
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 from src.track_store import read_current, read_meta, version_id
 from src.track_store.gff3_check import Gff3CheckError, check_gff3
 from src.track_store.root import resolve_dnaforge_data_root

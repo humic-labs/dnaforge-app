@@ -38,7 +38,7 @@ import {
   type ScientificCloudHistoryV1,
   type ScientificHistoryV1,
 } from '@waypoint/scientific-objects';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import {
   nativeScientificHistoryReader,
   validateScientificCloudManifest,

@@ -1,9 +1,9 @@
 import { useCallback, useMemo } from 'react';
 import { assemblyScaffoldSelectionLength } from '@waypoint/sequence-utils';
 import type { SelectionRange } from '../selection-state';
-import { localTmRangeForModel } from '../../design/public/algorithms/local-tm';
-import { resolveTmModel } from '../../design/public/algorithms/tm-model';
-import { useSettingsStore } from '../../junction-workbench/public/settings';
+import { localTmRangeForModel } from '../../design/algorithms/local-tm';
+import { resolveTmModel } from '../../../shared/primer-thermodynamics/tm-model';
+import { useSettingsStore } from '../../junction-workbench/settings';
 
 export interface SequenceSelectionStatisticsInput {
   scaffoldRanges?: readonly { start: number; end: number }[];

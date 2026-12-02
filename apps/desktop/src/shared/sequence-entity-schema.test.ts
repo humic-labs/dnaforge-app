@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectableEntitySchemaRevisionSnapshot } from './entity-schema';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   SEQUENCE_INTRINSIC_FIELD_DEFINITIONS,
   createSequenceEntityMetadataForSchema,
   resolvedEntitySchemaFields,
-} from './sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 
 function schema(
   baseKind: string,

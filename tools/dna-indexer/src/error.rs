@@ -10,6 +10,15 @@ pub enum IndexerError {
     #[error("GENBANK_PARSE_FAILED: {0}")]
     GenbankParseFailed(String),
 
+    #[error("GFF3_PARSE_FAILED: {0}")]
+    Gff3ParseFailed(String),
+
+    #[error("FASTA_PARSE_FAILED: {0}")]
+    FastaParseFailed(String),
+
+    #[error("IO_FAILED: {0}")]
+    IoFailed(String),
+
     #[error("OUTPUT_WRITE_FAILED: {0}")]
     OutputWriteFailed(String),
 
@@ -27,6 +36,9 @@ impl IndexerError {
     pub fn code(&self) -> &'static str {
         match self {
             IndexerError::GenbankParseFailed(_) => "GENBANK_PARSE_FAILED",
+            IndexerError::Gff3ParseFailed(_) => "GFF3_PARSE_FAILED",
+            IndexerError::FastaParseFailed(_) => "FASTA_PARSE_FAILED",
+            IndexerError::IoFailed(_) => "IO_FAILED",
             IndexerError::OutputWriteFailed(_) => "OUTPUT_WRITE_FAILED",
             IndexerError::BgzfWriteFailed(_) => "BGZF_WRITE_FAILED",
             IndexerError::UnsupportedInputFormat(_) => "UNSUPPORTED_INPUT_FORMAT",
@@ -37,6 +49,9 @@ impl IndexerError {
     pub fn message(&self) -> &str {
         match self {
             IndexerError::GenbankParseFailed(m)
+            | IndexerError::Gff3ParseFailed(m)
+            | IndexerError::FastaParseFailed(m)
+            | IndexerError::IoFailed(m)
             | IndexerError::OutputWriteFailed(m)
             | IndexerError::BgzfWriteFailed(m)
             | IndexerError::UnsupportedInputFormat(m)
@@ -46,6 +61,9 @@ impl IndexerError {
 
     pub const ALL_CODES: &'static [&'static str] = &[
         "GENBANK_PARSE_FAILED",
+        "GFF3_PARSE_FAILED",
+        "FASTA_PARSE_FAILED",
+        "IO_FAILED",
         "OUTPUT_WRITE_FAILED",
         "BGZF_WRITE_FAILED",
         "UNSUPPORTED_INPUT_FORMAT",
@@ -116,6 +134,15 @@ mod tests {
             "GENBANK_PARSE_FAILED"
         );
         assert_eq!(
+            IndexerError::Gff3ParseFailed("x".into()).code(),
+            "GFF3_PARSE_FAILED"
+        );
+        assert_eq!(
+            IndexerError::FastaParseFailed("x".into()).code(),
+            "FASTA_PARSE_FAILED"
+        );
+        assert_eq!(IndexerError::IoFailed("x".into()).code(), "IO_FAILED");
+        assert_eq!(
             IndexerError::OutputWriteFailed("x".into()).code(),
             "OUTPUT_WRITE_FAILED"
         );
@@ -144,7 +171,7 @@ mod tests {
 
     #[test]
     fn all_codes_constant_matches_variants() {
-        let variants_count = 5;
+        let variants_count = 8;
         assert_eq!(IndexerError::ALL_CODES.len(), variants_count);
     }
 }

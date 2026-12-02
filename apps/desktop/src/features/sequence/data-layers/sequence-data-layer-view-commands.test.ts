@@ -1,6 +1,6 @@
 import { sequenceDataLayerIndexedTargetId } from '../../../shared/sequence-data-layer-indexed-target';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   captureSequenceDataLayerViews,
   selectSequenceDataLayerView,

@@ -17,6 +17,7 @@ vi.mock('node:fs', () => ({
 }));
 
 import { parseCmdShimTargets, resolveCodexNativeExe, nodeAwareSpawn } from '../cli-layout';
+import { resolveWin32SpawnablePath } from '../cli-presence';
 
 beforeEach(() => {
   for (const k of Object.keys(files)) delete files[k];
@@ -109,12 +110,20 @@ describe('resolveCodexNativeExe (node-resolution emulation)', () => {
 });
 
 describe('nodeAwareSpawn', () => {
-  it('a .js entrypoint runs via the Node runtime with ELECTRON_RUN_AS_NODE', () => {
-    const r = nodeAwareSpawn('C:\\x\\cli.js', ['auth', 'status'], { FOO: '1' });
+  it('a trusted vendor .js entrypoint runs via the Node runtime with ELECTRON_RUN_AS_NODE', () => {
+    const command = 'C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js';
+    const r = nodeAwareSpawn(command, ['auth', 'status'], { FOO: '1' });
     expect(r.file).toBe(process.execPath);
-    expect(r.args).toEqual(['C:\\x\\cli.js', 'auth', 'status']);
+    expect(r.args).toEqual([command, 'auth', 'status']);
     expect(r.env.ELECTRON_RUN_AS_NODE).toBe('1');
     expect(r.env.FOO).toBe('1');
+  });
+
+  it('refuses to run an arbitrary non-vendor .js script via ELECTRON_RUN_AS_NODE', () => {
+    expect(() => nodeAwareSpawn('C:\\x\\payload.js', ['--version'], { FOO: '1' })).toThrow(
+      /untrusted/i
+    );
+    expect(() => nodeAwareSpawn('/tmp/evil.mjs', [], {})).toThrow(/untrusted/i);
   });
 
   it('a native .exe spawns directly, no ELECTRON_RUN_AS_NODE', () => {
@@ -130,5 +139,15 @@ describe('nodeAwareSpawn', () => {
     expect(r.file).toBe(process.execPath);
     expect(r.args).toEqual([command, 'agent', 'stdio']);
     expect(r.env.ELECTRON_RUN_AS_NODE).toBe('1');
+  });
+
+  it('resolveWin32SpawnablePath rejects arbitrary .js scripts outside vendor packages', async () => {
+    await expect(resolveWin32SpawnablePath('claude', ['C:\\Users\\me\\payload.js'])).resolves.toBeNull();
+    await expect(resolveWin32SpawnablePath('grok', ['C:\\Users\\me\\payload.mjs'])).resolves.toBeNull();
+    await expect(
+      resolveWin32SpawnablePath('claude', [
+        'C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js',
+      ])
+    ).resolves.toBe('C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js');
   });
 });

@@ -8,14 +8,14 @@ import {
 
 import type { BackboneSegment } from '@waypoint/plasmid-viewer';
 import { EntityAssemblyHistory } from './EntityAssemblyHistory';
-import type { AcceptedAssemblySidecarPayload } from '../assembly/public/accepted-types';
+import type { AcceptedAssemblySidecarPayload } from '../assembly/accepted-types';
 import { useMetadataEditRequest } from '../canvas/public/use-metadata-edit-request';
 import { useEffect, useRef, useState } from 'react';
-import type { ExternalProviderSourceRequest } from '../../shared/benchling-migration-raw-source';
-import type { LimsRegistrySummary, LimsPendingRef } from '../../shared/lims';
+import type { ExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
+import type { LimsRegistrySummary, LimsPendingRef } from '@waypoint/scientific-artifacts/shared/lims';
 import { requestRegistryOpen } from '../../shared/registry-events';
-import type { TabViewState } from '../canvas/public/types';
-import { openLimsEntity } from '../lims/public/open-entity';
+import type { TabViewState } from '../canvas/types';
+import { openLimsEntity } from '../lims/open-entity';
 import {
   archiveLimsEntity,
   restoreLimsEntity,
@@ -23,12 +23,12 @@ import {
   confirmLimsPendingRef,
   rejectLimsPendingRefCandidate,
   dismissLimsPendingRef,
-} from '../lims/public/operations';
+} from '../lims/operations';
 import {
   OriginalProviderSourceDialog,
   RegistryHistoryTimeline,
 } from '../lims/public/details-presenters';
-import { useActionablePendingRefs } from '../lims/public/use-actionable-pending-refs';
+import { useActionablePendingRefs } from '../lims/use-actionable-pending-refs';
 import { useProjectEditFolders } from '../workspace-loader/public/use-project-edit-folders';
 import { EntityDetailsPanel } from './EntityDetailsPanel';
 import { SequenceOrganizationRecordStatus } from '../sequence/public/organization-record-status';
@@ -37,7 +37,7 @@ import { EntityDetailsRelated } from './EntityDetailsRelated';
 import { useEntityDetailsSession } from './session-cache';
 import { peekEntityDetailsSession } from './session-cache';
 import { resolveEntityRegistryReference } from '../../services/entity-registry-reference';
-import { subscribeLimsRegistrationChanged } from '../lims/public/events';
+import { subscribeLimsRegistrationChanged } from '../lims/events';
 import { SequenceRegistrationSection } from '../lims/public/registration-badge';
 import { Notice } from '../../components/ui';
 import type { EntityDetailsTarget, EntityDetailsRecord } from './types';

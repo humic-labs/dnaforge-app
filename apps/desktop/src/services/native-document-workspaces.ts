@@ -3,7 +3,7 @@ import { migrateLegacyNotebookDrafts } from '../features/page/notebook-document-
 import {
   installFileDocumentClientSync,
   setNativeFileDocumentReadiness,
-} from '../features/workspace/public/file-document-client';
+} from '../features/workspace/file-document-client';
 import { migrateLegacyFileDrafts } from '../features/workspace/file-document-legacy-client';
 import { platform } from '../platform';
 import { useWorkspaceStore } from '../stores/workspaceStore';

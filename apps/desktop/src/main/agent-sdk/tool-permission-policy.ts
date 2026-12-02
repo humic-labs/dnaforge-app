@@ -2,7 +2,12 @@ import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import type { AgentShellSupervision } from '../../shared/agent-runtime-ipc';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  parsePosixShellCommand,
+  type ParsedShellCommand,
+  type ParsedShellProgram,
+} from './posix-shell-parser';
 
 export type ToolPermissionClassification =
   | 'allow'
@@ -74,7 +79,6 @@ const READ_ONLY_COMMANDS = new Set([
   'ls',
   'pwd',
   'rg',
-  'sed',
   'sort',
   'stat',
   'tail',
@@ -82,83 +86,373 @@ const READ_ONLY_COMMANDS = new Set([
   'wc',
 ]);
 
-const NON_DESTRUCTIVE_MUTATORS = new Set([
-  'chmod',
-  'chown',
-  'mkdir',
-  'npm',
-  'pnpm',
-  'touch',
-  'yarn',
+const NON_DESTRUCTIVE_MUTATORS = new Set(['mkdir', 'touch']);
+
+const DESTRUCTIVE_DELETE_COMMANDS = new Set(['rm', 'rmdir', 'unlink', 'shred']);
+const DESTRUCTIVE_OVERWRITE_COMMANDS = new Set(['cp', 'mv', 'install']);
+const READ_ONLY_GIT_SUBCOMMANDS = new Set([
+  'status',
+  'diff',
+  'log',
+  'show',
+  'branch',
+  'rev-parse',
+  'ls-files',
+  'grep',
 ]);
 
-function commandSegments(command: string): string[] {
-  return command
-    .split(/(?:&&|\|\||[;|\n])/)
-    .map((segment) => segment.trim())
-    .filter(Boolean);
+function resolvedCommandBaseName(word: string | undefined): string {
+  if (!word) return '';
+  const slash = Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\'));
+  return word.slice(slash + 1).toLowerCase();
 }
 
-function commandName(segment: string): string {
-  const withoutAssignments = segment.replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)*/, '');
-  const tokens = withoutAssignments.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
-  let index = 0;
-  while (tokens[index] === 'sudo' || tokens[index] === 'command' || tokens[index] === 'env') {
-    index += 1;
+export function extractReadOnlyGitSubcommand(words: readonly string[]): string | null {
+  if (resolvedCommandBaseName(words[0]) !== 'git') return null;
+  let index = 1;
+  while (index < words.length) {
+    const token = words[index];
+    if (token === '-C') {
+      if (index + 1 >= words.length) return null;
+      index += 2;
+      continue;
+    }
+    if (token.startsWith('-')) return null;
+    break;
   }
-  const raw = tokens[index] ?? '';
-  return raw.slice(raw.lastIndexOf('/') + 1).toLowerCase();
+  const subcommand = words[index];
+  if (!subcommand || !READ_ONLY_GIT_SUBCOMMANDS.has(subcommand)) return null;
+  const rest = words.slice(index + 1);
+  for (const arg of rest) {
+    if (
+      arg === '--ext-diff' ||
+      arg === '--textconv' ||
+      arg === '--output' ||
+      arg.startsWith('--output=') ||
+      arg === '-c' ||
+      arg.startsWith('--config-env')
+    ) {
+      return null;
+    }
+  }
+  if (subcommand === 'branch') {
+    for (const arg of rest) {
+      if (
+        arg === '-d' ||
+        arg === '-D' ||
+        arg === '-m' ||
+        arg === '-M' ||
+        arg === '-c' ||
+        arg === '-C' ||
+        arg === '-f' ||
+        arg === '--delete' ||
+        arg === '--move' ||
+        arg === '--copy' ||
+        arg === '--force' ||
+        arg === '--edit-description' ||
+        arg === '--unset-upstream' ||
+        arg === '--set-upstream-to' ||
+        arg.startsWith('--set-upstream-to=') ||
+        !arg.startsWith('-')
+      ) {
+        return null;
+      }
+    }
+  }
+  return subcommand;
 }
 
-function gitIsReadOnly(segment: string): boolean {
-  return /\bgit(?:\s+-C\s+(?:"[^"]*"|'[^']*'|\S+))*\s+(?:status|diff|log|show|branch|rev-parse|ls-files|grep)\b/i.test(
-    segment
-  );
-}
-
-function hasProgramLaunchingArguments(segment: string, name: string): boolean {
-  if (name === 'find') {
-    return /(?:^|\s)-(?:exec|execdir|ok|okdir)(?:\s|$)/.test(segment);
+function hasShortFlag(arg: string, disallowedChars: ReadonlySet<string>): boolean {
+  if (!arg.startsWith('-') || arg.startsWith('--') || arg.length < 2) return false;
+  for (let i = 1; i < arg.length; i += 1) {
+    if (disallowedChars.has(arg[i])) return true;
   }
   return false;
 }
 
-function hasOverwriteRedirection(command: string): boolean {
-  let quote: 'single' | 'double' | null = null;
-  let escaped = false;
-  for (let index = 0; index < command.length; index += 1) {
-    const char = command[index];
-    if (escaped) {
-      escaped = false;
+const CURL_NON_READONLY_SHORT_FLAGS = new Set(['d', 'F', 'T', 'X', 'o', 'O', 'K', 'D', 'c', 'w']);
+const CURL_WRITE_OUTPUT_SHORT_FLAGS = new Set(['o', 'O']);
+
+function curlWritesOutputFile(args: readonly string[]): boolean {
+  for (const arg of args) {
+    if (
+      arg === '--output' ||
+      arg.startsWith('--output=') ||
+      arg === '--remote-name' ||
+      arg === '--remote-name-all'
+    ) {
+      return true;
+    }
+    if (hasShortFlag(arg, CURL_WRITE_OUTPUT_SHORT_FLAGS)) return true;
+  }
+  return false;
+}
+
+function curlIsReadOnly(args: readonly string[]): boolean {
+  for (const arg of args) {
+    if (
+      arg === '--data' ||
+      arg.startsWith('--data=') ||
+      arg === '--data-raw' ||
+      arg.startsWith('--data-raw=') ||
+      arg === '--data-binary' ||
+      arg.startsWith('--data-binary=') ||
+      arg === '--data-urlencode' ||
+      arg.startsWith('--data-urlencode=') ||
+      arg === '--data-ascii' ||
+      arg.startsWith('--data-ascii=') ||
+      arg === '--json' ||
+      arg.startsWith('--json=') ||
+      arg === '--form' ||
+      arg.startsWith('--form=') ||
+      arg === '--form-string' ||
+      arg.startsWith('--form-string=') ||
+      arg === '--upload-file' ||
+      arg.startsWith('--upload-file=') ||
+      arg === '--request' ||
+      arg.startsWith('--request=') ||
+      arg === '--output' ||
+      arg.startsWith('--output=') ||
+      arg === '--remote-name' ||
+      arg === '--remote-name-all' ||
+      arg === '--config' ||
+      arg.startsWith('--config=') ||
+      arg === '--dump-header' ||
+      arg.startsWith('--dump-header=') ||
+      arg === '--cookie-jar' ||
+      arg.startsWith('--cookie-jar=') ||
+      arg === '--trace' ||
+      arg.startsWith('--trace=') ||
+      arg === '--trace-ascii' ||
+      arg.startsWith('--trace-ascii=') ||
+      arg === '--write-out' ||
+      arg.startsWith('--write-out=')
+    ) {
+      return false;
+    }
+    if (hasShortFlag(arg, CURL_NON_READONLY_SHORT_FLAGS)) return false;
+  }
+  return true;
+}
+
+function wgetWritesOutputFile(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '-O' || arg === '--output-document') {
+      const target = args[i + 1];
+      if (target !== '-') return true;
       continue;
     }
-    if (char === '\\' && quote !== 'single') {
-      escaped = true;
+    if (arg.startsWith('--output-document=')) {
+      if (arg.slice('--output-document='.length) !== '-') return true;
       continue;
     }
-    if (quote === 'single') {
-      if (char === "'") quote = null;
+    if (arg.startsWith('-O') && arg.length > 2) {
+      if (arg.slice(2) !== '-') return true;
       continue;
     }
-    if (quote === 'double') {
-      if (char === '"') quote = null;
+    if (
+      arg === '-o' ||
+      arg.startsWith('-o') ||
+      arg === '--output-file' ||
+      arg.startsWith('--output-file=')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function wgetIsReadOnly(args: readonly string[]): boolean {
+  let writesToStdout = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '-O' || arg === '--output-document') {
+      if (args[i + 1] !== '-') return false;
+      writesToStdout = true;
+      i += 1;
       continue;
     }
-    if (char === "'") {
-      quote = 'single';
+    if (arg === '-O-' || arg === '--output-document=-' || arg === '-qO-') {
+      writesToStdout = true;
       continue;
     }
-    if (char === '"') {
-      quote = 'double';
+    if (
+      arg === '--post-data' ||
+      arg.startsWith('--post-data=') ||
+      arg === '--post-file' ||
+      arg.startsWith('--post-file=') ||
+      arg === '--body-data' ||
+      arg.startsWith('--body-data=') ||
+      arg === '--body-file' ||
+      arg.startsWith('--body-file=') ||
+      arg === '--method' ||
+      arg.startsWith('--method=') ||
+      arg === '-P' ||
+      arg.startsWith('-P') ||
+      arg === '--directory-prefix' ||
+      arg.startsWith('--directory-prefix=') ||
+      arg === '-i' ||
+      arg.startsWith('-i') ||
+      arg === '--input-file' ||
+      arg.startsWith('--input-file=') ||
+      arg === '--save-cookies' ||
+      arg.startsWith('--save-cookies=') ||
+      arg === '--save-headers' ||
+      arg === '-o' ||
+      arg.startsWith('-o') ||
+      arg === '--output-file' ||
+      arg.startsWith('--output-file=') ||
+      arg === '-a' ||
+      arg.startsWith('-a') ||
+      arg === '--append-output' ||
+      arg.startsWith('--append-output=')
+    ) {
+      return false;
+    }
+  }
+  return writesToStdout;
+}
+
+function findHasUnsafeArgs(args: readonly string[]): boolean {
+  for (const arg of args) {
+    if (
+      arg === '-exec' ||
+      arg === '-execdir' ||
+      arg === '-ok' ||
+      arg === '-okdir' ||
+      arg === '-delete' ||
+      arg === '-fprint' ||
+      arg === '-fprint0' ||
+      arg === '-fprintf' ||
+      arg === '-fls'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sortHasOutputFlag(args: readonly string[]): boolean {
+  for (const arg of args) {
+    if (arg === '-o' || arg === '--output' || arg.startsWith('--output=')) return true;
+    if (arg.startsWith('-') && !arg.startsWith('--') && arg.includes('o')) return true;
+  }
+  return false;
+}
+
+function gitCommandIsDestructive(args: readonly string[]): boolean {
+  let index = 0;
+  while (index < args.length) {
+    const token = args[index];
+    if (token === '-C' || token === '-c') {
+      index += 2;
       continue;
     }
-    if (char !== '>') continue;
-    if (command[index - 1] === '>' || command[index + 1] === '>') continue;
-    const suffix = command.slice(index + 1);
-    if (/^\s*&\s*\d/.test(suffix)) continue;
+    if (token.startsWith('-')) {
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  const subcommand = args[index];
+  const rest = args.slice(index + 1);
+  if (subcommand === 'reset' && rest.includes('--hard')) return true;
+  if (subcommand === 'clean' && rest.some((arg) => arg === '--force' || /^-[a-zA-Z]*f/.test(arg))) {
+    return true;
+  }
+  if (subcommand === 'checkout' && rest.includes('--')) return true;
+  if (subcommand === 'restore') return true;
+  if (subcommand === 'stash' && (rest[0] === 'drop' || rest[0] === 'clear')) return true;
+  if (
+    subcommand === 'branch' &&
+    rest.some((arg) => arg === '-d' || arg === '-D' || arg === '--delete')
+  ) {
     return true;
   }
   return false;
+}
+
+function classifyDestructiveCommand(cmd: ParsedShellCommand): ShellCommandClassification | null {
+  const name = resolvedCommandBaseName(cmd.words[0]);
+  const args = cmd.words.slice(1);
+  if (DESTRUCTIVE_DELETE_COMMANDS.has(name)) {
+    return {
+      risk: 'destructive',
+      operation: 'Delete files',
+      riskSummary: 'This command can delete files or directories.',
+    };
+  }
+  if (
+    name === 'truncate' ||
+    (name === 'dd' && args.some((arg) => /^of=/i.test(arg))) ||
+    (name === 'sed' &&
+      args.some(
+        (arg) =>
+          arg === '--in-place' ||
+          arg.startsWith('--in-place=') ||
+          (arg.startsWith('-') && !arg.startsWith('--') && arg.slice(1).includes('i'))
+      )) ||
+    (name === 'perl' &&
+      args.some((arg) => arg.startsWith('-') && !arg.startsWith('--') && arg.slice(1).includes('i'))) ||
+    (name === 'find' && args.includes('-delete'))
+  ) {
+    return {
+      risk: 'destructive',
+      operation: 'Overwrite file contents',
+      riskSummary: 'This command can replace or erase existing file contents.',
+    };
+  }
+  if (
+    (name === 'tee' && !args.some((arg) => arg === '-a' || arg === '--append')) ||
+    DESTRUCTIVE_OVERWRITE_COMMANDS.has(name) ||
+    (name === 'curl' && curlWritesOutputFile(args)) ||
+    (name === 'wget' && wgetWritesOutputFile(args))
+  ) {
+    return {
+      risk: 'destructive',
+      operation: 'Write or overwrite files',
+      riskSummary: 'This command can overwrite an existing file.',
+    };
+  }
+  if (
+    (name === 'git' && gitCommandIsDestructive(args)) ||
+    (name === 'rsync' && args.includes('--delete'))
+  ) {
+    return {
+      risk: 'destructive',
+      operation: 'Discard file changes',
+      riskSummary: 'This command can discard or delete existing file changes.',
+    };
+  }
+  return null;
+}
+
+function commandIsReadOnly(cmd: ParsedShellCommand): boolean {
+  if (cmd.assignments.length > 0 || cmd.words.length === 0) return false;
+  if (cmd.redirections.some((redir) => redir.isOutputWrite)) return false;
+  const name = resolvedCommandBaseName(cmd.words[0]);
+  const args = cmd.words.slice(1);
+  if (name === 'curl') return curlIsReadOnly(args);
+  if (name === 'wget') return wgetIsReadOnly(args);
+  if (name === 'git') return extractReadOnlyGitSubcommand(cmd.words) !== null;
+  if (name === 'find') return !findHasUnsafeArgs(args);
+  if (name === 'sort') return !sortHasOutputFlag(args);
+  return READ_ONLY_COMMANDS.has(name);
+}
+
+function hasUnsafeShellConstructs(parsed: ParsedShellProgram): boolean {
+  return (
+    !parsed.ok ||
+    parsed.commands.length === 0 ||
+    parsed.hasCommandSubstitution ||
+    parsed.hasProcessSubstitution ||
+    parsed.hasSubshellOrGroup ||
+    parsed.hasBackground ||
+    parsed.hasHereDoc ||
+    parsed.hasEnvAssignments ||
+    parsed.hasParameterExpansionInCommand
+  );
 }
 
 export function classifyShellCommand(command: string): ShellCommandClassification {
@@ -170,7 +464,12 @@ export function classifyShellCommand(command: string): ShellCommandClassificatio
       riskSummary: 'DNAForge could not determine what this empty or malformed command would do.',
     };
   }
-  const segments = commandSegments(normalized);
+  const parsed = parsePosixShellCommand(normalized);
+
+  for (const cmd of parsed.commands) {
+    const destructive = classifyDestructiveCommand(cmd);
+    if (destructive) return destructive;
+  }
 
   if (/\b(?:rm|rmdir|unlink|shred)\b/i.test(normalized)) {
     return {
@@ -180,14 +479,7 @@ export function classifyShellCommand(command: string): ShellCommandClassificatio
     };
   }
 
-  if (
-    /\btruncate\b/i.test(normalized) ||
-    /\bdd\b[^\n;&|]*\bof=/i.test(normalized) ||
-    /\bsed\b[^\n;&|]*(?:\s-i\S*(?:\s|$)|\s--in-place(?:=\S*)?(?:\s|$))/i.test(normalized) ||
-    /\bperl\b[^\n;&|]*\s-(?:pi|i)\S*(?:\s|$)/i.test(normalized) ||
-    /\bfind\b[^\n;&|]*\s-delete\b/i.test(normalized) ||
-    /\bopen\s*\([^)]*,\s*['"][wax]/i.test(normalized)
-  ) {
+  if (/\bopen\s*\([^)]*,\s*['"][wax]/i.test(normalized)) {
     return {
       risk: 'destructive',
       operation: 'Overwrite file contents',
@@ -195,13 +487,7 @@ export function classifyShellCommand(command: string): ShellCommandClassificatio
     };
   }
 
-  if (
-    hasOverwriteRedirection(normalized) ||
-    /\btee\b(?![^\n;&|]*\s-a(?:\s|$))/i.test(normalized) ||
-    segments.some((segment) => ['cp', 'mv', 'install'].includes(commandName(segment))) ||
-    /\b(?:curl|wget)\b[^\n;&|]*\s(?:-o|-O)(?:\S+|\s|$)/i.test(normalized) ||
-    /\b(?:curl|wget)\b[^\n;&|]*\s(?:--output|--remote-name)(?:\s|=|$)/i.test(normalized)
-  ) {
+  if (parsed.hasOutputRedirection) {
     return {
       risk: 'destructive',
       operation: 'Write or overwrite files',
@@ -209,31 +495,15 @@ export function classifyShellCommand(command: string): ShellCommandClassificatio
     };
   }
 
-  if (
-    /\bgit\b[^\n;&|]*\b(?:reset\s+--hard|clean\s+-[a-z]*f|checkout\s+--|restore\b|stash\s+(?:drop|clear))\b/i.test(
-      normalized
-    ) ||
-    /\bgit\b[^\n;&|]*\bbranch\b[^\n;&|]*(?:\s-[dD](?:\s|$)|\s--delete(?:\s|$))/i.test(normalized) ||
-    /\brsync\b[^\n;&|]*\s--delete\b/i.test(normalized)
-  ) {
+  if (hasUnsafeShellConstructs(parsed)) {
     return {
-      risk: 'destructive',
-      operation: 'Discard file changes',
-      riskSummary: 'This command can discard or delete existing file changes.',
+      risk: 'unknown',
+      operation: 'Run shell command',
+      riskSummary: 'DNAForge could not prove whether this command changes files.',
     };
   }
 
-  const allReadOnly = segments.every((segment) => {
-    const name = commandName(segment);
-    if (name === 'curl' || name === 'wget') {
-      return !/\s(?:--data(?:-raw|-binary|-urlencode)?|-d|--request|-X|--upload-file|-T)(?:\s|=)/i.test(
-        segment
-      );
-    }
-    if (name === 'git') return gitIsReadOnly(segment);
-    return READ_ONLY_COMMANDS.has(name) && !hasProgramLaunchingArguments(segment, name);
-  });
-  if (allReadOnly) {
+  if (parsed.commands.every(commandIsReadOnly)) {
     return {
       risk: 'read-only',
       operation: 'Run read-only shell command',
@@ -241,7 +511,15 @@ export function classifyShellCommand(command: string): ShellCommandClassificatio
     };
   }
 
-  if (segments.some((segment) => NON_DESTRUCTIVE_MUTATORS.has(commandName(segment)))) {
+  if (
+    parsed.commands.every(
+      (cmd) =>
+        commandIsReadOnly(cmd) ||
+        (cmd.assignments.length === 0 &&
+          cmd.words.length > 0 &&
+          NON_DESTRUCTIVE_MUTATORS.has(resolvedCommandBaseName(cmd.words[0])))
+    )
+  ) {
     return {
       risk: 'mutating',
       operation: 'Run file-changing shell command',
@@ -316,8 +594,8 @@ export function classifyToolCall({
     if (shellSupervision === 'always') return 'confirm-shell-command';
     if (commandSandbox && record.dangerouslyDisableSandbox === true) return 'confirm-shell-command';
     const risk = classifyShellCommand(command).risk;
-    if (risk === 'destructive') return 'confirm-shell-command';
-    return risk === 'unknown' && !commandSandbox ? 'confirm-shell-command' : 'allow';
+    if (risk === 'destructive' || risk === 'unknown') return 'confirm-shell-command';
+    return 'allow';
   }
 
   return 'allow';

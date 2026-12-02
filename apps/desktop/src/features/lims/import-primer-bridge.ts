@@ -1,9 +1,9 @@
 import {
   commitPrimerBatchHistory,
   currentDirtyLimsPaths,
-} from '../primers/public/primer-artifact-service';
-import { recordPrimers } from '../primers/public/record-primers';
-import { primerServices } from '../primers/public/primer-services';
+} from '../primers/primer-artifact-service';
+import { recordPrimers } from '../primers/record-primers';
+import { primerServices } from '../primers/primer-services';
 import { persistImportSet } from './import-set';
 import { createPrimerImportWriter } from './import-primer-owner';
 import { applyLimsImportReview } from './import-review-client';

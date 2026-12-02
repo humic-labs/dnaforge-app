@@ -3,7 +3,7 @@ import { computeChecksum } from '@waypoint/sequence-utils';
 import { parseFasta } from '@waypoint/plasmid-viewer/parsers';
 import * as XLSX from 'xlsx';
 import { parseTextSequenceFileAsAnnotated } from '../parse-sequence-file';
-import { parseIdtOligoNotation } from '../primer-artifacts/oligo-modifications';
+import { parseIdtOligoNotation } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
 import { buildInlineRnaSequenceRef } from './rna-sequence';
 import {
   buildInlineProteinSequenceRef,
@@ -53,11 +53,11 @@ import {
   type LimsQueryEntitiesInput,
   type LimsFieldDefinition,
   type SheetDisposition,
-} from '../lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   MANAGED_SEQUENCE_CONTENT_FIELD,
   readManagedSequenceContentSummary,
-} from '../managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export type LimsSourceKind = 'csv' | 'tsv' | 'xlsx' | 'genbank' | 'fasta';
 

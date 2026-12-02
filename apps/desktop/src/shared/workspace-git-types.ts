@@ -405,6 +405,7 @@ export interface WorkspaceCatalogKnownFile {
 }
 
 export interface WorkspaceCatalogCandidate {
+  discoveryRevision?: string;
   path: string;
   fileKind: string;
   sizeBytes: number;
@@ -422,6 +423,7 @@ export interface WorkspaceCatalogProjection {
 }
 
 export interface WorkspaceArtifactDiscoveryRequest {
+  deferNewSequenceHashes?: boolean;
   rootPath: string;
 
   knownFiles: WorkspaceCatalogKnownFile[];

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { codonFontSize } from '@waypoint/platform';
+import { codonFontSize } from '@waypoint/sequence-utils/rendering';
 import { Container, type Text } from 'pixi.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Genome, RenderState } from '../../../types';

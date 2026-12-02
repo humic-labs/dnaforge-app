@@ -1,6 +1,6 @@
 export { registryRecordsOutputSchema } from './lims-output-schemas';
 import { z } from 'zod';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   getLimsSchemas,
   getLimsRegistryPreview,
@@ -10,14 +10,14 @@ import {
   archiveLimsEntity,
   restoreLimsEntity,
   revertLimsEntity,
-} from '../../lims/public/operations';
-import { getLimsEntityById } from '../../lims/public/open-target';
+} from '../../lims/operations';
+import { getLimsEntityById } from '../../lims/open-target';
 import {
   recordEntityArtifact,
   EntityArtifactCreationProjectionError,
-} from '../../lims/public/record-entity-artifact';
+} from '../../lims/record-entity-artifact';
 import { getWorkspaceRootById } from '../../../db/workspace-catalog';
-import { LIMS_REGISTRATION_STATUSES } from '../../../shared/lims';
+import { LIMS_REGISTRATION_STATUSES } from '@waypoint/scientific-artifacts/shared/lims';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import {
   resolveExplicitProjectRoot,

@@ -1,14 +1,14 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PrimerSearchResult } from '../../primers/public/primer-search-service';
-import type { Primer } from '../../primers/public/types';
+import type { PrimerSearchResult } from '../../primers/primer-search-service';
+import type { Primer } from '../../../shared/primer-artifacts/types';
 import type { IndexedGenomePrimerBinding } from '../../../shared/indexed-genome';
 import { useIndexedPrimerFind } from './useIndexedPrimerFind';
 
 const { findLibraryOnTarget } = vi.hoisted(() => ({ findLibraryOnTarget: vi.fn() }));
 
-vi.mock('../../primers/public/primer-services', () => ({
+vi.mock('../../primers/primer-services', () => ({
   primerServices: {
     bindingSearch: { findLibraryOnTarget },
     persistence: { searchLegacyPrimers: vi.fn().mockResolvedValue([{ id: 'p1' }]) },

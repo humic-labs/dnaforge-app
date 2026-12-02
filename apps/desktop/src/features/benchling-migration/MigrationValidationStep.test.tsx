@@ -1356,6 +1356,37 @@ describe('the completed import', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Project remains locked')).not.toBeInTheDocument();
   });
+
+  it('disables unlock when linked-item recovery is awaiting conflict resolution', () => {
+    const run: BenchlingMigrationRunView = {
+      ...localFolderRunView(),
+      state: 'ready_to_unlock',
+      linkedItemRecovery: {
+        schema: 'dnaforge.benchling.linked-item-recovery-progress.v1',
+        mode: 'workspace_append',
+        attemptId: 'attempt-conflict',
+        state: 'awaiting_conflict_resolution',
+        selectedFileCount: 1,
+        processedFileCount: 0,
+        recoveredUniqueObjectCount: 0,
+        repairedRelationshipCount: 0,
+        retainedExistingObjectCount: 0,
+        retainedExistingObjects: [],
+        corroboratedExistingObjectCount: 0,
+        updatedAt: '2026-08-29T12:00:00.000Z',
+      },
+    };
+    render(
+      <ValidationStep
+        run={run}
+        report={localFolderReportView()}
+        pending={false}
+        onUnlock={() => undefined}
+      />
+    );
+
+    expect(screen.getByTestId('benchling-migration-unlock')).toBeDisabled();
+  });
 });
 
 function runView(): BenchlingMigrationRunView {

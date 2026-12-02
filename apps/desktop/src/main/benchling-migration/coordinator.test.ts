@@ -21,7 +21,12 @@ import { seedLimsBuiltinsInDb } from '../lims-engine-core';
 import { isCoordinatorActiveRunCandidate, LocalBenchlingMigrationCoordinator } from './coordinator';
 import { createMigrationStagingWorkspace } from './staging-workspace';
 import { advanceMigrationRun, transitionMigrationRun } from './state-machine';
-import { migrationDatabasePath, MigrationStore } from './store';
+import {
+  migrationDatabasePath,
+  MigrationStore,
+  openWorkspaceMigrationStore,
+  openWorkspaceMigrationStoreReadOnly,
+} from './store';
 import type { LinkedItemRecoveryAttempt } from './store';
 import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
 import { acquireWorkspaceMutationShared } from '../workspace-sync-mutation-lease';
@@ -254,12 +259,18 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
           });
           expect(source.request).not.toHaveProperty('sourcePath');
         }
-        await Promise.all([
-          ...importer['running'].values(),
-          ...importer['recoveringLinkedItems'].values(),
-        ]);
+        await Promise.all(
+          [...importer['runs'].values()].flatMap((state) => [
+            ...(state.operations.running ? [state.operations.running] : []),
+            ...(state.operations.recovering ? [state.operations.recovering] : []),
+          ])
+        );
         await importer.appendWorkspaceExports(run.id, [zip], [decision]);
-        await Promise.all(importer['recoveringLinkedItems'].values());
+        await Promise.all(
+          [...importer['runs'].values()].flatMap((state) =>
+            state.operations.recovering ? [state.operations.recovering] : []
+          )
+        );
         const repeated = await importer.getRun(run.id);
         expect(repeated.lastError).toBeNull();
         expect(repeated.linkedItemRecovery?.state).not.toBe('awaiting_conflict_resolution');
@@ -268,16 +279,20 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
           globalDb.prepare("SELECT id, name FROM catalog_entities WHERE type = 'record'").all()
         ).toEqual(records);
       } finally {
-        for (const [attemptId, pending] of importer['pendingImportDecisionResolutions']) {
-          await importer.resolveImportDecision(pending.runId, attemptId, {
-            kind: 'provider_version_conflict',
-            policy: 'keep_existing',
-          });
+        for (const [pendingRunId, state] of importer['runs']) {
+          for (const attemptId of state.pendingImportDecisions.keys()) {
+            await importer.resolveImportDecision(pendingRunId, attemptId, {
+              kind: 'provider_version_conflict',
+              policy: 'keep_existing',
+            });
+          }
         }
-        await Promise.all([
-          ...importer['running'].values(),
-          ...importer['recoveringLinkedItems'].values(),
-        ]);
+        await Promise.all(
+          [...importer['runs'].values()].flatMap((state) => [
+            ...(state.operations.running ? [state.operations.running] : []),
+            ...(state.operations.recovering ? [state.operations.recovering] : []),
+          ])
+        );
       }
     },
     35_000
@@ -340,7 +355,11 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
           store.close();
         }
       } finally {
-        await Promise.all(importer['running'].values());
+        await Promise.all(
+          [...importer['runs'].values()].flatMap((state) =>
+            state.operations.running ? [state.operations.running] : []
+          )
+        );
         destinationDb.close();
       }
     },
@@ -1150,7 +1169,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
     const original = await createRun(LOCAL_SCOPE, 'queued-supplemental-import');
     const subject = coordinator();
     const internals = subject as unknown as {
-      running: Map<string, Promise<MigrationRun>>;
+      ensureRunState(runId: string): { operations: { running: Promise<MigrationRun> | null } };
       performLocalExportAttempt: (
         runId: string,
         sourcePaths: readonly string[],
@@ -1162,7 +1181,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
     const primary = new Promise<MigrationRun>((resolve) => {
       finishPrimary = () => resolve(original);
     });
-    internals.running.set(original.id, primary);
+    internals.ensureRunState(original.id).operations.running = primary;
     const perform = vi.spyOn(internals, 'performLocalExportAttempt').mockResolvedValue(original);
 
     const queued = subject.addLinkedItemExports(original.id, ['/tmp/supplemental.zip']);
@@ -1211,8 +1230,10 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
       const internals = subject as unknown as {
         scheduleLinkedItemRecoveryRestart(run: MigrationRun): void;
         scanRuns(): Promise<MigrationRun[]>;
-        runPaths: Map<string, string>;
-        recoveringLinkedItems: Map<string, Promise<MigrationRun>>;
+        ensureRunState(runId: string): {
+          workspacePath: string | null;
+          operations: { recovering: Promise<MigrationRun> | null };
+        };
         performLocalExportAttempt(
           runId: string,
           paths: readonly string[],
@@ -1222,7 +1243,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
         ): Promise<MigrationRun>;
       };
       const perform = vi.spyOn(internals, 'performLocalExportAttempt').mockResolvedValue(unlocked);
-      internals.runPaths.set(original.id, original.workspacePath);
+      internals.ensureRunState(original.id).workspacePath = original.workspacePath;
       if (order === 'recovery-first') {
         vi.spyOn(internals, 'scanRuns').mockResolvedValue([unlocked]);
         let finish!: () => void;
@@ -1258,7 +1279,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
       } finally {
         release();
       }
-      await internals.recoveringLinkedItems.get(original.id);
+      await internals.ensureRunState(original.id).operations.recovering;
       expect(perform).toHaveBeenCalledExactlyOnceWith(
         original.id,
         [],
@@ -1412,5 +1433,147 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
 
     expect(resumedExecutor).toHaveBeenCalledOnce();
     expect(firstExecutor).toHaveBeenCalledOnce();
+  });
+
+  it('clears pending pause controls when start fails before execution begins', async () => {
+    const paused = await persistInterrupted('sticky-control-cleanup', 'paused');
+    const subject = coordinator();
+    const internals = subject as unknown as {
+      runs: Map<string, { control: string | null }>;
+      requireRun(runId: string): Promise<MigrationRun>;
+    };
+    let releaseFirstLookup!: () => void;
+    const lookupGate = new Promise<void>((resolve) => {
+      releaseFirstLookup = resolve;
+    });
+    const originalRequireRun = internals.requireRun.bind(subject);
+    let callCount = 0;
+    vi.spyOn(internals, 'requireRun').mockImplementation(async (runId: string) => {
+      callCount += 1;
+      if (callCount === 1) {
+        await lookupGate;
+      }
+      return originalRequireRun(runId);
+    });
+
+    const failingStart = subject.start(paused.id);
+    await Promise.resolve();
+    await subject.pause(paused.id);
+    expect(internals.runs.get(paused.id)?.control).toBe('pause');
+
+    releaseFirstLookup();
+    await expect(failingStart).rejects.toThrow(/explicit Resume action/i);
+    await Promise.resolve();
+    expect(internals.runs.get(paused.id)?.control).toBeNull();
+  });
+
+  it('blocks discard during auto-resume, best-effort recovery, workspace creation, and active mutation leases', async () => {
+    const original = await createRun(LOCAL_SCOPE, 'discard-race-guards');
+    const discardWorkspace = vi.fn(async () => undefined);
+    const subject = new LocalBenchlingMigrationCoordinator({
+      globalDb,
+      managedRootDir: root,
+      openStore: stores.openStore,
+      discardWorkspace,
+      renderValidator: async () => [],
+    });
+    const internals = subject as unknown as {
+      ensureRunState(runId: string): {
+        operations: {
+          autoResuming: Promise<void> | null;
+          bestEffort: Promise<MigrationRun> | null;
+        };
+      };
+      workspaceCreation: Promise<MigrationRun> | null;
+    };
+
+    const pendingVoid = new Promise<void>(() => undefined);
+    const pendingRun = new Promise<MigrationRun>(() => undefined);
+
+    internals.ensureRunState(original.id).operations.autoResuming = pendingVoid;
+    await expect(subject.discard(original.id)).rejects.toThrow(/Cancel the active migration/i);
+    internals.ensureRunState(original.id).operations.autoResuming = null;
+
+    internals.ensureRunState(original.id).operations.bestEffort = pendingRun;
+    await expect(subject.discard(original.id)).rejects.toThrow(/Cancel the active migration/i);
+    internals.ensureRunState(original.id).operations.bestEffort = null;
+
+    internals.workspaceCreation = pendingRun;
+    await expect(subject.discard(original.id)).rejects.toThrow(/Cancel the active migration/i);
+    internals.workspaceCreation = null;
+
+    const releaseLease = await acquireWorkspaceMutationShared(original.workspacePath);
+    try {
+      await expect(subject.discard(original.id)).rejects.toThrow('workspace_busy');
+    } finally {
+      releaseLease();
+    }
+    expect(discardWorkspace).not.toHaveBeenCalled();
+
+    const events: string[] = [];
+    const unsubscribe = subject.subscribeLifecycle((event) => {
+      if (event.kind === 'discarded') events.push(event.runId);
+    });
+    await subject.discard(original.id);
+    unsubscribe();
+    expect(discardWorkspace).toHaveBeenCalledOnce();
+    expect(events).toEqual([original.id]);
+  });
+
+  it('reads history reports in O(N) read-only opens and isolates unreadable databases during scanRuns', async () => {
+    const created: MigrationRun[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      const workspaceId = `history-fast-path-${index}`;
+      const workspacePath = join(root, workspaceId, 'repo');
+      const run = await createMigrationStagingWorkspace({
+        scope: LOCAL_SCOPE,
+        displayName: `Run ${index}`,
+        deps: {
+          managedRootDir: root,
+          globalDb,
+          createWorkspaceId: () => workspaceId,
+          now: () => `2026-08-14T18:00:0${index}.000Z`,
+          openStore: (path) => openWorkspaceMigrationStore(path),
+        },
+      });
+      created.push(run);
+    }
+
+    const corruptPath = join(root, 'corrupt-workspace', 'repo');
+    const corruptDbPath = migrationDatabasePath(corruptPath);
+    mkdirSync(join(corruptPath, '.dnaforge', 'migration'), { recursive: true });
+    writeFileSync(corruptDbPath, 'not a sqlite database');
+
+    const readOnlyStore = openWorkspaceMigrationStoreReadOnly(created[0].workspacePath);
+    try {
+      expect(readOnlyStore.getRun()?.id).toBe(created[0].id);
+    } finally {
+      readOnlyStore.close();
+    }
+
+    const realSubject = new LocalBenchlingMigrationCoordinator({
+      globalDb,
+      managedRootDir: root,
+      discardWorkspace: async () => undefined,
+      renderValidator: async () => [],
+    });
+    const listed = await realSubject.listRuns();
+    expect(listed.map((entry) => entry.id).sort()).toEqual(created.map((entry) => entry.id).sort());
+
+    const openSpy = vi.fn((path: string) => openWorkspaceMigrationStoreReadOnly(path));
+    const spySubject = new LocalBenchlingMigrationCoordinator({
+      globalDb,
+      managedRootDir: root,
+      openStore: openSpy,
+      discardWorkspace: async () => undefined,
+      renderValidator: async () => [],
+    });
+    const spyListed = await spySubject.listRuns();
+    expect(spyListed).toHaveLength(created.length);
+    const opensAfterList = openSpy.mock.calls.length;
+    for (const run of spyListed) {
+      await expect(spySubject.getReport(run.id, { preserveRunState: true })).resolves.toBeNull();
+    }
+    expect(openSpy.mock.calls.length - opensAfterList).toBe(created.length);
   });
 });

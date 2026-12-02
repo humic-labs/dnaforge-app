@@ -18,7 +18,7 @@ import { NativeDocumentWorkspaces } from './native-document-workspaces';
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { queryLimsEntitiesInDb, defineLimsSchemaInDb } from './lims';
-import { parseEntityArtifact } from '../shared/entity-artifact';
+import { parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { parseImportSetManifest } from '../shared/registry-artifacts/import-set-core';
 import * as XLSX from 'xlsx';
 import { createHash, randomUUID } from 'node:crypto';

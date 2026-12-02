@@ -1,11 +1,11 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useMemo, useState } from 'react';
 import type { BackboneSegment } from '@waypoint/plasmid-viewer';
-import type { AcceptedAssemblySidecarPayload } from '../../assembly/public/accepted-types';
+import type { AcceptedAssemblySidecarPayload } from '../../assembly/accepted-types';
 import { acceptedHistoryBackboneSegments } from '../../assembly/public/accepted-history-presentation';
 import { openAssemblySourceRegion } from '../../assembly/public/open-assembly-source';
-import { getFragmentHexForRegion } from '../../design/public/colors';
-import { useAssemblyColorScheme } from '../../design/public/color-scheme-store';
+import { getFragmentHexForRegion } from '../../design/colors';
+import { useAssemblyColorScheme } from '../../design/color-scheme-store';
 import { ProductSegmentCard } from '../../assembly-panel/public/components/ProductSegmentCard';
 import { Button } from '../../../components/ui';
 import { MetadataList, MetadataRow } from '../../../shared/components/MetadataSection';
@@ -13,7 +13,7 @@ import { JunctionWorkbench } from '../../junction-workbench/public';
 import {
   acceptedAssemblyVersionFromSidecar,
   sequenceDesignFromAcceptedAssemblyVersion,
-} from '../../assembly/public/accepted-reopen';
+} from '../../assembly/accepted-reopen';
 
 export function SequenceAssemblyHistory({
   entries,

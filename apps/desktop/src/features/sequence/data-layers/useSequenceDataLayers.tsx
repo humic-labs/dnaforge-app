@@ -10,7 +10,7 @@ import {
   fingerprintSequenceDataLayerAnnotations,
   sequenceDataLayerAnnotationCandidates,
 } from '../../../shared/sequence-data-layer-annotations';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   SEQUENCE_DATA_LAYERS_CHANGED,
   sequenceDataLayerPresentationSchema,
@@ -18,8 +18,8 @@ import {
   type SequenceDataLayerPresentation,
 } from '../../../shared/sequence-data-layer';
 import { useWorkspaceStore, type WorkspaceFolder } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
-import type { SequenceDataLayerViewSelection, Tab } from '../../canvas/public/types';
+import { useCanvasStore } from '../../canvas/store';
+import type { SequenceDataLayerViewSelection, Tab } from '../../canvas/types';
 import { visibleSequenceDataLayerIds } from './sequence-data-layer-selection';
 
 export type SequenceDataLayerTargetFingerprints = {

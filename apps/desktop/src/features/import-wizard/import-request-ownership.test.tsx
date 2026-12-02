@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImportWizardHost } from './ImportWizardHost';
 import { useImportWizardStore } from './import-wizard-store';
 import { useImportWizard } from './useImportWizard';
-import type { ImportWizardState } from '../workspace-loader/public/import-wizard-state';
+import type { ImportWizardState } from '../workspace-loader/import-wizard-state';
 const ports = vi.hoisted(() => ({ build: vi.fn(), open: vi.fn() }));
 vi.mock('./build-import-wizard-state', () => ({ buildImportWizardState: ports.build }));
 vi.mock('./run-import-flow', () => ({ runImportFlow: vi.fn() }));

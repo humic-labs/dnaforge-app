@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
+from collections import OrderedDict
 from typing import Any, Mapping
 from urllib.parse import quote
 
@@ -100,7 +102,30 @@ class HttpJobBinding(RestProviderBinding):
             raise ValueError(
                 f"{manifest.id}: unknown HTTP job result codec {codec_name!r}"
             ) from exc
-        self._terminal_payloads: dict[tuple[str, str, str], tuple[str, Any]] = {}
+        self._terminal_payloads: OrderedDict[
+            tuple[str, str, str], tuple[float, str, Any]
+        ] = OrderedDict()
+        self._max_cached_payloads = 64
+        self._payload_cache_ttl_s = 3600.0
+
+    def _prune_terminal_payloads(self) -> None:
+        cutoff = time.monotonic() - self._payload_cache_ttl_s
+        expired = [
+            key
+            for key, (stored_at, _tool_id, _payload) in self._terminal_payloads.items()
+            if stored_at < cutoff
+        ]
+        for key in expired:
+            self._terminal_payloads.pop(key, None)
+        while len(self._terminal_payloads) > self._max_cached_payloads:
+            self._terminal_payloads.popitem(last=False)
+
+    def _cache_terminal_payload(
+        self, key: tuple[str, str, str], tool_id: str, payload: Any
+    ) -> None:
+        self._terminal_payloads.pop(key, None)
+        self._terminal_payloads[key] = (time.monotonic(), tool_id, payload)
+        self._prune_terminal_payloads()
 
     async def list_tools(
         self,
@@ -235,7 +260,8 @@ class HttpJobBinding(RestProviderBinding):
                 f"{self.provider_id}: unmapped job state {raw_state!r}"
             )
         if state is JobState.COMPLETED:
-            self._terminal_payloads[self._result_key(credential, ref)] = (
+            self._cache_terminal_payload(
+                self._result_key(credential, ref),
                 ref.tool_id,
                 payload,
             )
@@ -256,20 +282,24 @@ class HttpJobBinding(RestProviderBinding):
     async def fetch_result(
         self, credential: ProviderCredential, ref: ProviderJobRef
     ) -> ResultBundle:
-        cached = self._terminal_payloads.get(self._result_key(credential, ref))
+        self._prune_terminal_payloads()
+        key = self._result_key(credential, ref)
+        cached = self._terminal_payloads.get(key)
         if cached is None:
             status = await self.status(credential, ref)
             if status.state is not JobState.COMPLETED:
                 raise ComputeProviderError(
                     f"{self.provider_id}: job {ref.remote_id} is {status.state.value}, not completed"
                 )
-            cached = self._terminal_payloads[self._result_key(credential, ref)]
-        tool_id, payload = cached
+            cached = self._terminal_payloads[key]
+        _stored_at, tool_id, payload = cached
         result_spec = self._mapping("result")
         result_payload = _walk(payload, str(result_spec.get("payloadPath") or ""))
-        return self._result_codec(
+        bundle = self._result_codec(
             ref, tool_id, result_payload, self._tools.get(tool_id, {})
         )
+        self._terminal_payloads.pop(key, None)
+        return bundle
 
     async def cancel(
         self, credential: ProviderCredential, ref: ProviderJobRef

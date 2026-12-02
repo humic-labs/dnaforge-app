@@ -99,7 +99,7 @@ export function readGenBankGeneticCode(lines: readonly string[]): GenBankGenetic
 
   const residues: NonStandardResidue[] = [];
   for (const line of residueLines) {
-    const parts = /^(\S+)\s+(\S+)\s+(.+)$/.exec(line);
+    const parts = /^(\S+)\s+(\S+)\s+(\S.*)$/.exec(line);
     if (!parts) return unreadable(`"${line}" is not a residue definition.`);
     residues.push({
       abbreviation: parts[1],

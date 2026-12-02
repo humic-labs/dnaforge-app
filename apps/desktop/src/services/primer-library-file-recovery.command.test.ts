@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ recover: vi.fn(), refresh: vi.fn() }));
 vi.mock('../platform', () => ({
   platform: () => ({ workspace: { recoverLegacyPrimerLibrary: mocks.recover } }),
 }));
-vi.mock('../features/primers/public/primer-recovery-report', () => ({
+vi.mock('../features/primers/primer-recovery-report', () => ({
   getLatestPrimerRecoveryInventory: () => null,
   refreshPrimerRecoveryInventory: mocks.refresh,
 }));

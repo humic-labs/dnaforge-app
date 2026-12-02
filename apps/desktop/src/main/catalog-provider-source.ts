@@ -1,9 +1,9 @@
 import type Database from 'better-sqlite3';
-import type { ExternalProviderSourceRequest } from '../shared/benchling-migration-raw-source';
+import type { ExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import {
   isExactProviderStableId,
   providerObjectClassForStableId,
-} from '../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 
 export function readCatalogProviderSource(
   db: Database.Database,

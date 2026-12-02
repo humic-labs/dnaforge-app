@@ -753,7 +753,10 @@ describe('FullChatView assistant route selector', () => {
 
     render(<FullChatView workspacePath="/workspace" />);
 
-    expect(getMessageReferencesForMessages).not.toHaveBeenCalled();
+    await waitFor(() => expect(getEntityReferencesByIds).toHaveBeenCalledTimes(1));
+    vi.mocked(getMessageReferencesForMessages).mockClear();
+    vi.mocked(getEntityReferencesByIds).mockClear();
+
     fireEvent.click(screen.getByTestId('copy-thread-button'));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
 

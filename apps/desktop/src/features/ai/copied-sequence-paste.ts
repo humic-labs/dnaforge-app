@@ -1,5 +1,5 @@
-import { resolveSequenceClipboardText } from '../sequence-clipboard/public/clipboard-service';
-import type { RichSequenceFragment } from '../sequence-clipboard/public/rich-sequence-clipboard';
+import { resolveSequenceClipboardText } from '../sequence-clipboard/clipboard-service';
+import type { RichSequenceFragment } from '../sequence-clipboard/rich-sequence-clipboard';
 
 export function copiedSequenceForChatPaste(
   text: string,

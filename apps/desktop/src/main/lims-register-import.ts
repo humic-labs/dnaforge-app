@@ -19,15 +19,15 @@ import type {
   RegisterImportedSequenceRequest,
   RegisterImportedSequenceResult,
 } from '../shared/workspace-git-types';
-import { deriveImportedSequenceName } from '../shared/lims';
-import type { LimsApplyImportBatchInput, LimsImportRecord } from '../shared/lims';
+import { deriveImportedSequenceName } from '@waypoint/scientific-artifacts/shared/lims';
+import type { LimsApplyImportBatchInput, LimsImportRecord } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   parseSequencePackageDocument,
   sequencePackageMetaPaths,
   serializeSequencePackageDocument,
   type SequencePackageDocument,
 } from '../db/sequence-package';
-import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '../shared/managed-sequence-document';
+import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { existingPlasmidPackageRootForProduct } from './workspace-git/sequence-package-import';
 import { commitPathsIfDirty, resolveHeadCommit, restoreManagedHeadAndIndex } from './workspace-git';
 import { findKnownWorkspaceRoot } from './workspace-git/known-workspace-scope';

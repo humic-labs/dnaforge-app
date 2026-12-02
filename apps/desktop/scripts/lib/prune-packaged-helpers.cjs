@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const HELPER_PREFIXES = ['dna-indexer-', 'dna-coverage-', 'dna-process-guardian-', 'fastp-', 'minimap2-', 'samtools-'];
+const HELPER_PREFIXES = ['dna-indexer-', 'dna-coverage-', 'dna-process-guardian-', 'dna-assembly-', 'fastp-', 'minimap2-', 'samtools-'];
 const DARWIN_SUFFIX_BY_ARCH = Object.freeze({
   arm64: 'aarch64-apple-darwin',
   x64: 'x86_64-apple-darwin',

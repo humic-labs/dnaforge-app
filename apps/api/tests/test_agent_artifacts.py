@@ -4,7 +4,7 @@ import hashlib
 
 import pytest
 
-from src.agent_artifacts import (
+from src.agent.artifacts import (
     build_artifact_resource,
     normalize_artifact_args,
     register_agent_artifact,

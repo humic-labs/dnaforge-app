@@ -311,6 +311,38 @@ describe('shift+arrow on origin-spanning (wrapping) selections', () => {
     pressKey(container, 'ArrowLeft', { shiftKey: true });
     expect(log.selections).toEqual([{ start: 989, end: 50, wraps: true }]);
   });
+
+  it('Shift+ArrowLeft at base 0 on a circular sequence wraps across the origin', () => {
+    const log = newLog();
+    const { container } = render(<Harness initialCursor={0} isCircular log={log} />);
+    pressKey(container, 'ArrowLeft', { shiftKey: true });
+    expect(log.selections).toEqual([{ start: SEQ_LEN - 1, end: 0, wraps: true }]);
+    expect(log.cursors).toEqual([SEQ_LEN - 1]);
+  });
+
+  it('Shift+ArrowRight at the last base on a circular sequence wraps across the origin', () => {
+    const log = newLog();
+    const { container } = render(<Harness initialCursor={SEQ_LEN - 1} isCircular log={log} />);
+    pressKey(container, 'ArrowRight', { shiftKey: true });
+    expect(log.selections).toEqual([{ start: SEQ_LEN - 1, end: 0, wraps: true }]);
+    expect(log.cursors).toEqual([0]);
+  });
+
+  it('Shift+Arrow crossing back over the origin unwraps to a non-wrapping selection', () => {
+    const log = newLog();
+    const { container } = render(
+      <Harness
+        initialCursor={SEQ_LEN - 1}
+        initialSelection={{ start: SEQ_LEN - 1, end: 5, wraps: true }}
+        initialAnchor={5}
+        isCircular
+        log={log}
+      />
+    );
+    pressKey(container, 'ArrowRight', { shiftKey: true });
+    expect(log.selections).toEqual([{ start: 0, end: 5 }]);
+    expect(log.cursors).toEqual([0]);
+  });
 });
 
 describe('shift-click helpers (single-source-of-truth with 2D)', () => {

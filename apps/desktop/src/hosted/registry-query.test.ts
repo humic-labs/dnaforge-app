@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { LimsQueryRegistrySummariesInput } from '../shared/lims';
+import type { LimsQueryRegistrySummariesInput } from '@waypoint/scientific-artifacts/shared/lims';
 import { createHostedLims } from './lims';
 
 const ALPHA = '11111111-1111-4111-8111-111111111111';

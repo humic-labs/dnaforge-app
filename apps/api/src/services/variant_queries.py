@@ -27,13 +27,20 @@ from ..local_file_generation import (
     LocalFileGeneration,
     capture_local_file_generation,
 )
-from ..variant_source_operation_contract import (
+from ..operation_kinds.variant_source_preparation.contract import (
     VariantFileGeneration,
     VariantReferenceIdentity,
     capture_variant_file_generation,
     variant_assembly_revision,
 )
 from .file_target_lock import file_target_lock
+from .variant_query_errors import (
+    VariantAssemblyMismatchError,
+    VariantIndexError,
+    VariantQueryError,
+    VariantSourceGenerationChangedError,
+    VariantSourceNotFoundError,
+)
 
 _CACHE_DIR_ENV = "DNAFORGE_VARIANT_INDEX_CACHE_DIR"
 _DEFAULT_CACHE_SUBDIR = "variant-indexes"
@@ -43,26 +50,6 @@ _MAX_REGION_BP = 5_000_000
 _CURSOR_VERSION = 2
 _CACHE_RECEIPT_SCHEMA = "dnaforge.variant-index-cache.v1"
 _MAX_CACHE_RECEIPT_BYTES = 64 * 1024
-
-
-class VariantQueryError(Exception):
-    """Base class for source preparation and page-query failures."""
-
-
-class VariantSourceNotFoundError(VariantQueryError):
-    """The selected call file no longer exists."""
-
-
-class VariantIndexError(VariantQueryError):
-    """The call file cannot be queried through a valid htslib index."""
-
-
-class VariantAssemblyMismatchError(VariantQueryError):
-    """The call file and open reference do not share an exact coordinate system."""
-
-
-class VariantSourceGenerationChangedError(VariantQueryError):
-    """A prepared source or one of its query artifacts changed before use."""
 
 
 def _resolve_source_path(source_path: str) -> Path:

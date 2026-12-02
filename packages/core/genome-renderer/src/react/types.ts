@@ -27,6 +27,7 @@ import type {
   ReadHitPayload,
   RenderState,
   FeatureHitPayload,
+  WebGLFatalFrameCircuitSnapshot,
   WebGLHitTarget,
   WebGLThemeMode,
 } from '@waypoint/genome-renderer';
@@ -242,6 +243,12 @@ export interface UsePixiMapOptions {
 
   onRendererGenomeCommit?: (epoch: number) => void;
 
+  onFatalFrameError?: (failure: WebGLFatalFrameCircuitSnapshot) => void;
+
+  onWebGLContextLost?: () => void;
+
+  onWebGLContextRestored?: () => void;
+
   syncViewportRangeOnCameraScroll?: boolean;
   onContextMenu?: (
     event: MouseEvent,
@@ -299,4 +306,6 @@ export interface PixiMapHandle {
   setSelectedCodons: (codons: ReadonlyArray<SelectedCodonInfo>) => void;
 
   getLinearRenderer: () => PixiLinearRenderer | null;
+
+  recoverRenderer?: () => void;
 }

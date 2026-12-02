@@ -16,8 +16,15 @@ import {
   importDecisionAnswersPending,
   type ImportDecision,
 } from '../../shared/benchling-import-decision';
-import { isLocalExportFolderSourceRef } from '../../shared/benchling-migration';
-import type { BenchlingMigrationCoordinatorProgress } from '../ipc/benchling-migration';
+import {
+  isActiveLinkedItemRecoveryState,
+  isActiveProgressMigrationState,
+  isLocalExportFolderSourceRef,
+} from '../../shared/benchling-migration';
+import type {
+  BenchlingMigrationCoordinatorProgress,
+  BenchlingMigrationLifecycleEvent,
+} from '../ipc/benchling-migration';
 import { ContentArchive } from './content-archive';
 import {
   checkMigrationStorageGate,
@@ -32,10 +39,10 @@ import {
   unlockMigrationWorkspace,
 } from './staging-workspace';
 import {
-  activeExportLeafJobIds,
   MIGRATION_DATA_DIR,
   migrationDatabasePath,
   openWorkspaceMigrationStore,
+  openWorkspaceMigrationStoreReadOnly,
   type LinkedItemRecoveryAttemptMode,
   type LinkedItemRecoveryAttempt,
   type MigrationStore,
@@ -94,15 +101,6 @@ import {
 const AUTO_RESUME_RETRY_DELAY_MS = 1_000;
 const PROJECTION_CONTRACT_START_OVER_DISPOSITION =
   'start_new_migration_select_original_export' as const;
-const RESTART_RECOVERABLE_STATES = new Set<MigrationRun['state']>([
-  'export_pending',
-  'downloading',
-  'parsing',
-  'offline_resolution',
-  'targeted_reads',
-  'projecting',
-  'validating',
-]);
 
 export type BenchlingMigrationCoordinatorDeps = {
   globalDb: Database.Database;
@@ -126,43 +124,106 @@ export type BenchlingMigrationCoordinatorDeps = {
   appendWorkspaceExports?: typeof appendBenchlingExportsToWorkspace;
 };
 
+type MigrationRunOperations = {
+  starting: Promise<MigrationRun> | null;
+  running: Promise<MigrationRun> | null;
+  unlocking: Promise<MigrationRun> | null;
+  recovering: Promise<MigrationRun> | null;
+  queuedRecovery: boolean;
+  autoResuming: Promise<void> | null;
+  bestEffort: Promise<MigrationRun> | null;
+  discarding: Promise<void> | null;
+};
+
+type MigrationRunState = {
+  workspacePath: string | null;
+  control: LocalBundleControlDecision | null;
+  operations: MigrationRunOperations;
+  pendingImportDecisions: Map<string, (decision: ImportDecision) => void>;
+  holdsMutationLease: boolean;
+  preparedLocalBundleZip: {
+    identity: string;
+    prepared: Promise<PreparedLocalBenchlingExportZip>;
+  } | null;
+  autoResumeSuppressed: boolean;
+  listeners: Set<(progress: BenchlingMigrationCoordinatorProgress) => void>;
+};
+
+function createMigrationRunState(): MigrationRunState {
+  return {
+    workspacePath: null,
+    control: null,
+    operations: {
+      starting: null,
+      running: null,
+      unlocking: null,
+      recovering: null,
+      queuedRecovery: false,
+      autoResuming: null,
+      bestEffort: null,
+      discarding: null,
+    },
+    pendingImportDecisions: new Map(),
+    holdsMutationLease: false,
+    preparedLocalBundleZip: null,
+    autoResumeSuppressed: false,
+    listeners: new Set(),
+  };
+}
+
 export class LocalBenchlingMigrationCoordinator {
-  private readonly runPaths = new Map<string, string>();
-  private readonly controls = new Map<string, LocalBundleControlDecision>();
-  private readonly starting = new Map<string, Promise<MigrationRun>>();
-  private readonly running = new Map<string, Promise<MigrationRun>>();
-  private readonly unlocking = new Map<string, Promise<MigrationRun>>();
-  private readonly recoveringLinkedItems = new Map<string, Promise<MigrationRun>>();
-  private readonly pendingImportDecisionResolutions = new Map<
-    string,
-    {
-      runId: string;
-      resolve: (decision: ImportDecision) => void;
-    }
-  >();
-  private readonly queuedLocalExportOperations = new Set<string>();
-  private readonly autoResuming = new Map<string, Promise<void>>();
-  private readonly bestEffortRecovering = new Map<string, Promise<MigrationRun>>();
-  private readonly heldMigrationMutationLeases = new Set<string>();
-  private readonly preparedLocalBundleZips = new Map<
-    string,
-    {
-      identity: string;
-      prepared: Promise<PreparedLocalBenchlingExportZip>;
-    }
-  >();
+  private readonly runs = new Map<string, MigrationRunState>();
+  private readonly lifecycleListeners = new Set<(event: BenchlingMigrationLifecycleEvent) => void>();
   private workspaceCreation: Promise<MigrationRun> | null = null;
   private localBundleIntake: Promise<MigrationRun> | null = null;
-  private readonly autoResumeSuppressed = new Set<string>();
-  private readonly listeners = new Map<
-    string,
-    Set<(progress: BenchlingMigrationCoordinatorProgress) => void>
-  >();
 
   constructor(private readonly deps: BenchlingMigrationCoordinatorDeps) {}
 
+  private ensureRunState(runId: string): MigrationRunState {
+    let state = this.runs.get(runId);
+    if (!state) {
+      state = createMigrationRunState();
+      this.runs.set(runId, state);
+    }
+    return state;
+  }
+
+  private hasActiveRunOperation(runId: string): boolean {
+    const ops = this.runs.get(runId)?.operations;
+    if (!ops) return false;
+    return Boolean(
+      ops.starting ||
+        ops.running ||
+        ops.unlocking ||
+        ops.recovering ||
+        ops.autoResuming ||
+        ops.bestEffort ||
+        ops.discarding
+    );
+  }
+
+  private isRunExecutingOrStarting(runId: string): boolean {
+    const ops = this.runs.get(runId)?.operations;
+    return Boolean(ops?.running || ops?.starting);
+  }
+
+  private emitLifecycle(event: BenchlingMigrationLifecycleEvent): void {
+    for (const listener of this.lifecycleListeners) {
+      try {
+        listener(event);
+      } catch {}
+    }
+  }
+
+  subscribeLifecycle(listener: (event: BenchlingMigrationLifecycleEvent) => void): () => void {
+    this.lifecycleListeners.add(listener);
+    return () => {
+      this.lifecycleListeners.delete(listener);
+    };
+  }
+
   async getActiveRun(): Promise<MigrationRun | null> {
-    const scannedRuns = await this.scanRuns();
+    const scannedRuns = await this.scanRuns({ readOnly: false });
     const discoveredRuns = scannedRuns;
     const anotherImportIsActive = discoveredRuns.some(isCoordinatorActiveRunCandidate);
     for (const candidate of discoveredRuns) {
@@ -198,13 +259,13 @@ export class LocalBenchlingMigrationCoordinator {
       this.scheduleLinkedItemRecoveryRestart(run);
       return run;
     }
-    if (!run || this.running.has(run.id)) return run;
+    if (!run || this.runs.get(run.id)?.operations.running) return run;
 
     if (isAutomaticRestartResume(run)) {
       this.scheduleAutomaticRestartResume(run);
       return run;
     }
-    if (!RESTART_RECOVERABLE_STATES.has(run.state)) return run;
+    if (!isActiveProgressMigrationState(run.state)) return run;
 
     const store = this.openStore(run.workspacePath);
     let recovered: MigrationRun;
@@ -213,11 +274,11 @@ export class LocalBenchlingMigrationCoordinator {
     try {
       const durable = store.getRun();
       if (!durable) return run;
-      if (this.running.has(durable.id)) return durable;
+      if (this.runs.get(durable.id)?.operations.running) return durable;
       if (isAutomaticRestartResume(durable)) {
         recovered = durable;
         shouldSchedule = true;
-      } else if (!RESTART_RECOVERABLE_STATES.has(durable.state)) {
+      } else if (!isActiveProgressMigrationState(durable.state)) {
         recovered = durable;
       } else {
         recovered = transitionMigrationRun(durable, 'paused', this.now(), {
@@ -246,14 +307,15 @@ export class LocalBenchlingMigrationCoordinator {
   }
 
   async listRuns(): Promise<MigrationRun[]> {
-    return this.scanRuns();
+    return this.scanRuns({ readOnly: true });
   }
 
   publishTelemetry(): void {
-    for (const [runId, workspacePath] of this.runPaths) {
+    for (const [runId, state] of this.runs) {
+      if (!state.workspacePath) continue;
       let store: MigrationStore | null = null;
       try {
-        store = this.openStore(workspacePath);
+        store = this.openStore(state.workspacePath);
         reconcileBenchlingMigrationTelemetryOutbox(
           store,
           this.deps.globalDb,
@@ -424,8 +486,9 @@ export class LocalBenchlingMigrationCoordinator {
         appVersion: this.deps.appVersion,
         openStore: this.openStore,
       });
-      this.runPaths.set(run.id, run.workspacePath);
-      if (this.recoveringLinkedItems.has(run.id)) {
+      const runState = this.ensureRunState(run.id);
+      runState.workspacePath = run.workspacePath;
+      if (runState.operations.recovering || runState.operations.discarding) {
         throw new Error('Benchling exports are already being processed for this migration.');
       }
       const importing = this.trackLocalExportOperation(
@@ -451,7 +514,8 @@ export class LocalBenchlingMigrationCoordinator {
     if (sourcePaths.length === 0) {
       return Promise.reject(new Error('Choose at least one Benchling linked-item ZIP export.'));
     }
-    if (this.recoveringLinkedItems.has(runId)) {
+    const existingOps = this.runs.get(runId)?.operations;
+    if (existingOps?.recovering || existingOps?.discarding) {
       return Promise.reject(
         new Error('Linked-item exports are already being processed for this migration.')
       );
@@ -475,13 +539,14 @@ export class LocalBenchlingMigrationCoordinator {
     reviewedTables?: readonly RegistryTableMappingDecision[],
     initialBestEffortFallback?: LinkedItemRecoveryAttempt['bestEffortFallback']
   ): Promise<MigrationRun> {
+    const state = this.ensureRunState(runId);
     let resolveFirstProgress!: (run: MigrationRun) => void;
     const firstProgress = new Promise<MigrationRun>((resolveProgress) => {
       resolveFirstProgress = resolveProgress;
     });
     let observedProgress = false;
     const startAttempt = () => {
-      this.queuedLocalExportOperations.delete(runId);
+      state.operations.queuedRecovery = false;
       return this.performLocalExportAttempt(
         runId,
         sourcePaths,
@@ -497,16 +562,14 @@ export class LocalBenchlingMigrationCoordinator {
       );
     };
     const waitForPrimaryOperation = async (): Promise<void> => {
-      const starting = this.starting.get(runId);
-      if (starting) await starting;
-      const running = this.running.get(runId);
-      if (running) await running;
+      if (state.operations.starting) await state.operations.starting;
+      if (state.operations.running) await state.operations.running;
     };
-    const waitsForPrimaryOperation = this.starting.has(runId) || this.running.has(runId);
-    if (waitsForPrimaryOperation) this.queuedLocalExportOperations.add(runId);
+    const waitsForPrimaryOperation = Boolean(state.operations.starting || state.operations.running);
+    if (waitsForPrimaryOperation) state.operations.queuedRecovery = true;
     const rawOperation = waitsForPrimaryOperation
       ? waitForPrimaryOperation().then(startAttempt, (error: unknown) => {
-          this.queuedLocalExportOperations.delete(runId);
+          state.operations.queuedRecovery = false;
           throw error;
         })
       : startAttempt();
@@ -514,14 +577,12 @@ export class LocalBenchlingMigrationCoordinator {
       console.error(`[benchling-migration] ${mode} failed`, error);
       return this.requireRun(runId);
     });
-    this.recoveringLinkedItems.set(runId, operation);
+    state.operations.recovering = operation;
     const clear = () => {
-      this.queuedLocalExportOperations.delete(runId);
-      for (const [attemptId, pending] of this.pendingImportDecisionResolutions) {
-        if (pending.runId === runId) this.pendingImportDecisionResolutions.delete(attemptId);
-      }
-      if (this.recoveringLinkedItems.get(runId) === operation) {
-        this.recoveringLinkedItems.delete(runId);
+      state.operations.queuedRecovery = false;
+      state.pendingImportDecisions.clear();
+      if (state.operations.recovering === operation) {
+        state.operations.recovering = null;
       }
       onSettled?.();
     };
@@ -537,7 +598,8 @@ export class LocalBenchlingMigrationCoordinator {
     if (sourcePaths.length === 0) {
       return Promise.reject(new Error('Choose at least one Benchling ZIP export to add.'));
     }
-    if (this.recoveringLinkedItems.has(runId)) {
+    const existingOps = this.runs.get(runId)?.operations;
+    if (existingOps?.recovering || existingOps?.discarding) {
       return Promise.reject(
         new Error('Benchling exports are already being processed for this migration.')
       );
@@ -571,10 +633,11 @@ export class LocalBenchlingMigrationCoordinator {
         throw new Error('This import is not waiting for that destination choice.');
       }
       store.putImportDecision(runId, attemptId, decision);
-      const pending = this.pendingImportDecisionResolutions.get(attemptId);
-      if (pending && pending.runId === runId) {
-        this.pendingImportDecisionResolutions.delete(attemptId);
-        pending.resolve(decision);
+      const pendingDecisions = this.runs.get(runId)?.pendingImportDecisions;
+      const resolvePending = pendingDecisions?.get(attemptId);
+      if (resolvePending) {
+        pendingDecisions!.delete(attemptId);
+        resolvePending(decision);
       } else {
         restartMode = attempt.mode;
       }
@@ -607,15 +670,16 @@ export class LocalBenchlingMigrationCoordinator {
     reviewedTables?: readonly RegistryTableMappingDecision[],
     initialBestEffortFallback?: LinkedItemRecoveryAttempt['bestEffortFallback']
   ): Promise<MigrationRun> {
+    const state = this.ensureRunState(runId);
     const run = await this.requireRun(runId);
-    if (this.running.has(runId) || this.starting.has(runId)) {
+    if (this.isRunExecutingOrStarting(runId)) {
       throw new Error('Wait for the current migration phase before adding Benchling exports.');
     }
     const releaseMutation = mutationLeaseAlreadyHeld
       ? null
       : tryAcquireWorkspaceMutationShared(run.workspacePath);
     if (!mutationLeaseAlreadyHeld && !releaseMutation) throw new Error('workspace_busy');
-    this.heldMigrationMutationLeases.add(runId);
+    state.holdsMutationLease = true;
     const execute =
       mode === 'workspace_append'
         ? (this.deps.appendWorkspaceExports ?? appendBenchlingExportsToWorkspace)
@@ -640,7 +704,7 @@ export class LocalBenchlingMigrationCoordinator {
           store,
           destinationDb: this.deps.globalDb,
           assertMutationLeaseHeld: () => {
-            if (!this.heldMigrationMutationLeases.has(runId)) {
+            if (!state.holdsMutationLease) {
               throw new Error('workspace_mutation_lease_lost');
             }
           },
@@ -669,7 +733,7 @@ export class LocalBenchlingMigrationCoordinator {
                     globalDb: this.deps.globalDb,
                     now: this.now,
                     assertMutationLeaseHeld: () => {
-                      if (!this.heldMigrationMutationLeases.has(runId)) {
+                      if (!state.holdsMutationLease) {
                         throw new Error('workspace_mutation_lease_lost');
                       }
                     },
@@ -688,22 +752,20 @@ export class LocalBenchlingMigrationCoordinator {
           },
           destinationDb: this.deps.globalDb,
           assertMutationLeaseHeld: () => {
-            if (!this.heldMigrationMutationLeases.has(runId)) {
+            if (!state.holdsMutationLease) {
               throw new Error('workspace_mutation_lease_lost');
             }
           },
           resolveImportDecision: ({ runId: conflictRunId, attemptId }) =>
             new Promise<ImportDecision>((resolveDecision, rejectDecision) => {
-              if (this.pendingImportDecisionResolutions.has(attemptId)) {
+              const conflictState = this.ensureRunState(conflictRunId);
+              if (conflictState.pendingImportDecisions.has(attemptId)) {
                 rejectDecision(
                   new Error('An import-choice prompt is already waiting for this import.')
                 );
                 return;
               }
-              this.pendingImportDecisionResolutions.set(attemptId, {
-                runId: conflictRunId,
-                resolve: resolveDecision,
-              });
+              conflictState.pendingImportDecisions.set(attemptId, resolveDecision);
             }),
         });
       let bestEffortFallback = initialBestEffortFallback;
@@ -734,7 +796,7 @@ export class LocalBenchlingMigrationCoordinator {
             store,
             destinationDb: this.deps.globalDb,
             assertMutationLeaseHeld: () => {
-              if (!this.heldMigrationMutationLeases.has(runId)) {
+              if (!state.holdsMutationLease) {
                 throw new Error('workspace_mutation_lease_lost');
               }
             },
@@ -743,7 +805,7 @@ export class LocalBenchlingMigrationCoordinator {
         }
       }
     } finally {
-      this.heldMigrationMutationLeases.delete(runId);
+      state.holdsMutationLease = false;
       store.close();
       releaseMutation?.();
     }
@@ -918,7 +980,8 @@ export class LocalBenchlingMigrationCoordinator {
         openStore: this.openStore,
       },
     });
-    this.runPaths.set(created.id, created.workspacePath);
+    this.ensureRunState(created.id).workspacePath = created.workspacePath;
+    this.emitLifecycle({ kind: 'progress', progress: { run: created } });
 
     return created;
   }
@@ -1131,11 +1194,12 @@ export class LocalBenchlingMigrationCoordinator {
       totalItems: totalBytes,
       warnings: [],
     };
-    for (const listener of this.listeners.get(run.id) ?? []) {
+    for (const listener of this.runs.get(run.id)?.listeners ?? []) {
       try {
         listener(progress);
       } catch {}
     }
+    this.emitLifecycle({ kind: 'progress', progress });
   }
 
   async preflight(runId: string): Promise<MigrationPreflight> {
@@ -1207,8 +1271,9 @@ export class LocalBenchlingMigrationCoordinator {
         new Error('A reusable local ZIP review requires one Direct Folder ZIP run.')
       );
     }
+    const state = this.ensureRunState(run.id);
     const identity = localBundlePreparationIdentity(run);
-    const cached = this.preparedLocalBundleZips.get(run.id);
+    const cached = state.preparedLocalBundleZip;
     if (cached?.identity === identity) return cached.prepared;
     const prepare = this.deps.prepareLocalBundleZip ?? prepareLocalBenchlingExportZip;
     const prepared = prepare({
@@ -1223,10 +1288,11 @@ export class LocalBenchlingMigrationCoordinator {
       capturedAt: localSourceTimestamp(run),
       scope: run.scope,
     });
-    this.preparedLocalBundleZips.set(run.id, { identity, prepared });
+    state.preparedLocalBundleZip = { identity, prepared };
     void prepared.catch(() => {
-      const current = this.preparedLocalBundleZips.get(run.id);
-      if (current?.prepared === prepared) this.preparedLocalBundleZips.delete(run.id);
+      if (state.preparedLocalBundleZip?.prepared === prepared) {
+        state.preparedLocalBundleZip = null;
+      }
     });
     return prepared;
   }
@@ -1234,7 +1300,7 @@ export class LocalBenchlingMigrationCoordinator {
   private cachedLocalBundleZipReview(
     run: MigrationRun
   ): Promise<PreparedLocalBenchlingExportZip> | undefined {
-    const cached = this.preparedLocalBundleZips.get(run.id);
+    const cached = this.runs.get(run.id)?.preparedLocalBundleZip;
     return cached?.identity === localBundlePreparationIdentity(run) ? cached.prepared : undefined;
   }
 
@@ -1257,24 +1323,29 @@ export class LocalBenchlingMigrationCoordinator {
   }
 
   private startAuthorized(runId: string, allowInterrupted: boolean): Promise<MigrationRun> {
-    const pendingStart = this.starting.get(runId);
-    if (pendingStart) return pendingStart;
-    if (this.running.has(runId)) return this.requireRun(runId);
+    const state = this.ensureRunState(runId);
+    if (state.operations.discarding) {
+      return Promise.reject(new Error('Migration is being discarded.'));
+    }
+    if (state.operations.starting) return state.operations.starting;
+    if (state.operations.running) return this.requireRun(runId);
 
     const pending = this.startSingleFlight(runId, allowInterrupted);
-    this.starting.set(runId, pending);
-    void pending.then(
-      () => {
-        if (this.starting.get(runId) === pending) this.starting.delete(runId);
-      },
-      () => {
-        if (this.starting.get(runId) === pending) this.starting.delete(runId);
+    state.operations.starting = pending;
+    const clearStarting = () => {
+      if (state.operations.starting === pending) {
+        state.operations.starting = null;
+        if (!state.operations.running) {
+          state.control = null;
+        }
       }
-    );
+    };
+    void pending.then(clearStarting, clearStarting);
     return pending;
   }
 
   private async startSingleFlight(runId: string, allowInterrupted: boolean): Promise<MigrationRun> {
+    const state = this.ensureRunState(runId);
     const startingRun = await this.requireRun(runId);
     if (
       !allowInterrupted &&
@@ -1315,20 +1386,22 @@ export class LocalBenchlingMigrationCoordinator {
         this.publish(failed, 'Migration failed because an internal invariant was violated.');
         return failed;
       });
-    this.running.set(runId, operation);
+    state.operations.running = operation;
     void operation.finally(() => {
-      this.running.delete(runId);
-      this.controls.delete(runId);
+      if (state.operations.running === operation) {
+        state.operations.running = null;
+      }
+      state.control = null;
     });
     return Promise.race([started, operation]);
   }
 
   async pause(runId: string): Promise<MigrationRun> {
     const run = await this.requireRun(runId);
-    if (!this.running.has(runId) && !this.starting.has(runId)) {
+    if (!this.isRunExecutingOrStarting(runId)) {
       throw new Error('Migration is not currently running.');
     }
-    this.controls.set(runId, 'pause');
+    this.ensureRunState(runId).control = 'pause';
     this.publish(run, 'Pause requested. Finishing the current atomic operation.');
     return run;
   }
@@ -1364,8 +1437,8 @@ export class LocalBenchlingMigrationCoordinator {
 
   async cancelPreserved(runId: string): Promise<MigrationRun> {
     const run = await this.requireRun(runId);
-    if (this.running.has(runId) || this.starting.has(runId)) {
-      this.controls.set(runId, 'cancel_preserved');
+    if (this.isRunExecutingOrStarting(runId)) {
+      this.ensureRunState(runId).control = 'cancel_preserved';
       this.publish(run, 'Cancel requested. Captured evidence will be retained.');
       return run;
     }
@@ -1392,7 +1465,7 @@ export class LocalBenchlingMigrationCoordinator {
     ) {
       throw new Error('Only an incompatible projection-contract run can start over this way.');
     }
-    if (this.running.has(runId) || this.starting.has(runId)) {
+    if (this.isRunExecutingOrStarting(runId)) {
       throw new Error('Migration execution must stop before starting a new migration.');
     }
     const reason = run.lastError.details?.reason;
@@ -1412,7 +1485,7 @@ export class LocalBenchlingMigrationCoordinator {
     } finally {
       store.close();
     }
-    this.autoResumeSuppressed.add(runId);
+    this.ensureRunState(runId).autoResumeSuppressed = true;
     this.publish(
       failed,
       'Locked migration preserved. Select the same original export in a new migration.'
@@ -1424,11 +1497,22 @@ export class LocalBenchlingMigrationCoordinator {
     runId: string,
     options: { preserveRunState?: boolean } = {}
   ): Promise<ValidationReport | null> {
-    const run = options.preserveRunState
-      ? (await this.scanRuns()).find((candidate) => candidate.id === runId)
-      : await this.requireRun(runId);
-    if (!run) throw new Error(`Benchling migration ${runId} does not exist.`);
-    const store = this.openStore(run.workspacePath);
+    if (options.preserveRunState) {
+      let workspacePath = this.runs.get(runId)?.workspacePath ?? null;
+      if (!workspacePath) {
+        const scanned = await this.scanRuns({ readOnly: true });
+        workspacePath = scanned.find((candidate) => candidate.id === runId)?.workspacePath ?? null;
+      }
+      if (!workspacePath) throw new Error(`Benchling migration ${runId} does not exist.`);
+      const store = this.openReadOnlyStore(workspacePath);
+      try {
+        return store.getValidationReport(runId);
+      } finally {
+        store.close();
+      }
+    }
+    const run = await this.requireRun(runId);
+    const store = this.openReadOnlyStore(run.workspacePath);
     try {
       return store.getValidationReport(runId);
     } finally {
@@ -1437,33 +1521,35 @@ export class LocalBenchlingMigrationCoordinator {
   }
 
   unlock(runId: string): Promise<MigrationRun> {
-    const activeUnlock = this.unlocking.get(runId);
-    if (activeUnlock) return activeUnlock;
+    const state = this.ensureRunState(runId);
+    if (state.operations.discarding) {
+      return Promise.reject(new Error('Migration is being discarded.'));
+    }
+    if (state.operations.unlocking) return state.operations.unlocking;
 
     const operation = this.unlockSingleFlight(runId);
-    this.unlocking.set(runId, operation);
-    void operation.then(
-      () => {
-        if (this.unlocking.get(runId) === operation) this.unlocking.delete(runId);
-      },
-      () => {
-        if (this.unlocking.get(runId) === operation) this.unlocking.delete(runId);
+    state.operations.unlocking = operation;
+    const clear = () => {
+      if (state.operations.unlocking === operation) {
+        state.operations.unlocking = null;
       }
-    );
+    };
+    void operation.then(clear, clear);
     return operation;
   }
 
   private async unlockSingleFlight(runId: string): Promise<MigrationRun> {
-    if (this.recoveringLinkedItems.has(runId) && !this.queuedLocalExportOperations.has(runId)) {
+    const state = this.ensureRunState(runId);
+    if (state.operations.recovering && !state.operations.queuedRecovery) {
       throw new Error('Wait for linked-item recovery to finish before opening the notebook.');
     }
     const run = await this.requireRun(runId);
-    const alreadyHeld = this.heldMigrationMutationLeases.has(runId);
+    const alreadyHeld = state.holdsMutationLease;
     const releaseMutation = alreadyHeld
       ? null
       : tryAcquireWorkspaceMutationShared(run.workspacePath);
     if (!alreadyHeld && !releaseMutation) throw new Error('workspace_busy');
-    if (!alreadyHeld) this.heldMigrationMutationLeases.add(runId);
+    if (!alreadyHeld) state.holdsMutationLease = true;
     try {
       await unlockMigrationWorkspace({
         workspacePath: run.workspacePath,
@@ -1471,13 +1557,13 @@ export class LocalBenchlingMigrationCoordinator {
         now: this.now,
         openStore: this.openStore,
         assertMutationLeaseHeld: () => {
-          if (!this.heldMigrationMutationLeases.has(runId)) {
+          if (!state.holdsMutationLease) {
             throw new Error('workspace_mutation_lease_lost');
           }
         },
       });
     } finally {
-      if (!alreadyHeld) this.heldMigrationMutationLeases.delete(runId);
+      if (!alreadyHeld) state.holdsMutationLease = false;
       releaseMutation?.();
     }
     const unlocked = await this.requireRun(runId);
@@ -1485,16 +1571,23 @@ export class LocalBenchlingMigrationCoordinator {
     return unlocked;
   }
 
-  async discard(runId: string): Promise<void> {
-    if (
-      this.running.has(runId) ||
-      this.starting.has(runId) ||
-      this.unlocking.has(runId) ||
-      this.recoveringLinkedItems.has(runId) ||
-      this.localBundleIntake
-    ) {
-      throw new Error('Cancel the active migration before discarding it.');
+  discard(runId: string): Promise<void> {
+    if (this.hasActiveRunOperation(runId) || this.localBundleIntake || this.workspaceCreation) {
+      return Promise.reject(new Error('Cancel the active migration before discarding it.'));
     }
+    const state = this.ensureRunState(runId);
+    const operation = this.discardSingleFlight(runId, state);
+    state.operations.discarding = operation;
+    const clear = () => {
+      if (state.operations.discarding === operation) {
+        state.operations.discarding = null;
+      }
+    };
+    void operation.then(clear, clear);
+    return operation;
+  }
+
+  private async discardSingleFlight(runId: string, state: MigrationRunState): Promise<void> {
     const telemetry = this.deps.telemetry;
     const origin = telemetry?.captureOrigin();
     const run = await this.requireRun(runId);
@@ -1505,45 +1598,53 @@ export class LocalBenchlingMigrationCoordinator {
     if (resolve(run.workspacePath) !== expectedPath) {
       throw new Error('Migration workspace is outside the managed migration root.');
     }
-    const store = this.openStore(run.workspacePath);
-    let priorOutcome: import('./telemetry').BenchlingMigrationOutcome | null = null;
+    const releaseMutation = tryAcquireWorkspaceMutationShared(run.workspacePath);
+    if (!releaseMutation) throw new Error('workspace_busy');
+    state.holdsMutationLease = true;
     try {
-      const receipts = store.listMigrationTelemetryTerminalReceipts(run.id);
-      priorOutcome = receipts.at(-1)?.outcome ?? null;
+      const store = this.openStore(run.workspacePath);
+      let priorOutcome: import('./telemetry').BenchlingMigrationOutcome | null = null;
       try {
-        reconcileBenchlingMigrationTelemetryOutbox(
-          store,
-          this.deps.globalDb,
-          run.id,
-          this.deps.telemetry
-        );
-      } catch (error) {
-        console.warn('[benchling-migration] telemetry outbox reconciliation deferred', error);
+        const receipts = store.listMigrationTelemetryTerminalReceipts(run.id);
+        priorOutcome = receipts.at(-1)?.outcome ?? null;
+        try {
+          reconcileBenchlingMigrationTelemetryOutbox(
+            store,
+            this.deps.globalDb,
+            run.id,
+            this.deps.telemetry
+          );
+        } catch (error) {
+          console.warn('[benchling-migration] telemetry outbox reconciliation deferred', error);
+        }
+      } finally {
+        store.close();
       }
+      await this.deps.discardWorkspace(dirname(expectedPath));
+      if (priorOutcome && telemetry && origin) {
+        publishBenchlingMigrationDiscardDisposition(telemetry, origin, priorOutcome, this.nowMs());
+      }
+      state.workspacePath = null;
+      state.preparedLocalBundleZip = null;
+      state.control = null;
+      state.pendingImportDecisions.clear();
+      state.autoResumeSuppressed = true;
+      state.listeners.clear();
+      this.emitLifecycle({ kind: 'discarded', runId });
     } finally {
-      store.close();
+      state.holdsMutationLease = false;
+      releaseMutation();
     }
-    await this.deps.discardWorkspace(dirname(expectedPath));
-    if (priorOutcome && telemetry && origin) {
-      publishBenchlingMigrationDiscardDisposition(telemetry, origin, priorOutcome, this.nowMs());
-    }
-    this.runPaths.delete(runId);
-    this.preparedLocalBundleZips.delete(runId);
-    this.controls.delete(runId);
-    this.autoResumeSuppressed.add(runId);
-    this.listeners.delete(runId);
   }
 
   subscribeProgress(
     runId: string,
     listener: (progress: BenchlingMigrationCoordinatorProgress) => void
   ): () => void {
-    const listeners = this.listeners.get(runId) ?? new Set();
-    listeners.add(listener);
-    this.listeners.set(runId, listeners);
+    const state = this.ensureRunState(runId);
+    state.listeners.add(listener);
     return () => {
-      listeners.delete(listener);
-      if (listeners.size === 0) this.listeners.delete(runId);
+      state.listeners.delete(listener);
     };
   }
 
@@ -1551,15 +1652,16 @@ export class LocalBenchlingMigrationCoordinator {
     runId: string,
     onRunUpdated?: (run: MigrationRun) => void
   ): Promise<MigrationRun> {
+    const state = this.ensureRunState(runId);
     const run = await this.requireRun(runId);
     const releaseMutation = tryAcquireWorkspaceMutationShared(run.workspacePath);
     if (!releaseMutation) throw new Error('workspace_busy');
-    this.heldMigrationMutationLeases.add(runId);
+    state.holdsMutationLease = true;
     try {
       await recoverNativeCatalogRecordsWithDatabaseFence(this.deps.globalDb, run.workspacePath);
       return await this.executeWithHeldMutationLease(run, onRunUpdated);
     } finally {
-      this.heldMigrationMutationLeases.delete(runId);
+      state.holdsMutationLease = false;
       releaseMutation();
     }
   }
@@ -1569,6 +1671,7 @@ export class LocalBenchlingMigrationCoordinator {
     onRunUpdated?: (run: MigrationRun) => void
   ): Promise<MigrationRun> {
     const runId = run.id;
+    const state = this.ensureRunState(runId);
     if (!isLocalBundleRun(run)) {
       throw new Error('Only local Benchling export runs are supported.');
     }
@@ -1613,7 +1716,7 @@ export class LocalBenchlingMigrationCoordinator {
             destinationDb: this.deps.globalDb,
             archive: new ContentArchive(join(run.workspacePath, MIGRATION_DATA_DIR, 'archive')),
             now: this.now,
-            checkpoint: () => this.controls.get(runId) ?? 'continue',
+            checkpoint: () => state.control ?? 'continue',
             renderValidator: this.deps.renderValidator,
             persistPassedReport: persistMigrationWorkspaceReport,
             onPhaseTiming: traceLocalBundlePhaseTiming,
@@ -1645,7 +1748,7 @@ export class LocalBenchlingMigrationCoordinator {
           throw error;
         } finally {
           store.close();
-          this.preparedLocalBundleZips.delete(runId);
+          state.preparedLocalBundleZip = null;
         }
       })();
       if (!unlockOnPass) return completed;
@@ -1657,13 +1760,14 @@ export class LocalBenchlingMigrationCoordinator {
 
   private continueBestEffortImport(failed: MigrationRun): Promise<MigrationRun> {
     if (!hasPendingBestEffortFallback(failed)) return Promise.resolve(failed);
-    const existing = this.bestEffortRecovering.get(failed.id);
-    if (existing) return existing;
+    const state = this.ensureRunState(failed.id);
+    if (state.operations.discarding) return Promise.resolve(failed);
+    if (state.operations.bestEffort) return state.operations.bestEffort;
     const operation = this.continueBestEffortImportOnce(failed);
-    this.bestEffortRecovering.set(failed.id, operation);
+    state.operations.bestEffort = operation;
     const clear = () => {
-      if (this.bestEffortRecovering.get(failed.id) === operation) {
-        this.bestEffortRecovering.delete(failed.id);
+      if (state.operations.bestEffort === operation) {
+        state.operations.bestEffort = null;
       }
     };
     void operation.then(clear, clear);
@@ -1786,22 +1890,27 @@ export class LocalBenchlingMigrationCoordinator {
   }
 
   private scheduleAutomaticRestartResume(run: MigrationRun): void {
+    const state = this.ensureRunState(run.id);
     if (
       !isAutomaticRestartResume(run) ||
-      this.autoResumeSuppressed.has(run.id) ||
-      this.autoResuming.has(run.id)
+      state.autoResumeSuppressed ||
+      state.operations.autoResuming ||
+      state.operations.discarding
     ) {
       return;
     }
     const operation = this.automaticallyResumeInterruptedRun(run.id);
-    this.autoResuming.set(run.id, operation);
+    state.operations.autoResuming = operation;
     void operation.finally(() => {
-      if (this.autoResuming.get(run.id) === operation) this.autoResuming.delete(run.id);
+      if (state.operations.autoResuming === operation) {
+        state.operations.autoResuming = null;
+      }
     });
   }
 
   private async automaticallyResumeInterruptedRun(runId: string): Promise<void> {
-    while (!this.autoResumeSuppressed.has(runId)) {
+    const state = this.ensureRunState(runId);
+    while (!state.autoResumeSuppressed && !state.operations.discarding) {
       const run = await this.requireRun(runId).catch(() => null);
       if (!run || !isAutomaticRestartResume(run)) return;
 
@@ -1809,7 +1918,8 @@ export class LocalBenchlingMigrationCoordinator {
       if (
         !authorized ||
         !isAutomaticRestartResume(authorized) ||
-        this.autoResumeSuppressed.has(runId)
+        state.autoResumeSuppressed ||
+        state.operations.discarding
       ) {
         return;
       }
@@ -1846,7 +1956,8 @@ export class LocalBenchlingMigrationCoordinator {
   }
 
   private async requireRun(runId: string): Promise<MigrationRun> {
-    const knownPath = this.runPaths.get(runId);
+    const state = this.runs.get(runId);
+    const knownPath = state?.workspacePath ?? null;
     if (knownPath) {
       const store = this.openStore(knownPath);
       let run: MigrationRun | null;
@@ -1861,9 +1972,9 @@ export class LocalBenchlingMigrationCoordinator {
           ? this.retireUnsupportedProviderRun(recovered)
           : recovered;
       }
-      this.runPaths.delete(runId);
+      if (state) state.workspacePath = null;
     }
-    const runs = await this.scanRuns();
+    const runs = await this.scanRuns({ readOnly: false });
     const run = runs.find((candidate) => candidate.id === runId);
     if (!run) throw new Error(`Benchling migration ${runId} does not exist.`);
     const recovered = run.state === 'draft' ? this.recoverDraftRun(run) : run;
@@ -1936,7 +2047,7 @@ export class LocalBenchlingMigrationCoordinator {
     } finally {
       if (!existingStore) store.close();
     }
-    this.autoResumeSuppressed.add(candidate.id);
+    this.ensureRunState(candidate.id).autoResumeSuppressed = true;
     this.publish(failed, failed.lastError?.message);
     return failed;
   }
@@ -1957,7 +2068,14 @@ export class LocalBenchlingMigrationCoordinator {
   }
 
   private scheduleLinkedItemRecoveryRestart(run: MigrationRun): void {
-    if (!isActiveLinkedItemRecovery(run) || this.recoveringLinkedItems.has(run.id)) return;
+    const state = this.ensureRunState(run.id);
+    if (
+      !isActiveLinkedItemRecovery(run) ||
+      state.operations.recovering ||
+      state.operations.discarding
+    ) {
+      return;
+    }
     const rawOperation = (async () => {
       const release = await acquireWorkspaceMutationShared(run.workspacePath);
       try {
@@ -1978,19 +2096,21 @@ export class LocalBenchlingMigrationCoordinator {
       console.error('[benchling-migration] linked-item recovery restart failed', error);
       return this.requireRun(run.id);
     });
-    this.recoveringLinkedItems.set(run.id, operation);
+    state.operations.recovering = operation;
     const clear = () => {
-      if (this.recoveringLinkedItems.get(run.id) === operation) {
-        this.recoveringLinkedItems.delete(run.id);
+      if (state.operations.recovering === operation) {
+        state.operations.recovering = null;
       }
     };
     void operation.then(clear, clear);
   }
 
   private scheduleFailedBestEffortAppendRestart(run: MigrationRun): void {
+    const existingOps = this.runs.get(run.id)?.operations;
     if (
       (run.state !== 'unlocked' && run.state !== 'ready_to_unlock') ||
-      this.recoveringLinkedItems.has(run.id)
+      existingOps?.recovering ||
+      existingOps?.discarding
     )
       return;
     const store = this.openStore(run.workspacePath);
@@ -2026,7 +2146,8 @@ export class LocalBenchlingMigrationCoordinator {
     });
   }
 
-  private async scanRuns(): Promise<MigrationRun[]> {
+  private async scanRuns(options: { readOnly?: boolean } = {}): Promise<MigrationRun[]> {
+    const readOnly = options.readOnly === true;
     const entries = await readdir(this.deps.managedRootDir, { withFileTypes: true }).catch(
       (error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') return [];
@@ -2066,8 +2187,9 @@ export class LocalBenchlingMigrationCoordinator {
       } catch {
         continue;
       }
-      const store = this.openStore(workspacePath);
+      let store: MigrationStore | null = null;
       try {
+        store = readOnly ? this.openReadOnlyStore(workspacePath) : this.openStore(workspacePath);
         let run = store.getRun();
         if (!run) continue;
         const latestRecoveryAttempt = store.listLinkedItemRecoveryAttempts(run.id).at(-1);
@@ -2082,7 +2204,7 @@ export class LocalBenchlingMigrationCoordinator {
                   ? linkedItemRecovery.updatedAt
                   : run.updatedAt,
             };
-            store.saveRun(run);
+            if (!readOnly) store.saveRun(run);
           }
         } else if (run.linkedItemRecovery) {
           throw new Error(
@@ -2090,33 +2212,42 @@ export class LocalBenchlingMigrationCoordinator {
           );
         }
         if (
+          !readOnly &&
           run.scope.acquisition === 'local_bundle' &&
           run.state === 'action_required' &&
           run.lastError?.blocking === true &&
-          !this.running.has(run.id) &&
-          !this.starting.has(run.id)
+          !this.isRunExecutingOrStarting(run.id)
         ) {
           run = transitionMigrationRun(run, 'failed', this.now(), run.lastError);
           store.saveRun(run);
-          this.autoResumeSuppressed.add(run.id);
+          this.ensureRunState(run.id).autoResumeSuppressed = true;
         }
-        this.runPaths.set(run.id, run.workspacePath);
-        try {
-          reconcileBenchlingMigrationTelemetryOutbox(
-            store,
-            this.deps.globalDb,
-            run.id,
-            this.deps.telemetry
-          );
-        } catch (error) {
-          console.warn('[benchling-migration] telemetry outbox reconciliation deferred', error);
+        this.ensureRunState(run.id).workspacePath = run.workspacePath;
+        if (!readOnly) {
+          try {
+            reconcileBenchlingMigrationTelemetryOutbox(
+              store,
+              this.deps.globalDb,
+              run.id,
+              this.deps.telemetry
+            );
+          } catch (error) {
+            console.warn('[benchling-migration] telemetry outbox reconciliation deferred', error);
+          }
         }
         runs.push(run);
+      } catch (error) {
+        console.warn('[benchling-migration] skipping unreadable migration store during scan', {
+          workspacePath,
+          error,
+        });
       } finally {
-        store.close();
+        store?.close();
       }
     }
-    drainMainAnalyticsOutbox(this.deps.globalDb);
+    if (!readOnly) {
+      drainMainAnalyticsOutbox(this.deps.globalDb);
+    }
     return runs.sort(
       (left, right) =>
         Date.parse(right.updatedAt) - Date.parse(left.updatedAt) || left.id.localeCompare(right.id)
@@ -2144,11 +2275,12 @@ export class LocalBenchlingMigrationCoordinator {
       message,
       ...(store ? safeMigrationProgressFacts(run, store) : {}),
     };
-    for (const listener of this.listeners.get(run.id) ?? []) {
+    for (const listener of this.runs.get(run.id)?.listeners ?? []) {
       try {
         listener(progress);
       } catch {}
     }
+    this.emitLifecycle({ kind: 'progress', progress });
   }
 
   private readonly now = (): string => (this.deps.now ?? (() => new Date().toISOString()))();
@@ -2157,6 +2289,10 @@ export class LocalBenchlingMigrationCoordinator {
     this.deps.openStore
       ? this.deps.openStore(workspacePath)
       : openWorkspaceMigrationStore(workspacePath, this.deps.telemetry ?? null);
+  private readonly openReadOnlyStore = (workspacePath: string): MigrationStore =>
+    this.deps.openStore
+      ? this.deps.openStore(workspacePath)
+      : openWorkspaceMigrationStoreReadOnly(workspacePath);
 }
 
 export function isCoordinatorActiveRunCandidate(run: MigrationRun): boolean {
@@ -2228,10 +2364,10 @@ export function deriveMigrationProgressFacts(
     run.resumeState
       ? run.resumeState
       : run.state;
-  const warnings = scopedSkipWarnings(run, store);
+  const warnings: string[] = [];
 
   if (CAPTURE_PROGRESS_STATES.has(phase)) {
-    return { ...captureProgress(run.id, store), warnings };
+    return { completedItems: null, totalItems: null, warnings };
   }
   if (RELATIONSHIP_PROGRESS_STATES.has(phase)) {
     return { ...relationshipProgress(run.id, store), warnings };
@@ -2247,49 +2383,6 @@ export function deriveMigrationProgressFacts(
     };
   }
   return { completedItems: null, totalItems: null, warnings };
-}
-
-function captureProgress(
-  runId: string,
-  store: MigrationStore
-): Pick<MigrationProgressFacts, 'completedItems' | 'totalItems'> {
-  const jobs = store.listExportJobs(runId);
-  if (jobs.length === 0) return { completedItems: null, totalItems: null };
-  const activeJobIds = activeExportLeafJobIds(
-    jobs.map((job) => job.id),
-    store.listExportJobReplacements(runId)
-  );
-  const activeStatesBySourceItem = new Map<string, Array<(typeof jobs)[number]['state']>>();
-  const allSourceItems = new Set<string>();
-
-  for (const job of jobs) {
-    const sourceItemIds = exportJobSourceItemIds(job);
-    for (const sourceItemId of sourceItemIds) allSourceItems.add(sourceItemId);
-    if (!activeJobIds.has(job.id)) continue;
-    for (const sourceItemId of sourceItemIds) {
-      const states = activeStatesBySourceItem.get(sourceItemId) ?? [];
-      states.push(job.state);
-      activeStatesBySourceItem.set(sourceItemId, states);
-    }
-  }
-
-  const completedItems = [...allSourceItems].filter((sourceItemId) => {
-    const states = activeStatesBySourceItem.get(sourceItemId);
-    return (
-      states !== undefined && states.length > 0 && states.every((state) => state === 'captured')
-    );
-  }).length;
-  return { completedItems, totalItems: allSourceItems.size };
-}
-
-function exportJobSourceItemIds(
-  job: ReturnType<MigrationStore['listExportJobs']>[number]
-): string[] {
-  const authorizedSourceItemId =
-    job.directFolderAuthority?.sourceItemId ?? job.folderTreeAuthority?.sourceItemId;
-  return authorizedSourceItemId
-    ? [authorizedSourceItemId]
-    : [...new Set(job.sourceRoots.map((sourceRoot) => sourceRoot.id))];
 }
 
 function relationshipProgress(
@@ -2326,20 +2419,6 @@ function projectionProgress(
   return { completedItems, totalItems: sourceObjectIds.size };
 }
 
-function scopedSkipWarnings(run: MigrationRun, store: MigrationStore): string[] {
-  if (run.scope.kind === 'file') return [];
-  const plan =
-    run.scope.kind === 'folder'
-      ? store.getDirectFolderCapturePlan(run.id)
-      : store.getFolderTreeCapturePlan(run.id);
-  if (!plan) return [];
-  const skippedItemCount = plan.blockers.length;
-  if (skippedItemCount === 0) return [];
-  return [
-    `${skippedItemCount} unsupported source item${skippedItemCount === 1 ? '' : 's'} will be skipped and listed in the migration report.`,
-  ];
-}
-
 function isAutomaticRestartResume(run: MigrationRun): boolean {
   if (
     run.state === 'ready_to_unlock' &&
@@ -2351,18 +2430,12 @@ function isAutomaticRestartResume(run: MigrationRun): boolean {
   return (
     run.state === 'paused' &&
     run.lastError?.code === 'migration_interrupted' &&
-    run.resumeState !== null &&
-    RESTART_RECOVERABLE_STATES.has(run.resumeState)
+    isActiveProgressMigrationState(run.resumeState)
   );
 }
 
 function isActiveLinkedItemRecovery(run: MigrationRun): boolean {
-  return Boolean(
-    run.linkedItemRecovery &&
-    ['copying', 'parsing', 'awaiting_conflict_resolution', 'reconciling', 'validating'].includes(
-      run.linkedItemRecovery.state
-    )
-  );
+  return isActiveLinkedItemRecoveryState(run.linkedItemRecovery?.state);
 }
 
 function isLocalBundleScope(scope: MigrationRun['scope']): boolean {

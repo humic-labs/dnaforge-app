@@ -1,4 +1,4 @@
-import type { LimsPendingRef } from '../../shared/lims';
+import type { LimsPendingRef } from '@waypoint/scientific-artifacts/shared/lims';
 
 const ACTIONABLE_STATUS = new Set<LimsPendingRef['status']>(['open', 'draft', 'ambiguous']);
 

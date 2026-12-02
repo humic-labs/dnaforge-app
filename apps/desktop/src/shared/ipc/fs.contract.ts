@@ -1,7 +1,7 @@
 import type {
   AppendProjectMemoryEventInput,
   ProjectMemorySnapshot,
-} from '../../db/project-memory-owner';
+} from '../project-memory-owner';
 import type {
   FileDocumentClientFlush,
   FileDocumentClientFlushAck,

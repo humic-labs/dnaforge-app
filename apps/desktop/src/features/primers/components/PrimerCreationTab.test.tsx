@@ -3,9 +3,9 @@ import 'fake-indexeddb/auto';
 import {
   flushPendingUnsavedDraftWrites,
   readUnsavedDraft,
-} from '../../../shared/unsaved-draft-recovery';
+} from '../../../lib/unsaved-draft-recovery';
 import { documentLifecycle } from '../../../shared/document-lifecycle';
-import { isTabDirty } from '../../canvas/public/artifact-document-lifecycle';
+import { isTabDirty } from '../../canvas/artifact-document-lifecycle';
 
 import { userMessage } from '@waypoint/user-messages';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -16,6 +16,7 @@ import { useDesignStore } from '../../design/public/store';
 import type { SequenceDesign } from '../../design/public/types';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { peekEntityDetailsSession } from '../../entity-details/public/session';
+import '../../assembly/components/PrimerAssemblyUses';
 import { PrimerCreationTab } from './PrimerCreationTab';
 import { PrimerPublicationPendingError } from '../primer-artifact-service';
 import { useAuthStore } from '../../../stores/auth-store';
@@ -87,7 +88,8 @@ vi.mock('../../../components/confirm-dialog-store', () => ({
   confirmDialog: commandMocks.confirmDialog,
 }));
 
-vi.mock('../../lims/operations', () => ({
+vi.mock('../../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/operations')>()),
   getLimsSchemas: commandMocks.listSchemas,
   getLimsEntityHistory: async () => [],
   queryLimsPendingRefs: async () => [],

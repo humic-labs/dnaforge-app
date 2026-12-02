@@ -1,7 +1,7 @@
 import type { TrackAdmissionRequestV1 } from '@waypoint/genome-data';
 
 import type { IndexedGenomeVariantSourceState } from '../../shared/indexed-genome';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import type { AlignmentReferenceIdentity } from './alignment-header-client';
 import { admitTrackSource } from './track-admission';
 import { durableVariantSource } from './variant-source-state';

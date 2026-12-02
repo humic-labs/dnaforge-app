@@ -1,10 +1,4 @@
-import {
-  canvasCdsMetrics,
-  cdsReplacementZoomPresentation,
-  cdsZoomBandCenterOffset,
-  type CdsZoomPresentation,
-  indexedSequenceRevealMetrics as computeSequenceRevealMetrics,
-} from '@waypoint/platform';
+import { canvasCdsMetrics, cdsReplacementZoomPresentation, cdsZoomBandCenterOffset, type CdsZoomPresentation, indexedSequenceRevealMetrics as computeSequenceRevealMetrics } from '@waypoint/sequence-utils/rendering';
 
 import type { OverlayLayoutBands, OverlayTrack } from '../overlays/overlay-track';
 import type { Genome, RenderState } from '../../../types';

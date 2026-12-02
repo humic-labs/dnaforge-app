@@ -46,7 +46,7 @@ import * as databaseModule from './ipc/database';
 import { registerLimsIpcHandlers, registerLimsEntityInDb } from './lims';
 import * as migrationAdmission from './workspace-migration-admission';
 import { replaceNativeCatalogRecordInsideTx, insertAuditEvent } from './lims-engine-core';
-import { limsEntityFromRow } from '../shared/lims';
+import { limsEntityFromRow } from '@waypoint/scientific-artifacts/shared/lims';
 import { getEntityRowById } from './lims-engine-core';
 import { canonicalNativeMutationRequest } from './native-mutation-request';
 import { reconcileNativeCatalogRecordsFromFile } from './native-catalog-record-reconcile';

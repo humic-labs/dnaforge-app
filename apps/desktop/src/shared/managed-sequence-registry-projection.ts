@@ -1,15 +1,15 @@
-import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from './sequence-entity-schema';
+import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import {
   parseSequencePackageDocument,
   serializeSequencePackageDocument,
   type SequencePackageDocument,
-} from '../db/sequence-package';
+} from './sequence-package';
 import {
   MANAGED_SEQUENCE_CONTENT_FIELD,
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   type ManagedSequenceContentSummary,
-} from './managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export const MANAGED_SEQUENCE_PROJECTION_VERSION_FIELD = '_managedSequenceProjectionVersion';
 export const MANAGED_SEQUENCE_PROJECTION_VERSION = 3;

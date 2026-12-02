@@ -1,7 +1,7 @@
 import type { ChatEntityReferenceIpcRow } from './entity-reference-types';
 
 import { canonicalJson } from './canonical-json';
-import { isAbsolutePathLike } from './path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { molecularReferenceSnapshotIndex, resolveMolecularReference } from './molecular-reference';
 
 export type { ChatEntityReferenceIpcRow } from './entity-reference-types';

@@ -3,7 +3,7 @@ import { isDesktopRuntime } from '../../utils/environment';
 import { sequenceLegacyBaselineFingerprint } from '../../shared/sequence-document';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import { useToastStore } from '../../stores/toast-store';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useSequenceStore, type RecoveredDraftContent } from './store';
 import { deleteIndexedDbEntryIfUnchanged } from '../../shared/indexed-db-compare-delete';
 

@@ -7,7 +7,7 @@ import {
   type EntityRegistryReference,
 } from '../../services/entity-registry-reference';
 import { requestRegistryOpen } from '../../shared/registry-events';
-import { subscribeLimsRegistrationChanged } from '../lims/public/events';
+import { subscribeLimsRegistrationChanged } from '../lims/events';
 import { requestManagedSequenceMetadata } from '../sequence/public/managed-sequence-metadata';
 
 export function tabRegistryReference(tab: Tab | undefined): EntityRegistryReference | null {

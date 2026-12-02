@@ -30,20 +30,9 @@ export type HostedRouteReadiness =
   | 'invalid-response'
   | 'bridge-unavailable';
 
-type HostedBridgeWindow = Window & {
-  electronAPI?: {
-    hostedAi?: HostedAiBridge;
-    hostedCodex?: HostedCodexBridge;
-  };
-};
-
-function hostedBridgeWindow(): HostedBridgeWindow | null {
-  return typeof window === 'undefined' ? null : (window as HostedBridgeWindow);
-}
-
 export function hostedCodexBridge(): HostedCodexBridge | null {
   if (isHostedBrowserRuntime()) return hostedBrowserCodexBridge;
-  return hostedBridgeWindow()?.electronAPI?.hostedCodex ?? null;
+  return typeof window === 'undefined' ? null : (window.electronAPI?.hostedCodex ?? null);
 }
 
 function hostedContributionFailure(
@@ -84,64 +73,6 @@ export async function prepareHostedCodexContribution(
   } catch {
     return {
       started: false,
-      error: userMessage('guidance.dnaforge-ai-could-not-load-the-current-contribution-policy'),
-    };
-  }
-}
-
-export async function prepareHostedContribution(identity: {
-  readonly workflowId: string;
-  readonly runId: string;
-  readonly turnId: string;
-  readonly workspacePath: string | null;
-}): Promise<{
-  readonly started: boolean;
-  readonly turnBindingToken: string | null;
-  readonly error: UserMessage | null;
-}> {
-  const preferenceError = await useHostedContributionStore.getState().waitForSave();
-  if (preferenceError)
-    return {
-      started: false,
-      turnBindingToken: null,
-      error: toUserMessage(preferenceError, 'assistant.contributionSaveFailed'),
-    };
-  const hostedAi = bridge();
-  if (!hostedAi) {
-    return {
-      started: false,
-      turnBindingToken: null,
-      error: userMessage('assistant.unavailable'),
-    };
-  }
-  try {
-    const result = await hostedAi.prepareContribution({
-      surface: 'first_hosted_attempt',
-      ...identity,
-    });
-    if (!result.ok) {
-      return {
-        started: false,
-        turnBindingToken: null,
-        error: hostedContributionFailure(result),
-      };
-    }
-    if (result.started && !result.turnBindingToken) {
-      return {
-        started: false,
-        turnBindingToken: null,
-        error: userMessage('assistant.turnBindingFailed'),
-      };
-    }
-    return {
-      started: result.started,
-      turnBindingToken: result.turnBindingToken,
-      error: null,
-    };
-  } catch {
-    return {
-      started: false,
-      turnBindingToken: null,
       error: userMessage('guidance.dnaforge-ai-could-not-load-the-current-contribution-policy'),
     };
   }

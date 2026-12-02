@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { defineBlob } from '@waypoint/workspace-revisions';
 import { join } from 'node:path';
-import { parseLimsSchemaFields, type LimsRegistryPreview } from '../shared/lims';
+import { parseLimsSchemaFields, type LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import { ScientificObjectStore, hasAcceptedScientificWorkspace } from './scientific-object-store';
 
 export function acceptedScientificResourceIds(

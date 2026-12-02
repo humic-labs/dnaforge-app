@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
 import { withLimsScenarioSeedContext } from './lims-scenario-context';
 import { isDisposableScenarioProfileAuthorized } from './scenario-profile';

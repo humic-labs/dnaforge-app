@@ -107,7 +107,9 @@ class ComputeSchedulingOwnersTest(unittest.TestCase):
         self_test = self
         with (
             patch.object(
-                coverage, "_resolve_bam_path", return_value="https://example.org/a.bam"
+                coverage,
+                "_resolve_bam_path",
+                return_value="http://dnaforge-source:test-token-0123456789@127.0.0.1:8000/external/range-proxy/a.bam",
             ),
             patch.object(coverage, "_open_alignment") as opened,
             patch.object(coverage, "_coverage_precompute_workers", return_value=2),

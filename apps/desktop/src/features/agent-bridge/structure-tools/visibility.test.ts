@@ -1,12 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 const { activeHost } = vi.hoisted(() => ({ activeHost: vi.fn() }));
 import {
   isRegisteredStructureAgentVisible,
   type RegisteredStructureVisibilityCandidate,
 } from './visibility';
 
-vi.mock('../../page/public/embeds/structure3d/molstar/cache', () => ({
+vi.mock('../../page/embeds/structure3d/molstar/cache', () => ({
   hasActiveMolstarViewerHost: activeHost,
 }));
 const candidate = (id: string): RegisteredStructureVisibilityCandidate => ({

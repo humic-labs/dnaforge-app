@@ -7,7 +7,7 @@ import {
 } from '../../shared/scientific-file-types';
 import { SOFT_WARN_BYTES } from '../../shared/oversized-guard';
 import { LazyMolstarViewer } from '../page/public/embeds/structure3d/LazyMolstarViewer';
-import type { MolstarPlugin } from '../page/public/embeds/structure3d/molstar/cache';
+import type { MolstarPlugin } from '../page/embeds/structure3d/molstar/cache';
 import { DocumentInfoRow } from './DocumentInfoRow';
 import { useDisplayedSnapshot, usePreviewSource, type PreviewProps } from './use-preview-source';
 

@@ -2,7 +2,7 @@ import {
   createGetEntityLinkTool,
   GET_ENTITY_LINK_DESCRIPTION,
   getEntityLinkSchema,
-} from '../../ai/public/tools/entity-link';
+} from '../../ai/tools/entity-link';
 import {
   createInspectFastaKindTool,
   createClassifyFastaTool,
@@ -10,13 +10,13 @@ import {
   classifyFastaSchema,
   INSPECT_FASTA_KIND_DESCRIPTION,
   CLASSIFY_FASTA_DESCRIPTION,
-} from '../../ai/public/tools/fasta-kind';
+} from '../../ai/tools/fasta-kind';
 import {
   createDeletePrimerTool,
   createRemovePrimerBindingTool,
   deletePrimerSchema,
   removePrimerBindingSchema,
-} from '../../ai/public/tools/remove-primer';
+} from '../../ai/tools/remove-primer';
 import {
   createCreateNotebookTool,
   createUpdateNotebookTool,
@@ -30,40 +30,40 @@ import {
   UPDATE_NOTEBOOK_DESCRIPTION,
   GET_NOTEBOOK_DESCRIPTION,
   NOTEBOOK_REFERENCE_DESCRIPTION,
-} from '../../ai/public/tools/notebooks';
+} from '../../ai/tools/notebooks';
 import {
   createUpdateAssemblyPrimerTool,
   updateAssemblyPrimerSchema,
   UPDATE_ASSEMBLY_PRIMER_DESCRIPTION,
-} from '../../ai/public/tools/update-assembly-primer';
+} from '../../ai/tools/update-assembly-primer';
 import {
   createSaveDesignPrimersTool,
   saveDesignPrimersSchema,
   SAVE_DESIGN_PRIMERS_DESCRIPTION,
-} from '../../ai/public/tools/save-design-primers';
+} from '../../ai/tools/save-design-primers';
 import {
   createCreateStrainTool,
   createStrainSchema,
   createListScientificObjectsTool,
   listScientificObjectsSchema,
-} from '../../ai/public/tools/strain-lifecycle';
+} from '../../ai/tools/strain-lifecycle';
 import {
   createSearchPrimerMatchesTool,
   projectPrimerMatchPreparation,
   searchPrimerMatchesSchema,
-} from '../../ai/public/tools/search-primer-matches';
+} from '../../ai/tools/search-primer-matches';
 import {
   createCreateSequenceProductTool,
   createSequenceProductSchema,
-} from '../../ai/public/tools/create-sequence-product';
+} from '../../ai/tools/create-sequence-product';
 import {
   createCreatePcrProductTool,
   createPcrProductSchema,
-} from '../../ai/public/tools/create-pcr-product';
+} from '../../ai/tools/create-pcr-product';
 import {
   createSubmitScientificChangesTool,
   submitScientificChangesSchema,
-} from '../../ai/public/tools/submit-scientific-changes';
+} from '../../ai/tools/submit-scientific-changes';
 import { defineRendererToolCatalog, resultSdkRendererTool } from './types';
 import { READ_ONLY_IDEMPOTENT_MCP_ANNOTATIONS } from './helpers';
 import {
@@ -84,7 +84,7 @@ import {
   saveDesignPrimersOutputSchema,
   createStrainOutputSchema,
   listScientificObjectsOutputSchema,
-} from '../../ai/public/tools/scientific-authoring-output-schemas';
+} from '../../ai/tools/scientific-authoring-output-schemas';
 
 export const scientificAuthoringTools = defineRendererToolCatalog({
   inspect_fasta_kind: {

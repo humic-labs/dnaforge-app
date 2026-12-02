@@ -6,6 +6,11 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./shortcuts": {
+      "types": "./src/shortcuts.ts",
+      "import": "./src/shortcuts.ts",
+      "default": "./src/shortcuts.ts"
+    },
     "./wheel-motion": {
       "types": "./src/wheel-motion.ts",
       "import": "./src/wheel-motion.ts",
@@ -41,6 +46,9 @@
     "waypoint"
   ],
   "license": "GPL-3.0-only",
+  "dependencies": {
+    "@waypoint/sequence-utils": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "typescript": "^5.3.0",
@@ -50,6 +58,9 @@
     "*": {
       "input-ownership": [
         "./src/input-ownership.ts"
+      ],
+      "shortcuts": [
+        "./src/shortcuts.ts"
       ]
     }
   }

@@ -3,7 +3,7 @@ import {
   readOriginDetails,
 } from '../shared/primer-reference-path';
 import { platform } from '../platform';
-import { stripTrailingSep } from '../shared/path-boundary';
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { SqliteIpcValue } from '../shared/sqlite-ipc';
 import { catalogIconContext } from '../shared/catalog-icon-context';
 import type { EntityColorContext } from '../shared/entity-color-family';

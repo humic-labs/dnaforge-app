@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Application, Container } from 'pixi.js';
-import { cdsReplacementZoomPresentation } from '@waypoint/platform';
+import { cdsReplacementZoomPresentation } from '@waypoint/sequence-utils/rendering';
 import { IndexedPixiLinearRenderer } from './indexed-linear-renderer';
 import type { Feature, Genome, RenderState } from '../../types';
 import { cdsRendererInternals, installMeasureTextCanvasContext } from './cds-parity-test-internals';

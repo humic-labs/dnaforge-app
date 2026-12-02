@@ -5,8 +5,8 @@ vi.mock('../structure-drawer/inspection-continuation', () => ({
   openContinuationSource: vi.fn(),
 }));
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../canvas/public/store';
-import { openStructureInspection } from '../structure-drawer/public/structure-inspection';
+import { useCanvasStore } from '../canvas/store';
+import { openStructureInspection } from '../structure-drawer/structure-inspection';
 import { prepareInspectionPrediction } from '../structure-drawer/public/inspection-prediction';
 import { importComputeResult } from './import-result';
 

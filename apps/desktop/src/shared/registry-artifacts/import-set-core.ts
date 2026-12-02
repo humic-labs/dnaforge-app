@@ -1,11 +1,11 @@
 import type { ArtifactHistoryPort } from '../artifact-operation-ports';
-import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '../path-boundary';
+import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   LimsImportPlan,
   LimsImportPlanMappingConfidence,
   LimsImportPlanSourceKind,
   LimsImportColumnMappingMode,
-} from '../lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { sha256Hex } from '../sha256';
 
 import type { ArtifactIO } from '../artifact-io';

@@ -13,11 +13,11 @@ import type {
   LimsFieldDefinition,
   LimsFieldType,
   LimsSchemaDefinitionView,
-} from '../../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   SEQUENCE_INTRINSIC_FIELD_DEFINITIONS,
   isDerivedSequencePropertyField,
-} from '../../../../shared/sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import { SchemaOriginBadge } from '../../../../shared/components/SchemaOriginBadge';
 import { defineLimsSchema, refineLimsSchema } from '../../operations';
 import type { RegistrySchemaSource } from './registry-schema-library-types';

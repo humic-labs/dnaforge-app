@@ -14,16 +14,16 @@ import type { SequenceDesign } from '../../design/public/types';
 import {
   mocloAssemblySchemaOptions,
   type MocloKitDefinition,
-} from '../../design/public/moclo-kit-definition';
+} from '../../design/moclo-kit-definition';
 import {
   loadMocloSchemaCatalog,
   subscribeMocloSchemaCatalog,
-} from '../../design/public/moclo-schema-catalog';
-import { selectedGoldenGateKit } from '../../design/public/golden-gate-schema-command';
+} from '../../design/moclo-schema-catalog';
+import { selectedGoldenGateKit } from '../../design/golden-gate-schema-command';
 import { FilterableSelect } from './FilterableSelect';
 import { MocloKitBuilderDialog } from './MocloKitBuilderDialog';
 import { useDesignStore } from '../../design/public/store';
-import type { GoldenGateAssemblySchema } from '../../design/public/golden-gate-schema';
+import type { GoldenGateAssemblySchema } from '../../design/golden-gate-schema';
 
 type InventoryState =
   | { status: 'loading'; definitions: MocloKitDefinition[] }

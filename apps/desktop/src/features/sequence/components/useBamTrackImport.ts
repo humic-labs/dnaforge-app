@@ -541,6 +541,9 @@ export function useBamTrackImport(genome: BamTrackGenome): BamTrackImportControl
                 locator: materialization.locator,
                 sessionId: materialization.sessionId,
                 generation: materialization.generation,
+                ...(materialization.nativeBamUrl
+                  ? { nativeBamUrl: materialization.nativeBamUrl }
+                  : {}),
                 ...(materialization.tileBaseUrl
                   ? { tileBaseUrl: materialization.tileBaseUrl }
                   : {}),
@@ -939,6 +942,9 @@ export function useBamTrackImport(genome: BamTrackGenome): BamTrackImportControl
                   locator: materialization.locator,
                   sessionId: materialization.sessionId,
                   generation: materialization.generation,
+                  ...(materialization.nativeBamUrl
+                    ? { nativeBamUrl: materialization.nativeBamUrl }
+                    : {}),
                   ...(materialization.tileBaseUrl
                     ? { tileBaseUrl: materialization.tileBaseUrl }
                     : {}),

@@ -5,7 +5,7 @@ import type Database from 'better-sqlite3';
 
 import { handleGroup } from '../../shared/ipc-contract';
 import type { CatalogRecordPresentationKind } from '../../shared/catalog-entity';
-import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   WorkspaceBrowserCatalogEntry,
   WorkspaceBrowserFilesystemEntry,

@@ -203,7 +203,8 @@ describe('Sanger linear-renderer paint receipt owner', () => {
         expect(paint).toHaveBeenCalledTimes(1);
         const args = paint.mock.calls[0]![0];
         const mask = f.renderer.getPresentedTrackScrollReceipt();
-        expect(args.contentClipTopPx).toBe(zone === 'above-legacy' ? 0 : mask.contentClipTopPx);
+        expect(mask).not.toBeNull();
+        expect(args.contentClipTopPx).toBe(zone === 'above-legacy' ? 0 : mask!.contentClipTopPx);
         expect(receipt(f.renderer, f.track.id, f.data)).not.toBeNull();
       } finally {
         paint.mockRestore();

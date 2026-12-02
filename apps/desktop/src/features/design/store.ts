@@ -1,4 +1,3 @@
-import { userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { create, type StateCreator } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
@@ -24,7 +23,7 @@ import type {
   AssemblyWorkbenchDesignState,
   HomologyTemplateBasis,
 } from './types';
-import { getComposedSequence } from './types';
+import { ENZYME_SPECS, getComposedSequence } from './types';
 import {
   emptyDesignRegion,
   normalizeAssemblySlots,
@@ -49,19 +48,19 @@ import {
   createAssemblyDispatcher,
   legacyStatusToAssemblyState,
   normalizeAssemblyDesign,
-} from '../assembly/public/dispatcher';
+} from './assembly-engine/dispatcher';
 import {
   acceptedAssemblyVersionActivatesDesign,
   appendAcceptedAssemblyVersionToDesign,
-} from '../assembly/public/accepted-finalization';
-import { sequenceDesignFromAcceptedAssemblyVersion } from '../assembly/public/accepted-reopen';
-import type { AcceptedAssemblyVersion } from '../assembly/public/accepted-types';
-import type { RichSequenceFragment } from '../sequence-clipboard/public/rich-sequence-clipboard';
+} from './assembly-engine/accepted-finalization';
+import { sequenceDesignFromAcceptedAssemblyVersion } from './assembly-engine/accepted-reopen';
+import type { AcceptedAssemblyVersion } from './assembly-engine/accepted-types';
+import type { RichSequenceFragment } from '../sequence-clipboard/rich-sequence-clipboard';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../junction-workbench/public/AssemblyWorkbenchReducer';
-import { reconcileAssemblyWorkbenchState } from '../junction-workbench/public/AssemblyWorkbenchIdentity';
+} from './workbench/AssemblyWorkbenchReducer';
+import { reconcileAssemblyWorkbenchState } from './workbench/AssemblyWorkbenchIdentity';
 import {
   recomputePrimers,
   updatePrimerPbsLength,
@@ -72,17 +71,15 @@ import {
   computePbsSequence,
   forwardSpacerIsSeparateCargo,
   computeGoldenGatePrimers,
-  isGoldenGateJunctionOffsetLocked,
   reverseComplement,
   spacerContributesToAnnealing,
-  isPalindrome,
   identifyJunctions,
   getHomologyTemplateBasis,
 } from './algorithms/draft-assembly';
 import { switchAssemblyMethodPreservingDraft } from './assembly-method-drafts';
 
-import { createAppTmCalculator, useSettingsStore } from '../junction-workbench/public/settings';
-import { deriveAssemblyIssues } from '../assembly/public/issues/assembly-issues';
+import { createAppTmCalculator, useSettingsStore } from '../../shared/cloning/pcr-settings';
+import { deriveAssemblyIssues } from './assembly-engine/assembly-issues';
 import {
   collectInternalCutSiteMarkers,
   markerHighlightRange,
@@ -690,18 +687,21 @@ function hydrateGoldenGateDesign(
     computedJunctionPositions.set(i, junctionPos);
   }
 
+  const overhangLength = ENZYME_SPECS[design.goldenGateConfig.enzyme].overhangLength;
+  const halfLeft = Math.floor(overhangLength / 2);
+
   const goldenGateJunctions = design.goldenGateJunctions.map((jxn) => {
     const junctionPosition =
       computedJunctionPositions.get(jxn.junctionIndex) ?? jxn.junctionPosition;
 
     const storedOffset = typeof jxn.offset === 'number' ? jxn.offset : 0;
-    const offset = jxn.source?.type === 'rd-fixed' ? 2 : storedOffset;
+    const offset = jxn.source?.type === 'rd-fixed' ? halfLeft : storedOffset;
 
-    const overhangStart = junctionPosition - 2 + offset;
-    const overhangEnd = overhangStart + 4;
+    const overhangStart = junctionPosition - halfLeft + offset;
+    const overhangEnd = overhangStart + overhangLength;
 
     let overhang = '';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < overhangLength; i++) {
       const idx = (((overhangStart + i) % seqLen) + seqLen) % seqLen;
       overhang += composedSequence[idx];
     }
@@ -1461,23 +1461,6 @@ export const useDesignStore = create<DesignState & DesignActions>()(
             colorIndex: regionData.colorIndex ?? nextRegionColorIndex(existingRegions),
           };
 
-          try {
-            localStorage.setItem(
-              '__DEBUG_PASTE__',
-              JSON.stringify({
-                timestamp: new Date().toISOString(),
-                input: {
-                  sourceType: regionData.sourceType,
-                  rdOverhangs: regionData.rdOverhangs,
-                },
-                created: {
-                  sourceType: region.sourceType,
-                  rdOverhangs: region.rdOverhangs,
-                },
-              })
-            );
-          } catch (e) {}
-
           const insertIndex = clampRegionInsertIndex(index, existingRegions.length);
 
           const newRegions = [...existingRegions];
@@ -2212,121 +2195,22 @@ export const useDesignStore = create<DesignState & DesignActions>()(
           const design = state.designs[designId];
           if (!design || !design.goldenGateJunctions || !design.goldenGateConfig) return state;
 
-          const targetJunction = design.goldenGateJunctions.find(
-            (junction) => junction.junctionIndex === junctionIndex
-          );
-          if (!targetJunction || isGoldenGateJunctionOffsetLocked(targetJunction)) return state;
-
-          const composedSequence = getComposedSequence(design.regions, design.spacers);
-          const seqLen = composedSequence.length;
-
-          const updatedJunctions = design.goldenGateJunctions.map((junction) => {
-            if (junction.junctionIndex !== junctionIndex) return junction;
-
-            const junctionPos = junction.junctionPosition;
-            const overhangStart = junctionPos - 2 + newOffset;
-            const overhangEnd = overhangStart + 4;
-
-            let overhang = '';
-            for (let i = 0; i < 4; i++) {
-              const idx = (((overhangStart + i) % seqLen) + seqLen) % seqLen;
-              overhang += composedSequence[idx];
-            }
-
-            return {
-              ...junction,
+          const result = applyAssemblyWorkbenchCommand({
+            design,
+            viewState: createAssemblyWorkbenchViewState(design),
+            command: {
+              type: 'setGoldenGateOffset',
+              junctionIndex,
               offset: newOffset,
-              overhangStart,
-              overhangEnd,
-              overhang,
-            };
+              expectedDesignVersion: design.version,
+            },
           });
-
-          const usedOverhangs = new Set<string>();
-          const goldenGateJunctions = updatedJunctions.map((junction) => {
-            let validationError: string | undefined;
-            let isValid = true;
-
-            if (usedOverhangs.has(junction.overhang)) {
-              validationError = userMessageWithValues(
-                'assembly.overhang.duplicate-overhang-value0',
-                { value0: userMessageValue(junction.overhang) }
-              );
-              isValid = false;
-            } else if (isPalindrome(junction.overhang)) {
-              validationError = userMessageWithValues(
-                'assembly.overhang.palindromic-overhang-value0-risk-of-self-ligation',
-                { value0: userMessageValue(junction.overhang) }
-              );
-              isValid = false;
-            }
-
-            usedOverhangs.add(junction.overhang);
-
-            return {
-              ...junction,
-              isValid,
-              validationError,
-            };
-          });
-
-          const existingPbsLengths = new Map<string, number>();
-          for (const pair of design.designPrimers) {
-            const fwdLen = pair.forward.pbs.end - pair.forward.pbs.start;
-            const revLen = pair.reverse.pbs.end - pair.reverse.pbs.start;
-            existingPbsLengths.set(`${pair.fragmentIndex}-forward`, fwdLen);
-            existingPbsLengths.set(`${pair.fragmentIndex}-reverse`, revLen);
-          }
-
-          const newPrimers = computeGoldenGatePrimers(
-            design.regions,
-            goldenGateJunctions,
-            design.topology,
-            design.goldenGateConfig.enzyme,
-            design.spacers,
-            design.primerDesignConstraints?.targetPcrTm ?? useSettingsStore.getState().defaultPcrTm,
-            createAppTmCalculator(design.pcrPolymerase)
-          );
-
-          const designPrimers = newPrimers.map((pair) => {
-            const fwdPbsLen = existingPbsLengths.get(`${pair.fragmentIndex}-forward`);
-            const revPbsLen = existingPbsLengths.get(`${pair.fragmentIndex}-reverse`);
-
-            return {
-              ...pair,
-              forward:
-                fwdPbsLen && fwdPbsLen !== pair.forward.pbs.end - pair.forward.pbs.start
-                  ? updatePrimerPbsLength(
-                      pair.forward,
-                      fwdPbsLen,
-                      design.regions,
-                      design.spacers,
-                      createAppTmCalculator(design.pcrPolymerase)
-                    )
-                  : pair.forward,
-              reverse:
-                revPbsLen && revPbsLen !== pair.reverse.pbs.end - pair.reverse.pbs.start
-                  ? updatePrimerPbsLength(
-                      pair.reverse,
-                      revPbsLen,
-                      design.regions,
-                      design.spacers,
-                      createAppTmCalculator(design.pcrPolymerase)
-                    )
-                  : pair.reverse,
-            };
-          });
+          if (result.status !== 'applied') return state;
 
           return {
             designs: {
               ...state.designs,
-              [designId]: {
-                ...design,
-                goldenGateJunctions,
-                designPrimers,
-                version: nextAssemblyVersion(design),
-                updatedAt: new Date(),
-              },
+              [designId]: result.nextDesign,
             },
           };
         });

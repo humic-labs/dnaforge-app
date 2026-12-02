@@ -190,7 +190,7 @@ function adjustDeletedRangesForDelete(
   deleteEnd: number
 ): DeletedRange[] {
   const deleteLen = deleteEnd - deleteStart;
-  return ranges
+  const adjusted = ranges
     .map((range) => {
       if (range.start >= deleteEnd) {
         return { start: range.start - deleteLen, end: range.end - deleteLen };
@@ -213,29 +213,122 @@ function adjustDeletedRangesForDelete(
       return range;
     })
     .filter((r): r is DeletedRange => r !== null && r.end > r.start);
+  return mergeDeletedRangeList([], adjusted);
 }
 function addToSubstitutedRanges(
   ranges: SubstitutedRange[],
   pos: number,
   originalChar: string
 ): SubstitutedRange[] {
-  const result: SubstitutedRange[] = [];
-  let merged = false;
+  const withoutPos: SubstitutedRange[] = [];
+  let effectiveOriginal = originalChar;
   for (const range of ranges) {
-    if (!merged && range.end === pos) {
-      result.push({ start: range.start, end: pos + 1, original: range.original + originalChar });
-      merged = true;
-    } else if (!merged && range.start === pos + 1) {
-      result.push({ start: pos, end: range.end, original: originalChar + range.original });
-      merged = true;
+    if (pos >= range.start && pos < range.end) {
+      effectiveOriginal = range.original[pos - range.start] ?? originalChar;
+      if (pos > range.start) {
+        withoutPos.push({
+          start: range.start,
+          end: pos,
+          original: range.original.slice(0, pos - range.start),
+        });
+      }
+      if (pos + 1 < range.end) {
+        withoutPos.push({
+          start: pos + 1,
+          end: range.end,
+          original: range.original.slice(pos + 1 - range.start),
+        });
+      }
     } else {
-      result.push(range);
+      withoutPos.push(range);
     }
   }
-  if (!merged) {
-    result.push({ start: pos, end: pos + 1, original: originalChar });
+  withoutPos.push({ start: pos, end: pos + 1, original: effectiveOriginal });
+  return mergeAdjacentSubstitutedRanges(withoutPos);
+}
+function restoreSubstitutedForSoftDelete(
+  sequence: string,
+  ranges: SubstitutedRange[],
+  deleteStart: number,
+  deleteEnd: number
+): { sequence: string; substitutedRanges: SubstitutedRange[] } {
+  if (ranges.length === 0 || deleteEnd <= deleteStart) {
+    return { sequence, substitutedRanges: ranges };
   }
-  return result.sort((a, b) => a.start - b.start);
+  let changed = false;
+  let nextSequence = sequence;
+  const remaining: SubstitutedRange[] = [];
+  for (const range of ranges) {
+    if (range.end <= deleteStart || range.start >= deleteEnd) {
+      remaining.push(range);
+      continue;
+    }
+    changed = true;
+    const overlapStart = Math.max(range.start, deleteStart);
+    const overlapEnd = Math.min(range.end, deleteEnd);
+    const originalSlice = range.original.slice(
+      overlapStart - range.start,
+      overlapEnd - range.start
+    );
+    nextSequence =
+      nextSequence.slice(0, overlapStart) + originalSlice + nextSequence.slice(overlapEnd);
+    if (range.start < overlapStart) {
+      remaining.push({
+        start: range.start,
+        end: overlapStart,
+        original: range.original.slice(0, overlapStart - range.start),
+      });
+    }
+    if (range.end > overlapEnd) {
+      remaining.push({
+        start: overlapEnd,
+        end: range.end,
+        original: range.original.slice(overlapEnd - range.start),
+      });
+    }
+  }
+  return changed ? { sequence: nextSequence, substitutedRanges: remaining } : { sequence, substitutedRanges: ranges };
+}
+function subtractRanges(
+  base: Array<{ start: number; end: number }>,
+  excluded: Array<{ start: number; end: number }>
+): Array<{ start: number; end: number }> {
+  if (excluded.length === 0 || base.length === 0) return base;
+  const sortedExcluded = [...excluded].sort((a, b) => a.start - b.start);
+  const result: Array<{ start: number; end: number }> = [];
+  for (const seg of base) {
+    let cursor = seg.start;
+    for (const ex of sortedExcluded) {
+      if (ex.end <= cursor) continue;
+      if (ex.start >= seg.end) break;
+      if (ex.start > cursor) {
+        result.push({ start: cursor, end: ex.start });
+      }
+      cursor = Math.max(cursor, ex.end);
+      if (cursor >= seg.end) break;
+    }
+    if (cursor < seg.end) {
+      result.push({ start: cursor, end: seg.end });
+    }
+  }
+  return result;
+}
+function mergeDeletedRangeList(
+  existing: DeletedRange[],
+  additions: Array<{ start: number; end: number }>
+): DeletedRange[] {
+  if (additions.length === 0) return existing;
+  const combined = [...existing, ...additions].sort((a, b) => a.start - b.start);
+  const merged: DeletedRange[] = [];
+  for (const range of combined) {
+    const last = merged[merged.length - 1];
+    if (last && last.end >= range.start) {
+      last.end = Math.max(last.end, range.end);
+    } else {
+      merged.push({ start: range.start, end: range.end });
+    }
+  }
+  return merged;
 }
 function mergeAdjacentSubstitutedRanges(ranges: SubstitutedRange[]): SubstitutedRange[] {
   const sorted = [...ranges].sort((a, b) => a.start - b.start);
@@ -666,20 +759,28 @@ function reduceDeleteBeforeAction(
       pendingPrimerBindings: newPendingPrimerBindings,
     });
   }
+  const restored = restoreSubstitutedForSoftDelete(
+    state.sequence,
+    state.substitutedRanges,
+    deletePos,
+    deletePos + 1
+  );
   const newDeletedRanges = addToDeletedRanges(state.deletedRanges, deletePos);
   const newState: EditorState = {
     ...state,
+    sequence: restored.sequence,
     cursor: deletePos,
     isDirty: true,
     deletedRanges: newDeletedRanges,
+    substitutedRanges: restored.substitutedRanges,
   };
   return pushHistory(newState, {
-    sequence: state.sequence,
+    sequence: restored.sequence,
     cursor: deletePos,
     annotations: state.annotations,
     insertedRanges: state.insertedRanges,
     deletedRanges: newDeletedRanges,
-    substitutedRanges: state.substitutedRanges,
+    substitutedRanges: restored.substitutedRanges,
     pendingPrimerBindings: state.pendingPrimerBindings,
   });
 }
@@ -741,19 +842,27 @@ function reduceDeleteAfterAction(
       pendingPrimerBindings: newPendingPrimerBindings,
     });
   }
+  const restored = restoreSubstitutedForSoftDelete(
+    state.sequence,
+    state.substitutedRanges,
+    deletePos,
+    deletePos + 1
+  );
   const newDeletedRanges = addToDeletedRanges(state.deletedRanges, deletePos);
   const newState: EditorState = {
     ...state,
+    sequence: restored.sequence,
     isDirty: true,
     deletedRanges: newDeletedRanges,
+    substitutedRanges: restored.substitutedRanges,
   };
   return pushHistory(newState, {
-    sequence: state.sequence,
+    sequence: restored.sequence,
     cursor: state.cursor,
     annotations: state.annotations,
     insertedRanges: state.insertedRanges,
     deletedRanges: newDeletedRanges,
-    substitutedRanges: state.substitutedRanges,
+    substitutedRanges: restored.substitutedRanges,
     pendingPrimerBindings: state.pendingPrimerBindings,
   });
 }
@@ -777,29 +886,55 @@ function reduceDeleteSelectionAction(state: EditorState): EditorState {
   let newDeletedRanges = state.deletedRanges;
   let newSubstitutedRanges = state.substitutedRanges;
   let newPendingPrimerBindings = state.pendingPrimerBindings;
+  let didSoftDelete = false;
   for (const range of ranges) {
-    for (let pos = range.end - 1; pos >= range.start; pos--) {
-      if (isPositionInDeletedRange(pos, state.deletedRanges)) continue;
-      if (isPositionInInsertedRange(pos, newInsertedRanges)) {
-        newAnnotations = adjustAnnotationsForDelete(
-          newAnnotations,
-          pos,
-          pos + 1,
-          newSequence.length
-        );
-        newSequence = newSequence.slice(0, pos) + newSequence.slice(pos + 1);
-        newInsertedRanges = adjustInsertedRangesForDelete(newInsertedRanges, pos, pos + 1);
-        newDeletedRanges = adjustDeletedRangesForDelete(newDeletedRanges, pos, pos + 1);
-        newSubstitutedRanges = adjustSubstitutedRangesForDelete(newSubstitutedRanges, pos, pos + 1);
-        newPendingPrimerBindings = adjustPendingPrimerBindingsForDelete(
-          newPendingPrimerBindings,
-          pos,
-          pos + 1
-        );
-        if (pos < newCursor) newCursor--;
-      } else {
-        newDeletedRanges = addToDeletedRanges(newDeletedRanges, pos);
+    const insertedSegments: Array<{ start: number; end: number }> = [];
+    for (const inserted of newInsertedRanges) {
+      const start = Math.max(range.start, inserted.start);
+      const end = Math.min(range.end, inserted.end);
+      if (start < end) {
+        insertedSegments.push({ start, end });
       }
+    }
+    insertedSegments.sort((a, b) => a.start - b.start);
+    const nonInserted = subtractRanges([range], insertedSegments);
+    const newlyDeleted = subtractRanges(nonInserted, newDeletedRanges);
+    if (newlyDeleted.length > 0) {
+      didSoftDelete = true;
+      for (const seg of newlyDeleted) {
+        const restored = restoreSubstitutedForSoftDelete(
+          newSequence,
+          newSubstitutedRanges,
+          seg.start,
+          seg.end
+        );
+        newSequence = restored.sequence;
+        newSubstitutedRanges = restored.substitutedRanges;
+      }
+      newDeletedRanges = mergeDeletedRangeList(newDeletedRanges, newlyDeleted);
+    }
+    for (let i = insertedSegments.length - 1; i >= 0; i--) {
+      const seg = insertedSegments[i];
+      newAnnotations = adjustAnnotationsForDelete(
+        newAnnotations,
+        seg.start,
+        seg.end,
+        newSequence.length
+      );
+      newSequence = newSequence.slice(0, seg.start) + newSequence.slice(seg.end);
+      newInsertedRanges = adjustInsertedRangesForDelete(newInsertedRanges, seg.start, seg.end);
+      newDeletedRanges = adjustDeletedRangesForDelete(newDeletedRanges, seg.start, seg.end);
+      newSubstitutedRanges = adjustSubstitutedRangesForDelete(
+        newSubstitutedRanges,
+        seg.start,
+        seg.end
+      );
+      newPendingPrimerBindings = adjustPendingPrimerBindingsForDelete(
+        newPendingPrimerBindings,
+        seg.start,
+        seg.end
+      );
+      newCursor -= Math.max(0, Math.min(seg.end, newCursor) - seg.start);
     }
   }
   const newState: EditorState = {
@@ -814,7 +949,7 @@ function reduceDeleteSelectionAction(state: EditorState): EditorState {
     substitutedRanges: newSubstitutedRanges,
     pendingPrimerBindings: newPendingPrimerBindings,
   };
-  if (newSequence !== state.sequence || newDeletedRanges !== state.deletedRanges) {
+  if (newSequence !== state.sequence || didSoftDelete) {
     return pushHistory(newState, {
       sequence: newSequence,
       cursor: newCursor,
@@ -1023,6 +1158,17 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         substitutedRanges: state.substitutedRanges,
         pendingPrimerBindings: state.pendingPrimerBindings,
       });
+    }
+    case 'SYNC_ANNOTATIONS': {
+      if (action.annotations === state.annotations) return state;
+      const history = state.history.map((entry, idx) =>
+        idx === state.historyIndex ? { ...entry, annotations: action.annotations } : entry
+      );
+      return {
+        ...state,
+        annotations: action.annotations,
+        history,
+      };
     }
     case 'COMMIT':
       return reduceCommitAction(state);

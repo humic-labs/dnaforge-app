@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from ..concurrency.pools import get_pool_manager
 from ..concurrency.refusals import QueueRefusal
 from ..concurrency.schema import PoolName
-from ..genome_index_operation_contract import (
+from ..operation_kinds.genome_indexing.contract import (
     GenomeMetadataResponse,
     IndexGenomeRequest,
     IndexGenomeResponse,

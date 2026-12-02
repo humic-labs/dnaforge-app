@@ -1,5 +1,5 @@
 export { usePixiMap, useIndexedPixiMap, createWebGLInstanceId } from './use-pixi-map';
-export type { UseIndexedPixiMapOptions } from './use-pixi-map';
+export type { UseIndexedPixiMapOptions, UsePixiMapResult } from './use-pixi-map';
 export type {
   HiddenMapIdlePolicy,
   HoverFeatureInfo,

@@ -5,7 +5,7 @@ import type {
   LimsEntity,
   LimsUpdateEntityInput,
   ScientificStrainEditAuthority,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { updateAcceptedStrain } from './update-accepted-strain';
 
 export function updateLimsEntity(

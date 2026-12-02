@@ -5,8 +5,8 @@ import { readNativeSourceFolderMemberships } from './native-source-memberships';
 import { sourceObjectMaterializationView } from './source-object-materialization-view';
 import { sourceObjectValidationView } from './source-object-validation-view';
 import { assertReviewedTableArchiveSelection } from './reviewed-table-source';
-import { lstat, readdir, readFile, rm } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
 import {
@@ -22,7 +22,7 @@ import {
   type ValidationLinkedItemRecoveryAttemptEvidence,
   type ValidationLinkedItemRecoveryEvidence,
 } from '../../shared/benchling-migration';
-import { isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   NATIVE_WORKSPACE_MANIFEST_PATH,
   parseNativeWorkspaceManifest,
@@ -239,10 +239,18 @@ export async function rollbackFailedAppendForBestEffort(
       false
     );
   }
+  const rollbackMarkerPath = join(
+    run.workspacePath,
+    '.dnaforge',
+    'migration',
+    'actions',
+    `${failed.id}.rollback.json`
+  );
+  const existingRollbackPaths = await readRollbackMarkerPaths(rollbackMarkerPath, failed.id);
   const receipts = new Map(
     deps.store.listProjectionReceipts(run.id).map((receipt) => [receipt.sourceObjectId, receipt])
   );
-  const fileDestinations: Array<{ path: string; isPackage: boolean }> = [];
+  const fileDestinations: Array<{ path: string; relativePath: string; isPackage: boolean }> = [];
   for (const allocation of journal.allocations) {
     const databaseId = scopedProjectionId(run.projectionScopeId, allocation.destinationEntityId);
     const present = deps.destinationDb
@@ -270,32 +278,76 @@ export async function rollbackFailedAppendForBestEffort(
       if (error.code === 'ENOENT') return null;
       throw error;
     });
-    if (!receipt && existing) {
+    const resumedRollback = existingRollbackPaths?.has(relativePath) === true;
+    if (!receipt && existing && !resumedRollback) {
       throw new Error('A failed append destination exists without its projection receipt.');
     }
     if (!existing) continue;
-    if (!receipt) throw new Error('A failed append receipt disappeared during rollback.');
-    const integrity = await verifyProjectionReceiptIntegrity({
-      workspacePath: run.workspacePath,
-      receipts: [receipt],
-    });
-    if (integrity.failures.length > 0) {
-      throw new Error('A staged import file changed before best-effort rollback.');
+    if (receipt) {
+      const integrity = await verifyProjectionReceiptIntegrity({
+        workspacePath: run.workspacePath,
+        receipts: [receipt],
+      });
+      if (integrity.failures.length > 0) {
+        throw new Error('A staged import file changed before best-effort rollback.');
+      }
     }
     fileDestinations.push({
       path: destinationPath,
+      relativePath,
       isPackage: allocation.destination.kind === 'package',
     });
   }
-  for (const destination of fileDestinations) {
-    deps.assertMutationLeaseHeld?.();
-    await rm(destination.path, { recursive: destination.isPackage });
-  }
+  await writeRollbackMarkerPaths(
+    rollbackMarkerPath,
+    failed.id,
+    fileDestinations.map((destination) => destination.relativePath)
+  );
+  deps.assertMutationLeaseHeld?.();
   deps.store.forgetFailedAppendProjectionReceipts(
     run.id,
     failed.id,
     journal.allocations.map((allocation) => allocation.sourceObjectId)
   );
+  for (const destination of fileDestinations) {
+    deps.assertMutationLeaseHeld?.();
+    await rm(destination.path, { recursive: destination.isPackage, force: true });
+  }
+  await rm(rollbackMarkerPath, { force: true });
+}
+
+async function readRollbackMarkerPaths(
+  markerPath: string,
+  expectedActionId: string
+): Promise<Set<string> | null> {
+  try {
+    const raw = JSON.parse(await readFile(markerPath, 'utf8')) as {
+      actionId?: unknown;
+      relativePaths?: unknown;
+    };
+    if (
+      raw?.actionId !== expectedActionId ||
+      !Array.isArray(raw.relativePaths) ||
+      !raw.relativePaths.every((entry): entry is string => typeof entry === 'string')
+    ) {
+      return null;
+    }
+    return new Set(raw.relativePaths);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+async function writeRollbackMarkerPaths(
+  markerPath: string,
+  actionId: string,
+  relativePaths: readonly string[]
+): Promise<void> {
+  await mkdir(dirname(markerPath), { recursive: true });
+  const tempPath = `${markerPath}.${randomUUID()}.tmp`;
+  await writeFile(tempPath, `${JSON.stringify({ actionId, relativePaths })}\n`, 'utf8');
+  await rename(tempPath, markerPath);
 }
 
 export async function recoverLinkedItemsFromLocalExports(
@@ -1799,17 +1851,6 @@ async function validateAndCompleteAttempt(
     sourceObjects,
     archiveIntegrity: archiveIntegrity.evidence,
     archiveIntegrityFailures: archiveIntegrity.failures,
-    exportJobs: deps.store.listExportJobs(run.id),
-    exportCaptures: deps.store.listExportCaptures(run.id),
-    exportInspections: deps.store.listExportInspections(run.id),
-    exportJobReplacements: deps.store.listExportJobReplacements(run.id),
-    gmailReceiptConfirmations: deps.store.listGmailReceiptConfirmations(run.id),
-    providerTaskEvidence: deps.store.listProviderTaskEvidence(run.id),
-    providerActivityEvidence: deps.store.listProviderActivityEvidence(run.id),
-    providerCommandJournal: deps.store.listProviderCommandJournal(run.id),
-    requestLedgerEntries: deps.store.listRequestLedgerEntries(run.id),
-    nativeExportReconciliations: deps.store.listNativeExportReconciliations(run.id),
-    providerActivityRequired: false,
     collectionProjection: persistedCollections,
     scopedFolders,
     workspaceAppendHierarchyCaptures: authorizedSupplementalHierarchyCaptures(

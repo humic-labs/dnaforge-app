@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import {
   createPackageAssemblyWorkingCopy,
@@ -7,7 +8,7 @@ import { getCatalogEventsForEntity, recordCatalogEvent } from '../../db/workspac
 import { parseWorkspaceArtifact } from '../../db/workspace-artifacts';
 import { platform } from '../../platform';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useDesignStore } from '../design/public/store';
 import { useDesignRecoveryStore } from '../design/public/design-recovery';
@@ -169,11 +170,7 @@ async function performReopenAcceptedAssemblyWorkflow(input: {
     useDesignStore.getState().upsertDesignFromArtifact(copy.design);
     await recordReopenEvent(record, copy.design.id, copy.path, actor, input.idempotencyKey);
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { path: record.packageRoot, workspaceRoot },
-        })
-      );
+      emitDesktopEvent("waypoint:workspace-files-changed", { path: record.packageRoot, workspaceRoot });
     }
     return result(record, acceptedVersion.id, copy.design.id, copy.path, false);
   });

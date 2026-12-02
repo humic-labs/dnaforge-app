@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import socket
@@ -32,7 +33,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from ..external_access_observation import (
+from ..agent.external_access_observation import (
     emit_external_access_observation,
     transport_refusal_observation,
 )
@@ -116,7 +117,10 @@ class McpHttpEndpoint:
                     transport_refusal_observation(code)
                 )
             except Exception:
-                pass
+                logging.getLogger(__name__).warning(
+                    "Failed to emit external-access transport refusal observation",
+                    exc_info=True,
+                )
             return
         scope["user"] = AuthenticatedUser(
             AccessToken(

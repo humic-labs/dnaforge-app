@@ -75,7 +75,7 @@ vi.mock('../../features/agent-integrations', () => ({
   AssistantHostSettingsContent: () => <div>hosts</div>,
   ToolAccessSettingsContent: () => <div>tools</div>,
 }));
-vi.mock('../../shared/context/DarkModeContext', () => ({
+vi.mock('../../context/DarkModeContext', () => ({
   useDarkMode: vi.fn(() => ({
     themeMode: 'system',
     setThemeMode: vi.fn(),

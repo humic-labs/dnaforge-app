@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { trackBindingId } from '@waypoint/genome-data/annotation-catalog';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   updateSequenceAnnotationTracks,
   inspectSequenceAnnotationTracks,
@@ -14,7 +14,7 @@ import {
   appViewsSchema,
   createAppViewsTool,
   appViewsOutputSchema,
-} from '../../ai/public/tools/app-views';
+} from '../../ai/tools/app-views';
 import { checkedToolFactory } from '../../../test-utils/mcp-output-test-helper';
 
 const documentId = 'fixture:sequence:agent-annotation-tracks';

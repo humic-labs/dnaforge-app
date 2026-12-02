@@ -134,7 +134,20 @@ describe('activateViewerStructure', () => {
       fog: 50,
       fov: 45,
     });
-    const onBeforeReveal = vi.fn(async () => undefined);
+    const canvas = cached.plugin!.canvas3d!;
+    let queuedReset = false;
+    const onBeforeReveal = vi.fn(async () => {
+      queuedReset = true;
+    });
+    vi.mocked(canvas.commit).mockImplementation(() => {
+      if (!queuedReset) return;
+      queuedReset = false;
+      canvas.camera.transition.inTransition = true;
+    });
+    let resetPendingAtRestore: boolean | undefined;
+    vi.mocked(canvas.camera.setState).mockImplementation(() => {
+      resetPendingAtRestore = queuedReset || canvas.camera.transition.inTransition;
+    });
 
     await activateViewerStructure(cached, {
       structureKey: 'structure:B',
@@ -144,6 +157,7 @@ describe('activateViewerStructure', () => {
       onBeforeReveal,
     });
 
+    expect(resetPendingAtRestore).toBe(false);
     const setState = cached.plugin?.canvas3d?.camera?.setState;
     expect(setState).toHaveBeenCalledWith(JSON.parse(cameraSnapshot), 0);
     expect(onBeforeReveal.mock.invocationCallOrder[0]).toBeLessThan(

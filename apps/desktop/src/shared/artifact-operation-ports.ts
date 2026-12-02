@@ -5,7 +5,7 @@ import type {
   LimsRegisterEntityInput,
   LimsUpdateEntityInput,
   LimsEntityActionInput,
-} from './lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 export type GitFileStatus = 'modified' | 'added' | 'deleted' | 'untracked' | 'renamed';
 export interface ArtifactHistoryPort {
   isGitRepo(dirPath: string, mutationToken?: string): Promise<boolean>;

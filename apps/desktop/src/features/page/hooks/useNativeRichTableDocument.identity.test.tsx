@@ -32,7 +32,7 @@ vi.mock('../../../stores/workspaceStore', () => ({
   useWorkspaceStore: (select: (state: any) => unknown) => select({ folders: [] }),
 }));
 vi.mock('../../../db/workspace-catalog', () => ({ findWorkspaceRootForPath: () => null }));
-vi.mock('../../workspace/public/file-document-client', () => ({
+vi.mock('../../workspace/file-document-client', () => ({
   getFileDocumentClient: () => io.client,
 }));
 

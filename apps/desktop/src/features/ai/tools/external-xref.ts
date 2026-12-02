@@ -9,7 +9,7 @@
                                           
    
 
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { externalXrefPayloadSchema } from './external-output-schemas';
 export { externalXrefOutputSchema } from './external-output-schemas';
 import { z } from 'zod';

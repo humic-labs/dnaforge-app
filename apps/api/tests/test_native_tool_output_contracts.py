@@ -7,11 +7,11 @@ import httpx
 import pytest
 
 from src import native_file_document_tools, native_workflow_tools
+from src.agent.native_document_dispatch import NativeDocumentDispatchResult
 from src.concurrency import renderer_bridge
 from src.concurrency.tool_errors import ToolExecutionFailure
 from src.concurrency.tool_registry import AgentToolRegistry, ToolContext
 from src.concurrency.tool_validation import validate_tool_value
-from src.native_document_dispatch import NativeDocumentDispatchResult
 from src.security.native_document_authority import NativeDocumentAuthority
 
 _DOCUMENT = {

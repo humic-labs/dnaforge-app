@@ -1,8 +1,10 @@
 import { app } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
+import { handleGroup, sendRendererIpc } from '../../shared/ipc-contract';
+import { agentSdkContract } from '../../shared/ipc/agent-sdk.contract';
 import type {
   AgentAuthBoundaryFailureShape,
+  AgentAuthProviderResultShape,
   AgentCliPathOverridesShape,
   AgentTransport,
 } from '../../shared/agent-runtime-ipc';
@@ -16,6 +18,10 @@ import {
 import { buildStaticProviderProbeMatrix, getProviderProbeVersions } from './probe';
 import { queryClaudeCode, queryCodex, queryGrok } from './query';
 import { authenticateAgentCli, type AgentAuthOptions, type AgentAuthFailureKind } from './auth';
+import {
+  validateAgentCliOverridePath,
+  type AgentCliTransportName,
+} from './cli-override-policy';
 import type { QueryOptions } from './query';
 import { buildCliMcpServerLaunch } from './cli-mcp';
 import type { CliMcpBridgeProvider } from './cli-mcp-provider';
@@ -156,35 +162,38 @@ function sanitizeQueryOptions(value: unknown): QueryOptions {
   return options;
 }
 
-function sanitizeAuthOptions(value: unknown): AgentAuthOptions {
+function sanitizeAuthOptions(
+  transport: AgentCliTransportName,
+  value: unknown
+): { ok: true; options: AgentAuthOptions } | { ok: false; authId: string; error: string } {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return {};
+    return { ok: true, options: {} };
   }
   const raw = value as Record<string, unknown>;
   const options: AgentAuthOptions = {};
   if (typeof raw.authId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.authId)) {
     options.authId = raw.authId;
   }
-  if (isAbsoluteExecutablePath(raw.binaryPathOverride)) {
-    options.binaryPathOverride = raw.binaryPathOverride.trim();
+  if (raw.binaryPathOverride !== undefined && raw.binaryPathOverride !== null && raw.binaryPathOverride !== '') {
+    const validated = validateAgentCliOverridePath(transport, raw.binaryPathOverride);
+    if (!validated.ok) {
+      return { ok: false, authId: options.authId ?? '', error: validated.error };
+    }
+    options.binaryPathOverride = validated.path;
   }
-  return options;
-}
-
-function isAbsoluteExecutablePath(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length > 4096 || value.includes('\0')) return false;
-  const path = value.trim();
-  return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\');
+  return { ok: true, options };
 }
 
 function sanitizeCliPathOverrides(value: unknown): AgentCliPathOverridesShape {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
   const raw = value as Record<string, unknown>;
-  const transports: AgentTransport[] = ['codex-sdk', 'claude-agent-sdk', 'grok-acp'];
+  const transports: AgentCliTransportName[] = ['codex-sdk', 'claude-agent-sdk', 'grok-acp'];
   return Object.fromEntries(
     transports.flatMap((transport) => {
       const candidate = raw[transport];
-      return isAbsoluteExecutablePath(candidate) ? [[transport, candidate.trim()]] : [];
+      if (candidate === undefined || candidate === null || candidate === '') return [];
+      const validated = validateAgentCliOverridePath(transport, candidate);
+      return validated.ok ? [[transport, validated.path]] : [];
     })
   );
 }
@@ -251,81 +260,90 @@ function cancelInFlightQuery(queryId: unknown): {
 }
 
 export function registerAgentSdkHandlers(): void {
-  mainIpc.handle('agentSdk:detect', (_event, pathOverrides: unknown) =>
-    detectAgentSdkWithModels(sanitizeCliPathOverrides(pathOverrides))
-  );
-  mainIpc.handle('agentSdk:getHelperLifecycleSnapshot', async () =>
-    getAgentHelperLifecycleSnapshot()
-  );
-  mainIpc.handle('agentSdk:getExternalMcpRegistration', async () =>
-    externalMcpRegistrationSnapshot()
-  );
-  mainIpc.handle('agentSdk:refreshExternalMcpRegistration', () =>
-    refreshExternalMcpRegistration({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-    })
-  );
-  mainIpc.handle('agentSdk:cancelQuery', (_event, queryId: unknown) =>
-    cancelInFlightQuery(queryId)
-  );
-  mainIpc.handle('agentSdk:probeMatrix', async () => {
-    const detection = await detectAgentSdk();
-    const versions = await getProviderProbeVersions(detection);
-    return buildStaticProviderProbeMatrix(detection, versions);
-  });
-  if (cliMcpBridgeTestProbeEnabled()) {
-    mainIpc.handle('agentSdk:getMcpBridgeLaunchForTest', async () => {
-      const config = (await cliMcpBridgeProvider?.()) ?? null;
-      if (!config) {
-        throw new Error('Electron main has no active CLI MCP bridge provider.');
-      }
-      const { serverName, command, args, env } = buildCliMcpServerLaunch(config);
-      return { serverName, command, args, env };
-    });
-  }
-  mainIpc.handle('agentSdk:authenticate', async (event, transport: unknown, options: unknown) => {
-    if (transport !== 'claude-agent-sdk' && transport !== 'codex-sdk' && transport !== 'grok-acp') {
-      const invalidResult: AgentAuthBoundaryFailureShape = {
-        authId: '',
-        transport: String(transport),
-        ok: false,
-        status: 'failed' as const,
-        failureKind: 'invalid_transport' as const,
-        command: [] as string[],
-        output: '',
-        error: `Unknown agent transport: ${String(transport)}`,
-        durationMs: 0,
-      };
-      trackAgentAuthResult(transport, invalidResult);
-      return invalidResult;
-    }
-    const authOptions = sanitizeAuthOptions(options);
-    try {
-      const result = await authenticateAgentCli(transport, authOptions, (authEvent) => {
-        sendRendererIpc(event.sender, 'agentSdk:authEvent', {
-          authId: authEvent.authId,
-          event: authEvent,
-        });
-      });
-      trackAgentAuthResult(transport, result);
-      return result;
-    } catch (err) {
-      trackAgentAuthResult(transport, {
-        authId: authOptions.authId,
-        ok: false,
-        failureKind: 'handler_error',
-        durationMs: 0,
-      });
-      throw err;
-    }
-  });
-
   const MAX_PROMPT_BYTES = 64 * 1024;
-
-  mainIpc.handle(
-    'agentSdk:query',
-    async (event, transport: unknown, prompt: unknown, options: unknown) => {
+  handleGroup(agentSdkContract, {
+    detect: (_event, pathOverrides: unknown) =>
+      detectAgentSdkWithModels(sanitizeCliPathOverrides(pathOverrides)),
+    getHelperLifecycleSnapshot: async () => getAgentHelperLifecycleSnapshot(),
+    getExternalMcpRegistration: async () => externalMcpRegistrationSnapshot(),
+    refreshExternalMcpRegistration: () =>
+      refreshExternalMcpRegistration({
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+      }),
+    cancelQuery: (_event, queryId: unknown) => cancelInFlightQuery(queryId),
+    probeMatrix: async () => {
+      const detection = await detectAgentSdk();
+      const versions = await getProviderProbeVersions(detection);
+      return buildStaticProviderProbeMatrix(detection, versions);
+    },
+    getMcpBridgeLaunchForTest: cliMcpBridgeTestProbeEnabled()
+      ? async () => {
+          const config = (await cliMcpBridgeProvider?.()) ?? null;
+          if (!config) {
+            throw new Error('Electron main has no active CLI MCP bridge provider.');
+          }
+          const { serverName, command, args, env } = buildCliMcpServerLaunch(config);
+          return { serverName, command, args, env };
+        }
+      : null,
+    authenticate: async (event, transport: unknown, options: unknown) => {
+      if (
+        transport !== 'claude-agent-sdk' &&
+        transport !== 'codex-sdk' &&
+        transport !== 'grok-acp'
+      ) {
+        const invalidResult: AgentAuthBoundaryFailureShape = {
+          authId: '',
+          transport: String(transport),
+          ok: false,
+          status: 'failed' as const,
+          failureKind: 'invalid_transport' as const,
+          command: [] as string[],
+          output: '',
+          error: `Unknown agent transport: ${String(transport)}`,
+          durationMs: 0,
+        };
+        trackAgentAuthResult(transport, invalidResult);
+        return invalidResult;
+      }
+      const sanitizedAuth = sanitizeAuthOptions(transport, options);
+      if (!sanitizedAuth.ok) {
+        const invalidOverrideResult: AgentAuthProviderResultShape = {
+          authId: sanitizedAuth.authId,
+          transport,
+          ok: false,
+          status: 'failed',
+          failureKind: 'handler_error',
+          command: [],
+          output: '',
+          error: sanitizedAuth.error,
+          durationMs: 0,
+        };
+        trackAgentAuthResult(transport, invalidOverrideResult);
+        return invalidOverrideResult;
+      }
+      const authOptions = sanitizedAuth.options;
+      try {
+        const result = await authenticateAgentCli(transport, authOptions, (authEvent) => {
+          sendRendererIpc(event.sender, 'agentSdk:authEvent', {
+            authId: authEvent.authId,
+            event: authEvent,
+          });
+        });
+        trackAgentAuthResult(transport, result);
+        return result;
+      } catch (err) {
+        trackAgentAuthResult(transport, {
+          authId: authOptions.authId,
+          ok: false,
+          failureKind: 'handler_error',
+          durationMs: 0,
+        });
+        throw err;
+      }
+    },
+    query: async (event, transport: unknown, prompt: unknown, options: unknown) => {
       if (typeof prompt !== 'string' || prompt.length === 0) {
         return {
           transport: String(transport),
@@ -432,8 +450,8 @@ export function registerAgentSdkHandlers(): void {
       } finally {
         if (queryId) inFlightQueries.delete(queryId);
       }
-    }
-  );
+    },
+  });
 }
 
 export type {

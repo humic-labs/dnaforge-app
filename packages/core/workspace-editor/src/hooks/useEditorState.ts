@@ -4,7 +4,8 @@ import type { Annotation } from '@waypoint/sequence-utils';
 import { createInitialState, editorReducer } from '../editor-state-model';
 export * from '../editor-state-model';
 
-const EMPTY_EDITOR_STATE = createInitialState('', []);
+const EMPTY_ANNOTATIONS: Annotation[] = [];
+const EMPTY_EDITOR_STATE = createInitialState('', EMPTY_ANNOTATIONS);
 const noopSubscribe = () => () => {};
 const getEmptyEditorState = () => EMPTY_EDITOR_STATE;
 
@@ -21,7 +22,7 @@ export function useEditorSessionState(
 
 export function useEditorState(
   initialSequence: string,
-  initialAnnotations: Annotation[] = [],
+  initialAnnotations: Annotation[] = EMPTY_ANNOTATIONS,
   onSequenceChange?: (sequence: string) => void,
   onAnnotationsChange?: (annotations: Annotation[]) => void,
   onCursorChange?: (position: number) => void,
@@ -55,9 +56,16 @@ export function useEditorState(
         externalResetSequenceRef.current = initialSequence;
         externalResetAnnotationsRef.current = initialAnnotations;
         dispatch({ type: 'RESET', sequence: initialSequence, annotations: initialAnnotations });
+      } else if (
+        annotationsChanged &&
+        initialAnnotations !== state.annotations &&
+        !(initialAnnotations.length === 0 && state.annotations.length === 0)
+      ) {
+        externalResetAnnotationsRef.current = initialAnnotations;
+        dispatch({ type: 'SYNC_ANNOTATIONS', annotations: initialAnnotations });
       }
     }
-  }, [initialSequence, initialAnnotations, state.sequence, session, dispatch]);
+  }, [initialSequence, initialAnnotations, state.sequence, state.annotations, session, dispatch]);
 
   useEffect(() => {
     if (session) return;

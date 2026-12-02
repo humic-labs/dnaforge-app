@@ -1,1 +1,1 @@
-export * from '../../design/public/algorithms/neb-tm-client';
+export * from '../../design/algorithms/neb-tm-client';

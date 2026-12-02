@@ -457,7 +457,7 @@ function validatePublicArtifactUrl(rawUrl: string, index: number, subject = 'URL
 }
 
 function isAbsolutePathLike(path: string): boolean {
-  return path.startsWith('/') || path.startsWith('\\') || /^[A-Za-z]:[\\/]/.test(path);
+  return path.startsWith('/') || path.startsWith('\\') || /^[A-Za-z]:/.test(path);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

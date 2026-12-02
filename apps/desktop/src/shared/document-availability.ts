@@ -3,7 +3,7 @@ import {
   ENTITY_RECORD_ARTIFACT_SUFFIX,
   MOLECULAR_DOCUMENT_FILE_SUFFIX,
   TRACK_VIEW_FILE_SUFFIX,
-} from './registry-file-types';
+} from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import { scientificPackageKindForMetaPath } from './scientific-package';
 import { isForgePackageMetaPath } from './forge-package-path';
 import { SEQUENCE_PACKAGE_META_ALIASES } from '../db/sequence-package-contract';

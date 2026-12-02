@@ -36,7 +36,10 @@ import {
   type LocalNativeExportBundleAuthority,
   type NativeExportAttachmentEvidence,
 } from './native-export-decoder';
-import { decodeLocalNativeExportInDedicatedWorker } from './native-export-decoder-worker-client';
+import {
+  decodeBenchlingZipArchive,
+  preferStructuredBenchlingFileRepresentations,
+} from './zip-archive-decoder';
 import { NOTEBOOK_HTML_PROJECTION_LIMITS } from './notebook-html-projection';
 import { nativeRecordSourcePersistenceRequests } from './native-sequence-source-evidence';
 import { attachStrainRelationships } from './strain-relationship-resolver';
@@ -427,24 +430,33 @@ async function prepareLocalZip(
   }
   const decodedItems =
     folderScope?.kind === 'folder' && hierarchyPlan ? hierarchyPlan.items : includedItems;
-  const decoded = await decodeLocalNativeExportInDedicatedWorker({
-    source: artifact.nativeExportDecoderSource,
-    inspectedArchive: inspected,
-    controlMetadata: { source: 'none' },
-    context: {
-      snapshotId: `local-snapshot-${identity}`,
-      capturedAt,
-      archivePartId,
-      sourceUrlPrefix: null,
-      localBundleAuthority: authority,
-      ...(hierarchyPlan
-        ? { selectedEntryPaths: decodedItems.map((item) => item.canonicalPath) }
-        : fallbackEntryPaths?.length
-          ? { selectedEntryPaths: decodedItems.map((item) => item.canonicalPath) }
-          : {}),
-      ...(fallbackEntryPaths ? { fallbackEntryPaths } : {}),
+  const selectedEntryPaths =
+    hierarchyPlan || fallbackEntryPaths?.length
+      ? decodedItems.map((item) => item.canonicalPath)
+      : undefined;
+  const decodedResult = await decodeBenchlingZipArchive({
+    artifact,
+    snapshotId: `local-snapshot-${identity}`,
+    archivePartId,
+    capturedAt,
+    selection: {
+      mode: 'full_bundle',
+      ...(selectedEntryPaths ? { selectedEntryPaths } : {}),
     },
+    preinspected: {
+      inspected,
+      canonicalEntries: [],
+      registryRows: [],
+    },
+    ...(fallbackEntryPaths ? { fallbackEntryPaths } : {}),
   });
+  const decoded = decodedResult.decoded;
+  if (!decoded) {
+    throw new LocalBenchlingExportDecodeError(
+      'local_export_artifact_mismatch',
+      'The selected Benchling ZIP produced no decoded evidence.'
+    );
+  }
   const allDecodedCandidates = localHierarchyDecodeCandidates(decodedItems, decoded, hierarchyPlan);
   let decodedCandidates = allDecodedCandidates.filter((candidate) => candidate.item.included);
   let admittedDependencyIds = new Set<string>();
@@ -1557,7 +1569,8 @@ function discoverCanonicalFolderObjects(
   entryPaths: readonly string[],
   verifiedStrainKeys: ReadonlySet<string>
 ): LocalBenchlingExportCanonicalItem[] {
-  const result = new Map<string, LocalBenchlingExportCanonicalItem>();
+  const candidates: Array<LocalBenchlingExportCanonicalItem & { path: string; sourceId: string }> =
+    [];
   for (const canonicalPath of [...entryPaths].sort(compareText)) {
     const filename = path.posix.basename(canonicalPath);
     const notebookMatch = /\((etr_[A-Za-z0-9]+)\)\.html?$/iu.exec(filename);
@@ -1583,21 +1596,25 @@ function discoverCanonicalFolderObjects(
           : protocolMatch
             ? 'protocol'
             : 'notebook_entry';
-    const membershipKey = `${sourceObjectId}\0${path.posix.dirname(canonicalPath)}`;
-    if (verifiedStrainKeys.has(membershipKey) && /\.html?$/iu.test(canonicalPath)) continue;
-    const existing = result.get(membershipKey);
-    if (
-      existing &&
-      sourceObjectId.startsWith('bfi_') &&
-      /\.html?$/iu.test(existing.canonicalPath)
-    ) {
-      continue;
-    }
-    result.set(membershipKey, {
+    candidates.push({
+      path: canonicalPath,
+      sourceId: sourceObjectId,
       canonicalPath,
       sourceObjectId,
       sourceKind,
     });
+  }
+  const preferred = preferStructuredBenchlingFileRepresentations(candidates, verifiedStrainKeys);
+  const result = new Map<string, LocalBenchlingExportCanonicalItem>();
+  for (const candidate of preferred) {
+    const membershipKey = `${candidate.sourceObjectId}\0${path.posix.dirname(candidate.canonicalPath)}`;
+    if (!result.has(membershipKey)) {
+      result.set(membershipKey, {
+        canonicalPath: candidate.canonicalPath,
+        sourceObjectId: candidate.sourceObjectId,
+        sourceKind: candidate.sourceKind,
+      });
+    }
   }
   return [...result.values()].sort((left, right) =>
     compareText(left.canonicalPath, right.canonicalPath)

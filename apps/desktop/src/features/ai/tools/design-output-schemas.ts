@@ -3,7 +3,7 @@
 
 
 import { z } from 'zod';
-import type { AssemblyWorkbenchCommand } from '../../junction-workbench/public/AssemblyWorkbenchContract';
+import type { AssemblyWorkbenchCommand } from '../../junction-workbench/AssemblyWorkbenchContract';
 import { jsonObjectSchema } from '../../../shared/json-value';
 import { acceptedLineageSchema } from './accepted-lineage-output-schema';
 import { scientificAcceptedRevisionSchema } from './scientific-output-schemas';

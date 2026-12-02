@@ -15,7 +15,7 @@ import { withRendererWorkspaceMutation } from '../../services/workspace-mutation
 import { reconcileWorkspaceAfterFilesChanged } from '../../services/workspace-operations';
 import { isGitRepo, gitStatus, gitCommitPaths } from '../workspace/public/git';
 import { parseWorkspacePath } from '@waypoint/workspace-revisions';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { SequenceDocumentSavePublication } from '../../shared/sequence-edit-lineage';
 import { beginWorkflowAction, workflowCountBucket } from '../../lib/workflow-telemetry';
 import { getNativeSequenceDocumentClient } from './sequence-document-client';

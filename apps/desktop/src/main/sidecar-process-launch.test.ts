@@ -33,6 +33,34 @@ describe('resolveDevelopmentSidecarLaunch', () => {
       });
     }
   );
+
+  it('wraps the Windows development sidecar in the native process guardian when available', () => {
+    expect(
+      resolveDevelopmentSidecarLaunch({
+        pythonPath: 'C:\\repo\\apps\\api\\.venv\\Scripts\\python.exe',
+        apiDir: 'C:\\repo\\apps\\api',
+        apiPort: '9014',
+        ownerPid: 1234,
+        guardianPath: 'C:\\repo\\apps\\desktop\\resources\\helpers\\dna-process-guardian.exe',
+        platform: 'win32',
+      })
+    ).toEqual({
+      executable: 'C:\\repo\\apps\\desktop\\resources\\helpers\\dna-process-guardian.exe',
+      args: [
+        '--owner-pid',
+        '1234',
+        '--',
+        'C:\\repo\\apps\\api\\.venv\\Scripts\\python.exe',
+        join('C:\\repo\\apps\\api', 'run_server.py'),
+        '--port',
+        '9014',
+        '--host',
+        '127.0.0.1',
+        '--reload',
+      ],
+      ownerEnv: {},
+    });
+  });
 });
 
 describe('packagedSidecarOwnerEnv', () => {

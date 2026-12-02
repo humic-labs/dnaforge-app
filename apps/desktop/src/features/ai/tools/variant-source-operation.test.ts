@@ -7,7 +7,7 @@ vi.mock('../../../platform', () => ({
 }));
 
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { execTool, resetCanvasStore } from './test-helpers';
 import {
   createPrepareManagedVariantSourceTool as originalCreatePrepareManagedVariantSourceTool,

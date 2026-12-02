@@ -19,20 +19,20 @@
                          
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import { IUPAC_EXPANSION } from '@waypoint/sequence-utils';
 import { useDesignStore } from '../../design/public/store';
-import { selectAssemblyBoundaries } from '../../design/public/assembly-boundaries';
-import { computeJunctionCount } from '../../junction-workbench/public/AssemblyWorkbenchIdentity';
+import { selectAssemblyBoundaries } from '../../design/assembly-boundaries';
+import { computeJunctionCount } from '../../junction-workbench/AssemblyWorkbenchIdentity';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../../junction-workbench/public/AssemblyWorkbenchReducer';
+} from '../../junction-workbench/AssemblyWorkbenchReducer';
 import type { DesignSpacer, SequenceDesign } from '../../design/public/types';
 import { createDesignMutationClaim } from './agent-mutation';
-import { isGoldenGateSchemaStructureLocked } from '../../design/public/golden-gate-schema';
+import { isGoldenGateSchemaStructureLocked } from '../../design/golden-gate-schema';
 
 export const setJunctionSpacerSchema = z
   .object({

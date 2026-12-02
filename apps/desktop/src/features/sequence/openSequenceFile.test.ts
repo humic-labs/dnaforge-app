@@ -3,7 +3,7 @@ import { useCanvasStore } from '../canvas/store';
 import { useOversizedDialogStore } from './oversized-dialog-store';
 import { HARD_CAP_BYTES, SOFT_WARN_BYTES } from '../../shared/oversized-guard';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import type { DocumentTarget } from '../document-opening/public/types';
+import type { DocumentTarget } from '../document-opening/types';
 
 const {
   mockStat,

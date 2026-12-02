@@ -26,7 +26,7 @@ import { isCompressedGenBankPath } from '../shared/scientific-file-types';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { canonicalWorkspacePath } from './primer-artifact-files';
 import { ScientificObjectStore } from './scientific-object-store';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import { scientificWorkspaceIdForRoot } from './scientific-workspace-identity';
 import { findCurrentSequenceEditHead } from './sequence-edit-lineage';
 import { findKnownWorkspaceRoot } from './workspace-sync-mutation-lease';

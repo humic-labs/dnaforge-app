@@ -925,15 +925,3 @@ export function cytoBandsForChrom(chrom: string): ReadonlyArray<CytoBand> | null
 export function chromosomeForChrom(chrom: string): Chromosome | null {
   return chromosomeById[chrom] ?? null;
 }
-
-const cytobandDevGlobal = globalThis as typeof globalThis & {
-  window?: unknown;
-  __dna119Cytobands?: unknown;
-};
-if (typeof cytobandDevGlobal.window !== 'undefined' && import.meta.env?.DEV) {
-  cytobandDevGlobal.__dna119Cytobands = {
-    cytoBandsByChrom,
-    chromosomeById,
-    KARYOTYPE_CHROM_IDS,
-  };
-}

@@ -10,8 +10,8 @@ import type {
   MocloKitAssemblySchema,
   MocloKitCitation,
   MocloKitDefinition,
-} from '../../design/public/moclo-kit-definition';
-import { validateGoldenGateSchema } from '../../design/public/golden-gate-schema';
+} from '../../design/moclo-kit-definition';
+import { validateGoldenGateSchema } from '../../design/golden-gate-schema';
 
 export interface KitBuilderPosition {
   id: string;

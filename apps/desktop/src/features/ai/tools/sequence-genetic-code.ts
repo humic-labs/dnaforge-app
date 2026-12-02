@@ -5,7 +5,7 @@ import {
   toolFailure,
   toolSuccess,
   type ToolOperationResult,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import {
   GENETIC_CODES,
   geneticCodeLabel,
@@ -18,7 +18,7 @@ import {
   type GeneticCodeSpec,
 } from '@waypoint/sequence-utils';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { setSequenceGeneticCodeOnDocument } from '../../sequence/public/set-sequence-genetic-code';
+import { setSequenceGeneticCodeOnDocument } from '../../sequence/set-sequence-genetic-code';
 import { loadSequenceDocumentBiologyFile, normalizeSequenceDocumentId } from './path-utils';
 
 const documentIdField = z

@@ -31,7 +31,7 @@ type Outcome = {
   unrenderedRows?: number[];
 };
 async function command(input: unknown): Promise<Outcome> {
-  const { handleMolData } = await import('../../../../agent-bridge/public/structure-tools');
+  const { handleMolData } = await import('../../../../agent-bridge/structure-tools/index');
   const outcome = (await handleMolData(input)) as Outcome;
   if (!outcome.ok) throw new Error(outcome.error ?? 'The data operation failed.');
   return outcome;
@@ -282,7 +282,7 @@ export function MolecularDataControls({
             onClick={() =>
               void execute(async () => {
                 const { handleMolGetScene, handleMolApplyScene } =
-                  await import('../../../../agent-bridge/public/structure-tools');
+                  await import('../../../../agent-bridge/structure-tools/index');
                 const read = (await handleMolGetScene({
                   structureViewId,
                   includeScene: true,
@@ -590,7 +590,7 @@ export function MolecularDataControls({
             onClick={() =>
               void execute(async () => {
                 const { handleMolSaveView } =
-                  await import('../../../../agent-bridge/public/structure-tools');
+                  await import('../../../../agent-bridge/structure-tools/index');
                 const saved = (await handleMolSaveView({
                   ...(attrs.molecularDocumentReference
                     ? { documentReference: attrs.molecularDocumentReference }

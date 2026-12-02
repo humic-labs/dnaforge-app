@@ -7,14 +7,14 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { documentReadError, documentReadReason } from '../../shared/document-read-failure';
 import { typedDocumentKindForPath } from '../../shared/document-availability';
 import { usePageStore } from './store';
-import { openDesignDocument } from '../design/public/open-design-document';
-import { presentDocument } from '../canvas/public/present-document';
+import { openDesignDocument } from '../design/open-design-document';
+import { presentDocument } from '../canvas/present-document';
 import {
   cancelledDocumentOpen,
   type DocumentOpenResult,
-} from '../canvas/public/document-presentation';
+} from '../canvas/document-presentation';
 import { registerPendingReadableContent } from '../../lib/readable-content-telemetry';
-import type { OpenFileDocumentRequest } from '../document-opening/public/types';
+import type { OpenFileDocumentRequest } from '../document-opening/types';
 import {
   beginTableNotebookReopen,
   confirmTableNotebookReopen,

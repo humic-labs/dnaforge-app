@@ -3,7 +3,7 @@ import {
   pathIsAtOrUnder,
   pathRelativeToBoundary,
   stripTrailingSep,
-} from '../../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveReferenceContentHash, type ContentHashFn } from './resolve-content-hash';
 import type { ReferenceContext } from './reference-context';
 

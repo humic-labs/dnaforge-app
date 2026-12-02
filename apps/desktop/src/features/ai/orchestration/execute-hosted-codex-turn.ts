@@ -15,6 +15,7 @@ import { writeMolecularTrialSentPromptSnapshot } from '../molecular-prompt-trial
 import { reprojectInlineTextDocument } from '../references/inline/document';
 import { createInlineReferenceSession } from '../references/inline/session';
 import { blocksToMessages, createdAtAfter } from './chat-projections';
+import { createIsolatedTurnEventQueue } from './turn-execution';
 import {
   chatProviderPhase,
   setConversationState,
@@ -150,7 +151,9 @@ export async function executeHostedCodexTurn(
   let textBuffer = '';
   let completeText = '';
   let textBlockIndex = 0;
-  let eventChain = Promise.resolve();
+  const eventQueue = createIsolatedTurnEventQueue((error) => {
+    console.error('[HostedCodex] Failed to process turn event:', error);
+  });
 
   const updateText = (delta: string): void => {
     completeText += delta;
@@ -215,7 +218,7 @@ export async function executeHostedCodexTurn(
 
   const unsubscribe = bridge.onTurnEvent((event) => {
     if (!sameTurn(event, request)) return;
-    eventChain = eventChain.then(async () => {
+    eventQueue.enqueue(async () => {
       if (event.kind === 'text_delta') updateText(event.delta);
       else await appendTool(event);
     });
@@ -265,7 +268,7 @@ export async function executeHostedCodexTurn(
 
   try {
     const result = await bridge.startTurn(request);
-    await eventChain;
+    await eventQueue.drain();
     if (!result.ok && !controller.signal.aborted) {
       await keepPartialMessages();
       throw new HostedCodexTurnExecutionError(result.code, result.message, result.userMessageKey);

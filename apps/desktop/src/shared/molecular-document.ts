@@ -5,7 +5,7 @@ import {
   validateMolecularViewCoordinates,
   type MolecularView,
 } from './molecular-view';
-import { MOLECULAR_DOCUMENT_FILE_SUFFIX } from './registry-file-types';
+import { MOLECULAR_DOCUMENT_FILE_SUFFIX } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import { DocumentReadError } from './document-read-failure';
 import {
   assertMolecularDocumentExtensionsSupported,

@@ -31,7 +31,7 @@ const stageGuidance: Record<StartupStage, string> = {
 
 async function saveThenReload(): Promise<void> {
   try {
-    const { saveAllUnsavedWork } = await import('../shared/dirty-reporter');
+    const { saveAllUnsavedWork } = await import('../lib/dirty-reporter');
     await saveAllUnsavedWork();
   } catch (error: unknown) {
     console.warn('[StartupSurface] Save before reload failed:', error);

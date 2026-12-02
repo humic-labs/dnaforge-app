@@ -425,6 +425,16 @@ describe('ensureSchema', () => {
     expect(getTableNames(db)).toContain('settings');
   });
 
+  it('skips write DDL on subsequent boots when the current-version schema is healthy', () => {
+    ensureSchema(db, ':memory:');
+    db.pragma('query_only = ON');
+    try {
+      expect(() => ensureSchema(db, ':memory:')).not.toThrow();
+    } finally {
+      db.pragma('query_only = OFF');
+    }
+  });
+
   it('repairs the provider conversation handle onto an already-current database', () => {
     ensureSchema(db, ':memory:');
     db.exec('ALTER TABLE agent_sessions DROP COLUMN provider_conversation_id');

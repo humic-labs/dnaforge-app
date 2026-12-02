@@ -7,7 +7,7 @@ import type {
   RegistryTableColumnChoice,
   RegistryTableMappingDecision,
 } from '../../shared/benchling-registry-table-review';
-import { isExactProviderStableId } from '../../shared/provider-object-reference';
+import { isExactProviderStableId } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { nativeRegistryRecordInput } from './native-registry-record';
 import { scientificSourceObjectSha256 } from './linked-item-recovery-decoder';
 import {

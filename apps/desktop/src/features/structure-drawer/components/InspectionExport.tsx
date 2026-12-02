@@ -1,7 +1,7 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useState } from 'react';
 import { platform } from '../../../platform';
-import type { MolecularView } from '../../page/public/embeds/structure3d/molecularView';
+import type { MolecularView } from '../../page/embeds/structure3d/utils/molecularView';
 import { inspectionFigureSvg, inspectionMeasurementsCsv } from '../inspection-export';
 import { reportSaveFailure } from '../../../lib/report-save-failure';
 

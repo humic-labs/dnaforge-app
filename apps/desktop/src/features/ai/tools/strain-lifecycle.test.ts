@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAllowedRendererTool } from '../../agent-bridge/public/renderer-tools';
+import { getAllowedRendererTool } from '../../agent-bridge/renderer-tools';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { execOpts } from './test-helpers';
 
 const mocks = vi.hoisted(() => ({ record: vi.fn(), namespace: vi.fn() }));
-vi.mock('../../lims/public/record-entity-artifact', async (original) => ({
-  ...(await original<typeof import('../../lims/public/record-entity-artifact')>()),
+vi.mock('../../lims/record-entity-artifact', async (original) => ({
+  ...(await original<typeof import('../../lims/record-entity-artifact')>()),
   recordEntityArtifact: mocks.record,
 }));
 vi.mock('../../../services/read-scientific-namespace', () => ({
@@ -142,7 +142,7 @@ describe('agent planned-strain workflow', () => {
 
   it('preserves accepted identity and effects when required publication remains pending', async () => {
     const { EntityArtifactAcceptedSavePendingError } =
-      await import('../../lims/public/record-entity-artifact');
+      await import('../../lims/record-entity-artifact');
     mocks.record.mockImplementation(async (input) => {
       throw new EntityArtifactAcceptedSavePendingError(
         '/projects/yeast/strains/assay.entity.json',

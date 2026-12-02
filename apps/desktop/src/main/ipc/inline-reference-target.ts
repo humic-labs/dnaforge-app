@@ -2,7 +2,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 
 import { sequencePackagePaths } from '../../db/sequence-package';
-import { isPathInsideBoundary, isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { isPathInsideBoundary, isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   ResolveInlineReferenceTargetRequest,
   ResolveInlineReferenceTargetResult,

@@ -106,8 +106,20 @@ export interface Layout1D {
   colToBio?: Int32Array;
 }
 
-function rangeOf(ann: Annotation): { start: number; end: number } {
-  return { start: ann.start - 1, end: ann.end };
+function intervalsOf(
+  ann: Annotation,
+  columnCount: number,
+  isCircular: boolean
+): Array<{ start: number; end: number }> {
+  const start = ann.start - 1;
+  const end = ann.end;
+  if (isCircular && ann.start > ann.end && columnCount > 0) {
+    const intervals: Array<{ start: number; end: number }> = [];
+    if (start < columnCount) intervals.push({ start, end: columnCount });
+    if (end > 0) intervals.push({ start: 0, end: Math.min(columnCount, end) });
+    return intervals;
+  }
+  return [{ start, end }];
 }
 
 function annotationId(ann: Annotation): string {
@@ -120,6 +132,30 @@ function overlaps(a: { start: number; end: number }, b: { start: number; end: nu
   return a.start < b.end && b.start < a.end;
 }
 
+function intervalsOverlap(
+  a: ReadonlyArray<{ start: number; end: number }>,
+  b: ReadonlyArray<{ start: number; end: number }>
+): boolean {
+  for (const sa of a) {
+    for (const sb of b) {
+      if (overlaps(sa, sb)) return true;
+    }
+  }
+  return false;
+}
+
+function addOverflowCounts(
+  overflowCounts: Uint16Array,
+  intervals: ReadonlyArray<{ start: number; end: number }>,
+  columnCount: number
+): void {
+  for (const interval of intervals) {
+    for (let c = Math.max(0, interval.start); c < Math.min(columnCount, interval.end); c++) {
+      overflowCounts[c] += 1;
+    }
+  }
+}
+
 interface PackResult {
   placed: AnnotationWithLane[];
   laneCount: number;
@@ -130,7 +166,8 @@ interface PackResult {
 export function pack1D(
   annotations: readonly Annotation[],
   columnCount: number,
-  selectedIds: ReadonlySet<string> = new Set()
+  selectedIds: ReadonlySet<string> = new Set(),
+  isCircular: boolean = false
 ): PackResult {
   const overflowCounts = new Uint16Array(Math.max(0, columnCount));
 
@@ -139,13 +176,14 @@ export function pack1D(
   }
 
   const decorated = annotations.map((ann) => {
-    const { start, end } = rangeOf(ann);
+    const intervals = intervalsOf(ann, columnCount, isCircular);
+    const length = intervals.reduce((sum, seg) => sum + Math.max(0, seg.end - seg.start), 0);
     return {
       ann,
       id: annotationId(ann),
-      start,
-      end,
-      length: Math.max(0, end - start),
+      start: ann.start - 1,
+      intervals,
+      length,
       selected: selectedIds.has(annotationId(ann)),
     };
   });
@@ -156,14 +194,20 @@ export function pack1D(
     return a.start - b.start;
   });
 
-  const lanes: Array<Array<{ start: number; end: number; id: string; selected: boolean }>> = [];
+  const lanes: Array<
+    Array<{
+      intervals: ReadonlyArray<{ start: number; end: number }>;
+      id: string;
+      selected: boolean;
+    }>
+  > = [];
   const placed: AnnotationWithLane[] = [];
 
   for (const item of decorated) {
     let assignedLane = -1;
     for (let lane = 0; lane < lanes.length && lane < MAX_LANES_1D; lane++) {
       const occ = lanes[lane];
-      const conflict = occ.some((o) => overlaps(o, item));
+      const conflict = occ.some((o) => intervalsOverlap(o.intervals, item.intervals));
       if (!conflict) {
         assignedLane = lane;
         break;
@@ -183,7 +227,7 @@ export function pack1D(
           const occ = lanes[lane];
           for (let i = occ.length - 1; i >= 0; i--) {
             const o = occ[i];
-            if (!o.selected && overlaps(o, item)) {
+            if (!o.selected && intervalsOverlap(o.intervals, item.intervals)) {
               targetLane = lane;
               targetIdx = i;
               break;
@@ -197,21 +241,13 @@ export function pack1D(
           lanes[targetLane].push(item);
           const idx = placed.findIndex((p) => annotationId(p) === displaced.id);
           if (idx !== -1) placed.splice(idx, 1);
-          for (
-            let c = Math.max(0, displaced.start);
-            c < Math.min(columnCount, displaced.end);
-            c++
-          ) {
-            overflowCounts[c] += 1;
-          }
+          addOverflowCounts(overflowCounts, displaced.intervals, columnCount);
           placed.push({ ...item.ann, lane: targetLane });
           continue;
         }
       }
 
-      for (let c = Math.max(0, item.start); c < Math.min(columnCount, item.end); c++) {
-        overflowCounts[c] += 1;
-      }
+      addOverflowCounts(overflowCounts, item.intervals, columnCount);
       continue;
     }
 
@@ -238,7 +274,7 @@ export function compute1DLayout(input: Layout1DInput): Layout1D {
   const renderColumnCount = columnCount;
 
   const nonCdsAnnotations = annotations.filter((a) => a.type !== 'CDS');
-  const packed = pack1D(nonCdsAnnotations, columnCount, selectedIds);
+  const packed = pack1D(nonCdsAnnotations, columnCount, selectedIds, isCircular);
 
   const cdsInput = [...annotations];
   const { classifiedCDSs, translationLaneCount } =

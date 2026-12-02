@@ -1,7 +1,14 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
+import {
+  parseFeatureLocation,
+  parseGenBankFull,
+  type AnnotatedSequence,
+  type Annotation,
+} from '@waypoint/sequence-utils';
 
 const GENBANK_EXTENSIONS = new Set(['.gb', '.gbk', '.gbff']);
+const PRESERVED_QUALIFIER_KEYS = ['gene', 'product', 'label', 'locus_tag', 'note'] as const;
 
 export function isGenbankPath(path: string): boolean {
   const extension = path.toLowerCase().slice(path.lastIndexOf('.'));
@@ -14,6 +21,8 @@ export interface SplitGenbankFeature {
   readonly end: number;
   readonly strand: '+' | '-';
   readonly phase?: 0 | 1 | 2;
+  readonly featureId?: string;
+  readonly qualifiers?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface SplitGenbankRecord {
@@ -21,18 +30,18 @@ export interface SplitGenbankRecord {
   readonly organism: string | null;
   readonly accession: string | null;
   readonly sequence: string;
+  readonly circular?: boolean;
   readonly features: readonly SplitGenbankFeature[];
 }
 
 export function splitGenbankText(text: string): SplitGenbankRecord[] {
-  const records = text
-    .split(/^\/\//m)
-    .map((record) => record.trim())
-    .filter((record) => record.startsWith('LOCUS'));
-  if (records.length === 0) {
+  const rawChunks = splitRawRecordChunks(text);
+  if (rawChunks.length === 0) {
     throw new Error('This GenBank file has no LOCUS record.');
   }
-  return records.map(splitOneRecord);
+  return rawChunks.map((chunk) =>
+    convertParsedRecord(parseGenBankFull(chunk, { featurePolicy: 'preserve' }), chunk)
+  );
 }
 
 export async function materializeGenbankSources(
@@ -50,17 +59,25 @@ export async function materializeGenbankSources(
     .map((record) => `>${record.seqId}\n${wrapSequence(record.sequence)}\n`)
     .join('');
   const gff = ['##gff-version 3'];
+  if (records.length === 1 && records[0].circular) {
+    gff.push('##dna-indexer-topology circular');
+  }
   for (const record of records) {
     gff.push(`##sequence-region ${record.seqId} 1 ${record.sequence.length}`);
-    const organism = record.organism?.replace(/[;\n]/gu, ' ');
+    const sourceAttrs = [`ID=source-${encodeGff3Value(record.seqId)}`];
+    if (record.organism) {
+      sourceAttrs.push(`organism=${encodeGff3Value(record.organism)}`);
+    }
+    if (record.circular) {
+      sourceAttrs.push('Is_circular=true');
+    }
     gff.push(
-      `${record.seqId}\tGenBank\tsource\t1\t${record.sequence.length}\t.\t+\t.\tID=source-${record.seqId}${
-        organism ? `;organism=${organism}` : ''
-      }`
+      `${record.seqId}\tGenBank\tregion\t1\t${record.sequence.length}\t.\t+\t.\t${sourceAttrs.join(';')}`
     );
     record.features.forEach((feature, index) => {
+      const attrs = formatFeatureAttributes(feature, index);
       gff.push(
-        `${record.seqId}\tGenBank\t${feature.type}\t${feature.start}\t${feature.end}\t.\t${feature.strand}\t${feature.phase ?? '.'}\tID=${feature.type}-${index + 1}`
+        `${record.seqId}\tGenBank\t${feature.type}\t${feature.start}\t${feature.end}\t.\t${feature.strand}\t${feature.phase ?? '.'}\t${attrs}`
       );
     });
   }
@@ -69,74 +86,165 @@ export async function materializeGenbankSources(
   return [fastaPath, gffPath];
 }
 
-function splitOneRecord(record: string): SplitGenbankRecord {
-  const locus = record.match(/^LOCUS\s+(\S+)/u);
-  if (!locus?.[1]) throw new Error('A GenBank record is missing its LOCUS name.');
-  const accession = record.match(/^ACCESSION\s+(\S+)/mu)?.[1] ?? null;
-  const organism = record.match(/\/organism="([^"]+)"/u)?.[1] ?? null;
-  const originIndex = record.search(/^ORIGIN\s*$/mu);
-  if (originIndex < 0) throw new Error(`GenBank record ${locus[1]} has no ORIGIN sequence.`);
-  const featuresText = record.slice(0, originIndex);
-  const origin = record
-    .slice(originIndex)
-    .split(/\r?\n/u)
-    .slice(1)
-    .join('')
-    .replace(/[^acgtn]/giu, '')
-    .toUpperCase();
-  if (origin.length === 0) throw new Error(`GenBank record ${locus[1]} has an empty sequence.`);
-  const features = readFeatureSpans(featuresText, origin.length);
-  return { seqId: locus[1], organism, accession, sequence: origin, features };
+function splitRawRecordChunks(text: string): string[] {
+  const chunks: string[] = [];
+  const lines = text.split(/\r?\n/u);
+  let current: string[] | null = null;
+  for (const line of lines) {
+    if (current === null) {
+      if (/^LOCUS[ \t]+\S+/u.test(line)) {
+        current = [line];
+      }
+      continue;
+    }
+    current.push(line);
+    if (/^\/\/[ \t]*$/u.test(line)) {
+      chunks.push(current.join('\n'));
+      current = null;
+    }
+  }
+  if (current !== null) {
+    chunks.push(current.join('\n'));
+  }
+  return chunks;
 }
 
-function readFeatureSpans(featuresText: string, length: number): SplitGenbankFeature[] {
-  const lines = featuresText.split(/\r?\n/u);
-  const features: SplitGenbankFeature[] = [];
-  let type: string | null = null;
-  let location = '';
-  let locationClosed = false;
-  let codonStart = 1;
-  const flush = () => {
-    const featureType = type;
-    if (!featureType) return;
-    if (featureType !== 'source' && location.trim().length > 0) {
-      const spans = parseGenbankLocation(location, length);
-      const phases = featureType === 'CDS' ? codingPhases(spans, codonStart) : null;
-      spans.forEach((span, index) => {
-        features.push(
-          phases
-            ? { type: featureType, ...span, phase: phases[index] }
-            : { type: featureType, ...span }
-        );
-      });
-    }
-    type = null;
-    location = '';
-    locationClosed = false;
-    codonStart = 1;
-  };
-  for (const line of lines) {
-    const feature = line.match(/^ {5}(\S+)(?:\s+(.*))?$/u);
-    if (feature?.[1]) {
-      flush();
-      type = feature[1];
-      location = feature[2] ?? '';
-      locationClosed = false;
-      continue;
-    }
-    if (!type) continue;
-    const codon = line.match(/^\s+\/codon_start=([123])\s*$/u);
-    if (codon?.[1]) codonStart = Number(codon[1]);
-    if (locationClosed) continue;
-    if (/^\s+\//u.test(line)) {
-      locationClosed = true;
-      continue;
-    }
-    const continued = line.match(/^\s+(\S.*)$/u);
-    if (continued?.[1]) location += continued[1];
+function convertParsedRecord(parsed: AnnotatedSequence, rawChunk: string): SplitGenbankRecord {
+  const seqId = parsed.name.trim();
+  if (!seqId) {
+    throw new Error('A GenBank record is missing its LOCUS name.');
   }
-  flush();
-  return features;
+  const sequence = parsed.sequence.toUpperCase();
+  if (sequence.length === 0) {
+    throw new Error(`GenBank record ${seqId} has an empty sequence.`);
+  }
+  const accession = rawChunk.match(/^ACCESSION\s+(\S+)/mu)?.[1] ?? null;
+  const sourceAnn = parsed.annotations.find((annotation) => annotation.type === 'source');
+  const organism =
+    sourceAnn?.qualifiers?.organism?.[0] ?? rawChunk.match(/\/organism="([^"]+)"/u)?.[1] ?? null;
+  const features: SplitGenbankFeature[] = [];
+  let featureCounter = 0;
+
+  for (const annotation of parsed.annotations) {
+    if (annotation.type === 'source') continue;
+    featureCounter += 1;
+    const rawSpans = extractAnnotationSpans(annotation, sequence.length, Boolean(parsed.circular));
+    if (rawSpans.length === 0) continue;
+    const strand: '+' | '-' = annotation.direction === -1 ? '-' : '+';
+    const codonStartRaw = Number(annotation.qualifiers?.codon_start?.[0] ?? '1');
+    const codonStart =
+      codonStartRaw === 1 || codonStartRaw === 2 || codonStartRaw === 3 ? codonStartRaw : 1;
+    const spans = rawSpans.map((span) => ({ ...span, strand }));
+    const phases = annotation.type === 'CDS' ? codingPhases(spans, codonStart) : null;
+    const qualifiers = extractPreservedQualifiers(annotation);
+    const hasQualifiers = Object.keys(qualifiers).length > 0;
+    const sharedId = rawSpans.length > 1 ? `${annotation.type}-${featureCounter}` : undefined;
+
+    spans.forEach((span, index) => {
+      features.push({
+        type: annotation.type,
+        start: span.start,
+        end: span.end,
+        strand: span.strand,
+        ...(phases ? { phase: phases[index] } : {}),
+        ...(sharedId && hasQualifiers ? { featureId: sharedId } : {}),
+        ...(hasQualifiers ? { qualifiers } : {}),
+      });
+    });
+  }
+
+  return {
+    seqId,
+    organism,
+    accession,
+    sequence,
+    ...(parsed.circular ? { circular: true } : {}),
+    features,
+  };
+}
+
+function extractAnnotationSpans(
+  annotation: Annotation,
+  sequenceLength: number,
+  circular: boolean
+): Array<{ start: number; end: number }> {
+  const locationString = annotation.qualifiers?._locationString?.[0];
+  let segments = annotation.segments;
+  if ((!segments || segments.length === 0) && locationString) {
+    const parsedLocation = parseFeatureLocation(locationString);
+    if (parsedLocation.segments && parsedLocation.segments.length > 0) {
+      segments = parsedLocation.segments;
+    }
+  }
+  const sourceSpans =
+    segments && segments.length > 0
+      ? segments
+      : [{ start: annotation.start, end: annotation.end }];
+  const expanded: Array<{ start: number; end: number }> = [];
+  for (const seg of sourceSpans) {
+    if (seg.start > seg.end && circular) {
+      const startClamped = Math.max(1, Math.min(sequenceLength, seg.start));
+      const endClamped = Math.max(1, Math.min(sequenceLength, seg.end));
+      expanded.push({ start: startClamped, end: sequenceLength });
+      expanded.push({ start: 1, end: endClamped });
+    } else {
+      const lo = Math.max(1, Math.min(seg.start, seg.end));
+      const hi = Math.min(sequenceLength, Math.max(seg.start, seg.end));
+      if (hi < lo) {
+        throw new Error(`GenBank location ${seg.start}..${seg.end} is outside the sequence.`);
+      }
+      expanded.push({ start: lo, end: hi });
+    }
+  }
+  return expanded;
+}
+
+function extractPreservedQualifiers(annotation: Annotation): Record<string, readonly string[]> {
+  const out: Record<string, readonly string[]> = {};
+  const source = annotation.qualifiers;
+  if (!source) return out;
+  for (const key of PRESERVED_QUALIFIER_KEYS) {
+    const values = source[key];
+    if (values && values.length > 0) {
+      out[key] = values;
+    }
+  }
+  return out;
+}
+
+function formatFeatureAttributes(feature: SplitGenbankFeature, index: number): string {
+  const id = feature.featureId ?? `${feature.type}-${index + 1}`;
+  const attrs = [`ID=${encodeGff3Value(id)}`];
+  const qualifiers = feature.qualifiers;
+  if (qualifiers) {
+    const displayName =
+      qualifiers.label?.[0] ??
+      qualifiers.gene?.[0] ??
+      qualifiers.product?.[0] ??
+      qualifiers.locus_tag?.[0];
+    if (displayName) {
+      attrs.push(`Name=${encodeGff3Value(displayName)}`);
+    }
+    if (qualifiers.gene?.[0]) {
+      attrs.push(`gene=${encodeGff3Value(qualifiers.gene[0])}`);
+    }
+    if (qualifiers.product?.[0]) {
+      attrs.push(`product=${encodeGff3Value(qualifiers.product[0])}`);
+    }
+    if (qualifiers.locus_tag?.[0]) {
+      attrs.push(`locus_tag=${encodeGff3Value(qualifiers.locus_tag[0])}`);
+    }
+    if (qualifiers.note?.length) {
+      attrs.push(`Note=${qualifiers.note.map(encodeGff3Value).join(',')}`);
+    }
+  }
+  return attrs.join(';');
+}
+
+function encodeGff3Value(value: string): string {
+  return value.replace(/[\t\r\n%;=&,]/gu, (char) =>
+    `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
+  );
 }
 
 function codingPhases(
@@ -155,103 +263,6 @@ function codingPhases(
     consumed += spans[index].end - spans[index].start + 1;
   }
   return phases;
-}
-
-function parseGenbankLocation(
-  raw: string,
-  length: number
-): Array<{ start: number; end: number; strand: '+' | '-' }> {
-  const compact = raw.replace(/\s+/gu, '');
-  const parsed = parseLocation(compact, 0, '+', length);
-  if (parsed.index !== compact.length) {
-    throw new Error(`Could not read GenBank location "${raw.trim()}".`);
-  }
-  return parsed.spans;
-}
-
-function parseLocation(
-  source: string,
-  index: number,
-  strand: '+' | '-',
-  length: number
-): { spans: Array<{ start: number; end: number; strand: '+' | '-' }>; index: number } {
-  if (source.startsWith('complement(', index)) {
-    const inner = parseLocation(
-      source,
-      index + 'complement('.length,
-      strand === '+' ? '-' : '+',
-      length
-    );
-    return { spans: inner.spans, index: expectChar(source, inner.index, ')') + 1 };
-  }
-  const listWord = source.startsWith('join(', index)
-    ? 'join('
-    : source.startsWith('order(', index)
-      ? 'order('
-      : null;
-  if (listWord) {
-    let cursor = index + listWord.length;
-    const spans: Array<{ start: number; end: number; strand: '+' | '-' }> = [];
-    while (cursor < source.length && source[cursor] !== ')') {
-      if (source[cursor] === ',') cursor += 1;
-      const part = parseLocation(source, cursor, strand, length);
-      spans.push(...part.spans);
-      cursor = part.index;
-    }
-    return { spans, index: expectChar(source, cursor, ')') + 1 };
-  }
-  const span = parseSpan(source, index, strand, length);
-  return { spans: [span.span], index: span.index };
-}
-
-function parseSpan(
-  source: string,
-  index: number,
-  strand: '+' | '-',
-  length: number
-): { span: { start: number; end: number; strand: '+' | '-' }; index: number } {
-  let cursor = index;
-  if (source[cursor] === '<') cursor += 1;
-  const start = readInteger(source, cursor);
-  cursor = start.index;
-  let endValue = start.value;
-  if (source.startsWith('..', cursor)) {
-    cursor += 2;
-    if (source[cursor] === '>') cursor += 1;
-    const end = readInteger(source, cursor);
-    endValue = end.value;
-    cursor = end.index;
-  } else if (source[cursor] === '^') {
-    const end = readInteger(source, cursor + 1);
-    endValue = end.value;
-    cursor = end.index;
-  }
-  const startValue = Math.min(start.value, endValue);
-  const stopValue = Math.max(start.value, endValue);
-  const startClamped = Math.max(1, startValue);
-  const endClamped = Math.min(length, stopValue);
-  if (endClamped < startClamped) {
-    throw new Error(`GenBank location ${start.value}..${endValue} is outside the sequence.`);
-  }
-  return { span: { start: startClamped, end: endClamped, strand }, index: cursor };
-}
-
-function readInteger(source: string, index: number): { value: number; index: number } {
-  const match = /^(\d+)/u.exec(source.slice(index));
-  if (!match?.[1])
-    throw new Error(
-      `GenBank location is missing a coordinate near "${source.slice(index, index + 24)}".`
-    );
-  return { value: Number(match[1]), index: index + match[1].length };
-}
-
-function expectChar(source: string, index: number, expected: string): number {
-  if (source[index] !== expected) {
-    throw new Error(
-      `GenBank location is missing "${expected}" near "${source.slice(index, index + 24)}".`
-    );
-  }
-  return index;
 }
 
 function wrapSequence(sequence: string): string {

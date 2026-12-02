@@ -9,7 +9,7 @@ import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import type { WorkTaskRecord } from '../../../shared/work-tasks-ipc';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';
 import { workReminderCommandSchema } from '../../../shared/work-reminders-ipc';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 
 const identity = z.string().min(1).max(200);
 const link = z

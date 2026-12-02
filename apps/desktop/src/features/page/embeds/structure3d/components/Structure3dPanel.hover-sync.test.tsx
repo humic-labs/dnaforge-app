@@ -24,8 +24,8 @@ import { useStructureResidueSessionRegistry } from '../../../../structure-drawer
 import {
   HoveredResidueProvider,
   createHoveredResidueStore,
-} from '../../../../structure-drawer/public/state/hovered-residue-store';
-import { useSequenceCodonResidueBridge } from '../../../../structure-drawer/public/hooks/useSequenceCodonResidueBridge';
+} from '../../../../structure-drawer/state/hovered-residue-store';
+import { useSequenceCodonResidueBridge } from '../../../../structure-drawer/hooks/useSequenceCodonResidueBridge';
 import { isApplePlatform } from '@waypoint/ui-components/keyboard';
 
 const STRUCTURE_ID = 'structure:alphafold:P0AD86:all';

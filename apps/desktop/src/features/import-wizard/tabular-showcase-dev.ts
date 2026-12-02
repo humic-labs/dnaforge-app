@@ -1,6 +1,6 @@
 import strainsCsv from '../lims/__fixtures__/strains-34.csv?raw';
 import { platform } from '../../platform';
-import { normalizeInlineDnaSequenceRef } from '../../shared/lims';
+import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 import { runTabularImportFlow } from './run-tabular-import-flow';
 
 export const STRAINS_SHOWCASE_CSV = strainsCsv;

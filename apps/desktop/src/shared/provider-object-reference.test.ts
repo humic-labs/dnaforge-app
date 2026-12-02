@@ -8,7 +8,7 @@ import {
   parseProviderObjectReference,
   providerObjectClassForStableId,
   providerObjectReferenceKey,
-} from './provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 
 const CORPUS_IDS = [
   'etr_DEMOET02',

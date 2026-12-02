@@ -289,7 +289,7 @@ vi.mock('./hooks/useWindowState', () => ({
   useWindowState: vi.fn(),
 }));
 
-vi.mock('./shared/hooks/useKeyboard', () => ({
+vi.mock('./hooks/useKeyboard', () => ({
   useKeyboard: vi.fn(),
 }));
 
@@ -720,7 +720,7 @@ vi.mock('./components/SearchPanel', () => ({
   SearchPanel: () => <div data-testid="search-panel">Search</div>,
 }));
 
-vi.mock('./features/sequence/public/components/ReferenceGenomePicker', () => ({
+vi.mock('./features/sequence/components/ReferenceGenomePicker', () => ({
   ReferenceLibrary: () => <div data-testid="reference-library">Reference library</div>,
 }));
 

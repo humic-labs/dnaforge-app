@@ -1,18 +1,6 @@
-export {
-  PlasmidMap,
-  PlasmidViewer,
-  DataDropZone,
-  BottomToolPanel,
-  WebGLMap,
-  usePixiMap,
-} from './components';
+export { WebGLMap, usePixiMap } from './components';
 export { convertPlasmid } from './components/webgl-map/plasmid-to-genome';
 export type {
-  PlasmidMapProps,
-  PlasmidViewerProps,
-  DataDropZoneProps,
-  BottomToolPanelProps,
-  ToolConfig,
   BackboneSegment,
   HoverFeatureInfo,
   PixiMapHandle,
@@ -72,27 +60,3 @@ export { FEATURE_COLORS, getFeatureColor, DEFAULT_MAP_OPTIONS } from './types';
 export { calculateTm, calculateGC, generatePrimerId } from './utils/primer-calculations';
 
 export { adaptColorForDark } from './utils/color-adapt';
-
-export {
-  positionToAngle,
-  angleToPoint,
-  createArcPath,
-  getLabelPosition,
-  calculateTickPositions,
-  formatPosition,
-} from './utils';
-
-export {
-  getStadiumDimensions,
-  normalizedPosToPoint,
-  seqPosToPoint,
-  createStadiumArcPath,
-  createStadiumBackbonePath,
-  clickToSeqPos,
-  computeOffsetPoint,
-  getViewOffsetForPosition,
-  getFeatureArcEndpoint,
-  createFilledArcWithArrow,
-  getChevronPositions,
-  getFeatureLabelPosition,
-} from './utils/stadium';

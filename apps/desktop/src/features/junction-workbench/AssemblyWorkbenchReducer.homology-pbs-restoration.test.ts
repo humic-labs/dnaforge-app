@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignRegion, SequenceDesign } from '../design/public/types';
-import { computeDraftAssembly } from '../design/public/algorithms/draft-assembly';
+import { computeDraftAssembly } from '../design/algorithms/draft-assembly';
 import { createAppTmCalculator } from './settings';
 import { ensureAssemblyWorkbenchIdentity } from './AssemblyWorkbenchIdentity';
 import {

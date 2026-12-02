@@ -2,14 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import type { BackboneSegment } from '@waypoint/plasmid-viewer';
 import type { CutSitesState } from '@waypoint/workspace-editor';
-import type { TabViewState } from '../../canvas/public/types';
-import { useAssemblyColorScheme } from '../../design/public/color-scheme-store';
-import { getFragmentColor } from '../../assembly-panel/public/components/VirtualDigestPanel';
+import type { TabViewState } from '../../canvas/types';
+import { useAssemblyColorScheme } from '../../design/color-scheme-store';
+import { getFragmentColor } from '../../assembly-panel/components/VirtualDigestPanel';
 import {
   toDigestSourceAnnotations,
   useVirtualDigestCalculation,
   type VirtualDigestFragment,
-} from '../../assembly-panel/public/hooks/useVirtualDigest';
+} from '../../assembly-panel/hooks/useVirtualDigest';
 import type { SelectionRange } from '../selection-state';
 import { subscribeAnalyticsCaptureReady } from '../../../lib/analytics';
 import { TELEMETRY_EPISODE_STARTED_EVENT } from '../../../lib/telemetry-correlation';
@@ -18,7 +18,7 @@ import {
   digestReceiptFor,
   safelyObserveDigest,
   type DigestUseOperation,
-} from '../../assembly-panel/public/digest-workflow';
+} from '../../assembly-panel/digest-workflow';
 
 type DigestPanelSection = 'enzymes' | 'digest';
 

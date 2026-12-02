@@ -5,10 +5,10 @@ import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';
 import { searchPrimerMatchesSchema } from '../../../shared/primer-match-report';
 import { readScientificText } from '../../scientific-document/public/read-scientific-text';
-import { resolveSequenceDocumentById } from '../../sequence/public/sequence-document-repository';
-import { primerServices } from '../../primers/public/primer-services';
-import { readPrimerArtifactForPrimer } from '../../primers/public/primer-artifact-service';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resolveSequenceDocumentById } from '../../sequence/sequence-document-repository';
+import { primerServices } from '../../primers/primer-services';
+import { readPrimerArtifactForPrimer } from '../../primers/primer-artifact-service';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { getUserFolders, normalizeSequenceDocumentId } from './path-utils';
 
 export { searchPrimerMatchesSchema };

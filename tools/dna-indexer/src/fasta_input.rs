@@ -48,7 +48,7 @@ impl FastaSourceMap {
 
 fn open_maybe_gzip(path: &Path) -> Result<(Box<dyn BufRead>, bool)> {
     let file = File::open(path)
-        .map_err(|e| IndexerError::GenbankParseFailed(format!("{}: {}", path.display(), e)))?;
+        .map_err(|e| IndexerError::IoFailed(format!("{}: {}", path.display(), e)))?;
     let mut buf = BufReader::with_capacity(1 << 20, file);
     if buf.fill_buf()?.starts_with(&[0x1f, 0x8b]) {
         Ok((
@@ -64,6 +64,9 @@ fn open_maybe_gzip(path: &Path) -> Result<(Box<dyn BufRead>, bool)> {
 }
 
 pub fn looks_like_fasta(path: &Path) -> Result<bool> {
+    if !path.exists() {
+        return Ok(false);
+    }
     let (mut reader, _) = open_maybe_gzip(path)?;
     let mut byte = [0u8; 1];
     loop {

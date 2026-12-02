@@ -29,7 +29,7 @@ import type {
   HostedAiTurnBindingRequest,
 } from '../shared/hosted-ai-gateway-ipc';
 import type { DestructiveFileConfirmRequest } from '../shared/agent-confirm-types';
-import { isPathInsideAnyBoundary } from '../shared/path-boundary';
+import { isPathInsideAnyBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { canonicalizePath, classifyToolCall } from './agent-sdk/tool-permission-policy';
 import { describeToolCallForConfirmation } from './agent-sdk/destructive-file-guard';
 import {
@@ -514,7 +514,8 @@ export class HostedNativeToolBroker {
 
   async execute(
     ownerId: number,
-    request: HostedAiNativeToolRequest
+    request: HostedAiNativeToolRequest,
+    executionOptions?: { readonly preapprovedByWorkflow?: boolean }
   ): Promise<{ readonly output: unknown; readonly effectReceiptRef: string }> {
     if (
       this.shuttingDown ||
@@ -578,9 +579,11 @@ export class HostedNativeToolBroker {
         cwd,
         userRoots: scope.workspacePath ? [cwd] : [],
         scratchRoot: canonicalScratchRoot,
-        shellSupervision: request.shellSupervision,
+        shellSupervision: supervision?.shellSupervision ?? request.shellSupervision,
+        askBeforeWrites: supervision?.askBeforeWrites ?? false,
       });
       if (
+        !executionOptions?.preapprovedByWorkflow &&
         !supervision?.skipConfirmations &&
         (classification === 'confirm-destructive-user-file' ||
           classification === 'confirm-shell-command')

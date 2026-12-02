@@ -1,4 +1,4 @@
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
@@ -6,8 +6,8 @@ import {
   resolveExplicitProjectRoot,
   writableProjectRoots,
 } from '../../../shared/project-root-selection';
-import { loadMocloSchemaDefinitions, saveMocloKit } from '../../design/public/moclo-schema-catalog';
-import { mocloAssemblySchemaOptions } from '../../design/public/moclo-kit-definition';
+import { loadMocloSchemaDefinitions, saveMocloKit } from '../../design/moclo-schema-catalog';
+import { mocloAssemblySchemaOptions } from '../../design/moclo-kit-definition';
 import { goldenGateRoleTermSchema, setGoldenGateSchemaSchema } from './set-golden-gate-schema';
 import { CATALOG_ID_PATTERN } from '../../../shared/published-schema-patterns';
 

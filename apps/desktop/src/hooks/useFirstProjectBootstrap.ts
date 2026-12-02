@@ -11,7 +11,7 @@ import {
   resolveFirstProjectEnsure,
   type FirstProjectEnsurePhase,
 } from '../shared/first-project';
-import { refreshPrimerRecoveryInventory } from '../features/primers/public/primer-recovery-report';
+import { refreshPrimerRecoveryInventory } from '../features/primers/primer-recovery-report';
 import { reportPrimerRecoveryInventory } from '../services/workspace-reconcile-report';
 import { saveLegacyPrimerLibraryAsFiles } from '../services/primer-library-file-recovery';
 import { isWorkspaceSyncDatabaseBusyError } from '../shared/workspace-sync-errors';

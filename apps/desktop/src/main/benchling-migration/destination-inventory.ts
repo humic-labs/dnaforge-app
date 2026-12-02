@@ -9,7 +9,7 @@ import {
 } from '../../shared/catalog-entity';
 import type { SourceObject } from '../../shared/benchling-migration';
 import type { Sha256Digest } from '../../shared/benchling-import-decision';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   nativeRegistryRecordInput,
   nativeRegistrySourceRevisionKey,
@@ -22,7 +22,7 @@ import {
 import {
   isExactProviderStableId,
   providerObjectClassForStableId,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import {
   listProviderBindingInventoryForWorkspace,
   upsertProviderBinding,

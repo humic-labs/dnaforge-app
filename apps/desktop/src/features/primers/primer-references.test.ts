@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import type { Primer } from './types';
 import type { DBCatalogEntity } from '../../db/workspace-catalog';
 import { buildPrimerArtifact, serializePrimerArtifact } from './primer-artifact';

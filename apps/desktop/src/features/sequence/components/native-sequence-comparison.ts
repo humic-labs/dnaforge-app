@@ -5,7 +5,7 @@ import type {
   LinearSequencePresentation,
 } from '@waypoint/genome-renderer';
 import { sequenceEditMarkupStyle } from '@waypoint/sequence-utils/sequence-edit-markup';
-import { compileDataColors, type DataColorMapping } from '@waypoint/platform';
+import { compileDataColors, type DataColorMapping } from '@waypoint/sequence-utils/rendering';
 import {
   alignmentColumnChanges,
   annotationColumnRanges,

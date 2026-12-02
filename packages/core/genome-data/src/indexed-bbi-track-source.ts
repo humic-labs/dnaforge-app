@@ -1,3 +1,4 @@
+import { readableTrackIdPart } from './track-id-label';
 import type { AdmittedTrackSource, TrackSourceProvenance } from './admitted-track-source';
 import type { FormatInput } from './format-handler';
 
@@ -62,10 +63,7 @@ export function createIndexedBbiTrackId(input: {
 }): string {
   const locator = input.source.kind === 'path' ? input.source.path : input.source.url;
   const filename = sourceFilename(locator) || 'indexed-data';
-  const readable = filename
-    .replace(/[^a-zA-Z0-9._-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 72);
+  const readable = readableTrackIdPart(filename).slice(0, 72);
   return `data:${readable || 'indexed-data'}-${fnv1a32(
     `${input.assemblyId}\u0000${input.source.kind}\u0000${locator}`
   )}`;

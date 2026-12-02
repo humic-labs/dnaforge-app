@@ -8,7 +8,7 @@ import { hostedBrowserBridge } from '../platform/hosted';
 import {
   buildPrimerArtifact,
   serializePrimerArtifact,
-} from '../shared/primer-artifacts/primer-artifact';
+} from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
 
 const WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
 const ROOT = `/hosted/${WORKSPACE_ID}`;

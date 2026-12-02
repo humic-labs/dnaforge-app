@@ -753,3 +753,71 @@ it('different nested molecule inputs and model settings have different run diges
     })
   );
 });
+
+describe('shutdown safety and malformed JSON resilience', () => {
+  it('aborts in-flight poll requests on stop() and skips post-stop database writes', async () => {
+    let observedSignal: AbortSignal | undefined;
+    const pollGate = Promise.withResolvers<Response>();
+    let dbCallsAfterStop = 0;
+    let stopped = false;
+
+    const reg = makeRegistry({
+      db: () => {
+        if (stopped) dbCallsAfterStop += 1;
+        return db;
+      },
+      sidecarFetch: async (_url, init) => {
+        observedSignal = init?.signal ?? undefined;
+        return pollGate.promise;
+      },
+    });
+
+    const job = reg.recordIntent(intent);
+    reg.markSubmitted(job.id, 'remote-in-flight');
+    clock += POLL_BASE_MS;
+
+    const polling = reg.pollDue();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    stopped = true;
+    reg.stop();
+    expect(observedSignal?.aborted).toBe(true);
+
+    pollGate.reject(new Error('sidecar closed'));
+    await polling;
+    expect(dbCallsAfterStop).toBe(0);
+  });
+
+  it('guards malformed JSON columns in toRecord, relocateImportedResult, and importDetails', () => {
+    const reg = makeRegistry();
+    const job = reg.recordIntent(intent);
+    reg.markSubmitted(job.id, 'remote-corrupt');
+    db.prepare(
+      `UPDATE compute_jobs
+       SET input_files_json = '{bad',
+           result_target_json = '{bad',
+           imported_paths_json = '{bad',
+           import_details_json = '{bad'
+       WHERE id = ?`
+    ).run(job.id);
+
+    const record = reg.get(job.id);
+    expect(record).not.toBeNull();
+    expect(record?.inputFiles).toEqual([]);
+    expect(record?.resultTarget).toBeNull();
+    expect(record?.importedPaths).toEqual([]);
+    expect(reg.importDetails(job.id)).toBeNull();
+    expect(
+      relocateImportedResult(db, {
+        provider: 'tamarind',
+        remoteId: 'remote-corrupt',
+        moved: { '/ws/a': '/ws/b' },
+        removed: [],
+        details: null,
+        now: 10,
+      })
+    ).toBe(0);
+    reg.stop();
+  });
+});

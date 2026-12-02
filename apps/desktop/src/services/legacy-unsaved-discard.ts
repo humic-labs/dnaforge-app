@@ -7,7 +7,7 @@ import {
   deleteUnsavedDraftIfUnchanged,
   flushPendingUnsavedDraftWrites,
   UNSAVED_DRAFT_SESSION_ID,
-} from '../shared/unsaved-draft-recovery';
+} from '../lib/unsaved-draft-recovery';
 import {
   readUnsavedSequenceEntry,
   deleteUnsavedSequenceEntryIfUnchanged,

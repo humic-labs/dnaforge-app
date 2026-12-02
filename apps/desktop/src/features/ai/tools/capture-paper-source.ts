@@ -1,8 +1,8 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool } from './paper-tool-result';
 import { z } from 'zod';
 
-import { sha256PaperProtocolPayload } from '../../scientific-document/public/paper-protocol-model';
+import { sha256PaperProtocolPayload } from '../../scientific-document/paper-protocol-model';
 
 const safeSourceUrl = z
   .string()

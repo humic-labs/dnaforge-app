@@ -3,16 +3,16 @@ import { resolveSequenceGeneticCode, type AnnotatedSequence } from '@waypoint/se
 import type { SequenceVariantCall } from '@waypoint/api-client';
 import { canonicalJson } from '../../shared/canonical-json';
 import { encodedMoleculeIdentityPayload } from '../../shared/encoded-molecule';
-import { buildStructureDrawerRequestFromCds } from '../structure-drawer/public/api/build-structure-request';
-import { sha256Hex } from '../structure-drawer/public/api/protein-identity';
-import type { StructureDrawerRequest } from '../structure-drawer/public/types/structure-drawer';
+import { buildStructureDrawerRequestFromCds } from '../structure-drawer/api/build-structure-request';
+import { sha256Hex } from '../structure-drawer/api/protein-identity';
+import type { StructureDrawerRequest } from '../structure-drawer/types/structure-drawer';
 import {
   MEASUREMENT_PALETTES,
   residueMeasurementSchema,
   variantSignalValues,
   type VariantMeasurementEvidence,
   type ResidueMeasurement,
-} from '../page/public/embeds/structure3d/residueMeasurement';
+} from '../page/embeds/structure3d/utils/residueMeasurement';
 import { variantCallMutation, type VariantAnalysis } from './variant-analysis';
 import { buildMutationProteinContext } from './utils/mutation-protein-context';
 

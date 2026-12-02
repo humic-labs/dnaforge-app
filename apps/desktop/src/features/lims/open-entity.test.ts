@@ -41,7 +41,8 @@ vi.mock('../document-opening/compat', () => ({
   openSequenceFile: mocks.openSequenceFile,
 }));
 
-vi.mock('../sequence/sequence-document-repository', () => ({
+vi.mock('../sequence/sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../sequence/sequence-document-repository')>()),
   resolveSequenceDocumentById: mocks.resolveSequenceDocumentById,
 }));
 
@@ -78,7 +79,7 @@ vi.mock('../canvas/store', () => ({
 }));
 
 import { isLimsEntityOpened, openLimsEntity } from './open-entity';
-import { PrimerPublicationPendingError } from '../primers/public/primer-artifact-service';
+import { PrimerPublicationPendingError } from '../primers/primer-artifact-service';
 import { primerBindingToViewState } from '../sequence/primer-binding-viewstate';
 
 describe('openLimsEntity', () => {

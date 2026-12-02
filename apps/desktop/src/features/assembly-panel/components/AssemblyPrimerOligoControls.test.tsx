@@ -5,7 +5,7 @@ import type {
   AssemblyPrimerOligoReport,
   LinkAssemblyPrimerOligosResult,
 } from '../../assembly/public/saved-primer-oligos';
-import type { SavedOligoSnapshot, SavedPrimerLink } from '../../design/public/saved-primer-links';
+import type { SavedOligoSnapshot, SavedPrimerLink } from '../../design/saved-primer-links';
 import type { DesignPrimer, DesignPrimerPair, SequenceDesign } from '../../design/public/types';
 import { ExportSection } from './ExportSection';
 
@@ -18,7 +18,7 @@ vi.mock('../../assembly/public/saved-primer-oligos', () => ({
   reconcileAssemblyPrimerOligos: commands.reconcile,
 }));
 
-vi.mock('../../lims/public/open-entity', () => ({
+vi.mock('../../lims/open-entity', () => ({
   openLimsEntity: navigation.openLimsEntity,
   isLimsEntityOpened: (result: { status: string }) => result.status.startsWith('opened'),
 }));

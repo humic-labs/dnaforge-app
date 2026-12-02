@@ -3,10 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.agent.native_document_dispatch import NativeDocumentDispatchResult
 from src.concurrency.renderer_bridge import RENDERER_TOOL_SPECS
 from src.concurrency.tool_errors import ToolExecutionFailure
 from src.concurrency.tool_registry import ToolContext
-from src.native_document_dispatch import NativeDocumentDispatchResult
 from src.native_file_document_tools import _required, native_file_document_handler
 from src.security.native_document_authority import NativeDocumentAuthority
 

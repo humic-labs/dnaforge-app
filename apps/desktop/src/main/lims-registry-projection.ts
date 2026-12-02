@@ -39,8 +39,8 @@ import {
   type LimsStrainGenomeSummary,
   LIMS_ENTITY_KINDS,
   type LimsQueryEntitiesInput,
-} from '../shared/lims';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../shared/entity-schema';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { resolveEntityRecordFieldValues } from '../shared/entity-record';
 import { createLimsEntityQuery } from '../shared/lims-entity-query';
 import {
@@ -54,7 +54,7 @@ import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceContentSummary,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { getEntityRowById, seedLimsBuiltinsInDb } from './lims-engine-core';
 import {
   getLimsStrainGenomeSummariesInsideTx,

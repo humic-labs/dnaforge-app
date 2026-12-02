@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
-import { useCanvasStore } from '../canvas/public/store';
-import { presentDocument } from '../canvas/public/present-document';
-import { ReferenceGenomePicker } from '../sequence/public/components/ReferenceGenomePicker';
+import { useCanvasStore } from '../canvas/store';
+import { presentDocument } from '../canvas/present-document';
+import { ReferenceGenomePicker } from '../sequence/components/ReferenceGenomePicker';
 import { validateTrackViewDocument, type SavedTrackView } from '../../shared/track-view';
 import { trackViewFixture } from '../../shared/track-view-fixture';
 import {

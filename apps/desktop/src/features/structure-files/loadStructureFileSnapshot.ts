@@ -1,7 +1,7 @@
 import { withUserMessage } from '@waypoint/user-messages';
 import { getCurrentCatalogFileForEntity } from '../../db/workspace-catalog';
 import { platform } from '../../platform';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
 import {
   getStructureFileSnapshot,
   registerStructureFileSnapshot,

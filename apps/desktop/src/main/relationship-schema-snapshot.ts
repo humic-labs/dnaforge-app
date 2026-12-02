@@ -1,8 +1,8 @@
 import type Database from 'better-sqlite3';
 import { isDeepStrictEqual } from 'node:util';
-import { entitySchemaRevisionContent } from '../shared/entity-schema';
-import { parseLimsSchemaFields } from '../shared/lims';
-import type { ProjectableRelationshipSchemaRevisionSnapshot } from '../shared/relationship-schema';
+import { entitySchemaRevisionContent } from '@waypoint/scientific-artifacts/shared/entity-schema';
+import { parseLimsSchemaFields } from '@waypoint/scientific-artifacts/shared/lims';
+import type { ProjectableRelationshipSchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/relationship-schema';
 
 export function assertRelationshipSchemaSnapshotsMatchInDb(
   db: Database.Database,

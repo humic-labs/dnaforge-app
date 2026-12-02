@@ -1,4 +1,5 @@
 import type { SavedFileSourceRequest,SavedFileSourceResult } from '../saved-file-source-command';
+import type { GitReadLifecycleSnapshot } from '../git-read-ipc';
 import { defineGroup, event, invoke } from './contract';
 import type { WorkspaceFileTrashRequest, WorkspaceFileTrashResult } from '../workspace-file-trash';
 import type { ProjectHistoryRequest, ProjectHistoryResult } from '../project-history';
@@ -16,4 +17,5 @@ export const shellContract = defineGroup('shell', {
   >(),
   readGitHead: invoke<[filePath: string, requestId: string], string | null>(),
   cancelGitRead: invoke<[requestId: string, closeGestureToken?: string], boolean>(),
+  getGitReadLifecycleSnapshot: invoke<[], GitReadLifecycleSnapshot>(),
 });

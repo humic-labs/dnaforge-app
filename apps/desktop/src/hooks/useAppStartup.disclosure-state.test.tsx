@@ -41,16 +41,10 @@ vi.mock('../features/design', () => ({ startMocloFactoryStageOutputSync: vi.fn()
 
 function options(): Parameters<typeof useAppStartup>[0] {
   return {
-    shellPrepared: true,
-    setShellPrepared: vi.fn(),
-    shellError: null,
-    setShellError: vi.fn(),
-    workspaceRestored: true,
-    setWorkspaceRestored: vi.fn(),
+    startupState: { phase: 'ready' },
+    dispatchStartup: vi.fn(),
     workspaceLoading: false,
     workspaceError: null,
-    libraryLoaded: true,
-    projectCollectionRestoredRef: { current: true },
     optionalSetupStarted: { current: false },
     getDevTestWindow: () => null,
     devScenarioRuntimeEnabled: false,

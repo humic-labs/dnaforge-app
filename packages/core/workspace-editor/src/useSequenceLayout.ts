@@ -231,16 +231,23 @@ interface AnnotationLayoutIndex {
 
 const annotationLayoutIndexCache = new WeakMap<
   readonly Annotation[],
-  { seqStr: string; seqLen: number; value: AnnotationLayoutIndex }
+  { seqStr: string; seqLen: number; isCircular: boolean; value: AnnotationLayoutIndex }
 >();
 
 function getAnnotationLayoutIndex(
   annotations: readonly Annotation[],
   seqStr: string,
-  seqLen: number
+  seqLen: number,
+  isCircular: boolean
 ): AnnotationLayoutIndex {
   const cached = annotationLayoutIndexCache.get(annotations);
-  if (cached && cached.seqStr === seqStr && cached.seqLen === seqLen) return cached.value;
+  if (
+    cached &&
+    cached.seqStr === seqStr &&
+    cached.seqLen === seqLen &&
+    cached.isCircular === isCircular
+  )
+    return cached.value;
 
   const nonCdsAnnotations = annotations.filter((a) => a.type !== 'CDS');
   const { nonSpanning: nonSpanningAnns, spanning: spanningAnns } =
@@ -257,7 +264,7 @@ function getAnnotationLayoutIndex(
   const cdsAnnotations = annotations.filter((a) => a.type === 'CDS');
   const classifiedCdsAnnotations: ClassifiedCDS[] = cdsAnnotations.map((cds) => {
     const direction = cds.direction ?? 1;
-    const isFull = isFullCDS(cds.start, cds.end, seqStr, direction, seqLen);
+    const isFull = isFullCDS(cds.start, cds.end, seqStr, direction, seqLen, undefined, isCircular);
     return {
       ...cds,
       cdsType: isFull ? 'full' : 'partial',
@@ -283,7 +290,7 @@ function getAnnotationLayoutIndex(
     spanningCds,
     cdsIndex,
   };
-  annotationLayoutIndexCache.set(annotations, { seqStr, seqLen, value });
+  annotationLayoutIndexCache.set(annotations, { seqStr, seqLen, isCircular, value });
   return value;
 }
 
@@ -2008,7 +2015,7 @@ export function computeSequenceLayoutImpl(
   const lines: Layout2DRow[] = [];
   const { topPaddingPx, rowGapPx, bottomPaddingPx } = getLayoutVerticalSpacing(config);
 
-  const annotationIndex = getAnnotationLayoutIndex(annotations, seqStr, seqLen);
+  const annotationIndex = getAnnotationLayoutIndex(annotations, seqStr, seqLen, isCircular);
   const orfIndex = getOrfLayoutIndex(layoutOrfs);
   const primerIndex = getPrimerLayoutIndex(layoutPrimers);
 

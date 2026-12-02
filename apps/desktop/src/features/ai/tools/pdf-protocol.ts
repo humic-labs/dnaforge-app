@@ -1,11 +1,12 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool } from './paper-tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { extractCurrentPdfFilePages, type ExtractedPdfBlock } from '../../pdf/public/extract';
-import { parseScientificDocument } from '../../scientific-document/public/model';
-import { createNativePaperProtocolPackage } from '../../scientific-document/public/native-package';
-import { sha256PaperProtocolPayload } from '../../scientific-document/public/paper-protocol-model';
+import { extractCurrentPdfFilePages, type ExtractedPdfBlock } from '../../pdf/extract';
+import { parseScientificDocument } from '../../scientific-document/model';
+import { createNativePaperProtocolPackage } from '../../scientific-document/native-package';
+import { sha256PaperProtocolPayload } from '../../scientific-document/paper-protocol-model';
 import { scientificPackageMetaPath } from '../../../shared/scientific-package';
 import { normalizePath, resolveMultiRootPath } from './path-utils';
 
@@ -320,15 +321,11 @@ export function createProtocolFromPdfTool(folders: WorkspaceFolder[]) {
         });
         effects.changed({ kind: 'protocol-created', path: relativeMetaPath });
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('waypoint:workspace-files-changed', {
-              detail: {
+          emitDesktopEvent("waypoint:workspace-files-changed", {
                 path: created.metaPath,
                 workspaceRoot: output.folder.path,
                 revealPath: created.metaPath,
-              },
-            })
-          );
+              });
         }
         return {
           pdfPath: pdf.relativePath,

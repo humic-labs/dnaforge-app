@@ -11,11 +11,23 @@ from starlette.requests import Request
 from src.concurrency.tool_registry import ToolContext
 from src.control_plane import ControlPlaneStore
 from src.managed_operation_agent_tools import managed_operation_tool_definitions
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
-from src.managed_variant_source import execute_managed_variant_source
 from src.operation_kinds import (
     VARIANT_SOURCE_PREPARATION_OPERATION_KIND,
 )
+from src.operation_kinds.variant_source_preparation.audit import (
+    variant_source_agent_audit_parameters,
+    variant_source_submission_audit_parameters,
+)
+from src.operation_kinds.variant_source_preparation.contract import (
+    VariantSourceAgentStart,
+    VariantSourceInput,
+    VariantSourceResult,
+    VariantSourceSubmission,
+    capture_variant_file_generation,
+    prepare_variant_source_submission,
+    variant_source_input_revision,
+)
+from src.operation_kinds.variant_source_preparation.executor import execute_managed_variant_source
 from src.operations import (
     ActorKind,
     CancellationMode,
@@ -25,20 +37,8 @@ from src.operations import (
     OperationPrincipal,
     OperationState,
 )
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 from src.routes.tiles import variant_prepare_route
-from src.variant_source_operation_audit import (
-    variant_source_agent_audit_parameters,
-    variant_source_submission_audit_parameters,
-)
-from src.variant_source_operation_contract import (
-    VariantSourceAgentStart,
-    VariantSourceInput,
-    VariantSourceResult,
-    VariantSourceSubmission,
-    capture_variant_file_generation,
-    prepare_variant_source_submission,
-    variant_source_input_revision,
-)
 from tests.managed_operation_kinds import MANAGED_OPERATION_KINDS, bind_test_executors
 
 
@@ -292,9 +292,9 @@ async def test_executor_owns_cpu_slot_and_passes_the_admitted_generation(
                 "samples": [],
             }
 
-    monkeypatch.setattr("src.managed_variant_source.get_pool_manager", lambda: Pools())
+    monkeypatch.setattr("src.operation_kinds.variant_source_preparation.executor.get_pool_manager", lambda: Pools())
     monkeypatch.setattr(
-        "src.managed_variant_source._load_variant_service", lambda: Variants
+        "src.operation_kinds.variant_source_preparation.executor._load_variant_service", lambda: Variants
     )
 
     result = await execute_managed_variant_source(operation_input, threading.Event())
@@ -500,7 +500,7 @@ async def test_agent_resolves_app_owned_path_and_links_the_same_operation(
         }
 
     monkeypatch.setattr(
-        "src.variant_source_operation_agent.call_renderer_bridge", renderer_call
+        "src.operation_kinds.variant_source_preparation.agent.call_renderer_bridge", renderer_call
     )
     store, service = _service(tmp_path, executor)
     capabilities = ["operations.start", "operations.read", "read-workspace"]
@@ -565,12 +565,15 @@ async def test_canceling_compatibility_wait_detaches_without_canceling_the_worke
     store, service = _service(tmp_path, executor)
     monkeypatch.setenv("DNAFORGE_OPERATION_SCOPE", "workspace-a")
     monkeypatch.setenv("DNAFORGE_OPERATION_OWNER_ID", "local-human")
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "human-operation-secret")
     request = Request(
         {
             "type": "http",
             "method": "POST",
             "path": "/tiles/variants/prepare",
-            "headers": [],
+            "headers": [
+                (b"x-dnaforge-operation-authority", b"human-operation-secret")
+            ],
             "app": type(
                 "App",
                 (),

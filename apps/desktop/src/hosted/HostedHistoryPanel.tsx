@@ -73,7 +73,7 @@ export function HostedHistoryPanel({
       {error ? (
         <p className="hosted-history-empty">{toUserMessage(error, 'operation.failed')}</p>
       ) : null}
-      {session.phase === 'loading-history' ? (
+      {session.operations?.history === 'loading' || session.phase === 'loading-history' ? (
         <p className="hosted-history-empty">Loading immutable revisions…</p>
       ) : session.history.length === 0 ? (
         <p className="hosted-history-empty">No historical revisions are available.</p>

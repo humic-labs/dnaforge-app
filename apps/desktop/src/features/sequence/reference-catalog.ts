@@ -80,54 +80,16 @@ export function joinProjectPath(projectRoot: string, relativePath: string): stri
   return `${normalizedRoot}${sep}${relativePath.replace(/[/\\]+/g, sep)}`;
 }
 
-export interface ReferenceAssemblyImportSource {
-  readonly fastaPath: string;
-  readonly gffPath?: string;
-  readonly sourceSeqId?: string;
-  readonly fastaSha256?: string;
-  readonly gffSha256?: string;
-}
-
-export interface ReferenceAssemblyMember {
-  chrom: string;
-  readonly displayName?: string;
-  readonly lengthBp?: number;
-  readonly role?: AssemblySequenceRole;
-  readonly aliases?: AssemblySequenceAliases;
-  readonly md5?: string;
-  readonly circular?: boolean;
-  readonly cytobandId?: string;
-  readonly morphology?: ChromosomeMorphologyV1;
-  readonly importSource?: Readonly<ReferenceAssemblyImportSource>;
-  manifest?: Readonly<{
-    fastaPath: string;
-    faiPath: string;
-    gffPath?: string;
-    tbiPath?: string;
-  }>;
-}
-
-export interface ReferenceAssemblyEntry {
-  id: string;
-  name: string;
-  organism: string;
-  taxId?: number;
-  assembly?: string;
-  description: string;
-  assetCacheKey: string;
-  members: ReadonlyArray<ReferenceAssemblyMember>;
-  readonly referenceIdentity?: ReferenceContentIdentity;
-  readonly referenceVersionHistory?: readonly ReferenceVersionIdentity[];
-  ucscTrackTarget?: Readonly<{ genomeId: string; hubUrl: string }>;
-  portableView?: Readonly<{
-    generationRoot: string;
-    bundleFingerprint: string;
-    trackTypes: readonly string[];
-    datasetVersion?: string;
-    assetGenerationsByTheme?: AssemblyReferenceAssetGenerationByThemeV1;
-    searchReady?: boolean;
-  }>;
-}
+import type {
+  ReferenceAssemblyImportSource,
+  ReferenceAssemblyMember,
+  ReferenceAssemblyEntry,
+} from '../../shared/portable-reference/reference-catalog-types';
+export type {
+  ReferenceAssemblyImportSource,
+  ReferenceAssemblyMember,
+  ReferenceAssemblyEntry,
+};
 
 const GRCH38_KARYOTYPE: ReadonlyArray<string> = [
   ...Array.from({ length: 22 }, (_, i) => `chr${i + 1}`),

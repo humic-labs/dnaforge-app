@@ -355,23 +355,6 @@ export {
   type AnnotationPolicyDirectFineIndexV1,
 } from './renderers/pixi/overview/annotation-policy-direct-fine-index-v1';
 export {
-  PARTITIONED_TRANSCRIPT_SCENE_BINARY_V3,
-  TRUSTED_MAIN_PARTITIONED_TRANSCRIPT_SCENE_VALIDATION_V3,
-  packGpuReadyPartitionedTranscriptSceneBinaryV3,
-  packPartitionedTranscriptSceneBinaryV3,
-  unpackTrustedMainValidatedPartitionedTranscriptSceneBinaryV3,
-  unpackPartitionedTranscriptSceneBinaryV3,
-  validatePartitionedTranscriptSceneBinaryV3,
-  type PackedGpuReadyPartitionedTranscriptSceneBinaryV3,
-  type PackedPartitionedTranscriptSceneBinaryV3,
-  type PackGpuReadyPartitionedTranscriptSceneBinaryV3Input,
-  type PackPartitionedTranscriptSceneBinaryV3Input,
-  type PartitionedTranscriptSceneBinaryManifestV3,
-  type TrustedMainPartitionedTranscriptSceneDecodeWorkV3,
-  type TrustedMainUnpackedPartitionedTranscriptSceneBinaryV3,
-  type UnpackedPartitionedTranscriptSceneBinaryV3,
-} from './renderers/pixi/overview/partitioned-transcript-scene-binary-v3';
-export {
   PARTITIONED_TRANSCRIPT_SCENE_BINARY_V4,
   packGpuReadyPartitionedTranscriptSceneBinaryV4,
   resealPartitionedTranscriptSceneBinaryDatasetContractV4,
@@ -423,19 +406,6 @@ export {
   type CompileTranscriptPageBundleInput,
   type TranscriptPageBundleCompileErrorCode,
 } from './renderers/pixi/overview/compile-transcript-page-bundle';
-export {
-  RESIDENT_ANNOTATION_PAGE_SEMANTIC_OWNER,
-  ResidentAnnotationPageGpuBank,
-  type CompileResidentAnnotationPageArtifactOptions,
-  type ResidentAnnotationPageCpuArtifact,
-  type ResidentAnnotationPageGpuBankDebugSnapshot,
-  type ResidentAnnotationPageGpuBankOptions,
-  type ResidentAnnotationPageGpuPageDebug,
-  type ResidentAnnotationPageGpuPrepareRenderer,
-  type ResidentAnnotationPageGpuPrepareResult,
-  type ResidentAnnotationPageGpuTelemetryEvent,
-  type ResidentAnnotationPageGpuVariant,
-} from './renderers/pixi/overview/resident-annotation-page-gpu-bank';
 export {
   PREPACKED_ANNOTATION_GEOMETRY_TOKEN,
   PREPACKED_ANNOTATION_INTERACTION_TOKEN,
@@ -691,10 +661,6 @@ export {
   type AnnotationSidecarRasterTileFetchRequest,
   type AnnotationSidecarRasterTileLane,
 } from './renderers/pixi/overview/annotation-sidecar-raster-presenter';
-export {
-  createAnnotationSidecarRasterFetcher,
-  type AnnotationSidecarRasterFetcherOptions,
-} from './renderers/pixi/overview/annotation-sidecar-raster-fetch';
 
 export type {
   BpRange,

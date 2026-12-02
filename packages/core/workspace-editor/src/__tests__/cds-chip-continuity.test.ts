@@ -19,7 +19,7 @@ import { detectCDSLabelHit } from '../hit-detection/annotation';
 import { getHitTarget } from '../hit-detection/resolve';
 import { resolvePointerSelection } from '../pointer-selection';
 import { calculateLineTrackBounds } from '../hit-detection/track-bounds';
-import { cdsReplacementZoomPresentation } from '@waypoint/platform';
+import { cdsReplacementZoomPresentation } from '@waypoint/sequence-utils/rendering';
 import { DEFAULT_EDITOR_CONFIG, type WorkspaceEditorConfig } from '../types';
 import type { AnnotationRenderStateInput } from '../annotation-render-state';
 import { buildChevronStripOuterPath } from '../rendering/canvas-primitives';

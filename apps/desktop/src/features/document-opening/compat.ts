@@ -1,13 +1,13 @@
 import { openDocument } from './open-document';
-import { presentedTabId } from '../canvas/public/document-presentation';
-import type { OpenSequenceFileOptions } from '../sequence/public/openSequenceFile';
-import type { OpenStructureFileOptions } from '../structure-files/public/openStructureFile';
+import { presentedTabId } from '../canvas/document-presentation';
+import type { OpenSequenceFileOptions } from '../sequence/openSequenceFile';
+import type { OpenStructureFileOptions } from '../structure-files/openStructureFile';
 import type {
   SequenceDocumentRef,
   ManagedSequenceDocumentRef,
-} from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
-export type { OpenStrategy } from '../canvas/public/document-presentation';
+export type { OpenStrategy } from '../canvas/document-presentation';
 
 export async function openSequenceFile(options: OpenSequenceFileOptions): Promise<string | null> {
   const { filePath, label, strategy, signal, sourceSurface, ...sequenceOptions } = options;

@@ -238,13 +238,26 @@ function inspectTransfer(input: ManagedGenBankAnnotationTransfer): {
   return { current, source };
 }
 
+function locusTopologySuffix(line: string): string {
+  let count = 0;
+  let previousIsLength = false;
+  for (const token of line.matchAll(/\S+/gu)) {
+    const word = token[0];
+    if (count === 0 && word !== 'LOCUS') return '';
+    if (previousIsLength && /^bp\b/iu.test(word)) return line.slice(token.index + 2);
+    previousIsLength = count >= 2 && /^\d+$/u.test(word);
+    count += 1;
+  }
+  return '';
+}
+
 function inspect(content: string, requireIds: boolean): InspectedDocument {
   if (typeof content !== 'string' || /\r(?!\n)/u.test(content)) {
     throw new Error('Managed GenBank content is invalid.');
   }
   const locusCount = [...content.matchAll(/^LOCUS\b/gmu)].length;
   const locusLine = /^LOCUS[^\r\n]*/gmu.exec(content)?.[0] ?? '';
-  const locusSuffix = /^LOCUS\s+.+?\s+\d+\s+bp\b([^\r\n]*)/iu.exec(locusLine)?.[1] ?? '';
+  const locusSuffix = locusTopologySuffix(locusLine);
   const declaredTopologies = locusSuffix.match(/\b(?:linear|circular)\b/giu) ?? [];
   const originMatches = [...content.matchAll(/^ORIGIN\b[^\r\n]*(?:\r?\n|$)/gmu)];
   const terminatorCount = [...content.matchAll(/^\/\/\s*$/gmu)].length;

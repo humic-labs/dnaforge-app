@@ -283,6 +283,20 @@ ORIGIN
     expect(reparsed.annotations[0].qualifiers?.note).toEqual([note]);
   });
 
+  it('keeps an unlabeled source unlabeled and preserves an explicit rename on Save', () => {
+    const original = parseGenBankFull(`LOCUS       example 4 bp DNA linear
+FEATURES             Location/Qualifiers
+     source          1..4
+                     /mol_type="genomic DNA"
+ORIGIN
+        1 acgt
+//`);
+    const save = () => parseGenBankFull(serializeGenBank(original)).annotations[0];
+    expect(save()).toEqual(original.annotations[0]);
+    original.annotations[0].name = 'Edited source';
+    expect(save().qualifiers?.label).toEqual(['Edited source']);
+  });
+
   it('validates annotations with missing name', () => {
     const ann = {
       name: '',

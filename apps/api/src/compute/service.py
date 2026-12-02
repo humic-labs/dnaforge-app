@@ -332,6 +332,12 @@ class ComputeService:
             )
         return await self.list_tools(provider_id, credential)
 
+    async def aclose(self) -> None:
+        for runtime in self._runtimes.values():
+            closer = getattr(runtime.binding, "aclose", None)
+            if callable(closer):
+                await closer()
+
 
 __all__ = [
     "ComputeCircuitOpen",

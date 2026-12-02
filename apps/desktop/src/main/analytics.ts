@@ -1,3 +1,4 @@
+import { DOWNLOAD_OPEN_PENDING, LOCAL_DOWNLOAD_OPEN_PENDING } from './download-open-settings';
 import {
   publishWorkspaceSyncRestoreTelemetry,
   purgeWorkspaceSyncRestoreTelemetry,
@@ -334,11 +335,6 @@ export function registerAnalyticsHandlers(
       await setMainAnalyticsConsentWithinPolicy(enabled);
     },
   });
-
-  mainIpc.handle('analytics:setOptIn', async (_event, enabled: unknown) => {
-    if (typeof enabled !== 'boolean') return;
-    await setMainAnalyticsConsentWithinPolicy(enabled);
-  });
 }
 
 async function setMainAnalyticsConsentWithinPolicy(enabled: boolean): Promise<void> {
@@ -395,6 +391,9 @@ export function persistAnalyticsConsent(
     statement.run('analytics_consent_version', ANALYTICS_CONSENT_VERSION, updatedAt);
     statement.run('analytics_consent_basis', committedBasis, updatedAt);
     if (!enabled) {
+      database
+        .prepare('DELETE FROM settings WHERE key IN (?, ?)')
+        .run(DOWNLOAD_OPEN_PENDING, LOCAL_DOWNLOAD_OPEN_PENDING);
       statement.run(FEEDBACK_CONSENT_SCOPE, randomUUID(), updatedAt);
       database.prepare('DELETE FROM settings WHERE key = ?').run(OPTIONAL_CONTEXT_KEY);
 

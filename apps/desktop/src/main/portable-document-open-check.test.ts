@@ -42,7 +42,7 @@ import { listTrackViewReferences } from './features/reference-assets';
 import { registerLimsEntityInDb, repairLimsEntityProjectionFromAuditInDb } from './lims';
 import { inspectPortableDocument, type PortableDocumentKind } from './portable-document-open-check';
 import { ensureSchema } from './schema';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import { ScientificObjectStore } from './scientific-object-store';
 import { newScientificSequencePackagePublication } from './scientific-sequence-package';
 import { legacySequenceMetadataTransactionPath } from './sequence-package-legacy-metadata-journal';

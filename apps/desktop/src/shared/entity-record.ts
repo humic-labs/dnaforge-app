@@ -3,21 +3,21 @@ import { PRIMER_ARTIFACT_SCHEMA } from '@waypoint/scientific-artifacts/shared/pr
 import {
   ENTITY_RECORD_ARTIFACT_SCHEMA,
   ENTITY_RECORD_ARTIFACT_CURRENT_SCHEMA,
-} from './registry-file-types';
+} from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import type {
   EntitySchemaFieldSnapshot,
   ProjectableEntitySchemaRevisionSnapshot,
-} from './entity-schema';
+} from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   resolvedEntitySchemaFields,
   resolvedEntitySchemaProperties,
   isDerivedSequencePropertyField,
-} from './sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import {
   classifyLimsEntityFieldIssues,
   type LimsFieldDefinition,
   type LimsRegistrationStatus,
-} from './lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 export interface SequenceIntrinsicRecordValues {
   length?: number;

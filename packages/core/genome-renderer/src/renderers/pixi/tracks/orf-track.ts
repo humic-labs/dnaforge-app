@@ -1,11 +1,5 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import {
-  SEQUENCE_FONT_FAMILY,
-  CODON_FONT_WEIGHT,
-  CODON_OUTLINE_WIDTH,
-  CODON_CHEVRON_DEPTH_RATIO,
-  codonFontSize,
-} from '@waypoint/platform';
+import { SEQUENCE_FONT_FAMILY, CODON_FONT_WEIGHT, CODON_OUTLINE_WIDTH, CODON_CHEVRON_DEPTH_RATIO, codonFontSize } from '@waypoint/sequence-utils/rendering';
 import type { CodonInfo } from '../../../biology/translation';
 import { translateCDS } from '../../../biology/translation';
 import { computeCodonEdges, type CodonEdge } from '../../../biology/codon-edges';

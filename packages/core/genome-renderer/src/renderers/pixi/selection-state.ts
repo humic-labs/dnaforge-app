@@ -166,8 +166,7 @@ export function shiftSelectionRange(inputs: {
     return inputs.forceStartHandle ? [inputs.bp, end] : [start, inputs.bp];
   }
 
-  return circularDistance(inputs.bp, start, inputs.genomeLength) <=
-    circularDistance(inputs.bp, end, inputs.genomeLength)
+  return Math.abs(inputs.bp - start) <= Math.abs(inputs.bp - end)
     ? buildSelectionRange(end, inputs.bp, inputs.genomeLength, false)
     : buildSelectionRange(start, inputs.bp, inputs.genomeLength, false);
 }
@@ -192,9 +191,4 @@ export function selectionContainsBp(
   const end = ((range[1] % genomeLength) + genomeLength) % genomeLength;
   if (end < start) return pos >= start || pos <= end;
   return pos >= start && pos <= end;
-}
-
-function circularDistance(a: number, b: number, length: number): number {
-  const direct = Math.abs(a - b);
-  return Math.min(direct, length - direct);
 }

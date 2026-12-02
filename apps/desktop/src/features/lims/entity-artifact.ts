@@ -1,1 +1,1 @@
-export * from '../../shared/entity-artifact';
+export * from '@waypoint/scientific-artifacts/shared/entity-artifact';

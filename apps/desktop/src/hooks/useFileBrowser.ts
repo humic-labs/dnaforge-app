@@ -6,14 +6,14 @@ import {
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { platform } from '../platform';
 
-import { pathIsAtOrUnder, stripTrailingSep } from '../shared/path-boundary';
+import { pathIsAtOrUnder, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { registerWorkspaceDisplayParticipant } from '../services/workspace-display-participants';
 import { readExpandedPaths, writeExpandedPaths } from '../shared/ui-persistence';
 import { retainExpandedBranch } from '../shared/tree-expansion';
 
 import { isBiologyFile as isBiologySequenceFile } from '../utils/fileTypes';
 import { parseSequencePackageDocument } from '../db/sequence-package';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { sequenceDisplayName } from '../shared/sequence-presentation';
 import { detectDocumentPackage, type DocumentPackageKind } from '../shared/document-package';
 import { getCatalogEntityForFilePath } from '../db/workspace-catalog';

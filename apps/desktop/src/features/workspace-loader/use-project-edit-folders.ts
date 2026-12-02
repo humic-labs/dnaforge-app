@@ -1,4 +1,4 @@
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useEffect, useMemo, useState } from 'react';
 import {
   subscribeProjectSharedEditAccess,
