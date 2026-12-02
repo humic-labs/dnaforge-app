@@ -151,6 +151,10 @@ let leaderMaskXMax = new Float64Array(0);
 let leaderMaskYMin = new Float64Array(0);
 let leaderMaskYMax = new Float64Array(0);
 const leaderMaskScratch = { xMin: 0, xMax: 0, yMin: 0, yMax: 0 };
+const leaderMaskOrder: number[] = [];
+const leaderMaskMaxBottom: number[] = [];
+const segmentMasks: number[] = [];
+const ascendingIndex = (a: number, b: number): number => a - b;
 const OUTWARD_EDGE_PROJECTION_EPSILON_PX = 0.01;
 const CIRCULAR_LEADER_ORIENTATION_SAMPLES = Array.from({ length: 32 }, (_, sample) => {
   const angle = (sample / 32) * Math.PI * 2;
@@ -1032,9 +1036,9 @@ function segmentMaskInterval(
 function subtractTextMask(
   segment: FloatingAnnotationLabelLeaderSegment,
   bounds: FloatingLabelBounds
-): FloatingAnnotationLabelLeaderSegment[] {
+): FloatingAnnotationLabelLeaderSegment[] | null {
   const interval = segmentMaskInterval(segment, bounds);
-  if (!interval) return [segment];
+  if (!interval) return null;
   const [entry, exit] = interval;
   const visible: FloatingAnnotationLabelLeaderSegment[] = [];
   if (entry > 1e-9) {
@@ -1073,13 +1077,21 @@ export function floatingAnnotationVisibleLeaderSegments(
   const maskYMin = leaderMaskYMin;
   const maskYMax = leaderMaskYMax;
   let maskIndex = 0;
+  leaderMaskOrder.length = placedCount;
   for (const decision of decisions) {
     if (decision.status !== 'placed') continue;
     maskXMin[maskIndex] = decision.bounds.xMin - maskPadding;
     maskXMax[maskIndex] = decision.bounds.xMax + maskPadding;
     maskYMin[maskIndex] = decision.bounds.yMin - maskPadding;
     maskYMax[maskIndex] = decision.bounds.yMax + maskPadding;
+    leaderMaskOrder[maskIndex] = maskIndex;
     maskIndex += 1;
+  }
+  leaderMaskOrder.sort((a, b) => maskYMin[a] - maskYMin[b]);
+  let bottom = -Infinity;
+  for (let i = 0; i < placedCount; i++) {
+    bottom = Math.max(bottom, maskYMax[leaderMaskOrder[i]]);
+    leaderMaskMaxBottom[i] = bottom;
   }
   const mask = leaderMaskScratch;
   const visible: FloatingAnnotationLabelLeaderSegment[] = [];
@@ -1103,26 +1115,43 @@ export function floatingAnnotationVisibleLeaderSegments(
       const segmentXMax = Math.max(rawSegment.start.x, rawSegment.end.x);
       const segmentYMin = Math.min(rawSegment.start.y, rawSegment.end.y);
       const segmentYMax = Math.max(rawSegment.start.y, rawSegment.end.y);
-      let fragments: FloatingAnnotationLabelLeaderSegment[] = [rawSegment];
-      for (let m = 0; m < placedCount; m += 1) {
+      let fragments: FloatingAnnotationLabelLeaderSegment[] | null = null;
+      let low = 0;
+      let high = placedCount;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (leaderMaskMaxBottom[mid] <= segmentYMin) low = mid + 1;
+        else high = mid;
+      }
+      segmentMasks.length = 0;
+      for (let i = low; i < placedCount; i++) {
+        const m = leaderMaskOrder[i];
+        if (segmentYMax <= maskYMin[m]) break;
         if (
-          segmentXMax <= maskXMin[m] ||
           segmentXMin >= maskXMax[m] ||
-          segmentYMax <= maskYMin[m] ||
+          segmentXMax <= maskXMin[m] ||
           segmentYMin >= maskYMax[m]
         ) {
           continue;
         }
+        segmentMasks.push(m);
+      }
+      if (segmentMasks.length > 1) segmentMasks.sort(ascendingIndex);
+      for (const m of segmentMasks) {
         mask.xMin = maskXMin[m];
         mask.xMax = maskXMax[m];
         mask.yMin = maskYMin[m];
         mask.yMax = maskYMax[m];
+        if (!fragments) {
+          fragments = subtractTextMask(rawSegment, mask);
+          if (fragments?.length === 0) break;
+          continue;
+        }
         let next: FloatingAnnotationLabelLeaderSegment[] | null = null;
         for (let index = 0; index < fragments.length; index += 1) {
           const fragment = fragments[index];
           const pieces = subtractTextMask(fragment, mask);
-          const untouched = pieces.length === 1 && pieces[0] === fragment;
-          if (untouched) {
+          if (!pieces) {
             next?.push(fragment);
             continue;
           }
@@ -1132,7 +1161,8 @@ export function floatingAnnotationVisibleLeaderSegments(
         if (next) fragments = next;
         if (fragments.length === 0) break;
       }
-      visible.push(...fragments);
+      if (fragments) visible.push(...fragments);
+      else visible.push(rawSegment);
     }
   }
   return visible;
@@ -1140,7 +1170,6 @@ export function floatingAnnotationVisibleLeaderSegments(
 
 interface RepairSlotCache {
   readonly clearances: Map<number, number>;
-  readonly minimumClearance: number;
   readonly slots: FloatingAnnotationLabelSlot[];
 }
 
@@ -1165,10 +1194,6 @@ const REPAIR_SLOT_ORDER = FLOATING_LABEL_TANGENT_STEPS.flatMap((tangentStep) =>
     left.tangentStep - right.tangentStep
 );
 
-const REPAIR_SLOT_COUNT_THROUGH_ROW = Array.from({ length: REPAIR_OUTWARD_ROW_COUNT }, (_, row) =>
-  REPAIR_SLOT_ORDER.reduce((count, slot, index) => (slot.outwardRow <= row ? index + 1 : count), 0)
-);
-
 function repairSlots(candidate: FloatingAnnotationLabelCandidate): RepairSlotCache {
   const cached = repairSlotsByOptions.get(candidate.placementOptions);
   if (cached) return cached;
@@ -1176,10 +1201,7 @@ function repairSlots(candidate: FloatingAnnotationLabelCandidate): RepairSlotCac
   for (const option of candidate.placementOptions) {
     clearances.set(option.tangentStep, option.outwardClearance);
   }
-  const minimumClearance = Math.min(
-    ...FLOATING_LABEL_TANGENT_STEPS.map((step) => clearances.get(step) ?? 0)
-  );
-  const cache = { clearances, minimumClearance, slots: [] };
+  const cache = { clearances, slots: [] };
   repairSlotsByOptions.set(candidate.placementOptions, cache);
   return cache;
 }
@@ -1368,16 +1390,7 @@ export function planFloatingAnnotationLabels(
     if (anchorOnScreen && !first?.outsideRunway && repairAttemptsRemaining > 0) {
       let repaired: SlotAttempt | null = null;
       const repairs = repairSlots(candidate);
-      let slotCount = REPAIR_SLOT_ORDER.length;
-      if (!first && candidate.normalScale >= 0) {
-        const minimumGap = LABEL_BODY_GAP_PX + repairs.minimumClearance * candidate.normalScale;
-        let row = REPAIR_OUTWARD_ROW_COUNT - 1;
-        while (row >= 0 && minimumGap + row * OUTWARD_ROW_STEP_PX > MAX_REPAIR_ANCHOR_DISTANCE_PX) {
-          row -= 1;
-        }
-        slotCount = row < 0 ? 0 : REPAIR_SLOT_COUNT_THROUGH_ROW[row];
-      }
-      for (let slotIndex = 0; slotIndex < slotCount; slotIndex++) {
+      for (let slotIndex = 0; slotIndex < REPAIR_SLOT_ORDER.length; slotIndex++) {
         const { outwardRow, tangentStep } = REPAIR_SLOT_ORDER[slotIndex];
         const outwardClearance = repairs.clearances.get(tangentStep) ?? 0;
         if (
@@ -1406,9 +1419,6 @@ export function planFloatingAnnotationLabels(
         place(index, candidate, repaired, testedSlotCount);
         continue;
       }
-      const skipped = Math.min(REPAIR_SLOT_ORDER.length - slotCount, repairAttemptsRemaining);
-      testedSlotCount += skipped;
-      repairAttemptsRemaining -= skipped;
     }
     decisionByIndex[index] = first
       ? {
