@@ -4,7 +4,7 @@ import {
   userToolLabel,
   userMessage,
 } from '@waypoint/user-messages';
-import { jsonSchema, type ToolSet } from 'ai';
+import type { ToolSet } from 'ai';
 import { hasRequiredCapabilities } from '@waypoint/agent-tools';
 import type { JSONValue, LanguageModelV3ToolResultOutput } from '@ai-sdk/provider';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
@@ -13,7 +13,6 @@ import { confirmDialog } from '../../../components/confirm-dialog-store';
 import {
   callRendererTool,
   createConsoleRendererAuditSink,
-  type RendererAuditRecord,
   type RendererToolCallError,
   type RendererToolCallRequest,
 } from '../../agent-bridge/public/renderer-bridge';
@@ -29,11 +28,7 @@ import { resolveSidecarApiClient } from '../tools/sidecar-client';
 import { callMcpToolMcpCallPost, isApiError } from '@waypoint/api-client';
 import { resolveCurrentAgentCaller } from '../../../services/agent-caller';
 import type { AgentCaller } from '../../../shared/agent-caller';
-import type { HostedToolApprovalAuthority } from '../hosted/tool-approval-authority';
-import {
-  HOSTED_NATIVE_TOOL_DEFINITIONS,
-  type HostedNativeToolName,
-} from '@waypoint/hosted-ai-contract';
+import { HOSTED_NATIVE_TOOL_DEFINITIONS } from '@waypoint/hosted-ai-contract';
 import {
   isHostedToolExecutionDenied,
   isHostedToolExecutionFailure,
@@ -43,8 +38,6 @@ import {
 
 interface HostedPolicyToolOptions {
   turnId: string;
-  serverApprovalAuthority?: HostedToolApprovalAuthority;
-  nativeToolExecutor?: HostedNativeToolExecutor;
   toolNameFormat?: 'canonical' | 'provider-safe';
 }
 
@@ -96,12 +89,6 @@ export interface HostedToolExecutionContext {
   abortSignal?: AbortSignal;
 }
 
-export type HostedNativeToolExecutor = (
-  toolName: HostedNativeToolName,
-  args: Record<string, unknown>,
-  context: HostedToolExecutionContext
-) => Promise<{ readonly output: unknown; readonly effectReceiptRef: string }>;
-
 export function normalizeHostedRendererToolInput(toolName: string, input: unknown): unknown {
   const tool = getAllowedRendererTool(rendererToolNameForHosted(toolName) ?? toolName);
   if (!tool) return input;
@@ -110,23 +97,6 @@ export function normalizeHostedRendererToolInput(toolName: string, input: unknow
     throw new Error(`Renderer tool input failed canonical schema validation: ${toolName}.`);
   }
   return parsed.data;
-}
-
-export type HostedNativeToolDispatchErrorCode =
-  | 'invalid_request'
-  | 'signed_out'
-  | 'user_declined'
-  | 'stopped'
-  | 'tool_failed';
-
-export class HostedNativeToolDispatchError extends Error {
-  constructor(
-    readonly code: HostedNativeToolDispatchErrorCode,
-    message: string
-  ) {
-    super(message);
-    this.name = 'HostedNativeToolDispatchError';
-  }
 }
 
 interface NormalizedToolFailure {
@@ -155,74 +125,6 @@ function stoppedToolExecution(): HostedToolExecutionFailureResult {
     code: 'STOPPED',
     message: STOPPED_BEFORE_TOOL_REASON,
   };
-}
-
-function failedToolExecution(error: unknown): HostedToolExecutionFailureResult {
-  return {
-    __dnaforgeHostedExecutionFailure: true,
-    code: 'TOOL_FAILED',
-    message: error instanceof Error ? error.message : 'The DNAForge tool failed.',
-  };
-}
-
-function observationForModelOutput(
-  output: LanguageModelV3ToolResultOutput
-): Record<string, unknown> {
-  switch (output.type) {
-    case 'text':
-    case 'json':
-      return { ok: true, result: output.value };
-    case 'error-text':
-    case 'error-json':
-      return { ok: false, error: { code: 'TOOL_FAILED', message: output.value } };
-    case 'execution-denied':
-      return {
-        ok: false,
-        error: {
-          code: 'USER_DECLINED',
-          message: output.reason ?? USER_DECLINED_REASON,
-        },
-      };
-    case 'content':
-      throw new Error('Rich Hosted tool observations are not supported.');
-  }
-}
-
-function observationForExecutionResult(
-  executionResult: unknown,
-  modelOutput: LanguageModelV3ToolResultOutput,
-  rendererStateDiff?: readonly RendererStateDiffEntry[]
-): Record<string, unknown> {
-  if (isHostedToolExecutionFailure(executionResult) && executionResult.code === 'STOPPED') {
-    return {
-      ok: false,
-      error: { code: 'STOPPED', message: executionResult.message },
-    };
-  }
-  return {
-    ...observationForModelOutput(modelOutput),
-    ...(rendererStateDiff && rendererStateDiff.length > 0
-      ? { renderer_state_diff: rendererStateDiff }
-      : {}),
-  };
-}
-
-interface RendererStateDiffEntry {
-  readonly store: 'sequence' | 'design' | 'page' | 'structureDrawer';
-  readonly before: number;
-  readonly after: number;
-}
-
-function rendererStateDiff(record: RendererAuditRecord | undefined): RendererStateDiffEntry[] {
-  if (!record?.before_state || !record.after_state) return [];
-  const allowedStores = ['sequence', 'design', 'page', 'structureDrawer'] as const;
-  return allowedStores.flatMap((store) => {
-    const before = record.before_state?.store_revisions[store];
-    const after = record.after_state?.store_revisions[store];
-    return Number.isSafeInteger(before) && Number.isSafeInteger(after) && before !== after
-      ? [{ store, before: before as number, after: after as number }]
-      : [];
-  });
 }
 
 export class HostedToolExecutionError extends Error {
@@ -419,21 +321,9 @@ function normalizeRendererFailure(
 export async function dispatchLocally(
   toolName: string,
   args: unknown,
-  context: HostedToolExecutionContext
-): Promise<unknown> {
-  return (await dispatchLocallyWithReceipt(toolName, args, context)).output;
-}
-
-async function dispatchLocallyWithReceipt(
-  toolName: string,
-  args: unknown,
   context: HostedToolExecutionContext,
   verifiedCaller?: AgentCaller
-): Promise<{
-  readonly output: unknown;
-  readonly effectReceiptRef: string;
-  readonly rendererStateDiff?: readonly RendererStateDiffEntry[];
-}> {
+): Promise<unknown> {
   const caller = verifiedCaller ?? (await resolveCurrentAgentCaller(context.abortSignal));
   if (context.abortSignal?.aborted) {
     throw new DOMException('The AI turn was stopped.', 'AbortError');
@@ -444,17 +334,10 @@ async function dispatchLocallyWithReceipt(
     agent_identity: caller.agentIdentityId,
     action_id: context.toolCallId ?? crypto.randomUUID(),
   };
-  const auditRecords: RendererAuditRecord[] = [];
-  const consoleAuditSink = createConsoleRendererAuditSink();
   const response = await callRendererTool(request, {
     agentCapabilities: [...caller.effectiveCapabilities],
     folders: useWorkspaceStore.getState().folders,
-    auditSink: {
-      async write(record) {
-        auditRecords.push(record);
-        return consoleAuditSink.write(record);
-      },
-    },
+    auditSink: createConsoleRendererAuditSink(),
     abortSignal: context.abortSignal,
   });
   if (!response.ok) {
@@ -462,39 +345,7 @@ async function dispatchLocallyWithReceipt(
     logHostedToolFailure('local', toolName, failure);
     throw new HostedToolExecutionError(failure);
   }
-  const terminalAudit = [...auditRecords]
-    .reverse()
-    .find((record) => record.status === 'completed' || record.status === 'failed');
-  const stateDiff = rendererStateDiff(terminalAudit);
-  return {
-    output: response.result,
-    effectReceiptRef: response.audit_id,
-    ...(stateDiff.length > 0 ? { rendererStateDiff: stateDiff } : {}),
-  };
-}
-
-function isProvablyNoEffectCancellation(error: unknown): boolean {
-  if (!(error instanceof HostedToolExecutionError) || error.code !== 'CANCELED') return false;
-  const partialEffects = error.details?.partialEffects;
-  return (
-    error.details?.stateChanged === false &&
-    error.details?.stateMayHaveChanged !== true &&
-    (partialEffects === undefined || (Array.isArray(partialEffects) && partialEffects.length === 0))
-  );
-}
-
-function isProvablyPreEffectFailure(error: unknown): boolean {
-  if (!(error instanceof HostedToolExecutionError)) return false;
-  if (
-    !['BAD_INPUT', 'NO_WORKSPACE', 'WRONG_WORKSPACE', 'INSUFFICIENT_SCOPE'].includes(error.code)
-  ) {
-    return false;
-  }
-  return (
-    error.details?.stateChanged !== true &&
-    error.details?.stateMayHaveChanged !== true &&
-    !Array.isArray(error.details?.partialEffects)
-  );
+  return response.result;
 }
 
 export function createHostedPolicyTools(
@@ -533,27 +384,7 @@ export function createHostedPolicyTools(
       releaseApproval();
     }
   };
-  const completedServerOutputs = new Map<
-    string,
-    | { readonly ok: true; readonly modelOutput: LanguageModelV3ToolResultOutput }
-    | { readonly ok: false; readonly error: unknown }
-  >();
-  const registrations: Array<{
-    readonly toolName: string;
-    readonly description: string;
-    readonly inputSchema: unknown;
-    readonly localMutation: boolean;
-    readonly localApprovalRequired: boolean;
-    readonly approvalReceiptPrefix: 'policy-auto-approved' | 'shared-native-policy';
-    readonly dispatch: (
-      args: unknown,
-      context: HostedToolExecutionContext
-    ) => Promise<{
-      readonly output: unknown;
-      readonly effectReceiptRef: string;
-      readonly rendererStateDiff?: readonly RendererStateDiffEntry[];
-    }>;
-  }> = Object.entries(ALLOWED_RENDERER_TOOLS)
+  const registrations = Object.entries(ALLOWED_RENDERER_TOOLS)
     .filter(([, definition]) => definition.exposure.kind === 'shared')
     .map(([rendererToolName, definition]) => {
       const canonicalRendererToolName = rendererToolName as RendererToolName;
@@ -562,59 +393,18 @@ export function createHostedPolicyTools(
         description: definition.description,
         inputSchema: rendererToolSdkInputSchema(definition),
         localMutation: hostedToolIsMutation(canonicalRendererToolName),
-        localApprovalRequired: options.serverApprovalAuthority
-          ? false
-          : hostedToolRequiresUserApproval(canonicalRendererToolName),
-        approvalReceiptPrefix: 'policy-auto-approved',
+        localApprovalRequired: hostedToolRequiresUserApproval(canonicalRendererToolName),
         dispatch: SIDECAR_ROUTED_TOOLS.has(canonicalRendererToolName)
-          ? (args, context) =>
-              dispatchViaSidecar(canonicalRendererToolName, args, options, context).then(
-                (output) => ({
-                  output,
-                  effectReceiptRef: context.toolCallId ?? crypto.randomUUID(),
-                })
-              )
-          : (args, context) => dispatchLocallyWithReceipt(canonicalRendererToolName, args, context),
+          ? (args: unknown, context: HostedToolExecutionContext) =>
+              dispatchViaSidecar(canonicalRendererToolName, args, options, context)
+          : (args: unknown, context: HostedToolExecutionContext) =>
+              dispatchLocally(canonicalRendererToolName, args, context),
       };
     });
-  const registeredToolNames = new Set(registrations.map(({ toolName }) => toolName));
-  if (options.nativeToolExecutor) {
-    for (const definition of HOSTED_NATIVE_TOOL_DEFINITIONS) {
-      const toolName = definition.name;
-      if (registeredToolNames.has(toolName)) {
-        throw new Error(`Duplicate Hosted tool registration: ${toolName}`);
-      }
-      registeredToolNames.add(toolName);
-      registrations.push({
-        toolName,
-        description: definition.description,
-        inputSchema: jsonSchema(definition.inputSchema),
-        localMutation: (definition.effects as readonly string[]).includes('mutating'),
-        localApprovalRequired: false,
-        approvalReceiptPrefix: 'shared-native-policy',
-        dispatch: (args, context) => {
-          if (!args || typeof args !== 'object' || Array.isArray(args)) {
-            throw new HostedNativeToolDispatchError(
-              'invalid_request',
-              'DNAForge AI returned invalid local tool arguments.'
-            );
-          }
-          return options.nativeToolExecutor!(toolName, args as Record<string, unknown>, context);
-        },
-      });
-    }
-  }
   for (const registration of registrations) {
-    const {
-      toolName,
-      description,
-      inputSchema,
-      localMutation,
-      localApprovalRequired,
-      approvalReceiptPrefix,
-      dispatch,
-    } = registration;
-    const modelOutputFor = async (input: {
+    const { toolName, description, inputSchema, localMutation, localApprovalRequired, dispatch } =
+      registration;
+    const toModelOutput = async (input: {
       toolCallId: string;
       input: unknown;
       output: unknown;
@@ -637,149 +427,31 @@ export function createHostedPolicyTools(
           releaseMutation = resolve;
         });
       try {
-        return await executeAfter(earlierMutation, args, context);
+        if (context.abortSignal?.aborted) {
+          return stoppedToolExecution();
+        }
+        if (localApprovalRequired) {
+          const caller = await resolveCurrentAgentCaller(context.abortSignal);
+          const definition = getAllowedRendererTool(toolName);
+          if (
+            !definition ||
+            !hasRequiredCapabilities(caller.effectiveCapabilities, definition.required_capabilities)
+          ) {
+            return await dispatchLocally(toolName, args, context, caller);
+          }
+          const confirmed = await requestLocalMutationApproval(toolName, context.abortSignal);
+          if (!confirmed) {
+            return deniedToolExecution('You declined this operation. No local change was made.');
+          }
+        }
+        await earlierMutation;
+        if (context.abortSignal?.aborted) {
+          return stoppedToolExecution();
+        }
+        return await dispatch(args, context);
       } finally {
         releaseMutation();
       }
-    };
-    const executeAfter = async (
-      earlierMutation: Promise<void> | undefined,
-      args: unknown,
-      context: HostedToolExecutionContext
-    ) => {
-      if (context.abortSignal?.aborted && !options.serverApprovalAuthority) {
-        return stoppedToolExecution();
-      }
-      if (options.serverApprovalAuthority && !context.toolCallId) {
-        throw new Error('Missing Hosted tool call id for gateway approval.');
-      }
-      const serverApproval = options.serverApprovalAuthority
-        ? options.serverApprovalAuthority.consume(context.toolCallId!, toolName, args)
-        : undefined;
-      const settleServerOutput = async (
-        output: unknown,
-        rendererStateDiff?: readonly RendererStateDiffEntry[]
-      ): Promise<unknown> => {
-        if (!serverApproval) return output;
-        try {
-          const modelOutput = await modelOutputFor({
-            toolCallId: context.toolCallId!,
-            input: args,
-            output,
-          });
-          await serverApproval.recordObservation(
-            observationForExecutionResult(output, modelOutput, rendererStateDiff)
-          );
-          completedServerOutputs.set(context.toolCallId!, { ok: true, modelOutput });
-        } catch (error) {
-          completedServerOutputs.set(context.toolCallId!, { ok: false, error });
-        }
-        return output;
-      };
-      try {
-        await serverApproval?.assertUsable(args);
-      } catch (error) {
-        if (!serverApproval) throw error;
-        return settleServerOutput(failedToolExecution(error));
-      }
-      if (serverApproval && serverApproval.requiresUserApproval !== localApprovalRequired) {
-        return settleServerOutput(
-          failedToolExecution(new Error(`Hosted tool approval policy mismatch for ${toolName}.`))
-        );
-      }
-      if (context.abortSignal?.aborted) {
-        return settleServerOutput(stoppedToolExecution());
-      }
-      await serverApproval?.assertUsable(args);
-      if (!serverApproval && localApprovalRequired) {
-        const caller = await resolveCurrentAgentCaller(context.abortSignal);
-        const definition = getAllowedRendererTool(toolName);
-        if (
-          !definition ||
-          !hasRequiredCapabilities(caller.effectiveCapabilities, definition.required_capabilities)
-        ) {
-          return (await dispatchLocallyWithReceipt(toolName, args, context, caller)).output;
-        }
-        const confirmed = await requestLocalMutationApproval(toolName, context.abortSignal);
-        if (!confirmed) {
-          return deniedToolExecution('You declined this operation. No local change was made.');
-        }
-      }
-      await earlierMutation;
-      if (context.abortSignal?.aborted && !options.serverApprovalAuthority) {
-        return stoppedToolExecution();
-      }
-      if (serverApproval && localMutation) {
-        const approvalReceiptRef = `${approvalReceiptPrefix}:${crypto.randomUUID()}`;
-        await serverApproval.claimMutation(approvalReceiptRef);
-        if (context.abortSignal?.aborted) {
-          await serverApproval.cancelMutation('stopped_before_effect');
-          throw new DOMException('The AI turn was stopped.', 'AbortError');
-        }
-        try {
-          await serverApproval.assertUsable(args);
-        } catch (error) {
-          await serverApproval.cancelMutation('pre_effect_failure');
-          return settleServerOutput(failedToolExecution(error));
-        }
-        try {
-          const applied = await dispatch(args, context);
-          await serverApproval.completeMutation(applied.effectReceiptRef);
-          return settleServerOutput(applied.output, applied.rendererStateDiff);
-        } catch (error) {
-          if (
-            error instanceof HostedNativeToolDispatchError &&
-            ['invalid_request', 'signed_out', 'user_declined', 'stopped'].includes(error.code)
-          ) {
-            await serverApproval.cancelMutation(
-              error.code === 'stopped'
-                ? 'stopped_before_effect'
-                : error.code === 'user_declined'
-                  ? 'user_declined_before_effect'
-                  : 'pre_effect_failure'
-            );
-            if (error.code === 'user_declined') {
-              return settleServerOutput(deniedToolExecution(error.message));
-            }
-            if (error.code === 'stopped') {
-              return settleServerOutput(stoppedToolExecution());
-            }
-            return settleServerOutput(failedToolExecution(error));
-          }
-          if (isProvablyNoEffectCancellation(error)) {
-            await serverApproval.cancelMutation('stopped_before_effect');
-            return settleServerOutput(stoppedToolExecution());
-          }
-          if (isProvablyPreEffectFailure(error)) {
-            await serverApproval.cancelMutation('pre_effect_failure');
-            return settleServerOutput(failedToolExecution(error));
-          }
-          throw error;
-        }
-      }
-      try {
-        const applied = await dispatch(args, context);
-        return settleServerOutput(applied.output, applied.rendererStateDiff);
-      } catch (error) {
-        if (!serverApproval) throw error;
-        if (error instanceof HostedNativeToolDispatchError && error.code === 'stopped') {
-          return settleServerOutput(stoppedToolExecution());
-        }
-        return settleServerOutput(failedToolExecution(error));
-      }
-    };
-    const toModelOutput = async (input: {
-      toolCallId: string;
-      input: unknown;
-      output: unknown;
-    }): Promise<LanguageModelV3ToolResultOutput> => {
-      const completed = completedServerOutputs.get(input.toolCallId);
-      if (completed) {
-        completedServerOutputs.delete(input.toolCallId);
-        if (!completed.ok) throw completed.error;
-        return completed.modelOutput;
-      }
-      return modelOutputFor(input);
     };
     const providerToolName =
       options.toolNameFormat === 'canonical' ? toolName : toHostedProviderToolName(toolName);
