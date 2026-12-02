@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { useDocumentDraft } from '../../../shared/use-document-draft';
 import {
   documentLifecycle,
@@ -199,11 +200,7 @@ export function ProteinCreationTab({ tab, panelId }: ProteinCreationTabProps) {
           { type: 'protein', entityId: result.limsEntity.id },
           { label: result.limsEntity.name, artifactDocument: undefined, isDirty: false }
         );
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot: context.workspaceRoot, revealPath: result.artifactPath },
-        })
-      );
+      emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot: context.workspaceRoot, revealPath: result.artifactPath });
       useToastStore.getState().addToast(
         userMessageWithValues('notice.created-protein-value', {
           value0: userMessageValue(result.limsEntity.name),

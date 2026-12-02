@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { create } from 'zustand';
 import type { ImportDoorKind } from './components/LimsImportWizard';
 
@@ -27,5 +28,5 @@ export function openLimsImportFromSharedPicker(
   destinationPath: string | null
 ): void {
   useLimsImportLaunchStore.getState().open({ kind, destinationPath });
-  window.dispatchEvent(new CustomEvent('waypoint:open-lims-registry'));
+  emitDesktopEvent("waypoint:open-lims-registry");
 }

@@ -1,4 +1,5 @@
 import { sequenceMetadataSession } from '../../entity-details/public/session';
+import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import {
   toUserMessage,
@@ -694,9 +695,7 @@ export function SequenceTab({
   });
 
   useEffect(() => {
-    const handleWorkspaceReconciled = (event: Event) => {
-      const detail = (event as CustomEvent<{ path?: string | null; workspaceRoot?: string | null }>)
-        .detail;
+    return onDesktopEvent('waypoint:workspace-reconciled', (detail) => {
       if (detail?.path && detail.path !== filePath) return;
       const workspaceRoot = detail?.workspaceRoot?.replace(/\/+$/, '');
       if (!detail?.path && workspaceRoot && !isPathInsideBoundary(filePath, workspaceRoot)) {
@@ -705,12 +704,7 @@ export function SequenceTab({
 
       refreshHeadContent();
       refreshGitHistoryLog();
-    };
-
-    window.addEventListener('waypoint:workspace-reconciled', handleWorkspaceReconciled);
-    return () => {
-      window.removeEventListener('waypoint:workspace-reconciled', handleWorkspaceReconciled);
-    };
+    });
   }, [filePath, refreshHeadContent, refreshGitHistoryLog]);
 
   const [isDiffViewActive, setIsDiffViewActive] = useState(false);

@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { schemaEntityTypeLabel } from '@waypoint/scientific-artifacts/shared/entity-types';
 import {
   usePresentationOverlay,
@@ -144,14 +145,10 @@ export function EntityCreationHost({ onOpenRegistryEntity }: EntityCreationHostP
         definition: 'entity-creation-host-created-example',
       }
     );
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: {
+    emitDesktopEvent("waypoint:workspace-files-changed", {
           workspaceRoot: input.workspaceRoot,
           revealPath: saved.artifactPath,
-        },
-      })
-    );
+        });
     onOpenRegistryEntity?.(saved.artifact.id, saved.artifact.name);
   };
 

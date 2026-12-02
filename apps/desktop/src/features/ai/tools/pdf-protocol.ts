@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool } from './paper-tool-result';
 import { z } from 'zod';
@@ -320,15 +321,11 @@ export function createProtocolFromPdfTool(folders: WorkspaceFolder[]) {
         });
         effects.changed({ kind: 'protocol-created', path: relativeMetaPath });
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('waypoint:workspace-files-changed', {
-              detail: {
+          emitDesktopEvent("waypoint:workspace-files-changed", {
                 path: created.metaPath,
                 workspaceRoot: output.folder.path,
                 revealPath: created.metaPath,
-              },
-            })
-          );
+              });
         }
         return {
           pdfPath: pdf.relativePath,

@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../shared/desktop-event-bus';
 import { platform } from '../platform';
 import type { JSONContent } from '@tiptap/core';
 import { trackRendererEvent } from '../lib/analytics';
@@ -1709,14 +1710,10 @@ export async function writeNotebookArtifactSnapshot(
   });
 
   if (migratedLegacyPath && typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: {
+    emitDesktopEvent("waypoint:workspace-files-changed", {
           path: packageRoot,
           workspaceRoot,
-        },
-      })
-    );
+        });
   }
 
   return {

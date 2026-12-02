@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { readSequencePackageHistoryIndex } from '../../db/sequence-package-history-io';
 import { sequencePackagePaths } from '../../db/sequence-package';
 import { platform } from '../../platform';
@@ -110,10 +111,6 @@ export async function applySequencePackageRestoreWithDelivery(
     { waitForAvailability: true }
   );
 
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-files-changed', {
-      detail: { path: request.packageRoot, revisionId: published.revisionId },
-    })
-  );
+  emitDesktopEvent("waypoint:workspace-files-changed", { path: request.packageRoot, revisionId: published.revisionId });
   return published;
 }

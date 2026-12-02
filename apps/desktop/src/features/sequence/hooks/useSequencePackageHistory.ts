@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
+import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequence-document';
 import {
   readSequencePackageHistoryIndex,
@@ -96,13 +97,11 @@ export function useSequencePackageHistory(
 
   useEffect(() => {
     if (!packageRoot) return;
-    const onChanged = (event: Event) => {
-      const path = (event as CustomEvent<{ path?: string }>).detail?.path;
+    return onDesktopEvent('waypoint:workspace-files-changed', (detail) => {
+      const path = detail?.path;
       if (path === workspaceRoot || path === packageRoot || path?.startsWith(`${packageRoot}/`))
         refresh();
-    };
-    window.addEventListener('waypoint:workspace-files-changed', onChanged);
-    return () => window.removeEventListener('waypoint:workspace-files-changed', onChanged);
+    });
   }, [packageRoot, workspaceRoot, refresh]);
 
   useEffect(() => {

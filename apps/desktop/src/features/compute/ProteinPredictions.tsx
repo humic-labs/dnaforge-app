@@ -9,6 +9,7 @@ import { useComputeJobsStore } from './jobs-store';
 import { discoverProteinPredictions } from './prediction-discovery';
 import { COMPUTE_JOB_STATE_LABEL } from './ComputeJobsPanel';
 import { useEffect, useState } from 'react';
+import { onDesktopEvent } from '../../shared/desktop-event-bus';
 import { loadProteinPrediction, type ProteinPredictionSummary } from './prediction-library';
 
 export function ProteinPredictions({
@@ -59,14 +60,14 @@ export function ProteinPredictions({
     setSettings({});
     setError(null);
     refresh();
-    window.addEventListener('waypoint:predictions-changed', refresh);
+    const unsubscribePredictions = onDesktopEvent('waypoint:predictions-changed', () => refresh());
     const unsubscribeJobs = useComputeJobsStore.subscribe((next, prior) => {
       if (next.observedAtMs !== prior.observedAtMs) refresh();
     });
     return () => {
       current = false;
       unsubscribeJobs();
-      window.removeEventListener('waypoint:predictions-changed', refresh);
+      unsubscribePredictions();
     };
   }, [sequence]);
   const act = async (row: ProteinPredictionSummary, details = false) => {

@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { reportSaveFailure } from '../../../lib/report-save-failure';
 import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import { userMessage } from '@waypoint/user-messages';
@@ -165,14 +166,10 @@ export function useDesignSaveOwner({
                 return false;
               for (const draft of drafts) commitDraftDesign(draft.id);
               updateTab(panelId, tab.id, { artifactDocument: undefined });
-              window.dispatchEvent(
-                new CustomEvent('waypoint:workspace-files-changed', {
-                  detail: {
+              emitDesktopEvent("waypoint:workspace-files-changed", {
                     workspaceRoot: draftContext.workspaceRoot,
                     revealPath: activeArtifactPath,
-                  },
-                })
-              );
+                  });
               return { publishedRevision: captured[0] };
             } catch (error) {
               console.warn('[DesignTab] Failed to save draft assembly:', error);

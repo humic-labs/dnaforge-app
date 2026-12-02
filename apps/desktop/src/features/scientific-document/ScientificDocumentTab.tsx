@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { reportSaveFailure } from '../../lib/report-save-failure';
 import { documentLifecycle } from '../../shared/document-lifecycle';
 import { useDocumentLifecycle } from '../../hooks/use-document-lifecycle';
@@ -259,29 +260,21 @@ export function ScientificDocumentTab({ filePath, canvasTabId }: ScientificDocum
       if (!workspaceUnlocked) return;
       setDestinationNavigationMessage(null);
       if (target.locator.kind === 'workspace_page') {
-        window.dispatchEvent(
-          new CustomEvent('waypoint:open-entity', {
-            detail: {
+        emitDesktopEvent("waypoint:open-entity", {
               entityType: 'native-catalog',
               entityId: target.rawId,
               label: target.title,
               owningRoot: resolvedWorkspaceRoot,
-            },
-          })
-        );
+            });
         return;
       }
       if (target.locator.kind === 'lims_entity') {
-        window.dispatchEvent(
-          new CustomEvent('waypoint:open-entity', {
-            detail: {
+        emitDesktopEvent("waypoint:open-entity", {
               entityType: 'native-catalog',
               entityId: target.rawId,
               label: target.title,
               owningRoot: resolvedWorkspaceRoot,
-            },
-          })
-        );
+            });
         return;
       }
       if (target.locator.kind === 'legacy_fasta') {

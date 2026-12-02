@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../shared/desktop-event-bus';
 import { entityDiscoveryContract } from '../shared/ipc/entity-discovery.contract';
 import { notebookContract } from '../shared/ipc/notebook.contract';
 import { importReviewContract } from '../shared/ipc/import-review.contract';
@@ -149,9 +150,7 @@ async function notifyNativePackageChange<T>(
   publication: Promise<T>
 ): Promise<T> {
   const result = await publication;
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-files-changed', { detail: { path: packageRoot } })
-  );
+  emitDesktopEvent("waypoint:workspace-files-changed", { path: packageRoot });
   return result;
 }
 

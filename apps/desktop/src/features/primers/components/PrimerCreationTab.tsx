@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { parentDirOf } from '../../../shared/move-target';
 import { useDocumentDraft } from '../../../shared/use-document-draft';
 import { serializePrimerArtifact, sha256Hex } from '../primer-artifact';
@@ -414,11 +415,7 @@ export function PrimerCreationTab({ tab, panelId }: PrimerCreationTabProps) {
       }
       return false;
     }
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: { workspaceRoot: input.workspaceRoot, revealPath: saved.artifactPath },
-      })
-    );
+    emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot: input.workspaceRoot, revealPath: saved.artifactPath });
     useToastStore.getState().addToast(
       userMessageWithValues('notice.created-primer-value', {
         value0: userMessageValue(saved.artifact.name),
@@ -461,11 +458,7 @@ export function PrimerCreationTab({ tab, panelId }: PrimerCreationTabProps) {
         loaded.resolvedBindings.map((binding) => binding.sequenceId)
       ))
         primerServices.persistence.notifyBindingsChanged(sequenceId);
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot: context.workspaceRoot, revealPath: loaded.path },
-        })
-      );
+      emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot: context.workspaceRoot, revealPath: loaded.path });
       useToastStore.getState().addToast(
         userMessageWithValues('notice.saved-primer-value', {
           value0: userMessageValue(loaded.artifact.name),
@@ -501,11 +494,7 @@ export function PrimerCreationTab({ tab, panelId }: PrimerCreationTabProps) {
         )
       ))
         primerServices.persistence.notifyBindingsChanged(sequenceId);
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot: context?.workspaceRoot, revealPath: loaded.path },
-        })
-      );
+      emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot: context?.workspaceRoot, revealPath: loaded.path });
     },
     [
       context?.workspaceRoot,

@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { type UserMessage, toOptionalUserMessage } from '@waypoint/user-messages';
 
 import type { AnnotatedSequence, Annotation, GeneticCodeSpec } from '@waypoint/sequence-utils';
@@ -394,11 +395,7 @@ export function SequenceTabDrawerSlot({
                 label: document.name,
               });
             }
-            window.dispatchEvent(
-              new CustomEvent('waypoint:workspace-files-changed', {
-                detail: { path: managedDocument?.packageRoot ?? filePath },
-              })
-            );
+            emitDesktopEvent("waypoint:workspace-files-changed", { path: managedDocument?.packageRoot ?? filePath });
             emitLimsRegistrationChanged({ documentId: sequenceDocumentId });
           }}
         />

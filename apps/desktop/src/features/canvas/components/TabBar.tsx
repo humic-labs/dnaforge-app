@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { Tab } from './Tab';
 import { TabContextMenu } from './TabContextMenu';
@@ -110,11 +111,7 @@ export const TabBar = React.memo(function TabBar({
             const effectiveLabel = usePageStore.getState().pages[tab.entityId]?.title ?? newLabel;
             updateTab(panelId, tabId, { label: effectiveLabel });
             if (artifact) {
-              window.dispatchEvent(
-                new CustomEvent('waypoint:workspace-files-changed', {
-                  detail: { path: artifact.path },
-                })
-              );
+              emitDesktopEvent("waypoint:workspace-files-changed", { path: artifact.path });
             }
           } catch (err) {
             console.warn('[TabBar] Failed to rename backing notebook artifact:', err);

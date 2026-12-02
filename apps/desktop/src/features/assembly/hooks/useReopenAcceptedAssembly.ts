@@ -2,6 +2,7 @@ import { type UserMessage, withUserMessage, toUserMessage } from '@waypoint/user
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { computeChecksum } from '@waypoint/sequence-utils';
+import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import { platform } from '../../../platform';
 import { useCanvasStore } from '../../canvas/store';
 import { useDesignStore } from '../../design/public/store';
@@ -69,17 +70,15 @@ export function useReopenAcceptedAssembly(
 
   useEffect(() => {
     if (!candidates) return;
-    const onChanged = (event: Event) => {
-      const path = (event as CustomEvent<{ path?: string }>).detail?.path;
+    return onDesktopEvent('waypoint:workspace-files-changed', (detail) => {
+      const path = detail?.path;
       if (
         path === candidates.packageRoot ||
         path?.startsWith(`${candidates.packageRoot}/`) ||
         path === candidates.legacySidecarPath
       )
         setRecordRefresh((value) => value + 1);
-    };
-    window.addEventListener('waypoint:workspace-files-changed', onChanged);
-    return () => window.removeEventListener('waypoint:workspace-files-changed', onChanged);
+    });
   }, [candidates]);
 
   useEffect(() => {

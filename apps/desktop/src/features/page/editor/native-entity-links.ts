@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import {
   isPortableNativeEntityId,
   nativeEntityReferenceHref,
@@ -123,7 +124,7 @@ export function dispatchViewOriginalNativeEntitySource(
   ) {
     return false;
   }
-  window.dispatchEvent(new CustomEvent('waypoint:view-original-provider-source', { detail }));
+  emitDesktopEvent("waypoint:view-original-provider-source", detail);
   return true;
 }
 

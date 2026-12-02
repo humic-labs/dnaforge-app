@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { platform } from '../../platform';
 import { findWorkspaceRootForPath, registerWorkspaceFile } from '../../db/workspace-catalog';
 import { inferCatalogFileKind } from '../../shared/catalog-file-kind';
@@ -202,11 +203,7 @@ const defaultDeps: ImportComputeResultDeps = {
   notifyFilesChanged: (workspaceRoot, revealPath) => {
     if (typeof window === 'undefined') return;
 
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: { path: revealPath, workspaceRoot, revealPath },
-      })
-    );
+    emitDesktopEvent("waypoint:workspace-files-changed", { path: revealPath, workspaceRoot, revealPath });
   },
 };
 

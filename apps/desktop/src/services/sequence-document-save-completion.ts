@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../shared/desktop-event-bus';
 import type {
   SequenceDocumentSavePublication,
   SequenceDocumentWriteReceipt,
@@ -121,11 +122,7 @@ export async function completeSavedSequenceDocument(
     }
   }
   try {
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: { path: document.sourcePath },
-      })
-    );
+    emitDesktopEvent("waypoint:workspace-files-changed", { path: document.sourcePath });
   } catch (error) {
     failures.push({ stage: 'workspace', error });
   }

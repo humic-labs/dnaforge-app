@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { reportSaveFailure } from '../../../lib/report-save-failure';
 import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import {
@@ -402,15 +403,11 @@ export function ProteinSequenceTab({
               type="button"
               className="rounded border border-border px-3 py-1.5 text-sm font-medium text-fg wp-interactive"
               onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent('waypoint:open-entity', {
-                    detail: {
+                emitDesktopEvent("waypoint:open-entity", {
                       entityId,
                       entityType: 'sequence',
                       label: state.entity.name,
-                    },
-                  })
-                );
+                    });
               }}
             >
               Open in sequence viewer

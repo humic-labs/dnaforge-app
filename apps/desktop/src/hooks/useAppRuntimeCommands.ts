@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../shared/desktop-event-bus';
 import { useDocumentSaveCommand } from './use-document-lifecycle';
 import { userMessageWithValues, userMessageValue, userMessage } from '@waypoint/user-messages';
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
@@ -216,7 +217,7 @@ export function useAppRuntimeCommands({
     });
     const unsub4 = p.on('menu:check-for-updates', () => platform().update.checkManual());
     const unsub5 = p.on('menu:close-tab', () => {
-      window.dispatchEvent(new CustomEvent('waypoint:close-active-tab'));
+      emitDesktopEvent("waypoint:close-active-tab");
     });
     const unsub6 = p.on('menu:reopen-closed-tab', () => {
       useCanvasStore.getState().reopenLastClosedTab();

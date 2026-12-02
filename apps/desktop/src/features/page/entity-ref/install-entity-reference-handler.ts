@@ -6,6 +6,7 @@ import {
   toUserMessage,
 } from '@waypoint/user-messages';
 
+import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import { platform } from '../../../platform';
 import { useToastStore } from '../../../stores/toast-store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
@@ -400,12 +401,12 @@ export function installEntityReferenceHandler({
       );
     }
   };
-  window.addEventListener('waypoint:open-entity', handler);
+  const unsubscribe = onDesktopEvent('waypoint:open-entity', (_detail, event) => handler(event));
   return () => {
     active = false;
     primerRequestId += 1;
     controller.abort();
-    window.removeEventListener('waypoint:open-entity', handler);
+    unsubscribe();
     for (const intent of pending) intent.finish({ kind: 'cancelled' });
     pending.clear();
   };

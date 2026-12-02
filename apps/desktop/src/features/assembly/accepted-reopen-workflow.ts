@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import {
   createPackageAssemblyWorkingCopy,
@@ -169,11 +170,7 @@ async function performReopenAcceptedAssemblyWorkflow(input: {
     useDesignStore.getState().upsertDesignFromArtifact(copy.design);
     await recordReopenEvent(record, copy.design.id, copy.path, actor, input.idempotencyKey);
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { path: record.packageRoot, workspaceRoot },
-        })
-      );
+      emitDesktopEvent("waypoint:workspace-files-changed", { path: record.packageRoot, workspaceRoot });
     }
     return result(record, acceptedVersion.id, copy.design.id, copy.path, false);
   });

@@ -1,4 +1,5 @@
 'use client';
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 
 import { toUserMessage } from '@waypoint/user-messages';
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
@@ -313,11 +314,7 @@ export function DesignTab({ designId, tab, panelId, onExitToSequence }: DesignTa
           updateDesign(designId, { name: stem });
           updateTabByEntityId(designId, { label: stem });
         }
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', {
-            detail: { path: artifact.path },
-          })
-        );
+        emitDesktopEvent("waypoint:workspace-files-changed", { path: artifact.path });
       } catch (err) {
         console.warn('[DesignTab] Failed to rename backing design artifact:', err);
       }

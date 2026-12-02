@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { NotebookWorkControl } from './NotebookWorkControl';
 import { Button } from '../../../components/ui';
 import { useNotebookConflictStore } from '../notebook-conflict-store';
@@ -246,7 +247,7 @@ function PageEditorInner({
       BenchlingExternalLinkMarkerExtension,
       MentionExtension.configure({
         onMentionClick: (attrs) => {
-          window.dispatchEvent(new CustomEvent('waypoint:open-entity', { detail: attrs }));
+          emitDesktopEvent("waypoint:open-entity", attrs);
         },
         onCreatePage: null,
 

@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { platform } from '../../platform';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { getExtension, getFilename, getTabTypeForFile } from '../../utils/fileTypes';
@@ -284,14 +285,10 @@ async function openCliOutput(path: string): Promise<string | null> {
 
 function dispatchWorkspaceFilesChanged(workspaceRoot: string, path: string | null): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-files-changed', {
-      detail: {
+  emitDesktopEvent("waypoint:workspace-files-changed", {
         workspaceRoot,
         ...(path ? { path } : {}),
-      },
-    })
-  );
+      });
 }
 
 export async function reconcileCliWorkspaceChanges({

@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef } from 'react';
 import { platform } from '../../platform';
@@ -64,11 +65,7 @@ export function useImportWizard(): ImportWizardController {
             platform().workspace.previewSequenceImport({ sourcePath }),
         });
         if (useImportWizardStore.getState().request !== activeRequest) return;
-        window.dispatchEvent(
-          new CustomEvent('waypoint:import-wizard-add-items', {
-            detail: { requestId: activeRequest.id, items: addedState.items },
-          })
-        );
+        emitDesktopEvent("waypoint:import-wizard-add-items", { requestId: activeRequest.id, items: addedState.items });
         return;
       }
 
@@ -159,17 +156,13 @@ export function useImportWizard(): ImportWizardController {
               : [];
           const roots = [...new Set(destinations.map(owningRoot))];
           if (primary) {
-            window.dispatchEvent(
-              new CustomEvent('waypoint:workspace-files-changed', {
-                detail: {
+            emitDesktopEvent("waypoint:workspace-files-changed", {
                   workspaceRoot: primary,
                   workspaceRoots: roots,
                   createdNewWorkspace: result.createdNewWorkspace ?? false,
                   createdWorkspaceName: result.createdWorkspaceName ?? null,
                   revealPaths: result.written.map((written) => written.destPath),
-                },
-              })
-            );
+                });
           }
         },
 

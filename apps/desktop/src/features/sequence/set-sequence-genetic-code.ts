@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import {
   isCodingFeature,
   parseTranslTableQualifier,
@@ -198,10 +199,6 @@ async function commitLooseFileChange(
 
 function notifyFileChanged(sourcePath: string): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-reconciled', { detail: { path: sourcePath } })
-  );
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-files-changed', { detail: { path: sourcePath } })
-  );
+  emitDesktopEvent("waypoint:workspace-reconciled", { path: sourcePath });
+  emitDesktopEvent("waypoint:workspace-files-changed", { path: sourcePath });
 }

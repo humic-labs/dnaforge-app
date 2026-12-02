@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import {
   toUserMessage,
   userMessage,
@@ -207,11 +208,7 @@ export async function oligoDefinition(
           entityFields: { ...loaded.artifact.entity?.fields, ...changed },
         };
         const notifySaved = async () => {
-          window.dispatchEvent(
-            new CustomEvent('waypoint:workspace-files-changed', {
-              detail: { workspaceRoot: owningWorkspaceRoot, revealPath: file.path },
-            })
-          );
+          emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot: owningWorkspaceRoot, revealPath: file.path });
           if (next.notation !== scientific.notation) {
             const { primerServices } = await import('../primers/primer-services');
             for (const sequenceId of new Set(

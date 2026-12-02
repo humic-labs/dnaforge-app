@@ -7,6 +7,7 @@ import {
 } from '../../../lib/analytics';
 import { getTelemetryCorrelationContext } from '../../../lib/telemetry-correlation';
 import { beginWorkflowAction, type WorkflowOperation } from '../../../lib/workflow-telemetry';
+import { createDesktopEvent } from '../../../shared/desktop-event-bus';
 import type { WorkflowOutcomeKind } from '../../../shared/scientific-workflow-vocab';
 import type { DocumentOpenResult, OpenStrategy } from '../../canvas/document-presentation';
 
@@ -168,7 +169,7 @@ export function claimReferenceIntent(event: Event): ReferenceIntent | null {
 }
 
 export function dispatchReferenceEvent(detail: object, intent: ReferenceIntent): boolean {
-  const event = new CustomEvent('waypoint:open-entity', { detail });
+  const event = createDesktopEvent('waypoint:open-entity', detail as Record<string, unknown>);
   intents.set(event, intent);
   window.dispatchEvent(event);
   const accepted = claimed.has(event);

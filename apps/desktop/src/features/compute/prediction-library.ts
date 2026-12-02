@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import {
   canonicalPredictionProtein,
   submittedProteins,
@@ -156,7 +157,7 @@ export async function registerPredictionResult(
     if (!(await sameExisting())) throw error;
   }
   if (typeof window !== 'undefined')
-    window.dispatchEvent(new Event('waypoint:predictions-changed'));
+    emitDesktopEvent("waypoint:predictions-changed");
   return referenceId;
 }
 
