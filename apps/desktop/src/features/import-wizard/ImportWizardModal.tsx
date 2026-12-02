@@ -198,15 +198,15 @@ export function ImportWizardModal({
         confirmedDnaSourceSha256,
         confirmedNucleicAcid
       );
-      dispatch({ type: 'replace-source-preview', sourcePath, items: replacement });
-      if (preview.kind === 'ready') {
+      const readyWithItems = preview.kind === 'ready' && replacement.length > 0;
+      dispatch({
+        type: 'replace-source-preview',
+        sourcePath,
+        items: replacement,
+        applyDefaultDestination: readyWithItems,
+      });
+      if (readyWithItems) {
         setSelected((current) => new Set([...current, sourcePath]));
-        if (!item.target && state.destinationChosen)
-          dispatch({
-            type: 'set-item-target',
-            path: replacement[0].path,
-            target: targetFor(state.destination),
-          });
       }
     } catch (error) {
       dispatch({

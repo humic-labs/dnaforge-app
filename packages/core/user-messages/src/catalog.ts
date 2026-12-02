@@ -727,6 +727,8 @@ export const USER_MESSAGES = {
   'import.nothing': 'Nothing to import',
   'import.chooseDestination': 'Choose a destination',
   'import.selectAtLeastOneFile': 'Select at least one file',
+  'import.chatAttachFailed':
+    'Imported files were saved, but could not be attached to chat automatically.',
   'import.nothingImportable': 'Nothing importable',
   'import.alreadyImported':
     'These files are already imported. Choose Import anyway to add another copy.',

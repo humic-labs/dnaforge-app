@@ -2,12 +2,12 @@ import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef } from 'react';
 import { platform } from '../../platform';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { useCanvasStore } from '../canvas/public';
 import {
   DNA_SEQUENCE_IMPORT_FILE_FILTERS,
   WORKSPACE_IMPORT_FILE_FILTERS,
 } from '../workspace-loader/public/import-file-filters';
 import { useToastStore } from '../../stores/toast-store';
+import { attachImportedFilesToChat } from './chat-attachment-handoff';
 import { buildImportWizardState } from './build-import-wizard-state';
 import { runImportFlow } from './run-import-flow';
 import { openImportWizard, useImportWizardStore } from './import-wizard-store';
@@ -394,26 +394,4 @@ export function useImportWizard(): ImportWizardController {
   }, [importPaths]);
 
   return { openEntityImport, openProjectImport };
-}
-
-function attachImportedFilesToChat(paths: string[]): void {
-  useCanvasStore.getState().openChatTab();
-
-  let attempts = 0;
-  const tryAttach = () => {
-    const zone = document.querySelector('[data-chat-drop-zone]');
-    if (!zone) {
-      if (attempts++ < 30) requestAnimationFrame(tryAttach);
-      return;
-    }
-    for (const path of paths) {
-      zone.dispatchEvent(
-        new CustomEvent('waypoint-file-drop', {
-          bubbles: false,
-          detail: { path, name: path.split('/').pop() ?? path },
-        })
-      );
-    }
-  };
-  requestAnimationFrame(tryAttach);
 }

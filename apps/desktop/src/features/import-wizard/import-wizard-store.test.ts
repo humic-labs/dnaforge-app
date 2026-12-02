@@ -1,6 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { useImportWizardStore, openImportWizard } from './import-wizard-store';
+import {
+  useImportWizardStore,
+  openImportWizard,
+  openTabularImportWizard,
+} from './import-wizard-store';
+import { useTabularImportStore } from './tabular-import-store';
 import type { ImportWizardState } from '../workspace-loader/import-wizard-state';
+import type { TabularImportEntry } from './tabular-import';
 
 function initial(over: Partial<ImportWizardState> = {}): ImportWizardState {
   return {
@@ -14,7 +20,7 @@ function initial(over: Partial<ImportWizardState> = {}): ImportWizardState {
 }
 
 describe('import-wizard-store ', () => {
-  beforeEach(() => useImportWizardStore.setState({ request: null }));
+  beforeEach(() => useImportWizardStore.setState({ request: null, tabularRequest: null }));
 
   it('opens a request and resolves with the confirmed outcome', async () => {
     const p = openImportWizard(initial());
@@ -44,5 +50,19 @@ describe('import-wizard-store ', () => {
 
   it('resolveCurrent with no open request is a no-op', () => {
     expect(() => useImportWizardStore.getState().resolveCurrent(null)).not.toThrow();
+  });
+
+  it('unifies tabular and file wizard requests so opening one supersedes the other', async () => {
+    const filePromise = openImportWizard(initial());
+    const tabularEntries = [{ fileName: 'strains.csv' }] as unknown as TabularImportEntry[];
+    const tabularPromise = openTabularImportWizard(tabularEntries);
+
+    await expect(filePromise).resolves.toBeNull();
+    expect(useImportWizardStore.getState().request).toBeNull();
+    expect(useTabularImportStore.getState().request?.entries).toEqual(tabularEntries);
+
+    useTabularImportStore.getState().resolveCurrent(tabularEntries);
+    await expect(tabularPromise).resolves.toEqual(tabularEntries);
+    expect(useTabularImportStore.getState().request).toBeNull();
   });
 });

@@ -164,7 +164,6 @@ import { useAppRuntimeCommands } from './hooks/useAppRuntimeCommands';
 import { useImportWizard } from './features/import-wizard/useImportWizard';
 import { useWorkspaceFileRelocatedRetarget } from './features/workspace/useWorkspaceFileRelocatedRetarget';
 import { ImportWizardHost } from './features/import-wizard/ImportWizardHost';
-import { TabularImportWizardHost } from './features/import-wizard/TabularImportWizardHost';
 import { QuickLookImportHost } from './components/QuickLookImportHost';
 import { EntityCreationHost } from './features/entity-creation/EntityCreationHost';
 import { openEntityCreation } from './features/entity-creation/entity-creation-store';
@@ -2087,9 +2086,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         <ImportWizardHost />
 
         <QuickLookImportHost onDestinationCommit={handleQuickLookDestinationCommit} />
-
-        {}
-        <TabularImportWizardHost />
 
         {}
         <EntityCreationHost

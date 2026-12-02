@@ -13,9 +13,11 @@ interface LimsImportLaunchStore {
   consume: (requestId: number) => void;
 }
 
+let nextLaunchRequestId = 0;
+
 export const useLimsImportLaunchStore = create<LimsImportLaunchStore>((set) => ({
   request: null,
-  open: (request) => set({ request: { ...request, requestId: Date.now() } }),
+  open: (request) => set({ request: { ...request, requestId: ++nextLaunchRequestId } }),
   consume: (requestId) =>
     set((state) => (state.request?.requestId === requestId ? { request: null } : state)),
 }));
