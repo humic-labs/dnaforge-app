@@ -73,6 +73,7 @@ const RESTART_BACKOFF_MS = [1000, 2000, 5000, 10000, 30000] as const;
 let sidecarStderrTail = '';
 const restartTerminatedLaunches = new Set<number>();
 let restartPromise: Promise<void> | null = null;
+let livenessCheckPromise: Promise<SidecarStatus> | null = null;
 
 export function getSidecarProcessPid(): number | null {
   const pid = sidecarProcess?.pid;
@@ -1186,7 +1187,11 @@ async function pollHealthCheck(
     success: false,
     retryAttempt: supervisorState.restartAttempts,
   });
-  sidecarSessionAuthority.markFailed(launchSession.generation, 'timeout');
+  if (supervisorState.restartAttempts < MAX_AUTO_RESTART_ATTEMPTS) {
+    sidecarSessionAuthority.markRestarting();
+  } else {
+    sidecarSessionAuthority.markFailed(launchSession.generation, 'timeout');
+  }
   if (await terminateCurrentSidecarForRestart(launchId, launchedChild, 'health_timeout')) {
     scheduleRestart('health_timeout', launchId);
   }
@@ -1374,6 +1379,43 @@ export async function killSidecar(): Promise<void> {
   await stopCurrentChild();
   supervisorState.actorState = 'stopped';
   sidecarSessionAuthority.markStopped();
+}
+
+export function verifySidecarLiveness(): Promise<SidecarStatus> {
+  if (livenessCheckPromise) return livenessCheckPromise;
+  if (
+    !supervisorState.started ||
+    sidecarSessionAuthority.snapshot().state !== 'ready' ||
+    crashLoopBreaker.isSafeMode()
+  ) {
+    return Promise.resolve(sidecarSessionAuthority.snapshot().state);
+  }
+  const tracked = (async (): Promise<SidecarStatus> => {
+    const snapshot = sidecarSessionAuthority.snapshot();
+    await ensureApiPort();
+    if (!sidecarSessionAuthority.isCurrent(snapshot)) {
+      return sidecarSessionAuthority.snapshot().state;
+    }
+    const result = await probeSidecarHealth(snapshot, 2000);
+    if (!sidecarSessionAuthority.isCurrent(snapshot) || result.state === 'ok') {
+      return sidecarSessionAuthority.snapshot().state;
+    }
+    recordSidecarLifecycle('liveness_failed', {
+      reason: describeHealthProbeFailure(result),
+      fatal: false,
+      success: false,
+      retryAttempt: supervisorState.restartAttempts,
+    });
+    if (result.state === 'mismatch') {
+      supervisorState.needsPortReallocation = true;
+    }
+    await restartSidecar().catch(() => undefined);
+    return sidecarSessionAuthority.snapshot().state;
+  })().finally(() => {
+    if (livenessCheckPromise === tracked) livenessCheckPromise = null;
+  });
+  livenessCheckPromise = tracked;
+  return tracked;
 }
 
 onCrashLoop(() => {

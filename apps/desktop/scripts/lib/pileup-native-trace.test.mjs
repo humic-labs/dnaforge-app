@@ -197,6 +197,8 @@ test('prearms the bounded first-zoom diagnostic before input without per-gesture
   assert.equal(f.cdp.calls.filter((call) => call.method === 'Profiler.start').length, 1);
   assert.equal(result.status, 'unqualified');
   assert.ok(result.failures.includes('diagnostic-only-no-declared-display-target'));
+  const metadata = JSON.parse(await readFile(path.join(f.output, 'zoom-26612bp.diagnostic.json')));
+  assert.equal(metadata.token.captureInputReplies, true);
 });
 
 test('captures input and native frames only for a selected diagnostic pan', async () => {

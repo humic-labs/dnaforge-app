@@ -57,6 +57,7 @@ const managedOperationsRuntimeSource: ManagedOperationsRuntimeSource = {
   getStatus: () => platform().config.getSidecarStatus(),
   getBaseUrl: () => platform().config.getApiUrl(),
   subscribeStatus: (listener) => platform().on('sidecar:status', listener),
+  restart: () => platform().config.restartSidecar(),
 };
 
 type JobsSidebarHookOptions = {

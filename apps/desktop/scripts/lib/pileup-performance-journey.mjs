@@ -216,21 +216,27 @@ async function activeLane(page, bamPath) {
   }, bamPath);
 }
 
-async function observation(page, lane, readLengthBp, receipt = {}) {
+async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) {
+  const traceMarker = tracePrefix ? `${tracePrefix}-readiness-${receipt.index}` : undefined;
   receipt.evaluation = {
     startMs: performance.now(),
     endMs: null,
     outcome: null,
+    ...(traceMarker && { rendererMarker: traceMarker }),
   };
   let result;
   try {
     result = await page.evaluate(
-      ({ lane, readLengthBp }) => {
+      ({ lane, readLengthBp, traceMarker }) => {
+        if (traceMarker) performance.mark(`${traceMarker}-start`);
         const renderer = window.__webglRenderer;
         const mapper = renderer?.getCurrentPathMapper?.();
         const diagnostic = renderer?.getTrackDiagnostics?.(lane.trackId);
         const driver = window.__tileEngineDebug?.()?.[lane.trackId];
-        if (!mapper || !diagnostic || !driver) return null;
+        if (!mapper || !diagnostic || !driver) {
+          if (traceMarker) performance.mark(`${traceMarker}-end`);
+          return null;
+        }
         const composition = driver.readComposition;
         const startBp = mapper.model.viewStartBp;
         const endBp = mapper.model.viewEndBp;
@@ -509,7 +515,7 @@ async function observation(page, lane, readLengthBp, receipt = {}) {
             reason: 'not-exposed-through-existing-observation',
           }
         );
-        return {
+        const observed = {
           viewport: {
             startBp,
             endBp,
@@ -557,8 +563,19 @@ async function observation(page, lane, readLengthBp, receipt = {}) {
           ],
           retainedPreparation,
         };
+        if (traceMarker) {
+          retainedPreparation.pendingTileKeys = (composition?.visibleTiles ?? [])
+            .filter((tile) => tile.state === 'pending')
+            .map(({ chrom, level, index }) => ({ chrom, level, index }));
+          performance.mark(`${traceMarker}-end`);
+        }
+        return observed;
       },
-      { lane: { trackId: lane.trackId, generationKey: lane.generationKey }, readLengthBp }
+      {
+        lane: { trackId: lane.trackId, generationKey: lane.generationKey },
+        readLengthBp,
+        traceMarker,
+      }
     );
     receipt.evaluation.outcome = 'fulfilled';
   } catch (error) {
@@ -613,7 +630,16 @@ async function visibleFlanks(page, lane, viewport) {
   );
 }
 
-async function complete(page, lane, readLengthBp, started, failures, target = {}, collector = {}) {
+async function complete(
+  page,
+  lane,
+  readLengthBp,
+  started,
+  failures,
+  target = {},
+  collector = {},
+  traceToken
+) {
   let latest = null;
   let previous = null;
   const settlement = [];
@@ -630,6 +656,7 @@ async function complete(page, lane, readLengthBp, started, failures, target = {}
     distinctSignatures: 0,
   });
   const signatures = new Set();
+  const tracePrefix = traceToken?.captureInputReplies ? traceToken.rendererMarker : undefined;
   do {
     const poll = {
       index: collector.attempts + 1,
@@ -643,7 +670,7 @@ async function complete(page, lane, readLengthBp, started, failures, target = {}
     collector.polls.push(poll);
     collector.attempts += 1;
     try {
-      latest = await observation(page, lane, readLengthBp, poll);
+      latest = await observation(page, lane, readLengthBp, poll, tracePrefix);
       poll.outcome = latest ? 'observed' : 'absent';
     } catch (error) {
       poll.outcome = 'rejected';
@@ -1261,6 +1288,7 @@ export async function runPileupPerformanceJourney({
     );
   try {
     const identity = await sourceIdentity(page, apiPort);
+    report.source = identity;
     report.readiness = await nativeReadiness(page, apiPort);
     await flush();
     assert.equal(
@@ -1487,7 +1515,8 @@ export async function runPileupPerformanceJourney({
           startBp: before.viewport.startBp + direction * span * 3,
           spanBp: span,
         },
-        observationRetention
+        observationRetention,
+        activeTrace?.token
       );
       input = await finishInput(input);
       const movement = Math.abs(state.viewport.startBp - before.viewport.startBp);
@@ -1531,7 +1560,8 @@ export async function runPileupPerformanceJourney({
         {
           spanBp: span,
         },
-        observationRetention
+        observationRetention,
+        activeTrace?.token
       );
       input = await finishInput(input);
       if (Math.abs(state.viewport.endBp - state.viewport.startBp - span) > 2) {

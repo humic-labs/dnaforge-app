@@ -174,7 +174,7 @@ try {
     let diagnosticSession;
     let actionTracingContext;
     let runtimeApplicationRoot;
-    const diagnosticPhase = 'pan-44000bp-return';
+    const diagnosticPhase = process.env.PILEUP_PERFORMANCE_DIAGNOSTIC_PHASE || 'pan-44000bp-away';
     const instrumentation =
       process.env.PILEUP_PERFORMANCE_DIAGNOSTICS === '1' || process.env.RUNNER_DEBUG === '1'
         ? {
@@ -184,6 +184,7 @@ try {
             traceStartup: 'before-selected-wheel-gesture',
             traceCategories: ['input', 'CPU', 'GC', 'GPU', 'compositor'],
             networkScope: 'whole-journey',
+            readinessScope: 'selected-wheel-phase-poll-entry-exit-and-pending-tiles',
             actionabilityScope: 'whole-journey-call-log-only',
           }
         : null;

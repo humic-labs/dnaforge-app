@@ -11,7 +11,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useCanvasStore } from '../../canvas/store';
 import { useStore } from 'zustand';
-import { useSidecarStatus } from '../../../hooks/use-sidecar-status';
+import { Button } from '../../../components/ui';
+import { useLocalComputeRecovery } from '../../../hooks/use-sidecar-status';
 import { inspectionProteinKey, type StructureInspection } from '../structure-inspection';
 import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
 import {
@@ -58,7 +59,13 @@ export function StructureInspectionTab({
     inspection.viewSettings?.structureViewId
   );
   const nativeReady = useStore(store, (state) => state.status === 'ready');
-  const sidecarStatus = useSidecarStatus();
+  const {
+    status: sidecarStatus,
+    view: computeView,
+    restarting: computeRestarting,
+    restartFailed: computeRestartFailed,
+    restart: restartCompute,
+  } = useLocalComputeRecovery('starting');
   const savedViewCandidateId = inspection.savedViewReferenceId ? inspection.candidateId : undefined;
   const latestAttrs = useRef<Structure3dAttrs | null>(null);
   const [savedScene, setSavedScene] = useState<{
@@ -502,8 +509,34 @@ export function StructureInspectionTab({
         !inspection.prediction &&
         !inspection.catalogSource &&
         !inspection.comparison && (
-          <div role="status" className="border-b border-border px-3 py-2 text-sm text-fg-muted">
-            Waiting for the analysis engine to restore this protein view…
+          <div
+            role={
+              computeView.phase === 'offline' || computeView.phase === 'stopped'
+                ? 'alert'
+                : 'status'
+            }
+            className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-sm text-fg-muted"
+          >
+            {computeView.phase === 'offline' ? (
+              <>
+                <span>
+                  {computeRestartFailed
+                    ? 'Could not restart local compute tools.'
+                    : 'Local compute tools are offline.'}
+                </span>
+                <Button
+                  variant="compact-secondary"
+                  onClick={() => void restartCompute()}
+                  disabled={computeRestarting}
+                >
+                  {computeRestarting ? 'Restarting…' : 'Retry'}
+                </Button>
+              </>
+            ) : computeView.phase === 'stopped' ? (
+              'Local compute tools stopped. Relaunch DNAForge to load this protein view.'
+            ) : (
+              'Starting local compute tools to load this protein view…'
+            )}
           </div>
         )}
       {inspection.message && (

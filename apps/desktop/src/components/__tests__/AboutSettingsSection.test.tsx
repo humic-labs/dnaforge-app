@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AppBuildIdentity } from '../../shared/app-build-identity';
 import { AboutSettingsSection } from '../AboutSettingsSection';
 import { ReleaseNotesModal } from '../ReleaseNotesModal';
 import { VERSION_HISTORY, getReleaseNote } from '../../lib/release-notes';
 
-const { build } = vi.hoisted(() => ({
+const { build, sidecarBridge } = vi.hoisted(() => ({
   build: {
     kind: 'development',
     version: '0.9.8+dev.4.g535acc37d41f',
@@ -13,8 +13,31 @@ const { build } = vi.hoisted(() => ({
     sourceCommit: '535acc37d41f1794b20563a2f20a9e0d9051f420',
     sourceModified: true,
   } as AppBuildIdentity,
+  sidecarBridge: {
+    enabled: false,
+    onStatus: null as null | ((status: string) => void),
+    getSidecarStatus: vi.fn<() => Promise<string>>(async () => 'unavailable'),
+    restartSidecar: vi.fn<() => Promise<string>>(async () => 'restarting'),
+  },
 }));
 vi.mock('../../lib/app-build', () => ({ APP_BUILD: build }));
+vi.mock('../../platform', () => ({
+  platform: () => {
+    if (!sidecarBridge.enabled) throw new Error('no platform bridge');
+    return {
+      config: {
+        getSidecarStatus: () => sidecarBridge.getSidecarStatus(),
+        restartSidecar: () => sidecarBridge.restartSidecar(),
+      },
+      on: (_channel: string, listener: (status: string) => void) => {
+        sidecarBridge.onStatus = listener;
+        return () => {
+          sidecarBridge.onStatus = null;
+        };
+      },
+    };
+  },
+}));
 
 beforeEach(() => {
   Object.assign(build, {
@@ -24,6 +47,12 @@ beforeEach(() => {
     sourceCommit: '535acc37d41f1794b20563a2f20a9e0d9051f420',
     sourceModified: true,
   });
+  sidecarBridge.enabled = false;
+  sidecarBridge.onStatus = null;
+  sidecarBridge.getSidecarStatus.mockReset();
+  sidecarBridge.getSidecarStatus.mockResolvedValue('unavailable');
+  sidecarBridge.restartSidecar.mockReset();
+  sidecarBridge.restartSidecar.mockResolvedValue('restarting');
 });
 
 describe('About and release notes share artifact identity', () => {
@@ -134,5 +163,81 @@ describe('About and release notes share artifact identity', () => {
     expect(picker).toHaveValue('0.9.3');
     expect(within(picker).getAllByRole('option', { name: /installed/ })).toHaveLength(1);
     expect(within(picker).getByRole('option', { name: 'v0.9.3 (installed)' })).toBeInTheDocument();
+  });
+});
+
+describe('About Build details local compute status and recovery', () => {
+  it.each([
+    ['ready', 'Running', true, false],
+    ['starting', 'Starting…', true, true],
+    ['error', 'Offline', true, false],
+    ['stopped', 'Stopped', false, false],
+  ] as const)('displays %s status as %s', async (status, label, showsRestartButton, disabled) => {
+    sidecarBridge.enabled = true;
+    sidecarBridge.getSidecarStatus.mockResolvedValue(status);
+
+    render(<AboutSettingsSection />);
+    fireEvent.click(screen.getByText('Build details'));
+
+    const computeStatus = await screen.findByTestId('settings-about-compute-status');
+    expect(computeStatus).toHaveTextContent(label);
+
+    const restartButton = screen.queryByTestId('settings-about-compute-restart');
+    if (showsRestartButton) {
+      expect(restartButton).toBeInTheDocument();
+      expect(restartButton).toHaveTextContent('Restart');
+      if (disabled) expect(restartButton).toBeDisabled();
+      else expect(restartButton).toBeEnabled();
+    } else {
+      expect(restartButton).not.toBeInTheDocument();
+    }
+  });
+
+  it('restarts local compute and clears pending state on ready', async () => {
+    sidecarBridge.enabled = true;
+    sidecarBridge.getSidecarStatus.mockResolvedValue('error');
+    sidecarBridge.restartSidecar.mockResolvedValue('restarting');
+
+    render(<AboutSettingsSection />);
+    fireEvent.click(screen.getByText('Build details'));
+
+    const restartButton = await screen.findByTestId('settings-about-compute-restart');
+    expect(screen.getByTestId('settings-about-compute-status')).toHaveTextContent('Offline');
+
+    await act(async () => {
+      fireEvent.click(restartButton);
+    });
+    expect(sidecarBridge.restartSidecar).toHaveBeenCalledTimes(1);
+    expect(restartButton).toBeDisabled();
+    expect(restartButton).toHaveTextContent('Restarting…');
+
+    act(() => sidecarBridge.onStatus?.('restarting'));
+    expect(screen.getByTestId('settings-about-compute-status')).toHaveTextContent('Restarting…');
+
+    act(() => sidecarBridge.onStatus?.('ready'));
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-about-compute-status')).toHaveTextContent('Running')
+    );
+    expect(restartButton).toBeEnabled();
+    expect(restartButton).toHaveTextContent('Restart');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows an error alert when restarting local compute fails', async () => {
+    sidecarBridge.enabled = true;
+    sidecarBridge.getSidecarStatus.mockResolvedValue('error');
+    sidecarBridge.restartSidecar.mockRejectedValue(new Error('restart failed'));
+
+    render(<AboutSettingsSection />);
+    fireEvent.click(screen.getByText('Build details'));
+
+    const restartButton = await screen.findByTestId('settings-about-compute-restart');
+    await act(async () => {
+      fireEvent.click(restartButton);
+    });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not restart local compute.');
+    expect(restartButton).toBeEnabled();
   });
 });

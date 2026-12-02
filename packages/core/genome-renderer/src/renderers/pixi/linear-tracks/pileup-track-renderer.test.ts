@@ -2619,6 +2619,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('reports only committed visible read geometry while replacement work remains pending', () => {
+    const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    onTestFinished(() => preparationClock.mockRestore());
     const r = new PixiPileupTrackRenderer({
       type: 'pileup-test',
       readRowsAssignRecordsPerFrame: 1,
