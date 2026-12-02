@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { Mesh } from 'pixi.js';
 
 import type { PileupRecord, PileupTrackData } from '@waypoint/genome-data';
 
@@ -2995,6 +2996,47 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         240
       );
 
+    it('draws and uploads only active vertices when a retained read buffer is reused', () => {
+      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
+      const container = renderer.mount(mountArgs);
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      const render = (count: number) => {
+        const args = readPaint(container, makeWindowReads(count, 1_000), 1_000);
+        renderer.paint(args);
+        for (let frame = 0; renderer.hasPendingPaintWork(container) && frame < 20; frame++) {
+          renderer.paint(args);
+        }
+        expect(renderer.getDiagnostics(container)?.rowsVertexCount).toBe(count * 6);
+        const mesh = container.children.find(
+          (child) => child.label === 'pileup-rows' && child.visible
+        ) as Mesh | undefined;
+        expect(mesh).toBeDefined();
+        return mesh!;
+      };
+
+      try {
+        const first = render(24);
+        first.geometry.getAttribute('aBpStartChunk').size = 1;
+        render(18);
+        const capacity = first.geometry.getSize();
+        const updates = first.geometry.buffers.map((buffer) => vi.spyOn(buffer, 'update'));
+        for (const count of [5, 12]) {
+          const activeVertices = count * 6;
+          expect(render(count)).toBe(first);
+          expect(first.geometry.getSize()).toBe(activeVertices);
+          for (const [index, buffer] of first.geometry.buffers.entries()) {
+            expect(updates[index]).toHaveBeenLastCalledWith(
+              (buffer.data.byteLength / capacity) * activeVertices
+            );
+          }
+          render(18);
+        }
+      } finally {
+        vi.restoreAllMocks();
+        renderer.unmount(container);
+      }
+    });
+
     it.each([
       { authority: 'static', count: 4, withMarks: false, firstVertices: 24 },
       { authority: 'static', count: 5, withMarks: false, firstVertices: 0 },
@@ -3365,6 +3407,43 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       } finally {
         if (mounted) r.unmount(c);
         restore();
+      }
+    });
+
+    it('advances a pending tiled read mesh in idle time and publishes on paint', () => {
+      const callbacks: IdleRequestCallback[] = [];
+      vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) =>
+        callbacks.push(callback)
+      );
+      vi.stubGlobal('cancelIdleCallback', vi.fn());
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      const renderer = new PixiPileupTrackRenderer({
+        type: 'pileup-test',
+        readRowsBuildRecordsPerFrame: 4,
+      });
+      const container = renderer.mount(mountArgs);
+      const paint = readPaint(container, makeWindowReads(12, 1_000), 1_000);
+
+      try {
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(4);
+        expect(callbacks).toHaveLength(1);
+        callbacks[0]({ didTimeout: false, timeRemaining: () => 0 });
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(4);
+
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(8);
+        expect(callbacks).toHaveLength(2);
+        callbacks[1]({ didTimeout: false, timeRemaining: () => 1 });
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(12);
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('pending');
+
+        renderer.paint(paint);
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('reads');
+      } finally {
+        renderer.unmount(container);
+        clock.mockRestore();
+        vi.unstubAllGlobals();
       }
     });
 

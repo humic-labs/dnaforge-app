@@ -1,5 +1,6 @@
 import { installAssociationPathRouter, installProtocolUrlRouter } from './early-file-association';
 import './background-launch-cwd';
+import { mayBufferProtocolUrl } from './download-open-url';
 import { rememberSelectedPreviewFile } from './selected-preview-files';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { getShellReadiness, installShellReadiness } from './ipc/shell-readiness';
@@ -417,7 +418,7 @@ let protocolReady = false;
 const bufferedProtocolUrls: string[] = [];
 function routeProtocolUrl(url: string): void {
   if (!protocolReady) {
-    bufferedProtocolUrls.push(url);
+    if (mayBufferProtocolUrl(bufferedProtocolUrls, url)) bufferedProtocolUrls.push(url);
     return;
   }
   if (routeMainFeatureProtocolUrl(url, { window: mainWindowRef, activate: focusMainWindow }))
