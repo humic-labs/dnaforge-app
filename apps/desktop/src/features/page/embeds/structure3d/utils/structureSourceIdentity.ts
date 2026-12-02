@@ -1,22 +1,30 @@
 import { stripDisplayExtension } from '@/utils/fileTypes';
 import type { Structure3dAttrs } from '../types';
 
+function savedCoordinateDigest(data: Structure3dAttrs): string | undefined {
+  return (
+    data.coordinateSha256 ??
+    (data.source === 'file' && data.molecularDocumentId ? data.coordinateSource?.sha256 : undefined)
+  );
+}
+
 export function structureKeyOverrideForAttrs(data: Structure3dAttrs): string | undefined {
   if (data.structureArtifactRef?.structureId) return data.structureArtifactRef.structureId;
-  if (data.coordinateSha256 && data.molViewSpecAssets?.length)
+  const digest = savedCoordinateDigest(data);
+  if (digest && data.molViewSpecAssets?.length)
     return `saved-comparison:sha256:${[
-      data.coordinateSha256,
+      digest,
       ...data.molViewSpecAssets.map((asset) => asset.sha256),
     ].join(':')}`;
-  if (data.coordinateSha256)
-    return `saved-coordinate:sha256:${data.coordinateSha256}${data.coordinateModel && (data.coordinateModel.blockIndex || data.coordinateModel.modelIndex) ? `:block:${data.coordinateModel.blockIndex}:model:${data.coordinateModel.modelIndex}` : ''}`;
+  if (digest)
+    return `saved-coordinate:sha256:${digest}${data.coordinateModel && (data.coordinateModel.blockIndex || data.coordinateModel.modelIndex) ? `:block:${data.coordinateModel.blockIndex}:model:${data.coordinateModel.modelIndex}` : ''}`;
   return undefined;
 }
 
 export function structureSourceIdentityKey(data: Structure3dAttrs): string {
   const labels = (data.labelAsymIds ?? []).slice().sort();
   const auths = (data.authAsymIds ?? []).slice().sort();
-  const pinnedDigest = data.coordinateSha256;
+  const pinnedDigest = savedCoordinateDigest(data);
   return [
     `source:${data.source ?? ''}`,
     `sourceId:${pinnedDigest ? '' : (data.sourceId ?? '')}`,
