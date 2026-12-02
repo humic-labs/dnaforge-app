@@ -296,24 +296,8 @@ function PageEditorInner({
     pageId,
     workspaceRoot: referenceContext?.owningRoot ?? null,
     isDirty: isPageDirty,
-    onKeepLocal: nativeNotebook
-      ? async (expectedCanonicalFingerprint) => {
-          await nativeNotebook.command({ kind: 'keep-local', expectedCanonicalFingerprint });
-        }
-      : undefined,
+    enabled: !nativeNotebook,
     onReload: (content) => {
-      if (nativeNotebookRef.current) {
-        const client = nativeNotebookRef.current;
-        void (client.dirty ? client.discard() : client.command({ kind: 'inspect-copy' })).catch(
-          (error) =>
-            useToastStore
-              .getState()
-              .addToast(toUserMessage(error, 'failure.the-notebook-could-not-reload'), {
-                definition: 'native-notebook-reload-failed',
-              })
-        );
-        return;
-      }
       retireTableNotebookSource(tableSourceOwnerRef.current);
       retireNotebookDocumentSource(tableSourceOwnerRef.current, 'discarded');
       contentRef.current = content;
@@ -663,12 +647,14 @@ function PageEditorInner({
             </Button>
           </div>
         )}
-        <NotebookSyncStatus
-          state={notebookWatcher.state}
-          onReload={notebookWatcher.acceptExternalChange}
-          onRetry={notebookWatcher.retryExternalReload}
-          onKeepLocal={notebookWatcher.dismissExternalChange}
-        />
+        {!nativeNotebook && (
+          <NotebookSyncStatus
+            state={notebookWatcher.state}
+            onReload={notebookWatcher.acceptExternalChange}
+            onRetry={notebookWatcher.retryExternalReload}
+            onKeepLocal={notebookWatcher.dismissExternalChange}
+          />
+        )}
       </div>
 
       {}
