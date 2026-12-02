@@ -660,6 +660,15 @@ export class PixiStadiumRenderer {
       },
       { features: genomeFeatures(genome).length, seqLen: genome.sequence?.length ?? 0 }
     );
+    const state = this.getState();
+    if (
+      genomeFeatures(genome).length &&
+      state.width > 2 * STADIUM_MIN_PADDING_PX &&
+      stadiumGeometryHeight(state) > 2 * STADIUM_MIN_PADDING_PX
+    ) {
+      const overview = this.computeFrameForState(state, this.computeMinimumZoom(state));
+      await this.annotationOverlay.prepareRetainedOverview(overview.layout, overview.pixelsPerBp);
+    }
   }
 
   setCutSites(sites: CutSite[]): void {
