@@ -27,7 +27,7 @@ import {
   type IndexedFirstInteractionReadinessSignal,
 } from './indexed-first-interaction-readiness';
 import { alignedReadSourceGenerationKey } from '../../../shared/aligned-read-source-generation';
-import type { PileupSource } from '../pileup-source';
+import { alignmentRequestPath, type PileupSource } from '../pileup-source';
 
 type PileupRange = { start: number; end: number };
 
@@ -1186,7 +1186,7 @@ export function useIndexedPileupStreaming({
           const driver = new TileEngineDriver({
             assembly: asm,
             source: {
-              bamPath: ds.source.bamPath,
+              bamPath: alignmentRequestPath(ds.source),
               indexPath: ds.source.indexPath,
               referencePath: ds.source.referencePath,
               generation: ds.source.generation,
