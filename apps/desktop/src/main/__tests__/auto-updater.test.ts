@@ -415,6 +415,84 @@ describe('auto-updater', () => {
     }
   });
 
+  it('keeps downloaded state consistent on matching update-available and routes events to a dynamic window getter', async () => {
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const handlers = new Map<string, (...args: unknown[]) => unknown>();
+    mockAutoUpdater.on.mockImplementation((event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener);
+    });
+    const electron = await import('electron');
+    vi.mocked(electron.ipcMain.handle).mockImplementation(
+      (channel: string, handler: (...args: unknown[]) => unknown) => {
+        handlers.set(channel, handler);
+      }
+    );
+
+    const firstWindow = {
+      destroyed: false,
+      webContents: { send: vi.fn() },
+      isDestroyed() {
+        return this.destroyed;
+      },
+    };
+    const secondWindow = {
+      destroyed: false,
+      webContents: { send: vi.fn() },
+      isDestroyed() {
+        return this.destroyed;
+      },
+    };
+    let activeWindow = firstWindow;
+
+    const originalPlatform = process.platform;
+    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    try {
+      const { initAutoUpdater, isUpdateDownloaded } = await import('../auto-updater');
+      initAutoUpdater(() => activeWindow as never);
+      const info = { version: '2.1.0', files: [{ sha512: 'digest-a', size: 64 }] };
+      listeners.get('update-available')?.(info);
+      listeners.get('update-downloaded')?.(info);
+      expect(isUpdateDownloaded()).toBe(true);
+
+      listeners.get('update-available')?.(info);
+      expect(isUpdateDownloaded()).toBe(true);
+
+      firstWindow.destroyed = true;
+      activeWindow = secondWindow;
+
+      await handlers.get('update:check-manual')?.({});
+      expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled();
+      expect(secondWindow.webContents.send).toHaveBeenCalledWith('update:downloaded', {
+        version: '2.1.0',
+      });
+    } finally {
+      vi.stubGlobal('process', { ...process, platform: originalPlatform });
+    }
+  });
+
+  it('logs persistence failures in checkForVersionUpgrade instead of swallowing them silently', async () => {
+    const { createTestDb } = await import('./test-db');
+    const db = createTestDb();
+    db.exec(
+      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
+    );
+    db.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('_last_app_version', '0.9.0', Date.now());
+    db.pragma('query_only = ON');
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const { checkForVersionUpgrade } = await import('../auto-updater');
+      expect(() => checkForVersionUpgrade(db)).not.toThrow();
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[AutoUpdater] Failed to persist version upgrade state:',
+        expect.anything()
+      );
+    } finally {
+      errorSpy.mockRestore();
+      db.close();
+    }
+  });
+
   it('should skip in dev mode', async () => {
     vi.doMock('electron', () => ({
       app: {

@@ -83,22 +83,206 @@ const AUTO_RESTART_IDLE_SECONDS = 30 * 60;
 const FORCE_UPDATER = process.env.WAYPOINT_FORCE_UPDATER === '1';
 const TEST_INITIAL_DELAY_MS = 3_000;
 
-let updateDownloaded = false;
-let downloadedAtMs: number | null = null;
-let automaticRestartVersion: string | null = null;
-let downloadedVersion = '';
-let downloadedCandidateFingerprint = '';
-let activeUpdateVersion = '';
-let latestDownloadProgress: { percent: number; bytesPerSecond: number } | null = null;
-let downloadStartedAt = 0;
-let downloadEpisodes = new UpdateDownloadEpisodes();
-let updaterDatabase: Database.Database | undefined;
+type DownloadedUpdateCandidate = Readonly<{ version: string; fingerprint: string }>;
+
+interface DownloadProgress {
+  percent: number;
+  bytesPerSecond: number;
+}
+
+interface DownloadedSnapshot {
+  readonly candidate: DownloadedUpdateCandidate;
+  readonly downloadedAtMs: number;
+  readonly automaticRestartVersion: string | null;
+  readonly nativePreparedCandidate: string;
+}
+
+type UpdaterLifecycleState =
+  | { readonly phase: 'idle' }
+  | {
+      readonly phase: 'checking';
+      readonly attempt: CheckAttemptState | null;
+    }
+  | {
+      readonly phase: 'downloading';
+      readonly version: string;
+      readonly startedAtMs: number;
+      readonly progress: DownloadProgress | null;
+      readonly expectedCandidate: string;
+    }
+  | {
+      readonly phase: 'native-preparing';
+      readonly version: string;
+      readonly candidateKey: string;
+      readonly startedAtMs: number;
+      readonly progress: DownloadProgress | null;
+      readonly cancel: () => void;
+    }
+  | ({ readonly phase: 'downloaded' } & DownloadedSnapshot)
+  | ({ readonly phase: 'installing' } & DownloadedSnapshot)
+  | {
+      readonly phase: 'failed';
+      readonly version: string;
+      readonly progress: DownloadProgress | null;
+      readonly preservedDownload: DownloadedSnapshot | null;
+    };
+
+interface CheckAttemptState {
+  terminalRecorded: boolean;
+  deferredError: unknown | null;
+  operationId: string;
+  startedAtMs: number;
+}
+
+interface FallbackDownloadAttempt {
+  generation: number;
+  version: string;
+  expectedCandidate: string;
+  deferredError: unknown | null;
+  terminalRecorded: boolean;
+}
+
+interface UpdateInstallIntent {
+  fromVersion: string;
+  targetVersion: string;
+  attemptedAt: number;
+  measurement?: UpdateInstallMeasurement;
+}
+
+interface UpdaterState {
+  lifecycle: UpdaterLifecycleState;
+  install: {
+    acceptedIntent: UpdateInstallIntent | null;
+    candidate: DownloadedUpdateCandidate | null;
+    restartRequestId: string | undefined;
+    previousAttempt:
+      | (Pick<UpdateInstallIntent, 'fromVersion' | 'targetVersion'> & {
+          measurement: UpdateInstallMeasurement;
+        })
+      | undefined;
+    pendingRecovery: UpdateInstallIntent | null;
+    macNativePreparationStarted: boolean;
+  };
+  check: {
+    activeAttempt: CheckAttemptState | null;
+    inFlight: { attempt: CheckAttemptState; promise: Promise<void> } | null;
+    manualInProgress: boolean;
+    manualTimer: ReturnType<typeof setTimeout> | null;
+    retry: { networkFailures: number; backgroundFailures: number };
+    scheduleBackground: ((delay: number) => void) | null;
+  };
+  feeds: {
+    urls: string[];
+    selectedIndex: number;
+    fallbackAttempt: FallbackDownloadAttempt | null;
+    fallbackGeneration: number;
+  };
+  runtime: {
+    getMainWindow: () => BrowserWindow | null;
+    database: Database.Database | undefined;
+    downloadEpisodes: UpdateDownloadEpisodes;
+    disposeHandlers: (() => void) | null;
+    libraryRolloutDecision: VerifyUpdateSupport | null;
+  };
+}
+
+const updaterState: UpdaterState = {
+  lifecycle: { phase: 'idle' },
+  install: {
+    acceptedIntent: null,
+    candidate: null,
+    restartRequestId: undefined,
+    previousAttempt: undefined,
+    pendingRecovery: null,
+    macNativePreparationStarted: false,
+  },
+  check: {
+    activeAttempt: null,
+    inFlight: null,
+    manualInProgress: false,
+    manualTimer: null,
+    retry: { networkFailures: 0, backgroundFailures: 0 },
+    scheduleBackground: null,
+  },
+  feeds: {
+    urls: [],
+    selectedIndex: -1,
+    fallbackAttempt: null,
+    fallbackGeneration: 0,
+  },
+  runtime: {
+    getMainWindow: () => null,
+    database: undefined,
+    downloadEpisodes: new UpdateDownloadEpisodes(),
+    disposeHandlers: null,
+    libraryRolloutDecision: null,
+  },
+};
+
+function currentMainWindow(): BrowserWindow | null {
+  const win = updaterState.runtime.getMainWindow();
+  return win && !win.isDestroyed() ? win : null;
+}
+
+function activeDownloadedSnapshot(): DownloadedSnapshot | null {
+  const { lifecycle } = updaterState;
+  if (lifecycle.phase === 'downloaded' || lifecycle.phase === 'installing') {
+    return {
+      candidate: lifecycle.candidate,
+      downloadedAtMs: lifecycle.downloadedAtMs,
+      automaticRestartVersion: lifecycle.automaticRestartVersion,
+      nativePreparedCandidate: lifecycle.nativePreparedCandidate,
+    };
+  }
+  if (lifecycle.phase === 'failed' && lifecycle.preservedDownload) {
+    return lifecycle.preservedDownload;
+  }
+  return null;
+}
+
+function lifecycleVersion(): string {
+  const { lifecycle } = updaterState;
+  switch (lifecycle.phase) {
+    case 'downloading':
+    case 'native-preparing':
+    case 'failed':
+      return lifecycle.version;
+    case 'downloaded':
+    case 'installing':
+      return lifecycle.candidate.version;
+    case 'idle':
+    case 'checking':
+      return '';
+  }
+}
+
+function lifecycleProgress(): DownloadProgress | null {
+  const { lifecycle } = updaterState;
+  switch (lifecycle.phase) {
+    case 'downloading':
+    case 'native-preparing':
+    case 'failed':
+      return lifecycle.progress;
+    default:
+      return null;
+  }
+}
+
+function resetUpdaterLifecycleToIdle(): void {
+  if (updaterState.lifecycle.phase === 'native-preparing') {
+    updaterState.lifecycle.cancel();
+  }
+  updaterState.lifecycle = { phase: 'idle' };
+  updaterState.install.acceptedIntent = null;
+  updaterState.install.candidate = null;
+  updaterState.install.restartRequestId = undefined;
+}
 
 function downloadTelemetryProperties<T extends { operation_id: string }>(
   properties: T | null
 ): T | Record<string, never> {
   return properties &&
-    isUpdateDownloadMeasurementPermitted(updaterDatabase, properties.operation_id)
+    isUpdateDownloadMeasurementPermitted(updaterState.runtime.database, properties.operation_id)
     ? properties
     : {};
 }
@@ -106,63 +290,23 @@ function downloadTelemetryProperties<T extends { operation_id: string }>(
 function downloadTelemetryParent(operationId: string | undefined): {
   download_operation_id?: string;
 } {
-  return isUpdateDownloadMeasurementPermitted(updaterDatabase, operationId)
+  return isUpdateDownloadMeasurementPermitted(updaterState.runtime.database, operationId)
     ? { download_operation_id: operationId }
     : {};
 }
-type DownloadedUpdateCandidate = Readonly<{ version: string; fingerprint: string }>;
-let acceptedInstallIntent: UpdateInstallIntent | null = null;
-let installCandidate: DownloadedUpdateCandidate | null = null;
-let restartRequestId: string | undefined;
-let previousInstallAttempt:
-  | (Pick<UpdateInstallIntent, 'fromVersion' | 'targetVersion'> & {
-      measurement: UpdateInstallMeasurement;
-    })
-  | undefined;
-type UpdaterPhase = 'idle' | 'checking' | 'downloading' | 'downloaded' | 'installing' | 'failed';
-let updaterPhase: UpdaterPhase = 'idle';
-let mainWindowRef: BrowserWindow | null = null;
-let quitAndInstallCalled = false;
-let manualCheckInProgress = false;
-let manualCheckTimer: ReturnType<typeof setTimeout> | null = null;
-let cancelNativePreparation: (() => void) | null = null;
-let nativePreparationCandidate = '';
-let nativePreparedCandidate = '';
-let macNativePreparationStarted = false;
-interface CheckAttemptState {
-  terminalRecorded: boolean;
-  deferredError: unknown | null;
-  operationId: string;
-  startedAtMs: number;
-}
-const checkRetryState = { networkFailures: 0, backgroundFailures: 0 };
-let scheduleBackgroundCheck: ((delay: number) => void) | null = null;
 
 function resetCheckRetryState(): void {
-  checkRetryState.networkFailures = 0;
-  checkRetryState.backgroundFailures = 0;
+  updaterState.check.retry.networkFailures = 0;
+  updaterState.check.retry.backgroundFailures = 0;
 }
 
 function nextBackgroundCheckDelay(): number {
   return Math.min(
-    CHECK_INTERVAL_MS * 2 ** Math.min(Math.max(0, checkRetryState.networkFailures - 1), 6),
+    CHECK_INTERVAL_MS * 2 ** Math.min(Math.max(0, updaterState.check.retry.networkFailures - 1), 6),
     MAX_CHECK_BACKOFF_MS
   );
 }
 
-let activeCheckAttempt: CheckAttemptState | null = null;
-let inFlightCheck: { attempt: CheckAttemptState; promise: Promise<void> } | null = null;
-let configuredUpdateFeedUrls: string[] = [];
-let selectedUpdateFeedIndex = -1;
-let expectedDownloadedCandidate = '';
-interface FallbackDownloadAttempt {
-  generation: number;
-  expectedCandidate: string;
-  deferredError: unknown | null;
-  terminalRecorded: boolean;
-}
-let fallbackDownloadAttempt: FallbackDownloadAttempt | null = null;
-let fallbackDownloadGeneration = 0;
 const MANUAL_CHECK_TIMEOUT_MS = 60_000;
 const LAST_APP_VERSION_SETTING = '_last_app_version';
 const DOWNLOADED_UPDATE_TARGET_SETTING = '_downloaded_update_target';
@@ -173,21 +317,12 @@ const INSTALL_INTENT_CLOCK_SKEW_MS = 5 * 60 * 1000;
 const SCHEMA_UPDATE_RECOVERY_RECEIPT_ENV = 'DNAFORGE_E2E_SCHEMA_UPDATE_RECOVERY_PATH';
 const SCHEMA_UPDATE_E2E_TARGET_VERSION = '999999.0.0';
 
-interface UpdateInstallIntent {
-  fromVersion: string;
-  targetVersion: string;
-  attemptedAt: number;
-  measurement?: UpdateInstallMeasurement;
-}
-
 export interface StartSchemaUpdateRecoveryInput {
   error: SchemaVersionTooNewError;
   closeDatabase: () => void;
   flushFatalDiagnostics: () => Promise<void>;
   openCurrentInstaller: () => void;
 }
-
-let pendingInstallRecovery: UpdateInstallIntent | null = null;
 
 interface UpdateErrorPayload {
   message: string;
@@ -334,36 +469,46 @@ function updateCandidateFingerprint(info: unknown): string {
 
 function reportTerminalDownloadFailure(
   error: unknown,
-  operation: 'download' | 'native-preparation' = 'download'
+  operation: 'download' | 'native-preparation' = 'download',
+  versionOverride?: string
 ): void {
-  const payload = buildUpdateErrorPayload(error, 'download', false, operation);
+  const targetVersion = versionOverride || lifecycleVersion();
+  const lastProgress = lifecycleProgress();
+  const payload = buildUpdateErrorPayload(error, 'download', false, operation, targetVersion);
   console.error(
     '[AutoUpdater] download error after exhausting sealed authorities:',
     payload.message
   );
-  const win = mainWindowRef;
-  if (win && !win.isDestroyed()) {
+  const win = currentMainWindow();
+  if (win) {
     sendRendererIpc(win.webContents, 'update:error', payload);
   }
   trackEvent('app_update_error', {
     feature_area: 'reliability',
     error_class: 'update_download_failed',
-    ...downloadTelemetryProperties(downloadEpisodes.fail(Date.now())),
+    ...downloadTelemetryProperties(updaterState.runtime.downloadEpisodes.fail(Date.now())),
     error_code: 'unknown',
     stage: 'download',
     reason: 'unknown',
     manual: false,
-    ...(activeUpdateVersion ? { version: activeUpdateVersion } : {}),
+    ...(targetVersion ? { version: targetVersion } : {}),
   });
-  updaterPhase = 'failed';
+  updaterState.lifecycle = {
+    phase: 'failed',
+    version: targetVersion,
+    progress: lastProgress,
+    preservedDownload: null,
+  };
 }
 
 function reportTerminalInstallFailure(error: unknown): void {
   recordUpdateInstallOutcome('failed', 'native_install_failed');
-  const payload = buildUpdateErrorPayload(error, 'install', false);
+  const preservedDownload = activeDownloadedSnapshot();
+  const targetVersion = preservedDownload?.candidate.version || lifecycleVersion();
+  const payload = buildUpdateErrorPayload(error, 'install', false, 'install', targetVersion);
   console.error('[AutoUpdater] native install error:', payload.message);
-  const win = mainWindowRef;
-  if (win && !win.isDestroyed()) {
+  const win = currentMainWindow();
+  if (win) {
     sendRendererIpc(win.webContents, 'update:error', payload);
   }
   trackEvent('app_update_error', {
@@ -373,17 +518,21 @@ function reportTerminalInstallFailure(error: unknown): void {
     stage: 'install',
     reason: 'unknown',
     manual: false,
-    ...(downloadedVersion ? { version: downloadedVersion } : {}),
+    ...(targetVersion ? { version: targetVersion } : {}),
   });
-  quitAndInstallCalled = false;
-  updaterPhase = 'failed';
+  updaterState.lifecycle = {
+    phase: 'failed',
+    version: targetVersion,
+    progress: null,
+    preservedDownload,
+  };
 }
 
 async function runFallbackDownload(
   startOriginIndex: number,
   expectedGeneration: number
 ): Promise<void> {
-  const attempt = fallbackDownloadAttempt;
+  const attempt = updaterState.feeds.fallbackAttempt;
   if (!attempt || attempt.generation !== expectedGeneration || attempt.terminalRecorded) {
     return;
   }
@@ -392,11 +541,11 @@ async function runFallbackDownload(
   try {
     for (
       let originIndex = startOriginIndex;
-      originIndex < configuredUpdateFeedUrls.length;
+      originIndex < updaterState.feeds.urls.length;
       originIndex += 1
     ) {
       if (
-        fallbackDownloadAttempt !== attempt ||
+        updaterState.feeds.fallbackAttempt !== attempt ||
         attempt.terminalRecorded ||
         attempt.generation !== expectedGeneration
       ) {
@@ -404,11 +553,11 @@ async function runFallbackDownload(
       }
       selectUpdateFeed(originIndex);
       attempt.deferredError = null;
-      updaterPhase = 'checking';
+      updaterState.lifecycle = { phase: 'checking', attempt: updaterState.check.activeAttempt };
       try {
         const result = await autoUpdater.checkForUpdates();
         if (
-          fallbackDownloadAttempt !== attempt ||
+          updaterState.feeds.fallbackAttempt !== attempt ||
           attempt.terminalRecorded ||
           attempt.generation !== expectedGeneration
         ) {
@@ -421,19 +570,25 @@ async function runFallbackDownload(
             `Fallback update authority ${originIndex + 1} disagrees with the original version and SHA-512 identity`
           );
         }
-        updaterPhase = 'downloading';
+        updaterState.lifecycle = {
+          phase: 'downloading',
+          version: attempt.version || result?.updateInfo?.version || '',
+          startedAtMs: Date.now(),
+          progress: null,
+          expectedCandidate: attempt.expectedCandidate,
+        };
         await autoUpdater.downloadUpdate();
         return;
       } catch (error: unknown) {
         if (
-          fallbackDownloadAttempt !== attempt ||
+          updaterState.feeds.fallbackAttempt !== attempt ||
           attempt.terminalRecorded ||
           attempt.generation !== expectedGeneration
         ) {
           return;
         }
         const failure = attempt.deferredError ?? error;
-        const hasFallback = originIndex + 1 < configuredUpdateFeedUrls.length;
+        const hasFallback = originIndex + 1 < updaterState.feeds.urls.length;
         if (hasFallback && isUpdateOriginFailoverEligible(failure)) {
           trackEvent('app_update_origin_failed', {
             feature_area: 'reliability',
@@ -442,14 +597,14 @@ async function runFallbackDownload(
           });
           continue;
         }
-        reportTerminalDownloadFailure(failure);
+        reportTerminalDownloadFailure(failure, 'download', attempt.version);
         return;
       }
     }
   } finally {
     autoUpdater.autoDownload = previousAutoDownload;
-    if (fallbackDownloadAttempt === attempt) {
-      fallbackDownloadAttempt = null;
+    if (updaterState.feeds.fallbackAttempt === attempt) {
+      updaterState.feeds.fallbackAttempt = null;
     }
   }
 }
@@ -472,17 +627,19 @@ function buildUpdateErrorPayload(
   err: unknown,
   stage: 'check' | 'download' | 'install',
   isManual: boolean,
-  operation: 'check' | 'download' | 'install' | 'native-preparation' = stage
+  operation: 'check' | 'download' | 'install' | 'native-preparation' = stage,
+  versionOverride?: string
 ): UpdateErrorPayload {
   const message = getErrorMessage(err);
+  const progress = lifecycleProgress();
   appendBootLog(
     `update_failure ${JSON.stringify({
       stage,
       operation,
-      targetVersion: activeUpdateVersion || downloadedVersion || null,
-      authorityIndex: selectedUpdateFeedIndex,
-      phase: updaterPhase,
-      percent: latestDownloadProgress?.percent ?? null,
+      targetVersion: versionOverride || lifecycleVersion() || null,
+      authorityIndex: updaterState.feeds.selectedIndex,
+      phase: updaterState.lifecycle.phase,
+      percent: progress?.percent ?? null,
       message: redactSensitive(message.replace(/https?:\/\/[^\s"'<>]+/g, '[update-url]')).slice(
         0,
         2048
@@ -499,32 +656,32 @@ function buildUpdateErrorPayload(
 }
 
 function consumeManualCheckFlag(): boolean {
-  const wasManual = manualCheckInProgress;
-  manualCheckInProgress = false;
-  if (manualCheckTimer) {
-    clearTimeout(manualCheckTimer);
-    manualCheckTimer = null;
+  const wasManual = updaterState.check.manualInProgress;
+  updaterState.check.manualInProgress = false;
+  if (updaterState.check.manualTimer) {
+    clearTimeout(updaterState.check.manualTimer);
+    updaterState.check.manualTimer = null;
   }
   return wasManual;
 }
 
 function beginManualCheck(): void {
-  manualCheckInProgress = true;
-  if (manualCheckTimer) clearTimeout(manualCheckTimer);
-  manualCheckTimer = setTimeout(() => {
-    manualCheckInProgress = false;
-    manualCheckTimer = null;
+  updaterState.check.manualInProgress = true;
+  if (updaterState.check.manualTimer) clearTimeout(updaterState.check.manualTimer);
+  updaterState.check.manualTimer = setTimeout(() => {
+    updaterState.check.manualInProgress = false;
+    updaterState.check.manualTimer = null;
   }, MANUAL_CHECK_TIMEOUT_MS);
 }
 
 function beginTrackedCheckAttempt(manual: boolean): CheckAttemptState {
-  const attempt = {
+  const attempt: CheckAttemptState = {
     terminalRecorded: false,
     deferredError: null,
     operationId: randomUUID(),
     startedAtMs: Date.now(),
   };
-  activeCheckAttempt = attempt;
+  updaterState.check.activeAttempt = attempt;
   trackEvent('app_update_check_started', {
     feature_area: 'reliability',
     operation_id: attempt.operationId,
@@ -535,8 +692,9 @@ function beginTrackedCheckAttempt(manual: boolean): CheckAttemptState {
 }
 
 function updateWaitingMinutes(): number | undefined {
-  if (!updateDownloaded || downloadedAtMs === null) return undefined;
-  return Math.max(0, Math.floor((Date.now() - downloadedAtMs) / 60_000));
+  const downloaded = activeDownloadedSnapshot();
+  if (!downloaded) return undefined;
+  return Math.max(0, Math.floor((Date.now() - downloaded.downloadedAtMs) / 60_000));
 }
 
 function isOnline(): boolean | undefined {
@@ -557,21 +715,22 @@ function updateStateProperties(): Record<string, boolean | number> {
 }
 
 function checkAttemptProperties(): Record<string, string | number> {
-  return activeCheckAttempt
+  const activeCheck = updaterState.check.activeAttempt;
+  return activeCheck
     ? {
-        operation_id: activeCheckAttempt.operationId,
-        origin_started_at_ms: activeCheckAttempt.startedAtMs,
+        operation_id: activeCheck.operationId,
+        origin_started_at_ms: activeCheck.startedAtMs,
         occurred_at_ms: Date.now(),
       }
     : {};
 }
 
 function selectUpdateFeed(index: number): void {
-  const url = configuredUpdateFeedUrls[index];
+  const url = updaterState.feeds.urls[index];
   if (!url) throw new Error(`Desktop update authority index ${index} is unavailable`);
-  if (selectedUpdateFeedIndex === index) return;
-  selectedUpdateFeedIndex = index;
-  console.log(`[AutoUpdater] Feed ${index + 1}/${configuredUpdateFeedUrls.length}:`, url);
+  if (updaterState.feeds.selectedIndex === index) return;
+  updaterState.feeds.selectedIndex = index;
+  console.log(`[AutoUpdater] Feed ${index + 1}/${updaterState.feeds.urls.length}:`, url);
   autoUpdater.setFeedURL({ provider: 'generic', url });
 }
 
@@ -587,11 +746,11 @@ function recordCheckFailureTelemetry(err: unknown, isManual: boolean): UpdateErr
   const reason = payload.reason ?? 'unknown';
   const errorCode = reason === 'no-manifest' ? 'no_manifest' : reason;
   if (!isManual) {
-    checkRetryState.networkFailures =
-      reason === 'network' ? checkRetryState.networkFailures + 1 : 0;
-    checkRetryState.backgroundFailures += 1;
+    updaterState.check.retry.networkFailures =
+      reason === 'network' ? updaterState.check.retry.networkFailures + 1 : 0;
+    updaterState.check.retry.backgroundFailures += 1;
   }
-  if (isManual || checkRetryState.backgroundFailures === 1) {
+  if (isManual || updaterState.check.retry.backgroundFailures === 1) {
     trackEvent('app_update_error', {
       feature_area: 'reliability',
       error_class: 'update_check_failed',
@@ -599,7 +758,7 @@ function recordCheckFailureTelemetry(err: unknown, isManual: boolean): UpdateErr
       stage: 'check',
       reason,
       manual: isManual,
-      streak_count: isManual ? 1 : checkRetryState.backgroundFailures,
+      streak_count: isManual ? 1 : updaterState.check.retry.backgroundFailures,
       ...checkAttemptProperties(),
       ...updateStateProperties(),
     });
@@ -617,36 +776,36 @@ function recordCheckFailureTelemetry(err: unknown, isManual: boolean): UpdateErr
 }
 
 function runTrackedCheck(options: { manual: boolean; failureLabel: string }): Promise<void> {
-  if (updaterPhase === 'downloading') {
-    const win = mainWindowRef;
-    if (options.manual && activeUpdateVersion && win && !win.isDestroyed()) {
+  const { lifecycle } = updaterState;
+  if (lifecycle.phase === 'downloading' || lifecycle.phase === 'native-preparing') {
+    const win = currentMainWindow();
+    if (options.manual && lifecycle.version && win) {
       sendUpdateRendererIpc(win, 'update:available', {
-        version: activeUpdateVersion,
+        version: lifecycle.version,
         isManual: true,
       });
-      if (latestDownloadProgress)
-        sendUpdateRendererIpc(win, 'update:progress', latestDownloadProgress);
+      if (lifecycle.progress) sendUpdateRendererIpc(win, 'update:progress', lifecycle.progress);
     }
     return Promise.resolve();
   }
-  if (updaterPhase === 'installing') return Promise.resolve();
-  if (updaterPhase === 'downloaded') {
-    const win = mainWindowRef;
-    if (options.manual && win && !win.isDestroyed()) {
-      sendUpdateRendererIpc(win, 'update:downloaded', { version: downloadedVersion });
+  if (lifecycle.phase === 'installing') return Promise.resolve();
+  if (lifecycle.phase === 'downloaded') {
+    const win = currentMainWindow();
+    if (options.manual && win) {
+      sendUpdateRendererIpc(win, 'update:downloaded', { version: lifecycle.candidate.version });
     }
     return Promise.resolve();
   }
   if (options.manual) beginManualCheck();
-  if (inFlightCheck) return inFlightCheck.promise;
+  if (updaterState.check.inFlight) return updaterState.check.inFlight.promise;
 
   const attempt = beginTrackedCheckAttempt(options.manual);
   const promise = Promise.resolve()
     .then(async () => {
-      for (let originIndex = 0; originIndex < configuredUpdateFeedUrls.length; originIndex += 1) {
+      for (let originIndex = 0; originIndex < updaterState.feeds.urls.length; originIndex += 1) {
         selectUpdateFeed(originIndex);
         attempt.deferredError = null;
-        updaterPhase = 'checking';
+        updaterState.lifecycle = { phase: 'checking', attempt };
         try {
           const result = await autoUpdater.checkForUpdates();
           consumeNestedDownloadRejection(result);
@@ -654,25 +813,25 @@ function runTrackedCheck(options: { manual: boolean; failureLabel: string }): Pr
           return;
         } catch (err: unknown) {
           const failure = attempt.deferredError ?? err;
-          const hasFallback = originIndex + 1 < configuredUpdateFeedUrls.length;
+          const hasFallback = originIndex + 1 < updaterState.feeds.urls.length;
           if (!attempt.terminalRecorded && hasFallback && isUpdateOriginFailoverEligible(failure)) {
             trackEvent('app_update_origin_failed', {
               feature_area: 'reliability',
               origin_index: originIndex,
               stage: 'check',
-              manual: options.manual || manualCheckInProgress,
+              manual: options.manual || updaterState.check.manualInProgress,
               ...checkAttemptProperties(),
             });
             console.warn(
-              `[AutoUpdater] Authority ${originIndex + 1} failed; trying ${originIndex + 2}/${configuredUpdateFeedUrls.length}`
+              `[AutoUpdater] Authority ${originIndex + 1} failed; trying ${originIndex + 2}/${updaterState.feeds.urls.length}`
             );
             continue;
           }
           if (claimCheckTerminal(attempt)) {
             const isManual = consumeManualCheckFlag();
             const payload = recordCheckFailureTelemetry(failure, isManual);
-            const win = mainWindowRef;
-            if (isManual && win && !win.isDestroyed()) {
+            const win = currentMainWindow();
+            if (isManual && win) {
               sendRendererIpc(win.webContents, 'update:error', payload);
             }
           }
@@ -682,47 +841,51 @@ function runTrackedCheck(options: { manual: boolean; failureLabel: string }): Pr
       }
     })
     .finally(() => {
-      if (inFlightCheck?.attempt === attempt) inFlightCheck = null;
+      if (updaterState.check.inFlight?.attempt === attempt) updaterState.check.inFlight = null;
     });
-  inFlightCheck = { attempt, promise };
+  updaterState.check.inFlight = { attempt, promise };
   return promise;
 }
 
 function runManualCheck(): Promise<void> {
   resetCheckRetryState();
   return runTrackedCheck({ manual: true, failureLabel: 'Manual check failed' }).finally(() => {
-    scheduleBackgroundCheck?.(nextBackgroundCheckDelay());
+    updaterState.check.scheduleBackground?.(nextBackgroundCheckDelay());
   });
 }
 
 function runBackgroundCheck(failureLabel: string): Promise<void> {
-  if (updaterPhase === 'downloaded') return maintainDownloadedUpdate();
+  if (updaterState.lifecycle.phase === 'downloaded') return maintainDownloadedUpdate();
   if (isOnline() === false) return Promise.resolve();
   return runTrackedCheck({ manual: false, failureLabel });
 }
 
 async function maintainDownloadedUpdate(): Promise<void> {
-  if (downloadedAtMs === null || Date.now() - downloadedAtMs <= STALE_DOWNLOAD_MS) return;
-  const version = downloadedVersion;
-  const downloadedAt = downloadedAtMs;
-  const win = mainWindowRef;
-  if (win && !win.isDestroyed()) {
+  const snapshot = updaterState.lifecycle;
+  if (snapshot.phase !== 'downloaded') return;
+  if (Date.now() - snapshot.downloadedAtMs <= STALE_DOWNLOAD_MS) return;
+  const version = snapshot.candidate.version;
+  const downloadedAt = snapshot.downloadedAtMs;
+  const win = currentMainWindow();
+  if (win) {
     sendUpdateRendererIpc(win, 'update:downloaded', { version, restartRequired: true });
   }
-  if (automaticRestartVersion === version) return;
+  if (snapshot.automaticRestartVersion === version) return;
   try {
     if (powerMonitor.getSystemIdleTime() <= AUTO_RESTART_IDLE_SECONDS) return;
     const dirty = await readCurrentDirtyState();
+    const current = updaterState.lifecycle;
     if (
       dirty.hasDirtyWork ||
-      updaterPhase !== 'downloaded' ||
-      downloadedVersion !== version ||
-      downloadedAtMs !== downloadedAt ||
-      automaticRestartVersion === version ||
+      current.phase !== 'downloaded' ||
+      current.candidate.version !== version ||
+      current.downloadedAtMs !== downloadedAt ||
+      current.automaticRestartVersion === version ||
       powerMonitor.getSystemIdleTime() <= AUTO_RESTART_IDLE_SECONDS
-    )
+    ) {
       return;
-    automaticRestartVersion = version;
+    }
+    updaterState.lifecycle = { ...current, automaticRestartVersion: version };
     app.quit();
   } catch (error) {
     console.error('[AutoUpdater] Deferred idle restart:', error);
@@ -786,17 +949,15 @@ export interface InitAutoUpdaterOptions {
   database?: Database.Database;
 }
 
-let libraryRolloutDecision: VerifyUpdateSupport | null = null;
-
 function configureExactCiRolloutDecision(): void {
-  if (!libraryRolloutDecision) {
+  if (!updaterState.runtime.libraryRolloutDecision) {
     const currentDecision = autoUpdater.isUserWithinRollout;
     if (typeof currentDecision !== 'function') {
       throw new Error('electron-updater rollout decision is unavailable');
     }
-    libraryRolloutDecision = currentDecision;
+    updaterState.runtime.libraryRolloutDecision = currentDecision;
   }
-  const delegate = libraryRolloutDecision;
+  const delegate = updaterState.runtime.libraryRolloutDecision;
   autoUpdater.isUserWithinRollout = async (updateInfo) => {
     const decision = resolveExactCiRolloutDecision({
       updateInfo,
@@ -903,8 +1064,7 @@ export async function startSchemaUpdateRecovery(
     closeDatabase: input.closeDatabase,
     flushFatalDiagnostics: input.flushFatalDiagnostics,
     checkAndDownload: async () => {
-      downloadStartedAt = Date.now();
-      updaterPhase = 'checking';
+      updaterState.lifecycle = { phase: 'checking', attempt: null };
       const update = await checkAndDownloadStartupUpdate({
         updater: autoUpdater,
         feedUrls: resolveUpdateFeedUrls(),
@@ -915,10 +1075,13 @@ export async function startSchemaUpdateRecovery(
       return { kind: 'downloaded', targetVersion: update.updateInfo.version };
     },
     beginInstall: (targetVersion) => {
-      downloadedVersion = targetVersion;
-      downloadedCandidateFingerprint = '';
-      updateDownloaded = true;
-      updaterPhase = 'downloaded';
+      updaterState.lifecycle = {
+        phase: 'downloaded',
+        candidate: { version: targetVersion, fingerprint: '' },
+        downloadedAtMs: Date.now(),
+        automaticRestartVersion: null,
+        nativePreparedCandidate: '',
+      };
       setQuitConsentGranted();
       nativeInstallStarted = true;
       const install = quitAndInstall();
@@ -947,12 +1110,13 @@ export async function startSchemaUpdateRecovery(
 }
 
 export function initAutoUpdater(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | (() => BrowserWindow | null),
   opts: InitAutoUpdaterOptions = {}
 ): void {
-  mainWindowRef = mainWindow;
-  updaterDatabase = opts.database;
-  downloadEpisodes = new UpdateDownloadEpisodes(opts.database);
+  updaterState.runtime.getMainWindow =
+    typeof mainWindow === 'function' ? mainWindow : () => mainWindow;
+  updaterState.runtime.database = opts.database;
+  updaterState.runtime.downloadEpisodes = new UpdateDownloadEpisodes(opts.database);
 
   if (
     isValidationAppIdentity({
@@ -1000,46 +1164,59 @@ export function initAutoUpdater(
     autoUpdater.logger = console;
   }
 
-  configuredUpdateFeedUrls = resolveUpdateFeedUrls();
-  selectedUpdateFeedIndex = -1;
-  updaterPhase = 'idle';
+  updaterState.feeds.urls = resolveUpdateFeedUrls();
+  updaterState.feeds.selectedIndex = -1;
+  resetUpdaterLifecycleToIdle();
   selectUpdateFeed(0);
 
   autoUpdater.on('update-available', (info) => {
-    const shouldRecordCheckCompletion = claimCheckTerminal(activeCheckAttempt);
+    const activeCheck = updaterState.check.activeAttempt;
+    const shouldRecordCheckCompletion = claimCheckTerminal(activeCheck);
     if (shouldRecordCheckCompletion) resetCheckRetryState();
     console.log('[AutoUpdater] Update available:', info.version);
-    updaterPhase = 'downloading';
-    downloadStartedAt = Date.now();
+    const startedAtMs = Date.now();
     const fingerprint = updateCandidateFingerprint(info);
-    if (
-      updateDownloaded &&
-      (info.version !== downloadedVersion ||
-        (fingerprint && fingerprint !== downloadedCandidateFingerprint))
-    ) {
-      updateDownloaded = false;
-      downloadedAtMs = null;
+    const currentDownloaded = activeDownloadedSnapshot();
+    const matchesDownloaded = Boolean(
+      currentDownloaded &&
+        info.version === currentDownloaded.candidate.version &&
+        (!fingerprint || fingerprint === currentDownloaded.candidate.fingerprint)
+    );
+    if (!matchesDownloaded) {
+      if (updaterState.lifecycle.phase === 'native-preparing') {
+        updaterState.lifecycle.cancel();
+      }
+      const expectedCandidate = updaterState.feeds.fallbackAttempt
+        ? updaterState.feeds.fallbackAttempt.expectedCandidate
+        : fingerprint;
+      updaterState.lifecycle = {
+        phase: 'downloading',
+        version: info.version,
+        startedAtMs,
+        progress: null,
+        expectedCandidate,
+      };
     }
-    const newDownloadEpisode = downloadEpisodes.begin(
+    const newDownloadEpisode = updaterState.runtime.downloadEpisodes.begin(
       fingerprint,
       app.getVersion(),
-      downloadStartedAt,
-      shouldRecordCheckCompletion ? activeCheckAttempt?.operationId : undefined
+      startedAtMs,
+      shouldRecordCheckCompletion ? activeCheck?.operationId : undefined
     );
     let recordedAvailable = false;
     if (newDownloadEpisode && fingerprint) {
       const properties = {
-        operation_id: downloadEpisodes.operationId!,
-        occurred_at_ms: downloadStartedAt,
+        operation_id: updaterState.runtime.downloadEpisodes.operationId!,
+        occurred_at_ms: startedAtMs,
         version: info.version,
-        ...(shouldRecordCheckCompletion && activeCheckAttempt
-          ? { parent_action_id: activeCheckAttempt.operationId }
+        ...(shouldRecordCheckCompletion && activeCheck
+          ? { parent_action_id: activeCheck.operationId }
           : {}),
       };
       if (autoUpdater.autoDownload) {
         if (
           !recordUpdateDownloadMeasurement(
-            updaterDatabase,
+            updaterState.runtime.database,
             'app_update_download_started',
             properties
           )
@@ -1047,20 +1224,17 @@ export function initAutoUpdater(
           trackEvent('app_update_download_started', properties);
       } else {
         recordedAvailable = recordUpdateDownloadMeasurement(
-          updaterDatabase,
+          updaterState.runtime.database,
           'app_update_available',
           properties
         );
       }
     }
-    downloadedVersion = info.version;
-    activeUpdateVersion = info.version;
-    latestDownloadProgress = null;
-    if (!fallbackDownloadAttempt) {
-      expectedDownloadedCandidate = fingerprint;
-    }
     const isManual = consumeManualCheckFlag();
-    sendUpdateRendererIpc(mainWindow, 'update:available', { version: info.version, isManual });
+    const win = currentMainWindow();
+    if (win) {
+      sendUpdateRendererIpc(win, 'update:available', { version: info.version, isManual });
+    }
     if (newDownloadEpisode && !recordedAvailable)
       trackEvent('app_update_available', { version: info.version });
     if (shouldRecordCheckCompletion) {
@@ -1075,13 +1249,21 @@ export function initAutoUpdater(
   });
 
   autoUpdater.on('update-not-available', (info) => {
-    const shouldRecordCheckCompletion = claimCheckTerminal(activeCheckAttempt);
+    const shouldRecordCheckCompletion = claimCheckTerminal(updaterState.check.activeAttempt);
     if (shouldRecordCheckCompletion) resetCheckRetryState();
     const isManual = consumeManualCheckFlag();
-    updaterPhase = 'idle';
+    if (
+      updaterState.lifecycle.phase !== 'downloaded' &&
+      updaterState.lifecycle.phase !== 'installing'
+    ) {
+      updaterState.lifecycle = { phase: 'idle' };
+    }
     if (isManual) {
       console.log('[AutoUpdater] Manual check: up to date at', info.version);
-      sendUpdateRendererIpc(mainWindow, 'update:no-update', { version: info.version });
+      const win = currentMainWindow();
+      if (win) {
+        sendUpdateRendererIpc(win, 'update:no-update', { version: info.version });
+      }
     }
     if (shouldRecordCheckCompletion) {
       trackEvent('app_update_check_completed', {
@@ -1097,10 +1279,10 @@ export function initAutoUpdater(
   autoUpdater.on('update-downloaded', (info) => {
     console.log('[AutoUpdater] Update downloaded:', info.version);
     const fingerprint = updateCandidateFingerprint(info);
-    const publishRestartReady = (): void => {
-      const recovery = pendingInstallRecovery;
+    const publishRestartReady = (nativePreparedKey = ''): void => {
+      const recovery = updaterState.install.pendingRecovery;
       if (recovery) {
-        pendingInstallRecovery = null;
+        updaterState.install.pendingRecovery = null;
         if (info.version !== recovery.targetVersion) {
           try {
             clearInstallIntent();
@@ -1109,11 +1291,7 @@ export function initAutoUpdater(
           }
         }
       }
-      updaterPhase = 'downloaded';
-      updateDownloaded = true;
-      downloadedVersion = info.version;
-      downloadedCandidateFingerprint = fingerprint;
-      downloadedAtMs = Date.now();
+      let downloadedAtMs = Date.now();
       if (opts.database) {
         try {
           opts.database
@@ -1131,15 +1309,29 @@ export function initAutoUpdater(
           console.error('[AutoUpdater] Could not persist downloaded update target:', error);
         }
       }
-      sendUpdateRendererIpc(mainWindow, 'update:downloaded', { version: info.version });
-      const episode = downloadEpisodes.complete(fingerprint, app.getVersion(), Date.now());
+      updaterState.lifecycle = {
+        phase: 'downloaded',
+        candidate: { version: info.version, fingerprint },
+        downloadedAtMs,
+        automaticRestartVersion: null,
+        nativePreparedCandidate: nativePreparedKey,
+      };
+      const win = currentMainWindow();
+      if (win) {
+        sendUpdateRendererIpc(win, 'update:downloaded', { version: info.version });
+      }
+      const episode = updaterState.runtime.downloadEpisodes.complete(
+        fingerprint,
+        app.getVersion(),
+        Date.now()
+      );
       if (episode) {
         const { newEpisode, ...properties } = episode;
 
         if (
           !fingerprint ||
           !recordUpdateDownloadMeasurement(
-            updaterDatabase,
+            updaterState.runtime.database,
             'app_update_downloaded',
             { version: info.version, ...properties },
             { requireExistingAuthority: !newEpisode }
@@ -1158,76 +1350,89 @@ export function initAutoUpdater(
       return;
     }
 
-    const candidate = fingerprint || `version:${info.version}`;
-    if (cancelNativePreparation && nativePreparationCandidate === candidate) return;
-    if (updateDownloaded && nativePreparedCandidate === candidate) {
-      publishRestartReady();
+    const candidateKey = fingerprint || `version:${info.version}`;
+    if (
+      updaterState.lifecycle.phase === 'native-preparing' &&
+      updaterState.lifecycle.candidateKey === candidateKey
+    ) {
+      return;
+    }
+    if (
+      updaterState.lifecycle.phase === 'downloaded' &&
+      updaterState.lifecycle.nativePreparedCandidate === candidateKey
+    ) {
+      publishRestartReady(candidateKey);
       return;
     }
 
-    cancelNativePreparation?.();
-    nativePreparationCandidate = candidate;
-    nativePreparedCandidate = '';
-    updateDownloaded = false;
-    downloadedVersion = '';
-    updaterPhase = 'downloading';
-    activeUpdateVersion = info.version;
-    const startedAt = Date.now();
+    if (updaterState.lifecycle.phase === 'native-preparing') {
+      updaterState.lifecycle.cancel();
+    }
+    const startedAtMs = Date.now();
     appendBootLog('update_native_preparation_started');
-    latestDownloadProgress = { percent: 100, bytesPerSecond: 0 };
-    sendUpdateRendererIpc(mainWindow, 'update:progress', latestDownloadProgress);
+    const progress: DownloadProgress = { percent: 100, bytesPerSecond: 0 };
+    const win = currentMainWindow();
+    if (win) {
+      sendUpdateRendererIpc(win, 'update:progress', progress);
+    }
     let settled = false;
     const cancel = (): void => {
       settled = true;
       clearTimeout(timer);
       nativeMacUpdater.removeListener('update-downloaded', prepared);
-      if (cancelNativePreparation === cancel) {
-        cancelNativePreparation = null;
-        nativePreparationCandidate = '';
-      }
     };
     const prepared = (): void => {
       if (settled) return;
       cancel();
-      nativePreparedCandidate = candidate;
-      appendBootLog(`update_native_preparation_ready duration_ms=${Date.now() - startedAt}`);
-      publishRestartReady();
+      appendBootLog(`update_native_preparation_ready duration_ms=${Date.now() - startedAtMs}`);
+      publishRestartReady(candidateKey);
     };
     const timer = setTimeout(() => {
       cancel();
       reportTerminalDownloadFailure(
         new Error('Native update preparation timed out.'),
-        'native-preparation'
+        'native-preparation',
+        info.version
       );
     }, 120_000);
     timer.unref();
-    cancelNativePreparation = cancel;
+    updaterState.lifecycle = {
+      phase: 'native-preparing',
+      version: info.version,
+      candidateKey,
+      startedAtMs,
+      progress,
+      cancel,
+    };
     nativeMacUpdater.on('update-downloaded', prepared);
     try {
-      macNativePreparationStarted = true;
+      updaterState.install.macNativePreparationStarted = true;
       nativeMacUpdater.checkForUpdates();
     } catch (error) {
       cancel();
-      reportTerminalDownloadFailure(error, 'native-preparation');
+      reportTerminalDownloadFailure(error, 'native-preparation', info.version);
     }
   });
 
   autoUpdater.on('error', (err) => {
-    const nativePreparationFailed = Boolean(cancelNativePreparation);
-    cancelNativePreparation?.();
+    const currentLifecycle = updaterState.lifecycle;
+    const nativePreparationFailed = currentLifecycle.phase === 'native-preparing';
+    if (currentLifecycle.phase === 'native-preparing') {
+      currentLifecycle.cancel();
+    }
     const stage: 'check' | 'download' | 'install' =
-      updaterPhase === 'installing'
+      currentLifecycle.phase === 'installing'
         ? 'install'
-        : updaterPhase === 'downloading'
+        : currentLifecycle.phase === 'downloading' || currentLifecycle.phase === 'native-preparing'
           ? 'download'
           : 'check';
-    if (fallbackDownloadAttempt) {
-      const attempt = fallbackDownloadAttempt;
+    if (updaterState.feeds.fallbackAttempt) {
+      const attempt = updaterState.feeds.fallbackAttempt;
       if (!isUpdateOriginFailoverEligible(err)) {
         attempt.terminalRecorded = true;
         attempt.deferredError = err;
-        fallbackDownloadAttempt = null;
-        reportTerminalDownloadFailure(err);
+        updaterState.feeds.fallbackAttempt = null;
+        reportTerminalDownloadFailure(err, 'download', attempt.version);
         return;
       }
       if (!attempt.terminalRecorded) {
@@ -1241,42 +1446,47 @@ export function initAutoUpdater(
       app.quit();
       return;
     }
+    const activeCheck = updaterState.check.activeAttempt;
     if (
       stage === 'check' &&
-      activeCheckAttempt &&
-      inFlightCheck?.attempt === activeCheckAttempt &&
-      !activeCheckAttempt.terminalRecorded
+      activeCheck &&
+      updaterState.check.inFlight?.attempt === activeCheck &&
+      !activeCheck.terminalRecorded
     ) {
-      activeCheckAttempt.deferredError = err;
+      activeCheck.deferredError = err;
       return;
     }
     if (
       stage === 'download' &&
-      expectedDownloadedCandidate &&
-      selectedUpdateFeedIndex + 1 < configuredUpdateFeedUrls.length &&
+      currentLifecycle.phase === 'downloading' &&
+      currentLifecycle.expectedCandidate &&
+      updaterState.feeds.selectedIndex + 1 < updaterState.feeds.urls.length &&
       isUpdateOriginFailoverEligible(err)
     ) {
-      const nextOriginIndex = selectedUpdateFeedIndex + 1;
+      const nextOriginIndex = updaterState.feeds.selectedIndex + 1;
       const attempt: FallbackDownloadAttempt = {
-        generation: (fallbackDownloadGeneration += 1),
-        expectedCandidate: expectedDownloadedCandidate,
+        generation: (updaterState.feeds.fallbackGeneration += 1),
+        version: currentLifecycle.version,
+        expectedCandidate: currentLifecycle.expectedCandidate,
         deferredError: null,
         terminalRecorded: false,
       };
-      fallbackDownloadAttempt = attempt;
+      updaterState.feeds.fallbackAttempt = attempt;
       trackEvent('app_update_origin_failed', {
         feature_area: 'reliability',
-        origin_index: selectedUpdateFeedIndex,
+        origin_index: updaterState.feeds.selectedIndex,
         stage: 'download',
       });
       setTimeout(() => void runFallbackDownload(nextOriginIndex, attempt.generation), 0);
       return;
     }
     const isManual = consumeManualCheckFlag();
-    if (stage === 'check' && !claimCheckTerminal(activeCheckAttempt)) {
+    if (stage === 'check' && !claimCheckTerminal(activeCheck)) {
       console.error('[AutoUpdater] Ignoring duplicate check error after terminal rejection:', err);
       return;
     }
+    const activeVersion = lifecycleVersion();
+    const lastProgress = lifecycleProgress();
     const payload =
       stage === 'check'
         ? recordCheckFailureTelemetry(err, isManual)
@@ -1284,11 +1494,15 @@ export function initAutoUpdater(
             err,
             stage,
             isManual,
-            nativePreparationFailed ? 'native-preparation' : stage
+            nativePreparationFailed ? 'native-preparation' : stage,
+            activeVersion
           );
     console.error(`[AutoUpdater] ${stage} error (manual=${isManual}):`, payload.message);
     if (isManual || stage !== 'check') {
-      sendUpdateRendererIpc(mainWindow, 'update:error', payload);
+      const win = currentMainWindow();
+      if (win) {
+        sendUpdateRendererIpc(win, 'update:error', payload);
+      }
     }
     const reason = payload.reason ?? 'unknown';
     const errorCode = reason === 'no-manifest' ? 'no_manifest' : reason;
@@ -1297,66 +1511,75 @@ export function initAutoUpdater(
       trackEvent('app_update_error', {
         feature_area: 'reliability',
         error_class: errorClass,
-        ...downloadTelemetryProperties(downloadEpisodes.fail(Date.now())),
+        ...downloadTelemetryProperties(updaterState.runtime.downloadEpisodes.fail(Date.now())),
         error_code: errorCode,
         stage,
         reason,
         manual: isManual,
-        ...(activeUpdateVersion ? { version: activeUpdateVersion } : {}),
+        ...(activeVersion ? { version: activeVersion } : {}),
       });
     }
-    updaterPhase = 'failed';
+    updaterState.lifecycle = {
+      phase: 'failed',
+      version: activeVersion,
+      progress: lastProgress,
+      preservedDownload: activeDownloadedSnapshot(),
+    };
   });
 
   autoUpdater.on('download-progress', (progress) => {
-    latestDownloadProgress = {
+    const nextProgress: DownloadProgress = {
       percent: progress.percent,
       bytesPerSecond: progress.bytesPerSecond,
     };
-    sendUpdateRendererIpc(mainWindow, 'update:progress', latestDownloadProgress);
+    if (updaterState.lifecycle.phase === 'downloading') {
+      updaterState.lifecycle = { ...updaterState.lifecycle, progress: nextProgress };
+    }
+    const win = currentMainWindow();
+    if (win) {
+      sendUpdateRendererIpc(win, 'update:progress', nextProgress);
+    }
   });
 
-  if (pendingInstallRecovery) {
+  if (updaterState.install.pendingRecovery) {
     void runBackgroundCheck('Install recovery check failed');
   }
 
   const initialDelay = testMode ? TEST_INITIAL_DELAY_MS : INITIAL_CHECK_DELAY_MS;
   let stopped = false;
   let checkHandle: ReturnType<typeof setTimeout> | null = null;
-  scheduleBackgroundCheck = (delay) => {
+  updaterState.check.scheduleBackground = (delay) => {
     if (stopped) return;
     if (checkHandle) clearTimeout(checkHandle);
     checkHandle = setTimeout(() => {
       checkHandle = null;
       void runBackgroundCheck('Periodic check failed').finally(() => {
-        scheduleBackgroundCheck?.(nextBackgroundCheckDelay());
+        updaterState.check.scheduleBackground?.(nextBackgroundCheckDelay());
       });
     }, delay);
   };
-  scheduleBackgroundCheck(initialDelay);
+  updaterState.check.scheduleBackground(initialDelay);
 
   app.on('will-quit', () => {
     stopped = true;
-    scheduleBackgroundCheck = null;
+    updaterState.check.scheduleBackground = null;
     if (checkHandle) {
       clearTimeout(checkHandle);
       checkHandle = null;
     }
-    if (manualCheckTimer) {
-      clearTimeout(manualCheckTimer);
-      manualCheckTimer = null;
-      manualCheckInProgress = false;
+    if (updaterState.check.manualTimer) {
+      clearTimeout(updaterState.check.manualTimer);
+      updaterState.check.manualTimer = null;
+      updaterState.check.manualInProgress = false;
     }
   });
 
   registerRetryHandler();
 }
 
-let disposeUpdateHandlers: (() => void) | null = null;
-
 function registerInertHandlers(message: string): void {
-  disposeUpdateHandlers?.();
-  disposeUpdateHandlers = handleGroup(updateContract, {
+  updaterState.runtime.disposeHandlers?.();
+  updaterState.runtime.disposeHandlers = handleGroup(updateContract, {
     retry: () => undefined,
     checkManual: () => undefined,
     install: (): UpdateInstallResult => ({ status: 'failed', message }),
@@ -1366,14 +1589,14 @@ function registerInertHandlers(message: string): void {
 }
 
 function registerRetryHandler(): void {
-  disposeUpdateHandlers?.();
-  disposeUpdateHandlers = handleGroup(updateContract, {
+  updaterState.runtime.disposeHandlers?.();
+  updaterState.runtime.disposeHandlers = handleGroup(updateContract, {
     retry: () => runManualCheck(),
     install: (_event, expectedVersion) => installUpdate(expectedVersion),
     checkManual: async () => {
       if (!app.isPackaged && !FORCE_UPDATER) {
-        const win = mainWindowRef;
-        if (win && !win.isDestroyed()) {
+        const win = currentMainWindow();
+        if (win) {
           sendRendererIpc(win.webContents, 'update:no-update', {
             version: app.getVersion(),
             isDevMode: true,
@@ -1389,28 +1612,26 @@ function registerRetryHandler(): void {
   mainIpc.handle('update:simulate', (_event, channel: unknown, payload: unknown) => {
     if (app.isPackaged) return;
     if (typeof channel !== 'string') return;
-    const win = mainWindowRef;
-    if (win && !win.isDestroyed()) {
+    const win = currentMainWindow();
+    if (win) {
       sendSimulatedUpdateRendererIpc(win, channel, payload ?? {});
     }
   });
 }
 
 function currentReadyUpdateCandidate(): DownloadedUpdateCandidate | null {
-  return updateDownloaded && downloadedVersion
-    ? { version: downloadedVersion, fingerprint: downloadedCandidateFingerprint }
-    : null;
+  const downloaded = activeDownloadedSnapshot();
+  return downloaded && downloaded.candidate.version ? downloaded.candidate : null;
 }
 
 export function readUpdateInstallCandidate(): DownloadedUpdateCandidate | null {
-  return installCandidate ?? currentReadyUpdateCandidate();
+  return updaterState.install.candidate ?? currentReadyUpdateCandidate();
 }
 
 function isCurrentInstallCandidate(candidate: DownloadedUpdateCandidate): boolean {
-  return (
-    updateDownloaded &&
-    candidate.version === downloadedVersion &&
-    candidate.fingerprint === downloadedCandidateFingerprint
+  const ready = currentReadyUpdateCandidate();
+  return Boolean(
+    ready && candidate.version === ready.version && candidate.fingerprint === ready.fingerprint
   );
 }
 
@@ -1429,11 +1650,11 @@ export async function installUpdate(expectedVersion?: string): Promise<UpdateIns
   if (!candidate) return { status: 'failed', message: 'No downloaded update is ready to install.' };
   const requestId = randomUUID();
   const requestedAt = Date.now();
-  const parentDownload = downloadEpisodes.operationId;
+  const parentDownload = updaterState.runtime.downloadEpisodes.operationId;
   const requestState = updateStateProperties();
   const dirty = await readCurrentDirtyState();
   if (!isCurrentInstallCandidate(candidate)) return supersededInstallRequest();
-  const win = mainWindowRef;
+  const win = currentMainWindow();
 
   if (dirty.hasDirtyWork) {
     const decision = await showUnsavedWorkDialog(win, {
@@ -1457,8 +1678,8 @@ export async function installUpdate(expectedVersion?: string): Promise<UpdateIns
     setQuitConsentGranted();
   }
   appendBootLog('update_restart_requested');
-  restartRequestId = requestId;
-  installCandidate = candidate;
+  updaterState.install.restartRequestId = requestId;
+  updaterState.install.candidate = candidate;
   trackEvent('app_update_restart_decided', {
     operation_id: requestId,
     version: candidate.version,
@@ -1561,15 +1782,19 @@ export function requestSaveAll(win: BrowserWindow, timeoutMs = 10_000): Promise<
 }
 
 export function isUpdateDownloaded(): boolean {
-  return updateDownloaded;
+  return activeDownloadedSnapshot() !== null;
 }
 
 export function getDownloadedVersion(): string {
-  return downloadedVersion;
+  return activeDownloadedSnapshot()?.candidate.version ?? '';
 }
 
 export function hasStartedMacUpdatePreparation(): boolean {
-  return process.platform === 'darwin' && app.isPackaged && macNativePreparationStarted;
+  return (
+    process.platform === 'darwin' &&
+    app.isPackaged &&
+    updaterState.install.macNativePreparationStarted
+  );
 }
 
 export function refuseUpdateRestartAfterShutdownFailure(error: unknown): void {
@@ -1579,22 +1804,25 @@ export function refuseUpdateRestartAfterShutdownFailure(error: unknown): void {
 }
 
 export function restoreDownloadedUpdateAfterQuitCancellation(): void {
-  const ready = currentReadyUpdateCandidate();
-  if (!ready && !installCandidate) return;
-  quitAndInstallCalled = false;
-  if (ready) updaterPhase = 'downloaded';
+  const preserved =
+    activeDownloadedSnapshot() ??
+    (updaterState.lifecycle.phase === 'failed' ? updaterState.lifecycle.preservedDownload : null);
+  if (!preserved && !updaterState.install.candidate) return;
+  if (preserved) {
+    updaterState.lifecycle = { phase: 'downloaded', ...preserved };
+  }
   recordUpdateInstallOutcome('cancelled', 'quit_cancelled');
-  acceptedInstallIntent = null;
-  installCandidate = null;
-  restartRequestId = undefined;
+  updaterState.install.acceptedIntent = null;
+  updaterState.install.candidate = null;
+  updaterState.install.restartRequestId = undefined;
   try {
     clearInstallIntent();
   } catch (error) {
     console.error('[AutoUpdater] Could not clear cancelled install intent:', error);
   }
-  const win = mainWindowRef;
-  if (ready && win && !win.isDestroyed()) {
-    sendUpdateRendererIpc(win, 'update:downloaded', { version: ready.version });
+  const win = currentMainWindow();
+  if (preserved && win) {
+    sendUpdateRendererIpc(win, 'update:downloaded', { version: preserved.candidate.version });
   }
 }
 
@@ -1604,20 +1832,23 @@ export function prepareUpdateInstallIntent(
   if (!candidate) return { status: 'failed', message: 'No downloaded update is ready to install.' };
   if (!isCurrentInstallCandidate(candidate)) return supersededInstallRequest();
   if (
-    acceptedInstallIntent?.targetVersion === candidate.version &&
-    !acceptedInstallIntent.measurement?.terminal
+    updaterState.install.acceptedIntent?.targetVersion === candidate.version &&
+    !updaterState.install.acceptedIntent.measurement?.terminal
   )
     return { status: 'started' };
   const fromVersion = app.getVersion();
   const priorIntent = readInstallIntent();
   const matchesTransition = (intent: Pick<UpdateInstallIntent, 'fromVersion' | 'targetVersion'>) =>
     intent.fromVersion === fromVersion && intent.targetVersion === candidate.version;
-  const parentIntent = [priorIntent, previousInstallAttempt].find(
+  const parentIntent = [priorIntent, updaterState.install.previousAttempt].find(
     (intent) => intent && matchesTransition(intent)
   );
   const parentMeasurement = parentIntent?.measurement;
 
-  const parentAttemptId = isUpdateInstallMeasurementPermitted(updaterDatabase, parentMeasurement)
+  const parentAttemptId = isUpdateInstallMeasurementPermitted(
+    updaterState.runtime.database,
+    parentMeasurement
+  )
     ? parentMeasurement?.operationId
     : undefined;
   const intent: UpdateInstallIntent = {
@@ -1625,22 +1856,57 @@ export function prepareUpdateInstallIntent(
     targetVersion: candidate.version,
     attemptedAt: Date.now(),
     measurement: createUpdateInstallMeasurement(
-      updaterDatabase,
-      restartRequestId,
+      updaterState.runtime.database,
+      updaterState.install.restartRequestId,
       parentAttemptId,
-      downloadEpisodes.operationId
+      updaterState.runtime.downloadEpisodes.operationId
     ),
   };
   try {
     persistInstallIntent(intent);
-    acceptedInstallIntent = intent;
-    installCandidate = candidate;
-    recordUpdateInstallMeasurement(updaterDatabase, intent, true, readInstallTelemetryReceipt);
+    updaterState.install.acceptedIntent = intent;
+    updaterState.install.candidate = candidate;
+    recordUpdateInstallMeasurement(
+      updaterState.runtime.database,
+      intent,
+      true,
+      readInstallTelemetryReceipt
+    );
     return { status: 'started' };
   } catch (error) {
     reportTerminalInstallFailure(error);
     return { status: 'failed', message: getErrorMessage(error) };
   }
+}
+
+function recordInstallIntentOutcome(
+  intent: UpdateInstallIntent | null,
+  outcome: 'succeeded' | 'failed' | 'cancelled',
+  code:
+    | 'version_advanced'
+    | 'same_version_relaunch'
+    | 'shutdown_failed'
+    | 'native_install_failed'
+    | 'quit_cancelled'
+): void {
+  if (!intent?.measurement || intent.measurement.terminal) return;
+  updaterState.install.previousAttempt = {
+    fromVersion: intent.fromVersion,
+    measurement: intent.measurement,
+    targetVersion: intent.targetVersion,
+  };
+  intent.measurement.terminal = { outcome, code, occurredAtMs: Date.now(), bootId: UPDATE_BOOT_ID };
+  try {
+    persistInstallIntent(intent);
+  } catch {
+    console.warn('[AutoUpdater] Install outcome persistence unavailable.');
+  }
+  recordUpdateInstallMeasurement(
+    updaterState.runtime.database,
+    intent,
+    false,
+    readInstallTelemetryReceipt
+  );
 }
 
 export function recordUpdateInstallOutcome(
@@ -1652,40 +1918,29 @@ export function recordUpdateInstallOutcome(
     | 'native_install_failed'
     | 'quit_cancelled'
 ): void {
-  const intent = acceptedInstallIntent;
-  if (!intent?.measurement || intent.measurement.terminal) return;
-  previousInstallAttempt = {
-    fromVersion: intent.fromVersion,
-    measurement: intent.measurement,
-    targetVersion: intent.targetVersion,
-  };
-  intent.measurement.terminal = { outcome, code, occurredAtMs: Date.now(), bootId: UPDATE_BOOT_ID };
-  try {
-    persistInstallIntent(intent);
-  } catch {
-    console.warn('[AutoUpdater] Install outcome persistence unavailable.');
-  }
-  recordUpdateInstallMeasurement(updaterDatabase, intent, false, readInstallTelemetryReceipt);
+  recordInstallIntentOutcome(updaterState.install.acceptedIntent, outcome, code);
 }
 
 export function quitAndInstall(): UpdateInstallResult {
-  if (quitAndInstallCalled) {
+  if (updaterState.lifecycle.phase === 'installing') {
     app.quit();
     return { status: 'started' };
   }
   const prepared = prepareUpdateInstallIntent();
   if (prepared.status === 'failed') {
-    if (installCandidate) restoreDownloadedUpdateAfterQuitCancellation();
+    if (updaterState.install.candidate) restoreDownloadedUpdateAfterQuitCancellation();
     return prepared;
   }
-  quitAndInstallCalled = true;
-  updaterPhase = 'installing';
+  const downloaded = activeDownloadedSnapshot();
+  if (!downloaded) {
+    return { status: 'failed', message: 'No downloaded update is ready to install.' };
+  }
+  updaterState.lifecycle = { phase: 'installing', ...downloaded };
   try {
     appendBootLog('update_native_install_started');
     autoUpdater.quitAndInstall(true, true);
     return { status: 'started' };
   } catch (error: unknown) {
-    quitAndInstallCalled = false;
     reportTerminalInstallFailure(error);
     return { status: 'failed', message: getErrorMessage(error) };
   }
@@ -1694,7 +1949,7 @@ export function quitAndInstall(): UpdateInstallResult {
 export function checkForVersionUpgrade(db: Database.Database): void {
   const currentVersion = app.getVersion();
   const installIntent = readInstallIntent();
-  updaterDatabase = db;
+  updaterState.runtime.database = db;
   let lastVersion: string | null = null;
   let downloadedUpdateTarget: string | null = null;
   let legacyBridgeConsumed = false;
@@ -1712,7 +1967,8 @@ export function checkForVersionUpgrade(db: Database.Database): void {
     lastVersion = lastVersionRow?.value ?? null;
     downloadedUpdateTarget = downloadedTargetRow?.value ?? null;
     legacyBridgeConsumed = legacyBridgeRow?.value === 'true';
-  } catch {
+  } catch (error) {
+    console.error('[AutoUpdater] Failed to read persisted version state:', error);
     return;
   }
 
@@ -1756,12 +2012,12 @@ export function checkForVersionUpgrade(db: Database.Database): void {
   }
 
   if (installIntent?.measurement) {
-    acceptedInstallIntent = installIntent;
-    if (exactIntentTransition) recordUpdateInstallOutcome('succeeded', 'version_advanced');
-    else if (lastVersion === currentVersion && currentVersion === installIntent.fromVersion)
-      recordUpdateInstallOutcome('failed', 'same_version_relaunch');
+    if (exactIntentTransition) {
+      recordInstallIntentOutcome(installIntent, 'succeeded', 'version_advanced');
+    } else if (lastVersion === currentVersion && currentVersion === installIntent.fromVersion) {
+      recordInstallIntentOutcome(installIntent, 'failed', 'same_version_relaunch');
+    }
     recordUpdateInstallMeasurement(db, installIntent, false, readInstallTelemetryReceipt);
-    acceptedInstallIntent = null;
   }
 
   const sameVersionAfterInstallAttempt = Boolean(
@@ -1771,10 +2027,8 @@ export function checkForVersionUpgrade(db: Database.Database): void {
     installIntent.targetVersion !== currentVersion
   );
   if (installIntent && sameVersionAfterInstallAttempt) {
-    pendingInstallRecovery = installIntent;
-    updateDownloaded = false;
-    downloadedVersion = '';
-    updaterPhase = 'idle';
+    updaterState.install.pendingRecovery = installIntent;
+    resetUpdaterLifecycleToIdle();
     trackEvent('app_update_error', {
       feature_area: 'reliability',
       error_class: 'update_install_did_not_advance',
@@ -1794,7 +2048,7 @@ export function checkForVersionUpgrade(db: Database.Database): void {
         : {}),
     });
   } else {
-    pendingInstallRecovery = null;
+    updaterState.install.pendingRecovery = null;
   }
 
   try {
@@ -1814,15 +2068,22 @@ export function checkForVersionUpgrade(db: Database.Database): void {
     if (exactIntentTransition) {
       clearInstallIntent();
     }
-  } catch {}
+  } catch (error) {
+    console.error('[AutoUpdater] Failed to persist version upgrade state:', error);
+  }
 }
 
 export function _setUpdateDownloadedForTest(value: boolean, version?: string): void {
-  updateDownloaded = value;
-  if (value) downloadedVersion = version ?? (downloadedVersion || app.getVersion());
-  else {
-    downloadedVersion = '';
-    downloadedCandidateFingerprint = '';
-    installCandidate = null;
+  if (value) {
+    const resolvedVersion = version ?? (getDownloadedVersion() || app.getVersion());
+    updaterState.lifecycle = {
+      phase: 'downloaded',
+      candidate: { version: resolvedVersion, fingerprint: '' },
+      downloadedAtMs: Date.now(),
+      automaticRestartVersion: null,
+      nativePreparedCandidate: '',
+    };
+    return;
   }
+  resetUpdaterLifecycleToIdle();
 }
