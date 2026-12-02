@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { serializeGenBank } from '@waypoint/sequence-utils';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -9,9 +10,15 @@ import {
   serializeNotebookPackageMetadata,
 } from '../db/notebook-package';
 import { serializeNotebookMarkdown } from '../db/notebook-markdown-codec';
+import {
+  buildSequencePackageDocument,
+  serializeSequencePackageDocument,
+} from '../db/sequence-package';
+import { MANAGED_SEQUENCE_CONTENT_FIELD } from '../shared/managed-sequence-document';
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { seedLimsBuiltinsInDb } from './lims-engine-core';
+import { readLimsAuditExportRowsFromWorkspace } from './lims-git-export';
 import { queryLimsEntitiesInDb, registerLimsEntityInDb } from './lims';
 import { reconcileWorkspaceEntitiesInMain } from './workspace-entity-reconciliation';
 
@@ -65,6 +72,58 @@ function writeNotebookPackage(name: string, id: string, title: string, body: str
 }
 
 describe('reconcileWorkspaceEntitiesInMain', () => {
+  it('refreshes a saved sequence and its SQLite audit without rewriting the workspace Registry export', async () => {
+    const id = 'saved-sequence';
+    const packageRoot = join(workspaceRoot, 'Sequence');
+    const marker = join(packageRoot, '.forge', 'plasmid.json');
+    mkdirSync(dirname(marker), { recursive: true });
+    const writeSavedSequence = (sequence: string) => {
+      writeFileSync(
+        join(packageRoot, 'sequence.gb'),
+        serializeGenBank({
+          id,
+          name: 'Sequence',
+          description: '',
+          sequence,
+          length: sequence.length,
+          annotations: [],
+          circular: false,
+        })
+      );
+      writeFileSync(
+        marker,
+        serializeSequencePackageDocument(
+          buildSequencePackageDocument({ id, name: 'Sequence', product: { file: 'sequence.gb' } })
+        )
+      );
+    };
+    const request = { workspaceRoot, candidatePaths: [marker] };
+    writeSavedSequence('ACGT');
+    expect(await reconcileWorkspaceEntitiesInMain(db, request)).toMatchObject({
+      reconciled: 1,
+      conflicts: 0,
+      errors: [],
+    });
+    const manifest = join(workspaceRoot, '.waypoint', 'lims', 'manifest.json');
+    const beforeManifest = readFileSync(manifest, 'utf8');
+    const beforeExport = readLimsAuditExportRowsFromWorkspace(workspaceRoot);
+    expect(beforeExport.at(-1)).toMatchObject({ subject_id: id, event_type: 'entity_registered' });
+
+    writeSavedSequence('ACGTAC');
+    expect(await reconcileWorkspaceEntitiesInMain(db, request)).toMatchObject({
+      reconciled: 1,
+      conflicts: 0,
+      errors: [],
+    });
+    const [sequence] = queryLimsEntitiesInDb(db, { id, limit: 1 });
+    expect(sequence.fields[MANAGED_SEQUENCE_CONTENT_FIELD]).toMatchObject({ length: 6 });
+    expect(
+      db.prepare('SELECT event_type FROM lims_audit WHERE event_seq=?').get(sequence.eventSeq)
+    ).toEqual({ event_type: 'entity_updated' });
+    expect(readFileSync(manifest, 'utf8')).toBe(beforeManifest);
+    expect(readLimsAuditExportRowsFromWorkspace(workspaceRoot)).toEqual(beforeExport);
+  });
+
   it('atomically reconciles a notebook package into catalog, pages, projection receipts, and LIMS', async () => {
     writeNotebookPackage('Experiment', 'nb-1', 'Experiment', 'Initial notes');
 
