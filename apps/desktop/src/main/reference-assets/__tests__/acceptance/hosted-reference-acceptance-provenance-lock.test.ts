@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_HOSTED_REFERENCE_ASSET_BASE_URL,
   HOSTED_REFERENCE_CATALOG_V1,
-} from './hosted-reference-catalog';
+} from '../../hosted-reference-catalog';
 import {
   assertHostedReferenceAcceptanceProvenance,
   HOSTED_REFERENCE_ACCEPTANCE_PROVENANCE_LOCK_V1,

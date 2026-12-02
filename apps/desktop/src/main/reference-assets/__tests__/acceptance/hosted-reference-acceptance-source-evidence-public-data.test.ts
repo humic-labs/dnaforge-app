@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { HOSTED_REFERENCE_BUILD_CATALOG_V1 } from './hosted-reference-build-catalog';
+import { HOSTED_REFERENCE_BUILD_CATALOG_V1 } from '../../hosted-reference-build-catalog';
 import { PUBLIC_HOSTED_REFERENCE_SOURCE_ACCEPTANCE_V1 } from './hosted-reference-acceptance-source-evidence-public-data';
 
 const PUBLIC_MISSING_COHORT_IDS = [

@@ -80,6 +80,27 @@ function sequenceWheelNative(): Plugin {
   };
 }
 
+function hostedReferenceCatalogAssets(): Plugin {
+  const dataDir = resolve(__dirname, 'src/main/reference-assets/catalog-data');
+  const files = [
+    'hosted-reference-rollout-sources.v1.json',
+    'hosted-reference-prepared-publications.v1.json',
+  ];
+  return {
+    name: 'hosted-reference-catalog-assets',
+    generateBundle() {
+      for (const file of files) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `reference-catalog/${file}`,
+          originalFileName: `src/main/reference-assets/catalog-data/${file}`,
+          source: readFileSync(resolve(dataDir, file)),
+        });
+      }
+    },
+  };
+}
+
 function fixtureEnzymeModule(): Plugin {
   const source = resolve(__dirname, 'public/data/rebase/merged-enzymes.json');
   const moduleId = '\0dnaforge-fixture-enzymes';
@@ -485,6 +506,7 @@ export default defineConfig(({ mode, command }) => {
       plugins: [
         appBuildIdentityPlugin(appBuildIdentity),
         sequenceWheelNative(),
+        hostedReferenceCatalogAssets(),
         patchSentryRITM(),
         injectDirnameShim(),
         ...(mode === 'development' || mode === 'test' ? [] : [disableInternalFixtureMainIpc()]),

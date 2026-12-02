@@ -81,7 +81,14 @@ export function hostedReferenceCacheVersionsV1(
           .update(
             JSON.stringify({
               contract: HOSTED_REFERENCE_CACHE_VERSION_CONTRACT_V1,
-              definition,
+              id: definition.id,
+              datasetVersion: definition.provenance.datasetVersion,
+              fastaSha256: definition.sources.fasta.sha256,
+              annotationsSha256: definition.sources.annotations.sha256,
+              preparedManifestSha256: definition.preparedBundle?.manifest.sha256 ?? null,
+              legacyLayerIdentityContract:
+                definition.preparedBundle?.legacyLayerIdentityContract ?? null,
+              contigCount: definition.contigs.length,
               preparationPipelineRevision: REFERENCE_PREPARATION_PIPELINE_REVISION,
               sourceBuildFingerprint,
             })
