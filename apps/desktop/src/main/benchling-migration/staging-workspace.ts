@@ -292,20 +292,67 @@ export async function unlockMigrationWorkspace(input: {
       throw new Error('Linked-item recovery must finish before this notebook can unlock.');
     }
 
+    const resolveWorkspaceHead = input.finalizationDeps?.resolveHeadCommit ?? resolveHeadCommit;
     if (run.state === 'unlocked') {
       const workspace = input.globalDb
         .prepare('SELECT id, repo_uuid FROM workspaces WHERE path = ?')
         .get(run.workspacePath) as { id: number; repo_uuid: string | null } | undefined;
       const expectedRepoUuid = migrationRunRepoUuid(run);
-      if (!workspace || workspace.repo_uuid !== expectedRepoUuid) {
-        throw new Error('Unlocked workspace registration is incomplete.');
-      }
-      const resolveWorkspaceHead = input.finalizationDeps?.resolveHeadCommit ?? resolveHeadCommit;
       const headCommit = await resolveWorkspaceHead(run.workspacePath);
       if (!headCommit) throw new Error('Unlocked workspace registration is incomplete.');
+      if (workspace) {
+        if (workspace.repo_uuid !== expectedRepoUuid) {
+          throw new Error('Unlocked workspace registration is incomplete.');
+        }
+        return {
+          workspaceId: run.projectionScopeId ?? run.workspaceId,
+          workspaceDbId: workspace.id,
+          repoPath: run.workspacePath,
+          displayName: run.displayName,
+          headCommit,
+          reportPath: join(run.workspacePath, migrationReportPath(run)),
+        };
+      }
+      const reconciliation = await loadUnlockMaterializationContext(run, report, store);
+      const actionJournal = await readBenchlingMigrationActionJournal(run.workspacePath, run.id);
+      if (run.externalZipSource || actionJournal) {
+        return await finalizeNativeV2MigrationAction({
+          input,
+          run,
+          report,
+          store,
+          ...reconciliation,
+        });
+      }
+      const now = (input.now ?? (() => new Date().toISOString()))();
+      const nowMs = Date.parse(now);
+      if (!Number.isFinite(nowMs)) throw new Error('Unlock timestamp must be an ISO date.');
+      const { result: registeredWorkspaceId } = runSynchronousCatalogTransaction(
+        input.globalDb,
+        input.finalizationDeps?.openTransactionDb,
+        (transactionDb) => {
+          const nativeMaterialization = materializeNativeWorkspaceInsideTx(transactionDb, {
+            workspace: {
+              name: benchlingWorkspaceName(run),
+              path: run.workspacePath,
+              repoUuid: expectedRepoUuid,
+              createdAt: Date.parse(run.createdAt),
+              lastOpenedAt: nowMs,
+            },
+            plan: reconciliation.nativePlan,
+          });
+          for (const document of reconciliation.registryDocuments) {
+            materializeBenchlingRegistryProjectionInsideTx(transactionDb, {
+              document,
+              workspaceId: nativeMaterialization.workspaceId,
+            });
+          }
+          return nativeMaterialization.workspaceId;
+        }
+      );
       return {
         workspaceId: run.projectionScopeId ?? run.workspaceId,
-        workspaceDbId: workspace.id,
+        workspaceDbId: registeredWorkspaceId,
         repoPath: run.workspacePath,
         displayName: run.displayName,
         headCommit,
@@ -340,41 +387,8 @@ export async function unlockMigrationWorkspace(input: {
     }
     await persistMigrationWorkspaceReport(run, report);
 
-    const registryDocuments = await readBenchlingRegistryProjectionDocuments(run.workspacePath);
-    const sourceObjects = await store.listSourceObjectMaterializationViewsCooperatively(run.id);
-    const projectionReceipts = store.listProjectionReceipts(run.id);
-    const relationshipResolutions = store.listRelationshipResolutions(run.id);
-    const folderProjection = existsSync(
-      join(run.workspacePath, COLLECTION_PROJECTION_MANIFEST_PATH)
-    )
-      ? await readCollectionProjection(run.workspacePath)
-      : null;
-    const baseNativePlan = await buildNativeMigrationMaterializationPlan({
-      run,
-      sourceObjects,
-      receipts: projectionReceipts,
-      resolutions: relationshipResolutions,
-      folderProjection,
-    });
-    const recoveredNativePlan = addRecoveredNativeFolderMemberships({
-      plan: baseNativePlan,
-      report,
-      receipts: projectionReceipts,
-      layout: run.externalZipSource ? 'native-v2' : 'legacy-v1',
-    });
-    const nativePlan = run.externalZipSource
-      ? addNativeSourceFolderMemberships({
-          scopeId: run.id,
-          plan: recoveredNativePlan,
-          sourceObjects,
-          receipts: projectionReceipts,
-          currentManifest: nativeWorkspaceManifestFromPlan({
-            workspacePath: run.workspacePath,
-            plan: { ...recoveredNativePlan, entities: [], links: [] },
-            manifestVersion: 2,
-          }),
-        })
-      : recoveredNativePlan;
+    const { registryDocuments, projectionReceipts, nativePlan } =
+      await loadUnlockMaterializationContext(run, report, store);
 
     if (run.externalZipSource) {
       return await finalizeNativeV2MigrationAction({
@@ -388,7 +402,6 @@ export async function unlockMigrationWorkspace(input: {
       });
     }
 
-    const resolveWorkspaceHead = input.finalizationDeps?.resolveHeadCommit ?? resolveHeadCommit;
     const preUnlockHead = await resolveWorkspaceHead(run.workspacePath);
     if (!preUnlockHead) throw new Error('Unlocked workspace registration is incomplete.');
 
@@ -396,17 +409,8 @@ export async function unlockMigrationWorkspace(input: {
     const nowMs = Date.parse(now);
     if (!Number.isFinite(nowMs)) throw new Error('Unlock timestamp must be an ISO date.');
 
-    const openTransactionDb =
-      input.finalizationDeps?.openTransactionDb ?? openIsolatedUnlockTransactionDb;
-    const transactionHandle = openTransactionDb(input.globalDb);
-    const transactionDb = transactionHandle.db;
+    const expectedRepoUuid = migrationRunRepoUuid(run);
     let limsSnapshot: LimsWorkspaceSnapshot | null = null;
-    let priorGlobalBusyTimeout: number | null = null;
-    let globalBusyTimeoutOverridden = false;
-    let transactionStarted = false;
-    let transactionCommitted = false;
-    let unlockedRunSaved = false;
-    let unlockedRun: MigrationRun | null = null;
     let previousNativeManifest: Buffer | null = null;
     let nativeManifestWritten = false;
     let previousDestinationIndex: Buffer | null = null;
@@ -417,98 +421,96 @@ export async function unlockMigrationWorkspace(input: {
       const writesLimsState =
         registryDocuments.length > 0 || (nativePlan.limsEntities?.length ?? 0) > 0;
       limsSnapshot = writesLimsState ? await snapshotLimsWorkspace(run.workspacePath) : null;
-      if (run.state === 'ready_to_unlock') {
-        createdNativeFolderPaths = await materializeNewNativeFolderPaths(
-          run.workspacePath,
-          nativePlan
-        );
-        const nativeManifestPath = join(run.workspacePath, NATIVE_WORKSPACE_MANIFEST_PATH);
-        previousNativeManifest = existsSync(nativeManifestPath)
-          ? await readFile(nativeManifestPath)
-          : null;
-        await writeNativeWorkspaceManifest({
-          workspacePath: run.workspacePath,
-          plan: nativePlan,
-          manifestVersion: run.externalZipSource ? 2 : undefined,
-        });
-        nativeManifestWritten = true;
-        const destinationIndexPath = join(
-          run.workspacePath,
-          MIGRATION_DESTINATION_LINK_INDEX_RELATIVE_PATH
-        );
-        previousDestinationIndex = existsSync(destinationIndexPath)
-          ? await readFile(destinationIndexPath)
-          : null;
-        await rm(destinationIndexPath, { force: true });
-        destinationIndexRemoved = true;
-        collectionProjectionSnapshot = await snapshotCollectionProjection(run.workspacePath);
-        await removeCollectionProjection(run.workspacePath);
+
+      const existingWorkspace = input.globalDb
+        .prepare('SELECT id, repo_uuid FROM workspaces WHERE path = ?')
+        .get(run.workspacePath) as { id: number; repo_uuid: string | null } | undefined;
+      if (existingWorkspace && existingWorkspace.repo_uuid !== expectedRepoUuid) {
+        throw new Error('Unlocked workspace registration is incomplete.');
       }
-      if (transactionDb !== input.globalDb) {
-        const configuredBusyTimeout = input.globalDb.pragma('busy_timeout', {
-          simple: true,
-        }) as unknown;
-        if (
-          typeof configuredBusyTimeout !== 'number' ||
-          !Number.isSafeInteger(configuredBusyTimeout) ||
-          configuredBusyTimeout < 0
-        ) {
-          throw new Error('Global database busy timeout is invalid.');
-        }
-        priorGlobalBusyTimeout = configuredBusyTimeout;
-        input.globalDb.pragma('busy_timeout = 0');
-        globalBusyTimeoutOverridden = true;
-      }
-      transactionDb.exec('BEGIN IMMEDIATE');
-      transactionStarted = true;
-      const nativeMaterialization = materializeNativeWorkspaceInsideTx(transactionDb, {
-        workspace: {
-          name: benchlingWorkspaceName(run),
-          path: run.workspacePath,
-          repoUuid: migrationRunRepoUuid(run),
-          createdAt: Date.parse(run.createdAt),
-          lastOpenedAt: nowMs,
-        },
+
+      createdNativeFolderPaths = await materializeNewNativeFolderPaths(
+        run.workspacePath,
+        nativePlan
+      );
+      const nativeManifestPath = join(run.workspacePath, NATIVE_WORKSPACE_MANIFEST_PATH);
+      previousNativeManifest = existsSync(nativeManifestPath)
+        ? await readFile(nativeManifestPath)
+        : null;
+      await writeNativeWorkspaceManifest({
+        workspacePath: run.workspacePath,
         plan: nativePlan,
+        manifestVersion: undefined,
       });
-      const registeredWorkspaceId = nativeMaterialization.workspaceId;
-      for (const document of registryDocuments) {
-        materializeBenchlingRegistryProjectionInsideTx(transactionDb, {
-          document,
-          workspaceId: registeredWorkspaceId,
-        });
-      }
+      nativeManifestWritten = true;
+      const destinationIndexPath = join(
+        run.workspacePath,
+        MIGRATION_DESTINATION_LINK_INDEX_RELATIVE_PATH
+      );
+      previousDestinationIndex = existsSync(destinationIndexPath)
+        ? await readFile(destinationIndexPath)
+        : null;
+      await rm(destinationIndexPath, { force: true });
+      destinationIndexRemoved = true;
+      collectionProjectionSnapshot = await snapshotCollectionProjection(run.workspacePath);
+      await removeCollectionProjection(run.workspacePath);
+
+      const writeWorkspaceMarker =
+        input.finalizationDeps?.writeStagingMarker ?? writeStagingMarker;
+      const commitWorkspace = input.finalizationDeps?.commitAllIfDirty ?? commitAllIfDirty;
+      await writeWorkspaceMarker(run, 'unlocked');
+      const forceInclude = await generatedWorkspaceFilesForCommit(run.workspacePath);
+      let headCommit =
+        (await commitWorkspace(run.workspacePath, 'Complete validated Benchling migration', {
+          forceInclude,
+        })) ?? preUnlockHead;
+
+      const registeredWorkspaceId =
+        existingWorkspace?.id ??
+        runSynchronousCatalogTransaction(
+          input.globalDb,
+          input.finalizationDeps?.openTransactionDb,
+          (transactionDb) => {
+            const nativeMaterialization = materializeNativeWorkspaceInsideTx(transactionDb, {
+              workspace: {
+                name: benchlingWorkspaceName(run),
+                path: run.workspacePath,
+                repoUuid: expectedRepoUuid,
+                createdAt: Date.parse(run.createdAt),
+                lastOpenedAt: nowMs,
+              },
+              plan: nativePlan,
+            });
+            for (const document of registryDocuments) {
+              materializeBenchlingRegistryProjectionInsideTx(transactionDb, {
+                document,
+                workspaceId: nativeMaterialization.workspaceId,
+              });
+            }
+            return nativeMaterialization.workspaceId;
+          }
+        ).result;
+
       if (writesLimsState) {
-        materializeLimsGitExportForWorkspaceIds(transactionDb, [registeredWorkspaceId]);
-      }
-
-      let headCommit = preUnlockHead;
-      if (run.state === 'ready_to_unlock') {
-        const writeWorkspaceMarker =
-          input.finalizationDeps?.writeStagingMarker ?? writeStagingMarker;
-        const commitWorkspace = input.finalizationDeps?.commitAllIfDirty ?? commitAllIfDirty;
-        await writeWorkspaceMarker(run, 'unlocked');
-        const forceInclude = await generatedWorkspaceFilesForCommit(run.workspacePath);
+        materializeLimsGitExportForWorkspaceIds(input.globalDb, [registeredWorkspaceId]);
+        const limsForceInclude = await generatedWorkspaceFilesForCommit(run.workspacePath);
         headCommit =
-          (await commitWorkspace(run.workspacePath, 'Complete validated Benchling migration', {
-            forceInclude,
-          })) ?? preUnlockHead;
+          (await commitWorkspace(run.workspacePath, 'Record Benchling migration LIMS export', {
+            forceInclude: limsForceInclude,
+          })) ?? headCommit;
       }
 
-      unlockedRun = {
+      const unlockedRun: MigrationRun = {
         ...transitionMigrationRun(run, 'unlocked', now),
         workspaceDbId: registeredWorkspaceId,
-        repoUuid: migrationRunRepoUuid(run),
+        repoUuid: expectedRepoUuid,
         projectionScopeId:
           run.projectionScopeId ??
-          workspaceScopeKey(migrationRunRepoUuid(run), registeredWorkspaceId) ??
+          workspaceScopeKey(expectedRepoUuid, registeredWorkspaceId) ??
           run.workspaceId,
       };
       store.saveRun(unlockedRun);
-      unlockedRunSaved = true;
 
-      transactionDb.exec('COMMIT');
-      transactionCommitted = true;
       await discardLimsSnapshot(limsSnapshot).catch((error: unknown) => {
         console.warn('[Benchling migration] Failed to remove unlock staging backup:', error);
       });
@@ -526,41 +528,70 @@ export async function unlockMigrationWorkspace(input: {
         reportPath: join(run.workspacePath, migrationReportPath(run)),
       };
     } catch (error) {
-      if (transactionStarted && !transactionCommitted && transactionDb.inTransaction) {
-        transactionDb.exec('ROLLBACK');
+      await restoreLockedWorkspaceAfterFailedUnlock(run, limsSnapshot);
+      if (nativeManifestWritten) {
+        await restoreNativeWorkspaceManifest(run.workspacePath, previousNativeManifest);
       }
-      if (unlockedRunSaved && unlockedRun) {
-        store.recoverRun(unlockedRun, { type: 'rollback_failed_unlock', readyRun: run });
+      if (destinationIndexRemoved) {
+        await restoreFileSnapshot(
+          join(run.workspacePath, MIGRATION_DESTINATION_LINK_INDEX_RELATIVE_PATH),
+          previousDestinationIndex
+        );
       }
-      if (run.state === 'ready_to_unlock') {
-        await restoreLockedWorkspaceAfterFailedUnlock(run, limsSnapshot);
-        if (nativeManifestWritten) {
-          await restoreNativeWorkspaceManifest(run.workspacePath, previousNativeManifest);
-        }
-        if (destinationIndexRemoved) {
-          await restoreFileSnapshot(
-            join(run.workspacePath, MIGRATION_DESTINATION_LINK_INDEX_RELATIVE_PATH),
-            previousDestinationIndex
-          );
-        }
-        await restoreCollectionProjectionSnapshot(collectionProjectionSnapshot);
-        await removeNewNativeFolderPaths(run.workspacePath, createdNativeFolderPaths);
-      } else {
-        await restoreLimsSnapshot(limsSnapshot);
-      }
+      await restoreCollectionProjectionSnapshot(collectionProjectionSnapshot);
+      await removeNewNativeFolderPaths(run.workspacePath, createdNativeFolderPaths);
       throw error;
-    } finally {
-      try {
-        transactionHandle.close();
-      } finally {
-        if (globalBusyTimeoutOverridden && priorGlobalBusyTimeout !== null) {
-          input.globalDb.pragma(`busy_timeout = ${priorGlobalBusyTimeout}`);
-        }
-      }
     }
   } finally {
     store.close();
   }
+}
+
+async function loadUnlockMaterializationContext(
+  run: MigrationRun,
+  report: ValidationReport,
+  store: MigrationStore
+): Promise<{
+  registryDocuments: Awaited<ReturnType<typeof readBenchlingRegistryProjectionDocuments>>;
+  projectionReceipts: ProjectionReceipt[];
+  nativePlan: NativeWorkspaceMaterializationPlan;
+}> {
+  const registryDocuments = await readBenchlingRegistryProjectionDocuments(run.workspacePath);
+  const sourceObjects = await store.listSourceObjectMaterializationViewsCooperatively(run.id);
+  const projectionReceipts = store.listProjectionReceipts(run.id);
+  const relationshipResolutions = store.listRelationshipResolutions(run.id);
+  const folderProjection = existsSync(
+    join(run.workspacePath, COLLECTION_PROJECTION_MANIFEST_PATH)
+  )
+    ? await readCollectionProjection(run.workspacePath)
+    : null;
+  const baseNativePlan = await buildNativeMigrationMaterializationPlan({
+    run,
+    sourceObjects,
+    receipts: projectionReceipts,
+    resolutions: relationshipResolutions,
+    folderProjection,
+  });
+  const recoveredNativePlan = addRecoveredNativeFolderMemberships({
+    plan: baseNativePlan,
+    report,
+    receipts: projectionReceipts,
+    layout: run.externalZipSource ? 'native-v2' : 'legacy-v1',
+  });
+  const nativePlan = run.externalZipSource
+    ? addNativeSourceFolderMemberships({
+        scopeId: run.id,
+        plan: recoveredNativePlan,
+        sourceObjects,
+        receipts: projectionReceipts,
+        currentManifest: nativeWorkspaceManifestFromPlan({
+          workspacePath: run.workspacePath,
+          plan: { ...recoveredNativePlan, entities: [], links: [] },
+          manifestVersion: 2,
+        }),
+      })
+    : recoveredNativePlan;
+  return { registryDocuments, projectionReceipts, nativePlan };
 }
 
 async function finalizeNativeV2MigrationAction(input: {
@@ -595,73 +626,53 @@ async function finalizeNativeV2MigrationAction(input: {
         registeredWorkspaceId = committed.workspaceId;
         return;
       }
-      const openTransactionDb =
-        input.input.finalizationDeps?.openTransactionDb ?? openIsolatedUnlockTransactionDb;
-      const transactionHandle = openTransactionDb(input.input.globalDb);
-      const transactionDb = transactionHandle.db;
-      let priorGlobalBusyTimeout: number | null = null;
-      let globalBusyTimeoutOverridden = false;
-      let transactionStarted = false;
-      try {
-        if (transactionDb !== input.input.globalDb) {
-          const configuredBusyTimeout = input.input.globalDb.pragma('busy_timeout', {
-            simple: true,
-          }) as unknown;
-          if (
-            typeof configuredBusyTimeout !== 'number' ||
-            !Number.isSafeInteger(configuredBusyTimeout) ||
-            configuredBusyTimeout < 0
-          ) {
-            throw new Error('Global database busy timeout is invalid.');
-          }
-          priorGlobalBusyTimeout = configuredBusyTimeout;
-          input.input.globalDb.pragma('busy_timeout = 0');
-          globalBusyTimeoutOverridden = true;
-        }
-        transactionDb.exec('BEGIN IMMEDIATE');
-        transactionStarted = true;
-        const materialized = materializeNativeWorkspaceInsideTx(transactionDb, {
-          workspace: {
-            name: benchlingWorkspaceName(run),
-            path: run.workspacePath,
-            repoUuid: migrationRunRepoUuid(run),
-            createdAt: Date.parse(run.createdAt),
-            lastOpenedAt: nowMs,
-          },
-          plan: nativePlan,
-        });
-        registeredWorkspaceId = materialized.workspaceId;
-        for (const document of registryDocuments) {
-          materializeBenchlingRegistryProjectionInsideTx(transactionDb, {
-            document,
-            workspaceId: materialized.workspaceId,
+      const { result: workspaceId, cleanupFailure } = runSynchronousCatalogTransaction(
+        input.input.globalDb,
+        input.input.finalizationDeps?.openTransactionDb,
+        (transactionDb) => {
+          const materialized = materializeNativeWorkspaceInsideTx(transactionDb, {
+            workspace: {
+              name: benchlingWorkspaceName(run),
+              path: run.workspacePath,
+              repoUuid: migrationRunRepoUuid(run),
+              createdAt: Date.parse(run.createdAt),
+              lastOpenedAt: nowMs,
+            },
+            plan: nativePlan,
           });
-        }
-        const manifestAfter = nativeWorkspaceManifestFromPlan({
-          workspacePath: run.workspacePath,
-          plan: nativePlan,
-          manifestVersion: 2,
-        });
-        recordNativeCatalogCommit(transactionDb, run.projectionScopeId ?? run.workspaceId, run.id, {
-          workspaceId: materialized.workspaceId,
-          manifest: manifestAfter,
-          replacedEntityIds: [],
-          existingEntityIds: [],
-          publishLims: true,
-        });
-        transactionDb.exec('COMMIT');
-        transactionStarted = false;
-      } catch (error) {
-        if (transactionStarted && transactionDb.inTransaction) transactionDb.exec('ROLLBACK');
-        throw error;
-      } finally {
-        try {
-          transactionHandle.close();
-        } finally {
-          if (globalBusyTimeoutOverridden && priorGlobalBusyTimeout !== null) {
-            input.input.globalDb.pragma(`busy_timeout = ${priorGlobalBusyTimeout}`);
+          for (const document of registryDocuments) {
+            materializeBenchlingRegistryProjectionInsideTx(transactionDb, {
+              document,
+              workspaceId: materialized.workspaceId,
+            });
           }
+          const manifestAfter = nativeWorkspaceManifestFromPlan({
+            workspacePath: run.workspacePath,
+            plan: nativePlan,
+            manifestVersion: 2,
+          });
+          recordNativeCatalogCommit(
+            transactionDb,
+            run.projectionScopeId ?? run.workspaceId,
+            run.id,
+            {
+              workspaceId: materialized.workspaceId,
+              manifest: manifestAfter,
+              replacedEntityIds: [],
+              existingEntityIds: [],
+              publishLims: true,
+            }
+          );
+          return materialized.workspaceId;
         }
+      );
+      registeredWorkspaceId = workspaceId;
+      if (cleanupFailure) {
+        throw new BenchlingMigrationActionRecoveryError(
+          'catalog_commit_uncertain',
+          'Catalog committed but transaction cleanup failed. Resume without restoring displaced paths.',
+          cleanupFailure
+        );
       }
     },
     mergeManifest: async () => {
@@ -744,16 +755,21 @@ async function finalizeNativeV2MigrationAction(input: {
   const writeWorkspaceMarker =
     input.input.finalizationDeps?.writeStagingMarker ?? writeStagingMarker;
   await writeWorkspaceMarker(run, 'unlocked');
-  const unlockedRun: MigrationRun = {
-    ...transitionMigrationRun(run, 'unlocked', now),
-    workspaceDbId: registeredWorkspaceId,
-    repoUuid: migrationRunRepoUuid(run),
-    projectionScopeId:
-      run.projectionScopeId ??
-      workspaceScopeKey(migrationRunRepoUuid(run), registeredWorkspaceId) ??
-      run.workspaceId,
-  };
-  store.saveRun(unlockedRun);
+  const unlockedRun: MigrationRun =
+    run.state === 'unlocked'
+      ? run
+      : {
+          ...transitionMigrationRun(run, 'unlocked', now),
+          workspaceDbId: registeredWorkspaceId,
+          repoUuid: migrationRunRepoUuid(run),
+          projectionScopeId:
+            run.projectionScopeId ??
+            workspaceScopeKey(migrationRunRepoUuid(run), registeredWorkspaceId) ??
+            run.workspaceId,
+        };
+  if (run.state !== 'unlocked') {
+    store.saveRun(unlockedRun);
+  }
   const headCommit = await (input.input.finalizationDeps?.resolveHeadCommit ?? resolveHeadCommit)(
     run.workspacePath
   );
@@ -1199,14 +1215,6 @@ export async function finalizeUnlockedMigrationRecovery(input: {
     : null;
   const collectionProjectionSnapshot = await snapshotCollectionProjection(run.workspacePath);
   const limsSnapshot = await snapshotLimsWorkspace(run.workspacePath);
-  const transactionHandle = (
-    input.finalizationDeps?.openTransactionDb ?? openIsolatedUnlockTransactionDb
-  )(input.globalDb);
-  const transactionDb = transactionHandle.db;
-  let priorGlobalBusyTimeout: number | null = null;
-  let globalBusyTimeoutOverridden = false;
-  let transactionStarted = false;
-  let transactionCommitted = false;
   let createdNativeFolderPaths: string[] = [];
   try {
     createdNativeFolderPaths = await materializeNewNativeFolderPaths(
@@ -1216,33 +1224,21 @@ export async function finalizeUnlockedMigrationRecovery(input: {
     await persistMigrationWorkspaceReport(run, report);
     await rm(destinationIndexPath, { force: true });
 
-    if (transactionDb !== input.globalDb) {
-      const configuredBusyTimeout = input.globalDb.pragma('busy_timeout', {
-        simple: true,
-      }) as unknown;
-      if (
-        typeof configuredBusyTimeout !== 'number' ||
-        !Number.isSafeInteger(configuredBusyTimeout) ||
-        configuredBusyTimeout < 0
-      ) {
-        throw new Error('Global database busy timeout is invalid.');
-      }
-      priorGlobalBusyTimeout = configuredBusyTimeout;
-      input.globalDb.pragma('busy_timeout = 0');
-      globalBusyTimeoutOverridden = true;
-    }
-    transactionDb.exec('BEGIN IMMEDIATE');
-    transactionStarted = true;
-    const materialized = materializeNativeWorkspaceInsideTx(transactionDb, {
-      workspace: {
-        name: benchlingWorkspaceName(run),
-        path: run.workspacePath,
-        repoUuid: migrationRunRepoUuid(run),
-        createdAt: Date.parse(run.createdAt),
-        lastOpenedAt: nowMs,
-      },
-      plan: additivePlan,
-    });
+    const { result: materialized } = runSynchronousCatalogTransaction(
+      input.globalDb,
+      input.finalizationDeps?.openTransactionDb,
+      (transactionDb) =>
+        materializeNativeWorkspaceInsideTx(transactionDb, {
+          workspace: {
+            name: benchlingWorkspaceName(run),
+            path: run.workspacePath,
+            repoUuid: migrationRunRepoUuid(run),
+            createdAt: Date.parse(run.createdAt),
+            lastOpenedAt: nowMs,
+          },
+          plan: additivePlan,
+        })
+    );
     const mergedManifest = mergeNativeWorkspaceManifests(
       withoutRemovedNativeRelationships(
         currentManifest,
@@ -1276,7 +1272,7 @@ export async function finalizeUnlockedMigrationRecovery(input: {
       manifest: mergedManifest,
     });
     if ((additivePlan.limsEntities?.length ?? 0) > 0) {
-      materializeLimsGitExportForWorkspaceIds(transactionDb, [materialized.workspaceId]);
+      materializeLimsGitExportForWorkspaceIds(input.globalDb, [materialized.workspaceId]);
     }
     const forceInclude = await generatedWorkspaceFilesForCommit(run.workspacePath);
     await (input.finalizationDeps?.commitAllIfDirty ?? commitAllIfDirty)(
@@ -1284,8 +1280,6 @@ export async function finalizeUnlockedMigrationRecovery(input: {
       'Add recovered Benchling dependencies',
       { forceInclude }
     );
-    transactionDb.exec('COMMIT');
-    transactionCommitted = true;
     await discardLimsSnapshot(limsSnapshot).catch((error: unknown) => {
       console.warn('[Benchling migration] Failed to remove recovery staging backup:', error);
     });
@@ -1295,9 +1289,6 @@ export async function finalizeUnlockedMigrationRecovery(input: {
       }
     );
   } catch (error) {
-    if (transactionStarted && !transactionCommitted && transactionDb.inTransaction) {
-      transactionDb.exec('ROLLBACK');
-    }
     await restoreFileSnapshot(manifestPath, previousManifest);
     await restoreFileSnapshot(join(run.workspacePath, MACHINE_REPORT_PATH), previousMachineReport);
     await restoreFileSnapshot(join(run.workspacePath, NATIVE_REPORT_PATH), previousNativeReport);
@@ -1306,14 +1297,6 @@ export async function finalizeUnlockedMigrationRecovery(input: {
     await restoreLimsSnapshot(limsSnapshot);
     await removeNewNativeFolderPaths(run.workspacePath, createdNativeFolderPaths);
     throw error;
-  } finally {
-    try {
-      transactionHandle.close();
-    } finally {
-      if (globalBusyTimeoutOverridden && priorGlobalBusyTimeout !== null) {
-        input.globalDb.pragma(`busy_timeout = ${priorGlobalBusyTimeout}`);
-      }
-    }
   }
 }
 
@@ -1351,160 +1334,119 @@ async function finalizeNativeV2UnlockedRecoveryAction(input: {
         )
       )
         return;
-      const transactionHandle = (
-        input.input.finalizationDeps?.openTransactionDb ?? openIsolatedUnlockTransactionDb
-      )(input.input.globalDb);
-      const transactionDb = transactionHandle.db;
-      let priorGlobalBusyTimeout: number | null = null;
-      let globalBusyTimeoutOverridden = false;
-      let transactionStarted = false;
-      let catalogCommitted = false;
-      let cleanupFailure: unknown = null;
-      try {
-        if (transactionDb !== input.input.globalDb) {
-          const configuredBusyTimeout = input.input.globalDb.pragma('busy_timeout', {
-            simple: true,
-          }) as unknown;
-          if (
-            typeof configuredBusyTimeout !== 'number' ||
-            !Number.isSafeInteger(configuredBusyTimeout) ||
-            configuredBusyTimeout < 0
-          ) {
-            throw new Error('Global database busy timeout is invalid.');
-          }
-          priorGlobalBusyTimeout = configuredBusyTimeout;
-          input.input.globalDb.pragma('busy_timeout = 0');
-          globalBusyTimeoutOverridden = true;
-        }
-        transactionDb.exec('BEGIN IMMEDIATE');
-        transactionStarted = true;
-        const retainedIds = new Set(
-          journal.allocations
-            .filter((allocation) => allocation.writeDisposition === 'retain')
-            .map((allocation) => allocation.destinationEntityId)
-        );
-        for (const entity of input.currentManifest.entities) {
-          if (
-            !retainedIds.has(entity.id) ||
-            !('migrationSource' in entity) ||
-            !entity.migrationSource
-          )
-            continue;
-          transactionDb
-            .prepare(
-              `UPDATE catalog_entities SET metadata = json_patch(COALESCE(metadata, '{}'), ?) WHERE id = ? AND workspace_id = ?`
-            )
-            .run(
-              JSON.stringify({ migrationSource: entity.migrationSource }),
-              scopedProjectionId(journal.workspace.projectionScopeId, entity.id),
-              journal.workspace.workspaceDbId
-            );
-        }
-        for (const link of input.reviewedNativeLinks) {
-          if (!run.workspaceDbId) throw new Error('Reviewed native link requires a workspace row.');
-          linkReviewedExactNativeMatch({
-            db: transactionDb,
-            workspaceDbId: run.workspaceDbId,
-            runId: run.id,
-            sourceObject: link.sourceObject,
-            candidateEntityId: link.decision.candidateEntityId,
-            expectedCandidateScientificSha256: link.decision.expectedCandidateScientificSha256,
-          });
-          transactionDb
-            .prepare(
-              `UPDATE catalog_entities SET metadata = json_patch(COALESCE(metadata, '{}'), ?) WHERE id = ?`
-            )
-            .run(
-              JSON.stringify({ migrationSource: link.entity.migrationSource }),
-              link.decision.candidateEntityId
-            );
-        }
-        const materialized = materializeNativeWorkspaceInsideTx(transactionDb, {
-          workspace: {
-            name: benchlingWorkspaceName(run),
-            path: run.workspacePath,
-            repoUuid: migrationRunRepoUuid(run),
-            createdAt: Date.parse(run.createdAt),
-            lastOpenedAt: input.nowMs,
-          },
-          plan: input.additivePlan,
-        });
-        needsSequenceCompletionsAdopted = new Set(materialized.needsSequenceCompletionsAdopted);
-        needsSequenceCompletionsCorroborated = new Set(
-          materialized.needsSequenceCompletionsCorroborated
-        );
-        recordNativeCatalogCommit(
-          transactionDb,
-          run.projectionScopeId ?? run.workspaceId,
-          actionId,
-          {
-            workspaceId: materialized.workspaceId,
-            manifest: input.fullManifest,
-            replacedEntityIds: [
-              ...needsSequenceCompletionsAdopted,
-              ...needsSequenceCompletionsCorroborated,
-              ...(input.additivePlan.existingEntityReplacements ?? []).map(
-                (entry) => entry.entityRawId
-              ),
-            ],
-            existingEntityIds: input.currentManifest.entities.map((entity) => entity.id),
-            publishLims: true,
-            ...(input.additivePlan.removedRelationships
-              ? {
-                  removedRelationships: {
-                    schema: NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
-                    entities: [],
-                    links: input.additivePlan.removedRelationships.catalog.map((link) => ({
-                      sourceId: link.sourceRawId,
-                      targetId: link.targetRawId,
-                      relation: link.relation,
-                    })),
-                    limsLinks: input.additivePlan.removedRelationships.lims.map((link) => ({
-                      id: link.id,
-                      fromEntityId: link.fromEntityRawId,
-                      toEntityId: link.toEntityRawId,
-                      type: link.type,
-                    })),
-                  },
-                }
-              : {}),
-          },
-          input.priorManifest
-        );
-        const committed = readNativeCatalogCommit(
-          transactionDb,
-          run.projectionScopeId ?? run.workspaceId,
-          actionId
-        );
-        if (!committed)
-          throw new Error('Import catalog receipt is missing inside its transaction.');
-        transactionDb.exec('COMMIT');
-        transactionStarted = false;
-        catalogCommitted = true;
-      } catch (error) {
-        if (transactionStarted && transactionDb.inTransaction) transactionDb.exec('ROLLBACK');
-        throw error;
-      } finally {
-        try {
-          try {
-            transactionHandle.close();
-          } finally {
-            if (globalBusyTimeoutOverridden && priorGlobalBusyTimeout !== null) {
-              input.input.globalDb.pragma(`busy_timeout = ${priorGlobalBusyTimeout}`);
-            }
-          }
-        } catch (error) {
-          cleanupFailure = error;
-        }
-      }
-      if (cleanupFailure) {
-        if (catalogCommitted)
-          throw new BenchlingMigrationActionRecoveryError(
-            'catalog_commit_uncertain',
-            'Catalog committed but transaction cleanup failed. Resume without restoring displaced paths.',
-            cleanupFailure
+      const { result: committedCompletions, cleanupFailure } = runSynchronousCatalogTransaction(
+        input.input.globalDb,
+        input.input.finalizationDeps?.openTransactionDb,
+        (transactionDb) => {
+          const retainedIds = new Set(
+            journal.allocations
+              .filter((allocation) => allocation.writeDisposition === 'retain')
+              .map((allocation) => allocation.destinationEntityId)
           );
-        throw cleanupFailure;
+          for (const entity of input.currentManifest.entities) {
+            if (
+              !retainedIds.has(entity.id) ||
+              !('migrationSource' in entity) ||
+              !entity.migrationSource
+            )
+              continue;
+            transactionDb
+              .prepare(
+                `UPDATE catalog_entities SET metadata = json_patch(COALESCE(metadata, '{}'), ?) WHERE id = ? AND workspace_id = ?`
+              )
+              .run(
+                JSON.stringify({ migrationSource: entity.migrationSource }),
+                scopedProjectionId(journal.workspace.projectionScopeId, entity.id),
+                journal.workspace.workspaceDbId
+              );
+          }
+          for (const link of input.reviewedNativeLinks) {
+            if (!run.workspaceDbId) throw new Error('Reviewed native link requires a workspace row.');
+            linkReviewedExactNativeMatch({
+              db: transactionDb,
+              workspaceDbId: run.workspaceDbId,
+              runId: run.id,
+              sourceObject: link.sourceObject,
+              candidateEntityId: link.decision.candidateEntityId,
+              expectedCandidateScientificSha256: link.decision.expectedCandidateScientificSha256,
+            });
+            transactionDb
+              .prepare(
+                `UPDATE catalog_entities SET metadata = json_patch(COALESCE(metadata, '{}'), ?) WHERE id = ?`
+              )
+              .run(
+                JSON.stringify({ migrationSource: link.entity.migrationSource }),
+                link.decision.candidateEntityId
+              );
+          }
+          const materialized = materializeNativeWorkspaceInsideTx(transactionDb, {
+            workspace: {
+              name: benchlingWorkspaceName(run),
+              path: run.workspacePath,
+              repoUuid: migrationRunRepoUuid(run),
+              createdAt: Date.parse(run.createdAt),
+              lastOpenedAt: input.nowMs,
+            },
+            plan: input.additivePlan,
+          });
+          const adopted = new Set(materialized.needsSequenceCompletionsAdopted);
+          const corroborated = new Set(materialized.needsSequenceCompletionsCorroborated);
+          recordNativeCatalogCommit(
+            transactionDb,
+            run.projectionScopeId ?? run.workspaceId,
+            actionId,
+            {
+              workspaceId: materialized.workspaceId,
+              manifest: input.fullManifest,
+              replacedEntityIds: [
+                ...adopted,
+                ...corroborated,
+                ...(input.additivePlan.existingEntityReplacements ?? []).map(
+                  (entry) => entry.entityRawId
+                ),
+              ],
+              existingEntityIds: input.currentManifest.entities.map((entity) => entity.id),
+              publishLims: true,
+              ...(input.additivePlan.removedRelationships
+                ? {
+                    removedRelationships: {
+                      schema: NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
+                      entities: [],
+                      links: input.additivePlan.removedRelationships.catalog.map((link) => ({
+                        sourceId: link.sourceRawId,
+                        targetId: link.targetRawId,
+                        relation: link.relation,
+                      })),
+                      limsLinks: input.additivePlan.removedRelationships.lims.map((link) => ({
+                        id: link.id,
+                        fromEntityId: link.fromEntityRawId,
+                        toEntityId: link.toEntityRawId,
+                        type: link.type,
+                      })),
+                    },
+                  }
+                : {}),
+            },
+            input.priorManifest
+          );
+          const committed = readNativeCatalogCommit(
+            transactionDb,
+            run.projectionScopeId ?? run.workspaceId,
+            actionId
+          );
+          if (!committed)
+            throw new Error('Import catalog receipt is missing inside its transaction.');
+          return { adopted, corroborated };
+        }
+      );
+      needsSequenceCompletionsAdopted = committedCompletions.adopted;
+      needsSequenceCompletionsCorroborated = committedCompletions.corroborated;
+      if (cleanupFailure) {
+        throw new BenchlingMigrationActionRecoveryError(
+          'catalog_commit_uncertain',
+          'Catalog committed but transaction cleanup failed. Resume without restoring displaced paths.',
+          cleanupFailure
+        );
       }
     },
     mergeManifest: async () => {
@@ -2890,24 +2832,46 @@ type LimsWorkspaceSnapshot = {
   existed: boolean;
 };
 
-function openIsolatedUnlockTransactionDb(globalDb: Database.Database): {
-  db: Database.Database;
-  close: () => void;
-} {
-  if (!globalDb.name || globalDb.name === ':memory:') {
+function runSynchronousCatalogTransaction<T>(
+  globalDb: Database.Database,
+  openTransactionDb: MigrationUnlockFinalizationDeps['openTransactionDb'] | undefined,
+  work: (transactionDb: Database.Database) => T
+): { result: T; cleanupFailure: unknown } {
+  let handle: { db: Database.Database; close: () => void };
+  if (openTransactionDb) {
+    handle = openTransactionDb(globalDb);
+  } else {
     if (globalDb.inTransaction) {
       throw new Error('Migration unlock cannot start inside another database transaction.');
     }
-    return { db: globalDb, close: () => undefined };
+    handle = { db: globalDb, close: () => undefined };
   }
-  const transactionDb = new Database(globalDb.name);
-  transactionDb.pragma('synchronous = FULL');
-  transactionDb.pragma('foreign_keys = ON');
-  transactionDb.pragma('busy_timeout = 5000');
-  return {
-    db: transactionDb,
-    close: () => transactionDb.close(),
-  };
+  const transactionDb = handle.db;
+  let transactionStarted = false;
+  let committed = false;
+  let cleanupFailure: unknown = null;
+  let result!: T;
+  try {
+    transactionDb.exec('BEGIN IMMEDIATE');
+    transactionStarted = true;
+    result = work(transactionDb);
+    transactionDb.exec('COMMIT');
+    transactionStarted = false;
+    committed = true;
+  } catch (error) {
+    if (transactionStarted && transactionDb.inTransaction) {
+      transactionDb.exec('ROLLBACK');
+    }
+    throw error;
+  } finally {
+    try {
+      handle.close();
+    } catch (error) {
+      cleanupFailure = error;
+    }
+  }
+  if (cleanupFailure && !committed) throw cleanupFailure;
+  return { result, cleanupFailure };
 }
 
 async function snapshotLimsWorkspace(workspacePath: string): Promise<LimsWorkspaceSnapshot> {
