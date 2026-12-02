@@ -409,6 +409,7 @@ interface IndexedGenomeViewerProps
   onViewportRangeChange?: (range: SequenceViewportRange | null) => void;
   onAnnotationIndexBuilt?: (index: AnnotationIndex | null) => void;
   onVisibleAnnotationTypesChange?: (types: ReadonlySet<string>) => void;
+  onAnnotationTrackEdit?: () => void;
   onAnnotationTrackOrderChange?: (orderedTrackIds: ReadonlyArray<string>) => void;
   annotationVisibilityCommand?: Readonly<{
     id: string;
@@ -719,6 +720,7 @@ export function IndexedGenomeViewer({
   onAnnotationIndexBuilt,
   onVisibleAnnotationTypesChange,
   onAnnotationTrackOrderChange,
+  onAnnotationTrackEdit,
   annotationVisibilityCommand = null,
   onLoadPhase,
   onTrackError,
@@ -856,13 +858,14 @@ export function IndexedGenomeViewer({
   const laneLimit = annotationMapperPolicy.laneLimit;
   const commitAnnotationMapperPolicy = useCallback(
     (next: IndexedGenomeAnnotationMapperPolicy) => {
+      onAnnotationTrackEdit?.();
       if (controlledAnnotationMapperPolicy) {
         onAnnotationMapperPolicyChange?.(next);
         return;
       }
       setUncontrolledAnnotationMapperPolicy(next);
     },
-    [controlledAnnotationMapperPolicy, onAnnotationMapperPolicyChange]
+    [controlledAnnotationMapperPolicy, onAnnotationMapperPolicyChange, onAnnotationTrackEdit]
   );
   const publishedPolicyCapabilityCorrectionRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1370,33 +1373,43 @@ export function IndexedGenomeViewer({
   );
 
   const annotationLaneStashRef = useRef<ReadonlySet<string> | null>(null);
-  const toggleVisibleType = useCallback((type: string) => {
-    setVisibleTypes((previous) => {
-      const next = toggleVisibleFeatureType(previous, type);
-      annotationLaneStashRef.current =
-        next.size === 0 && previous.size > 0 ? new Set(previous) : null;
-      return next;
-    });
-  }, []);
-  const setVisibleTypesFromPicker = useCallback((types: ReadonlySet<string>) => {
-    setVisibleTypes((previous) => {
-      const next = new Set(types);
-      annotationLaneStashRef.current =
-        next.size === 0 && previous.size > 0 ? new Set(previous) : null;
-      return next;
-    });
-  }, []);
+  const toggleVisibleType = useCallback(
+    (type: string) => {
+      onAnnotationTrackEdit?.();
+      setVisibleTypes((previous) => {
+        const next = toggleVisibleFeatureType(previous, type);
+        annotationLaneStashRef.current =
+          next.size === 0 && previous.size > 0 ? new Set(previous) : null;
+        return next;
+      });
+    },
+    [onAnnotationTrackEdit]
+  );
+  const setVisibleTypesFromPicker = useCallback(
+    (types: ReadonlySet<string>) => {
+      onAnnotationTrackEdit?.();
+      setVisibleTypes((previous) => {
+        const next = new Set(types);
+        annotationLaneStashRef.current =
+          next.size === 0 && previous.size > 0 ? new Set(previous) : null;
+        return next;
+      });
+    },
+    [onAnnotationTrackEdit]
+  );
   const showTemporarilyRevealedTrack = useCallback(() => {
     if (annotationSearchReveal.kind !== 'temporary') return;
+    onAnnotationTrackEdit?.();
     setVisibleTypes((previous) =>
       persistTemporarilyRevealedTrack(previous, annotationSearchReveal.trackId)
     );
-  }, [annotationSearchReveal]);
+  }, [annotationSearchReveal, onAnnotationTrackEdit]);
   const raiseSearchLaneLimitByOne = useCallback(() => {
     if (laneLimit === null) return;
     changeLaneLimit(laneLimit + 1);
   }, [changeLaneLimit, laneLimit]);
   const toggleAnnotationLane = useCallback(() => {
+    onAnnotationTrackEdit?.();
     setVisibleTypes((previous) => {
       const { next, stash } = toggleAnnotationLaneVisible(
         previous,
@@ -1406,7 +1419,7 @@ export function IndexedGenomeViewer({
       annotationLaneStashRef.current = stash;
       return next;
     });
-  }, [defaultVisibleTypes]);
+  }, [defaultVisibleTypes, onAnnotationTrackEdit]);
 
   const fetchTokenRef = useRef(0);
   const sequenceWindowCoverageRef = useRef<{ startBp: number; endBp: number } | null>(null);

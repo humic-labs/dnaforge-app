@@ -7,6 +7,7 @@ import { mkdir, readdir, readFile, lstat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   canonicalWorkspacePath,
+  WorkspaceFileAlreadyExistsError,
   WorkspaceFilePreconditionError,
   writeWorkspaceTextFileAtomicInMain,
 } from './primer-artifact-files';
@@ -22,6 +23,12 @@ import {
   type SaveTrackViewRequest,
   type TrackViewList,
 } from '../shared/track-view';
+
+function localCreationName(isoTime: string): string {
+  const date = new Date(isoTime);
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}-${two(date.getMinutes())}`;
+}
 
 export class TrackViewLibrary {
   constructor(
@@ -199,11 +206,7 @@ export class TrackViewLibrary {
           destination: { ...destination, path },
         });
       } catch (error) {
-        if (
-          !(error instanceof Error) ||
-          error.message !== 'A track view artifact already exists at that location.'
-        )
-          throw error;
+        if (!(error instanceof WorkspaceFileAlreadyExistsError)) throw error;
         const existing = await this.read(path);
         const sameEdit =
           serializeTrackViewDocument({ ...existing.document, createdAt: updatedAt, updatedAt }) ===
@@ -216,9 +219,50 @@ export class TrackViewLibrary {
     return { ...saved, reconciliation: 'saved-copy' };
   }
 
+  private async createDated(
+    document: TrackViewDocument,
+    workspaceRoot: string
+  ): Promise<SavedTrackView> {
+    const prefix = localCreationName(document.createdAt);
+    for (let number = 1; ; number++) {
+      const name = number === 1 ? prefix : `${prefix} (${number})`;
+      const path = join(workspaceRoot, name + TRACK_VIEW_SUFFIX);
+      try {
+        return await this.save({
+          document: { ...document, name },
+          expectedRevision: null,
+          destination: { workspaceRoot, path },
+        });
+      } catch (error) {
+        if (!(error instanceof WorkspaceFileAlreadyExistsError)) throw error;
+        const stat = await lstat(path);
+        if (stat.isFile() && stat.size <= 4 * 1024 * 1024) {
+          const bytes = await readFile(path, 'utf8');
+          if (bytes === serializeTrackViewDocument({ ...document, name })) return this.read(path);
+          let existing: TrackViewDocument;
+          try {
+            existing = parseTrackViewDocument(bytes);
+          } catch {
+            continue;
+          }
+          if (existing.id === document.id) {
+            throw new WorkspaceFilePreconditionError(
+              'This Track view was already saved with different changes.'
+            );
+          }
+        }
+      }
+    }
+  }
+
   async save(request: SaveTrackViewRequest): Promise<SavedTrackView> {
     const content = serializeTrackViewDocument(request.document);
     const document = parseTrackViewDocument(content);
+    if (request.createDated) {
+      if (request.expectedRevision !== null || request.destination || request.baseDocument)
+        throw new Error('A dated filename can only be allocated for a new Track view.');
+      return this.createDated(document, request.createDated.workspaceRoot ?? this.root);
+    }
     const location = request.destination ?? (await this.location(document.id));
     const { path } = location;
     const inLibrary = this.isLibraryPath(path);

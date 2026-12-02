@@ -8,6 +8,7 @@ import { bbiAdmissionContentIdentity } from './bbi-admission-content-identity';
 export type TrackViewConfiguration = Pick<
   TrackViewDocument,
   | 'reference'
+  | 'sequenceView'
   | 'sequenceDataLayers'
   | 'contactProjection'
   | 'comparisonProjection'
@@ -54,6 +55,7 @@ export function trackViewConfigurationKey(view: TrackViewConfiguration): string 
         chromosomes: reference.chromosomes,
         sequenceIdentity: reference.sequenceIdentity,
       },
+      sequenceView: view.sequenceView,
       viewport,
       sequenceDataLayers: view.sequenceDataLayers,
       contactProjection: view.contactProjection,

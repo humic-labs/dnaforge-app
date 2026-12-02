@@ -120,6 +120,7 @@ export function IndexedGenomeTabRuntime({
   onAnnotationIndexBuilt,
   onVisibleAnnotationTypesChange,
   onAnnotationTrackOrderChange,
+  onAnnotationTrackEdit,
   annotationVisibilityCommand,
   onViewerLoadPhase,
   onTrackError,
@@ -190,6 +191,7 @@ export function IndexedGenomeTabRuntime({
   onAnnotationIndexBuilt: (index: AnnotationIndex | null) => void;
   onVisibleAnnotationTypesChange: (types: ReadonlySet<string>) => void;
   onAnnotationTrackOrderChange: (orderedTrackIds: ReadonlyArray<string>) => void;
+  onAnnotationTrackEdit?: () => void;
   annotationVisibilityCommand: Readonly<{
     id: string;
     visibleTrackIds: ReadonlyArray<string>;
@@ -308,6 +310,7 @@ export function IndexedGenomeTabRuntime({
             onAnnotationIndexBuilt={onAnnotationIndexBuilt}
             onVisibleAnnotationTypesChange={onVisibleAnnotationTypesChange}
             onAnnotationTrackOrderChange={onAnnotationTrackOrderChange}
+            onAnnotationTrackEdit={onAnnotationTrackEdit}
             annotationVisibilityCommand={annotationVisibilityCommand}
             onViewerLoadPhase={onViewerLoadPhase}
             onTrackError={onTrackError}
@@ -425,6 +428,7 @@ function IndexedGenomeTabViewerSurface({
   onAnnotationIndexBuilt,
   onVisibleAnnotationTypesChange,
   onAnnotationTrackOrderChange,
+  onAnnotationTrackEdit,
   annotationVisibilityCommand,
   onViewerLoadPhase,
   onTrackError,
@@ -485,6 +489,7 @@ function IndexedGenomeTabViewerSurface({
   onAnnotationIndexBuilt: (index: AnnotationIndex | null) => void;
   onVisibleAnnotationTypesChange: (types: ReadonlySet<string>) => void;
   onAnnotationTrackOrderChange: (orderedTrackIds: ReadonlyArray<string>) => void;
+  onAnnotationTrackEdit?: () => void;
   annotationVisibilityCommand: Readonly<{
     id: string;
     visibleTrackIds: ReadonlyArray<string>;
@@ -558,6 +563,7 @@ function IndexedGenomeTabViewerSurface({
           onAnnotationIndexBuilt={onAnnotationIndexBuilt}
           onVisibleAnnotationTypesChange={onVisibleAnnotationTypesChange}
           onAnnotationTrackOrderChange={onAnnotationTrackOrderChange}
+          onAnnotationTrackEdit={onAnnotationTrackEdit}
           annotationVisibilityCommand={annotationVisibilityCommand}
           onLoadPhase={onViewerLoadPhase}
           onTrackError={onTrackError}

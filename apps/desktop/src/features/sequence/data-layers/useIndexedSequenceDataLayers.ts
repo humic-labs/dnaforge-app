@@ -168,6 +168,7 @@ export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabS
       ? layers.annotationColorsByIdentity
       : undefined,
     missingColor: annotationColorsSupported ? layers.missingColor : undefined,
+    liveSelection,
     ready: snapshot.status === 'inactive' || snapshot.status === 'ready',
     capture,
     trackControls: {

@@ -1,3 +1,4 @@
+import { getTraceData } from '../../trace/public';
 import { usePresentationListener } from '../../../presentation/PresentationSurface';
 import { supportsWheelMomentum } from '@waypoint/platform/wheel-motion';
 import { type UserMessage } from '@waypoint/user-messages';
@@ -212,6 +213,10 @@ type AutoAnnotateStatus = 'idle' | 'loading' | 'success' | 'error';
 const EMPTY_COLORED_CUT_SITES: ColoredCutSite[] = [];
 
 interface WorkspaceViewerProps {
+  readTrackView?: Pick<
+    React.ComponentProps<typeof SharedSequenceReadViewer>,
+    'attachmentOwnerId' | 'readTrackLayout' | 'onReadTrackLayoutChange'
+  >;
   entityId?: string;
   readOnly?: boolean;
   editingPending?: boolean;
@@ -377,6 +382,7 @@ function orfDocumentIsVisible() {
 
 function WorkspaceViewerInternal({
   entityId,
+  readTrackView,
   readOnly = false,
   editingPending = false,
   savePending = false,
@@ -755,7 +761,10 @@ function WorkspaceViewerInternal({
     },
     [onRestrictionEnzymeDrawerWidthChange]
   );
-  const hasSangerTrace = useSequenceHasSangerTrace(sourceSequence);
+  const hasSangerTrace = useSequenceHasSangerTrace(
+    sourceSequence,
+    readTrackView?.attachmentOwnerId
+  );
   const sharedReadViewerActive =
     !isEditMode &&
     ((surface === 'sequence' && hasSangerTrace) ||
@@ -2600,10 +2609,19 @@ function WorkspaceViewerInternal({
                   tracks={
                     sharedReadViewerActive ? (
                       <SharedSequenceReadViewer
+                        sangerGains={seqView.sangerGains}
+                        readTrackLayout={seqView.readTrackLayout}
+                        onReadTrackLayoutChange={(readTrackLayout) =>
+                          patchSeqView({ readTrackLayout })
+                        }
+                        {...readTrackView}
+                        viewProjection={sequenceViewProjection}
+                        rawPeakPositions={getTraceData(sourceSequence)?.peakPositions}
                         sequence={sequenceWithExtensionPreview}
                         plasmid={webglPlasmid}
                         coordinateSpace={coordinateSpace}
                         alignmentLanes={alignmentLanes}
+                        searchMatches={search.isOpen ? search.matches : undefined}
                         comparison={comparison}
                         selectedAnnotation={
                           comparison ? selectedAnnotation : selectedAnnotationForMinimap
@@ -2630,7 +2648,9 @@ function WorkspaceViewerInternal({
                           search.releaseActiveHighlight();
                           handleSequenceHighlightedRangeChange(range);
                         }}
-                        onViewportChange={handleViewportChange}
+                        onViewportChange={(range) =>
+                          handleViewportChange(range, 'scroll', 'biological')
+                        }
                         scrollToPosition={scrollToPosition}
                         columnNavigation={columnNavigation}
                         scrollCommandId={scrollCommandId}
@@ -2970,7 +2990,7 @@ function WorkspaceViewerInternal({
               {}
               <WorkspaceViewerFindOverlay
                 isOpen={search.isOpen}
-                isGapped={isGapped}
+                isGapped={isGapped && surface !== 'sequence'}
                 query={search.query}
                 mode={search.mode}
                 matchCount={search.matchCount}

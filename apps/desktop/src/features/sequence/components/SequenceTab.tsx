@@ -45,6 +45,7 @@ import {
   useRichSequenceClipboard,
   type ReReadPastedFeatures,
 } from '../../sequence-clipboard/public/use-rich-sequence-clipboard';
+import { useAlignmentTraces } from './use-alignment-traces';
 import { useAlignmentDerivedState } from '../../alignment-manager/public/hooks/useAlignmentDerivedState';
 import { useVerificationStore } from '../../alignment-manager/public/store';
 import { selectAlignmentQueryFiles } from '../../alignment-manager/public/select-alignment-query-files';
@@ -77,6 +78,10 @@ import { AssemblyEditUnsavedDialog } from './AssemblyEditUnsavedDialog';
 
 import { resolveSequenceGeneticCode, type GeneticCodeSpec } from '@waypoint/sequence-utils';
 import { useGeneticCodePrompt } from '../use-genetic-code-prompt';
+import { getTraceData } from '../../trace/public';
+import { useSequenceTrackView } from '../hooks/useSequenceTrackView';
+import { findReadViewTab } from '../sequence-track-view-autosave';
+import { SequenceTrackViewStatus } from './SequenceTrackViewStatus';
 import { SequenceTabWorkspaceCanvas } from './SequenceTabWorkspaceCanvas';
 import { buildSharedAlignmentProjection } from './shared-alignment-projection';
 import { buildSharedSequenceAxis } from './shared-sequence-read-model';
@@ -381,6 +386,15 @@ export function SequenceTab({
   const primerWorkspaceRoot = useMemo(
     () => findWorkspaceRootForPath(workspaceFolders, filePath),
     [workspaceFolders, filePath]
+  );
+  const trackView = useSequenceTrackView(
+    tabId,
+    documentRef,
+    filePath,
+    sequence?.name ?? filePath.split('/').pop() ?? 'Reference',
+    sequence?.sequence.length ?? 0,
+    Boolean(sequence && getTraceData(sequence)),
+    readOnly ? undefined : (primerWorkspaceRoot ?? undefined)
   );
   const packageHistory = useSequencePackageHistory(managedDocument, primerWorkspaceRoot);
 
@@ -1084,28 +1098,26 @@ export function SequenceTab({
     hiddenTrackIds,
     alignedReference,
     alignedQuery,
-    alignmentPanelOpen,
+    alignmentPanelOpen: drawerAlignmentOpen,
     alignmentVisible,
     selectedTrackHidden,
     getTrackMutations,
-  } = useAlignmentDerivedState(sequenceDocumentId);
+  } = useAlignmentDerivedState(
+    sequenceDocumentId,
+    activeDrawer === 'alignments' && isTargetSequence && isActiveView
+      ? undefined
+      : trackView.saved?.document.sequenceView?.alignment
+  );
+  const alignmentPanelOpen =
+    (drawerAlignmentOpen && isTargetSequence && isActiveView && activeDrawer === 'alignments') ||
+    Boolean(trackView.saved?.document.sequenceView?.alignment && trackView.restoredAlignment);
 
-  const alignmentProjection = useMemo(() => {
-    if (!activeSession || !alignmentPanelOpen || !alignmentVisible) return null;
-    const visibleTracks = activeSession.tracks.filter(
+  const visibleAlignmentTracks = useMemo(() => {
+    if (!activeSession || !alignmentPanelOpen || !alignmentVisible) return [];
+    return activeSession.tracks.filter(
       (track) =>
         !hiddenTrackIds.includes(track.id) &&
         (viewMode === 'stacked' || track.id === (selectedTrackId ?? activeSession.tracks[0]?.id))
-    );
-    return buildSharedAlignmentProjection(
-      sequence?.sequence ?? '',
-      visibleTracks.map((track) => ({
-        id: track.id,
-        label: track.label,
-        alignedReference: track.alignment.alignedReference,
-        alignedQuery: track.alignment.alignedQuery,
-      })),
-      selectedTrackId
     );
   }, [
     activeSession,
@@ -1114,8 +1126,26 @@ export function SequenceTab({
     hiddenTrackIds,
     viewMode,
     selectedTrackId,
-    sequence?.sequence,
   ]);
+  const alignmentTraces = useAlignmentTraces(
+    filePath,
+    sequence?.sequence ?? '',
+    visibleAlignmentTracks
+  );
+  const alignmentProjection = useMemo(() => {
+    return buildSharedAlignmentProjection(
+      sequence?.sequence ?? '',
+      visibleAlignmentTracks.map((track) => ({
+        sanger: alignmentTraces.get(track.id),
+        referenceOffset: track.alignment.referenceOffset,
+        id: track.id,
+        label: track.label,
+        alignedReference: track.alignment.alignedReference,
+        alignedQuery: track.alignment.alignedQuery,
+      })),
+      selectedTrackId
+    );
+  }, [alignmentTraces, visibleAlignmentTracks, selectedTrackId, sequence?.sequence]);
 
   const coordinateSpace = useMemo((): CoordinateSpace | undefined => {
     if (alignmentProjection) return alignmentProjection.coordinateSpace;
@@ -2305,14 +2335,11 @@ export function SequenceTab({
       ) {
         throw new Error('The editable sequence package changed before assembly staging.');
       }
-      const canvas = useCanvasStore.getState();
-      const sequenceTab = canvas.findTab('sequence', sequenceDocumentId);
-      if (!sequenceTab || sequenceTab.tabId !== tabId) {
+      const sequenceTab = findReadViewTab(tabId);
+      if (!sequenceTab) {
         throw new Error('The sequence tab closed before its assembly copy could open.');
       }
-      const initialAssemblyEditDesignId = canvas.panels[sequenceTab.panelId]?.tabs.find(
-        (item) => item.id === sequenceTab.tabId
-      )?.assemblyEditDesignId;
+      const initialAssemblyEditDesignId = sequenceTab.tab.assemblyEditDesignId;
       if (metadataDirty || useSequenceStore.getState().isDirty(sequenceDocumentId)) {
         throw new Error(
           'Save or discard unsaved sequence and Metadata edits before staging the assembly.'
@@ -2323,16 +2350,11 @@ export function SequenceTab({
         affectedEntityIds: [sequenceDocumentId, input.constructId],
       });
       const result = await stageHistoricalAssemblyComponents(input);
-      const currentCanvas = useCanvasStore.getState();
-      const stillOpen = currentCanvas.findTab('sequence', sequenceDocumentId);
-      const stillOpenDesignId = stillOpen
-        ? currentCanvas.panels[stillOpen.panelId]?.tabs.find((item) => item.id === stillOpen.tabId)
-            ?.assemblyEditDesignId
-        : undefined;
+      const stillOpen = findReadViewTab(tabId);
       if (
-        !stillOpen ||
-        stillOpen.tabId !== sequenceTab.tabId ||
-        stillOpenDesignId !== initialAssemblyEditDesignId
+        !stillOpen?.tab.sequenceDocument ||
+        sequenceDocumentKey(stillOpen.tab.sequenceDocument) !== sequenceDocumentId ||
+        stillOpen.tab.assemblyEditDesignId !== initialAssemblyEditDesignId
       ) {
         throw new Error(
           'The assembly copy was staged, but the sequence tab changed before it could open.'
@@ -2344,9 +2366,7 @@ export function SequenceTab({
         );
       }
       forgetFinalizedPlasmid(sequenceDocumentId);
-      useCanvasStore
-        .getState()
-        .setSequenceAssemblyEdit(sequenceTab.panelId, sequenceTab.tabId, result.designId);
+      useCanvasStore.getState().setSequenceAssemblyEdit(stillOpen.panel.id, tabId, result.designId);
     },
     [
       managedDocument,
@@ -2467,9 +2487,15 @@ export function SequenceTab({
                 onAcceptExternalChange={acceptExternalChange}
                 onDismissExternalChange={dismissExternalChange}
               />
-              {}
+              <SequenceTrackViewStatus
+                saved={trackView.saved}
+                error={trackView.error}
+                onRename={trackView.rename}
+                onRetry={trackView.retry}
+              />
               <div className="flex-1 min-h-0 relative">
                 <SequenceTabWorkspaceCanvas
+                  readTrackView={trackView.controls}
                   sequenceDocumentId={sequenceDocumentId}
                   readOnly={readOnly}
                   editingPending={editingPending}
@@ -2576,6 +2602,8 @@ export function SequenceTab({
                   onEditCommit={handleEditCommit}
                   onEditDiscard={handleEditDiscard}
                   drawer={{
+                    initialAlignment: trackView.saved?.document.sequenceView?.alignment,
+                    onAlignmentTrackChange: trackView.commitAlignment,
                     readOnly,
                     filePath,
                     sequenceDocumentId,

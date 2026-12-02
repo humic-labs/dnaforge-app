@@ -14,6 +14,7 @@ export class WorkspaceFilePreconditionError extends Error {
   override name = 'WorkspaceFilePreconditionError';
 }
 export class WorkspaceFilePublicationUncertainError extends Error {}
+export class WorkspaceFileAlreadyExistsError extends Error {}
 
 function checkPublication(fsOps: { beforePublish?: (path: string) => void }, path: string): void {
   try {
@@ -292,7 +293,7 @@ async function writeWorkspaceFileAtomicInMain(
         throw commitErrorWithTemporaryPartialEffect(temporaryPath, error, cleanupError);
       }
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        throw new Error(`A ${noun} artifact already exists at that location.`);
+        throw new WorkspaceFileAlreadyExistsError(`A ${noun} artifact already exists at that location.`);
       }
       throw error;
     }

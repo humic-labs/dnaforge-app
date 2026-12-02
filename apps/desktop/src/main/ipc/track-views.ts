@@ -68,7 +68,14 @@ export function registerTrackViewIpcHandlers(): void {
   });
   mainIpc.handle('trackViews:list', () => library.list());
   mainIpc.handle('trackViews:read', (_event, id: string) => library.read(id));
-  mainIpc.handle('trackViews:save', (_event, request: SaveTrackViewRequest) =>
-    library.save(request)
-  );
+  mainIpc.handle('trackViews:save', async (_event, request: SaveTrackViewRequest) => {
+    if (request.createDated?.workspaceRoot) {
+      const root = await assertSafeWritablePath(request.createDated.workspaceRoot, {
+        requireAbsolute: true,
+      });
+      assertKnownWorkspaceContentWritable(getDb(), root);
+      return library.save({ ...request, createDated: { workspaceRoot: root } });
+    }
+    return library.save(request);
+  });
 }

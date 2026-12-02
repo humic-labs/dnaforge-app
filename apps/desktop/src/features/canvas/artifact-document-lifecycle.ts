@@ -1,3 +1,4 @@
+import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
 import { tableDocumentReferenceFromKey } from '../../shared/table-document-reference';
 import { classifyTabSession } from './tab-document-session';
 import { documentLifecycle } from '../../shared/document-lifecycle';
@@ -45,7 +46,10 @@ export function saveTargetForTab(tab: Tab): SaveDocumentTarget {
   if (tab.type === 'sequence') {
     if (session.kind === 'sequence' && session.editor === 'indexed')
       return { kind: 'tab', tabId: tab.id };
-    return { kind: 'sequence-document', documentId: tab.entityId };
+    return {
+      kind: 'sequence-document',
+      documentId: tab.sequenceDocument ? sequenceDocumentKey(tab.sequenceDocument) : tab.entityId,
+    };
   }
   return { kind: 'file', filePath: tab.entityId };
 }

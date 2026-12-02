@@ -23,7 +23,7 @@ export function classifyTabSession(tab: SessionInput): TabDocumentSession {
     if (tab.assemblyEditDesignId)
       return { kind: 'sequence-assembly', designId: tab.assemblyEditDesignId };
     const indexed = Boolean(
-      tab.trackView ||
+      (tab.trackView && !tab.trackView.document.sequenceView) ||
       tab.indexedGenome ||
       tab.sequenceDocument?.kind === 'indexed-sequence' ||
       tab.loadStatus === 'indexed-pending' ||
