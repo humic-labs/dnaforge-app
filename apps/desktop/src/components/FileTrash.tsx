@@ -10,7 +10,7 @@ import type { FileTrashEntry } from '../shared/workspace-file-trash';
 import {
   listFileTrash,
   mutateFileLifecycle,
-} from '../features/workspace/public/file-lifecycle-commands';
+} from '../features/workspace/file-lifecycle-commands';
 
 type Row = FileTrashEntry & { project: WorkspaceFolder };
 

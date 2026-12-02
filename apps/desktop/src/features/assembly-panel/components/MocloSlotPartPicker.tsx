@@ -3,14 +3,14 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useMemo, useState } from 'react';
 import type { GoldenGateEnzyme, SequenceDesign } from '../../design/public/types';
-import { schemaSlotIndexForRegion } from '../../design/public/assembly-slots';
+import { schemaSlotIndexForRegion } from '../../design/assembly-slots';
 import {
   loadMocloCatalogCandidates,
   rankMocloCatalogCandidates,
   type MocloCatalogCandidate,
-} from '../../design/public/moclo-part-catalog';
-import { loadMocloKitDefinitionInventory } from '../../design/public/moclo-kit-definition';
-import { subscribeMocloSchemaCatalog } from '../../design/public/moclo-schema-catalog';
+} from '../../design/moclo-part-catalog';
+import { loadMocloKitDefinitionInventory } from '../../design/moclo-kit-definition';
+import { subscribeMocloSchemaCatalog } from '../../design/moclo-schema-catalog';
 import { MocloPartPicker, type MocloPartPickerCatalogState } from './MocloAssemblyWorkspace';
 import {
   WORKSPACE_RECONCILED_EVENT,

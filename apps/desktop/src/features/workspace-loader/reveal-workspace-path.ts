@@ -1,4 +1,4 @@
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveWorkspaceRevealPath, type WorkspaceFolder } from '../../stores/workspaceStore';
 import type { WorkspaceLibraryEntry } from './workspace-library';
 import type { OpenWorkspaceOptions, WorkspaceSource } from './types';

@@ -11,7 +11,7 @@ beforeAll(async () => {
 
 import { assemblyAccession, trackBindingId } from '@waypoint/genome-data/annotation-catalog';
 
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   inspectSequenceAnnotationTracks,
   subscribeSequenceAnnotationTracks,

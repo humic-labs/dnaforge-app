@@ -5,10 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { PRIMER_COLOR, type Primer as RendererPrimer } from '@waypoint/genome-renderer';
 import type { PrimerDisplay } from '@waypoint/workspace-editor';
 
-import type { PrimerAutoScopeRequest } from '../../primers/public/components/PrimerSearchPanel';
-import type { BindingHit, PrimerSearchResult } from '../../primers/public/primer-search-service';
-import { primerServices } from '../../primers/public/primer-services';
-import type { Primer } from '../../primers/public/types';
+import type { PrimerAutoScopeRequest } from '../../primers/components/PrimerSearchPanel';
+import type { BindingHit, PrimerSearchResult } from '../../primers/primer-search-service';
+import { primerServices } from '../../primers/primer-services';
+import type { Primer } from '../../../shared/primer-artifacts/types';
 import type { IndexedGenomePrimerBinding } from '../../../shared/indexed-genome';
 import { candidatePrimerDisplaysFromSearch } from '../candidate-primer-displays';
 import type { IndexedChromosomeSpan } from './indexed-cut-site-window';

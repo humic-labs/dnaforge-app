@@ -41,14 +41,14 @@ vi.mock('../../db', () => ({
 vi.mock('../../services/sidecar-session', () => ({
   rendererSidecarRequestAuthorityState: async () => 'ready',
 }));
-vi.mock('../canvas/public/store', () => ({ useCanvasStore: { getState: () => mocks.canvas } }));
+vi.mock('../canvas/store', () => ({ useCanvasStore: { getState: () => mocks.canvas } }));
 vi.mock('./hooks/useChat', () => ({
   useChatStore: { getState: () => ({ sendMessage: mocks.send }) },
 }));
-vi.mock('../agent-bridge/public/structure-tools', () => ({
+vi.mock('../agent-bridge/structure-tools/index', () => ({
   handleMolGetScene: vi.fn(async () => ({ ok: true, scene: '' })),
 }));
-vi.mock('../page/public/embeds/structure3d/molecularView', () => ({
+vi.mock('../page/embeds/structure3d/utils/molecularView', () => ({
   coordinateDigest: vi.fn(async (text: string) => {
     const { createHash } = await import('node:crypto');
     return createHash('sha256').update(text).digest('hex');

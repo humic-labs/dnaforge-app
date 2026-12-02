@@ -10,7 +10,7 @@ import {
   type WorkspaceAccess,
   type WorkspaceOwnerDiscovery,
 } from '../shared/workspace-access';
-import { isAbsolutePathLike } from '../shared/path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type Database from 'better-sqlite3';
 import type {
   CatalogEntityRollbackRequest,
@@ -18,7 +18,7 @@ import type {
   CatalogProjectionClearResult,
 } from '../shared/catalog-registration';
 import type { CatalogFileBindingRow } from '../shared/catalog-binding';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { detectCatalogRelocationConflict, rebaseCatalogFileRefsInTx } from './workspace-relocate';
 
 export function rebindCatalogFilesInDb(db: Database.Database, input: CatalogFileRebindRequest) {

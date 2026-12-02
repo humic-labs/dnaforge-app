@@ -6,7 +6,7 @@ import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useRef, useState } from 'react';
 import { Button, TextField, UI_MODAL_LAYER_CLASS } from '../../../components/ui';
 import { safeFocus } from '../../../shared/utils/safeFocus';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { previewProteinArtifactPath } from '../record-proteins';
 import { ProteinSaveLocationPicker } from './ProteinSaveLocationPicker';
 

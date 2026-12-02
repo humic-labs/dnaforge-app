@@ -6,7 +6,11 @@ import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { getShellReadiness, installShellReadiness } from './ipc/shell-readiness';
 import { installSequenceWheelMetadata } from './sequence-wheel-ownership';
 import { installFrameTabNavigation } from './frame-tab-navigation';
-import { mainIpc, sendRendererIpc } from '../shared/ipc-contract';
+import {
+  mainIpc,
+  sendRendererIpc,
+  setTrustedIpcSenderValidator,
+} from '../shared/ipc-contract';
 import {
   app,
   BrowserWindow,
@@ -38,7 +42,7 @@ import { ProfileAlreadyOwnedError } from './profile-already-owned';
 import { RELEASE_BUILD_IDENTITY } from './release-stamp';
 import { isQualificationEphemeralAuthEnabled } from './qualification-auth-state';
 import { migrateClonedDevProfileWorkspacePaths } from './dev-profile-workspace-path-migration';
-import { registerAllIpcHandlers } from './ipc';
+import { registerAllIpcHandlers, stopComputeJobs } from './ipc';
 import { shutdownHostedAiGatewayHandlers } from './ipc/hosted-ai-gateway';
 import { remoteGenomicsRuntime } from './remote-genomics-runtime';
 import { remoteEndpointExplorer } from './remote-endpoint-explorer';
@@ -67,6 +71,7 @@ import {
   skipsStartupRecoveryRelaunchForTest,
   startMainAgentTools,
   startMainFeaturesWithWindow,
+  rebindMainFeaturesWithWindow,
   startMcpHttpServices,
   workspaceSync,
 } from './features';
@@ -127,7 +132,6 @@ import {
   requestSaveAll,
   startSchemaUpdateRecovery,
   openInstallerDownloadPage,
-  _setUpdateDownloadedForTest,
 } from './auto-updater';
 import { shouldAutomaticallyRecoverNewerSchema } from './schema-update-recovery';
 import {
@@ -172,7 +176,11 @@ import {
   startDiagnosticsPhoneHome,
 } from './diagnostics-upload';
 import { reportPriorNativeCrashes } from './native-crash-reporter';
-import { isSafeExternalProtocol, isTrustedRendererUrl } from './security';
+import {
+  buildRendererCspHeader,
+  isSafeExternalProtocol,
+  isTrustedRendererUrl,
+} from './security';
 import {
   assemblyAnnotationSceneResourceRegistry,
   installAssemblyAnnotationSceneProtocol,
@@ -221,6 +229,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 let mainWindowRef: BrowserWindow | null = null;
+let mainWindowLifecycleInitialized = false;
 const mainFeatureContext = { getMainWindow: (): BrowserWindow | null => mainWindowRef };
 
 let terminalPrimaryOwnerRef: number | null = null;
@@ -513,8 +522,13 @@ function resolveDevWindowTitle(): string | null {
 }
 
 async function createWindow(): Promise<BrowserWindow> {
+  const previousWindow = mainWindowRef;
   const window = await mainWindowCreationGate.getOrCreate(mainWindowRef, createWindowOnce);
   mainWindowRef = window;
+  if (mainWindowLifecycleInitialized && window !== previousWindow) {
+    rebindMainFeaturesWithWindow(window, mainFeatureContext);
+    agentToolsBridge.rebindWindow(window);
+  }
 
   retryWorkspaceSyncAfterRendererReady(window);
   return window;
@@ -657,20 +671,6 @@ async function createWindowOnce(): Promise<BrowserWindow> {
       safeOpenExternal(url);
     }
     return { action: 'deny' };
-  });
-
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!isTrustedRendererUrl(url, trustedRendererUrl)) {
-      event.preventDefault();
-      safeOpenExternal(url);
-    }
-  });
-
-  mainWindow.webContents.on('will-redirect', (event, url) => {
-    if (!isTrustedRendererUrl(url, trustedRendererUrl)) {
-      event.preventDefault();
-      safeOpenExternal(url);
-    }
   });
 
   let rendererPid = mainWindow.webContents.getOSProcessId();
@@ -903,7 +903,7 @@ async function init(): Promise<void> {
     appendBootLog('renderer_did_finish_load');
     appendBootLog('recovery_window_ready');
     notifyBootSucceeded('recovery_window');
-    initAutoUpdater(mainWindow, { allowPrerelease: false });
+    initAutoUpdater(mainFeatureContext.getMainWindow, { allowPrerelease: false });
     return;
   }
 
@@ -1117,8 +1117,7 @@ async function init(): Promise<void> {
         ...details.responseHeaders,
         'Cross-Origin-Opener-Policy': ['same-origin'],
         'Cross-Origin-Embedder-Policy': ['require-corp'],
-
-        'Content-Security-Policy': ["frame-src 'self'"],
+        'Content-Security-Policy': [buildRendererCspHeader({ isDev: is.dev })],
       },
     });
   });
@@ -1187,6 +1186,12 @@ async function init(): Promise<void> {
   await prepareMainFeatures(mainFeatureContext);
   workspaceSync.createActions((url) => shell.openExternal(url), mainFeatureContext.getMainWindow);
   workspaceSync.createOrganizationRegistry();
+  setTrustedIpcSenderValidator((event) => {
+    if (!trustedRendererUrlRef) return false;
+    if (!event.sender || event.sender.isDestroyed()) return false;
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) return false;
+    return isTrustedRendererUrl(event.senderFrame.url, trustedRendererUrlRef);
+  });
   registerAllIpcHandlers({
     googleSheetsTrustedRendererUrl: () => trustedRendererUrlRef,
     terminalTrustedRendererUrl: () => trustedRendererUrlRef,
@@ -1209,18 +1214,14 @@ async function init(): Promise<void> {
   const mainWindow = await createWindow();
   mainWindowRef = mainWindow;
   startMainFeaturesWithWindow(mainWindow, mainFeatureContext);
+  mainWindowLifecycleInitialized = true;
   appendBootLog('main_window_created');
 
-  if (!isQualificationEphemeralAuthEnabled()) {
-    if (!isExplicitE2eTestRuntime(process.argv, process.env.WAYPOINT_TEST)) {
-      registerProtocolScheme();
-    }
-  } else {
-    (
-      globalThis as typeof globalThis & {
-        __dnaforgeQualificationProtocolRegistrationSkipped?: boolean;
-      }
-    ).__dnaforgeQualificationProtocolRegistrationSkipped = true;
+  if (
+    !isQualificationEphemeralAuthEnabled() &&
+    !isExplicitE2eTestRuntime(process.argv, process.env.WAYPOINT_TEST)
+  ) {
+    registerProtocolScheme();
   }
   void hydrateOnLaunch();
   protocolReady = true;
@@ -1229,9 +1230,9 @@ async function init(): Promise<void> {
     authority: sidecarSessionAuthority,
     getApiUrl,
     getBridge: () => agentToolsBridge.current(),
-    startBridge: () => agentToolsBridge.start(mainWindow),
+    startBridge: () => agentToolsBridge.start(mainFeatureContext.getMainWindow),
   });
-  agentToolsBridge.installRendererPrompts(mainWindow);
+  agentToolsBridge.installRendererPrompts(mainFeatureContext.getMainWindow);
 
   try {
     checkForVersionUpgrade(getDb());
@@ -1247,11 +1248,11 @@ async function init(): Promise<void> {
 
   await nativeDocuments.start({ editingClient: 'renderer', canAssertNoEditingClient });
 
-  startSidecar(mainWindow, agentToolsBridge.sidecarConnection());
+  startSidecar(mainFeatureContext.getMainWindow, agentToolsBridge.sidecarConnection());
   startMcpHttpServices();
 
   const allowPrerelease = readBetaUpdatesSetting(getDb());
-  initAutoUpdater(mainWindow, { allowPrerelease, database: getDb() });
+  initAutoUpdater(mainFeatureContext.getMainWindow, { allowPrerelease, database: getDb() });
 
   trackAppSessionStarted();
 
@@ -1284,14 +1285,13 @@ export const productStartup = app
   });
 
 app.once('will-quit', () => {
+  stopComputeJobs();
   stopTerminalSessions();
   mainFeaturesWillQuit();
   assemblyAnnotationSceneResourceRegistry.dispose();
   disposeGenomeSearchQueryLifecycles();
   assemblyAnnotationSearchAuthority.dispose();
   assemblyProteinSearchAuthority.dispose();
-  void disposeAssemblyAnnotationSearchQuerySessions();
-  void disposeAssemblyProteinSearchQuerySessions();
 });
 configureUnsavedWorkSaver(
   createNativeDocumentQuitSaver({
@@ -1327,12 +1327,15 @@ productQuit = createQuitPromptBinding({
       freezeRenderer: controls.freezeRenderer,
       restoreRenderer: controls.restoreRenderer,
       concealRenderer: controls.concealRenderer,
+      authorizeQuit: controls.authorizeQuit,
       showUpdateStatus: showMacUpdateStatus,
       killSidecar: async () => {
+        stopComputeJobs();
         await killSidecar();
       },
       closeDatabase: async () => {
         await runShutdownSteps([
+          { name: 'compute job poller', run: stopComputeJobs },
           {
             name: 'native terminal sessions',
             run: async () => {
@@ -1358,6 +1361,14 @@ productQuit = createQuitPromptBinding({
           { name: 'remote endpoint explorer', run: () => remoteEndpointExplorer.stopAll() },
           ...mainFeatureShutdownSteps(),
           { name: 'git read requests', run: shutdownGitReadRequests },
+          {
+            name: 'assembly annotation search query sessions',
+            run: disposeAssemblyAnnotationSearchQuerySessions,
+          },
+          {
+            name: 'assembly protein search query sessions',
+            run: disposeAssemblyProteinSearchQuerySessions,
+          },
           { name: 'hosted AI gateway', run: shutdownHostedAiGatewayHandlers },
           {
             name: 'native document renderer publisher',

@@ -1,22 +1,22 @@
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import { platform } from '../../../platform';
 import {
   listImportableSheets,
   type LimsEntityKind,
   type LimsImportPlan,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import type { DryRunLimsImportInput } from '../../lims/public/ingress';
-import { prepareLimsImportReview } from '../../lims/public/import-review-client';
+import type { DryRunLimsImportInput } from '../../lims/ingress';
+import { prepareLimsImportReview } from '../../lims/import-review-client';
 import {
   recordImportedPrimers,
   type ImportedPrimerRecordSummary,
-} from '../../lims/public/import-primer-bridge';
+} from '../../lims/import-primer-bridge';
 import {
   recordImportedProteins,
   type ImportedProteinRecordSummary,
-} from '../../lims/public/import-protein-bridge';
+} from '../../lims/import-protein-bridge';
 import { getUserFolders, resolveMultiRootPath, resolveWorkspacePath } from './path-utils';
 
 const columnMappingSchema = z

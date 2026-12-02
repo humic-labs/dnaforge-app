@@ -45,7 +45,7 @@ vi.mock('./PanelContent', () => ({
     );
   },
 }));
-vi.mock('../../page/public/embeds/structure3d/molstar/cache', () => ({
+vi.mock('../../page/embeds/structure3d/molstar/cache', () => ({
   getPaneRendererHostCacheKey: (key: string) => key,
   acquireCachedViewerLease: vi.fn(),
   releaseCachedViewerLease: vi.fn(),

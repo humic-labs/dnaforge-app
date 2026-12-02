@@ -26,7 +26,7 @@ vi.mock('./path-utils', () => ({
 }));
 vi.mock('../../../platform', () => ({ platform: () => ({ fs: { stat: mocks.stat } }) }));
 vi.mock('./open-tab', () => ({ openTabInCanvas: mocks.open }));
-vi.mock('../../canvas/public/store', () => ({
+vi.mock('../../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({
       findTab: () => ({ panelId: 'panel', tabId: 'tab' }),
@@ -35,7 +35,7 @@ vi.mock('../../canvas/public/store', () => ({
     subscribe: () => () => undefined,
   },
 }));
-vi.mock('../../alignment-manager/public/store', () => ({
+vi.mock('../../alignment-manager/store/index', () => ({
   useVerificationStore: {
     subscribe: (listener: () => void) => {
       mocks.listeners.add(listener);
@@ -53,13 +53,13 @@ vi.mock('../../alignment-manager/public/store', () => ({
   },
 }));
 vi.mock('../../../services/managed-operations', () => ({ managedOperations: {} }));
-vi.mock('../../alignment-manager/public/inspect-mutation-protein', () => ({
+vi.mock('../../alignment-manager/inspect-mutation-protein', () => ({
   inspectMutationProtein: vi.fn(),
 }));
-vi.mock('../../structure-drawer/public/state/selected-codon-registry', () => ({
+vi.mock('../../structure-drawer/state/selected-codon-registry', () => ({
   getWorkspaceResidueSelectionsStore: vi.fn(),
 }));
-vi.mock('../../structure-drawer/public/structure-inspection', () => ({
+vi.mock('../../structure-drawer/structure-inspection', () => ({
   structureInspectionId: vi.fn(),
 }));
 vi.mock('../../structure-drawer/public/inspection-allele', () => ({

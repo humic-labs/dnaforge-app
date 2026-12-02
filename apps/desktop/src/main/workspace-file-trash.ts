@@ -24,7 +24,7 @@ import {
   type WorkspaceFileTrashRequest,
   type WorkspaceFileTrashResult,
 } from '../shared/workspace-file-trash';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { assertPhysicalPackageMember } from './workspace-git/package-member-boundary';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { syncDirectory } from './fs-durability';

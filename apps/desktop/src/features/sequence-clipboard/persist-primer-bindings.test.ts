@@ -4,9 +4,9 @@ import type {
   PrimerBindingOwnershipStore,
 } from './primer-binding-ownership';
 import type { BoundPrimer, CreateBindingInput, Primer } from '../primers/types';
-import { useSequenceStore } from '../sequence/public/store';
-import { persistSequenceDocument } from '../sequence/public/persist-sequence-document';
-vi.mock('../primers/public/primer-services', () => ({
+import { useSequenceStore } from '../sequence/store';
+import { persistSequenceDocument } from '../sequence/persist-sequence-document';
+vi.mock('../primers/primer-services', () => ({
   primerServices: { persistence: undefined },
 }));
 vi.mock('../../platform', () => ({

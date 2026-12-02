@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from types import MappingProxyType
 
-from .agent_manifest_paths import agent_tool_manifest_path
+from .agent.manifest_paths import agent_tool_manifest_path
 
 MANAGED_OPERATION_CAPABILITIES = frozenset(
     {

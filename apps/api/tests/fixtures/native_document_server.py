@@ -14,12 +14,12 @@ from dnaforge_annotation.contract import AnnotationRequest, AnnotationResult
 from dnaforge_annotation.identity import annotation_input_revision
 from fastapi import FastAPI
 
-from src.annotation_document_contract import AnnotationDocumentSelection
-from src.annotation_result_authority import result_sha256 as _result_sha256
+from src.annotation.document_contract import AnnotationDocumentSelection
+from src.annotation.managed_document_actions import ManagedAnnotationDocumentActions
+from src.annotation.result_authority import result_sha256 as _result_sha256
 from src.control_plane import ControlPlaneStore
-from src.managed_annotation_document_actions import ManagedAnnotationDocumentActions
-from src.operation_agent_authority import validate_operation_principal
 from src.operations import ManagedOperationService, OperationPrincipal
+from src.operations.agent_authority import validate_operation_principal
 from src.routes.native_documents import router as native_router
 from src.routes.operations import router as operations_router
 from src.security.local_access import LocalAccessMiddleware

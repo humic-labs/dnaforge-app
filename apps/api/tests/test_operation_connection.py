@@ -4,7 +4,7 @@ import stat
 import subprocess
 import sys
 
-from src.operation_connection import (
+from src.operations.connection import (
     process_alive,
     prune_dead_operation_connections,
     publish_operation_connection,
@@ -85,7 +85,7 @@ def test_prune_spares_a_successor_that_replaced_the_receipt(tmp_path, monkeypatc
         os.replace(replacement, path)
         return False
 
-    monkeypatch.setattr("src.operation_connection.process_alive", successor_publishes)
+    monkeypatch.setattr("src.operations.connection.process_alive", successor_publishes)
     prune_dead_operation_connections(tmp_path)
     assert json.loads(path.read_text())["pid"] == os.getpid()
 

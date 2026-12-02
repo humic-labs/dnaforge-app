@@ -4,7 +4,7 @@ import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { useCommandRegistry, COMMAND_IDS } from '../../../commands';
 import { formatSelectionTm } from './format-selection-tm';
-import type { LocalTmReadout } from '../../design/public/algorithms/local-tm';
+import type { LocalTmReadout } from '../../design/algorithms/local-tm';
 import type { SequenceSelectionPreviewStore } from './sequence-selection-preview';
 import {
   useSequenceSelectionStatistics,

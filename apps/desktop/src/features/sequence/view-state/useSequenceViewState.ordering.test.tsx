@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { readSequenceViewMemory, sequenceViewMemoryKey } from './sequence-view-state';
 import { useSequenceViewState } from './useSequenceViewState';
 

@@ -15,11 +15,10 @@ import {
   updateSessionTokens,
 } from './auth/session-store';
 import {
-  _cancelUpdateInstallIntentForTest,
-  _emitUpdateDownloadedForTest,
   _setUpdateDownloadedForTest,
   installUpdate,
   prepareUpdateInstallIntent,
+  restoreDownloadedUpdateAfterQuitCancellation,
 } from './auto-updater';
 import { setMigrationJournalObserverForTest } from './benchling-migration/action-journal';
 import { getDirtyState } from './dirty-state-cache';
@@ -42,17 +41,8 @@ import {
 import { setSequenceSaveVerificationForTest } from './sequence-save-verification-test-seam';
 import { createNativeSequenceDocumentResolver } from './native-sequence-document-resolver';
 import { handleBeforeQuit } from './quit-orchestration';
-import {
-  getTestHealthProbeLatchState,
-  getTestRefreshResultLatchState,
-  killSidecar,
-  releaseTestHealthProbe,
-  releaseTestRefreshResult,
-  setTestSidecarStatus,
-  getSidecarProcessPid,
-} from './sidecar';
+import { killSidecar, getSidecarProcessPid } from './sidecar';
 import { sidecarFetch, sidecarSessionAuthority } from './sidecar-session-runtime';
-import { setSequenceImportBeforeClaimForTest } from './workspace-git/import';
 import {
   acquireWorkspaceSyncMutationLease,
   withWorkspaceMutation,
@@ -81,11 +71,6 @@ export function installMainTestBridge(deps: MainTestBridgeDeps): void {
     hit: boolean;
     release?: () => void;
   } | null = null;
-  let sequenceImportClaimBarrier: {
-    path: string | null;
-    wait: Promise<void>;
-    release: () => void;
-  } | null = null;
   let heldSequenceImportLeaseRelease: (() => void) | null = null;
   let sequenceSaveProductPause: {
     packageId: string;
@@ -109,12 +94,6 @@ export function installMainTestBridge(deps: MainTestBridgeDeps): void {
     if (!pause || pause.packageId !== checkpoint.packageId) return;
     pause.checkpoint = checkpoint;
     await pause.wait;
-  });
-  setSequenceImportBeforeClaimForTest(async (path) => {
-    const barrier = sequenceImportClaimBarrier;
-    if (!barrier) return;
-    barrier.path = path;
-    await barrier.wait;
   });
   setMigrationJournalObserverForTest(async (workspacePath, journal) => {
     const barrier = migrationBarrier;
@@ -274,21 +253,6 @@ export function installMainTestBridge(deps: MainTestBridgeDeps): void {
       return bridge.callTool(request);
     },
     cancelRendererToolCallsForTurn,
-    pauseSequenceImportBeforeClaimForTest: () => {
-      if (sequenceImportClaimBarrier) {
-        throw new Error('A sequence import destination claim is already paused.');
-      }
-      let release: () => void = () => undefined;
-      const wait = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      sequenceImportClaimBarrier = { path: null, wait, release };
-    },
-    sequenceImportClaimBarrierPathForTest: () => sequenceImportClaimBarrier?.path ?? null,
-    releaseSequenceImportBeforeClaimForTest: () => {
-      sequenceImportClaimBarrier?.release();
-      sequenceImportClaimBarrier = null;
-    },
     holdWorkspaceMutationLeaseForTest: async (workspaceRoot: string) => {
       if (heldSequenceImportLeaseRelease) {
         throw new Error('A workspace mutation lease is already held by the test bridge.');
@@ -415,8 +379,16 @@ export function installMainTestBridge(deps: MainTestBridgeDeps): void {
     getDirtyState,
     installUpdate,
     prepareUpdateInstallIntentForTest: prepareUpdateInstallIntent,
-    cancelUpdateInstallIntentForTest: _cancelUpdateInstallIntentForTest,
-    emitUpdaterDownloadForTest: _emitUpdateDownloadedForTest,
+    cancelUpdateInstallIntentForTest: async (): Promise<void> => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      restoreDownloadedUpdateAfterQuitCancellation();
+    },
+    emitUpdaterDownloadForTest: async (
+      info: import('electron-updater').UpdateDownloadedEvent
+    ): Promise<void> => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      updaterPackage.autoUpdater.emit('update-downloaded', info);
+    },
     setUpdateDownloaded: _setUpdateDownloadedForTest,
 
     probeFailedSidecarUpdateHandoff: async () => {
@@ -493,17 +465,12 @@ export function installMainTestBridge(deps: MainTestBridgeDeps): void {
         token: snapshot.token,
       };
     },
-    getSidecarHealthProbeLatchState: getTestHealthProbeLatchState,
     getOwnedSidecarScheduling: () => {
       const pid = getSidecarProcessPid();
       if (pid === null) return { pid: null, priority: null, lowered: false };
       const priority = getPriority(pid);
       return { pid, priority, lowered: priority > getPriority(process.pid) };
     },
-    releaseSidecarHealthProbe: releaseTestHealthProbe,
-    getSidecarRefreshResultLatchState: getTestRefreshResultLatchState,
-    releaseSidecarRefreshResult: releaseTestRefreshResult,
-    setSidecarStatus: setTestSidecarStatus,
     sidecarRequest: async (path: string) => {
       const response = await sidecarFetch(path);
       return {

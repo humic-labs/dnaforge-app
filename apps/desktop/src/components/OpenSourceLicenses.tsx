@@ -8,7 +8,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } 
 import { createPortal } from 'react-dom';
 import type { EditorView } from '@codemirror/view';
 import { platform } from '../platform';
-import { useDarkMode } from '../shared/context/DarkModeContext';
+import { useDarkMode } from '../context/DarkModeContext';
 import type { ThirdPartyNotices } from '../shared/ipc/third-party-notices.contract';
 import { CloseIcon } from './icons';
 import { SETTINGS_SECONDARY_BUTTON_CLASS } from './SettingsSubsection';

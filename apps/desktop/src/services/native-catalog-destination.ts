@@ -10,7 +10,7 @@ import {
 } from '../db/workspace-catalog';
 import { isSequencePackageFileKind } from '../db/sequence-package';
 import { resolveSequencePackageProductPath } from '../features/sequence/sequence-package-product';
-import { pathIsAtOrUnder, pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathIsAtOrUnder, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { stripWorkspaceScope } from '../shared/workspace-scoped-identity';
 import type { TabType } from '../features/canvas/types';
 import {
@@ -21,7 +21,7 @@ import {
 import { platform } from '../platform';
 import { getTabTypeForFile } from '../utils/fileTypes';
 import { inferCatalogFileKind } from '../shared/catalog-file-kind';
-import { isEntityRecordArtifactProjection } from '../shared/registry-file-types';
+import { isEntityRecordArtifactProjection } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import type { FastaKindReadAuthority } from '../shared/fasta-kind';
 
 export type NativeCatalogDestination = {

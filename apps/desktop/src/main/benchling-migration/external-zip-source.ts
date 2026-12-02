@@ -7,7 +7,7 @@ import type { ExternalZipEntryEvidence, ExternalZipSource } from '../../shared/b
 import {
   isExactProviderStableId,
   providerObjectClassForStableId,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import {
   DEFAULT_NATIVE_EXPORT_ARCHIVE_LIMITS,
   inspectNativeExportArchive,

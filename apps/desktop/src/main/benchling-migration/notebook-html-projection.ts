@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { staticSvgImage } from './static-svg-image';
+import {
+  decodeHtmlEntities,
+  parseBoundedHtml,
+  type HtmlElement,
+  type HtmlNode,
+  type HtmlText,
+} from './html-document';
 import type { JSONContent } from '@tiptap/core';
 import {
   buildNotebookPackageDocument,
@@ -19,7 +26,7 @@ import {
   isSafeProviderCanonicalUrl,
   providerObjectClassForStableId,
   providerStableIdFromUrl,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { isSafeWorkspaceRelativePath } from './safe-workspace-path';
 
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
@@ -31,6 +38,7 @@ const BLOCK_TAGS = new Set([
   'div',
   'dl',
   'fieldset',
+  'figcaption',
   'figure',
   'footer',
   'form',
@@ -51,22 +59,6 @@ const BLOCK_TAGS = new Set([
   'section',
   'table',
   'ul',
-]);
-const VOID_TAGS = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr',
 ]);
 const ARTIFACT_TAGS = new Set(['audio', 'canvas', 'embed', 'iframe', 'object', 'svg', 'video']);
 const SAFE_EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
@@ -137,16 +129,6 @@ const WARNING = Object.freeze({
   clampedListDepth:
     'A Benchling list row was nested deeper than its exported ancestors; DNAForge preserved it at the deepest available level.',
 });
-
-type HtmlText = { kind: 'text'; value: string };
-type HtmlElement = {
-  kind: 'element';
-  tag: string;
-  attrs: Record<string, string>;
-  children: HtmlNode[];
-  svgSource?: string;
-};
-type HtmlNode = HtmlText | HtmlElement;
 
 type TipTapMark = { type: string; attrs?: Record<string, unknown> };
 type TipTapNode = JSONContent;
@@ -253,12 +235,6 @@ type ProjectionContext = {
   incrementalProjectionBytes: number;
   migrationRunId: string | null;
   notebookPackagePath: string | null;
-};
-
-type HtmlParseBudget = {
-  nodes: number;
-  attributes: number;
-  attributeBytes: number;
 };
 
 export function buildNotebookHtmlProjection(
@@ -1002,17 +978,80 @@ function convertBenchlingProtocolStep(
 }
 
 function convertFigure(element: HtmlElement, context: ProjectionContext): TipTapNode[] {
-  const image = findFirstDescendant(element, (node) => node.tag === 'img');
-  if (!image) return convertFlow(element.children, context);
-  const caption = findFirstDescendant(element, (node) => node.tag === 'figcaption');
-  const projected = convertImage(image, context);
-  if (projected.attrs?.data && caption) {
-    projected.attrs.data = {
-      ...(projected.attrs.data as Record<string, unknown>),
-      caption: collapsedText(caption),
-    };
+  const images = findAllDescendants(element, (node) => node.tag === 'img');
+  if (images.length === 0) return convertFlow(element.children, context);
+  const captions = findAllDescendants(element, (node) => node.tag === 'figcaption');
+  const primaryImage = images.length === 1 ? images[0] : null;
+  const primaryCaption = primaryImage && captions.length >= 1 ? captions[0] : null;
+  const output: TipTapNode[] = [];
+  let inlineBuffer: HtmlNode[] = [];
+
+  const flushInline = () => {
+    if (inlineBuffer.length === 0) return;
+    output.push(...convertFlow(inlineBuffer, context));
+    inlineBuffer = [];
+  };
+
+  const hasTargetedDescendant = (node: HtmlElement): boolean =>
+    findFirstDescendant(
+      node,
+      (candidate) => candidate.tag === 'img' || candidate === primaryCaption
+    ) !== null;
+
+  const visitChildren = (nodes: HtmlNode[]): void => {
+    for (const node of nodes) {
+      if (node.kind === 'element' && isIgnorableBenchlingUiChrome(node)) continue;
+      if (node.kind === 'element' && node === primaryCaption) continue;
+      if (node.kind === 'element' && node.tag === 'img') {
+        flushInline();
+        const projected = convertImage(node, context);
+        if (node === primaryImage && primaryCaption && projected.attrs?.data) {
+          projected.attrs.data = {
+            ...(projected.attrs.data as Record<string, unknown>),
+            caption: collapsedText(primaryCaption),
+          };
+        }
+        output.push(projected);
+        continue;
+      }
+      if (node.kind === 'element' && hasTargetedDescendant(node)) {
+        flushInline();
+        visitChildren(node.children);
+        continue;
+      }
+      if (node.kind === 'element' && (BLOCK_TAGS.has(node.tag) || isArtifactWidget(node))) {
+        flushInline();
+        output.push(...convertBlock(node, context));
+        continue;
+      }
+      inlineBuffer.push(node);
+    }
+  };
+
+  visitChildren(element.children);
+  flushInline();
+  return output;
+}
+
+function findAllDescendants(
+  element: HtmlElement,
+  predicate: (candidate: HtmlElement) => boolean
+): HtmlElement[] {
+  const matches: HtmlElement[] = [];
+  const stack: HtmlElement[] = [];
+  for (let index = element.children.length - 1; index >= 0; index -= 1) {
+    const child = element.children[index];
+    if (child.kind === 'element') stack.push(child);
   }
-  return [projected, ...projectNestedArtifactWidgets(element, context)];
+  while (stack.length > 0) {
+    const candidate = stack.pop() as HtmlElement;
+    if (predicate(candidate)) matches.push(candidate);
+    for (let index = candidate.children.length - 1; index >= 0; index -= 1) {
+      const child = candidate.children[index];
+      if (child.kind === 'element') stack.push(child);
+    }
+  }
+  return matches;
 }
 
 function convertBenchlingLinkedFilePreview(
@@ -1787,7 +1826,7 @@ function reserveLocalLinkReference(budget: LocalLinkReferenceBudget, value: stri
 }
 
 function localLinkKeys(value: string, sourceBaseUrl: string): string[] {
-  const trimmed = decodeEntities(String(value ?? '')).trim();
+  const trimmed = decodeHtmlEntities(String(value ?? '')).trim();
   if (!trimmed) return [];
   const keys = new Set<string>();
   addLocalLinkKey(keys, `raw:${trimmed}`);
@@ -2049,7 +2088,7 @@ function linkedFileAttachmentCandidate(
 }
 
 function normalizeLinkedFileName(value: string): string {
-  return decodeEntities(value)
+  return decodeHtmlEntities(value)
     .normalize('NFC')
     .trim()
     .replace(/\.(?:png|jpe?g|gif|webp)$/iu, '')
@@ -2103,7 +2142,7 @@ function validateAttachmentBinding(
 }
 
 function attachmentKeys(value: string): string[] {
-  const trimmed = decodeEntities(String(value ?? '')).trim();
+  const trimmed = decodeHtmlEntities(String(value ?? '')).trim();
   if (!trimmed) return [];
   const withoutFragment = trimmed.split('#')[0];
   const withoutQuery = withoutFragment.split('?')[0].replace(/\\/g, '/');
@@ -2117,79 +2156,12 @@ function attachmentKeys(value: string): string[] {
 }
 
 function parseHtml(source: string): HtmlElement {
-  const htmlBytes = Buffer.byteLength(source, 'utf8');
-  if (htmlBytes === 0 || htmlBytes > NOTEBOOK_HTML_PROJECTION_LIMITS.maximumHtmlBytes) {
-    throw new Error('Notebook HTML exceeds the bounded input limit.');
-  }
-  const root: HtmlElement = { kind: 'element', tag: 'root', attrs: {}, children: [] };
-  const stack: HtmlElement[] = [root];
-  const svgStarts = new WeakMap<HtmlElement, number>();
-  const budget: HtmlParseBudget = { nodes: 1, attributes: 0, attributeBytes: 0 };
-  let cursor = 0;
-
-  while (cursor < source.length) {
-    const opening = source.indexOf('<', cursor);
-    if (opening < 0) {
-      appendText(currentElement(stack, root), source.slice(cursor), budget);
-      break;
-    }
-    appendText(currentElement(stack, root), source.slice(cursor, opening), budget);
-    if (source.startsWith('<!--', opening)) {
-      const commentEnd = source.indexOf('-->', opening + 4);
-      cursor = commentEnd < 0 ? source.length : commentEnd + 3;
-      continue;
-    }
-    const closing = findTagEnd(source, opening + 1);
-    if (closing < 0) {
-      appendText(currentElement(stack, root), source.slice(opening), budget);
-      break;
-    }
-    const token = source.slice(opening + 1, closing).trim();
-    cursor = closing + 1;
-    if (Buffer.byteLength(token, 'utf8') > NOTEBOOK_HTML_PROJECTION_LIMITS.maximumTagBytes) {
-      throw new Error('Notebook HTML tag exceeds the bounded input limit.');
-    }
-    if (!token || token.startsWith('!') || token.startsWith('?')) continue;
-    if (token.startsWith('/')) {
-      const tag = token.slice(1).trim().split(/\s+/)[0].toLowerCase();
-      const match = stack.findLastIndex((element) => element.tag === tag);
-      if (match > 0) {
-        const matched = stack[match];
-        const start = svgStarts.get(matched);
-        if (start !== undefined) matched.svgSource = source.slice(start, cursor);
-        stack.length = match;
-      }
-      continue;
-    }
-    const selfClosing = token.endsWith('/');
-    const normalized = selfClosing ? token.slice(0, -1).trim() : token;
-    const tagMatch = normalized.match(/^([^\s/>]+)/);
-    if (!tagMatch) continue;
-    const tag = tagMatch[1].toLowerCase();
-    if (NON_RENDERED_CONTAINER_TAGS.has(tag)) {
-      if (!selfClosing) cursor = skipNonRenderedContainer(source, cursor, tag);
-      continue;
-    }
-    consumeHtmlNode(budget);
-    const element: HtmlElement = {
-      kind: 'element',
-      tag,
-      attrs: parseAttributes(normalized.slice(tagMatch[0].length), budget),
-      children: [],
-    };
-    if (tag === 'svg' && !stack.some((parent) => parent.tag === 'svg')) {
-      if (selfClosing) element.svgSource = source.slice(opening, cursor);
-      else svgStarts.set(element, opening);
-    }
-    currentElement(stack, root).children.push(element);
-    if (!selfClosing && !VOID_TAGS.has(tag)) {
-      if (stack.length >= NOTEBOOK_HTML_PROJECTION_LIMITS.maximumDepth + 1) {
-        throw new Error('Notebook HTML exceeds the bounded nesting-depth limit.');
-      }
-      stack.push(element);
-    }
-  }
-  return root;
+  return parseBoundedHtml(source, NOTEBOOK_HTML_PROJECTION_LIMITS, {
+    nonRenderedTags: NON_RENDERED_CONTAINER_TAGS,
+    normalizeText: replaceNonWhitespaceControlCharacters,
+    normalizeAttribute: replaceControlCharacters,
+    captureSvgSources: true,
+  });
 }
 
 function extractBenchlingEntryExportMetadata(
@@ -2316,96 +2288,6 @@ function findContentRoot(root: HtmlElement): HtmlElement {
     }
   }
   return firstMain ?? firstBody ?? root;
-}
-
-function findTagEnd(source: string, start: number): number {
-  let quote: string | null = null;
-  for (let index = start; index < source.length; index += 1) {
-    const character = source[index];
-    if (quote) {
-      if (character === quote) quote = null;
-      continue;
-    }
-    if (character === '"' || character === "'") quote = character;
-    else if (character === '>') return index;
-  }
-  return -1;
-}
-
-function parseAttributes(source: string, budget: HtmlParseBudget): Record<string, string> {
-  const attributes: Record<string, string> = Object.create(null);
-  const pattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-  let elementAttributeCount = 0;
-  for (const match of source.matchAll(pattern)) {
-    elementAttributeCount += 1;
-    budget.attributes += 1;
-    if (
-      elementAttributeCount > NOTEBOOK_HTML_PROJECTION_LIMITS.maximumAttributesPerElement ||
-      budget.attributes > NOTEBOOK_HTML_PROJECTION_LIMITS.maximumTotalAttributes
-    ) {
-      throw new Error('Notebook HTML exceeds the bounded attribute-count limit.');
-    }
-    const value = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '');
-    const valueBytes = Buffer.byteLength(value, 'utf8');
-    budget.attributeBytes += valueBytes;
-    if (
-      valueBytes > NOTEBOOK_HTML_PROJECTION_LIMITS.maximumAttributeValueBytes ||
-      budget.attributeBytes > NOTEBOOK_HTML_PROJECTION_LIMITS.maximumTotalAttributeBytes
-    ) {
-      throw new Error('Notebook HTML exceeds the bounded attribute-size limit.');
-    }
-    attributes[match[1].toLowerCase()] = replaceControlCharacters(value);
-  }
-  return attributes;
-}
-
-function appendText(parent: HtmlElement, text: string, budget: HtmlParseBudget): void {
-  if (text) {
-    const value = replaceNonWhitespaceControlCharacters(decodeEntities(text));
-    if (
-      Buffer.byteLength(value, 'utf8') > NOTEBOOK_HTML_PROJECTION_LIMITS.maximumProviderStringBytes
-    ) {
-      throw new Error('Notebook text node exceeds the bounded string limit.');
-    }
-    consumeHtmlNode(budget);
-    parent.children.push({
-      kind: 'text',
-      value,
-    });
-  }
-}
-
-function consumeHtmlNode(budget: HtmlParseBudget): void {
-  budget.nodes += 1;
-  if (budget.nodes > NOTEBOOK_HTML_PROJECTION_LIMITS.maximumNodes) {
-    throw new Error('Notebook HTML exceeds the bounded node-count limit.');
-  }
-}
-
-function skipNonRenderedContainer(source: string, cursor: number, tag: string): number {
-  let depth = 1;
-  let position = cursor;
-  while (position < source.length) {
-    const opening = source.indexOf('<', position);
-    if (opening < 0) return source.length;
-    const closing = findTagEnd(source, opening + 1);
-    if (closing < 0) return source.length;
-    const token = source.slice(opening + 1, closing).trim();
-    const closingTag = token.startsWith('/');
-    const normalized = closingTag ? token.slice(1).trim() : token;
-    const tokenTag = normalized.match(/^([^\s/>]+)/)?.[1]?.toLowerCase();
-    if (tokenTag === tag) {
-      if (closingTag) depth -= 1;
-      else if (!token.endsWith('/')) depth += 1;
-      if (depth === 0) return closing + 1;
-    }
-    position = closing + 1;
-  }
-  return source.length;
-}
-
-function currentElement(stack: HtmlElement[], fallback: HtmlElement): HtmlElement {
-  return stack[stack.length - 1] ?? fallback;
 }
 
 function findFirstDescendant(
@@ -2929,7 +2811,7 @@ function inlineMarkType(tag: string): string | null {
 }
 
 function safeLink(value: string, sourceBaseUrl: string): string | null {
-  const trimmed = decodeEntities(value).trim();
+  const trimmed = decodeHtmlEntities(value).trim();
   if (!trimmed || containsControlCharacter(trimmed)) return null;
   if (trimmed.startsWith('#')) return null;
   try {
@@ -3143,37 +3025,6 @@ function positiveInteger(value: string | undefined): number | null {
   if (!value || !/^\d+$/.test(value)) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-function decodeEntities(value: string): string {
-  const named: Record<string, string> = {
-    amp: '&',
-    apos: "'",
-    gt: '>',
-    lt: '<',
-    nbsp: ' ',
-    quot: '"',
-  };
-  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, token: string) => {
-    if (token.startsWith('#x') || token.startsWith('#X')) {
-      const code = Number.parseInt(token.slice(2), 16);
-      return validCodePoint(code) ? String.fromCodePoint(code) : entity;
-    }
-    if (token.startsWith('#')) {
-      const code = Number.parseInt(token.slice(1), 10);
-      return validCodePoint(code) ? String.fromCodePoint(code) : entity;
-    }
-    return named[token.toLowerCase()] ?? entity;
-  });
-}
-
-function validCodePoint(value: number): boolean {
-  return (
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= 0x10ffff &&
-    !(value >= 0xd800 && value <= 0xdfff)
-  );
 }
 
 function requiredText(value: unknown, label: string): string {

@@ -593,7 +593,7 @@ async function visibleFlanks(page, lane, viewport) {
       if (typeof window.__webglRenderNowForTests !== 'function') {
         throw new Error('The indexed renderer diagnostic frame bridge is unavailable.');
       }
-      window.__dna119ExposePileupRows = true;
+      window.__dnaforgeExposePileupRows = true;
       try {
         window.__webglRenderNowForTests();
         const diagnostic = window.__webglRenderer.getTrackDiagnostics(lane.trackId);
@@ -605,7 +605,7 @@ async function visibleFlanks(page, lane, viewport) {
           sampleCount: samples.length,
         };
       } finally {
-        window.__dna119ExposePileupRows = false;
+        window.__dnaforgeExposePileupRows = false;
         window.__webglRenderNowForTests();
       }
     },
@@ -1076,7 +1076,12 @@ export async function stopCadence(page, expectedDeltaY) {
   }, expectedDeltaY);
 }
 
-async function wheelGesture(page, cdp, { deltaY, modifiers = 0 }, collector = {}) {
+async function wheelGesture(
+  page,
+  cdp,
+  { deltaY, modifiers = 0, captureInputReplies = false },
+  collector = {}
+) {
   Object.assign(collector, {
     clock: 'nodeMonotonicMs',
     lastDispatchMs: null,
@@ -1091,19 +1096,33 @@ async function wheelGesture(page, cdp, { deltaY, modifiers = 0 }, collector = {}
   const inputStartEpochMs = await startCadence(page);
   const started = performance.now();
   const requests = [];
+  const dispatches = captureInputReplies ? [] : null;
+  if (dispatches) {
+    collector.nodeTimeOriginEpochMs = performance.timeOrigin;
+    collector.dispatches = dispatches;
+  }
   let finalInput = started;
   for (let index = 0; index < 120; index += 1) {
     const scheduled = started + index * 10;
     if (performance.now() < scheduled) await delay(scheduled - performance.now());
     finalInput = performance.now();
+    const reply = cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x,
+      y,
+      deltaX: 0,
+      deltaY,
+      modifiers,
+    });
+    if (!dispatches) {
+      requests.push(reply);
+      continue;
+    }
+    const dispatch = { sentMs: finalInput, repliedMs: null };
+    dispatches.push(dispatch);
     requests.push(
-      cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseWheel',
-        x,
-        y,
-        deltaX: 0,
-        deltaY,
-        modifiers,
+      reply.finally(() => {
+        dispatch.repliedMs = performance.now();
       })
     );
   }
@@ -1228,11 +1247,11 @@ export async function runPileupPerformanceJourney({
   let activeTrace = null;
   const previousDebug = await page.evaluate(() => {
     const previous = {
-      rows: window.__dna119ExposePileupRows,
-      coverage: window.__dna119MeasurePileupCoverage,
+      rows: window.__dnaforgeExposePileupRows,
+      coverage: window.__dnaforgeMeasurePileupCoverage,
     };
-    window.__dna119ExposePileupRows = false;
-    window.__dna119MeasurePileupCoverage = false;
+    window.__dnaforgeExposePileupRows = false;
+    window.__dnaforgeMeasurePileupCoverage = false;
     return previous;
   });
   const flush = () =>
@@ -1305,6 +1324,9 @@ export async function runPileupPerformanceJourney({
       }
       const inputRetention = { label };
       report.diagnostics.inputs.push(inputRetention);
+      if (activeTrace?.token?.captureInputReplies) {
+        options = { ...options, captureInputReplies: true };
+      }
       return wheelGesture(page, cdp, options, inputRetention);
     };
     const finishInput = async (input) => {
@@ -1656,10 +1678,10 @@ export async function runPileupPerformanceJourney({
           document.removeEventListener('wheel', capture.onWheel, true);
           delete window.__pileupPerformanceCapture;
         }
-        if (previous.rows === undefined) delete window.__dna119ExposePileupRows;
-        else window.__dna119ExposePileupRows = previous.rows;
-        if (previous.coverage === undefined) delete window.__dna119MeasurePileupCoverage;
-        else window.__dna119MeasurePileupCoverage = previous.coverage;
+        if (previous.rows === undefined) delete window.__dnaforgeExposePileupRows;
+        else window.__dnaforgeExposePileupRows = previous.rows;
+        if (previous.coverage === undefined) delete window.__dnaforgeMeasurePileupCoverage;
+        else window.__dnaforgeMeasurePileupCoverage = previous.coverage;
       }, previousDebug)
       .catch(() => {});
     page.off('pageerror', onError);

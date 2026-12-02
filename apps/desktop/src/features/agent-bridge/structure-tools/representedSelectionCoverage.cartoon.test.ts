@@ -6,7 +6,7 @@ import { DefaultPluginSpec } from 'molstar/lib/mol-plugin/spec';
 import type { StructureRepresentation } from 'molstar/lib/mol-repr/structure/representation';
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { MolstarPlugin } from '../../page/public/embeds/structure3d/viewerCache';
+import type { MolstarPlugin } from '../../page/embeds/structure3d/viewerCache';
 import { representedSelectionCoverage } from './representedSelectionCoverage';
 
 describe('cartoon coverage of the original 1FS0 chain G', () => {

@@ -5,7 +5,7 @@ import {
   type TraceData,
 } from '@waypoint/sequence-utils';
 import { getFileSystem } from '../../../hooks/useMockedFileSystem';
-import { callPairwiseCircularAware } from '../../alignment-manager/public/utils/circular-alignment';
+import { callPairwiseCircularAware } from '../../alignment-manager/utils/circular-alignment';
 import { useAttachedReadsStore, type AttachedRead } from './attached-reads-store';
 import { buildAlignedChromatogramOptions } from './aligned-chromatogram';
 

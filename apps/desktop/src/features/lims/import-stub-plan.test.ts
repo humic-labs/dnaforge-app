@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { LimsImportRecord, LimsImportUnresolvedLink } from '../../shared/lims';
+import type { LimsImportRecord, LimsImportUnresolvedLink } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   attachStubsToPlan,
   buildProvisionalStubRecords,

@@ -7,7 +7,7 @@ import { TabPortalProvider } from './TabContentPortalManager';
 import { useCanvasStore } from '../store';
 import { useTabDrag } from '../hooks/useTabDrag';
 import type { LayoutNode } from '../types';
-import type { AssistantHostId } from '../../ai/public/assistant-hosts';
+import type { AssistantHostId } from '../../ai/assistant-hosts';
 import {
   CANVAS_PANEL_MIN_WIDTH_PX,
   canvasMinimumWidths,

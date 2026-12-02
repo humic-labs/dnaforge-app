@@ -31,6 +31,7 @@ export {
   parseWorkspacePath,
   pathCollisionKey,
   validateMaterializedTree,
+  validateWorkspaceRelativePath,
 } from './path';
 export { applyWorkspaceMutation } from './reduce';
 export { applyWorkspaceBatch } from './batch';

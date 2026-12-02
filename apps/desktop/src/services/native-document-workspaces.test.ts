@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   migrateNotebook: vi.fn().mockResolvedValue(undefined),
   refreshSequences: vi.fn(),
 }));
-vi.mock('../features/workspace/public/file-document-client', () => ({
+vi.mock('../features/workspace/file-document-client', () => ({
   installFileDocumentClientSync: mocks.installSync,
   setNativeFileDocumentReadiness: mocks.setReadiness,
 }));

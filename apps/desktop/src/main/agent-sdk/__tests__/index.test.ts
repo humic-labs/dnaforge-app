@@ -199,12 +199,37 @@ describe('agent-sdk IPC handlers', () => {
     await invoke('agentSdk:detect', {
       'codex-sdk': '/opt/lab/bin/codex',
       'claude-agent-sdk': 'relative/claude',
+      'grok-acp': '/bin/sh',
       unexpected: '/tmp/not-a-provider',
     });
 
     expect(mockDetectAgentSdkWithModels).toHaveBeenCalledWith({
       'codex-sdk': '/opt/lab/bin/codex',
     });
+  });
+
+  it('rejects arbitrary executable and Node script overrides on agentSdk:detect and agentSdk:authenticate', async () => {
+    const { registerAgentSdkHandlers } = await import('../index');
+    registerAgentSdkHandlers();
+
+    await invoke('agentSdk:detect', {
+      'codex-sdk': '/usr/bin/python3',
+      'claude-agent-sdk': 'C:\\Users\\me\\payload.js',
+      'grok-acp': '/opt/lab/../bin/grok',
+    });
+    expect(mockDetectAgentSdkWithModels).toHaveBeenCalledWith({});
+
+    for (const badOverride of ['/bin/sh', '/usr/bin/python3', 'C:\\Users\\me\\payload.js']) {
+      const result = await invoke('agentSdk:authenticate', 'claude-agent-sdk', {
+        authId: 'auth-bad',
+        binaryPathOverride: badOverride,
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        status: 'failed',
+      });
+    }
+    expect(mockAuthenticateAgentCli).not.toHaveBeenCalled();
   });
 
   it('probe matrix handler returns the conservative provider capability contract', async () => {

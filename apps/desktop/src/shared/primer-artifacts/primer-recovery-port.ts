@@ -1,9 +1,9 @@
 import type { ArtifactDatabase, ArtifactFiles } from '../artifact-io';
 import type { CatalogNumberAllocator, WorkspaceMutationRunner } from '../artifact-operation-ports';
 import type { createDnaSequenceOwner } from '../registry-artifacts/dna-sequence-owner';
-import type { LimsRegistryPreview, LimsRegistryPreviewInput } from '../lims';
+import type { LimsRegistryPreview, LimsRegistryPreviewInput } from '@waypoint/scientific-artifacts/shared/lims';
 import type { OriginalDefaultProjectResolution } from '../first-project';
-import type { PrimerRegistryRelationship } from '../primer-registry-relationships';
+import type { PrimerRegistryRelationship } from '@waypoint/scientific-artifacts/shared/primer-registry-relationships';
 export interface PrimerRecoveryDependencies {
   io(): {
     db: Pick<ArtifactDatabase, 'select'>;

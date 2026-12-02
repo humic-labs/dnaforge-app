@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'path';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 describe('IPC path allowlist helpers', () => {
   it('allows descendants and the root itself', () => {

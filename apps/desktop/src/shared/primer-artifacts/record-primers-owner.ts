@@ -1,8 +1,8 @@
 import { userMessagePayloadFromError, type UserMessagePayload } from '@waypoint/user-messages';
-import type { PrimerApplication, PrimerOrigin } from './types';
-import { defaultPrimerArtifactPath, type PrimerEntitySchemaSnapshot } from './primer-artifact';
-import type { PrimerAnnealingSegment } from './primer-artifact';
-import type { PrimerOligoCompositionV1 } from './oligo-modifications';
+import type { PrimerApplication, PrimerOrigin } from '@waypoint/scientific-artifacts/shared/primers/types';
+import { defaultPrimerArtifactPath, type PrimerEntitySchemaSnapshot } from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
+import type { PrimerAnnealingSegment } from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
+import type { PrimerOligoCompositionV1 } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
 import {
   PrimerHistoryError,
   PrimerProjectionError,

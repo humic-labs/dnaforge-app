@@ -11,17 +11,18 @@ from urllib.parse import unquote, urlsplit
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request
 from starlette.responses import JSONResponse
 
-from ..agent_analysis_runs import (
+from ..agent.analysis_runs import (
     analysis_run_resources_from_rows,
     build_analysis_run_resource,
 )
-from ..agent_artifacts import artifact_resources_from_rows, build_artifact_resource
-from ..agent_resource_links import (
+from ..agent.artifacts import artifact_resources_from_rows, build_artifact_resource
+from ..agent.mcp_discovery import has_required_capabilities, registered_tool_catalog
+from ..agent.resource_links import (
     build_resource_link_resource,
     resource_link_resources_from_rows,
 )
-from ..agent_status import build_agent_status_resource
-from ..agent_workflows import (
+from ..agent.status import build_agent_status_resource
+from ..agent.workflows import (
     DEFAULT_RUNS_ROOT,
     latest_workflow_run_resource,
     owned_workflow_ledger_filter,
@@ -31,28 +32,17 @@ from ..agent_workflows import (
     workflow_run_summary_resource,
 )
 from ..concurrency.dispatcher import dispatch_tool
-from ..concurrency.job_manager import (
-    ACTIVE_JOB_STATUSES,
-    IdempotencyConflict,
-    get_job_manager,
-)
-from ..concurrency.refusals import QueueRefusal
+from ..concurrency.job_manager import get_job_manager
 from ..concurrency.renderer_bridge import read_renderer_resource
-from ..concurrency.schema import ToolHome
-from ..concurrency.tool_registry import agent_tool_registry
-from ..concurrency.tool_validation import ToolInputValidationError
+from ..concurrency.tool_registry import tool_registry as agent_tool_registry
 from ..control_plane import get_control_plane_store
-from ..external_access_observation import (
-    action_observation,
-    emit_external_access_observation,
-    observations_enabled,
-    transport_refusal_observation,
+from .agent_execution import (
+    execute_authenticated_tool,
+    record_transport_refusal_observation,
 )
-from ..mcp_discovery import has_required_capabilities, registered_tool_catalog
 from .mcp_auth import (
     AgentCallerContext,
     PersistentAgentAuthResult,
-    check_parent_action,
     error_response,
     resolve_authenticated_agent_context,
     resolve_persistent_agent_request,
@@ -91,135 +81,29 @@ async def call_mcp_tool(
         require_persistent_grant=True,
     )
     if auth_error is not None:
-        if observations_enabled() and api_key:
-            try:
-                receipt = transport_refusal_observation(
-                    str((auth_error.get("error") or {}).get("code", ""))
-                )
-                if receipt is not None:
-                    background_tasks.add_task(emit_external_access_observation, receipt)
-            except Exception:
-                pass
+        record_transport_refusal_observation(
+            background_tasks, auth_error, api_key=api_key
+        )
         return JSONResponse(status_code=401, content=auth_error)
-    assert agent_context is not None
 
     parsed = _parse_call_body(body)
     if parsed["error"] is not None:
         return JSONResponse(status_code=400, content=parsed["error"])
 
-    tool_name = parsed["tool_name"]
-    args = parsed["args"]
-    parent_action_id = parsed["parent_action_id"]
-    request_idempotency_key = idempotency_key or parsed["idempotency_key"]
-
-    registered = agent_tool_registry.get(tool_name)
-    if registered is None or registered.handler is None:
-        return JSONResponse(
-            status_code=404,
-            content=error_response(
-                "UNKNOWN_TOOL",
-                f"Unknown tool: {tool_name}",
-                retriable=False,
-            ),
-        )
-    parent_action_error = check_parent_action(parent_action_id)
-    if parent_action_error is not None:
-        return JSONResponse(status_code=400, content=parent_action_error)
-
-    agent_identity_id = agent_context["agent_identity_id"]
-    caller_scope = agent_context["effective_capabilities"]
-    required = registered.spec.required_capabilities
-
-    if (
-        registered.spec.home != ToolHome.RENDERER.value
-        and not has_required_capabilities(caller_scope, required)
-    ):
-        action_id, audit_id = write_rejection_audit(
-            agent_identity_id=agent_identity_id,
-            tool_name=tool_name,
-            args=registered.audit_parameters(args),
-            actor_scope=caller_scope,
-            required_capabilities=required,
-            parent_action_id=parent_action_id,
-        )
-        if observations_enabled():
-            try:
-                receipt = action_observation(action_id)
-                if receipt is not None:
-                    background_tasks.add_task(emit_external_access_observation, receipt)
-            except Exception:
-                pass
-        return JSONResponse(
-            status_code=403,
-            content=error_response(
-                "INSUFFICIENT_SCOPE",
-                "Agent identity does not have the capabilities required for this tool.",
-                retriable=False,
-                details={
-                    "required": required,
-                    "provided": caller_scope,
-                    "requested": agent_context["requested_capabilities"],
-                    "action_id": action_id,
-                    "audit_id": audit_id,
-                },
-            ),
-        )
-
-    try:
-        job = await dispatch_tool(
-            tool_name,
-            args,
-            agent_identity_id=agent_identity_id,
-            agent_capabilities=caller_scope,
-            idempotency_key=request_idempotency_key,
-            parent_action_id=parent_action_id,
-            turn_id=turn_id,
-            prefer_async="respond-async" in (prefer or "").lower().split(","),
-            native_document_authority=getattr(
-                request.app.state, "native_document_authority", None
-            ),
-            managed_operations=getattr(
-                request.app.state,
-                "managed_operations",
-                getattr(request.app.state, "managed_annotation_operations", None),
-            ),
-        )
-    except ToolInputValidationError as exc:
-        return JSONResponse(
-            status_code=400,
-            content=error_response(
-                "INVALID_TOOL_INPUT",
-                str(exc),
-                retriable=False,
-                details={"issues": exc.issues, "stateChanged": False},
-            ),
-        )
-    except IdempotencyConflict as exc:
-        return JSONResponse(
-            status_code=409,
-            content=error_response(
-                "IDEMPOTENCY_CONFLICT",
-                "Idempotency key was reused with a different request body.",
-                retriable=False,
-                details={"key": exc.key},
-            ),
-        )
-    except QueueRefusal as exc:
-        return JSONResponse(
-            status_code=503,
-            headers={"Retry-After": str(exc.retry_after_seconds)},
-            content=error_response(
-                "QUEUE_SATURATED",
-                "The selected worker pool is saturated.",
-                retriable=True,
-                details=exc.to_response(),
-            ),
-        )
-
-    status_code = 202 if job.status in ACTIVE_JOB_STATUSES else 200
-    ok = job.status not in {"failed", "canceled"}
-    snapshot = get_job_manager().snapshot(job.id) or job.snapshot()
-    return JSONResponse(status_code=status_code, content={"ok": ok, **snapshot})
+    return await execute_authenticated_tool(
+        request,
+        agent_context=agent_context,
+        auth_error=None,
+        tool_name=parsed["tool_name"],
+        args=parsed["args"],
+        parent_action_id=parsed["parent_action_id"],
+        idempotency_key=idempotency_key or parsed["idempotency_key"],
+        turn_id=turn_id,
+        prefer=prefer,
+        api_key=api_key,
+        background_tasks=background_tasks,
+        include_ok=True,
+    )
 
 
 @router.post("/resources/read")
@@ -1038,7 +922,17 @@ def _parse_call_body(body: dict[str, Any]) -> dict[str, Any]:
 
     parent_action_id = params.get("parent_action_id")
     if parent_action_id is not None and not isinstance(parent_action_id, str):
-        parent_action_id = None
+        return {
+            "tool_name": tool_name,
+            "args": {},
+            "parent_action_id": None,
+            "idempotency_key": None,
+            "error": error_response(
+                "BAD_INPUT",
+                "parent_action_id must be a string when provided.",
+                retriable=False,
+            ),
+        }
 
     request_idempotency_key = params.get("idempotency_key")
     if request_idempotency_key is not None and not isinstance(

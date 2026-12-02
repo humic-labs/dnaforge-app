@@ -17,16 +17,16 @@ import {
   deriveGoldenGateSlotEnds,
   isGoldenGateSchemaStructureLocked,
   type GoldenGateAssemblySchema,
-} from '../../design/public/golden-gate-schema';
-import { type MocloKitDefinition } from '../../design/public/moclo-kit-definition';
-import { loadMocloSchemaCatalog } from '../../design/public/moclo-schema-catalog';
+} from '../../design/golden-gate-schema';
+import { type MocloKitDefinition } from '../../design/moclo-kit-definition';
+import { loadMocloSchemaCatalog } from '../../design/moclo-schema-catalog';
 import { ENZYME_SPECS } from '../../design/public/types';
 import {
   loadMocloCatalogCandidates,
   rankMocloCatalogCandidates,
   type MocloCatalogCandidate,
   type RankedMocloCatalogCandidate,
-} from '../../design/public/moclo-part-catalog';
+} from '../../design/moclo-part-catalog';
 import {
   WORKSPACE_RECONCILED_EVENT,
   type WorkspaceReconciledEventDetail,

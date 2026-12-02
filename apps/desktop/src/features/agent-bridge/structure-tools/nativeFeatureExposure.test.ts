@@ -3,7 +3,7 @@ import { Mat4 } from 'molstar/lib/mol-math/linear-algebra';
 import { molstarPluginFixture } from '@/test/fixtures/molstar-plugin';
 import { OrderedSet, SortedArray } from 'molstar/lib/mol-data/int';
 import { Structure, StructureElement } from 'molstar/lib/mol-model/structure';
-import type { MolstarPlugin } from '../../page/public/embeds/structure3d/viewerCache';
+import type { MolstarPlugin } from '../../page/embeds/structure3d/viewerCache';
 import { describe, expect, it, vi } from 'vitest';
 import { nativeFeatureExposure } from './nativeFeatureExposure';
 

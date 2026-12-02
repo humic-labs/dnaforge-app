@@ -12,9 +12,9 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Literal
 
-from ..action_completion import ActionCompletionOwner
+from ..agent.action_completion import ActionCompletionOwner
+from ..agent.external_access_observation import observations_enabled, observe_action
 from ..control_plane import get_control_plane_store
-from ..external_access_observation import observations_enabled, observe_action
 from .pools import get_pool_manager
 from .refusals import QueueRefusal
 from .schema import DNAForgeTool, ExpectedLatency, ToolDuration, ToolHome
@@ -27,6 +27,7 @@ from .tool_registry import (
 from .tool_validation import validate_tool_value
 
 if TYPE_CHECKING:
+    from ..control_plane import ControlPlaneStore
     from ..operations import ManagedOperationService
     from ..security.native_document_authority import NativeDocumentAuthority
 
@@ -130,7 +131,10 @@ class JobEventSubscription:
                     yield event
             yield {
                 "event": self._job.status,
-                "data": self._manager.snapshot(self._job.id) or self._job.snapshot(),
+                "data": self._manager.snapshot(
+                    self._job.id, consume_delivery=False
+                )
+                or self._job.snapshot(),
             }
         finally:
             self.close()
@@ -185,7 +189,9 @@ class JobManager:
             return None
         return job
 
-    def snapshot(self, job_id: str) -> dict[str, Any] | None:
+    def snapshot(
+        self, job_id: str, *, consume_delivery: bool = True
+    ) -> dict[str, Any] | None:
         """Return transport state, loading terminal payloads from SQLite.
 
         JobRecord is deliberately lightweight. Ordinary tool results have one
@@ -205,7 +211,8 @@ class JobManager:
             return snapshot
         if job.delivery_result is not None:
             snapshot["result"] = job.delivery_result
-            job.delivery_result = None
+            if consume_delivery:
+                job.delivery_result = None
             return snapshot
         result = action.get("result_json")
         error = action.get("error_json")
@@ -501,6 +508,8 @@ class JobManager:
             async with get_pool_manager().get(spec.pool).slot():
                 result = await _maybe_await(handler(args, context))
 
+            if job.status in TERMINAL_JOB_STATUSES:
+                return
             if not (isinstance(result, dict) and result.get("ok") is False):
                 validate_tool_value(result, spec.outputs, output=True)
             persisted_result = (
@@ -513,23 +522,13 @@ class JobManager:
                 result=persisted_result,
                 completion_owner=completion_owner,
             )
-            store.insert_audit_record(
-                action_id=job.id,
-                actor_kind="agent",
-                actor_identity=job.agent_identity_id,
-                actor_scope=agent_capabilities,
-                side_effects=[],
-                capability_check={
-                    "required": spec.required_capabilities,
-                    "conditional_required": spec.conditional_required_capabilities,
-                    "conditional_evaluation": (
-                        "renderer-input-policy"
-                        if spec.conditional_required_capabilities
-                        else "not-applicable"
-                    ),
-                    "satisfied": True,
-                    "reason": "granted",
-                },
+            record_agent_grant(
+                store,
+                job.id,
+                spec,
+                agent_identity_id=job.agent_identity_id,
+                agent_capabilities=agent_capabilities,
+                reason="granted",
             )
             if settled and persisted_result_projector is not None:
                 job.delivery_result = result
@@ -559,6 +558,8 @@ class JobManager:
             self._push_event(job, job.status, job.snapshot())
             self._compact_terminal(job)
         except ToolExecutionFailure as exc:
+            if job.status in TERMINAL_JOB_STATUSES:
+                return
             is_canceled = exc.code == "CANCELED"
             job.status = "canceled" if is_canceled else "failed"
             error = exc.to_error()
@@ -569,52 +570,31 @@ class JobManager:
                     exc.completion_owner if completion_owner == "renderer" else "job"
                 ),
             )
-            store.insert_audit_record(
-                action_id=job.id,
-                actor_kind="agent",
-                actor_identity=job.agent_identity_id,
-                actor_scope=agent_capabilities,
-                side_effects=[],
-                capability_check={
-                    "required": spec.required_capabilities,
-                    "conditional_required": spec.conditional_required_capabilities,
-                    "conditional_evaluation": (
-                        "renderer-input-policy"
-                        if spec.conditional_required_capabilities
-                        else "not-applicable"
-                    ),
-                    "satisfied": True,
-                    "reason": (
-                        "canceled_after_grant"
-                        if is_canceled
-                        else "tool_error_after_grant"
-                    ),
-                },
+            reason = "canceled_after_grant" if is_canceled else "tool_error_after_grant"
+            record_agent_grant(
+                store,
+                job.id,
+                spec,
+                agent_identity_id=job.agent_identity_id,
+                agent_capabilities=agent_capabilities,
+                reason=reason,
             )
             self._mark_terminal(job, idempotency_key)
             self._push_event(job, job.status, job.snapshot())
             self._compact_terminal(job)
         except Exception as exc:
+            if job.status in TERMINAL_JOB_STATUSES:
+                return
             job.status = "failed"
             error = {"code": "HANDLER_ERROR", "message": str(exc)}
             self._settle_action(job, error=error)
-            store.insert_audit_record(
-                action_id=job.id,
-                actor_kind="agent",
-                actor_identity=job.agent_identity_id,
-                actor_scope=agent_capabilities,
-                side_effects=[],
-                capability_check={
-                    "required": spec.required_capabilities,
-                    "conditional_required": spec.conditional_required_capabilities,
-                    "conditional_evaluation": (
-                        "renderer-input-policy"
-                        if spec.conditional_required_capabilities
-                        else "not-applicable"
-                    ),
-                    "satisfied": True,
-                    "reason": "handler_error_after_grant",
-                },
+            record_agent_grant(
+                store,
+                job.id,
+                spec,
+                agent_identity_id=job.agent_identity_id,
+                agent_capabilities=agent_capabilities,
+                reason="handler_error_after_grant",
             )
             self._mark_terminal(job, idempotency_key)
             self._push_event(job, job.status, job.snapshot())
@@ -678,10 +658,8 @@ class JobManager:
         return settled
 
     def _push_event(self, job: JobRecord, event: str, data: dict[str, Any]) -> None:
-        if (
-            event in TERMINAL_JOB_STATUSES
-            and job.events
-            and job.events[-1].get("event") == event
+        if event in TERMINAL_JOB_STATUSES and any(
+            existing.get("event") in TERMINAL_JOB_STATUSES for existing in job.events
         ):
             return
         payload = {"event": event, "data": data}
@@ -945,6 +923,41 @@ class JobManager:
                 pool_capacity=capacity,
                 refusal_kind="saturated",
             )
+
+
+def record_agent_grant(
+    store: ControlPlaneStore,
+    action_id: str,
+    spec: DNAForgeTool,
+    *,
+    agent_identity_id: str,
+    agent_capabilities: list[str],
+    reason: str,
+) -> None:
+    with store.transaction():
+        if any(
+            record["actor_kind"] == "agent"
+            for record in store.get_audit_records_for_action(action_id)
+        ):
+            return
+        store.insert_audit_record(
+            action_id=action_id,
+            actor_kind="agent",
+            actor_identity=agent_identity_id,
+            actor_scope=agent_capabilities,
+            side_effects=[],
+            capability_check={
+                "required": spec.required_capabilities,
+                "conditional_required": spec.conditional_required_capabilities,
+                "conditional_evaluation": (
+                    "renderer-input-policy"
+                    if spec.conditional_required_capabilities
+                    else "not-applicable"
+                ),
+                "satisfied": True,
+                "reason": reason,
+            },
+        )
 
 
 async def _maybe_await(value):

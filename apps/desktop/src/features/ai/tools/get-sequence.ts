@@ -1,5 +1,5 @@
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { sequenceReadFailure } from './sequence-tool-failure';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';

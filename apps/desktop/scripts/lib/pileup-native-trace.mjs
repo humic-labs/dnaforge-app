@@ -13,6 +13,7 @@ import { classifyChromiumSurfaceFrameBudget } from './chromium-surface-frame-bud
 const compress = promisify(gzip);
 const categories =
   'cc,benchmark,gpu,viz,blink.user_timing,disabled-by-default-devtools.timeline.frame';
+const firstZoomPhase = 'zoom-26612bp';
 
 async function finishTrace(cdp, outputPath) {
   let listener;
@@ -70,10 +71,17 @@ async function finishTrace(cdp, outputPath) {
   }
 }
 
-export function createPileupNativeTrace({ output, refreshHz, diagnosticOnly = false }) {
+export function createPileupNativeTrace({
+  output,
+  refreshHz,
+  diagnosticOnly = false,
+  diagnosticPhase = firstZoomPhase,
+}) {
   assert.ok(path.isAbsolute(output), 'Native traces require an absolute evidence directory.');
-  if (!diagnosticOnly)
+  if (diagnosticOnly) assert.match(diagnosticPhase, /^[a-z0-9-]{1,64}$/u);
+  else
     assert.ok([60, 120].includes(refreshHz), 'Declare the actual 60 Hz or 120 Hz display target.');
+  const selectedGesture = diagnosticOnly && diagnosticPhase !== firstZoomPhase;
   const phases = [];
   let journeyCdp = null;
   let finalization = null;
@@ -131,11 +139,34 @@ export function createPileupNativeTrace({ output, refreshHz, diagnosticOnly = fa
       failures: result.failures,
     };
   }
+  async function beginDiagnostic(cdp) {
+    await mkdir(output, { recursive: true });
+    let profiling = false;
+    try {
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
+      await cdp.send('Profiler.start');
+      profiling = true;
+      const inputCategories = selectedGesture ? ',input,latencyInfo' : '';
+      await cdp.send('Tracing.start', {
+        categories: `${categories},disabled-by-default-skia.shaders,disabled-by-default-skia.gpu,toplevel,devtools.timeline,v8,disabled-by-default-v8.gc${inputCategories}`,
+        transferMode: 'ReturnAsStream',
+        streamFormat: 'json',
+      });
+      diagnosticCapture = { startedAtEpochMs: Date.now(), token: null };
+    } catch (error) {
+      if (profiling) await cdp.send('Profiler.stop').catch(() => {});
+      await cdp.send('Profiler.disable').catch(() => {});
+      throw error;
+    }
+  }
+
   async function finishDiagnostic({ page, cdp, ...phase }) {
     if (!diagnosticCapture) return;
     assert.equal(cdp, journeyCdp, 'The diagnostic trace belongs to another CDP session.');
     finalization ??= (async () => {
       const token = diagnosticCapture.token ?? {};
+      const filePrefix = path.join(output, diagnosticPhase);
       let cpuProfile;
       let error;
       try {
@@ -149,13 +180,13 @@ export function createPileupNativeTrace({ output, refreshHz, diagnosticOnly = fa
       }
       let trace;
       try {
-        trace = await finishTrace(cdp, path.join(output, 'zoom-26612bp.trace.json.gz'));
+        trace = await finishTrace(cdp, `${filePrefix}.trace.json.gz`);
       } catch (failure) {
         error = failure;
         token.traceError = String(failure);
       }
       if (cpuProfile)
-        await writeFile(path.join(output, 'zoom-26612bp.cpuprofile'), JSON.stringify(cpuProfile));
+        await writeFile(`${filePrefix}.cpuprofile`, JSON.stringify(cpuProfile));
       if (token.rendererMarker)
         await page
           .evaluate((marker) => performance.clearMarks(marker), token.rendererMarker)
@@ -164,12 +195,15 @@ export function createPileupNativeTrace({ output, refreshHz, diagnosticOnly = fa
             token.markerCleanupError = String(failure);
           });
       await writeFile(
-        path.join(output, 'zoom-26612bp.diagnostic.json'),
+        `${filePrefix}.diagnostic.json`,
         JSON.stringify(
           {
             token,
+            label: diagnosticPhase,
             captureStartedAtEpochMs: diagnosticCapture.startedAtEpochMs,
-            captureScope: 'after-fixture-admission-through-first-zoom',
+            captureScope: selectedGesture
+              ? 'selected-gesture-through-settlement'
+              : 'after-fixture-admission-through-first-zoom',
             ...phase,
             trace,
           },
@@ -186,9 +220,9 @@ export function createPileupNativeTrace({ output, refreshHz, diagnosticOnly = fa
           ...(trace.dataLossOccurred ? ['diagnostic-trace-data-loss'] : []),
         ],
         diagnosticFiles: [
-          'zoom-26612bp.trace.json.gz',
-          ...(cpuProfile ? ['zoom-26612bp.cpuprofile'] : []),
-          'zoom-26612bp.diagnostic.json',
+          `${diagnosticPhase}.trace.json.gz`,
+          ...(cpuProfile ? [`${diagnosticPhase}.cpuprofile`] : []),
+          `${diagnosticPhase}.diagnostic.json`,
         ],
       };
     })();
@@ -199,25 +233,8 @@ export function createPileupNativeTrace({ output, refreshHz, diagnosticOnly = fa
     async beginJourney({ cdp }) {
       assert.ok(!journeyCdp && !finalization, 'The native trace journey already started.');
       if (diagnosticOnly) {
-        await mkdir(output, { recursive: true });
-        let profiling = false;
-        try {
-          await cdp.send('Profiler.enable');
-          await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
-          await cdp.send('Profiler.start');
-          profiling = true;
-          await cdp.send('Tracing.start', {
-            categories: `${categories},disabled-by-default-skia.shaders,disabled-by-default-skia.gpu,toplevel,devtools.timeline,v8,disabled-by-default-v8.gc`,
-            transferMode: 'ReturnAsStream',
-            streamFormat: 'json',
-          });
-          diagnosticCapture = { startedAtEpochMs: Date.now(), token: null };
-          journeyCdp = cdp;
-        } catch (error) {
-          if (profiling) await cdp.send('Profiler.stop').catch(() => {});
-          await cdp.send('Profiler.disable').catch(() => {});
-          throw error;
-        }
+        if (!selectedGesture) await beginDiagnostic(cdp);
+        journeyCdp = cdp;
         return;
       }
       await cdp.send('Tracing.start', {
@@ -233,7 +250,12 @@ export function createPileupNativeTrace({ output, refreshHz, diagnosticOnly = fa
     },
     async finishJourney({ cdp, page }) {
       if (diagnosticOnly)
-        return finishDiagnostic({ page, cdp, aborted: true, reason: 'first-zoom-not-completed' });
+        return finishDiagnostic({
+          page,
+          cdp,
+          aborted: true,
+          reason: selectedGesture ? 'selected-phase-not-completed' : 'first-zoom-not-completed',
+        });
       if (!journeyCdp) return;
       assert.equal(cdp, journeyCdp, 'The native trace belongs to another CDP session.');
       finalization ??= (async () => {
@@ -264,7 +286,7 @@ export function createPileupNativeTrace({ output, refreshHz, diagnosticOnly = fa
       await finalization;
     },
     async start({ label, page, cdp }) {
-      if (diagnosticOnly && label !== 'zoom-26612bp') return null;
+      if (diagnosticOnly && label !== diagnosticPhase) return null;
       assert.ok(journeyCdp === cdp && !finalization, 'The native trace journey is not active.');
       const id = randomUUID();
       const token = {
@@ -273,6 +295,10 @@ export function createPileupNativeTrace({ output, refreshHz, diagnosticOnly = fa
         rendererMarker: `pileup-renderer-${id}`,
       };
       try {
+        if (selectedGesture) {
+          await beginDiagnostic(cdp);
+          token.captureInputReplies = true;
+        }
         if (diagnosticOnly) diagnosticCapture.token = token;
         await cdp.send('Tracing.recordClockSyncMarker', { syncId: token.startSyncId });
         token.markerEpochMs = await page.evaluate((marker) => {

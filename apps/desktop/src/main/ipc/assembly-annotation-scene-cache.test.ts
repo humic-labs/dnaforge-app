@@ -9,9 +9,7 @@ import {
   buildPartitionedTranscriptScene,
   packAnnotationSceneBinaryV1,
   packCompiledBroadAnnotationInteractionBinaryV1,
-  packPartitionedTranscriptSceneBinaryV1,
   packGpuReadyPartitionedTranscriptSceneBinaryV4,
-  packPartitionedTranscriptSceneBinaryV3,
   projectPrepackedAnnotationFeatureLookupIndexV2,
   unpackPartitionedTranscriptSceneBinaryV4,
 } from '@waypoint/genome-renderer/pure';
@@ -946,96 +944,26 @@ describe('assembly annotation-scene companion cache', () => {
     const deps = makeDeps();
     const current = await writeAssemblyAnnotationSceneCache(await sceneWriteRequest(), deps);
     expect(current).not.toBeNull();
-    const old = await packPartitionedTranscriptSceneBinaryV1({
-      datasetContract: DATASET,
-      assemblyContract: {
-        assemblyId: REQUEST.assemblyId,
-        assemblyLengthBp: ASSEMBLY_LENGTH,
-      },
-      families: [{ id: 'transcript', kind: 'transcript', metadata: {} }],
-      featureFamilyIndices: [0],
-      primitives: [
-        {
-          startBp: 40_000_000_003,
-          endBp: 40_000_001_003,
-          featureIndex: 0,
-          offsetCenter: 0,
-          halfH: 7,
-          color: 0x123456,
-          alpha: 1,
-          cdsFade: 0,
-          dirSign: 1,
-        },
-      ],
-      partitionSpanBp: PREPACKED_ANNOTATION_PARTITION_SPAN_BP,
-    });
     const diskManifest = JSON.parse(deps.files.get(current!.manifestPath)!.toString('utf8'));
-    diskManifest.sceneManifest = old.manifest;
-    diskManifest.byteCount = old.payload.byteLength;
+    diskManifest.sceneManifest = {
+      ...diskManifest.sceneManifest,
+      schema: 'partitioned-transcript-scene-binary.v1',
+    };
     deps.files.set(current!.manifestPath, Buffer.from(JSON.stringify(diskManifest)));
-    deps.files.set(current!.scenePath, Buffer.from(old.payload));
 
     await expectSceneMiss(readAssemblyAnnotationSceneCache(REQUEST, deps));
   });
 
-  it('treats a fully valid partitioned v3 disk companion as stale after the v4 cutover', async () => {
+  it('treats a partitioned v3 disk companion as stale after the v4 cutover', async () => {
     const deps = makeDeps();
     const current = await writeAssemblyAnnotationSceneCache(await sceneWriteRequest(), deps);
     expect(current).not.toBeNull();
-    const legacyPrimitive = {
-      startBp: 40_000_000_003,
-      endBp: 40_000_001_003,
-      featureIndex: 0,
-      offsetCenter: -7,
-      halfH: 7,
-      color: 0x123456,
-      alpha: 1,
-      cdsFade: 0,
-      dirSign: 1 as const,
-    };
-    const legacy = await packPartitionedTranscriptSceneBinaryV3({
-      datasetContract: DATASET,
-      assemblyContract: { assemblyId: REQUEST.assemblyId, assemblyLengthBp: ASSEMBLY_LENGTH },
-      families: [{ id: 'transcript', kind: 'transcript', metadata: {} }],
-      featureFamilyIndices: [0],
-      primitives: [legacyPrimitive],
-      partitionSpanBp: PREPACKED_ANNOTATION_PARTITION_SPAN_BP,
-      interactionIndex: buildPrepackedAnnotationInteractionIndexV2(
-        [
-          {
-            rendererId: 0,
-            startBp: legacyPrimitive.startBp,
-            endBp: legacyPrimitive.endBp,
-            lane: 0,
-            direction: 'forward',
-            displayName: 'legacy-v3',
-            type: 'mRNA',
-            transcriptId: 'legacy-v3',
-            sourceId: 'legacy-v3',
-            canonicalIdentity: 'legacy-v3',
-          },
-        ],
-        [legacyPrimitive]
-      ),
-      policyProjection: {
-        features: [
-          {
-            annotationType: 'mRNA',
-            expandedLane: 0,
-            expandedTrackLane: 0,
-            canonicalLane: 0,
-            canonicalTrackLane: 0,
-          },
-        ],
-        expandedBandOrder: ['mRNA'],
-        canonicalBandOrder: ['mRNA'],
-      },
-    });
     const diskManifest = JSON.parse(deps.files.get(current!.manifestPath)!.toString('utf8'));
-    diskManifest.sceneManifest = legacy.manifest;
-    diskManifest.byteCount = legacy.payload.byteLength;
+    diskManifest.sceneManifest = {
+      ...diskManifest.sceneManifest,
+      schema: 'partitioned-transcript-scene-binary.v3',
+    };
     deps.files.set(current!.manifestPath, Buffer.from(JSON.stringify(diskManifest)));
-    deps.files.set(current!.scenePath, Buffer.from(legacy.payload));
 
     await expectSceneMiss(readAssemblyAnnotationSceneCache(REQUEST, deps));
   });

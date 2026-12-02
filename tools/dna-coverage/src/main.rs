@@ -51,14 +51,17 @@ enum Command {
         out: PathBuf,
         #[arg(long = "base-bins", default_value_t = 131_072)]
         base_bins: usize,
-        #[arg(long = "window-bp", default_value_t = 1_000_000)]
-        window_bp: i64,
+        #[arg(long = "window-bp", hide = true)]
+        _window_bp: Option<i64>,
         /// HTSlib BGZF decode threads assigned to this chromosome build.
         #[arg(long, default_value_t = 1)]
         threads: usize,
     },
-    /// Print the stdout version line consumed by the Python sidecar.
-    SchemaVersion,
+    /// Print the stdout version line or JSON handshake consumed by callers.
+    SchemaVersion {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -103,7 +106,7 @@ fn main() -> anyhow::Result<()> {
             chrom,
             out,
             base_bins,
-            window_bp,
+            _window_bp: _,
             threads,
         } => {
             let summary = build_base_layer_from_bam(
@@ -112,18 +115,24 @@ fn main() -> anyhow::Result<()> {
                 reference_fasta.as_deref(),
                 &chrom,
                 base_bins,
-                window_bp,
                 threads,
                 &out,
             )?;
             println!("{}", serde_json::to_string(&summary)?);
         }
-        Command::SchemaVersion => {
-            println!(
-                "dna-coverage {} schema {}",
-                env!("CARGO_PKG_VERSION"),
-                SCHEMA_VERSION
-            );
+        Command::SchemaVersion { json } => {
+            if json {
+                println!(
+                    "{{\"name\":\"dna-coverage\",\"version\":\"{}\",\"schema_version\":{SCHEMA_VERSION}}}",
+                    env!("CARGO_PKG_VERSION")
+                );
+            } else {
+                println!(
+                    "dna-coverage {} schema {}",
+                    env!("CARGO_PKG_VERSION"),
+                    SCHEMA_VERSION
+                );
+            }
         }
     }
     Ok(())

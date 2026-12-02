@@ -1,9 +1,9 @@
-import { isTabDirty } from '../../../canvas/public/artifact-document-lifecycle';
+import { isTabDirty } from '../../../canvas/artifact-document-lifecycle';
 import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useRef, useState } from 'react';
 import { getWorkspaceRootById } from '../../../../db/workspace-catalog';
-import { resolveContainingPathBoundary } from '../../../../shared/path-boundary';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { resolveContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { useCanvasStore } from '../../../canvas/store';
 import { projectPathIsReadOnly } from '../../../workspace-loader/public/project-edit-folders';
 import type { RegistryEditWorkspaceFolder } from '../../registry-record-edit-access';
 import { loadSavedEntityRecord } from '../../entity-record-document';

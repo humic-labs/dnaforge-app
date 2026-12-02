@@ -1,4 +1,4 @@
-import type { LimsRegistryPreview } from '../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import type { EntityDetailsDefinition, EntityDetailsTarget } from './types';
 
 export interface EntityDetailsAdapter {

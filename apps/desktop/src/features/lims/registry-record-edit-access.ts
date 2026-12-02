@@ -5,8 +5,8 @@ import {
   userEntityLabel,
   type UserMessage,
 } from '@waypoint/user-messages';
-import type { LimsRegistrySummary } from '../../shared/lims';
-import { resolveContainingPathBoundary } from '../../shared/path-boundary';
+import type { LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
+import { resolveContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { ProjectEditFolder } from '../workspace-loader/public/project-edit-folders';
 
 export type RegistryEditWorkspaceFolder = ProjectEditFolder;

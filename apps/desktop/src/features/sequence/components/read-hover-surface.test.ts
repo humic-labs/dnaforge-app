@@ -10,6 +10,70 @@ import {
 const bounds = { left: 32, top: 16, width: 256, height: 160 };
 const read = { left: 83.296875, top: 82.6875, width: 26.546875, height: 2.390625 };
 
+function setupPaint(alpha = false, scale = 1) {
+  const source = document.createElement('canvas');
+  source.width = bounds.width * scale;
+  source.height = bounds.height * scale;
+  vi.spyOn(source, 'ownerDocument', 'get').mockReturnValue({
+    defaultView: { devicePixelRatio: scale },
+  } as Document);
+  vi.spyOn(source, 'getBoundingClientRect').mockReturnValue(
+    DOMRect.fromRect({
+      x: bounds.left,
+      y: bounds.top,
+      width: bounds.width,
+      height: bounds.height,
+    })
+  );
+  vi.spyOn(source, 'getContext').mockReturnValue({
+    getContextAttributes: () => ({ alpha }),
+  } as WebGL2RenderingContext);
+  const scratch = document.createElement('canvas');
+  const drawImage = vi.fn();
+  vi.spyOn(scratch, 'getContext').mockReturnValue({
+    drawImage,
+    getContextAttributes: () => ({ colorSpace: 'srgb' }),
+  } as unknown as CanvasRenderingContext2D);
+  const canvas = document.createElement('canvas');
+  const gl = {
+    COLOR_BUFFER_BIT: 0x4000,
+    getExtension: () => null,
+    createProgram: () => ({}),
+    createShader: () => null,
+    linkProgram: vi.fn(),
+    getProgramParameter: () => true,
+    getUniformLocation: vi.fn((_program: unknown, name: string) => name),
+    useProgram: vi.fn(),
+    createTexture: () => ({}),
+    activeTexture: vi.fn(),
+    bindTexture: vi.fn(),
+    texParameteri: vi.fn(),
+    getParameter: () => 4096,
+    isContextLost: () => false,
+    pixelStorei: vi.fn(),
+    texImage2D: vi.fn(),
+    texSubImage2D: vi.fn(),
+    viewport: vi.fn(),
+    uniform1f: vi.fn(),
+    uniform1i: vi.fn(),
+    uniform2f: vi.fn(),
+    uniform4f: vi.fn(),
+    clear: vi.fn(),
+    drawArrays: vi.fn(),
+  };
+  vi.spyOn(canvas, 'getContext').mockReturnValue(gl as unknown as WebGL2RenderingContext);
+  const surface = createReadHoverSurface({
+    document: {
+      createElement: vi.fn().mockReturnValueOnce(scratch).mockReturnValueOnce(canvas),
+    } as unknown as Document,
+    colorSpace: 'srgb',
+    layoutScale: scale,
+    viewportPixelWidth: 512,
+  });
+  if (!surface) throw new Error('Hover surface creation failed.');
+  return { surface, source, scratch, drawImage, gl };
+}
+
 describe('read hover', () => {
   it('uses the actual device scale when the browser snaps fractional layout edges', () => {
     const css = { inlineSize: 708, blockSize: 550.5 };
@@ -105,9 +169,80 @@ describe('read hover', () => {
     const getContext = vi.fn().mockReturnValue(null);
     const document = { createElement: () => ({ getContext }) } as unknown as Document;
     expect(
-      createReadHoverSurface({ document, colorSpace: 'display-p3', layoutScale: 2 })
+      createReadHoverSurface({
+        document,
+        colorSpace: 'display-p3',
+        layoutScale: 2,
+        viewportPixelWidth: 512,
+      })
     ).toBeNull();
     expect(getContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the native drawable allocated across different crops and samples current pixels', () => {
+    const { surface, source, scratch, gl } = setupPaint();
+    const canvas = surface.canvas;
+    const resizeWidth = vi.spyOn(canvas, 'width', 'set');
+    const resizeHeight = vi.spyOn(canvas, 'height', 'set');
+    const first = { left: 80, top: 45, width: 24, height: 6 };
+    const second = { left: 81, top: 46, width: 72, height: 12 };
+
+    expect(surface.paint(source, first, 'light', 2)).toBe(true);
+    expect(surface.paint(source, second, 'dark', 2)).toBe(true);
+    expect(resizeWidth).not.toHaveBeenCalled();
+    expect(resizeHeight).not.toHaveBeenCalled();
+    expect([canvas.width, canvas.height]).toEqual([512, 150]);
+    expect([scratch.width, scratch.height]).toEqual([300, 150]);
+    expect(gl.viewport.mock.calls).toEqual([
+      [0, 144, 24, 6],
+      [0, 138, 72, 12],
+    ]);
+    expect(gl.uniform1f).toHaveBeenCalledWith('backingHeight', 150);
+    expect(gl.texSubImage2D.mock.calls.map((args) => args.at(-1))).toEqual([source, source]);
+    expect(gl.clear.mock.calls).toEqual([[gl.COLOR_BUFFER_BIT], [gl.COLOR_BUFFER_BIT]]);
+    expect(canvas.style).toMatchObject({
+      left: '81px',
+      top: '46px',
+      width: '512px',
+      height: '150px',
+    });
+  });
+
+  it('uses the current scratch crop for a transparent source and exact backing for a tall crop', () => {
+    const { surface, source, scratch, drawImage, gl } = setupPaint(true);
+    const canvas = surface.canvas;
+    const tall = { left: 18, top: 0, width: 24, height: 155 };
+    const short = { ...tall, height: 6 };
+
+    expect(surface.paint(source, tall, 'light', 2)).toBe(true);
+    expect([canvas.width, canvas.height]).toEqual([24, 155]);
+    expect(drawImage).toHaveBeenLastCalledWith(source, 18, 0, 24, 155, 0, 0, 24, 155);
+    expect(gl.clear).not.toHaveBeenCalled();
+
+    expect(surface.paint(source, short, 'light', 2)).toBe(true);
+    expect([canvas.width, canvas.height]).toEqual([512, 150]);
+    expect([scratch.width, scratch.height]).toEqual([24, 6]);
+    expect(drawImage).toHaveBeenLastCalledWith(source, 18, 0, 24, 6, 0, 0, 24, 6);
+    expect(gl.texSubImage2D.mock.calls.map((args) => args.at(-1))).toEqual([scratch, scratch]);
+    expect(gl.viewport.mock.calls).toEqual([
+      [0, 0, 24, 155],
+      [0, 144, 24, 6],
+    ]);
+  });
+
+  it('preserves the exact drawable for a Retina crop with a fractional CSS origin', () => {
+    const { surface, source, gl } = setupPaint(false, 2);
+    const rect = { left: 80, top: 45, width: 24, height: 6 };
+
+    expect(surface.paint(source, rect, 'light', 2)).toBe(true);
+    expect([surface.canvas.width, surface.canvas.height]).toEqual([512, 150]);
+    expect(surface.paint(source, { ...rect, left: 80.5 }, 'light', 2)).toBe(true);
+    expect([surface.canvas.width, surface.canvas.height]).toEqual([48, 12]);
+    expect(gl.viewport.mock.calls).toEqual([
+      [0, 138, 48, 12],
+      [0, 0, 48, 12],
+    ]);
+    expect(surface.canvas.style).toMatchObject({ left: '80.5px', width: '24px' });
   });
 
   it('keeps the original tint for hover and selection in both themes', () => {

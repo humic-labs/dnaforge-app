@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRef } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useStructureAgentPrompt } from './useStructureAgentPrompt';
-import { useCanvasStore } from '../../../../canvas/public/store';
+import { useCanvasStore } from '../../../../canvas/store';
 
 const ask = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('../../../../ai/public/ask-ai-about-structure-view', () => ({

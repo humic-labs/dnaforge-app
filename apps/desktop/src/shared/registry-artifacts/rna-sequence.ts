@@ -1,5 +1,5 @@
 import { computeChecksum } from '@waypoint/sequence-utils';
-import type { RnaSequenceRef } from '../lims';
+import type { RnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 
 export type InlineRnaSequenceRef = Extract<RnaSequenceRef, { mode: 'inline' }>;
 

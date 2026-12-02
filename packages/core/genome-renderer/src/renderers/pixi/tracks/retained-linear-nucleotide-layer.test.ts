@@ -1,4 +1,4 @@
-import { SEQUENCE_FONT_FAMILY } from '@waypoint/platform';
+import { SEQUENCE_FONT_FAMILY } from '@waypoint/sequence-utils/rendering';
 // @vitest-environment jsdom
 
 import {

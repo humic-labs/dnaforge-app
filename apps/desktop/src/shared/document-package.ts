@@ -1,7 +1,7 @@
 import { FORGE_PACKAGE_MARKER_DIR } from './forge-package-path';
 import { SOURCE_DOCUMENT_MARKER } from './source-document-package';
-import { NOTEBOOK_PACKAGE_META_NAME } from '../db/notebook-package';
-import { SEQUENCE_PACKAGE_META_ALIASES } from '../db/sequence-package';
+import { NOTEBOOK_PACKAGE_META_NAME } from './notebook-package';
+import { SEQUENCE_PACKAGE_META_ALIASES } from './sequence-package';
 import {
   PROTOCOL_PACKAGE_META_NAME,
   PROTOCOL_RUN_PACKAGE_META_NAME,

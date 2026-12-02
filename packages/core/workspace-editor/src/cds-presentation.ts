@@ -7,7 +7,7 @@ import {
   translationLaneHeight,
 } from './layout-constants';
 import { ANNOTATION_CANVAS_CONSTANTS } from './canvas-constants';
-import { cdsMorphPhases, CDS_GLYPH_STYLE } from '@waypoint/platform';
+import { cdsMorphPhases, CDS_GLYPH_STYLE } from '@waypoint/sequence-utils/rendering';
 import { rowPaintBounds, rowPaintY } from './predictive-wrap-layout';
 import type { Layout2DRow } from './types';
 

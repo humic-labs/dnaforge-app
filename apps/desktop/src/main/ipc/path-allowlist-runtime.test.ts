@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DNAFORGE_REFERENCE_ASSET_ROOT_ENV } from '../reference-assets/reference-asset-cache-root';
 import { ReferenceAssetRuntimeMutationError } from '../reference-assets/reference-asset-runtime-boundary';
 import { beginQuickLookPromotionWrite } from '../workspace-git';
-import { assertSafeWritablePath, resolveCanonicalPath } from './path-allowlist';
+import { assertSafePath, assertSafeWritablePath, resolveCanonicalPath } from './path-allowlist';
+import { configureSharedCredentialStorage } from './keyring';
 
 const electronPaths = vi.hoisted(() => ({
   appData: '',
@@ -161,5 +162,48 @@ describe('writable IPC path canonicalization', () => {
     await expect(assertSafeWritablePath(candidateRoot)).resolves.toBe(
       await realpath(candidateRoot)
     );
+  });
+
+  it('denies reading or writing credential stores, database files, sensitive dotfiles, and ungranted volumes', async () => {
+    const sharedUserData = join(temporaryRoot, 'shared-user-data');
+    const sharedCreds = join(sharedUserData, 'credentials');
+    await mkdir(join(electronPaths.userData, 'credentials'), { recursive: true });
+    await mkdir(sharedCreds, { recursive: true });
+    await mkdir(join(homeRoot, '.ssh'), { recursive: true });
+    await mkdir(join(homeRoot, '.aws'), { recursive: true });
+    await writeFile(join(electronPaths.userData, 'credentials', 'dnaforge-tamarind_compute_key.enc'), 'enc');
+    await writeFile(join(sharedCreds, 'dnaforge-genome-source-source-1.enc'), 'enc');
+    await writeFile(join(electronPaths.userData, 'dnaforge.db'), 'sqlite');
+    await writeFile(join(homeRoot, '.ssh', 'id_rsa'), 'private');
+    await writeFile(join(homeRoot, '.aws', 'credentials'), 'secret');
+    await writeFile(join(homeRoot, '.zshrc'), 'export PATH=$PATH');
+    await writeFile(join(homeRoot, '.gitconfig'), '[user]');
+
+    configureSharedCredentialStorage(sharedUserData);
+    try {
+      for (const blocked of [
+        join(electronPaths.userData, 'credentials'),
+        join(electronPaths.userData, 'credentials', 'dnaforge-tamarind_compute_key.enc'),
+        join(sharedCreds, 'dnaforge-genome-source-source-1.enc'),
+        join(electronPaths.userData, 'dnaforge.db'),
+        join(electronPaths.userData, 'dnaforge.db-wal'),
+        join(electronPaths.userData, 'Cookies'),
+        join(electronPaths.userData, 'Local Storage', 'leveldb'),
+        join(homeRoot, '.ssh', 'id_rsa'),
+        join(homeRoot, '.aws', 'credentials'),
+        join(homeRoot, '.zshrc'),
+        join(homeRoot, '.gitconfig'),
+      ]) {
+        await expect(assertSafePath(blocked), `read ${blocked}`).rejects.toThrow(/denied/i);
+        await expect(assertSafeWritablePath(blocked), `write ${blocked}`).rejects.toThrow(
+          /denied/i
+        );
+      }
+      if (process.platform === 'darwin') {
+        await expect(assertSafePath('/Volumes/ExternalDrive/data.fa')).rejects.toThrow(/denied/i);
+      }
+    } finally {
+      configureSharedCredentialStorage(null);
+    }
   });
 });

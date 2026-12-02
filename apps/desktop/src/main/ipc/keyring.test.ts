@@ -26,12 +26,14 @@ vi.mock('electron', () => ({
   },
 }));
 
+import { ipcMain } from 'electron';
 import {
   configureSharedCredentialStorage,
   hasCredential,
   readCredential,
   writeCredential,
   deleteCredential,
+  registerKeyringHandlers,
 } from './keyring';
 import { KEYRING_SERVICE, LEGACY_KEYRING_SERVICE } from '../../shared/keyring-service';
 
@@ -238,5 +240,88 @@ describe('keyring — encryption-unavailable on a real read', () => {
     await seedRaw(newPath(), 'enc::sk-present');
     h.available = false;
     await expect(readCredential(KEYRING_SERVICE, NAME)).rejects.toThrow('Encryption not available');
+  });
+});
+
+describe('keyring IPC scope isolation', () => {
+  function registeredHandlers() {
+    vi.mocked(ipcMain.handle).mockClear();
+    registerKeyringHandlers();
+    return new Map(
+      vi
+        .mocked(ipcMain.handle)
+        .mock.calls.map(([channel, handler]) => [
+          channel,
+          handler as (event: unknown, ...args: unknown[]) => Promise<unknown>,
+        ])
+    );
+  }
+
+  it('blocks renderer IPC access to main-only compute keys, genome source credentials, and arbitrary services', async () => {
+    await writeCredential(KEYRING_SERVICE, 'tamarind_compute_key', 'compute-secret');
+    await writeCredential('dnaforge-genome-source', 'source-abc123', 'aws-secret-key');
+    const handlers = registeredHandlers();
+    const fakeEvent = {};
+
+    for (const [service, name] of [
+      [KEYRING_SERVICE, 'tamarind_compute_key'],
+      [KEYRING_SERVICE, 'nvidia-nim_compute_key'],
+      ['dnaforge-genome-source', 'source-abc123'],
+      [LEGACY_KEYRING_SERVICE, 'anthropic_api_key'],
+      ['other-service', 'anthropic_api_key'],
+      [KEYRING_SERVICE, 'arbitrary_secret'],
+    ]) {
+      await expect(handlers.get('keyring:getPassword')!(fakeEvent, service, name)).rejects.toThrow(
+        /denied/i
+      );
+      await expect(handlers.get('keyring:hasPassword')!(fakeEvent, service, name)).rejects.toThrow(
+        /denied/i
+      );
+      await expect(
+        handlers.get('keyring:setPassword')!(fakeEvent, service, name, 'overwrite')
+      ).rejects.toThrow(/denied/i);
+      await expect(
+        handlers.get('keyring:deletePassword')!(fakeEvent, service, name)
+      ).rejects.toThrow(/denied/i);
+    }
+
+    expect(await readCredential(KEYRING_SERVICE, 'tamarind_compute_key')).toBe('compute-secret');
+    expect(await readCredential('dnaforge-genome-source', 'source-abc123')).toBe('aws-secret-key');
+  });
+
+  it('permits renderer IPC access to Direct AI provider API keys', async () => {
+    const handlers = registeredHandlers();
+    const fakeEvent = {};
+
+    await handlers.get('keyring:setPassword')!(
+      fakeEvent,
+      KEYRING_SERVICE,
+      'anthropic_api_key',
+      'sk-ant-allowed'
+    );
+    await expect(
+      handlers.get('keyring:hasPassword')!(fakeEvent, KEYRING_SERVICE, 'anthropic_api_key')
+    ).resolves.toBe(true);
+    await expect(
+      handlers.get('keyring:getPassword')!(fakeEvent, KEYRING_SERVICE, 'anthropic_api_key')
+    ).resolves.toBe('sk-ant-allowed');
+    await handlers.get('keyring:deletePassword')!(fakeEvent, KEYRING_SERVICE, 'anthropic_api_key');
+    await expect(
+      handlers.get('keyring:hasPassword')!(fakeEvent, KEYRING_SERVICE, 'anthropic_api_key')
+    ).resolves.toBe(false);
+
+    await handlers.get('keyring:setPassword')!(
+      fakeEvent,
+      KEYRING_SERVICE,
+      'custom_provider_bGFicw_api_key',
+      'sk-custom-allowed'
+    );
+    await expect(
+      handlers.get('keyring:getPassword')!(
+        fakeEvent,
+        KEYRING_SERVICE,
+        'custom_provider_bGFicw_api_key'
+      )
+    ).resolves.toBe('sk-custom-allowed');
   });
 });

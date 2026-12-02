@@ -8,8 +8,8 @@ import type {
   LimsRegisterEntityInput,
   ProteinSequenceRef,
   RnaSequenceRef,
-} from '../../shared/lims';
-import { validateLimsEntityFields } from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import { validateLimsEntityFields } from '@waypoint/scientific-artifacts/shared/lims';
 import type { SourceObject } from '../../shared/benchling-migration';
 
 export const BENCHLING_REGISTRY_LEGACY_PROJECTION_VERSION = 1 as const;

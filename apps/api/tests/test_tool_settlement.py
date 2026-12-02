@@ -82,6 +82,30 @@ async def dispatch_workspace(handler):
 
 
 @pytest.mark.asyncio
+async def test_renderer_completion_keeps_agent_audit_before_handler_returns(settlement):
+    _, client = settlement
+    store = get_control_plane_store()
+    audits_at_completion = []
+
+    async def handler(_args, context):
+        outcome = workspace_result()
+        response = audit(client, context, "get_workspace", outcome)
+        audits_at_completion.extend(store.get_audit_records_for_action(context.job_id))
+        return {**outcome, "audit_id": response.json()["audit_id"]}
+
+    job = await dispatch_workspace(handler)
+    assert get_job_manager().snapshot(job.id)["status"] == "completed"
+    assert [record["actor_kind"] for record in audits_at_completion] == [
+        "agent",
+        "renderer",
+    ]
+    assert audits_at_completion[0]["actor_identity"] == "settlement-agent"
+    assert audits_at_completion[0]["actor_scope_json"] == ["read-workspace"]
+    assert audits_at_completion[0]["capability_check_json"]["reason"] == "granted"
+    assert store.get_audit_records_for_action(job.id) == audits_at_completion
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("projected", [False, True])
 async def test_renderer_success_survives_late_transport_failure(settlement, projected):
     path, client = settlement

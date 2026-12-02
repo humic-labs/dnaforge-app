@@ -1,8 +1,8 @@
 import type { Tab } from './types';
 import { SOFT_WARN_BYTES } from '../../shared/oversized-guard';
 import { isTabularDataFile } from '../../utils/fileTypes';
-import type { SequenceDocumentRef } from '../../shared/managed-sequence-document';
-import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export interface OversizeStatFn {
   (path: string): Promise<{ size: number } | null>;

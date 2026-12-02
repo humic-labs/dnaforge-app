@@ -31,6 +31,7 @@ vi.mock('../settings', () => ({
   useAISettingsStore: {
     getState: () => ({
       assistantRoute: { kind: 'hosted', tier: 'auto' },
+      hostedRouteReadiness: 'ready',
       agentTransport: null,
       provider: 'openai',
       model: 'gpt-4o',

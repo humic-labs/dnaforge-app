@@ -4,7 +4,7 @@ import {
   readMolecularPromptTrial,
   writeMolecularTrialSentPromptSnapshot,
 } from './molecular-prompt-trials';
-import { MVS_AGENT_SCENE_POLICY } from '../page/public/embeds/structure3d/molstar/agentScenePolicy';
+import { MVS_AGENT_SCENE_POLICY } from '../page/embeds/structure3d/molstar/agentScenePolicy';
 
 const mocks = vi.hoisted(() => ({
   listCandidates: vi.fn(),
@@ -52,18 +52,18 @@ vi.mock('../../db', () => ({
   getChatTurns: mocks.getChatTurns,
   getMessageReferencesForMessages: mocks.getMessageReferences,
 }));
-vi.mock('../agent-bridge/public/structure-tools', () => ({ handleMolGetScene: mocks.getScene }));
+vi.mock('../agent-bridge/structure-tools/index', () => ({ handleMolGetScene: mocks.getScene }));
 vi.mock('../../services/sidecar-session', () => ({
   rendererSidecarRequestAuthorityState: async () => 'ready',
 }));
 vi.mock('./hooks/useChat', () => ({
   useChatStore: { getState: () => ({ sendMessage: mocks.sendMessage }) },
 }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: { getState: () => mocks.canvasState },
 }));
-vi.mock('../page/public/embeds/structure3d/molecularView', async () => ({
-  molecularViewSourceDigests: (await import('../page/public/embeds/structure3d/molecularView'))
+vi.mock('../page/embeds/structure3d/utils/molecularView', async () => ({
+  molecularViewSourceDigests: (await import('../page/embeds/structure3d/utils/molecularView'))
     .molecularViewSourceDigests,
   coordinateDigest: vi.fn(async (text: string) => {
     const { createHash } = await import('node:crypto');

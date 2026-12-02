@@ -24,7 +24,7 @@ import { molecularReferenceSnapshotIndex } from '../../shared/molecular-referenc
 import { stripWorkspaceScope, WORKSPACE_SCOPE_SEP } from '../../shared/workspace-scoped-identity';
 import type { MolecularView } from '../../shared/molecular-view';
 import type { MolecularDocument, SavedMolecularDocument } from '../../shared/molecular-document';
-import { molViewSpecColorGroups } from '../page/public/embeds/structure3d/molstar/molViewSpecLegend';
+import { molViewSpecColorGroups } from '../page/embeds/structure3d/molstar/molViewSpecLegend';
 
 export interface MolecularDocumentResolution {
   saved: SavedMolecularDocument;

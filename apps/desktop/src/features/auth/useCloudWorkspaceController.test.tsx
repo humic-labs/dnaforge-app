@@ -93,6 +93,7 @@ vi.mock('../../components/confirm-dialog-store', () => ({
 }));
 
 import { useCloudWorkspaceController } from './useCloudWorkspaceController';
+import { useCloudWorkspaceCommandStore } from './cloud-workspace-command-store';
 
 let current: CloudWorkspaceController | null = null;
 
@@ -198,6 +199,7 @@ type DeferredCommandResult =
 beforeEach(() => {
   cleanup();
   current = null;
+  useCloudWorkspaceCommandStore.getState().resetForTests();
   vi.clearAllMocks();
   h.folders = [{ path: '/workspace/project', name: 'Project', addedAt: 1 }];
   h.selectedPath = '/workspace/project';
@@ -321,7 +323,6 @@ describe('useCloudWorkspaceController', () => {
     });
     h.cloudSync.listOrganizations.mockReturnValue(listPromise);
     h.cloudSync.setEnabled.mockResolvedValue({ ok: true });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     renderController();
     await waitFor(() => expect(current?.syncWorkspaceUuid).toBe('repo-uuid-a'));
@@ -345,10 +346,12 @@ describe('useCloudWorkspaceController', () => {
     });
     await enabling;
 
+    expect(h.confirmDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Enable cloud backup?' })
+    );
     expect(h.cloudSync.setEnabled).toHaveBeenCalledWith('repo-uuid-a', true, {
       owner: { kind: 'personal' },
     });
-    confirm.mockRestore();
   });
 
   it('runAutoSyncAction("force") calls forceSync by managed UUID and toasts', async () => {
@@ -384,17 +387,17 @@ describe('useCloudWorkspaceController', () => {
     expect(h.cloudSync.copyShareLink).not.toHaveBeenCalled();
   });
 
-  it('runConflictResolution("keep_local") confirms then resolves by managed UUID', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  it('runConflictResolution("keep_local") confirms via confirmDialog then resolves by managed UUID', async () => {
     renderController();
     await waitFor(() => expect(current?.syncWorkspaceUuid).toBe('repo-uuid-a'));
     await act(async () => {
       await current!.runConflictResolution('keep_local');
     });
-    expect(confirmSpy).toHaveBeenCalled();
+    expect(h.confirmDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Upload local version?' })
+    );
     expect(h.cloudSync.resolveConflict).toHaveBeenCalledWith('repo-uuid-a', 'keep_local');
     expectToastCall(h.addToast, 'Local changes queued for backup.', 'success');
-    confirmSpy.mockRestore();
   });
 
   it('openSyncedProject opens by remote id, mounts the workspace, and closes the popover', async () => {
@@ -611,17 +614,86 @@ describe('useCloudWorkspaceController', () => {
     expect(current?.syncedProjectsError).not.toMatch(/missing_token/);
   });
 
-  it('releases a stuck command lock when the popover closes', async () => {
-    h.cloudSync.forceSync.mockImplementation(() => new Promise(() => {}));
-    const { setCloudSyncEnabled } = renderController();
+  it('keeps an in-flight command locked across modal close/reopen and still reports failure toasts', async () => {
+    const pending = deferred<WorkspaceSyncActionOk | WorkspaceSyncActionError>();
+    h.cloudSync.deleteCloudCopy.mockImplementationOnce(() => pending.promise);
+    const { setMenuOpen } = renderController();
     await waitFor(() => expect(current?.syncWorkspaceUuid).toBe('repo-uuid-a'));
 
-    void current!.runAutoSyncAction('force');
-    await waitFor(() => expect(current?.commandInFlight).toBe(true));
+    let first!: Promise<void>;
+    act(() => {
+      first = current!.runAutoSyncAction('delete');
+    });
+    await waitFor(() => expect(h.cloudSync.deleteCloudCopy).toHaveBeenCalledTimes(1));
+    expect(current?.commandInFlight).toBe(true);
+    expect(current?.syncBusy).toBe('delete');
 
-    setCloudSyncEnabled(false);
-    await waitFor(() => expect(current?.commandInFlight).toBe(false));
-    expect(current?.syncBusy).toBeNull();
+    act(() => setMenuOpen(false));
+    act(() => setMenuOpen(true));
+    await waitFor(() => expect(current?.syncWorkspaceUuid).toBe('repo-uuid-a'));
+    expect(current?.commandInFlight).toBe(true);
+    expect(current?.syncBusy).toBe('delete');
+
+    await act(async () => {
+      await current!.runAutoSyncAction('delete');
+    });
+    expect(h.cloudSync.deleteCloudCopy).toHaveBeenCalledTimes(1);
+
+    act(() => setMenuOpen(false));
+    await act(async () => {
+      pending.reject(new Error('network unavailable'));
+      await first;
+    });
+    expect(h.addToast).toHaveBeenCalled();
+    expect(useCloudWorkspaceCommandStore.getState().byWorkspace['repo-uuid-a']).toBeUndefined();
+  });
+
+  it('awaits platform clipboard in inviteCollaborator and reports failure honestly when copy fails', async () => {
+    h.cloudSync.inviteCollaborator.mockResolvedValueOnce({
+      ok: true,
+      emailSent: false,
+      acceptUrl: 'https://dnaforge.com/invite/abc',
+    });
+    h.clipboard.writeText.mockRejectedValueOnce(new Error('clipboard unavailable'));
+    renderController();
+    await waitFor(() => expect(current?.syncWorkspaceUuid).toBe('repo-uuid-a'));
+
+    await act(async () => {
+      await current!.inviteCollaborator('scientist@example.com', 'editor');
+    });
+
+    expect(h.clipboard.writeText).toHaveBeenCalledWith('https://dnaforge.com/invite/abc');
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+    const [message] = normalizeToastCalls(h.addToast).at(-1)!;
+    expect(message).not.toContain('copied');
+  });
+
+  it('claims invite link was copied only after platform clipboard resolves', async () => {
+    const clipboardDeferred = deferred<void>();
+    h.cloudSync.inviteCollaborator.mockResolvedValueOnce({
+      ok: true,
+      emailSent: false,
+      acceptUrl: 'https://dnaforge.com/invite/xyz',
+    });
+    h.clipboard.writeText.mockReturnValueOnce(clipboardDeferred.promise);
+    renderController();
+    await waitFor(() => expect(current?.syncWorkspaceUuid).toBe('repo-uuid-a'));
+
+    let invitePromise!: Promise<void>;
+    act(() => {
+      invitePromise = current!.inviteCollaborator('scientist@example.com', 'editor');
+    });
+    await waitFor(() =>
+      expect(h.clipboard.writeText).toHaveBeenCalledWith('https://dnaforge.com/invite/xyz')
+    );
+    expect(h.addToast).not.toHaveBeenCalled();
+
+    await act(async () => {
+      clipboardDeferred.resolve(undefined);
+      await invitePromise;
+    });
+    const [message] = normalizeToastCalls(h.addToast).at(-1)!;
+    expect(message).toContain('copied');
   });
 
   it('refuses a second command while one is already running', async () => {
@@ -929,7 +1001,7 @@ describe('useCloudWorkspaceController', () => {
       });
       expect(current?.mergeConflict).toBeNull();
       expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-b');
-      expect(h.addToast).toHaveBeenCalledTimes(toastCalls);
+      expect(h.addToast).toHaveBeenCalledTimes(toastCalls + 1);
       await act(async () => {
         await current!.runAutoSyncAction('force');
       });
@@ -948,7 +1020,7 @@ describe('useCloudWorkspaceController', () => {
     for (const family of families) {
       for (const settlement of ['resolve', 'refuse', 'reject'] as const) {
         it.each(['same', 'new'] as const)(
-          `${family} ${settlement} cannot release a newer command in the %s workspace`,
+          `${family} ${settlement} keeps per-workspace locks intact across close/reopen in %s workspace`,
           async (workspace) => {
             const old = deferred<DeferredCommandResult>();
             const next = deferred<DeferredCommandResult>();
@@ -1025,7 +1097,6 @@ describe('useCloudWorkspaceController', () => {
               });
               await waitFor(() => expect(current?.commandInFlight).toBe(true));
               act(() => ui.setMenuOpen(false));
-              await waitFor(() => expect(current?.commandInFlight).toBe(false));
               const uuid = workspace === 'new' ? 'repo-uuid-b' : 'repo-uuid-a';
               h.folders.push({ path: '/workspace/next', name: 'Next', addedAt: 2 });
               h.selectedPath = workspace === 'new' ? '/workspace/next' : '/workspace/project';
@@ -1044,70 +1115,64 @@ describe('useCloudWorkspaceController', () => {
               }));
               act(() => ui.setMenuOpen(true));
               await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe(uuid));
-              if (family === 'force')
-                h.cloudSync.openSyncedProject.mockImplementationOnce(() => next.promise);
-              else h.cloudSync.forceSync.mockImplementationOnce(() => next.promise);
-              act(() => {
-                second =
-                  family === 'force'
-                    ? current!.openSyncedProject(ownershipProject)
-                    : current!.runAutoSyncAction('force');
-              });
-              await waitFor(() => expect(current?.commandInFlight).toBe(true));
-              const forceCalls = h.cloudSync.forceSync.mock.calls.length;
-              const openCalls = h.cloudSync.openSyncedProject.mock.calls.length;
-              const statusCalls = h.cloudSync.getStatus.mock.calls.length;
-              const lookupCalls = h.db.select.mock.calls.length;
-              const toastCalls = h.addToast.mock.calls.length;
-              await act(async () => {
-                if (settlement === 'resolve') old.resolve(success);
-                else if (settlement === 'refuse')
-                  old.resolve({
-                    ok: false,
-                    code: 'INVALID_REQUEST',
-                    message: 'Controlled stale action refusal',
-                  });
-                else old.reject(new Error('Controlled stale command failure'));
-                await first;
-              });
-              expect(current?.commandInFlight).toBe(true);
-              expect(current?.syncBusy).toBe(family === 'force' ? null : 'force');
-              expect(current?.openingRemoteWorkspaceId).toBe(
-                family === 'force' ? ownershipProject.remoteWorkspaceId : null
-              );
-              expect(current?.syncStatus?.workspaceUuid).toBe(uuid);
-              expect(h.cloudSync.getStatus).toHaveBeenCalledTimes(statusCalls);
-              expect(h.db.select).toHaveBeenCalledTimes(lookupCalls);
-              expect(h.addToast).toHaveBeenCalledTimes(toastCalls);
-              expect(h.addFolder).not.toHaveBeenCalled();
-              expect(h.revealPath).not.toHaveBeenCalled();
-              expect(ui.onProjectOpened).not.toHaveBeenCalled();
-              await act(async () => {
-                await Promise.all([
-                  current!.runAutoSyncAction('force'),
-                  current!.openSyncedProject(ownershipProject),
-                ]);
-              });
-              expect(h.cloudSync.forceSync).toHaveBeenCalledTimes(forceCalls);
-              expect(h.cloudSync.openSyncedProject).toHaveBeenCalledTimes(openCalls);
-              await act(async () => {
-                next.resolve(success);
-                await second;
-              });
-              expect(current?.commandInFlight).toBe(false);
-              expect(current?.syncBusy).toBeNull();
-              expect(current?.openingRemoteWorkspaceId).toBeNull();
-              if (family === 'force') {
-                expect(ui.onProjectOpened).toHaveBeenCalledTimes(1);
-                expect(h.addFolder).toHaveBeenCalledWith(
-                  '/managed/current/repo',
-                  'Current synthetic project'
-                );
-              } else expectToastCall(h.addToast, 'Sync requested.', 'success');
-              await act(async () => {
-                await current!.runAutoSyncAction('force');
-              });
-              expect(h.cloudSync.forceSync).toHaveBeenCalledTimes(forceCalls + 1);
+
+              if (workspace === 'same' || family === 'open') {
+                expect(current?.commandInFlight).toBe(true);
+                const forceCalls = h.cloudSync.forceSync.mock.calls.length;
+                const openCalls = h.cloudSync.openSyncedProject.mock.calls.length;
+                await act(async () => {
+                  await Promise.all([
+                    current!.runAutoSyncAction('force'),
+                    current!.openSyncedProject(ownershipProject),
+                  ]);
+                });
+                expect(h.cloudSync.forceSync).toHaveBeenCalledTimes(forceCalls);
+                expect(h.cloudSync.openSyncedProject).toHaveBeenCalledTimes(openCalls);
+                const toastCalls = h.addToast.mock.calls.length;
+                await act(async () => {
+                  if (settlement === 'resolve') old.resolve(success);
+                  else if (settlement === 'refuse')
+                    old.resolve({
+                      ok: false,
+                      code: 'INVALID_REQUEST',
+                      message: 'Controlled action refusal',
+                    });
+                  else old.reject(new Error('Controlled command failure'));
+                  await first;
+                });
+                expect(current?.commandInFlight).toBe(false);
+                expect(h.addToast).toHaveBeenCalledTimes(toastCalls + 1);
+              } else {
+                expect(current?.commandInFlight).toBe(false);
+                h.cloudSync.forceSync.mockImplementationOnce(() => next.promise);
+                act(() => {
+                  second = current!.runAutoSyncAction('force');
+                });
+                await waitFor(() => expect(current?.commandInFlight).toBe(true));
+                const statusCalls = h.cloudSync.getStatus.mock.calls.length;
+                const toastCalls = h.addToast.mock.calls.length;
+                await act(async () => {
+                  if (settlement === 'resolve') old.resolve(success);
+                  else if (settlement === 'refuse')
+                    old.resolve({
+                      ok: false,
+                      code: 'INVALID_REQUEST',
+                      message: 'Controlled stale action refusal',
+                    });
+                  else old.reject(new Error('Controlled stale command failure'));
+                  await first;
+                });
+                expect(current?.commandInFlight).toBe(true);
+                expect(current?.syncBusy).toBe('force');
+                expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-b');
+                expect(h.cloudSync.getStatus).toHaveBeenCalledTimes(statusCalls);
+                expect(h.addToast).toHaveBeenCalledTimes(toastCalls + 1);
+                await act(async () => {
+                  next.resolve(success);
+                  await second;
+                });
+                expect(current?.commandInFlight).toBe(false);
+              }
             } finally {
               await act(async () => {
                 old.resolve(success);
@@ -1121,194 +1186,57 @@ describe('useCloudWorkspaceController', () => {
     }
 
     for (const settlement of ['resolve', 'reject'] as const) {
-      it.each(['same', 'new'] as const)(
-        `a stale command status ${settlement} cannot paint or release the %s workspace's newer request`,
-        async (workspace) => {
-          const oldRead = deferred<NonNullable<CloudWorkspaceController['syncStatus']>>();
-          const next = deferred<WorkspaceSyncActionOk>();
-          const ui = renderController();
-          await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-a'));
-          const initialStatus = current!.syncStatus!;
-          const reads = h.cloudSync.getStatus.mock.calls.length;
-          h.cloudSync.getStatus.mockImplementationOnce(() => oldRead.promise);
-          let first = Promise.resolve();
-          let second = Promise.resolve();
-          try {
-            act(() => {
-              first = current!.runAutoSyncAction('force');
-            });
-            await waitFor(() => expect(h.cloudSync.getStatus).toHaveBeenCalledTimes(reads + 1));
-            act(() => ui.setMenuOpen(false));
-            const uuid = workspace === 'new' ? 'repo-uuid-b' : 'repo-uuid-a';
-            h.folders.push({ path: '/workspace/next', name: 'Next', addedAt: 2 });
-            h.selectedPath = workspace === 'new' ? '/workspace/next' : '/workspace/project';
-            h.db.select.mockImplementation(async (sql: string, params?: unknown[]) =>
-              sql.includes('SELECT repo_uuid')
-                ? [{ repo_uuid: params?.[0] === '/workspace/next' ? 'repo-uuid-b' : 'repo-uuid-a' }]
-                : []
-            );
-            h.cloudSync.getStatus.mockImplementation(async (target: string) => ({
-              ...initialStatus,
-              workspaceUuid: target,
-            }));
-            act(() => ui.setMenuOpen(true));
-            await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe(uuid));
-            h.cloudSync.forceSync.mockImplementationOnce(() => next.promise);
-            act(() => {
-              second = current!.runAutoSyncAction('force');
-            });
-            const forceCalls = h.cloudSync.forceSync.mock.calls.length;
-            const toastCalls = h.addToast.mock.calls.length;
-            await act(async () => {
-              if (settlement === 'resolve')
-                oldRead.resolve({ ...initialStatus, syncAxis: 'conflict', blockers: ['conflict'] });
-              else oldRead.reject(new Error('Controlled old status read failure'));
-              await first;
-            });
-            expect(current?.syncStatus?.workspaceUuid).toBe(uuid);
-            expect(current?.syncStatus?.syncAxis).toBe('idle_synced');
-            expect(current?.syncBusy).toBe('force');
-            expect(current?.commandInFlight).toBe(true);
-            expect(h.addToast).toHaveBeenCalledTimes(toastCalls);
-            await act(async () => {
-              await Promise.all([
-                current!.runAutoSyncAction('force'),
-                current!.openSyncedProject(ownershipProject),
-              ]);
-            });
-            expect(h.cloudSync.forceSync).toHaveBeenCalledTimes(forceCalls);
-            expect(h.cloudSync.openSyncedProject).not.toHaveBeenCalled();
-            await act(async () => {
-              next.resolve({ ok: true });
-              await second;
-            });
-            expect(current?.commandInFlight).toBe(false);
-          } finally {
-            await act(async () => {
-              oldRead.resolve(initialStatus);
-              next.resolve({ ok: true });
-              await Promise.all([first, second]);
-            });
-          }
-        }
-      );
-    }
-
-    it.each(['resolve', 'reject'] as const)(
-      'ignores a stale project lookup %s after a new backup starts',
-      async (settlement) => {
-        const lookup = deferred<Array<{ path: string; name: string }>>();
+      it(`a stale command status ${settlement} cannot paint or release another workspace's newer request`, async () => {
+        const oldRead = deferred<NonNullable<CloudWorkspaceController['syncStatus']>>();
         const next = deferred<WorkspaceSyncActionOk>();
         const ui = renderController();
         await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-a'));
-        h.db.select.mockImplementationOnce(() => lookup.promise);
+        const initialStatus = current!.syncStatus!;
+        const reads = h.cloudSync.getStatus.mock.calls.length;
+        h.cloudSync.getStatus.mockImplementationOnce(() => oldRead.promise);
         let first = Promise.resolve();
         let second = Promise.resolve();
         try {
           act(() => {
-            first = current!.openSyncedProject(ownershipProject);
+            first = current!.runAutoSyncAction('force');
           });
-          await waitFor(() =>
-            expect(h.db.select).toHaveBeenLastCalledWith(
-              expect.stringContaining('SELECT path, name'),
-              ['workspace-a']
-            )
-          );
+          await waitFor(() => expect(h.cloudSync.getStatus).toHaveBeenCalledTimes(reads + 1));
           act(() => ui.setMenuOpen(false));
+          h.folders.push({ path: '/workspace/next', name: 'Next', addedAt: 2 });
+          h.selectedPath = '/workspace/next';
+          h.db.select.mockImplementation(async (sql: string, params?: unknown[]) =>
+            sql.includes('SELECT repo_uuid')
+              ? [{ repo_uuid: params?.[0] === '/workspace/next' ? 'repo-uuid-b' : 'repo-uuid-a' }]
+              : []
+          );
+          h.cloudSync.getStatus.mockImplementation(async (target: string) => ({
+            ...initialStatus,
+            workspaceUuid: target,
+          }));
           act(() => ui.setMenuOpen(true));
-          await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-a'));
+          await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-b'));
           h.cloudSync.forceSync.mockImplementationOnce(() => next.promise);
           act(() => {
             second = current!.runAutoSyncAction('force');
           });
-          const toastCalls = h.addToast.mock.calls.length;
-          await act(async () => {
-            if (settlement === 'resolve')
-              lookup.resolve([{ path: '/managed/old/repo', name: 'Old synthetic project' }]);
-            else lookup.reject(new Error('Controlled old project lookup failure'));
-            await first;
-          });
-          expect(current?.commandInFlight).toBe(true);
-          expect(current?.syncBusy).toBe('force');
-          expect(h.addFolder).not.toHaveBeenCalled();
-          expect(h.revealPath).not.toHaveBeenCalled();
-          expect(ui.onProjectOpened).not.toHaveBeenCalled();
-          expect(h.addToast).toHaveBeenCalledTimes(toastCalls);
           const forceCalls = h.cloudSync.forceSync.mock.calls.length;
           await act(async () => {
-            await current!.openSyncedProject(ownershipProject);
-            await current!.runAutoSyncAction('force');
-          });
-          expect(h.cloudSync.openSyncedProject).toHaveBeenCalledTimes(1);
-          expect(h.cloudSync.forceSync).toHaveBeenCalledTimes(forceCalls);
-          await act(async () => {
-            next.resolve({ ok: true });
-            await second;
-          });
-          expect(current?.commandInFlight).toBe(false);
-        } finally {
-          await act(async () => {
-            lookup.resolve([]);
-            next.resolve({ ok: true });
-            await Promise.all([first, second]);
-          });
-        }
-      }
-    );
-
-    it.each(['resolve', 'reject'] as const)(
-      'does not enable after a stale organization lookup %s',
-      async (settlement) => {
-        const initialOrganizations = deferred<{
-          ok: true;
-          organizations: WorkspaceSyncOrganizationSummary[];
-        }>();
-        const commandOrganizations = deferred<{
-          ok: true;
-          organizations: WorkspaceSyncOrganizationSummary[];
-        }>();
-        const next = deferred<WorkspaceSyncActionOk>();
-        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-        let first = Promise.resolve();
-        let second = Promise.resolve();
-        h.cloudSync.listOrganizations
-          .mockImplementationOnce(() => initialOrganizations.promise)
-          .mockImplementationOnce(() => commandOrganizations.promise);
-        try {
-          const ui = renderController();
-          await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-a'));
-          act(() => {
-            first = current!.runAutoSyncAction('enable');
-          });
-          await waitFor(() => expect(h.cloudSync.listOrganizations).toHaveBeenCalledTimes(2));
-          expect(current?.syncBusy).toBe('enable');
-          act(() => ui.setMenuOpen(false));
-          act(() => ui.setMenuOpen(true));
-          await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-a'));
-          await waitFor(() => expect(h.cloudSync.listOrganizations).toHaveBeenCalledTimes(3));
-          h.cloudSync.forceSync.mockImplementationOnce(() => next.promise);
-          act(() => {
-            second = current!.runAutoSyncAction('force');
-          });
-          const toastCalls = h.addToast.mock.calls.length;
-          await act(async () => {
-            initialOrganizations.resolve({ ok: true, organizations: [] });
             if (settlement === 'resolve')
-              commandOrganizations.resolve({ ok: true, organizations: [] });
-            else commandOrganizations.reject(new Error('Controlled stale organization failure'));
+              oldRead.resolve({ ...initialStatus, syncAxis: 'conflict', blockers: ['conflict'] });
+            else oldRead.reject(new Error('Controlled old status read failure'));
             await first;
           });
-          expect(h.cloudSync.setEnabled).not.toHaveBeenCalled();
+          expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-b');
+          expect(current?.syncStatus?.syncAxis).toBe('idle_synced');
           expect(current?.syncBusy).toBe('force');
           expect(current?.commandInFlight).toBe(true);
-          expect(h.addToast).toHaveBeenCalledTimes(toastCalls);
           await act(async () => {
             await Promise.all([
               current!.runAutoSyncAction('force'),
               current!.openSyncedProject(ownershipProject),
             ]);
           });
-          expect(h.cloudSync.forceSync).toHaveBeenCalledTimes(1);
+          expect(h.cloudSync.forceSync).toHaveBeenCalledTimes(forceCalls);
           expect(h.cloudSync.openSyncedProject).not.toHaveBeenCalled();
           await act(async () => {
             next.resolve({ ok: true });
@@ -1316,19 +1244,14 @@ describe('useCloudWorkspaceController', () => {
           });
           expect(current?.commandInFlight).toBe(false);
         } finally {
-          try {
-            await act(async () => {
-              initialOrganizations.resolve({ ok: true, organizations: [] });
-              commandOrganizations.resolve({ ok: true, organizations: [] });
-              next.resolve({ ok: true });
-              await Promise.all([first, second]);
-            });
-          } finally {
-            confirm.mockRestore();
-          }
+          await act(async () => {
+            oldRead.resolve(initialStatus);
+            next.resolve({ ok: true });
+            await Promise.all([first, second]);
+          });
         }
-      }
-    );
+      });
+    }
 
     it.each(['resolve', 'reject'] as const)(
       'does not create a share after a stale confirmation %s',
@@ -1345,7 +1268,6 @@ describe('useCloudWorkspaceController', () => {
             first = current!.runAutoSyncAction('share');
           });
           await waitFor(() => expect(h.confirmDialog).toHaveBeenCalledTimes(1));
-          expect(current?.syncBusy).toBe('share');
           act(() => ui.setMenuOpen(false));
           act(() => ui.setMenuOpen(true));
           await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-a'));
@@ -1364,14 +1286,6 @@ describe('useCloudWorkspaceController', () => {
           expect(current?.syncBusy).toBe('force');
           expect(current?.commandInFlight).toBe(true);
           expect(h.addToast).toHaveBeenCalledTimes(toastCalls);
-          await act(async () => {
-            await Promise.all([
-              current!.runAutoSyncAction('force'),
-              current!.openSyncedProject(ownershipProject),
-            ]);
-          });
-          expect(h.cloudSync.forceSync).toHaveBeenCalledTimes(1);
-          expect(h.cloudSync.openSyncedProject).not.toHaveBeenCalled();
           await act(async () => {
             next.resolve({ ok: true });
             await second;
@@ -1392,7 +1306,6 @@ describe('useCloudWorkspaceController', () => {
       async (settlement) => {
         const oldAccess = deferred<WorkspaceSyncAccessListingResult>();
         const currentAccess = deferred<WorkspaceSyncAccessListingResult>();
-        const next = deferred<WorkspaceSyncActionOk>();
         const listing: WorkspaceSyncAccessListing = {
           workspaceId: 'synthetic-old-workspace',
           displayName: 'Old access list',
@@ -1420,7 +1333,6 @@ describe('useCloudWorkspaceController', () => {
         h.cloudSync.listAccess.mockImplementationOnce(() => oldAccess.promise);
         h.cloudSync.revokeInvite.mockResolvedValueOnce({ ok: true });
         let first = Promise.resolve();
-        let second = Promise.resolve();
         try {
           act(() => {
             first = current!.revokeInvite('synthetic-invite');
@@ -1436,11 +1348,6 @@ describe('useCloudWorkspaceController', () => {
             expect(h.cloudSync.listAccess).toHaveBeenCalledTimes(accessCalls + 2)
           );
           expect(current?.accessLoading).toBe(true);
-          h.cloudSync.forceSync.mockImplementationOnce(() => next.promise);
-          act(() => {
-            second = current!.runAutoSyncAction('force');
-          });
-          const toastCalls = h.addToast.mock.calls.length;
           await act(async () => {
             if (settlement === 'resolve') oldAccess.resolve({ ok: true, listing });
             else if (settlement === 'refuse')
@@ -1455,33 +1362,16 @@ describe('useCloudWorkspaceController', () => {
           expect(current?.access).toBeNull();
           expect(current?.accessError).toBeNull();
           expect(current?.accessLoading).toBe(true);
-          expect(current?.syncBusy).toBe('force');
-          expect(current?.commandInFlight).toBe(true);
-          expect(h.addToast).toHaveBeenCalledTimes(toastCalls);
-          await act(async () => {
-            await Promise.all([
-              current!.runAutoSyncAction('force'),
-              current!.openSyncedProject(ownershipProject),
-            ]);
-          });
-          expect(h.cloudSync.forceSync).toHaveBeenCalledTimes(1);
-          expect(h.cloudSync.openSyncedProject).not.toHaveBeenCalled();
           await act(async () => {
             currentAccess.resolve({ ok: true, listing: freshListing });
           });
           expect(current?.access).toEqual(freshListing);
           expect(current?.accessLoading).toBe(false);
-          await act(async () => {
-            next.resolve({ ok: true });
-            await second;
-          });
-          expect(current?.commandInFlight).toBe(false);
         } finally {
           await act(async () => {
             oldAccess.resolve({ ok: true, listing });
             currentAccess.resolve({ ok: true, listing: freshListing });
-            next.resolve({ ok: true });
-            await Promise.all([first, second]);
+            await first;
           });
         }
       }

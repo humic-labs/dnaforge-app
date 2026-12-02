@@ -53,18 +53,6 @@ def get_resource(group: str, name: str) -> str:
     return str(files(__package__) / f"data/{group}/{name}")
 
 
-def get_image(name: str) -> str:
-    return get_resource("images", name)
-
-
-def get_template(name: str) -> str:
-    return get_resource("templates", name)
-
-
-def get_example_fastas() -> str:
-    return get_resource("fastas", "")
-
-
 def get_yaml_path() -> str:
     return get_resource("data", "databases.yml")
 
@@ -174,9 +162,16 @@ def databases_exist(data_dir: Path) -> bool:
     if not blast_dir.is_dir():
         return False
     for name, database in databases.items():
-        if database["method"] == "infernal":
+        method = database["method"]
+        if method == "infernal":
             if not (blast_dir / f"{name}.cm").is_file():
                 return False
             if not (blast_dir / f"{name}.clanin").is_file():
+                return False
+        elif method == "diamond":
+            if not (blast_dir / f"{name}.dmnd").is_file():
+                return False
+        elif method == "blastn":
+            if not (blast_dir / f"{name}.nsq").is_file():
                 return False
     return True

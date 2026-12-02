@@ -8,7 +8,7 @@ import {
   isExactProviderStableId,
   type ProviderObjectClass,
   type ProviderObjectReference,
-} from '../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import type { ProviderBindingCandidate } from './benchling-migration/provider-reference-resolver';
 
 export type ProviderBindingKind = 'observed' | 'reviewed';

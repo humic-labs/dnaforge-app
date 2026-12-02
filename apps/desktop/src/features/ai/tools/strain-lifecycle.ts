@@ -6,8 +6,8 @@ import {
   EntityArtifactAcceptedSavePendingError,
   EntityArtifactCreationProjectionError,
   recordEntityArtifact,
-} from '../../lims/public/record-entity-artifact';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+} from '../../lims/record-entity-artifact';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { getUserFolders, resolveWorkspacePath } from './path-utils';
 
 const identity = z

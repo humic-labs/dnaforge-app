@@ -2,7 +2,7 @@ import type {
   LimsDefineSchemaInput,
   LimsRefineSchemaInput,
   LimsSchemaDefinitionView,
-} from '../../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 export interface RegistrySchemaSource {
   id: string;

@@ -1,13 +1,13 @@
-import { isTabDirty } from '../canvas/public/artifact-document-lifecycle';
+import { isTabDirty } from '../canvas/artifact-document-lifecycle';
 import { withUserMessage } from '@waypoint/user-messages';
 import { platform } from '../../platform';
 import { isBrowserOnly } from '../../utils/environment';
 import { flushFileDocumentClients } from './file-document-client';
-import { useCanvasStore } from '../canvas/public/store';
-import { useSequenceStore } from '../sequence/public/store';
-import { resolveSequenceDocument } from '../sequence/public/sequence-document-repository';
+import { useCanvasStore } from '../canvas/store';
+import { useSequenceStore } from '../sequence/store';
+import { resolveSequenceDocument } from '../sequence/sequence-document-repository';
 import { getCurrentCatalogFileForEntity } from '../../db/workspace-catalog';
-import { isAbsolutePathLike, pathIsAtOrUnder } from '../../shared/path-boundary';
+import { isAbsolutePathLike, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export async function assertWorkspaceDocumentsClean(targetPath: string) {
   if (!isBrowserOnly()) {

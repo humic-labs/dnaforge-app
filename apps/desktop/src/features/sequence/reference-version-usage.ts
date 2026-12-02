@@ -1,6 +1,6 @@
 import { platform } from '../../platform';
-import { useCanvasStore } from '../canvas/public/store';
-import type { Tab } from '../canvas/public/types';
+import { useCanvasStore } from '../canvas/store';
+import type { Tab } from '../canvas/types';
 import type { OpenReferenceVersionV1 } from '../../shared/reference-assets-ipc';
 
 export function openReferenceVersions(tabs: readonly Tab[]): OpenReferenceVersionV1[] {

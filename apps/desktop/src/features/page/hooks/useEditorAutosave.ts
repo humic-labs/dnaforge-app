@@ -6,8 +6,11 @@ import {
   registerWorkspaceEditorBlocker,
   type WorkspaceEditorScope,
 } from '../../../services/workspace-editor-mutation-state';
+import { isExternalConflictError } from '../notebook-external-conflict';
 
 export type SaveStatus = 'clean' | 'dirty' | 'saving';
+
+export type EditorAutosaveResult = void | 'superseded';
 
 export interface UseEditorAutosaveOptions {
   pageId: string;
@@ -15,7 +18,7 @@ export interface UseEditorAutosaveOptions {
 
   contentRef: React.MutableRefObject<JSONContent | null>;
 
-  onSave: (content: JSONContent, pageId: string) => Promise<void>;
+  onSave: (content: JSONContent, pageId: string) => Promise<EditorAutosaveResult>;
 
   onDirtyTransition?: (pageId: string) => void;
 
@@ -23,6 +26,20 @@ export interface UseEditorAutosaveOptions {
 
   debounceMs?: number;
   nativeOwner?: boolean;
+  shouldRetry?: (error: unknown) => boolean;
+}
+
+const RETRY_BASE_MS = 1500;
+const RETRY_MAX_DELAY_MS = 30_000;
+const MAX_AUTO_RETRIES = 5;
+
+function isDefaultRetryableSaveError(error: unknown): boolean {
+  if (isExternalConflictError(error)) return false;
+  if (error && typeof error === 'object') {
+    const code = (error as { code?: unknown }).code;
+    if (code === 'EROFS') return false;
+  }
+  return true;
 }
 
 export interface UseEditorAutosaveReturn {
@@ -45,6 +62,7 @@ export function useEditorAutosave({
   onSaved,
   debounceMs = 1000,
   nativeOwner = false,
+  shouldRetry,
 }: UseEditorAutosaveOptions): UseEditorAutosaveReturn {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('clean');
 
@@ -66,6 +84,8 @@ export function useEditorAutosave({
   onDirtyTransitionRef.current = onDirtyTransition;
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
+  const shouldRetryRef = useRef(shouldRetry);
+  shouldRetryRef.current = shouldRetry;
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -75,6 +95,7 @@ export function useEditorAutosave({
   const inFlightPromiseRef = useRef<Promise<boolean> | null>(null);
 
   const discardEpochRef = useRef(0);
+  const retryAttemptsRef = useRef(0);
   useEffect(
     () =>
       registerWorkspaceEditorBlocker(() => ({
@@ -87,8 +108,6 @@ export function useEditorAutosave({
       })),
     []
   );
-
-  const RETRY_DEBOUNCE_MS = 1500;
 
   const performSave = useCallback(
     async (
@@ -119,8 +138,23 @@ export function useEditorAutosave({
         let finishWrite: (() => void) | undefined;
         try {
           finishWrite = beginWorkspaceEditorWrite({ ...scope });
-          await onSaveRef.current(content, id);
+          const outcome = await onSaveRef.current(content, id);
           if (saveEpoch !== discardEpochRef.current) return false;
+
+          retryAttemptsRef.current = 0;
+
+          if (outcome === 'superseded') {
+            if (id === pageIdRef.current) {
+              setSaveStatus('dirty');
+              if (!timerRef.current && contentRef.current) {
+                const nextScope = scopeRef.current;
+                timerRef.current = setTimeout(() => {
+                  void performSave(nextScope);
+                }, debounceMs);
+              }
+            }
+            return false;
+          }
 
           if (id === pageIdRef.current) {
             if (dirtyDuringSaveRef.current && !nativeOwner) {
@@ -157,11 +191,24 @@ export function useEditorAutosave({
             setSaveStatus('dirty');
           }
 
-          if (!timerRef.current && contentRef.current) {
+          const retryAllowed =
+            isDefaultRetryableSaveError(err) &&
+            (shouldRetryRef.current ? shouldRetryRef.current(err) : true);
+          if (
+            retryAllowed &&
+            retryAttemptsRef.current < MAX_AUTO_RETRIES &&
+            !timerRef.current &&
+            contentRef.current
+          ) {
+            const delay = Math.min(
+              RETRY_BASE_MS * 2 ** retryAttemptsRef.current,
+              RETRY_MAX_DELAY_MS
+            );
+            retryAttemptsRef.current += 1;
             const retryScope = scopeRef.current;
             timerRef.current = setTimeout(() => {
               void performSave(retryScope);
-            }, RETRY_DEBOUNCE_MS);
+            }, delay);
           }
           return false;
         } finally {
@@ -177,10 +224,11 @@ export function useEditorAutosave({
         if (inFlightPromiseRef.current === savePromise) inFlightPromiseRef.current = null;
       }
     },
-    [contentRef, nativeOwner]
+    [contentRef, debounceMs, nativeOwner]
   );
 
   const markDirty = useCallback(() => {
+    retryAttemptsRef.current = 0;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
@@ -200,6 +248,7 @@ export function useEditorAutosave({
   }, [debounceMs, performSave]);
 
   const saveNow = useCallback(async () => {
+    retryAttemptsRef.current = 0;
     const scope = { ...scopeRef.current };
     const epoch = discardEpochRef.current;
     const pending = inFlightPromiseRef.current;
@@ -218,6 +267,7 @@ export function useEditorAutosave({
 
   const acceptOwnerClean = useCallback(() => {
     if (inFlightRef.current) return;
+    retryAttemptsRef.current = 0;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -229,6 +279,7 @@ export function useEditorAutosave({
 
   const discardPendingChanges = useCallback(() => {
     discardEpochRef.current += 1;
+    retryAttemptsRef.current = 0;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -238,6 +289,7 @@ export function useEditorAutosave({
   }, []);
 
   useEffect(() => {
+    retryAttemptsRef.current = 0;
     const oldPageId = pageId;
     const oldScope = scopeRef.current;
     return () => {

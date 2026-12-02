@@ -9,11 +9,11 @@ import {
   MOLECULAR_COMPARISON_PROFILES,
   molecularBenchmarkCase,
   molecularComparisonProfile,
-} from '../../../ai/public/molecular-comparison-profiles';
+} from '../../../ai/molecular-comparison-profiles';
 import type {
   MolecularTrialSentPromptSnapshot,
   MolecularPromptTrial,
-} from '../../../ai/public/molecular-prompt-trials';
+} from '../../../ai/molecular-prompt-trials';
 
 export type ProteinRunIndexEntry = {
   id: string;

@@ -80,7 +80,7 @@ beforeEach(async () => {
     resolveSafePath: assertSafePath,
     resolveSafeWritablePath: assertSafeWritablePath,
     withSafeWritablePaths: (paths, operation) =>
-      withHostedNativeWritablePaths(db, paths, operation),
+      withHostedNativeWritablePaths(db, paths, operation, { allowedExtraRoots: [scratch] }),
     trashPath: (path) => rename(path, path + '.trashed'),
     scratchBase: scratch,
     fetchWeb: async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CDS_GLYPH_STYLE } from '@waypoint/platform';
+import { CDS_GLYPH_STYLE } from '@waypoint/sequence-utils/rendering';
 import type { Feature, Genome, RenderState } from '../../../types';
 import { getStadiumDimensions } from '../../../geometry/stadium';
 import { LinearPathMapper, StadiumPathMapper } from '../shared/path-mapper';

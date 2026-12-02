@@ -1,11 +1,11 @@
-import type { InlineDnaSequenceRef, RnaSequenceRef } from '../lims';
+import type { InlineDnaSequenceRef, RnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 import type { PrimerLegacyProjectionInput } from '../primer-projection-ipc';
 import {
   primerArtifactMetadataFields,
   primerArtifactNotes,
   type PrimerArtifactV1,
 } from './primer-artifact';
-import type { Primer, PrimerOrigin } from './types';
+import type { Primer, PrimerOrigin } from '@waypoint/scientific-artifacts/shared/primers/types';
 
 export interface ResolvedPrimerArtifactBinding {
   binding: PrimerArtifactV1['bindings'][number];

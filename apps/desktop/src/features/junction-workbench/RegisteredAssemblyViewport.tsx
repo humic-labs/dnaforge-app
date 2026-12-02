@@ -24,7 +24,7 @@ import type {
   AssemblyWorkbenchLiveFieldPreview,
   AssemblyWorkbenchLivePrimerTemperature,
 } from './AssemblyWorkbenchContract';
-import { estimateTm } from '../design/public/algorithms/draft-assembly';
+import { estimateTm } from '../design/algorithms/draft-assembly';
 import { createAppTmCalculator } from './settings';
 import { projectFieldHandlesForRow } from './JunctionFieldHandleProjection';
 import {

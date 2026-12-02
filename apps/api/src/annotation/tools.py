@@ -13,13 +13,16 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
 _RELEASE_ASSET_BASE_URL = "https://downloads.dnaforge.com"
+_MAX_TOOL_ARCHIVE_BYTES = 512 * 1024 * 1024
 
 
 def _release_asset_url(key: str) -> str:
@@ -389,9 +392,21 @@ def _fetch_archive(
     Cleans up file on failure.
     """
     try:
+        if not url.startswith("https://"):
+            return {"success": False, "error": "Tool downloads require HTTPS URLs"}
         if not dest_path.exists():
             result = subprocess.run(
-                ["curl", "-L", "-o", str(dest_path), url],
+                [
+                    "curl",
+                    "-fSL",
+                    "--proto",
+                    "=https",
+                    "--max-filesize",
+                    str(_MAX_TOOL_ARCHIVE_BYTES),
+                    "-o",
+                    str(dest_path),
+                    url,
+                ],
                 capture_output=True,
                 text=True,
                 timeout=600,
@@ -451,8 +466,33 @@ def _extract_directory(
         if archive_str.endswith(".zip"):
             import zipfile
 
+            resolved_dest = dest_dir.resolve()
             with zipfile.ZipFile(archive_path, "r") as zf:
-                zf.extractall(dest_dir)
+                for info in zf.infolist():
+                    mode = info.external_attr >> 16
+                    if stat.S_ISLNK(mode):
+                        raise ValueError(
+                            f"Refusing symlink member in archive: {info.filename}"
+                        )
+                    member_path = Path(info.filename)
+                    if (
+                        not info.filename
+                        or member_path.is_absolute()
+                        or bool(member_path.drive)
+                        or ".." in member_path.parts
+                    ):
+                        raise ValueError(
+                            f"Refusing unsafe archive member path: {info.filename}"
+                        )
+                    target = (resolved_dest / member_path).resolve(strict=False)
+                    try:
+                        target.relative_to(resolved_dest)
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"Archive member escapes destination: {info.filename}"
+                        ) from exc
+                for info in zf.infolist():
+                    zf.extract(info, resolved_dest)
         else:
             with tarfile.open(archive_path, "r:gz") as tar:
                 tar.extractall(dest_dir, filter="data")
@@ -574,8 +614,21 @@ def validate_tools(tools_dir: Path, registry: dict | None = None) -> dict[str, b
     return result
 
 
+_tools_state_lock = threading.Lock()
+_ensure_tools_lock = asyncio.Lock()
 _downloading_tools = False
 _tool_progress: dict[str, dict] = {}
+
+
+def _set_downloading_tools(active: bool) -> None:
+    global _downloading_tools
+    with _tools_state_lock:
+        _downloading_tools = active
+
+
+def _set_tool_progress(name: str, progress: dict) -> None:
+    with _tools_state_lock:
+        _tool_progress[name] = dict(progress)
 
 _TOOL_TRANSACTION_GLOB = ".tool-*-transaction-*"
 _TOOL_COMMITTED_GLOB = ".tool-*-committed-*"
@@ -673,12 +726,14 @@ def _publish_staged_tools(
 
 def is_downloading_tools() -> bool:
     """Whether tools are currently being downloaded."""
-    return _downloading_tools
+    with _tools_state_lock:
+        return _downloading_tools
 
 
 def get_tool_progress() -> dict[str, dict]:
     """Return per-tool download progress. Used by /toolbox/status."""
-    return dict(_tool_progress)
+    with _tools_state_lock:
+        return {name: dict(entry) for name, entry in _tool_progress.items()}
 
 
 async def ensure_tools(data_dir: Path | None = None) -> None:
@@ -687,8 +742,11 @@ async def ensure_tools(data_dir: Path | None = None) -> None:
     Called in sidecar lifespan. Skips archives where ALL binaries are valid.
     Downloads missing archives. Writes tools-version.json on success.
     """
-    global _downloading_tools
+    async with _ensure_tools_lock:
+        await _ensure_tools_locked(data_dir)
 
+
+async def _ensure_tools_locked(data_dir: Path | None = None) -> None:
     try:
         bundled_dir = os.environ.get("WAYPOINT_BINARIES_PATH")
         if bundled_dir:
@@ -738,7 +796,7 @@ async def ensure_tools(data_dir: Path | None = None) -> None:
             )
             return
 
-        _downloading_tools = True
+        _set_downloading_tools(True)
 
         try:
             versions_installed = {}
@@ -748,10 +806,13 @@ async def ensure_tools(data_dir: Path | None = None) -> None:
                 if pd is None:
                     continue
                 all_ok = all(tool_status.get(bn, False) for bn in pd["binaries"])
-                _tool_progress[name] = {
-                    "phase": "done" if all_ok else "pending",
-                    "percent": 100.0 if all_ok else 0.0,
-                }
+                _set_tool_progress(
+                    name,
+                    {
+                        "phase": "done" if all_ok else "pending",
+                        "percent": 100.0 if all_ok else 0.0,
+                    },
+                )
 
             for archive_name, entry in TOOL_REGISTRY.items():
                 platform_data = entry["platforms"].get(suffix)
@@ -768,7 +829,9 @@ async def ensure_tools(data_dir: Path | None = None) -> None:
                     versions_installed[archive_name] = entry["version"]
                     continue
 
-                _tool_progress[archive_name] = {"phase": "downloading", "percent": 0.0}
+                _set_tool_progress(
+                    archive_name, {"phase": "downloading", "percent": 0.0}
+                )
                 print(f"[tools] Downloading {archive_name} v{entry['version']}...")
                 archive_type = platform_data.get("archive_type", "tar.gz")
                 ext = ".zip" if archive_type == "zip" else ".tar.gz"
@@ -794,19 +857,25 @@ async def ensure_tools(data_dir: Path | None = None) -> None:
                     )
 
                     if not fetch_result["success"]:
-                        _tool_progress[archive_name] = {
-                            "phase": "error",
-                            "percent": 0.0,
-                        }
+                        _set_tool_progress(
+                            archive_name,
+                            {
+                                "phase": "error",
+                                "percent": 0.0,
+                            },
+                        )
                         print(
                             f"[tools] Failed to download {archive_name}: {fetch_result['error']}"
                         )
                         continue
 
-                    _tool_progress[archive_name] = {
-                        "phase": "extracting",
-                        "percent": 50.0,
-                    }
+                    _set_tool_progress(
+                        archive_name,
+                        {
+                            "phase": "extracting",
+                            "percent": 50.0,
+                        },
+                    )
                     print(f"[tools] Extracting {archive_name}...")
                     is_dir_tool = entry.get("extract_dir", False)
                     if is_dir_tool:
@@ -829,10 +898,13 @@ async def ensure_tools(data_dir: Path | None = None) -> None:
                     archive_path.unlink(missing_ok=True)
 
                     if not extract_result["success"]:
-                        _tool_progress[archive_name] = {
-                            "phase": "error",
-                            "percent": 0.0,
-                        }
+                        _set_tool_progress(
+                            archive_name,
+                            {
+                                "phase": "error",
+                                "percent": 0.0,
+                            },
+                        )
                         print(
                             f"[tools] Failed to extract {archive_name}: {extract_result['error']}"
                         )
@@ -846,17 +918,23 @@ async def ensure_tools(data_dir: Path | None = None) -> None:
                         archive_name,
                     )
 
-                    _tool_progress[archive_name] = {
-                        "phase": "done",
-                        "percent": 100.0,
-                    }
+                    _set_tool_progress(
+                        archive_name,
+                        {
+                            "phase": "done",
+                            "percent": 100.0,
+                        },
+                    )
                     versions_installed[archive_name] = entry["version"]
                     print(f"[tools] Installed {archive_name} v{entry['version']}")
                 except Exception as error:
-                    _tool_progress[archive_name] = {
-                        "phase": "error",
-                        "percent": 0.0,
-                    }
+                    _set_tool_progress(
+                        archive_name,
+                        {
+                            "phase": "error",
+                            "percent": 0.0,
+                        },
+                    )
                     print(f"[tools] Failed to install {archive_name}: {error}")
                 finally:
                     if transaction.exists():
@@ -879,8 +957,8 @@ async def ensure_tools(data_dir: Path | None = None) -> None:
                 print("[tools] All tools ready")
 
         finally:
-            _downloading_tools = False
+            _set_downloading_tools(False)
 
     except Exception as e:
-        _downloading_tools = False
+        _set_downloading_tools(False)
         print(f"[tools] Error during tool setup: {e}")

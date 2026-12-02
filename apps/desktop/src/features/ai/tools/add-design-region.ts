@@ -2,13 +2,13 @@
                                                                               
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import type { Annotation } from '@waypoint/sequence-utils';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { extractDesignAnnotationsForRange } from '../../design/public/annotation-transfer';
-import { isGoldenGateSchemaStructureLocked } from '../../design/public/golden-gate-schema';
+import { extractDesignAnnotationsForRange } from '../../design/annotation-transfer';
+import { isGoldenGateSchemaStructureLocked } from '../../design/golden-gate-schema';
 import { useDesignStore } from '../../design/public/store';
 import { createDesignMutationClaim } from './agent-mutation';
 import { loadSequenceDocumentBiologyFile } from './path-utils';

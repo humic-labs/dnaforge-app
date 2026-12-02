@@ -1,4 +1,4 @@
-import { compileDataColors, dataColor } from '@waypoint/platform';
+import { compileDataColors, dataColor } from '@waypoint/sequence-utils/rendering';
 import { SEQUENCE_EDIT_MARKUP } from '@waypoint/sequence-utils/sequence-edit-markup';
 import type { AnnotationDnaData } from './alignment-annotation-data';
 

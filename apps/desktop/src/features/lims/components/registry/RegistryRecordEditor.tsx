@@ -1,6 +1,6 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { assertLimsTemporalEdits } from '@waypoint/scientific-artifacts/shared/lims-temporal';
-import { requireSupportedLimsFieldDefinitions } from '../../../../shared/lims';
+import { requireSupportedLimsFieldDefinitions } from '@waypoint/scientific-artifacts/shared/lims';
 import { RegistryTemporalInput } from '../../../../shared/components/RegistryTemporalInput';
 import { temporalFieldValue, temporalFieldDraft } from '../../../../shared/registry-temporal-input';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
@@ -13,13 +13,13 @@ import {
 import type {
   EntitySchemaFieldSnapshot,
   ProjectableEntitySchemaRevisionSnapshot,
-} from '../../../../shared/entity-schema';
+} from '@waypoint/scientific-artifacts/shared/entity-schema';
 import type {
   LimsEntity,
   LimsUpdateEntityInput,
   LimsRecordRelationshipTarget,
   ScientificStrainEditAuthority,
-} from '../../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { RegistryRecordFields, RegistryRecordValue } from './RegistryRecordFields';
 import { RegistryRelationshipInput } from './RegistryRelationshipInput';
 import { getWorkspaceRootById } from '../../../../db/workspace-catalog';

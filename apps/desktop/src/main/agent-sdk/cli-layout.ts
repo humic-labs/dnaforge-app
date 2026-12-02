@@ -117,12 +117,26 @@ export async function resolveCodexNativeExe(launcherPath: string): Promise<strin
   return null;
 }
 
+export function isTrustedVendorNodePath(candidate: string): boolean {
+  const normalized = candidate.replace(/\\/gu, '/').toLowerCase();
+  return (
+    normalized.includes(`/${CLAUDE_VENDOR_SEGMENT}/`) ||
+    normalized.includes(`/${CODEX_VENDOR_SEGMENT}/`) ||
+    normalized.includes(`/${GROK_VENDOR_SEGMENT}/`)
+  );
+}
+
 export function nodeAwareSpawn(
   command: string,
   args: readonly string[],
   env: NodeJS.ProcessEnv
 ): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
   if (isNodeEntrypoint(command)) {
+    if (!isTrustedVendorNodePath(command)) {
+      throw new Error(
+        `Refusing to execute untrusted Node entrypoint via ELECTRON_RUN_AS_NODE: ${command}`
+      );
+    }
     return {
       file: process.execPath,
       args: [command, ...args],

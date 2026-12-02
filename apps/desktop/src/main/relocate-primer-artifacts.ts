@@ -27,7 +27,7 @@ import {
   pathRelativeToBoundary,
   rebasePath,
   stripTrailingSep,
-} from '../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const MAX_ENTRIES = 20000;
 const MAX_DEPTH = 40;

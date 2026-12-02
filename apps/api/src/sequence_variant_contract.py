@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .variant_source_operation_contract import VariantSourceResult
+from .operation_kinds.variant_source_preparation.contract import VariantSourceResult
 
 
 class SequenceVariantCallsRequest(BaseModel):

@@ -11,6 +11,7 @@ import {
   getReferenceGeneration,
   subscribeToReferenceGeneration,
 } from '../../entity-ref/reference-generation';
+import { onDesktopEvent } from '../../../../shared/desktop-event-bus';
 import { platform } from '../../../../platform';
 import { cardStateFromResolution, type BenchlingReferenceAttrs } from './types';
 import type { BenchlingReferenceCardState } from './types';
@@ -31,11 +32,10 @@ export function BenchlingReferenceRenderer({
     getReferenceGeneration
   );
   const [reconcileToken, setReconcileToken] = useState(0);
-  useEffect(() => {
-    const onReconciled = (): void => setReconcileToken((value) => value + 1);
-    window.addEventListener('waypoint:workspace-reconciled', onReconciled);
-    return () => window.removeEventListener('waypoint:workspace-reconciled', onReconciled);
-  }, []);
+  useEffect(
+    () => onDesktopEvent('waypoint:workspace-reconciled', () => setReconcileToken((v) => v + 1)),
+    []
+  );
 
   useEffect(() => {
     let cancelled = false;

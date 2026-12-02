@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from src.agent_workflow_harness.mcp_calls import (
+from tests.agent_workflow_harness.mcp_calls import (
     MCPCallFailure,
     call_renderer_tool,
     mcp_tool_error,

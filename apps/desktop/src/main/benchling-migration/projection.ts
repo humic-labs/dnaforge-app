@@ -30,8 +30,8 @@ import type {
   SourceObject,
 } from '../../shared/benchling-migration';
 import { MAX_BENCHLING_NOTEBOOK_PROVENANCE_BYTES } from '../../shared/benchling-notebook-source';
-import { buildPreservedMigrationRawSourceUri } from '../../shared/benchling-migration-raw-source';
-import { isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { buildPreservedMigrationRawSourceUri } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { SUPPORTED_TABLE_FORMULAS } from '../../shared/table-formulas';
 import {
   PROTOCOL_PACKAGE_META_NAME,

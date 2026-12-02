@@ -1,4 +1,4 @@
-import { isSafeWorkspaceRelativePath, stripTrailingSep } from './path-boundary';
+import { isSafeWorkspaceRelativePath, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 export function resolvePortablePrimerReferencePath(
   row: { workspace_path: string | null; origin_details: string | null },
   owningRoot: string | null

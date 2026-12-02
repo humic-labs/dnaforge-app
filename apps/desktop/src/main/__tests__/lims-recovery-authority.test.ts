@@ -10,7 +10,7 @@ import {
 } from '../lims-projection-rebuild';
 import { ensureSchema } from '../schema';
 import { createTestDb } from './test-db';
-import type { LimsAuditRow } from '../../shared/lims';
+import type { LimsAuditRow } from '@waypoint/scientific-artifacts/shared/lims';
 
 let db: Database.Database;
 const uuid = '39881590-6559-435c-b1b6-509695310c72';

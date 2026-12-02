@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3';
 import { lstat, readFile } from 'node:fs/promises';
 import { join, dirname, isAbsolute } from 'node:path';
 import { stripWorkspaceScope } from '../shared/workspace-scoped-identity';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { parseTrackViewDocument, TRACK_VIEW_SUFFIX } from '../shared/track-view';
 import {
   parseMolecularDocument,

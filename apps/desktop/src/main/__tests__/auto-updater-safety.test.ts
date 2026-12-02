@@ -814,7 +814,14 @@ describe('accepted updater operation provenance ', () => {
 
       const cancellations: Promise<void>[] = [];
       db.function('request_cancel', () => {
-        cancellations.push(updater._cancelUpdateInstallIntentForTest());
+        cancellations.push(
+          new Promise<void>((resolve) => {
+            setImmediate(() => {
+              updater.restoreDownloadedUpdateAfterQuitCancellation();
+              resolve();
+            });
+          })
+        );
         return 1;
       });
       expect(db.prepare('SELECT request_cancel() AS requested').get()).toEqual({ requested: 1 });

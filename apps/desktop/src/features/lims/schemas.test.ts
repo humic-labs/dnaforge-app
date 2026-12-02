@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { LIMS_BUILTIN_ENTITY_SCHEMAS, limsSchemaFieldsJson } from '../../shared/lims';
+import { LIMS_BUILTIN_ENTITY_SCHEMAS, limsSchemaFieldsJson } from '@waypoint/scientific-artifacts/shared/lims';
 import { assertBuiltinSchemasAreMetaValid, validateEntityInstanceFromFieldsJson } from './schemas';
 import * as limsSchemas from './schemas';
 

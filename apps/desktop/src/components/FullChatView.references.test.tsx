@@ -7,6 +7,7 @@ import {
   getFullChatViewHarness,
   getEntityReferencesByIds,
   getMessageReferences,
+  getMessageReferencesForMessages,
   holdNextFullChatViewReferenceTargetResolutionForTest,
   navigateToReference,
   resetFullChatViewHarness,
@@ -206,7 +207,9 @@ describe('FullChatView — reference navigation ownership', () => {
         createdAt: 1,
       },
     ];
-    vi.mocked(getMessageReferences).mockResolvedValue([reference.id]);
+    vi.mocked(getMessageReferencesForMessages).mockImplementation(
+      async (ids) => new Map(ids.map((id) => [id, [reference.id]]))
+    );
     vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
     useWorkspaceStore.setState({
       folders: [{ name: 'Samples', path: '/replacement/Samples', addedAt: 2 }],
@@ -290,7 +293,9 @@ describe('FullChatView — reference navigation ownership', () => {
         createdAt: 1,
       },
     ];
-    vi.mocked(getMessageReferences).mockResolvedValue([reference.id]);
+    vi.mocked(getMessageReferencesForMessages).mockImplementation(
+      async (ids) => new Map(ids.map((id) => [id, [reference.id]]))
+    );
     vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
     mockSetEntityReferenceWorkspaceRootPathIfMissing.mockResolvedValue('/managed/17278/repo');
     mockResolveInlineReferenceTarget.mockResolvedValue({
@@ -361,7 +366,9 @@ describe('FullChatView — reference navigation ownership', () => {
         createdAt: 1,
       },
     ];
-    vi.mocked(getMessageReferences).mockResolvedValue([reference.id]);
+    vi.mocked(getMessageReferencesForMessages).mockImplementation(
+      async (ids) => new Map(ids.map((id) => [id, [reference.id]]))
+    );
     vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
     mockSetEntityReferenceWorkspaceRootPathIfMissing.mockResolvedValue('/managed/held/repo');
     mockResolveInlineReferenceTarget.mockResolvedValue({
@@ -452,7 +459,9 @@ describe('FullChatView — reference navigation ownership', () => {
           createdAt: 1,
         },
       ];
-      vi.mocked(getMessageReferences).mockResolvedValue([reference.id]);
+      vi.mocked(getMessageReferencesForMessages).mockImplementation(
+      async (ids) => new Map(ids.map((id) => [id, [reference.id]]))
+    );
       vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
       mockResolveInlineReferenceTarget.mockResolvedValue({
         ok: true,
@@ -578,7 +587,9 @@ describe('FullChatView — reference navigation ownership', () => {
         createdAt: 1,
       },
     ];
-    vi.mocked(getMessageReferences).mockResolvedValue([reference.id]);
+    vi.mocked(getMessageReferencesForMessages).mockImplementation(
+      async (ids) => new Map(ids.map((id) => [id, [reference.id]]))
+    );
     vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
     mockSetEntityReferenceWorkspaceRootPathIfMissing.mockResolvedValue(null);
 
@@ -687,7 +698,9 @@ describe('FullChatView — reference chip durability across conversation switche
   beforeEach(() => {
     resetFullChatViewHarness();
     vi.mocked(getEntityReferencesByIds).mockReset().mockResolvedValue([reference]);
-    vi.mocked(getMessageReferences).mockReset().mockResolvedValue([REF_ID]);
+    vi.mocked(getMessageReferencesForMessages)
+      .mockReset()
+      .mockImplementation(async (ids) => new Map(ids.map((id) => [id, [REF_ID]])));
   });
 
   it('re-resolves reference chips after the active conversation moves away and back', async () => {
@@ -746,9 +759,9 @@ describe('FullChatView — reference chip durability across conversation switche
     mockChatState.messages = [
       { id: 'msg-1', role: 'user', content: 'What is this region?', createdAt: 1 },
     ];
-    vi.mocked(getMessageReferences)
+    vi.mocked(getMessageReferencesForMessages)
       .mockRejectedValueOnce(new Error('IPC unavailable'))
-      .mockResolvedValue([REF_ID]);
+      .mockResolvedValue(new Map([['msg-1', [REF_ID]]]));
 
     render(<FullChatView workspacePath="/workspace" />);
 
@@ -783,7 +796,9 @@ describe('FullChatView — reference chip durability across conversation switche
     mockChatState.messages = [
       { id: 'msg-1', role: 'user', content: 'What is this region?', createdAt: 1 },
     ];
-    vi.mocked(getMessageReferences).mockRejectedValue(new Error('join query unavailable'));
+    vi.mocked(getMessageReferencesForMessages).mockRejectedValue(
+      new Error('join query unavailable')
+    );
 
     render(<FullChatView workspacePath="/workspace" />);
 
@@ -793,7 +808,86 @@ describe('FullChatView — reference chip durability across conversation switche
       },
       { timeout: 3000 }
     );
-    expect(vi.mocked(getMessageReferences)).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(getMessageReferencesForMessages)).toHaveBeenCalledTimes(3);
+  });
+
+  it('batches unseen message reference lookups into a single IPC query', async () => {
+    mockChatState.currentConversationId = 'conv-batch';
+    mockChatState.messages = [
+      { id: 'msg-1', role: 'user', content: 'First message', createdAt: 1 },
+      { id: 'msg-2', role: 'assistant', content: 'Second message', createdAt: 2 },
+      { id: 'msg-3', role: 'user', content: 'Third message', createdAt: 3 },
+    ];
+    vi.mocked(getMessageReferencesForMessages)
+      .mockReset()
+      .mockResolvedValue(
+        new Map([
+          ['msg-1', [REF_ID]],
+          ['msg-2', []],
+          ['msg-3', []],
+        ])
+      );
+
+    render(<FullChatView workspacePath="/workspace" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`ref-chip-${REF_ID}`)).toBeInTheDocument();
+    });
+    expect(vi.mocked(getMessageReferences)).not.toHaveBeenCalled();
+    expect(vi.mocked(getMessageReferencesForMessages)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(getMessageReferencesForMessages)).toHaveBeenCalledWith([
+      'msg-1',
+      'msg-2',
+      'msg-3',
+    ]);
+    expect(vi.mocked(getEntityReferencesByIds)).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards in-flight entity reference resolutions from a previous conversation on switch', async () => {
+    const staleRefId = '9887a64e-1234-5678-9abc-def012345678';
+    const staleReference = {
+      ...reference,
+      id: staleRefId,
+      display_label: 'Stale Conv A Reference',
+    };
+    const pendingConvARefs = deferred<(typeof reference)[]>();
+    mockChatState.currentConversationId = 'conv-A';
+    mockChatState.messages = [
+      { id: 'msg-a', role: 'user', content: 'Conversation A', createdAt: 1 },
+    ];
+    vi.mocked(getMessageReferencesForMessages)
+      .mockReset()
+      .mockImplementation(async (ids) => {
+        if (ids.includes('msg-a')) return new Map([['msg-a', [staleRefId]]]);
+        return new Map(ids.map((id) => [id, [staleRefId]]));
+      });
+    vi.mocked(getEntityReferencesByIds)
+      .mockReset()
+      .mockImplementationOnce(() => pendingConvARefs.promise)
+      .mockResolvedValue([]);
+
+    const { rerender } = render(<FullChatView workspacePath="/workspace" />);
+
+    await waitFor(() => {
+      expect(vi.mocked(getEntityReferencesByIds)).toHaveBeenCalledWith([staleRefId]);
+    });
+
+    mockChatState.currentConversationId = 'conv-B';
+    mockChatState.messages = [
+      { id: 'msg-b', role: 'user', content: 'Conversation B', createdAt: 2 },
+    ];
+    rerender(<FullChatView workspacePath="/workspace" />);
+
+    await waitFor(() => {
+      expect(vi.mocked(getEntityReferencesByIds)).toHaveBeenCalledTimes(2);
+    });
+
+    await act(async () => {
+      pendingConvARefs.resolve([staleReference]);
+      await pendingConvARefs.promise;
+    });
+
+    expect(screen.queryByTestId(`ref-chip-${staleRefId}`)).not.toBeInTheDocument();
   });
 
   it('renders a generic tool card when create_reference has no referenceData', () => {

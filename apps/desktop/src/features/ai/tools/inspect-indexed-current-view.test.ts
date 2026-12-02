@@ -1,13 +1,13 @@
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import { inspectIndexedCurrentViewOutputSchema } from './genome-output-schemas';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { execTool as executeTool, mockUUID, resetCanvasStore } from './test-helpers';
 import {
   registerIndexedLiveViewportReader,
   resetIndexedLiveViewportForTests,
-} from '../../sequence/public/indexed-live-viewport';
-import { useLaneContractStore } from '../../sequence/public/lane-contract-store';
+} from '../../sequence/indexed-live-viewport';
+import { useLaneContractStore } from '../../sequence/lane-contract-store';
 import {
   createInspectIndexedCurrentViewTool,
   inspectIndexedCurrentViewSchema,

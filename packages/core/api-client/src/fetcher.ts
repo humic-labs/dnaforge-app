@@ -74,17 +74,6 @@ export function resetApiClientConfigurationForTests(): void {
   runtimeConfiguration = null;
 }
 
-type QueryParams = URLSearchParams | Record<string, unknown>;
-
-interface ReactQueryConfig {
-  url: string;
-  method: string;
-  headers?: HeadersLike;
-  data?: unknown;
-  params?: QueryParams;
-  signal?: AbortSignal;
-}
-
 function getBaseUrl(configuration: ApiClientConfiguration | null): string {
   if (configuration) return configuration.baseUrl;
 
@@ -134,10 +123,6 @@ function isDev(): boolean {
   return false;
 }
 
-function isReactQueryConfig(arg: string | ReactQueryConfig): arg is ReactQueryConfig {
-  return typeof arg === 'object' && arg !== null && 'url' in arg && 'method' in arg;
-}
-
 function mergeHeaders(...sources: Array<HeadersLike | undefined>): Headers {
   const merged = new Headers();
   for (const source of sources) {
@@ -147,60 +132,12 @@ function mergeHeaders(...sources: Array<HeadersLike | undefined>): Headers {
   return merged;
 }
 
-function appendQueryParams(url: string, params?: QueryParams): string {
-  if (!params) {
-    return url;
-  }
-
-  const [path, existingQuery = ''] = url.split('?', 2);
-  const normalizedParams = new URLSearchParams(existingQuery);
-
-  const appendValue = (key: string, value: unknown) => {
-    if (value === undefined) {
-      return;
-    }
-
-    if (Array.isArray(value)) {
-      value.forEach((item) => appendValue(key, item));
-      return;
-    }
-
-    normalizedParams.append(key, value === null ? 'null' : String(value));
-  };
-
-  if (params instanceof URLSearchParams) {
-    params.forEach((value, key) => appendValue(key, value));
-  } else {
-    Object.entries(params).forEach(([key, value]) => appendValue(key, value));
-  }
-
-  const stringifiedParams = normalizedParams.toString();
-  return stringifiedParams ? `${path}?${stringifiedParams}` : path;
-}
-
 export async function customFetch<T>(
-  urlOrConfig: string | ReactQueryConfig,
+  url: string,
   options?: ApiRequestOptions,
   requestConfiguration?: ApiClientConfiguration
 ): Promise<T> {
-  const { apiClient, ...requestOptions } = options ?? {};
-  let url: string;
-  let finalOptions: RequestInit;
-
-  if (isReactQueryConfig(urlOrConfig)) {
-    url = appendQueryParams(urlOrConfig.url, urlOrConfig.params);
-
-    finalOptions = {
-      ...requestOptions,
-      method: urlOrConfig.method,
-      headers: mergeHeaders(urlOrConfig.headers, requestOptions.headers),
-      body: urlOrConfig.data === undefined ? requestOptions.body : JSON.stringify(urlOrConfig.data),
-      signal: urlOrConfig.signal ?? requestOptions.signal,
-    };
-  } else {
-    url = urlOrConfig;
-    finalOptions = requestOptions;
-  }
+  const { apiClient, ...finalOptions } = options ?? {};
 
   const explicitConfiguration = requestConfiguration ?? apiClient;
   const configuration = explicitConfiguration

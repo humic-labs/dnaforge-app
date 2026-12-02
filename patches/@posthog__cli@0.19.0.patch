@@ -1,0 +1,18 @@
+diff --git a/binary-install.js b/binary-install.js
+--- a/binary-install.js
++++ b/binary-install.js
+@@ -315,13 +315,11 @@
+               } else if (this.zipExt == ".zip") {
+                 let result;
+                 if (this.platform.artifactName.includes("windows")) {
+-                  // Windows does not have "unzip" by default on many installations, instead
+-                  // we use Expand-Archive from powershell
+                   result = spawnSync("powershell.exe", [
+                     "-NoProfile",
+                     "-NonInteractive",
+                     "-Command",
+-                    "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath $env:POSTHOG_CLI_ZIP -DestinationPath $env:POSTHOG_CLI_DEST -Force",
++                    "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:POSTHOG_CLI_ZIP, $env:POSTHOG_CLI_DEST)",
+                   ], {
+                     env: {
+                       ...process.env,

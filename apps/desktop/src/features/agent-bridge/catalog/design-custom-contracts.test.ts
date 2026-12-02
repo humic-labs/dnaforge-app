@@ -5,7 +5,7 @@ import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import {
   assemblyListEditableFieldsOutputSchema,
   assemblySetEditableFieldOutputSchema,
-} from '../../ai/public/tools/design-output-schemas';
+} from '../../ai/tools/design-output-schemas';
 import { handleAssemblyListEditableFields, handleAssemblySetEditableField } from './helpers';
 
 describe('custom assembly MCP output contracts', () => {

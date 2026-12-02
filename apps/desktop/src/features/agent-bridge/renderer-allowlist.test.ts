@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import rendererToolManifest from '../../../../../packages/core/agent-tools/renderer-tool-manifest.json';
-import { LIMS_REGISTRY_SORTS } from '../../shared/lims';
+import { LIMS_REGISTRY_SORTS } from '@waypoint/scientific-artifacts/shared/lims';
 import { molShowInteractionContextSchema } from './structure-tools/contracts';
 import {
   ALLOWED_RENDERER_TOOLS,

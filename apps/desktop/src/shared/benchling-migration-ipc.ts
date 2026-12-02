@@ -3,7 +3,7 @@ import {
   parseProviderObjectReference,
   type ProviderObjectReference,
   type ProviderReferenceResolution,
-} from './provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import type {
   MigrationIssue,
   LinkedItemRecoveryProgress,
@@ -157,6 +157,7 @@ export type BenchlingMigrationImportLocalBundleResult = {
 
 export type BenchlingMigrationImportLocalBundleRequest = {
   retryFailedRunId?: string;
+  releasePreparedArchivePath?: string;
   reviewedTables?: readonly RegistryTableMappingDecision[];
 
   runId?: string;
@@ -273,6 +274,7 @@ export function parseBenchlingMigrationImportLocalBundleRequest(
   if (keys.length === 0) return {};
   const allowedKeys = new Set([
     'retryFailedRunId',
+    'releasePreparedArchivePath',
     'runId',
     'sourcePath',
     'workspaceName',
@@ -286,6 +288,12 @@ export function parseBenchlingMigrationImportLocalBundleRequest(
   }
   if (Object.prototype.hasOwnProperty.call(record, 'retryFailedRunId') && keys.length !== 1) {
     throw new Error('A failed-file retry cannot be combined with another import selection.');
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(record, 'releasePreparedArchivePath') &&
+    keys.length !== 1
+  ) {
+    throw new Error('A prepared-archive release cannot be combined with another import selection.');
   }
   if (
     Object.prototype.hasOwnProperty.call(record, 'runId') &&
@@ -308,6 +316,13 @@ export function parseBenchlingMigrationImportLocalBundleRequest(
   return {
     ...(Object.prototype.hasOwnProperty.call(record, 'retryFailedRunId')
       ? { retryFailedRunId: parseBenchlingMigrationRunId(record.retryFailedRunId) }
+      : {}),
+    ...(Object.prototype.hasOwnProperty.call(record, 'releasePreparedArchivePath')
+      ? {
+          releasePreparedArchivePath: parseBenchlingMigrationDroppedExportPath(
+            record.releasePreparedArchivePath
+          ),
+        }
       : {}),
     ...reviewedTablesFromRequest(record),
     ...(Object.prototype.hasOwnProperty.call(record, 'runId')

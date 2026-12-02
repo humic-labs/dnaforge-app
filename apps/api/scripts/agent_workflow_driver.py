@@ -26,10 +26,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from src.agent_workflow_harness.mcp_calls import (
+from tests.agent_workflow_harness.mcp_calls import (
     read_mcp_json_resource as read_mcp_json_resource_base,
 )
-from src.agent_workflow_harness.mcp_calls import (
+from tests.agent_workflow_harness.mcp_calls import (
     require_mcp_tool_success,
 )
 

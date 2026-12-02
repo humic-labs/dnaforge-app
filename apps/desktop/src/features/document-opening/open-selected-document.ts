@@ -7,13 +7,13 @@ import {
 } from '@waypoint/user-messages';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../../utils/environment';
 import { useToastStore } from '../../stores/toast-store';
-import type { TabType } from '../canvas/public/types';
-import { useCanvasStore } from '../canvas/public/store';
+import type { TabType } from '../canvas/types';
+import { useCanvasStore } from '../canvas/store';
 import {
   cancelledDocumentOpen,
   type DocumentOpenResult,
   type OpenStrategy,
-} from '../canvas/public/document-presentation';
+} from '../canvas/document-presentation';
 import {
   bindElectronWorkspaceSessionTab,
   closeElectronWorkspaceSessionFile,

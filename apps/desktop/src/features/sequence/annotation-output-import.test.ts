@@ -27,7 +27,8 @@ vi.mock('../../platform', () => ({
   }),
 }));
 
-vi.mock('./sequence-document-repository', () => ({
+vi.mock('./sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sequence-document-repository')>()),
   resolveSequenceDocumentById: mocks.resolveSequenceDocumentById,
 }));
 

@@ -16,6 +16,7 @@ export function useReadHoverSurface(containerRef: RefObject<HTMLDivElement>, ena
     const ownerDocument = container.ownerDocument;
     let display: WindowDisplayColorSpace | null = null;
     let layoutScale = 0;
+    let viewportPixelWidth = 0;
     let activeDisplay: WindowDisplayColorSpace | null = null;
     let activeScale = 0;
     let active: ReadHoverSurface | null = null;
@@ -33,6 +34,7 @@ export function useReadHoverSurface(containerRef: RefObject<HTMLDivElement>, ena
               document: ownerDocument,
               colorSpace: display,
               layoutScale,
+              viewportPixelWidth,
               onContextLost: () => {
                 if (!disposed) setSurface(null);
               },
@@ -58,6 +60,7 @@ export function useReadHoverSurface(containerRef: RefObject<HTMLDivElement>, ena
       const pixels = entry?.devicePixelContentBoxSize?.[0];
       const box = entry?.contentBoxSize?.[0];
       if (!pixels || !box) return;
+      viewportPixelWidth = pixels.inlineSize;
       layoutScale = readHoverLayoutScale(
         container.getBoundingClientRect(),
         box,

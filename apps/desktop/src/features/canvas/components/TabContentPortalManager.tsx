@@ -6,7 +6,7 @@ import { debugLog } from '../../../utils/debug-log';
 import type { Tab } from '../types';
 import { PanelContent } from './PanelContent';
 import { ErrorBoundary } from '../../../shared/components/ErrorBoundary';
-import type { AssistantHostId } from '../../ai/public/assistant-hosts';
+import type { AssistantHostId } from '../../ai/assistant-hosts';
 import { HiddenMapIdlePolicyContext } from '@waypoint/genome-renderer/react';
 import {
   registerRetentionPool,
@@ -18,18 +18,18 @@ import {
   acquireCachedViewerLease,
   getPaneRendererHostCacheKey,
   releaseCachedViewerLease,
-} from '../../page/public/embeds/structure3d/molstar/cache';
+} from '../../page/embeds/structure3d/molstar/cache';
 import {
   agentStructureRendererHostId,
   rendererSlotTabId,
   retainedInspectionRendererSlot,
   StructureRendererHostProvider,
   useAgentStructureRenderers,
-} from '../../page/public/embeds/structure3d/agentStructureRenderers';
+} from '../../page/embeds/structure3d/agentStructureRenderers';
 import {
   inspectionProteinKey,
   type StructureInspection,
-} from '../../structure-drawer/public/structure-inspection';
+} from '../../structure-drawer/structure-inspection';
 
 export const SEQUENCE_TAB_RETENTION_BUDGETS = { normal: 8, moderate: 4, critical: 1 } as const;
 

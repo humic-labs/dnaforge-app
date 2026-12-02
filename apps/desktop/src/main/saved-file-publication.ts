@@ -1,4 +1,4 @@
-import { isEntityArtifactPath, parseEntityArtifact } from '../shared/entity-artifact';
+import { isEntityArtifactPath, parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { hashWorkspaceSyncFileOnDisk, SourceDigestChangedError } from './workspace-sync-blob-cache';

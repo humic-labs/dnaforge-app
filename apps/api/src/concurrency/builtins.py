@@ -7,16 +7,16 @@ import os
 from pathlib import Path
 from typing import Any
 
-from ..agent_analysis_runs import register_agent_analysis_run
-from ..agent_artifacts import register_agent_artifact
-from ..agent_resource_links import register_agent_resource_link
-from ..agent_workflows import (
+from ..agent.analysis_runs import register_agent_analysis_run
+from ..agent.artifacts import register_agent_artifact
+from ..agent.managed_annotation_tools import register_managed_annotation_agent_tools
+from ..agent.resource_links import register_agent_resource_link
+from ..agent.workflows import (
     build_workflow_run_preparation,
     owned_workflow_ledger_filter,
 )
-from ..agent_workspace_authority import resolve_artifact_workspace_roots
+from ..agent.workspace_authority import resolve_artifact_workspace_roots
 from ..control_plane import get_control_plane_store
-from ..managed_annotation_agent_tools import register_managed_annotation_agent_tools
 from ..managed_annotation_document_tools import (
     register_managed_annotation_document_tools,
 )

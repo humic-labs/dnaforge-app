@@ -164,4 +164,63 @@ describe('useBenchlingMigrationStatus leftover visibility', () => {
     await waitFor(() => expect(result.current.snapshot.run?.id).toBe(leftover.id));
     expect(result.current.snapshot.run?.state).toBe('action_required');
   });
+
+  it('caps subscription retries into a terminal degraded state and recovers on window focus', async () => {
+    vi.useFakeTimers();
+    try {
+      const active = run('parsing', { id: 'run-retry-cap' });
+      const statusCallbacks: Array<(status: 'ready' | 'error') => void> = [];
+      const bridge = {
+        getActiveRun: vi.fn(async () => active),
+        subscribeProgress: vi.fn(
+          (
+            _runId: string,
+            _callback: (event: BenchlingMigrationProgressEvent) => void,
+            onStatus?: (status: 'ready' | 'error') => void
+          ) => {
+            if (onStatus) statusCallbacks.push(onStatus);
+            return () => undefined;
+          }
+        ),
+      };
+
+      const { result } = renderHook(() => useBenchlingMigrationStatus(bridge, true));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(result.current.snapshot.run?.id).toBe(active.id);
+      expect(bridge.subscribeProgress).toHaveBeenCalledTimes(1);
+
+      for (let failure = 1; failure <= 5; failure += 1) {
+        const latestStatus = statusCallbacks.at(-1);
+        act(() => latestStatus?.('error'));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10_000);
+          await Promise.resolve();
+        });
+      }
+      expect(bridge.subscribeProgress).toHaveBeenCalledTimes(6);
+
+      const finalStatus = statusCallbacks.at(-1);
+      act(() => finalStatus?.('error'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+        await Promise.resolve();
+      });
+      expect(bridge.subscribeProgress).toHaveBeenCalledTimes(6);
+      expect(result.current.snapshot.error).toContain('could not reconnect');
+
+      act(() => {
+        window.dispatchEvent(new Event('focus'));
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(bridge.subscribeProgress).toHaveBeenCalledTimes(7);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

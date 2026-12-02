@@ -20,7 +20,7 @@ import {
   type LimsSourceMetadata,
   type LimsUndoImportBatchInput,
   type LimsUndoImportBatchResult,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   LOCAL_ACTOR,
   errorMessage,

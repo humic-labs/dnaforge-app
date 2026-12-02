@@ -5,14 +5,14 @@ import {
   type RestrictionEnzyme,
 } from '@waypoint/sequence-utils';
 import enzymeData from '../../../public/data/rebase/merged-enzymes.json';
-import type { AssemblyStoreAdapter } from '../assembly/public/dispatcher';
-import { createAssemblyDispatcher } from '../assembly/public/dispatcher';
-import { assemblyCommands } from '../assembly/public/commands';
+import type { AssemblyStoreAdapter } from './assembly-engine/dispatcher';
+import { createAssemblyDispatcher } from './assembly-engine/dispatcher';
+import { assemblyCommands } from './assembly-engine/commands';
 import {
   computeVirtualDigest,
   type VirtualDigestFragment,
-} from '../assembly-panel/public/hooks/useVirtualDigest';
-import { fragmentToRegion } from '../assembly-panel/public/utils/fragmentToRegion';
+} from './virtual-digest';
+import { fragmentToRegion } from './fragment-to-region';
 import { computeDraftAssembly } from './algorithms/draft-assembly';
 import type {
   AssemblyMethod,

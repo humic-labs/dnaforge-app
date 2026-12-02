@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  createDna708bColdStartReloadBridge,
-  installDna708bColdStartReloadBridge,
+  createColdStartReloadBridge,
+  installColdStartReloadBridge,
   type ColdStartReloadBridgeRuntime,
 } from './cold-start-reload-bridge';
 
@@ -557,7 +557,7 @@ function harness() {
       exactCoverageRecordScanCount: 2,
       exactCoverageGeneration: 7,
     };
-    state.__dna708PrepackedSceneReadiness = {
+    state.__dnaforgePrepackedSceneReadiness = {
       runGeneration,
       status: 'loaded-hit',
       sceneKey: 'current-scene',
@@ -582,7 +582,7 @@ function harness() {
         prepackedAnnotationSceneLayerDestroys: 0,
       },
     };
-    state.__dna708FullAssemblyInteractionReadiness = {
+    state.__dnaforgeFullAssemblyInteractionReadiness = {
       runGeneration,
       ready: true,
       readyAt: clock,
@@ -650,7 +650,7 @@ function harness() {
     for (let index = 0; index < 10; index += 1) await runFrame();
   };
   const begin = (
-    bridge = createDna708bColdStartReloadBridge(runtime),
+    bridge = createColdStartReloadBridge(runtime),
     options: { requireDurableCacheHit?: boolean } = {}
   ) =>
     bridge.beginColdReload({
@@ -683,7 +683,7 @@ beforeEach(() => {
 describe(' cold-start reload bridge', () => {
   it('records repeated successful Electron-main IPC heartbeats during cold admission', async () => {
     const h = harness();
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.runFrame();
@@ -714,12 +714,12 @@ describe(' cold-start reload bridge', () => {
       return 991 as unknown as ReturnType<typeof setTimeout>;
     };
     h.runtime.clearMainIpcHeartbeatTimeout = vi.fn();
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
 
     await expect(result).rejects.toThrow(
-      'dna708b-main-ipc-heartbeat-timeout:session=genome-session-new-instance:timeoutMs=250'
+      'main-ipc-heartbeat-timeout:session=genome-session-new-instance:timeoutMs=250'
     );
   });
 
@@ -740,7 +740,7 @@ describe(' cold-start reload bridge', () => {
     };
     h.runtime.mainIpcHeartbeat = vi.fn(async (sessionId: string) => ({ sessionId }));
 
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.warmMainIpcHeartbeats();
     expect(h.runtime.mainIpcHeartbeat).toHaveBeenCalledWith('genome-session-provisional');
@@ -772,7 +772,7 @@ describe(' cold-start reload bridge', () => {
       h.state.presentedSession.searchReadiness = 'pending';
       h.state.presentedSession.projectedSearchReadiness = 'pending';
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.warmMainIpcHeartbeats();
     await h.runFrame({ advanceProductFrame: true });
@@ -793,7 +793,7 @@ describe(' cold-start reload bridge', () => {
       h.state.presentedSession.projectedAnnotationReadiness = 'pending';
       h.state.presentedSession.projectedSearchReadiness = 'pending';
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.warmMainIpcHeartbeats();
     await h.runFrame({ advanceProductFrame: true });
@@ -807,7 +807,7 @@ describe(' cold-start reload bridge', () => {
 
   it('rebinds heartbeat evidence if search publication replaces a presentation-ready session', async () => {
     const h = harness();
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
 
@@ -878,7 +878,7 @@ describe(' cold-start reload bridge', () => {
         coverageDiagnosticOverrides: PHYSICAL_GPU_ATLAS_DIAGNOSTIC,
       });
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.flush();
     await h.warmMainIpcHeartbeats();
@@ -912,7 +912,7 @@ describe(' cold-start reload bridge', () => {
         },
       });
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.warmMainIpcHeartbeats();
     await h.runFrame();
@@ -1032,7 +1032,7 @@ describe(' cold-start reload bridge', () => {
       h.state.__webglRenderer = renderer(presentationOverride);
     };
 
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.warmMainIpcHeartbeats();
     await h.runFrame();
@@ -1047,8 +1047,8 @@ describe(' cold-start reload bridge', () => {
     h.runtime.applyPreset = async (presetId) => {
       await apply(presetId);
       h.state.ownerOracleOwner = null;
-      delete h.state.__dna708PrepackedSceneReadiness;
-      delete h.state.__dna708FullAssemblyInteractionReadiness;
+      delete h.state.__dnaforgePrepackedSceneReadiness;
+      delete h.state.__dnaforgeFullAssemblyInteractionReadiness;
       h.state.__webglRenderer = renderer({
         compiledResidentOwnerKey: preparedOwnerKey,
         compiledResidentArtifactKey: ANNOTATION_ARTIFACT_KEY,
@@ -1088,7 +1088,7 @@ describe(' cold-start reload bridge', () => {
       };
     };
 
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime), {
+    const result = h.begin(createColdStartReloadBridge(h.runtime), {
       requireDurableCacheHit: true,
     });
     await h.flush();
@@ -1147,7 +1147,7 @@ describe(' cold-start reload bridge', () => {
       };
     };
 
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1198,7 +1198,7 @@ describe(' cold-start reload bridge', () => {
       await apply(presetId);
       mutate(h.state);
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1226,7 +1226,7 @@ describe(' cold-start reload bridge', () => {
     ['publisher source', (state: any) => (state.publishedFeed.sourceKey = 'replacement')],
   ])('requires one unchanged %s across consecutive qualified frames', async (_name, mutate) => {
     const h = harness();
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     mutate(h.state);
@@ -1240,7 +1240,7 @@ describe(' cold-start reload bridge', () => {
       'open annotation source identity',
       (state: any) => {
         state.ownerOracleOwner.metadata.genomeIdentity = 'current-full-assembly';
-        state.__dna708PrepackedSceneReadiness.sourceIdentity = 'current-full-assembly';
+        state.__dnaforgePrepackedSceneReadiness.sourceIdentity = 'current-full-assembly';
       },
     ],
     [
@@ -1252,7 +1252,7 @@ describe(' cold-start reload bridge', () => {
     [
       'owner-key/readiness artifact mismatch',
       (state: any) => {
-        state.__dna708PrepackedSceneReadiness.artifactKey = 'other-artifact';
+        state.__dnaforgePrepackedSceneReadiness.artifactKey = 'other-artifact';
       },
     ],
     [
@@ -1268,7 +1268,7 @@ describe(' cold-start reload bridge', () => {
       await apply(presetId);
       mutate(h.state);
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1294,7 +1294,7 @@ describe(' cold-start reload bridge', () => {
       });
     };
 
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.flush();
     await h.warmMainIpcHeartbeats();
@@ -1319,7 +1319,7 @@ describe(' cold-start reload bridge', () => {
       });
     };
 
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1341,7 +1341,7 @@ describe(' cold-start reload bridge', () => {
       });
     };
 
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1353,7 +1353,7 @@ describe(' cold-start reload bridge', () => {
     h.runtime.resetColdCaches = vi.fn(async () => {
       h.events.push('reset-cold-caches');
     });
-    const resultPromise = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const resultPromise = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.flush();
     expect(h.events).toEqual(['reset-cold-caches', 'close', `apply:${PRESET}`]);
@@ -1364,7 +1364,7 @@ describe(' cold-start reload bridge', () => {
 
   it('rejects a concurrent cold reload', async () => {
     const h = harness();
-    const bridge = createDna708bColdStartReloadBridge(h.runtime);
+    const bridge = createColdStartReloadBridge(h.runtime);
     const first = h.begin(bridge);
     await expect(h.begin(bridge)).rejects.toThrow('already-running');
     await h.flush();
@@ -1390,7 +1390,7 @@ describe(' cold-start reload bridge', () => {
         },
       ];
     });
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1400,7 +1400,7 @@ describe(' cold-start reload bridge', () => {
   it('bounds a stuck old-viewer teardown and returns no lifecycle evidence', async () => {
     const h = harness();
     h.runtime.closeAllTabs = vi.fn();
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.failByTimeout();
     await expect(result).rejects.toThrow('reset-timeout');
@@ -1414,7 +1414,7 @@ describe(' cold-start reload bridge', () => {
       await apply(presetId);
       h.state.__tileEngineDriver = { built: 4 };
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.flush();
     await h.runFrame();
@@ -1433,7 +1433,7 @@ describe(' cold-start reload bridge', () => {
       await apply(presetId);
       Object.assign(h.state.registry[0], mutate());
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1454,7 +1454,7 @@ describe(' cold-start reload bridge', () => {
       await apply(presetId);
       h.state.__webglRenderer = replacementRenderer;
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1516,9 +1516,9 @@ describe(' cold-start reload bridge', () => {
     const apply = h.runtime.applyPreset;
     h.runtime.applyPreset = async (presetId) => {
       await apply(presetId);
-      h.state.__dna708PrepackedSceneReadiness = readiness;
+      h.state.__dnaforgePrepackedSceneReadiness = readiness;
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1530,7 +1530,7 @@ describe(' cold-start reload bridge', () => {
     const apply = h.runtime.applyPreset;
     h.runtime.applyPreset = async (presetId) => {
       await apply(presetId);
-      h.state.__dna708FullAssemblyInteractionReadiness = {
+      h.state.__dnaforgeFullAssemblyInteractionReadiness = {
         ready: false,
         readyAt: null,
         sceneKey: 'current-scene',
@@ -1538,7 +1538,7 @@ describe(' cold-start reload bridge', () => {
         coverageReason: 'coverage-not-ready',
       };
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1550,13 +1550,13 @@ describe(' cold-start reload bridge', () => {
     const apply = h.runtime.applyPreset;
     h.runtime.applyPreset = async (presetId) => {
       await apply(presetId);
-      h.state.__dna708FullAssemblyInteractionReadiness = {
-        ...h.state.__dna708FullAssemblyInteractionReadiness,
+      h.state.__dnaforgeFullAssemblyInteractionReadiness = {
+        ...h.state.__dnaforgeFullAssemblyInteractionReadiness,
         ready: true,
         coverageReason: 'coverage-not-ready',
       };
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.flush();
     await h.warmMainIpcHeartbeats();
@@ -1575,7 +1575,7 @@ describe(' cold-start reload bridge', () => {
       for (const instance of value.instances) instance.state.viewportRange = null;
       return value;
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.warmMainIpcHeartbeats();
     await h.runFrame({ advanceProductFrame: true });
@@ -1595,7 +1595,7 @@ describe(' cold-start reload bridge', () => {
       for (const instance of value.instances) instance.state.viewportRange = null;
       return value;
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.flush();
     await h.runFrame();
@@ -1608,10 +1608,10 @@ describe(' cold-start reload bridge', () => {
     const apply = h.runtime.applyPreset;
     h.runtime.applyPreset = async (presetId) => {
       await apply(presetId);
-      h.state.__dna708PrepackedSceneReadiness.runGeneration = 'old-viewer-generation';
-      h.state.__dna708FullAssemblyInteractionReadiness.runGeneration = 'old-viewer-generation';
+      h.state.__dnaforgePrepackedSceneReadiness.runGeneration = 'old-viewer-generation';
+      h.state.__dnaforgeFullAssemblyInteractionReadiness.runGeneration = 'old-viewer-generation';
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1620,7 +1620,7 @@ describe(' cold-start reload bridge', () => {
 
   it('requires one unchanged live owner epoch across consecutive product frames', async () => {
     const h = harness();
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
 
@@ -1635,11 +1635,11 @@ describe(' cold-start reload bridge', () => {
       ownerKey: replacementOwnerKey,
       ownerGeneration: 8,
     };
-    Object.assign(h.state.__dna708PrepackedSceneReadiness, {
+    Object.assign(h.state.__dnaforgePrepackedSceneReadiness, {
       ownerKey: replacementOwnerKey,
       ownerGeneration: 8,
     });
-    Object.assign(h.state.__dna708FullAssemblyInteractionReadiness, {
+    Object.assign(h.state.__dnaforgeFullAssemblyInteractionReadiness, {
       ownerKey: replacementOwnerKey,
       ownerGeneration: 8,
     });
@@ -1654,8 +1654,8 @@ describe(' cold-start reload bridge', () => {
     const apply = h.runtime.applyPreset;
     h.runtime.applyPreset = async (presetId) => {
       await apply(presetId);
-      h.state.__dna708PrepackedSceneReadiness = {
-        ...h.state.__dna708PrepackedSceneReadiness,
+      h.state.__dnaforgePrepackedSceneReadiness = {
+        ...h.state.__dnaforgePrepackedSceneReadiness,
         status: 'loaded-built',
         sceneKey: 'current-scene',
         sourceIdentity: ANNOTATION_SOURCE_IDENTITY,
@@ -1674,7 +1674,7 @@ describe(' cold-start reload bridge', () => {
         },
       };
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.flush();
     await h.warmMainIpcHeartbeats();
@@ -1691,8 +1691,8 @@ describe(' cold-start reload bridge', () => {
     const apply = h.runtime.applyPreset;
     h.runtime.applyPreset = async (presetId) => {
       await apply(presetId);
-      h.state.__dna708PrepackedSceneReadiness = {
-        ...h.state.__dna708PrepackedSceneReadiness,
+      h.state.__dnaforgePrepackedSceneReadiness = {
+        ...h.state.__dnaforgePrepackedSceneReadiness,
         status: 'loaded-built',
         origin: 'built',
         cacheState: 'miss',
@@ -1701,7 +1701,7 @@ describe(' cold-start reload bridge', () => {
         writeCompletedAt: 100,
       };
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime), {
+    const result = h.begin(createColdStartReloadBridge(h.runtime), {
       requireDurableCacheHit: true,
     });
     await h.flush();
@@ -1733,7 +1733,7 @@ describe(' cold-start reload bridge', () => {
         },
       });
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.runFrame();
@@ -1747,7 +1747,7 @@ describe(' cold-start reload bridge', () => {
 
   it('requires one unchanged atlas authority, program, and texture across consecutive frames', async () => {
     const h = harness();
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     h.state.__webglRenderer = renderer({
@@ -1768,7 +1768,7 @@ describe(' cold-start reload bridge', () => {
       await apply(presetId);
       h.state.registry[0].instanceId = 'old-instance';
     };
-    const result = h.begin(createDna708bColdStartReloadBridge(h.runtime));
+    const result = h.begin(createColdStartReloadBridge(h.runtime));
     await h.flush();
     await h.runFrame();
     await h.failByTimeout();
@@ -1777,11 +1777,11 @@ describe(' cold-start reload bridge', () => {
 
   it('installs one stable bridge object that survives tab teardown', () => {
     const h = harness();
-    const first = installDna708bColdStartReloadBridge(h.runtime);
+    const first = installColdStartReloadBridge(h.runtime);
     h.closeAllTabs();
-    const second = installDna708bColdStartReloadBridge(h.runtime);
+    const second = installColdStartReloadBridge(h.runtime);
     expect(second).toBe(first);
-    expect(h.state.__dna708ColdStartReloadBridge).toBe(first);
+    expect(h.state.__dnaforgeColdStartReloadBridge).toBe(first);
     expect(first).toMatchObject({
       schemaVersion: 1,
       recordsReloadGeneration: true,
@@ -1805,8 +1805,8 @@ describe(' cold-start reload bridge', () => {
       recordsCoverageAtlasResourceSubmission: true,
       beginColdReload: vi.fn(),
     };
-    h.state.__dna708ColdStartReloadBridge = stale;
-    const installed = installDna708bColdStartReloadBridge(h.runtime);
+    h.state.__dnaforgeColdStartReloadBridge = stale;
+    const installed = installColdStartReloadBridge(h.runtime);
     expect(installed).not.toBe(stale);
     expect(installed.recordsCoverageAtlasResourceSubmission).toBe(true);
     expect(installed.recordsQualifiedCoverageBaselines).toBe(true);
@@ -1814,7 +1814,7 @@ describe(' cold-start reload bridge', () => {
 
   it('rejects contracts that permit warming or do not demand the initial full-genome frame', async () => {
     const h = harness();
-    const bridge = createDna708bColdStartReloadBridge(h.runtime);
+    const bridge = createColdStartReloadBridge(h.runtime);
     await expect(
       bridge.beginColdReload({
         genomeLength: GENOME_LENGTH,
@@ -1838,18 +1838,24 @@ describe(' cold-start reload bridge', () => {
   });
 
   it('is installed only inside the existing App DEV/test exposure boundary', () => {
-    const source = readFileSync(`${process.cwd()}/src/App.tsx`, 'utf8');
-    const normalizedSource = source.replace(/\s+/g, ' ');
-    const devBoundary = normalizedSource.indexOf(
+    const appSource = readFileSync(`${process.cwd()}/src/App.tsx`, 'utf8').replace(/\s+/g, ' ');
+    const devBoundary = appSource.indexOf(
       "if ( (import.meta.env.DEV === true || import.meta.env.MODE === 'test') && import.meta.env.MODE !== 'hosted' && getDevTestWindow() )"
     );
-    const installer = normalizedSource.indexOf('installDna708bColdStartReloadBridge');
+    const bridgeLoader = appSource.indexOf("import('./test/app-dev-bridge')");
     expect(devBoundary).toBeGreaterThanOrEqual(0);
-    expect(installer).toBeGreaterThan(devBoundary);
-    expect(normalizedSource.slice(devBoundary, installer)).toContain(
-      "import('./test/scenarios/apply-dev')"
-    );
-    expect(normalizedSource.slice(installer, installer + 1_600)).toContain(
+    expect(bridgeLoader).toBeGreaterThan(devBoundary);
+    expect(appSource).not.toContain('installColdStartReloadBridge');
+
+    const bridgeSource = readFileSync(
+      `${process.cwd()}/src/test/app-dev-bridge.ts`,
+      'utf8'
+    ).replace(/\s+/g, ' ');
+    const applyDevImport = bridgeSource.indexOf("import('./scenarios/apply-dev')");
+    const installer = bridgeSource.indexOf('installColdStartReloadBridge');
+    expect(applyDevImport).toBeGreaterThanOrEqual(0);
+    expect(installer).toBeGreaterThan(applyDevImport);
+    expect(bridgeSource.slice(installer, installer + 1_600)).toContain(
       'mod.applyDevScenarioPreset'
     );
   });

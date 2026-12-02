@@ -4,7 +4,7 @@ import type {
   WorkspaceRendererMutationEvent,
   WorkspaceRendererMutationPreparingEvent,
 } from '../shared/workspace-renderer-mutation';
-import { normalizePathForBoundary, pathIsAtOrUnder } from '../shared/path-boundary';
+import { normalizePathForBoundary, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { stripWorkspaceScope } from '../shared/workspace-scoped-identity';
 import { platform } from '../platform';
 import {

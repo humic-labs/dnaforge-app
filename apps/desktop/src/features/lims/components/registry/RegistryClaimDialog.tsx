@@ -5,8 +5,8 @@ import {
 import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Select, TextField } from '../../../../components/ui';
-import type { LimsRegistrySummary, LimsRegistrySummaryPage } from '../../../../shared/lims';
-import type { EntitySchemaFieldSnapshot } from '../../../../shared/entity-schema';
+import type { LimsRegistrySummary, LimsRegistrySummaryPage } from '@waypoint/scientific-artifacts/shared/lims';
+import type { EntitySchemaFieldSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { RegistryRecordFields, RegistryRecordValue } from './RegistryRecordFields';
 import type {
   OrganizationRegistryClaimPreparationRequest,

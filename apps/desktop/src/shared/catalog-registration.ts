@@ -1,6 +1,6 @@
 import { hasWorkspaceScope, scopedProjectionId } from './workspace-scoped-identity';
 import { CATALOG_ENTITY_TYPES, type CatalogEntityType } from './catalog-entity';
-import { REGISTRY_ARTIFACT_SEARCH_PROJECTION_KEY } from './registry-file-types';
+import { REGISTRY_ARTIFACT_SEARCH_PROJECTION_KEY } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 
 export type CatalogStorageType = 'file' | 'database' | 'localStorage' | 'sidecar' | 'external';
 export type CatalogEntityStatus = 'active' | 'missing' | 'archived' | 'conflict';

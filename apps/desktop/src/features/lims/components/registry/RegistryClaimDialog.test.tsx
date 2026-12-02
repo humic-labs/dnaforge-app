@@ -1,7 +1,7 @@
 import { withUserMessage } from '@waypoint/user-messages';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { LimsRegistrySummary } from '../../../../shared/lims';
+import type { LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 import { RegistryClaimDialog } from './RegistryClaimDialog';
 import type {
   OrganizationRegistryClaimPreparationRequest,

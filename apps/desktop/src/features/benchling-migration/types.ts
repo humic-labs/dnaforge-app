@@ -42,6 +42,7 @@ export interface BenchlingMigrationWizardBridge {
   retryWithoutFailedFile(runId: string): Promise<BenchlingMigrationWizardView>;
   chooseLocalBundle(): Promise<string | null>;
   prepareLocalBundle(sourcePath: string): Promise<BenchlingImportDestinationSelection>;
+  releasePreparedLocalBundle?(archivePath: string): Promise<void>;
   importPreparedLocalBundle(
     selection: BenchlingImportDestinationSelection,
     destination: BenchlingImportDestinationChoice

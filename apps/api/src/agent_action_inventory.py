@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .agent_manifest_paths import agent_tool_manifest_path
+from .agent.manifest_paths import agent_tool_manifest_path
 from .concurrency.builtins import register_builtin_agent_tools
 from .concurrency.tool_registry import agent_tool_registry
 

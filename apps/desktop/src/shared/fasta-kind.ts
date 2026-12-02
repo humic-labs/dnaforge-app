@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isAbsolutePathLike } from './path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { inferCatalogFileKind } from './catalog-file-kind';
 
 export function isFastaKindSourcePath(path: string): boolean {

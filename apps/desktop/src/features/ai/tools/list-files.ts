@@ -1,4 +1,4 @@
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import { platform } from '../../../platform';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
@@ -9,13 +9,13 @@ import {
   NO_WORKSPACE_TOOL_MESSAGE,
 } from './path-utils';
 import { getCatalogEntityForFilePath, getCatalogIconContextsForPaths } from '../../../db/workspace-catalog';
-import { managedSequenceRepository } from '../../sequence/public/managed-sequence-repository';
+import { managedSequenceRepository } from '../../sequence/managed-sequence-repository';
 import { sequenceResourceUri } from './get-sequence';
 import { HARD_CAP_BYTES } from '../../../shared/oversized-guard';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';
 import type { EntityColorContext } from '../../../shared/entity-color-family';
 import { catalogIconContext } from '../../../shared/catalog-icon-context';
-import { sequenceDocumentModel } from '../../sequence/public/store';
+import { sequenceDocumentModel } from '../../sequence/store';
 
 const BIOLOGY_EXTENSIONS = new Set(['gb', 'gbk', 'genbank', 'fasta', 'fa', 'fas', 'fna', 'seq']);
 const MAX_BIOLOGY_SEARCH_BYTES = 256 * 1024;

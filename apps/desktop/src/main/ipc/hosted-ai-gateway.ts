@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { isHostedNativeToolName, type HostedStreamEvent } from '@waypoint/hosted-ai-contract';
 import { userMessagePayload, userMessageValue, userToolLabel } from '@waypoint/user-messages';
-import { handleGroup, mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
+import { handleGroup, sendRendererIpc } from '../../shared/ipc-contract';
+import { hostedAiGatewayContract } from '../../shared/ipc/hosted-ai-gateway.contract';
 import { hostedAllowanceContract } from '../../shared/ipc/hosted-allowance.contract';
 
 import { HostedAiGatewayClient, resolveHostedAiGatewayUrl } from '../hosted-ai-gateway';
@@ -23,11 +24,7 @@ import {
 import { HostedNativeToolBroker } from '../hosted-native-tool-broker';
 import { HostedNativeWebClient } from '../hosted-native-web-client';
 import { resolveActiveHostedWorkspacePath } from '../hosted-workspace-authority';
-import {
-  parseHostedAiNativeOperationId,
-  parseHostedAiNativeToolRequest,
-  toHostedAiNativeToolFailure,
-} from '../hosted-native-tool-request';
+import { toHostedAiNativeToolFailure } from '../hosted-native-tool-request';
 import { assertSafePath, assertSafeWritablePath } from './path-allowlist';
 import { getDb } from './database';
 import { assertSystemTrashAllowed } from '../saved-entity-file-retention';
@@ -85,28 +82,9 @@ import {
 } from '../hosted-codex/admission-journal';
 import { PACKAGED_SOURCE_COMMIT } from '../release-stamp';
 import {
-  HOSTED_AI_GATEWAY_GET_WORKFLOW_AUTHORITY_CHANNEL,
   HOSTED_AI_GATEWAY_GET_ROUTE_AVAILABILITY_CHANNEL,
   HOSTED_AI_GATEWAY_REQUEST_RAW_TRACE_DELETION_CHANNEL,
-  HOSTED_AI_GATEWAY_START_STREAM_CHANNEL,
-  HOSTED_AI_GATEWAY_CANCEL_STREAM_CHANNEL,
-  HOSTED_AI_GATEWAY_STREAM_EVENT_CHANNEL,
   HOSTED_AI_GATEWAY_PREPARE_CONTRIBUTION_CHANNEL,
-  HOSTED_AI_GATEWAY_VALIDATE_TURN_BINDING_CHANNEL,
-  HOSTED_AI_GATEWAY_RELEASE_TURN_BINDING_CHANNEL,
-  HOSTED_AI_GATEWAY_RECORD_TOOL_OBSERVATION_CHANNEL,
-  HOSTED_AI_GATEWAY_CLAIM_TOOL_CHANNEL,
-  HOSTED_AI_GATEWAY_COMPLETE_TOOL_CLAIM_CHANNEL,
-  HOSTED_AI_GATEWAY_CANCEL_TOOL_CLAIM_CHANNEL,
-  HOSTED_AI_GATEWAY_CANCEL_WORKFLOW_CHANNEL,
-  HOSTED_AI_GATEWAY_EXECUTE_NATIVE_TOOL_CHANNEL,
-  HOSTED_AI_GATEWAY_CANCEL_NATIVE_TOOL_CHANNEL,
-  type HostedAiTurnBindingRequest,
-  type HostedAiToolObservationRequest,
-  type HostedAiToolClaimRequest,
-  type HostedAiToolClaimCompleteRequest,
-  type HostedAiToolClaimCancelRequest,
-  type HostedAiWorkflowTerminalRequest,
   type HostedAiStreamStartResult,
 } from '../../shared/hosted-ai-gateway-ipc';
 import {
@@ -132,158 +110,6 @@ export async function shutdownHostedAiGatewayHandlers(): Promise<void> {
   const shutdown = shutdownHostedAiGatewayRef;
   shutdownHostedAiGatewayRef = null;
   await shutdown?.();
-}
-
-function validString(item: unknown, maximum = 256): item is string {
-  return typeof item === 'string' && item.length > 0 && item.length <= maximum;
-}
-
-function uuid(item: unknown): item is string {
-  return (
-    typeof item === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(item)
-  );
-}
-
-function turnBindingRequestSubset(value: unknown): HostedAiTurnBindingRequest | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const candidate = value as Record<string, unknown>;
-  if (
-    !validString(candidate.turnBindingToken) ||
-    !validString(candidate.workflowId) ||
-    !validString(candidate.runId) ||
-    !validString(candidate.turnId)
-  )
-    return null;
-  return {
-    turnBindingToken: candidate.turnBindingToken,
-    workflowId: candidate.workflowId,
-    runId: candidate.runId,
-    turnId: candidate.turnId,
-  };
-}
-
-function turnBindingRequest(value: unknown): HostedAiTurnBindingRequest | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  if (Object.keys(value as Record<string, unknown>).length !== 4) return null;
-  return turnBindingRequestSubset(value);
-}
-
-function toolObservationRequest(value: unknown): HostedAiToolObservationRequest | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const candidate = value as Record<string, unknown>;
-  const valid = (item: unknown, maximum = 256): item is string =>
-    typeof item === 'string' && item.length > 0 && item.length <= maximum;
-  const record = (item: unknown): item is Record<string, unknown> =>
-    item !== null && typeof item === 'object' && !Array.isArray(item);
-  if (
-    (Object.keys(candidate).length !== 7 && Object.keys(candidate).length !== 8) ||
-    !valid(candidate.turnBindingToken) ||
-    !valid(candidate.workflowId) ||
-    !valid(candidate.runId) ||
-    !valid(candidate.turnId) ||
-    !valid(candidate.ticket, 4096) ||
-    (candidate.claimId !== undefined && !uuid(candidate.claimId)) ||
-    !record(candidate.argumentsPayload) ||
-    !record(candidate.observationPayload)
-  ) {
-    return null;
-  }
-  return {
-    turnBindingToken: candidate.turnBindingToken,
-    workflowId: candidate.workflowId,
-    runId: candidate.runId,
-    turnId: candidate.turnId,
-    ticket: candidate.ticket,
-    ...(candidate.claimId ? { claimId: candidate.claimId } : {}),
-    argumentsPayload: candidate.argumentsPayload,
-    observationPayload: candidate.observationPayload,
-  };
-}
-
-function toolClaimRequest(value: unknown): HostedAiToolClaimRequest | null {
-  const binding = turnBindingRequestSubset(value);
-  if (!binding || !value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const candidate = value as Record<string, unknown>;
-  if (
-    Object.keys(candidate).length !== 7 ||
-    !validString(candidate.ticket, 4096) ||
-    !validString(candidate.approvalReceiptRef) ||
-    !validString(candidate.idempotencyKey)
-  )
-    return null;
-  return {
-    ...binding,
-    ticket: candidate.ticket,
-    approvalReceiptRef: candidate.approvalReceiptRef,
-    idempotencyKey: candidate.idempotencyKey,
-  };
-}
-
-function toolClaimCompleteRequest(value: unknown): HostedAiToolClaimCompleteRequest | null {
-  const binding = turnBindingRequestSubset(value);
-  if (!binding || !value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const candidate = value as Record<string, unknown>;
-  if (
-    Object.keys(candidate).length !== 7 ||
-    !uuid(candidate.claimId) ||
-    !validString(candidate.idempotencyKey) ||
-    !validString(candidate.effectReceiptRef)
-  )
-    return null;
-  return {
-    ...binding,
-    claimId: candidate.claimId,
-    idempotencyKey: candidate.idempotencyKey,
-    effectReceiptRef: candidate.effectReceiptRef,
-  };
-}
-
-function toolClaimCancelRequest(value: unknown): HostedAiToolClaimCancelRequest | null {
-  const binding = turnBindingRequestSubset(value);
-  if (!binding || !value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const candidate = value as Record<string, unknown>;
-  if (
-    Object.keys(candidate).length !== 7 ||
-    !uuid(candidate.claimId) ||
-    !validString(candidate.idempotencyKey) ||
-    (candidate.reason !== 'stopped_before_effect' &&
-      candidate.reason !== 'user_declined_before_effect' &&
-      candidate.reason !== 'pre_effect_failure')
-  )
-    return null;
-  return {
-    ...binding,
-    claimId: candidate.claimId,
-    idempotencyKey: candidate.idempotencyKey,
-    reason: candidate.reason,
-  };
-}
-
-function workflowTerminalRequest(value: unknown): HostedAiWorkflowTerminalRequest | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const candidate = value as Record<string, unknown>;
-  const valid = (item: unknown): item is string =>
-    typeof item === 'string' && item.length > 0 && item.length <= 256;
-  if (
-    Object.keys(candidate).length !== 6 ||
-    !valid(candidate.turnBindingToken) ||
-    !valid(candidate.workflowId) ||
-    !valid(candidate.runId) ||
-    !valid(candidate.turnId) ||
-    !uuid(candidate.workflowRunId) ||
-    !uuid(candidate.workflowStepId)
-  ) {
-    return null;
-  }
-  return {
-    turnBindingToken: candidate.turnBindingToken,
-    workflowId: candidate.workflowId,
-    runId: candidate.runId,
-    turnId: candidate.turnId,
-    workflowRunId: candidate.workflowRunId,
-    workflowStepId: candidate.workflowStepId,
-  };
 }
 
 function hostedCodexIdentity(value: unknown): HostedCodexTurnIdentity | null {
@@ -752,15 +578,10 @@ export function registerHostedAiGatewayHandlers(
     resolveTelemetryActor: resolvePublicTelemetryActorRequestContext,
     qualificationFaultProfile: packagedQualificationFaultProfile(process.argv),
     authorizeTurn: (ownerId, token, identity) => turnAuthority.authorize(ownerId, token, identity),
-    emit: (ownerId, envelope) => {
+    emit: (_ownerId, envelope) => {
       const internal = internalStreams.get(envelope.clientRequestId);
       if (internal) {
         pushInternalHostedEvent(internal, envelope);
-        return;
-      }
-      const owner = owners.get(ownerId);
-      if (owner && !owner.isDestroyed()) {
-        sendRendererIpc(owner, HOSTED_AI_GATEWAY_STREAM_EVENT_CHANNEL, envelope);
       }
     },
   });
@@ -789,9 +610,6 @@ export function registerHostedAiGatewayHandlers(
         'Research Contribution was withdrawn during this DNAForge AI turn.'
       ),
   });
-  mainIpc.handle(HOSTED_AI_GATEWAY_PREPARE_CONTRIBUTION_CHANNEL, (event, request: unknown) =>
-    contributionGate.prepare(event.sender.id, request)
-  );
   const registerOwner = (owner: Electron.WebContents) => {
     if (owners.has(owner.id)) return;
     owners.set(owner.id, owner);
@@ -1037,7 +855,7 @@ export function registerHostedAiGatewayHandlers(
           stream,
           callLocalTool: (localRequest) =>
             executeHostedCodexLocalTool(localRequest, {
-              callNativeTool: async ({ toolName, input, actionId }) => {
+              callNativeTool: async ({ toolName, input, actionId, userApproved }) => {
                 if (!input || typeof input !== 'object' || Array.isArray(input)) {
                   return {
                     ok: false,
@@ -1046,24 +864,48 @@ export function registerHostedAiGatewayHandlers(
                   };
                 }
                 try {
-                  const result = await nativeToolBroker.execute(event.sender.id, {
-                    turnBindingToken,
-                    workflowId: request.workflowId,
-                    runId: request.runId,
-                    turnId: request.turnId,
-                    operationId: actionId,
-                    toolName,
-                    input: input as Record<string, unknown>,
-                    shellSupervision: 'destructive-only',
-                    permissions,
-                  });
+                  const result = await nativeToolBroker.execute(
+                    event.sender.id,
+                    {
+                      turnBindingToken,
+                      workflowId: request.workflowId,
+                      runId: request.runId,
+                      turnId: request.turnId,
+                      operationId: actionId,
+                      toolName,
+                      input: input as Record<string, unknown>,
+                      shellSupervision: supervision.shellSupervision,
+                      permissions,
+                    },
+                    { preapprovedByWorkflow: userApproved === true }
+                  );
                   return { ok: true, ...result };
                 } catch (cause) {
                   return toHostedAiNativeToolFailure(cause);
                 }
               },
-              callRendererTool: ({ turnId, toolName, input, actionId }) =>
-                bridge.callTool({ turnId, toolName, args: input, actionId }),
+              callRendererTool: async ({ turnId, toolName, input, actionId }) => {
+                const scope = await turnAuthority.authorizeScope(
+                  event.sender.id,
+                  turnBindingToken,
+                  request
+                );
+                const projectScope = {
+                  kind: 'project-roots' as const,
+                  roots: scope.workspacePath ? [scope.workspacePath] : [],
+                };
+                const boundWorkspaceId = scope.workspacePath
+                  ? `folder:${JSON.stringify(scope.workspacePath)}`
+                  : '';
+                return bridge.callTool({
+                  turnId,
+                  toolName,
+                  args: input,
+                  actionId,
+                  boundWorkspaceId,
+                  projectScope,
+                });
+              },
             }),
           requestUserApproval: async ({ toolName, effects, input, actionId }) => {
             const scope = await turnAuthority.authorizeScope(
@@ -1085,7 +927,7 @@ export function registerHostedAiGatewayHandlers(
                 operationId: actionId,
                 toolName,
                 input: input as Record<string, unknown>,
-                shellSupervision: 'destructive-only',
+                shellSupervision: supervision.shellSupervision,
                 permissions,
               });
               return approvalChoiceAllows(
@@ -1460,199 +1302,22 @@ export function registerHostedAiGatewayHandlers(
       return { ok: true };
     },
   });
-  mainIpc.handle(HOSTED_AI_GATEWAY_START_STREAM_CHANNEL, (event, request: unknown) => {
-    registerOwner(event.sender);
-    return streamManager.start(event.sender.id, request);
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_CANCEL_STREAM_CHANNEL, (event, clientRequestId: string) =>
-    streamManager.cancel(event.sender.id, clientRequestId)
-  );
-  mainIpc.handle(HOSTED_AI_GATEWAY_EXECUTE_NATIVE_TOOL_CHANNEL, async (event, raw: unknown) => {
-    registerOwner(event.sender);
-    const request = parseHostedAiNativeToolRequest(raw);
-    if (!request) {
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The Hosted local tool request was invalid.',
-      };
-    }
-    try {
-      const result = await nativeToolBroker.execute(event.sender.id, request);
-      return { ok: true, ...result };
-    } catch (error) {
-      return toHostedAiNativeToolFailure(error);
-    }
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_CANCEL_NATIVE_TOOL_CHANNEL, (event, raw: unknown) => {
-    const operationId = parseHostedAiNativeOperationId(raw);
-    if (!operationId) return { ok: false };
-    return nativeToolBroker.cancel(event.sender.id, operationId).then((ok) => ({ ok }));
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_VALIDATE_TURN_BINDING_CHANNEL, async (event, raw: unknown) => {
-    const request = turnBindingRequest(raw);
-    if (!request) {
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The Hosted turn binding was invalid.',
-      };
-    }
-    try {
-      await turnAuthority.authorize(event.sender.id, request.turnBindingToken, request);
-      return { ok: true };
-    } catch {
-      return {
-        ok: false,
-        code: 'signed_out',
-        message: 'The signed-in account changed during this DNAForge AI turn.',
-      };
-    }
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_RELEASE_TURN_BINDING_CHANNEL, async (event, raw: unknown) => {
-    const request = turnBindingRequest(raw);
-    if (!request) return { ok: false };
-    try {
-      await drainTurnBinding(event.sender.id, request.turnBindingToken, request);
-      return { ok: true };
-    } catch {
-      return { ok: false };
-    }
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_RECORD_TOOL_OBSERVATION_CHANNEL, async (event, raw: unknown) => {
-    const request = toolObservationRequest(raw);
-    if (!request) {
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The Hosted tool observation was invalid.',
-      };
-    }
-    try {
-      const session = await turnAuthority.authorize(
-        event.sender.id,
-        request.turnBindingToken,
-        request
-      );
-      return client.recordToolObservation(request, session);
-    } catch {
-      return {
-        ok: false,
-        code: 'signed_out',
-        message: 'The signed-in account changed during this DNAForge AI turn.',
-      };
-    }
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_CLAIM_TOOL_CHANNEL, async (event, raw: unknown) => {
-    const request = toolClaimRequest(raw);
-    if (!request)
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The Hosted mutation claim was invalid.',
-      };
-    try {
-      const session = await turnAuthority.authorize(
-        event.sender.id,
-        request.turnBindingToken,
-        request
-      );
-      return client.claimTool(request, session);
-    } catch {
-      return {
-        ok: false,
-        code: 'signed_out',
-        message: 'The signed-in account changed during this DNAForge AI turn.',
-      };
-    }
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_COMPLETE_TOOL_CLAIM_CHANNEL, async (event, raw: unknown) => {
-    const request = toolClaimCompleteRequest(raw);
-    if (!request)
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The Hosted mutation completion was invalid.',
-      };
-    try {
-      const session = await turnAuthority.authorize(
-        event.sender.id,
-        request.turnBindingToken,
-        request
-      );
-      return client.completeToolClaim(request, session);
-    } catch {
-      return {
-        ok: false,
-        code: 'signed_out',
-        message: 'The signed-in account changed during this DNAForge AI turn.',
-      };
-    }
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_CANCEL_TOOL_CLAIM_CHANNEL, async (event, raw: unknown) => {
-    const request = toolClaimCancelRequest(raw);
-    if (!request)
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The Hosted mutation cancellation was invalid.',
-      };
-    try {
-      const session = await turnAuthority.authorize(
-        event.sender.id,
-        request.turnBindingToken,
-        request
-      );
-      return client.cancelToolClaim(request, session);
-    } catch {
-      return {
-        ok: false,
-        code: 'signed_out',
-        message: 'The signed-in account changed during this DNAForge AI turn.',
-      };
-    }
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_CANCEL_WORKFLOW_CHANNEL, async (event, raw: unknown) => {
-    const request = workflowTerminalRequest(raw);
-    if (!request) {
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The Hosted workflow terminal request was invalid.',
-      };
-    }
-    try {
-      const session = await turnAuthority.authorize(
-        event.sender.id,
-        request.turnBindingToken,
-        request
-      );
-      return client.cancelWorkflow(request, session);
-    } catch {
-      return {
-        ok: false,
-        code: 'signed_out',
-        message: 'The signed-in account changed during this DNAForge AI turn.',
-      };
-    }
-  });
-  mainIpc.handle(HOSTED_AI_GATEWAY_GET_WORKFLOW_AUTHORITY_CHANNEL, () =>
-    client.getWorkflowAuthority()
-  );
   handleGroup(hostedAllowanceContract, {
     readIncludedAllowance: () => client.readIncludedAllowance(),
   });
-  mainIpc.handle(HOSTED_AI_GATEWAY_GET_ROUTE_AVAILABILITY_CHANNEL, async () => {
-    const result = await client.getRouteAvailability();
-    await appendHostedCodexRouteAvailabilityJournal({
-      userDataRoot: app.getPath('userData'),
-      result,
-    }).catch(() => console.error('[HostedCodex] Route availability journal write failed.'));
-    return result;
+  handleGroup(hostedAiGatewayContract, {
+    prepareContribution: (event, request: unknown) =>
+      contributionGate.prepare(event.sender.id, request),
+    getRouteAvailability: async () => {
+      const result = await client.getRouteAvailability();
+      await appendHostedCodexRouteAvailabilityJournal({
+        userDataRoot: app.getPath('userData'),
+        result,
+      }).catch(() => console.error('[HostedCodex] Route availability journal write failed.'));
+      return result;
+    },
+    requestRawTraceDeletion: () => client.requestRawTraceDeletion(),
   });
-  mainIpc.handle(HOSTED_AI_GATEWAY_REQUEST_RAW_TRACE_DELETION_CHANNEL, () =>
-    client.requestRawTraceDeletion()
-  );
 
   unsubscribeHostedAuth?.();
   unsubscribeHostedAuth = subscribeAuthState((state) => {

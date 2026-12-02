@@ -8,7 +8,7 @@ vi.mock('../../store', async () => {
   const { create } = await import('zustand');
   return { usePageStore: create(() => ({ dirtyIds: new Set<string>() })) };
 });
-vi.mock('../../../canvas/public/store', async () => {
+vi.mock('../../../canvas/store', async () => {
   const { create } = await import('zustand');
   return { useCanvasStore: create(() => ({ panels: {}, openWithSmartPlacement: vi.fn() })) };
 });

@@ -1,16 +1,7 @@
-"""RCSB (PDB) provider-domain methods for ExternalResourcesService .
-
-A mixin extracted from service.py so the core class isn't a god-object. These
-methods are RCSB orchestration; they run on the composed ExternalResourcesService
-and therefore REQUIRE the host to provide the substrate primitives they call via
-`self`: `_client`, `_store`, `_bucket_for`, `_breaker_for`, `_origin_for`,
-`_check_required_capabilities`, `_fetch_with_resilience`, and the `_log_*`
-helpers. Import nothing from service.py here (keeps the split cycle-free).
-"""
-
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from typing import Any
@@ -27,15 +18,14 @@ from .contract import (
     ProviderRateLimitError,
     ProviderTimeoutError,
 )
-from .providers.rcsb import (
-    RCSBProvider,
-)
+from .providers.rcsb import RCSBProvider
 from .resilience import (
     _backoff_wait,
     _is_non_retryable_client_error,
     _retry_after_seconds,
     _should_record_breaker_failure,
 )
+from .service_runtime import ExternalServiceRuntime
 from .service_types import (
     _HOMOLOGY_REQUIRED,
     CapabilityDenied,
@@ -46,11 +36,12 @@ from .service_types import (
     UnknownProvider,
 )
 
-logger = __import__("logging").getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 
-class RcsbServiceMixin:
-    """RCSB validate / sequence-search / poster methods. See module docstring."""
+class RcsbDomainService:
+    def __init__(self, runtime: ExternalServiceRuntime) -> None:
+        self._runtime = runtime
 
     async def validate_rcsb_entry(
         self,
@@ -60,12 +51,7 @@ class RcsbServiceMixin:
         workspace_id: str | None = None,
         opts: FetchOptions | None = None,
     ) -> FetchResult:
-        """Metadata-only RCSB validation for direct structure entrypoints.
-
-        This intentionally does not persist an external_resource row; callers
-        that commit an RCSB identity still use `/external/fetch`.
-        """
-        provider = self._providers.get("rcsb")
+        provider = self._runtime.providers.get("rcsb")
         if provider is None:
             raise UnknownProvider("no provider registered for 'rcsb'")
         if not isinstance(provider, RCSBProvider):
@@ -76,20 +62,22 @@ class RcsbServiceMixin:
         parsed = provider.detect_id(pdb_id)
         if parsed is None:
             raise ProviderHttpError(f"invalid RCSB PDB id {pdb_id!r}", status_code=422)
-        self._check_capabilities(provider, granted_capabilities)
+        self._runtime.check_capabilities(provider, granted_capabilities)
         opts = opts or FetchOptions()
 
         async def _do_validate() -> FetchResult:
             if provider._client is None:
-                provider._client = self._client
+                provider._client = self._runtime.client
             return await provider.fetch(parsed, opts)
 
         t0 = time.perf_counter()
         try:
-            result = await self._run_through_resilience(provider, opts, _do_validate)
+            result = await self._runtime.run_through_resilience(
+                provider, opts, _do_validate
+            )
         except (ProviderError, CircuitOpen) as exc:
             latency_ms = int((time.perf_counter() - t0) * 1000)
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=f"{provider.DEFAULT_BASE_URL}{provider.ENTRY_PATH}/{parsed.canonical_id}",
                 granted=granted_capabilities,
@@ -99,7 +87,7 @@ class RcsbServiceMixin:
             )
             raise
         latency_ms = int((time.perf_counter() - t0) * 1000)
-        self._log_thin_call(
+        self._runtime.log_thin_call(
             provider=provider,
             endpoint=f"{provider.DEFAULT_BASE_URL}{provider.ENTRY_PATH}/{parsed.canonical_id}",
             granted=granted_capabilities,
@@ -121,13 +109,7 @@ class RcsbServiceMixin:
         size: int = 10,
         opts: FetchOptions | None = None,
     ) -> list[RcsbSequenceSearchHit]:
-        """Search RCSB polymer entities by query sequence.
-
-        This is metadata/search only, not a structure-byte fetch. It powers
-        RNA/DNA structure lookup from sequence annotations and returns scoped
-        polymer entity identifiers such as ``1ABC_2``.
-        """
-        provider = self._providers.get("rcsb")
+        provider = self._runtime.providers.get("rcsb")
         if provider is None:
             raise UnknownProvider("no provider registered for 'rcsb'")
         if not isinstance(provider, RCSBProvider):
@@ -135,7 +117,9 @@ class RcsbServiceMixin:
                 f"registered 'rcsb' provider does not support sequence search "
                 f"(got {provider.__class__.__name__})"
             )
-        self._check_required_capabilities(_HOMOLOGY_REQUIRED, granted_capabilities)
+        self._runtime.check_required_capabilities(
+            _HOMOLOGY_REQUIRED, granted_capabilities
+        )
         opts = opts or FetchOptions()
         endpoint = "https://search.rcsb.org/rcsbsearch/v2/query"
         normalized_sequence_type = sequence_type.lower()
@@ -164,7 +148,7 @@ class RcsbServiceMixin:
 
         async def _do_search() -> list[RcsbSequenceSearchHit]:
             try:
-                response = await self._client.post(
+                response = await self._runtime.client.post(
                     endpoint,
                     json=body,
                     timeout=opts.total_timeout_s,
@@ -200,10 +184,12 @@ class RcsbServiceMixin:
 
         t0 = time.perf_counter()
         try:
-            hits = await self._run_through_resilience(provider, opts, _do_search)
+            hits = await self._runtime.run_through_resilience(
+                provider, opts, _do_search
+            )
         except (ProviderError, CircuitOpen) as exc:
             latency_ms = int((time.perf_counter() - t0) * 1000)
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=endpoint,
                 granted=granted_capabilities,
@@ -214,7 +200,7 @@ class RcsbServiceMixin:
             )
             raise
         latency_ms = int((time.perf_counter() - t0) * 1000)
-        self._log_thin_call(
+        self._runtime.log_thin_call(
             provider=provider,
             endpoint=endpoint,
             granted=granted_capabilities,
@@ -235,13 +221,6 @@ class RcsbServiceMixin:
         opts: FetchOptions | None = None,
         max_bytes: int = 5_000_000,
     ) -> StructurePosterResponse:
-        """Fetch a whitelisted RCSB poster image through the sidecar.
-
-        Renderer callers cannot load the CDN image directly under Electron's
-        COEP policy, and `<img>` cannot attach the sidecar session header.
-        This route is intentionally RCSB-poster-specific, not a general URL
-        proxy.
-        """
         if Capability.EXTERNAL_FETCH_STRUCTURE.value not in set(granted_capabilities):
             raise CapabilityDenied(
                 required=[Capability.EXTERNAL_FETCH_STRUCTURE.value],
@@ -261,12 +240,12 @@ class RcsbServiceMixin:
         normalized_pdb_id = pdb_id.lower()
         source_url = f"https://cdn.rcsb.org/images/structures/{normalized_pdb_id}_{poster_kind}.jpeg"
         origin = "rcsb"
-        breaker = self._breaker_for(origin)
+        breaker = self._runtime.breaker_for(origin)
         permit = breaker.try_acquire()
         if permit is None:
             raise CircuitOpen(origin, breaker.opens_at_s())
         try:
-            bucket = self._bucket_for(origin)
+            bucket = self._runtime.bucket_for(origin)
 
             last_exc: ProviderError | None = None
             for attempt in range(opts.max_retries + 1):
@@ -275,7 +254,7 @@ class RcsbServiceMixin:
                     await asyncio.sleep(wait_s)
                 try:
                     async with asyncio.timeout(opts.total_timeout_s):
-                        response = await self._client.get(
+                        response = await self._runtime.client.get(
                             source_url,
                             timeout=httpx.Timeout(
                                 timeout=opts.total_timeout_s,

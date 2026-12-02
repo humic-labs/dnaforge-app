@@ -29,25 +29,41 @@ describe('approval rules', () => {
     expect(commandApprovalRule('')).toEqual({ key: 'command-exact:', label: 'this exact command' });
   });
 
-  it('names the program in a Codex shell wrapper whose script quotes a project path', () => {
-    expect(
-      commandApprovalRule(`/bin/zsh -lc "set -C\nprintf hi > 'My Project/hello.txt'"`)
-    ).toEqual({
-      key: 'command:printf',
-      label: 'printf commands',
-      catalogMessage: { key: 'approval.commandScope', values: { programs: 'printf' } },
+  it('refuses broad reusable rules for redirections, destructive commands, interpreters, and substitutions', () => {
+    const redirected = `/bin/zsh -lc "set -C\nprintf hi > 'My Project/hello.txt'"`;
+    expect(commandApprovalRule(redirected)).toEqual({
+      key: `command-exact:${redirected}`,
+      label: 'this exact command',
     });
+
+    const withRm = "bash -lc 'blastn -q x && rm -rf ~/data'";
+    expect(commandApprovalRule(withRm).key).toBe(`command-exact:${withRm}`);
+
+    expect(commandApprovalRule('git status').key).toBe('command:git:status');
+    expect(commandApprovalRule('git status').key).not.toBe(
+      commandApprovalRule('git push --force').key
+    );
+    expect(commandApprovalRule('git push --force').key).toBe('command-exact:git push --force');
+
+    expect(commandApprovalRule('python3 helper.py').key).toBe('command-exact:python3 helper.py');
+    expect(commandApprovalRule('python3 helper.py').key).not.toBe(
+      commandApprovalRule("python3 -c 'import os; os.system(\"id\")'").key
+    );
+
+    expect(commandApprovalRule('ls -la').key).toBe('command:ls');
+    expect(commandApprovalRule('ls $(rm -rf ~)').key).toBe('command-exact:ls $(rm -rf ~)');
+    expect(commandApprovalRule('ls `id`').key).toBe('command-exact:ls `id`');
+    expect(commandApprovalRule('ls -la').key).not.toBe(
+      commandApprovalRule('ls $(rm -rf ~)').key
+    );
   });
 
-  it('covers every program in a command, so an added program asks again', () => {
+  it('covers every safe program in a command, so an added program asks again', () => {
     expect(commandApprovalRule('cd run && blastn -query in.fa | sort')).toEqual({
       key: 'command:blastn+sort',
       label: 'blastn + sort commands',
       catalogMessage: { key: 'approval.commandScope', values: { programs: 'blastn + sort' } },
     });
-    expect(commandApprovalRule("bash -lc 'blastn -q x && rm -rf ~/data'").key).toBe(
-      'command:blastn+rm'
-    );
     expect(commandApprovalRule('blastn -q x').key).not.toBe(
       commandApprovalRule('blastn -q x; curl https://example.test').key
     );

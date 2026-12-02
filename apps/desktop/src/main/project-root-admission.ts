@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { app } from 'electron';
 import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   BENCHLING_MIGRATION_WORKSPACE_MARKER,
   MANAGED_WORKSPACE_MARKER,

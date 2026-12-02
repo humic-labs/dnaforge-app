@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotationDocumentApplyResponse } from '@waypoint/api-client';
 const mocks = vi.hoisted(() => ({ resolve: vi.fn(), open: vi.fn(), settled: vi.fn() }));
 vi.mock('./sequence-document-repository', () => ({ resolveSequenceDocument: mocks.resolve }));
-vi.mock('../document-opening/public/open-document', () => ({ openDocument: mocks.open }));
+vi.mock('../document-opening/open-document', () => ({ openDocument: mocks.open }));
 vi.mock('../../services/workspace-editor-mutation-state', () => ({
   assertWorkspaceEditorsSettled: mocks.settled,
 }));
 import { useSequenceStore } from './store';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useToastStore } from '../../stores/toast-store';
 import { notifySavedAnnotationDocument } from './annotation-save-recovery';
 const ref = { kind: 'catalog-sequence', entityId: 'document-a' } as const;

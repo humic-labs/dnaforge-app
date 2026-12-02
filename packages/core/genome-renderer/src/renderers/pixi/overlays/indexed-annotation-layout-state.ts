@@ -1,5 +1,5 @@
 import type { Graphics, Text } from 'pixi.js';
-import { cdsConnectorCenterOffset } from '@waypoint/platform';
+import { cdsConnectorCenterOffset } from '@waypoint/sequence-utils/rendering';
 import type {
   AnnotationFlatPresentationSnapshot,
   Feature,

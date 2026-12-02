@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BoundPrimer, Primer } from '../primers/public/types';
+import type { BoundPrimer, Primer } from '../../shared/primer-artifacts/types';
 
 const existing = new Set<string>();
 

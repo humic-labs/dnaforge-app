@@ -21,7 +21,7 @@ export function metadataValuesEqual(current: unknown, saved: unknown): boolean {
     metadataValuesEqual(currentRecord[key], savedRecord[key])
   );
 }
-import type { EntitySchemaFieldSnapshot } from './entity-schema';
+import type { EntitySchemaFieldSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 
 export function metadataFieldDraftValue(
   field: Pick<EntitySchemaFieldSnapshot, 'type'>,

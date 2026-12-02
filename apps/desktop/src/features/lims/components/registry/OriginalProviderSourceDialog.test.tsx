@@ -4,7 +4,7 @@ import { userMessage } from '@waypoint/user-messages';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ExternalProviderSourceResult } from '../../../../shared/benchling-migration-raw-source';
+import type { ExternalProviderSourceResult } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import { OriginalProviderSourceDialog } from './OriginalProviderSourceDialog';
 
 const platformMocks = vi.hoisted(() => ({

@@ -1,9 +1,9 @@
 import { throwStructureError } from './errors';
 import { useStructureDrawerStore } from '../../structure-drawer/public';
-import type { StructureRef } from '../../structure-drawer/public/types/structure-drawer';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
-import { fetchStructureData } from '../../page/public/embeds/structure3d/utils/structureData';
-import { validateAlphaFoldId } from '../../page/public/embeds/structure3d/api/structure-service-client';
+import type { StructureRef } from '../../structure-drawer/types/structure-drawer';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
+import { fetchStructureData } from '../../page/embeds/structure3d/utils/structureData';
+import { validateAlphaFoldId } from '../../page/embeds/structure3d/api/structure-service-client';
 import type { StructureSourceInput } from './contracts';
 
 function errorField(error: unknown, field: 'code' | 'message'): string | undefined {

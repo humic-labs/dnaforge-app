@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { resultTool, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure } from '../../agent-bridge/tool-result';
 
 const operationIdSchema = z.string().trim().min(1).max(256);
 const targetDocumentIdSchema = z.string().trim().min(1).max(1024);

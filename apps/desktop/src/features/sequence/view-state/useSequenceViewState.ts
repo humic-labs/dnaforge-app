@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useCanvasStore } from '../../canvas/public/store';
-import { useTabViewState } from '../../canvas/public/hooks/useTabViewState';
-import type { TabViewState } from '../../canvas/public/types';
+import { useCanvasStore } from '../../canvas/store';
+import { useTabViewState } from '../../canvas/hooks/useTabViewState';
+import type { TabViewState } from '../../canvas/types';
 import {
   applicableViewStatePatch,
   modelPatchToTabViewState,

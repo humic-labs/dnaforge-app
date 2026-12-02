@@ -1,4 +1,4 @@
-import type { AssemblyIssue } from '../assembly/public/issues/assembly-issues';
+import type { AssemblyIssue } from '../assembly/issues/assembly-issues';
 import { selectAssemblyBoundaryMap } from './assembly-boundaries';
 import { getEffectiveDesignRegions } from './restriction-digest';
 import type { SequenceDesign } from './types';

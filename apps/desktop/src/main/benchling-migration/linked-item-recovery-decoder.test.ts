@@ -248,6 +248,67 @@ describe('decodeLinkedItemRecoveryExport', () => {
     );
     expect(JSON.stringify(decoded.sourceObjects[0]?.relationships)).not.toMatch(/token|session/iu);
   });
+
+  it('recovers linked registry records exported in CSV tables via the unified worker decoder', async () => {
+    const fixture = buildSyntheticNativeExportZip([
+      {
+        path: 'Registry/reagents.schema.json',
+        bytes: JSON.stringify({
+          schema: 'benchling.registry-schema.v1',
+          sourceSchemaId: 'schema_LINKED_REAGENT',
+          sourceRevisionId: 'revision_LINKED_REAGENT_1',
+          sourceRevisionNumber: 1,
+          name: 'linked_reagent',
+          displayName: 'Linked reagent',
+          recordPaths: ['Registry/reagents.csv'],
+          fields: [
+            {
+              sourceFieldId: 'field_CONCENTRATION',
+              definition: { key: 'concentration', label: 'Concentration', type: 'number' },
+            },
+          ],
+        }),
+      },
+      {
+        path: 'Registry/reagents.csv',
+        bytes: 'id,name,concentration\nbfi_LINKED1,Reagent One,12.5\nbfi_IGNORED2,Reagent Two,3\n',
+      },
+    ]);
+    const { artifact, archive } = await artifactFor(fixture);
+    const result = await decodeLinkedItemRecoveryExport({
+      artifact,
+      archive,
+      capturedAt: '2026-08-30T00:00:00.000Z',
+      requiredTargets: [target('bfi_LINKED1', 'other')],
+    });
+
+    expect(result.matched).toHaveLength(1);
+    expect(result.matched[0]?.sourceObject).toMatchObject({
+      stableId: 'bfi_LINKED1',
+      sourceType: 'registry_record',
+    });
+    expect(result.ignoredCanonicalObjectCount).toBe(1);
+  });
+
+  it('deduplicates strain companion files instead of failing with conflicting representations', async () => {
+    const strainTxt = ['Name: Strain Alpha', 'Genotype: deltaX', 'Host: E. coli'].join('\n');
+    const strainHtml =
+      '<html><body><h1>Strain Alpha</h1><div><span>Genotype</span><span>deltaX</span></div></body></html>';
+    const fixture = buildSyntheticNativeExportZip([
+      { path: 'Strains/Strain Alpha (bfi_STRAIN1).txt', bytes: strainTxt },
+      { path: 'Strains/Strain Alpha (bfi_STRAIN1).html', bytes: strainHtml },
+    ]);
+    const { artifact, archive } = await artifactFor(fixture);
+    const result = await decodeLinkedItemRecoveryExport({
+      artifact,
+      archive,
+      capturedAt: '2026-08-30T00:00:00.000Z',
+      requiredTargets: [target('bfi_STRAIN1', 'other')],
+    });
+
+    expect(result.matched).toHaveLength(1);
+    expect(result.matched[0]?.sourceObject.stableId).toBe('bfi_STRAIN1');
+  });
 });
 
 function notebookHtml(): string {

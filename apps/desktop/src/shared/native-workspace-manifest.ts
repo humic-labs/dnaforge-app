@@ -1,4 +1,4 @@
-import { isSafeWorkspaceRelativePath } from './path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   parseReviewedRegistryTableRowRef,
   type ReviewedRegistryTableRowRef,
@@ -8,12 +8,12 @@ import {
   isCatalogRecordPresentationKind,
   type CatalogRecordPresentationKind,
 } from './catalog-entity';
-import { LIMS_REGISTRATION_STATUSES, type LimsRegistrationStatus } from './lims';
+import { LIMS_REGISTRATION_STATUSES, type LimsRegistrationStatus } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   isPortableEntitySchemaRevisionSnapshot,
   hasScientificSequenceField,
   type ProjectableEntitySchemaRevisionSnapshot,
-} from './entity-schema';
+} from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   isProviderObjectClass,
   isSafeProviderCanonicalUrl,
@@ -22,7 +22,7 @@ import {
   isExactProviderStableId,
   type ProviderObjectClass,
   type ProviderObjectReferenceProvider,
-} from './provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 
 export const NATIVE_WORKSPACE_MANIFEST_SCHEMA = 'dnaforge.native-workspace-manifest.v1' as const;
 export const NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA = 'dnaforge.native-workspace-manifest.v2' as const;

@@ -25,7 +25,7 @@ import {
   computeSubmitSchema,
   computeValidateSchema,
   computeValidateTool,
-} from '../../ai/public/tools/compute';
+} from '../../ai/tools/compute';
 import { resultSdkRendererTool, defineRendererToolCatalog } from './types';
 
 export const computeTools = defineRendererToolCatalog({

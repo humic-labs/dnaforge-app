@@ -1,20 +1,20 @@
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
 import {
   withActivePlugin,
   getStructureKey,
   getPaneRendererHostCacheKey,
-} from '../page/public/embeds/structure3d/viewerCache';
-import { getMolstarPropsFromAttrs } from '../page/public/embeds/structure3d/utils/molstarPropsUtils';
-import { structureKeyOverrideForAttrs } from '../page/public/embeds/structure3d/utils/structureSourceIdentity';
+} from '../page/embeds/structure3d/viewerCache';
+import { getMolstarPropsFromAttrs } from '../page/embeds/structure3d/utils/molstarPropsUtils';
+import { structureKeyOverrideForAttrs } from '../page/embeds/structure3d/utils/structureSourceIdentity';
 import { getMolViewSpecCoordinates } from '../page/public/embeds/structure3d/molstar/molViewSpec';
 import { useStructureLinkRegistry } from './state/use-structure-link-registry';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
-import type { ResidueMeasurement } from '../page/public/embeds/structure3d/residueMeasurement';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
+import type { ResidueMeasurement } from '../page/embeds/structure3d/utils/residueMeasurement';
 import { prepareInspectionMeasurementData } from './inspection-measurement-data';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
-import { useCanvasStore } from '../canvas/public/store';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
+import { useCanvasStore } from '../canvas/store';
 import { sha256Hex } from './api/protein-identity';
-import { extractSequenceDataFromPlugin } from '../page/public/embeds/structure3d/hooks/useSequenceData';
+import { extractSequenceDataFromPlugin } from '../page/embeds/structure3d/hooks/useSequenceData';
 import { residueTargetsFromExtractedQueryChains } from '../page/public/embeds/structure3d/utils/structureLinkTargets';
 
 export async function applyInspectionMeasurement(
@@ -95,7 +95,7 @@ export async function applyInspectionMeasurement(
   );
   assertCurrent();
 
-  const { handleMolData } = await import('../agent-bridge/public/structure-tools');
+  const { handleMolData } = await import('../agent-bridge/structure-tools/index');
   const current =
     useStructure3dStore.getState().expandedStructures[registrationId].data.molecularData;
   if (!current?.mappings.some((mapping) => mapping.revision === prepared.mapping.revision)) {

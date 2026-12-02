@@ -9,6 +9,7 @@ import {
   type LocalIndexedTrackAuthorityRequest,
 } from '../shared/local-indexed-track-authority';
 import { getDb } from './ipc/database';
+import { SidecarSessionUnavailableError } from './sidecar-session-authority';
 import { sidecarSessionAuthority } from './sidecar-session-runtime';
 import { findKnownWorkspaceRoot } from './workspace-sync-mutation-lease';
 import { isDisposableScenarioProfileAuthorized } from './scenario-profile';
@@ -200,7 +201,17 @@ const productionRegistry = new LocalIndexedTrackAuthorityRegistry({
       )
       .run(AUTHORITY_SETTING_KEY, value, Date.now());
   },
-  currentSessionToken: () => sidecarSessionAuthority.currentToken(),
+  currentSessionToken: () => {
+    const snapshot = sidecarSessionAuthority.snapshot();
+    if (snapshot.state !== 'ready') {
+      throw new SidecarSessionUnavailableError(snapshot.state);
+    }
+    const humanToken = sidecarSessionAuthority.humanOperationToken(snapshot);
+    if (!humanToken) {
+      throw new Error('The compute service human operation authority is unavailable.');
+    }
+    return humanToken;
+  },
   workspaceRootFor: (canonicalPath) => findKnownWorkspaceRoot(getDb(), canonicalPath),
 });
 

@@ -3,7 +3,7 @@ import { isForgePackageMetaPath } from './forge-package-path';
 import {
   ENTITY_RECORD_ARTIFACT_SUFFIX,
   MOLECULAR_DOCUMENT_FILE_SUFFIX,
-} from './registry-file-types';
+} from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import { scientificPackageKindForMetaPath } from './scientific-package';
 
 export const TEXT_SEQUENCE_FILE_KINDS = ['genbank', 'fasta', 'fastq'] as const;

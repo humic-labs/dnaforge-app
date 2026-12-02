@@ -17,7 +17,7 @@ const { picker, capture, resolveDocument } = vi.hoisted(() => ({
 vi.mock('./hooks/useChat', () => ({
   useChatStore: { getState: () => ({ setPendingAskAiPicker: picker }) },
 }));
-vi.mock('../agent-bridge/public/structure-tools', () => ({ handleMolSaveView: capture }));
+vi.mock('../agent-bridge/structure-tools/index', () => ({ handleMolSaveView: capture }));
 vi.mock('../molecular-documents/public/references', () => ({
   resolveMolecularDocumentReference: resolveDocument,
   resolveLegacyMolecularDocumentReference: vi.fn(),

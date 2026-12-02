@@ -11,7 +11,8 @@ import threading
 from itertools import zip_longest
 from pathlib import Path
 
-from ..fastq_preprocessing_contract import (
+from ..local_file_generation import capture_local_file_generation
+from ..operation_kinds.fastq_preprocessing.contract import (
     FastqPreprocessingInput,
     FastqPreprocessingRequest,
     FastqPreprocessingResult,
@@ -19,7 +20,6 @@ from ..fastq_preprocessing_contract import (
     PreparedFastqReport,
     fastq_preprocessing_revision,
 )
-from ..local_file_generation import capture_local_file_generation
 from ..operations import OperationCanceled, OperationExecutionError
 from ..toolbox.executable_paths import get_platform_suffix
 from ..tools.alignment import _terminate_owned_process

@@ -595,6 +595,7 @@ interface ContainerState {
   coverageGpuAtlasLayer: CoverageGpuAtlasLayer;
   coverageSignalInstancedLayer: CoverageSignalInstancedLayer;
   histogramGuideLayer: PileupGlobalGuideLayer;
+  collapsedOverride: boolean | null;
   pendingIntervalLayer: PileupPendingIntervalLayer;
   experimentalHybridPhase: ExperimentalHybridPhase;
   experimentalHybridStartedAtMs: number | null;
@@ -1298,8 +1299,8 @@ interface PileupProbeOptions {
 }
 
 function pileupProbeOptions(): PileupProbeOptions {
-  const g = globalThis as { __dna119PileupProbe?: PileupProbeOptions };
-  return g.__dna119PileupProbe ?? {};
+  const g = globalThis as { __dnaforgePileupProbe?: PileupProbeOptions };
+  return g.__dnaforgePileupProbe ?? {};
 }
 
 function clamp01(x: number): number {
@@ -1500,7 +1501,7 @@ function buildVisibleReadSamples(
   pairedColor: number,
   themeMode?: WebGLThemeMode
 ): PileupVisibleReadSample[] | null {
-  const expose = (globalThis as { __dna119ExposePileupRows?: boolean }).__dna119ExposePileupRows;
+  const expose = (globalThis as { __dnaforgeExposePileupRows?: boolean }).__dnaforgeExposePileupRows;
   if (!expose || !records || !rows || rows.length !== records.length) return null;
   const samples: PileupVisibleReadSample[] = [];
   const y0 = args.containerTopPx + readRowsTopPx;
@@ -1630,7 +1631,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   private readonly overflowBandHeightPx: number;
   private readonly readColor: number;
   private readonly coverageScale: 'linear' | 'log';
-  private collapsed: boolean;
+  private defaultCollapsed: boolean;
   private containerState = new WeakMap<Container, ContainerState>();
   private lastRowsMeshBuildRecordsThisFrame = 0;
   private rowsMeshBuildChunkCount = 0;
@@ -1660,7 +1661,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     this.overflowBandHeightPx = options.overflowBandHeightPx ?? DEFAULT_OVERFLOW_BAND_HEIGHT_PX;
     this.readColor = options.readColor ?? DEFAULT_READ_COLOR;
     this.coverageScale = options.coverageScale ?? 'log';
-    this.collapsed = options.collapsed ?? false;
+    this.defaultCollapsed = options.collapsed ?? false;
     this.readRowsBuildRecordsPerFrame = Math.max(
       1,
       options.readRowsBuildRecordsPerFrame ?? READ_ROWS_BUILD_RECORDS_PER_FRAME
@@ -1891,12 +1892,25 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     };
   }
 
-  setCollapsed(collapsed: boolean): void {
-    this.collapsed = collapsed;
+  private isContainerCollapsed(state: ContainerState): boolean {
+    return state.collapsedOverride ?? this.defaultCollapsed;
   }
 
-  isCollapsed(): boolean {
-    return this.collapsed;
+  setCollapsed(collapsed: boolean, container?: Container): void {
+    if (container !== undefined) {
+      const state = this.containerState.get(container);
+      if (state) state.collapsedOverride = collapsed;
+      return;
+    }
+    this.defaultCollapsed = collapsed;
+  }
+
+  isCollapsed(container?: Container): boolean {
+    if (container !== undefined) {
+      const state = this.containerState.get(container);
+      if (state) return this.isContainerCollapsed(state);
+    }
+    return this.defaultCollapsed;
   }
 
   mount(args: TrackMountArgs): Container {
@@ -1968,6 +1982,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       coverageGpuAtlasLayer: new CoverageGpuAtlasLayer(container),
       coverageSignalInstancedLayer: new CoverageSignalInstancedLayer(container),
       histogramGuideLayer,
+      collapsedOverride: null,
       pendingIntervalLayer,
       experimentalHybridPhase: 'inactive',
       experimentalHybridStartedAtMs: null,
@@ -2123,7 +2138,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const coverageMs = nowMs() - coverageStartedAt;
 
     const rowBudget = this.applyReadRowBudget(state, args);
-    const zoomReadAlpha = !this.collapsed
+    const zoomReadAlpha = !this.isContainerCollapsed(state)
       ? pileupExactReadZoomAlpha(args.pathMapper.pixelsPerBp)
       : 0;
 
@@ -2503,7 +2518,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const tileEngineCoverageOwnsDensity =
       tileEngineAuthority && coverage != null && coverage.bins.length > 0;
     const exactRowsMayRender =
-      !this.collapsed &&
+      !this.isContainerCollapsed(state) &&
       !readSourceTruncated &&
       pileupExactReadPreparationEligible(args.pathMapper.pixelsPerBp);
     const experimentalHybridHeightMorph =
@@ -2513,9 +2528,9 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       (!tileEngineAuthority && (!coverage || coverage.bins.length === 0));
     const exactDebugProbeNeeded =
       exactRowsMayRender &&
-      (((globalThis as { __dna119MeasurePileupCoverage?: boolean }).__dna119MeasurePileupCoverage ??
+      (((globalThis as { __dnaforgeMeasurePileupCoverage?: boolean }).__dnaforgeMeasurePileupCoverage ??
         false) ||
-        ((globalThis as { __dna119ExposePileupRows?: boolean }).__dna119ExposePileupRows ?? false));
+        ((globalThis as { __dnaforgeExposePileupRows?: boolean }).__dnaforgeExposePileupRows ?? false));
     const shouldBuildExactDerivedRecords =
       records !== null &&
       records.length > 0 &&
@@ -3152,8 +3167,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.loadedStartBp = loadedLo;
     state.loadedEndBp = loadedHi;
     const occupancyStartedAt = nowMs();
-    state.readOccupancy = (globalThis as { __dna119MeasurePileupCoverage?: boolean })
-      .__dna119MeasurePileupCoverage
+    state.readOccupancy = (globalThis as { __dnaforgeMeasurePileupCoverage?: boolean })
+      .__dnaforgeMeasurePileupCoverage
       ? buildReadOccupancy(records, loadedLo, loadedHi)
       : null;
     work.occupancyMs = nowMs() - occupancyStartedAt;
@@ -3184,8 +3199,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.rowCount = assignment.rowCount;
     state.hiddenReadCount = assignment.hiddenReadCount;
     const rowAssignmentMapStartedAt = nowMs();
-    state.lastRowAssignment = (globalThis as { __dna119ExposePileupRows?: boolean })
-      .__dna119ExposePileupRows
+    state.lastRowAssignment = (globalThis as { __dnaforgeExposePileupRows?: boolean })
+      .__dnaforgeExposePileupRows
       ? buildRowAssignmentMap(records, assignment.rows)
       : null;
     work.rowAssignmentMapMs = nowMs() - rowAssignmentMapStartedAt;
@@ -3313,8 +3328,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       themeMode
     );
 
-    state.visibleReadColumnCoverage = (globalThis as { __dna119MeasurePileupCoverage?: boolean })
-      .__dna119MeasurePileupCoverage
+    state.visibleReadColumnCoverage = (globalThis as { __dnaforgeMeasurePileupCoverage?: boolean })
+      .__dnaforgeMeasurePileupCoverage
       ? computeVisibleReadColumnCoverage(
           state.readOccupancy,
           args.viewportBpRange.start,
@@ -3372,7 +3387,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     );
     const legacyExactRowsAlpha =
       state.readSourceTruncated === true ? 0 : zoomReadAlpha * exactRowsAvailabilityAlpha;
-    const densityLodAlpha = !this.collapsed ? 1 - zoomReadAlpha : 1;
+    const collapsed = this.isContainerCollapsed(state);
+    const densityLodAlpha = !collapsed ? 1 - zoomReadAlpha : 1;
     const exactCollapsedFieldAvailable = collapsedFieldOverlapsViewport(
       state.collapsedPileupField,
       args.viewportBpRange.start,
@@ -3384,13 +3400,13 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       state.rowsMeshBuildJob !== null ||
       state.rowsAssignmentBuildJob !== null;
     const densityBridgeAlpha =
-      exactRowsTransitionActive && !this.collapsed
+      exactRowsTransitionActive && !collapsed
         ? zoomReadAlpha * (1 - exactRowsAvailabilityAlpha)
         : 0;
     const exactRowsPaintAlpha = state.rows ? legacyExactRowsAlpha : 0;
     const isStreamingReadSource =
       state.readSourceWindowStartBp !== null || state.readSourceWindowEndBp !== null;
-    const densityContinuityAlpha = !this.collapsed
+    const densityContinuityAlpha = !collapsed
       ? Math.max(
           isStreamingReadSource ? 1 - rowsMeshViewportCoverageFraction : 0,
           1 - exactRowsPaintAlpha
@@ -4128,7 +4144,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       coverageGpuAtlasDepthMax: coverageGpuAtlas.depthMax,
       rendererViewportStartBp: state.lastViewportStartBp,
       rendererViewportEndBp: state.lastViewportEndBp,
-      collapsed: this.collapsed,
+      collapsed: this.isContainerCollapsed(state),
       bandVertexCount: 0,
       rowsVertexCount: state.rows?.vertexCount ?? 0,
       rowsMeshStartBp: state.rowsMeshStartBp,
@@ -4365,6 +4381,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       this.disposeOverflowRows(state);
       state.coverageGpuAtlasLayer.destroy();
       state.coverageSignalInstancedLayer.destroy();
+      state.histogramGuideLayer.destroy();
       state.pendingIntervalLayer.destroy();
       state.readDifferenceLayer.destroy();
     }
@@ -5115,7 +5132,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const coverageStatistic = experimentalHybrid.active ? 'mean' : readCoverageStatistic();
     const forcedPresentationBinSize = forcedCoveragePresentationBinSize(
       (import.meta as ImportMeta & { readonly env: { readonly DEV: boolean } }).env.DEV,
-      (globalThis as { __dna708ForceCoverageLevel?: unknown }).__dna708ForceCoverageLevel
+      (globalThis as { __dnaforgeForceCoverageLevel?: unknown }).__dnaforgeForceCoverageLevel
     );
     const depthPct = coverage.depthPercentiles;
     const pctKey = depthPct ? `${depthPct.p95}-${depthPct.p99}-${depthPct.max}` : 'nopct';

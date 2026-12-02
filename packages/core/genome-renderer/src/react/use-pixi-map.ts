@@ -11,7 +11,8 @@ import {
 } from '../contact-projection';
 import type { PixiPresentedFrame } from './types';
 
-import { useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState } from 'react';
+import 'pixi.js/unsafe-eval';
 import { Application } from 'pixi.js';
 import {
   PixiStadiumRenderer,
@@ -141,10 +142,15 @@ type PixiMapImplOptions = UsePixiMapOptions & {
 
 export type UseIndexedPixiMapOptions = Omit<UsePixiMapOptions, 'circular'>;
 
-export function usePixiMap(options: UsePixiMapOptions): {
+export interface UsePixiMapResult {
   containerRef: React.RefObject<HTMLDivElement>;
   handle: PixiMapHandle;
-} {
+  fatalFrameError: WebGLFatalFrameCircuitSnapshot | null;
+  webglContextLost: boolean;
+  recoverRenderer: () => void;
+}
+
+export function usePixiMap(options: UsePixiMapOptions): UsePixiMapResult {
   return usePixiMapImpl({
     ...options,
     circular: options.contactProjection || options.comparisonProjection ? false : options.circular,
@@ -155,10 +161,7 @@ export function usePixiMap(options: UsePixiMapOptions): {
   });
 }
 
-export function useIndexedPixiMap(options: UseIndexedPixiMapOptions): {
-  containerRef: React.RefObject<HTMLDivElement>;
-  handle: PixiMapHandle;
-} {
+export function useIndexedPixiMap(options: UseIndexedPixiMapOptions): UsePixiMapResult {
   return usePixiMapImpl({
     ...options,
     circular: false,
@@ -179,10 +182,7 @@ function isContainerActuallyVisible(container: HTMLElement | null): boolean {
   );
 }
 
-function usePixiMapImpl(options: PixiMapImplOptions): {
-  containerRef: React.RefObject<HTMLDivElement>;
-  handle: PixiMapHandle;
-} {
+function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
   const containerRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -291,6 +291,14 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
   const frameCountRef = useRef(0);
   const lastFrameTRef = useRef(0);
   const fatalFrameCircuitRef = useRef<WebGLFatalFrameCircuitSnapshot | null>(null);
+  const [fatalFrameError, setFatalFrameError] = useState<WebGLFatalFrameCircuitSnapshot | null>(
+    null
+  );
+  const [webglContextLost, setWebglContextLost] = useState(false);
+  const recoverRendererImplRef = useRef<(() => void) | null>(null);
+  const recoverRenderer = useCallback(() => {
+    recoverRendererImplRef.current?.();
+  }, []);
   const frameCircuitIsOpen = useCallback(() => fatalFrameCircuitRef.current !== null, []);
 
   const resumeTickRef = useRef<(() => void) | null>(null);
@@ -779,6 +787,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
     });
 
     let destroyed = false;
+    let contextLost = false;
     let app: Application | null = null;
     let appProfile: PixiApplicationProfile | null = null;
     type PixiInitLifecycle = 'idle' | 'initializing' | 'ready' | 'failed';
@@ -891,6 +900,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
     const resumeLiveApp = (reason: string) => {
       if (
         frameCircuitIsOpen() ||
+        contextLost ||
         initLifecycle !== 'ready' ||
         !app ||
         appRef.current !== app ||
@@ -961,6 +971,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
     const requestInit = () => {
       if (
         frameCircuitIsOpen() ||
+        contextLost ||
         destroyed ||
         initLifecycle === 'initializing' ||
         initLifecycle === 'ready' ||
@@ -1032,6 +1043,24 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
     };
     requestInitRef.current = requestInit;
 
+    const recoverRendererFromFailure = () => {
+      if (destroyed) return;
+      contextLost = false;
+      fatalFrameCircuitRef.current = null;
+      setFatalFrameError(null);
+      setWebglContextLost(false);
+      if (initRetryTimer !== null) {
+        clearTimeout(initRetryTimer);
+        initRetryTimer = null;
+      }
+      initAttempt = 0;
+      teardownPixi('manual-recovery');
+      if (visibleRef.current || isContainerActuallyVisible(container)) {
+        requestInit();
+      }
+    };
+    recoverRendererImplRef.current = recoverRendererFromFailure;
+
     const intersectionCallbackAuthority = createDisposableCallbackAuthority<
       Parameters<IntersectionObserverCallback>
     >((entries) => {
@@ -1057,7 +1086,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
         hiddenMapRetention.release(instanceId);
         if (initLifecycle !== 'ready' && !destroyed) {
           requestInit();
-        } else if (app && initLifecycle === 'ready') {
+        } else if (app && initLifecycle === 'ready' && !contextLost) {
           resumeTickRef.current?.();
         }
       } else {
@@ -1127,7 +1156,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
       }
       hiddenMapRetention.release(instanceId);
 
-      if (app && initLifecycle === 'ready') {
+      if (app && initLifecycle === 'ready' && !contextLost && !frameCircuitIsOpen()) {
         renderAfterReactCommit();
         renderLoopRef.current?.resume();
       } else {
@@ -1440,13 +1469,29 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
 
       const canvasEl = pixiApp.canvas as HTMLCanvasElement;
       const handleContextLost = (event: Event) => {
+        event.preventDefault();
         recordWebGLTrace('webgl-context-lost', {
           instance: instanceId,
           cancelable: event.cancelable,
         });
+        if (destroyed || !isCurrentPixiApp(pixiApp)) return;
+        contextLost = true;
+        renderLoopRef.current?.stop();
+        setWebglContextLost(true);
+        optionsRef.current.onWebGLContextLost?.();
       };
       const handleContextRestored = () => {
         recordWebGLTrace('webgl-context-restored', { instance: instanceId });
+        if (destroyed || !isCurrentPixiApp(pixiApp)) return;
+        contextLost = false;
+        fatalFrameCircuitRef.current = null;
+        setFatalFrameError(null);
+        setWebglContextLost(false);
+        optionsRef.current.onWebGLContextRestored?.();
+        teardownPixi('webgl-context-restored');
+        if (visibleRef.current || isContainerActuallyVisible(container)) {
+          requestInit();
+        }
       };
       canvasEl.addEventListener('webglcontextlost', handleContextLost);
       canvasEl.addEventListener('webglcontextrestored', handleContextRestored);
@@ -1489,7 +1534,8 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
         postPresentWorkRef,
         isDestroyed: () => destroyed,
         onFatalFrameError: (failure) => {
-          fatalFrameCircuitRef.current ??= Object.freeze({
+          const isNewCircuit = fatalFrameCircuitRef.current === null;
+          const circuitSnapshot = (fatalFrameCircuitRef.current ??= Object.freeze({
             status: 'open',
             instance: failure.instance,
             phase: failure.phase,
@@ -1504,7 +1550,11 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
             width: failure.width,
             height: failure.height,
             openedAt: performance.now(),
-          });
+          }));
+          if (isNewCircuit) {
+            setFatalFrameError(circuitSnapshot);
+            optionsRef.current.onFatalFrameError?.(circuitSnapshot);
+          }
 
           try {
             interactionRef.current?.cleanup();
@@ -1568,6 +1618,9 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
       unregisterWebGLInstance(instanceId);
       resumeTickRef.current = null;
       if (requestInitRef.current === requestInit) requestInitRef.current = null;
+      if (recoverRendererImplRef.current === recoverRendererFromFailure) {
+        recoverRendererImplRef.current = null;
+      }
       pendingViewCenterBpRef.current = null;
     };
   }, [
@@ -2113,8 +2166,10 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
         if (optionsRef.current.circular) return null;
         return r as PixiLinearRenderer;
       },
+      recoverRenderer,
     }),
     [
+      recoverRenderer,
       frameCircuitIsOpen,
       getViewCenter,
       getViewportRange,
@@ -2123,5 +2178,5 @@ function usePixiMapImpl(options: PixiMapImplOptions): {
     ]
   );
 
-  return { containerRef, handle };
+  return { containerRef, handle, fatalFrameError, webglContextLost, recoverRenderer };
 }

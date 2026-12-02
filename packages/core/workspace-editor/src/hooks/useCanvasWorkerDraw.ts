@@ -31,7 +31,7 @@ import type { RenderedCutSite } from '../restriction-enzymes/drawCutSites';
 import type { CdsExtensionArrowBounds } from '../cds-extension-affordance';
 import type { PrecomputedLinePosition } from './usePrecomputedLayout';
 import CanvasRenderWorker from '../canvas-render-worker?worker&inline';
-import { getSequenceFontSources } from '@waypoint/platform';
+import { getSequenceFontSources } from '@waypoint/sequence-utils/rendering';
 import type {
   MainToWorkerMessage,
   WorkerToMainMessage,

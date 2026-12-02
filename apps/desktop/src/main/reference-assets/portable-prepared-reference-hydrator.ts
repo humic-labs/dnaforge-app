@@ -80,15 +80,39 @@ const PREPARED_REFERENCE_TIER_ADMISSION_V2 =
   'dnaforge-portable-prepared-reference-tier-admission.v2';
 const PACKED_FIRST_VIEW_ADMISSION_V1 = 'dnaforge-packed-first-view-admission.v1';
 const PACKED_FULL_TIER_ADMISSION_V1 = 'dnaforge-packed-full-tier-admission.v1';
-const inFlightObjects = new Map<string, Promise<ContentObjectResult>>();
-const inFlightFirstViewGenerations = new Map<
-  string,
-  Promise<PackedFirstViewMaterialization | null>
->();
-const inFlightFullTierGenerations = new Map<
-  string,
-  Promise<PackedFullTierMaterialization | null>
->();
+interface InFlightObjectWaiter {
+  readonly onDownloadedBytes: (bytes: number) => void;
+}
+
+interface InFlightObjectTransfer {
+  readonly abortController: AbortController;
+  readonly waiters: Set<InFlightObjectWaiter>;
+  readonly promise: Promise<ContentObjectResult>;
+  bytesDelivered: number;
+  settled: boolean;
+}
+
+interface InFlightFullTierWaiter {
+  readonly onProgress?: (progress: PortablePreparedReferenceHydrationProgress) => void;
+}
+
+interface InFlightFullTierTransfer {
+  readonly abortController: AbortController;
+  readonly waiters: Set<InFlightFullTierWaiter>;
+  readonly promise: Promise<PackedFullTierMaterialization | null>;
+  lastProgress: PortablePreparedReferenceHydrationProgress | null;
+  settled: boolean;
+}
+
+interface InFlightFirstViewTransfer {
+  readonly waiters: Set<symbol>;
+  readonly promise: Promise<PackedFirstViewMaterialization | null>;
+  settled: boolean;
+}
+
+const inFlightObjects = new Map<string, InFlightObjectTransfer>();
+const inFlightFirstViewGenerations = new Map<string, InFlightFirstViewTransfer>();
+const inFlightFullTierGenerations = new Map<string, InFlightFullTierTransfer>();
 const SUPPORTED_REFERENCE_PREPARATION_PIPELINE_REVISIONS = new Set<number>([
   REFERENCE_PREPARATION_PIPELINE_REVISION,
   REFERENCE_PREPARATION_PIPELINE_REVISION_V2,
@@ -121,6 +145,7 @@ export interface PortablePreparedReferenceHydrator {
     readonly tiers: readonly PortablePreparedReferenceReadinessTierV1[];
     readonly includeCachedTiers?: readonly PortablePreparedReferenceReadinessTierV1[];
     readonly reuseSequenceFrom?: PortablePreparedReferenceHydrationResult;
+    readonly signal?: AbortSignal;
     readonly onProgress?: (progress: PortablePreparedReferenceHydrationProgress) => void;
   }): Promise<PortablePreparedReferenceHydrationResult>;
   hydrateBroadRasterCells(input: {
@@ -130,6 +155,7 @@ export interface PortablePreparedReferenceHydrator {
     readonly expectedSurfaceManifestFingerprint: string;
     readonly admittedReader?: CompiledBroadRasterArtifactReaderV1;
     readonly addresses: readonly CompiledBroadRasterCellAddressV1[];
+    readonly signal?: AbortSignal;
     readonly onProgress?: (progress: PortablePreparedReferenceHydrationProgress) => void;
   }): Promise<readonly CompiledBroadRasterCellPayloadV1[]>;
 }
@@ -272,7 +298,10 @@ export function createPortablePreparedReferenceHydrator(input: {
 
   return {
     inspectCached,
-    async hydrate({ definition, tiers, includeCachedTiers, reuseSequenceFrom, onProgress }) {
+    async hydrate({ definition, tiers, includeCachedTiers, reuseSequenceFrom, signal, onProgress }) {
+      if (signal?.aborted) {
+        throw contentObjectTransferCancellation();
+      }
       if (tiers.length > 0 && includeCachedTiers?.length) {
         const cached = await inspectCached({
           definition,
@@ -301,7 +330,9 @@ export function createPortablePreparedReferenceHydrator(input: {
         throw new Error('Prepared bundle manifest is not at its canonical content-addressed key.');
       }
 
-      const abortController = new AbortController();
+      const linkedAbort = createLinkedAbortController(signal);
+      const abortController = linkedAbort.controller;
+      try {
       const manifest = await ensureContentObject({
         referenceId: definition.id,
         cacheRoot,
@@ -580,6 +611,9 @@ export function createPortablePreparedReferenceHydrator(input: {
         hydratedTiers: Object.freeze(uniqueTiers),
         objectPaths: installedPaths,
       };
+      } finally {
+        linkedAbort.dispose();
+      }
     },
 
     async hydrateBroadRasterCells({
@@ -589,8 +623,12 @@ export function createPortablePreparedReferenceHydrator(input: {
       expectedSurfaceManifestFingerprint,
       admittedReader,
       addresses,
+      signal,
       onProgress,
     }) {
+      if (signal?.aborted) {
+        throw contentObjectTransferCancellation();
+      }
       const cacheRoot = await ensureCanonicalOwnedCacheRoot(configuredCacheRoot);
       if (hydration.bundle.assembly.id !== definition.id) {
         throw new Error('Portable broad-raster hydration does not match the hosted catalog.');
@@ -655,7 +693,8 @@ export function createPortablePreparedReferenceHydrator(input: {
           reusedObjects,
         });
       report();
-      const abortController = new AbortController();
+      const linkedAbort = createLinkedAbortController(signal);
+      const abortController = linkedAbort.controller;
       try {
         await runBounded(occupied, concurrency, async (record) => {
           const identity = {
@@ -698,6 +737,8 @@ export function createPortablePreparedReferenceHydrator(input: {
       } catch (error) {
         abortController.abort();
         throw error;
+      } finally {
+        linkedAbort.dispose();
       }
       const payloads = await reader.readCells(addresses);
       onProgress?.({
@@ -827,18 +868,87 @@ function materializePackedFullTierGeneration(input: {
   readonly instrumentation?: PortablePreparedReferenceHydratorInstrumentation;
   readonly onProgress?: (progress: PortablePreparedReferenceHydrationProgress) => void;
 }): Promise<PackedFullTierMaterialization | null> {
+  if (input.signal.aborted) {
+    return Promise.reject(contentObjectTransferCancellation());
+  }
   const generationRoot = portableGenerationRoot(input.cacheRoot, input.bundle);
-  const pending = inFlightFullTierGenerations.get(generationRoot);
-  if (pending) return pending.then((result) => (result ? { ...result, reused: true } : null));
-  const created = materializePackedFullTierGenerationExclusive(input, generationRoot).finally(
-    () => {
-      if (inFlightFullTierGenerations.get(generationRoot) === created) {
-        inFlightFullTierGenerations.delete(generationRoot);
+  const transferKey = `${generationRoot}\u0000${input.assetBaseUrl.href}`;
+  const existing = inFlightFullTierGenerations.get(transferKey);
+  const isJoiner = existing !== undefined;
+  let transfer = existing;
+  if (!transfer) {
+    const abortController = new AbortController();
+    const waiters = new Set<InFlightFullTierWaiter>();
+    const created: InFlightFullTierTransfer = {
+      abortController,
+      waiters,
+      promise: Promise.resolve(null),
+      lastProgress: null,
+      settled: false,
+    };
+    const promise = materializePackedFullTierGenerationExclusive(
+      {
+        ...input,
+        signal: abortController.signal,
+        onProgress(progress) {
+          created.lastProgress = progress;
+          for (const waiter of created.waiters) {
+            waiter.onProgress?.(progress);
+          }
+        },
+      },
+      generationRoot
+    ).finally(() => {
+      created.settled = true;
+      if (inFlightFullTierGenerations.get(transferKey) === created) {
+        inFlightFullTierGenerations.delete(transferKey);
       }
+    });
+    void promise.catch(() => undefined);
+    Object.assign(created, { promise });
+    inFlightFullTierGenerations.set(transferKey, created);
+    transfer = created;
+  }
+
+  const activeTransfer = transfer;
+  const waiter: InFlightFullTierWaiter = { onProgress: input.onProgress };
+  activeTransfer.waiters.add(waiter);
+  if (isJoiner && activeTransfer.lastProgress) {
+    waiter.onProgress?.(activeTransfer.lastProgress);
+  }
+  return new Promise<PackedFullTierMaterialization | null>((resolveWaiter, rejectWaiter) => {
+    let done = false;
+    const detach = (): void => {
+      if (done) return;
+      done = true;
+      input.signal.removeEventListener('abort', onAbort);
+      activeTransfer.waiters.delete(waiter);
+    };
+    const onAbort = (): void => {
+      detach();
+      if (!activeTransfer.settled && activeTransfer.waiters.size === 0) {
+        activeTransfer.abortController.abort();
+      }
+      rejectWaiter(contentObjectTransferCancellation());
+    };
+    if (input.signal.aborted) {
+      onAbort();
+      return;
     }
-  );
-  inFlightFullTierGenerations.set(generationRoot, created);
-  return created;
+    input.signal.addEventListener('abort', onAbort, { once: true });
+    activeTransfer.promise.then(
+      (result) => {
+        if (done) return;
+        detach();
+        resolveWaiter(result && isJoiner ? { ...result, reused: true } : result);
+      },
+      (error) => {
+        if (done) return;
+        detach();
+        rejectWaiter(error);
+      }
+    );
+  });
 }
 
 async function materializePackedFullTierGenerationExclusive(
@@ -1143,6 +1253,7 @@ async function tryMaterializeFirstViewPack(input: {
     descriptor,
     members,
     concurrency: input.concurrency,
+    signal: input.signal,
     instrumentation: input.instrumentation,
   });
   if (!materialized) return null;
@@ -1164,22 +1275,70 @@ function materializePackedFirstViewGeneration(input: {
   readonly descriptor: HostedReferenceFirstViewPackAssetV1;
   readonly members: ReturnType<typeof parsePortablePreparedReferenceFirstViewPackV1>;
   readonly concurrency: number;
+  readonly signal?: AbortSignal;
   readonly instrumentation?: PortablePreparedReferenceHydratorInstrumentation;
 }): Promise<PackedFirstViewMaterialization | null> {
-  const generationRoot = portableGenerationRoot(input.cacheRoot, input.bundle);
-  const pending = inFlightFirstViewGenerations.get(generationRoot);
-  if (pending) {
-    return pending.then((result) => (result ? { ...result, reused: true } : null));
+  if (input.signal?.aborted) {
+    return Promise.reject(contentObjectTransferCancellation());
   }
-  const created = materializePackedFirstViewGenerationExclusive(input, generationRoot).finally(
-    () => {
-      if (inFlightFirstViewGenerations.get(generationRoot) === created) {
-        inFlightFirstViewGenerations.delete(generationRoot);
+  const generationRoot = portableGenerationRoot(input.cacheRoot, input.bundle);
+  const existing = inFlightFirstViewGenerations.get(generationRoot);
+  const isJoiner = existing !== undefined;
+  let transfer = existing;
+  if (!transfer) {
+    const waiters = new Set<symbol>();
+    const created: InFlightFirstViewTransfer = {
+      waiters,
+      promise: Promise.resolve(null),
+      settled: false,
+    };
+    const promise = materializePackedFirstViewGenerationExclusive(input, generationRoot).finally(
+      () => {
+        created.settled = true;
+        if (inFlightFirstViewGenerations.get(generationRoot) === created) {
+          inFlightFirstViewGenerations.delete(generationRoot);
+        }
       }
+    );
+    void promise.catch(() => undefined);
+    Object.assign(created, { promise });
+    inFlightFirstViewGenerations.set(generationRoot, created);
+    transfer = created;
+  }
+
+  const activeTransfer = transfer;
+  const waiterId = Symbol('first-view-waiter');
+  activeTransfer.waiters.add(waiterId);
+  return new Promise<PackedFirstViewMaterialization | null>((resolveWaiter, rejectWaiter) => {
+    let done = false;
+    const detach = (): void => {
+      if (done) return;
+      done = true;
+      input.signal?.removeEventListener('abort', onAbort);
+      activeTransfer.waiters.delete(waiterId);
+    };
+    const onAbort = (): void => {
+      detach();
+      rejectWaiter(contentObjectTransferCancellation());
+    };
+    if (input.signal?.aborted) {
+      onAbort();
+      return;
     }
-  );
-  inFlightFirstViewGenerations.set(generationRoot, created);
-  return created;
+    input.signal?.addEventListener('abort', onAbort, { once: true });
+    activeTransfer.promise.then(
+      (result) => {
+        if (done) return;
+        detach();
+        resolveWaiter(result && isJoiner ? { ...result, reused: true } : result);
+      },
+      (error) => {
+        if (done) return;
+        detach();
+        rejectWaiter(error);
+      }
+    );
+  });
 }
 
 async function materializePackedFirstViewGenerationExclusive(
@@ -1925,6 +2084,30 @@ function waitForContentObjectRetry(failedAttempt: number, signal: AbortSignal): 
   });
 }
 
+function createLinkedAbortController(externalSignal?: AbortSignal): {
+  readonly controller: AbortController;
+  readonly dispose: () => void;
+} {
+  const controller = new AbortController();
+  if (!externalSignal) {
+    return { controller, dispose: () => undefined };
+  }
+  const onExternalAbort = (): void => {
+    controller.abort();
+  };
+  if (externalSignal.aborted) {
+    controller.abort();
+    return { controller, dispose: () => undefined };
+  }
+  externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  return {
+    controller,
+    dispose: () => {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    },
+  };
+}
+
 function ensureContentObject(input: {
   readonly referenceId: string;
   readonly cacheRoot: string;
@@ -1937,16 +2120,83 @@ function ensureContentObject(input: {
   readonly instrumentation?: PortablePreparedReferenceHydratorInstrumentation;
   readonly transferScheduler: ContentObjectTransferScheduler;
 }): Promise<ContentObjectResult> {
-  const cachePath = contentObjectCachePath(input.cacheRoot, input.object.sha256);
-  const pending = inFlightObjects.get(cachePath);
-  if (pending) {
-    return pending.then((result) => ({ ...result, reused: true }));
+  if (input.signal.aborted) {
+    return Promise.reject(contentObjectTransferCancellation());
   }
-  const created = ensureContentObjectWithRetries(input, cachePath).finally(() => {
-    if (inFlightObjects.get(cachePath) === created) inFlightObjects.delete(cachePath);
+  const cachePath = contentObjectCachePath(input.cacheRoot, input.object.sha256);
+  const transferKey = `${cachePath}\u0000${input.assetBaseUrl.href}`;
+  let transfer = inFlightObjects.get(transferKey);
+  if (!transfer) {
+    const abortController = new AbortController();
+    const waiters = new Set<InFlightObjectWaiter>();
+    const created: InFlightObjectTransfer = {
+      abortController,
+      waiters,
+      promise: Promise.resolve({ path: cachePath, reused: false }),
+      bytesDelivered: 0,
+      settled: false,
+    };
+    const promise = ensureContentObjectWithRetries(
+      {
+        ...input,
+        signal: abortController.signal,
+        onDownloadedBytes(bytes) {
+          created.bytesDelivered += bytes;
+          for (const waiter of created.waiters) {
+            waiter.onDownloadedBytes(bytes);
+          }
+        },
+      },
+      cachePath
+    ).finally(() => {
+      created.settled = true;
+      if (inFlightObjects.get(transferKey) === created) inFlightObjects.delete(transferKey);
+    });
+    void promise.catch(() => undefined);
+    Object.assign(created, { promise });
+    inFlightObjects.set(transferKey, created);
+    transfer = created;
+  }
+
+  const activeTransfer = transfer;
+  const waiter: InFlightObjectWaiter = { onDownloadedBytes: input.onDownloadedBytes };
+  activeTransfer.waiters.add(waiter);
+  if (activeTransfer.bytesDelivered > 0) {
+    waiter.onDownloadedBytes(activeTransfer.bytesDelivered);
+  }
+  return new Promise<ContentObjectResult>((resolveWaiter, rejectWaiter) => {
+    let done = false;
+    const detach = (): void => {
+      if (done) return;
+      done = true;
+      input.signal.removeEventListener('abort', onAbort);
+      activeTransfer.waiters.delete(waiter);
+    };
+    const onAbort = (): void => {
+      detach();
+      if (!activeTransfer.settled && activeTransfer.waiters.size === 0) {
+        activeTransfer.abortController.abort();
+      }
+      rejectWaiter(contentObjectTransferCancellation());
+    };
+    if (input.signal.aborted) {
+      onAbort();
+      return;
+    }
+    input.signal.addEventListener('abort', onAbort, { once: true });
+    activeTransfer.promise.then(
+      (result) => {
+        if (done) return;
+        detach();
+        resolveWaiter(result);
+      },
+      (error) => {
+        if (done) return;
+        detach();
+        rejectWaiter(error);
+      }
+    );
   });
-  inFlightObjects.set(cachePath, created);
-  return created;
 }
 
 async function ensureContentObjectWithRetries(

@@ -28,7 +28,6 @@ from .concurrency.tool_registry import (
     ToolReplayPolicy,
     agent_tool_registry,
 )
-from .managed_operations import MANAGED_OPERATION_SYSTEM
 from .operations import (
     InputRevisionMismatch,
     ManagedOperationError,
@@ -50,6 +49,7 @@ from .operations.registration import (
     CompiledOperationSystem,
     ExecutableOperationKind,
 )
+from .operations.system import MANAGED_OPERATION_SYSTEM
 
 
 def managed_operation_audit_result(result: dict[str, Any]) -> dict[str, Any]:

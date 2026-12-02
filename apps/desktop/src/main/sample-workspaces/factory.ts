@@ -19,7 +19,7 @@ import type {
   SampleWorkspaceInstanceResult,
   SampleWorkspaceManifest,
 } from '../../shared/sample-workspace-ipc';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { SAMPLE_WORKSPACE_TEMPLATE_IDS } from '../../shared/sample-workspace-ipc';
 
 const SAMPLE_WORKSPACE_MARKER = '.dnaforge-sample-workspace.json';

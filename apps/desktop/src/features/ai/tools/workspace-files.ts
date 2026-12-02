@@ -1,16 +1,16 @@
 export { workspaceFilesOutputSchema } from './workspace-edit-output-schemas';
 import { z } from 'zod';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
 import { createFolderArtifact } from '../../../components/folder-create';
-import { relocateRegistryFile } from '../../workspace/public/relocate-registry-file';
+import { relocateRegistryFile } from '../../workspace/relocate-registry-file';
 import { recordWorkspaceArtifactFileRenameInProjectMemory } from '../../../db/workspace-artifacts';
 import { withRendererWorkspaceMutation } from '../../../services/workspace-mutation-transaction';
 import { reconcileWorkspaceAfterFilesChanged } from '../../../services/workspace-operations';
-import { assertWorkspaceDocumentsClean } from '../../workspace/public/workspace-document-guards';
+import { assertWorkspaceDocumentsClean } from '../../workspace/workspace-document-guards';
 import { resolveWorkspaceEntry, inspectWorkspaceEntry } from './workspace-entry';
-import { listFileTrash, mutateFileLifecycle, FileLifecycleError } from '../../workspace/public/file-lifecycle-commands';
+import { listFileTrash, mutateFileLifecycle, FileLifecycleError } from '../../workspace/file-lifecycle-commands';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';
 
 const path = z.string().min(1).describe('Exact project-qualified path or admitted absolute path.');

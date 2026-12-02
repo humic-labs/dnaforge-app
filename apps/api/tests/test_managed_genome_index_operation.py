@@ -10,26 +10,26 @@ from fastapi.testclient import TestClient
 
 from src.concurrency.tool_registry import ToolContext
 from src.control_plane import ControlPlaneStore
-from src.genome_index_operation_audit import genome_index_submission_audit_parameters
-from src.genome_index_operation_contract import (
+from src.managed_operation_agent_tools import managed_operation_tool_definitions
+from src.operation_kinds import (
+    GENOME_INDEXING_OPERATION_KIND,
+)
+from src.operation_kinds.genome_indexing.audit import genome_index_submission_audit_parameters
+from src.operation_kinds.genome_indexing.contract import (
     GenomeIndexAgentStart,
     GenomeIndexSubmission,
     IndexGenomeRequest,
     IndexGenomeResponse,
     prepare_genome_index_submission,
 )
-from src.managed_genome_index import execute_managed_genome_index
-from src.managed_operation_agent_tools import managed_operation_tool_definitions
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
-from src.operation_kinds import (
-    GENOME_INDEXING_OPERATION_KIND,
-)
+from src.operation_kinds.genome_indexing.executor import execute_managed_genome_index
 from src.operations import (
     InputRevisionMismatch,
     ManagedOperationService,
     OperationCanceled,
     OperationExecutionError,
 )
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 from src.routes.genome import router as genome_router
 from tests.managed_operation_kinds import bind_test_executors
 
@@ -161,7 +161,7 @@ async def test_agent_start_grounds_the_path_in_the_app_and_returns_the_operation
         }
 
     monkeypatch.setattr(
-        "src.genome_index_operation_agent.call_renderer_bridge", renderer_call
+        "src.operation_kinds.genome_indexing.agent.call_renderer_bridge", renderer_call
     )
     store = ControlPlaneStore(tmp_path / "control.sqlite3")
     store.initialize()
@@ -229,7 +229,7 @@ async def test_managed_executor_maps_cancellation_and_does_not_retain_raw_failur
     async def canceled(_request, _cancel):
         raise HTTPException(status_code=499, detail="private cancellation detail")
 
-    monkeypatch.setattr("src.managed_genome_index._run_admitted_index", canceled)
+    monkeypatch.setattr("src.operation_kinds.genome_indexing.executor._run_admitted_index", canceled)
     with pytest.raises(OperationCanceled):
         await execute_managed_genome_index(_submission().input, threading.Event())
 
@@ -239,7 +239,7 @@ async def test_managed_executor_maps_cancellation_and_does_not_retain_raw_failur
             detail="failed while reading /private/workspace/reference.gbff",
         )
 
-    monkeypatch.setattr("src.managed_genome_index._run_admitted_index", failed)
+    monkeypatch.setattr("src.operation_kinds.genome_indexing.executor._run_admitted_index", failed)
     with pytest.raises(OperationExecutionError) as raised:
         await execute_managed_genome_index(_submission().input, threading.Event())
     assert raised.value.payload.code == "GENOME_INDEX_FAILED"

@@ -7,9 +7,10 @@ import type {
   BenchlingMigrationLinkedItemRecoveryLocationKind,
   BenchlingMigrationRunView,
 } from '../../shared/benchling-migration-ipc';
-import type {
-  LinkedItemRecoveryProgress,
-  ValidationLinkedItemRecoveryEvidence,
+import {
+  ACTIVE_LINKED_ITEM_RECOVERY_STATES,
+  type LinkedItemRecoveryProgress,
+  type ValidationLinkedItemRecoveryEvidence,
 } from '../../shared/benchling-migration';
 import { BenchlingExportTutorial } from './BenchlingExportTutorial';
 
@@ -19,13 +20,7 @@ type OpenLocation = (
   sourceId: string
 ) => Promise<unknown> | void;
 
-const ACTIVE_STATES = new Set([
-  'copying',
-  'parsing',
-  'awaiting_conflict_resolution',
-  'reconciling',
-  'validating',
-]);
+const ACTIVE_STATES = ACTIVE_LINKED_ITEM_RECOVERY_STATES;
 const COPY_CONFIRM_RESET_MS = 1500;
 
 export type LinkedItemRecoveryAutomationAdapter = Readonly<{

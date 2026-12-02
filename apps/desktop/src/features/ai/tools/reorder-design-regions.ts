@@ -42,7 +42,7 @@
                     
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import { assemblyDispatcher, useDesignStore } from '../../design/public/store';
@@ -55,7 +55,7 @@ import {
   refusalRemedy,
 } from './assembly-edit-report';
 import { createDesignMutationClaim } from './agent-mutation';
-import { isGoldenGateSchemaStructureLocked } from '../../design/public/golden-gate-schema';
+import { isGoldenGateSchemaStructureLocked } from '../../design/golden-gate-schema';
 
 export const reorderDesignRegionsSchema = z
   .object({

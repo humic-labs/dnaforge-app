@@ -58,31 +58,33 @@ struct Parser {
     records: usize,
     scratch: Vec<u8>,
     hash: mpsc::SyncSender<HashMessage>,
+    recycled: mpsc::Receiver<Vec<u8>>,
 }
 
 const DROP: u8 = 0;
 const MARKER: u8 = 1;
+const NON_ASCII: u8 = 2;
 const SEQUENCE_BYTE: [u8; 256] = {
     let mut table = [0u8; 256];
     let mut byte = 0;
     while byte < 256 {
         let value = byte as u8;
-        table[byte] = match value {
-            b'\t' | b'\n' | 0x0b | 0x0c | b'\r' | b' ' => DROP,
-            b'>' | 0x00 | 0x01 => MARKER,
-            _ => value.to_ascii_uppercase(),
+        table[byte] = if value >= 0x80 {
+            NON_ASCII
+        } else {
+            match value {
+                b'\t' | b'\n' | 0x0b | 0x0c | b'\r' | b' ' => DROP,
+                b'>' | 0x00 | 0x01 => MARKER,
+                _ => value.to_ascii_uppercase(),
+            }
         };
         byte += 1;
     }
     table
 };
 
-fn is_ascii_space(byte: u8) -> bool {
-    matches!(byte, b'\t' | b'\n' | 0x0b | 0x0c | b'\r' | b' ')
-}
-
 impl Parser {
-    fn new(hash: mpsc::SyncSender<HashMessage>) -> Self {
+    fn new(hash: mpsc::SyncSender<HashMessage>, recycled: mpsc::Receiver<Vec<u8>>) -> Self {
         Self {
             at_line_start: true,
             kind: LineKind::None,
@@ -90,9 +92,16 @@ impl Parser {
             current: None,
             seen: HashSet::new(),
             records: 0,
-            scratch: Vec::with_capacity(BLOCK_BYTES),
+            scratch: Vec::new(),
             hash,
+            recycled,
         }
+    }
+
+    fn take_buffer(&self) -> Vec<u8> {
+        let mut buf = self.recycled.try_recv().unwrap_or_default();
+        buf.clear();
+        buf
     }
 
     fn send(&self, message: HashMessage) -> Result<(), Fallback> {
@@ -100,9 +109,6 @@ impl Parser {
     }
 
     fn push(&mut self, block: &[u8]) -> Result<(), Fallback> {
-        if !block.is_ascii() {
-            return Err(Fallback("non-ascii"));
-        }
         self.scratch.clear();
         for &byte in block {
             if byte == b'\n' {
@@ -135,6 +141,7 @@ impl Parser {
             match SEQUENCE_BYTE[byte as usize] {
                 DROP => {}
                 MARKER => return Err(Fallback("header-marker-or-control-byte")),
+                NON_ASCII => return Err(Fallback("non-ascii")),
                 normalized => self.scratch.push(normalized),
             }
         }
@@ -149,21 +156,30 @@ impl Parser {
             return Err(Fallback("sequence-before-header"));
         };
         *length += self.scratch.len() as u64;
-        let data = std::mem::replace(&mut self.scratch, Vec::with_capacity(BLOCK_BYTES));
+        let next_buf = self.take_buffer();
+        let data = std::mem::replace(&mut self.scratch, next_buf);
         self.send(HashMessage::Data(data))
     }
 
     fn finish_header(&mut self) -> Result<(), Fallback> {
         let header = std::mem::take(&mut self.header);
-        if header.first().is_none_or(|&byte| is_ascii_space(byte)) {
+        let header_str = std::str::from_utf8(&header).map_err(|_| Fallback("invalid-utf8"))?;
+        if header_str.contains('\0') {
+            return Err(Fallback("header-marker-or-control-byte"));
+        }
+        let first_char = header_str.chars().next();
+        if first_char.is_none_or(|c| c.is_whitespace()) {
             return Err(Fallback("empty-sequence-id"));
         }
-        let id_end = header
-            .iter()
-            .position(|&byte| is_ascii_space(byte))
-            .unwrap_or(header.len());
-        let id = String::from_utf8(header[..id_end].to_vec()).map_err(|_| Fallback("non-ascii"))?;
-        if id.len() > MAX_SOURCE_ID_CHARACTERS {
+        let id = header_str
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_string();
+        if id.is_empty() {
+            return Err(Fallback("empty-sequence-id"));
+        }
+        if id.chars().count() > MAX_SOURCE_ID_CHARACTERS {
             return Err(Fallback("oversized-sequence-id"));
         }
         if !self.seen.insert(id.clone()) {
@@ -256,12 +272,17 @@ pub fn inspect_fasta(path: &Path) -> Result<FastaInspection> {
     });
 
     let (hash_sender, hash_receiver) = mpsc::sync_channel::<HashMessage>(4);
+    let (recycle_sender, recycle_receiver) = mpsc::sync_channel::<Vec<u8>>(6);
     let hasher = thread::spawn(move || {
         let mut contigs = Vec::new();
         let mut digest = Sha256::new();
         for message in hash_receiver {
             match message {
-                HashMessage::Data(data) => digest.update(&data),
+                HashMessage::Data(mut data) => {
+                    digest.update(&data);
+                    data.clear();
+                    let _ = recycle_sender.try_send(data);
+                }
                 HashMessage::Finish { id, length } => contigs.push(InspectedContig {
                     source_seq_id: id,
                     length_bp: length,
@@ -271,7 +292,7 @@ pub fn inspect_fasta(path: &Path) -> Result<FastaInspection> {
         }
         contigs
     });
-    let mut parser = Parser::new(hash_sender);
+    let mut parser = Parser::new(hash_sender, recycle_receiver);
     let mut fallback = None;
     let mut waiting = std::time::Duration::ZERO;
     let mut parsing = std::time::Duration::ZERO;
@@ -394,5 +415,27 @@ mod tests {
                 "expected fallback for {input:?}"
             );
         }
+    }
+
+    #[test]
+    fn accepts_utf8_header_descriptions_and_many_small_contigs() {
+        let input = ">chr1 β-globin locus (human)\nACGT\n>chr2 α-chain\nTGCA\n".as_bytes();
+        let FastaInspection::Inspected { contigs, .. } = inspect_bytes(input, false) else {
+            panic!("expected UTF-8 header description to be inspected");
+        };
+        assert_eq!(contigs.len(), 2);
+        assert_eq!(contigs[0].source_seq_id, "chr1");
+        assert_eq!(contigs[1].source_seq_id, "chr2");
+
+        let mut many = Vec::new();
+        for idx in 0..500 {
+            many.extend_from_slice(format!(">contig_{idx}\nACGT\n").as_bytes());
+        }
+        let FastaInspection::Inspected { contigs, .. } = inspect_bytes(&many, false) else {
+            panic!("expected multi-contig FASTA to be inspected");
+        };
+        assert_eq!(contigs.len(), 500);
+        assert_eq!(contigs[499].source_seq_id, "contig_499");
+        assert_eq!(contigs[499].length_bp, 4);
     }
 }

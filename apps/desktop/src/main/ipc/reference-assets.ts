@@ -1,4 +1,5 @@
-import { mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
+import { handleGroup, sendRendererIpc } from '../../shared/ipc-contract';
+import { referenceAssetsContract } from '../../shared/ipc/reference-assets.contract';
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
@@ -353,9 +354,9 @@ function sendProgressBestEffort(
 export function registerReferenceAssetIpcHandlers(
   deps: RegisterReferenceAssetIpcHandlersDeps
 ): void {
-  mainIpc.handle(
-    REFERENCE_ASSET_IMPORT_LOCAL_CHANNEL,
-    async (event, rawRequest: unknown): Promise<ReferenceAssetImportLocalResultV1> => {
+  const versionOwners = new Set<number>();
+  handleGroup(referenceAssetsContract, {
+    importLocal: async (event, rawRequest: unknown): Promise<ReferenceAssetImportLocalResultV1> => {
       const request = parseImportLocalRequest(rawRequest);
       const win = BrowserWindow.fromWebContents(event.sender);
       if (!win) return { status: 'cancelled' };
@@ -436,12 +437,11 @@ export function registerReferenceAssetIpcHandlers(
           await rm(linkedPackage.directoryPath, { recursive: true, force: true });
         }
       }
-    }
-  );
-
-  mainIpc.handle(
-    REFERENCE_ASSET_IMPORT_HUB_GENOME_CHANNEL,
-    async (event, rawRequest: unknown): Promise<ReferenceAssetImportHubGenomeResultV1> => {
+    },
+    importHubGenome: async (
+      event,
+      rawRequest: unknown
+    ): Promise<ReferenceAssetImportHubGenomeResultV1> => {
       const request = parseImportHubGenomeRequest(rawRequest);
       if (!deps.importHubGenome) {
         throw new Error('Assembly hub import is unavailable.');
@@ -468,17 +468,13 @@ export function registerReferenceAssetIpcHandlers(
         onProgress: publishProgress,
       });
       return { status: 'ready', entry };
-    }
-  );
-
-  mainIpc.handle(REFERENCE_ASSET_LIST_LOCAL_CHANNEL, () => deps.listLocal());
-  mainIpc.handle(REFERENCE_ASSET_GET_LOCAL_PREPARATION_STATUS_CHANNEL, (_event, rawRequest) => {
-    const request = parseGetLocalPreparationStatusRequest(rawRequest);
-    return deps.getLocalPreparationStatus?.(request.assemblyId) ?? null;
-  });
-  mainIpc.handle(
-    REFERENCE_ASSET_RETRY_LOCAL_CHANNEL,
-    async (event, rawRequest: unknown): Promise<ReferenceAssetRetryLocalResultV1> => {
+    },
+    listLocal: () => deps.listLocal(),
+    getLocalPreparationStatus: (_event, rawRequest) => {
+      const request = parseGetLocalPreparationStatusRequest(rawRequest);
+      return deps.getLocalPreparationStatus?.(request.assemblyId) ?? null;
+    },
+    retryLocal: async (event, rawRequest: unknown): Promise<ReferenceAssetRetryLocalResultV1> => {
       const request = parseRetryLocalRequest(rawRequest);
       if (!deps.retryLocal) {
         throw new Error('Local reference retry is unavailable.');
@@ -500,12 +496,8 @@ export function registerReferenceAssetIpcHandlers(
         onProgress: publishProgress,
       });
       return { status: 'ready', entry };
-    }
-  );
-  const versionOwners = new Set<number>();
-  mainIpc.handle(
-    REFERENCE_ASSET_SET_OPEN_VERSIONS_CHANNEL,
-    async (event, rawVersions: unknown): Promise<void> => {
+    },
+    setOpenVersions: async (event, rawVersions: unknown): Promise<void> => {
       if (!Array.isArray(rawVersions) || rawVersions.length > 256)
         throw new Error('Invalid open reference versions.');
       const versions = rawVersions.map((value): OpenReferenceVersionV1 => {
@@ -526,19 +518,16 @@ export function registerReferenceAssetIpcHandlers(
         });
       }
       await deps.setOpenVersions?.(event.sender.id, versions);
-    }
-  );
-  mainIpc.handle(REFERENCE_ASSET_LIST_HOSTED_CHANNEL, () => deps.listHosted());
-  mainIpc.handle(
-    REFERENCE_ASSET_GET_HOSTED_PREPARATION_STATUS_CHANNEL,
-    (_event, rawRequest: unknown) => {
+    },
+    listHosted: () => deps.listHosted(),
+    getHostedPreparationStatus: (_event, rawRequest: unknown) => {
       const request = parseGetHostedPreparationStatusRequest(rawRequest);
       return deps.getHostedPreparationStatus?.(request) ?? null;
-    }
-  );
-  mainIpc.handle(
-    REFERENCE_ASSET_INSTALL_HOSTED_CHANNEL,
-    async (event, rawRequest: unknown): Promise<ReferenceAssetInstallHostedResultV1> => {
+    },
+    installHosted: async (
+      event,
+      rawRequest: unknown
+    ): Promise<ReferenceAssetInstallHostedResultV1> => {
       const request = parseInstallHostedRequest(rawRequest);
       const operationId = (deps.createOperationId ?? randomUUID)();
       const publishProgress = (update: ReferenceAssetPreparationProgressUpdateV1): void => {
@@ -573,6 +562,6 @@ export function registerReferenceAssetIpcHandlers(
       });
       await deps.retainOpenedVersion?.(event.sender.id, entry);
       return { status: 'ready', entry };
-    }
-  );
+    },
+  });
 }

@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 async function checkedWorkspaceFilePath(workspacePath: string, relativePath: string) {
   if (!isSafeWorkspaceRelativePath(relativePath) || relativePath.includes('\\'))

@@ -1,4 +1,4 @@
-import type { LimsImportRecord, LimsImportUnresolvedLink, LimsRegisterEntityInput } from '../lims';
+import type { LimsImportRecord, LimsImportUnresolvedLink, LimsRegisterEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 
 const DEFAULT_ENDPOINT_KIND = 'strain';
 

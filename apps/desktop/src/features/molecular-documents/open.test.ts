@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
 import type { MolecularView } from '../../shared/molecular-view';
 import type { SourceFileView } from '../../shared/external-preview';
 
@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
   retargetTab: vi.fn(),
 }));
 vi.mock('./services', () => ({ readMolecularDocument: mocks.read }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({
       panels: mocks.panels,
@@ -39,8 +39,8 @@ vi.mock('../canvas/public/store', () => ({
     }),
   },
 }));
-vi.mock('../canvas/public/present-document', () => ({ presentDocument: mocks.present }));
-vi.mock('../page/public/embeds/structure3d/store', () => ({
+vi.mock('../canvas/present-document', () => ({ presentDocument: mocks.present }));
+vi.mock('../page/embeds/structure3d/store', () => ({
   useStructure3dStore: {
     getState: () => ({
       expandedStructures: mocks.structures,
@@ -49,19 +49,19 @@ vi.mock('../page/public/embeds/structure3d/store', () => ({
   },
 }));
 vi.mock('../../db/entity-references', () => ({ getEntityReference: mocks.getReference }));
-vi.mock('../page/public/embeds/structure3d/molstar/cache', () => ({ viewerCache: mocks.cache }));
+vi.mock('../page/embeds/structure3d/molstar/cache', () => ({ viewerCache: mocks.cache }));
 vi.mock('../page/public/embeds/structure3d/molstar/molViewSpec', () => ({
   captureMolViewSpecView: mocks.capture,
 }));
 
 import { openMolecularDocument } from './open';
-import { molecularViewAttrs } from '../page/public/embeds/structure3d/molecularView';
+import { molecularViewAttrs } from '../page/embeds/structure3d/utils/molecularView';
 import { molecularDocumentRevisionDigest } from '../../shared/molecular-document-reference';
-import { prepareMolecularDataPublication } from '../page/public/embeds/structure3d/molecularData';
+import { prepareMolecularDataPublication } from '../page/embeds/structure3d/utils/molecularData';
 import {
   structureKeyOverrideForAttrs,
   structureSourceIdentityKey,
-} from '../page/public/embeds/structure3d/utils/structureSourceIdentity';
+} from '../page/embeds/structure3d/utils/structureSourceIdentity';
 
 const firstId = '09d6eb0d-a5d8-4ae6-a8c5-681f93d217e1';
 const secondId = '09d6eb0d-a5d8-4ae6-a8c5-681f93d217e2';

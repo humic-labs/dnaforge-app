@@ -1,5 +1,5 @@
 import { toUserMessage } from '@waypoint/user-messages';
-import { useEffect, type MutableRefObject, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, type Dispatch, type MutableRefObject } from 'react';
 import { applyZoomLevel } from '../lib/applyZoomLevel';
 import { isDesktopRuntime, isHostedBrowserRuntime } from '../utils/environment';
 import { startMocloFactoryStageOutputSync } from '../features/design';
@@ -24,6 +24,51 @@ import {
   PRIVACY_POLICY_URL,
 } from '../lib/privacy-policy-update';
 
+export type AppStartupState =
+  | { readonly phase: 'booting'; readonly projectCollectionRestored: boolean }
+  | { readonly phase: 'restoring-library'; readonly projectCollectionRestored: boolean }
+  | { readonly phase: 'ready' }
+  | { readonly phase: 'error'; readonly stage: 'shell' | 'workspace'; readonly error: string };
+
+export type AppStartupAction =
+  | { readonly type: 'shell-prepared'; readonly hosted: boolean }
+  | { readonly type: 'project-collection-restored' }
+  | { readonly type: 'workspace-restored' }
+  | { readonly type: 'failed'; readonly stage: 'shell' | 'workspace'; readonly error: string };
+
+export function createInitialAppStartupState(hosted: boolean): AppStartupState {
+  return hosted ? { phase: 'ready' } : { phase: 'booting', projectCollectionRestored: false };
+}
+
+export function reduceAppStartupState(
+  state: AppStartupState,
+  action: AppStartupAction
+): AppStartupState {
+  switch (action.type) {
+    case 'shell-prepared':
+      if (state.phase === 'error' || state.phase === 'ready') return state;
+      if (action.hosted) return { phase: 'ready' };
+      if (state.phase === 'booting') {
+        return {
+          phase: 'restoring-library',
+          projectCollectionRestored: state.projectCollectionRestored,
+        };
+      }
+      return state;
+    case 'project-collection-restored':
+      if (state.phase === 'booting' || state.phase === 'restoring-library') {
+        if (state.projectCollectionRestored) return state;
+        return { ...state, projectCollectionRestored: true };
+      }
+      return state;
+    case 'workspace-restored':
+      if (state.phase === 'restoring-library') return { phase: 'ready' };
+      return state;
+    case 'failed':
+      return { phase: 'error', stage: action.stage, error: action.error };
+  }
+}
+
 type DevScenarioReplayWindow = Window & {
   __WAYPOINT_DEV_SCENARIO_REPLAY_EPOCH__?: number;
   __WAYPOINT_DEV_SCENARIO_REPLAY_SETTLED_EPOCH__?: number;
@@ -35,16 +80,10 @@ type DevTestWindow = Window & {
 };
 
 type AppStartupOptions = {
-  readonly shellPrepared: boolean;
-  readonly setShellPrepared: Dispatch<SetStateAction<boolean>>;
-  readonly shellError: string | null;
-  readonly setShellError: Dispatch<SetStateAction<string | null>>;
-  readonly workspaceRestored: boolean;
-  readonly setWorkspaceRestored: Dispatch<SetStateAction<boolean>>;
+  readonly startupState: AppStartupState;
+  readonly dispatchStartup: Dispatch<AppStartupAction>;
   readonly workspaceLoading: boolean;
   readonly workspaceError: string | null;
-  readonly libraryLoaded: boolean;
-  readonly projectCollectionRestoredRef: MutableRefObject<boolean>;
   readonly onShellReady?: () => Promise<void>;
   readonly optionalSetupStarted: MutableRefObject<boolean>;
   readonly getDevTestWindow: () => DevTestWindow | null;
@@ -58,16 +97,10 @@ function acknowledgeAnalyticsNotice(): Promise<void> {
 }
 
 export function useAppStartup({
-  shellPrepared,
-  setShellPrepared,
-  shellError,
-  setShellError,
-  workspaceRestored,
-  setWorkspaceRestored,
+  startupState,
+  dispatchStartup,
   workspaceLoading,
   workspaceError,
-  libraryLoaded,
-  projectCollectionRestoredRef,
   onShellReady,
   optionalSetupStarted,
   getDevTestWindow,
@@ -75,6 +108,9 @@ export function useAppStartup({
   devScenarioReplayEpoch,
   getE2E,
 }: AppStartupOptions): void {
+  const shellPrepared = startupState.phase !== 'booting';
+  const isReady = startupState.phase === 'ready';
+
   useEffect(() => {
     if (!optionalSetupStarted.current) {
       optionalSetupStarted.current = true;
@@ -85,36 +121,37 @@ export function useAppStartup({
     }
     const testWindow = getDevTestWindow();
     if (testWindow) testWindow.__shellPreparedAt = performance.now();
-    setShellPrepared(true);
-    if (isHostedBrowserRuntime()) setWorkspaceRestored(true);
-  }, [getDevTestWindow, optionalSetupStarted, setShellPrepared, setWorkspaceRestored]);
+    dispatchStartup({ type: 'shell-prepared', hosted: isHostedBrowserRuntime() });
+  }, [dispatchStartup, getDevTestWindow, optionalSetupStarted]);
 
   useEffect(() => {
+    if (startupState.phase !== 'restoring-library') return;
     if (isHostedBrowserRuntime()) {
-      setWorkspaceRestored(true);
+      dispatchStartup({ type: 'workspace-restored' });
       return;
     }
     const projectCollectionReady =
-      !isDesktopRuntime() || getE2E().e2e || projectCollectionRestoredRef.current;
-    if (!workspaceLoading && !workspaceError && projectCollectionReady) setWorkspaceRestored(true);
-  }, [
-    getE2E,
-    projectCollectionRestoredRef,
-    setWorkspaceRestored,
-    workspaceError,
-    workspaceLoading,
-    libraryLoaded,
-  ]);
+      !isDesktopRuntime() || getE2E().e2e || startupState.projectCollectionRestored;
+    if (!workspaceLoading && !workspaceError && projectCollectionReady) {
+      dispatchStartup({ type: 'workspace-restored' });
+    }
+  }, [dispatchStartup, getE2E, startupState, workspaceError, workspaceLoading]);
 
   useEffect(() => {
-    if (!shellPrepared || !workspaceRestored || shellError || !onShellReady) return;
+    if (!isReady || !onShellReady) return;
     let cancelled = false;
     let secondFrame = 0;
     const firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {
         if (cancelled) return;
         void onShellReady().catch((error: unknown) => {
-          if (!cancelled) setShellError(toUserMessage(error, 'operation.failed'));
+          if (!cancelled) {
+            dispatchStartup({
+              type: 'failed',
+              stage: 'shell',
+              error: toUserMessage(error, 'operation.failed'),
+            });
+          }
         });
       });
     });
@@ -123,7 +160,7 @@ export function useAppStartup({
       cancelAnimationFrame(firstFrame);
       cancelAnimationFrame(secondFrame);
     };
-  }, [shellError, shellPrepared, setShellError, onShellReady, workspaceRestored]);
+  }, [dispatchStartup, isReady, onShellReady]);
 
   useEffect(() => {
     if (!shellPrepared) return;

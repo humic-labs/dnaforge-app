@@ -9,6 +9,9 @@ const fixture = vi.hoisted(() => ({
   port: 0,
   directory: '',
   healthy: false,
+  mismatch: false,
+  spawnCount: 0,
+  reclaimHook: null as (() => Promise<void>) | null,
   statuses: [] as string[],
 }));
 
@@ -31,9 +34,36 @@ vi.mock('./sidecar-binary', () => ({
   resolveDevPython: () => process.execPath,
 }));
 vi.mock('./sidecar-process-launch', () => ({
-  resolveDevelopmentSidecarLaunch: () => ({
-    executable: process.execPath,
-    args: ['-e', fixture.healthy ? `
+  resolveDevelopmentSidecarLaunch: () => {
+    fixture.spawnCount += 1;
+    const body = fixture.mismatch
+      ? JSON.stringify({
+          app_version: '1.0.0',
+          mcp_grant_capabilities: ['*'],
+          runtime_capabilities: ['genome.pysam-htslib.v1'],
+          route_features: [],
+          mcp_http_internal_port: null,
+        })
+      : JSON.stringify({
+          app_version: '1.0.0',
+          mcp_grant_capabilities: ['*'],
+          runtime_capabilities: ['genome.pysam-htslib.v1'],
+          route_features: [
+            'tiles.coverage-readiness.v1',
+            'tiles.coverage-assembly.v1',
+            'tiles.coverage-tile.v1',
+            'tiles.alignment.v1',
+            'tiles.annotation.v1',
+            'auth.default-deny.v1',
+          ],
+          mcp_http_internal_port: null,
+        });
+    return {
+      executable: process.execPath,
+      args: [
+        '-e',
+        fixture.healthy || fixture.mismatch
+          ? `
       const http = require('node:http');
       http.createServer((request, response) => {
         if (request.headers['x-dnaforge-session'] !== process.env.DNAFORGE_MCP_SESSION_TOKEN) {
@@ -41,18 +71,14 @@ vi.mock('./sidecar-process-launch', () => ({
           return;
         }
         response.setHeader('Content-Type', 'application/json');
-        response.end(JSON.stringify({
-          app_version: '1.0.0', mcp_grant_capabilities: ['*'],
-          runtime_capabilities: ['genome.pysam-htslib.v1'],
-          route_features: ['tiles.coverage-readiness.v1', 'tiles.coverage-assembly.v1',
-            'tiles.coverage-tile.v1', 'tiles.alignment.v1', 'tiles.annotation.v1',
-            'auth.default-deny.v1'],
-          mcp_http_internal_port: null
-        }));
+        response.end(${JSON.stringify(body)});
       }).listen(${fixture.port}, '127.0.0.1');
-    ` : 'process.exit(1)'],
-    ownerEnv: {},
-  }),
+    `
+          : 'process.exit(1)',
+      ],
+      ownerEnv: {},
+    };
+  },
 }));
 vi.mock('./crash-loop-runtime', () => ({
   crashLoopBreaker: { isSafeMode: () => false, record: vi.fn() },
@@ -62,7 +88,11 @@ vi.mock('./analytics', () => ({ trackSidecarLifecycleEvent: vi.fn() }));
 vi.mock('./sentry', () => ({ captureSidecarLifecycleEvent: vi.fn() }));
 vi.mock('./diagnostics-upload', () => ({ reportBootOrCrashFailure: vi.fn() }));
 vi.mock('./boot-log', () => ({ appendBootLog: vi.fn() }));
-vi.mock('./sidecar-owner-reclaim', () => ({ reclaimAbandonedLockHolders: async () => undefined }));
+vi.mock('./sidecar-owner-reclaim', () => ({
+  reclaimAbandonedLockHolders: async () => {
+    await fixture.reclaimHook?.();
+  },
+}));
 vi.mock('./operation-connection-receipt', () => ({ retireOperationConnectionReceipt: vi.fn() }));
 vi.mock('./compute/credentials', () => ({ deleteComputeCredential: vi.fn() }));
 vi.mock('./compute/manifest-paths', () => ({
@@ -92,6 +122,9 @@ beforeEach(async () => {
   vi.resetModules();
   fixture.directory = mkdtempSync(join(tmpdir(), 'dnaforge-sidecar-lifecycle-'));
   fixture.healthy = false;
+  fixture.mismatch = false;
+  fixture.spawnCount = 0;
+  fixture.reclaimHook = null;
   fixture.statuses = [];
   const reservation = createServer();
   await new Promise<void>((resolve) => reservation.listen(0, '127.0.0.1', resolve));
@@ -162,5 +195,50 @@ it('settles exhausted restarts, recovers manually, restarts a crashed child and 
   await shutdown;
   expect(supervisor.getSidecarProcessPid()).toBeNull();
   expect(fixture.statuses.at(-1)).toBe('stopped');
+  await expect(fetch(`http://127.0.0.1:${fixture.port}/health`)).rejects.toThrow();
+}, 15_000);
+
+it('serializes overlapping restartSidecar while initial launch awaits profile lock reclaim', async () => {
+  fixture.healthy = true;
+  let releaseFirstReclaim!: () => void;
+  let reclaimEntered = false;
+  let reclaimCalls = 0;
+  fixture.reclaimHook = () => {
+    reclaimCalls += 1;
+    if (reclaimCalls === 1) {
+      reclaimEntered = true;
+      return new Promise<void>((resolve) => {
+        releaseFirstReclaim = resolve;
+      });
+    }
+    return Promise.resolve();
+  };
+
+  const window = { isDestroyed: () => false, webContents: {} };
+  const initialStart = supervisor.startSidecar(window as never);
+  await driveUntil(() => reclaimEntered);
+
+  const manualRestart = supervisor.restartSidecar();
+  releaseFirstReclaim();
+
+  await driveUntil(() => supervisor.getLastSidecarStatus() === 'ready');
+  await Promise.all([initialStart, manualRestart]);
+
+  expect(fixture.spawnCount).toBe(1);
+  expect(supervisor.getSidecarProcessPid()).not.toBeNull();
+  expect(supervisor.getSidecarActorState()).toBe('ready');
+}, 15_000);
+
+it('terminates launched child on health mismatch without entering an auto-restart storm', async () => {
+  fixture.mismatch = true;
+  const window = { isDestroyed: () => false, webContents: {} };
+  const starting = supervisor.startSidecar(window as never);
+  await driveUntil(() => supervisor.getLastSidecarStatus() === 'error');
+  await starting;
+
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(fixture.spawnCount).toBe(1);
+  expect(supervisor.getSidecarProcessPid()).toBeNull();
+  expect(supervisor.getSidecarActorState()).toBe('stopped');
   await expect(fetch(`http://127.0.0.1:${fixture.port}/health`)).rejects.toThrow();
 }, 15_000);

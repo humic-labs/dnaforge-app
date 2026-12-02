@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { LimsRegistryPreview } from '../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import { loadEntityDetails } from './factory';
 
 const mocks = vi.hoisted(() => ({ preview: null as LimsRegistryPreview | null }));
@@ -7,8 +7,8 @@ vi.mock('../../db/workspace-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../db/workspace-catalog')>()),
   getCurrentCatalogFileForEntity: async () => null,
 }));
-vi.mock('../lims/public/operations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../lims/public/operations')>()),
+vi.mock('../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lims/operations')>()),
   getLimsRegistryPreview: async () => mocks.preview,
 }));
 

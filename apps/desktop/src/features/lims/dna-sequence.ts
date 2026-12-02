@@ -1,4 +1,4 @@
-import { assertCanonicalSequenceSource } from '../sequence/public/sequence-document-repository';
+import { assertCanonicalSequenceSource } from '../sequence/sequence-document-repository';
 import { ensureSequenceIdentity } from '../../db/sequence-identity';
 import { platform } from '../../platform';
 import {

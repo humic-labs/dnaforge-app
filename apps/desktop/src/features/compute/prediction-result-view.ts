@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { openDocument } from '../document-opening/public/open-document';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
+import { openDocument } from '../document-opening/open-document';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
 import { loadProteinPrediction, loadProteinPredictionByDigest } from './prediction-library';
 
 import type { PredictionResultView } from './public/prediction-result-types';

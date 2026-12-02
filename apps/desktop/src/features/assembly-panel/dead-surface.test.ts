@@ -40,11 +40,13 @@ describe('unused assembly UI surface', () => {
 
   it('does not export the retired design assembly helpers', () => {
     const designIndex = source('../design/index.ts');
+    const drawer = source('./components/DesignDrawer.tsx');
     expect(existsSync(join(here, '../design/components/PrimerInspectorPanel.tsx'))).toBe(false);
     expect(existsSync(join(here, '../design/hooks/useAssemblyDispatch.ts'))).toBe(false);
     expect(designIndex).not.toMatch(/PrimerInspectorPanel/);
     expect(designIndex).not.toMatch(/useAssemblyDispatch/);
-    expect(designIndex).toMatch(/DesignDrawer/);
+    expect(drawer).toMatch(/function DesignDrawer\b/);
+    expect(designIndex).toMatch(/useDesignStore/);
     expect(designIndex).toMatch(/reconcileMocloFactoryStageOutputsNow/);
   });
 });

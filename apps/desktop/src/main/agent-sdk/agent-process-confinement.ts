@@ -5,7 +5,7 @@ import { access } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { SpawnOptions, SpawnedProcess } from '@anthropic-ai/claude-agent-sdk';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveCanonicalPath } from '../ipc/path-allowlist';
 import { projectProtectedPaths } from '../project-filesystem-authority';
 import { assertWorkspaceWriteAllowed } from '../workspace-write-admission';

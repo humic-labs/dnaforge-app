@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { parseLimsSchemaFields, type LimsEntityRow } from '../shared/lims';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../shared/entity-schema';
+import { parseLimsSchemaFields, type LimsEntityRow } from '@waypoint/scientific-artifacts/shared/lims';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import type { Sha256Digest } from '../shared/benchling-import-decision';
-import { limsEntityFromRow } from '../shared/lims';
+import { limsEntityFromRow } from '@waypoint/scientific-artifacts/shared/lims';
 import { getEntityRowById, getSchemaRevisionForEntity } from './lims-engine-core';
 
 export function readNativeCatalogSequenceState(db: Database.Database, entityId: string) {

@@ -100,7 +100,7 @@ const {
   mockBbiQuery: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock('../../../shared/context/DarkModeContext', () => ({
+vi.mock('../../../context/DarkModeContext', () => ({
   useDarkMode: () => ({
     darkMode: darkModeState.current,
     themeMode: darkModeState.current ? 'dark' : 'light',

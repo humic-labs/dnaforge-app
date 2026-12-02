@@ -149,3 +149,33 @@ it('does not submit a second cancellation while the first is pending', async () 
   expect(await second).toMatchObject({ ok: false });
   expect(f.query).toHaveBeenCalledTimes(1);
 });
+
+it('restricts schedule cancellation to cron tools and fences untrusted schedule prompt text', async () => {
+  const f = fixture('wakeup', async (emit) => {
+    emit({ id: 'list', name: 'CronList', status: 'requested', input: {} });
+    emit({
+      id: 'list',
+      name: 'CronList',
+      status: 'completed',
+      output: {
+        jobs: [
+          {
+            id: 'native-wake',
+            prompt: 'selected prompt',
+            recurring: false,
+            scheduledFor: 120000,
+          },
+        ],
+      },
+    });
+    deleted(emit, 'native-wake');
+  });
+
+  await f.manager.cancelSchedule(f.selected);
+  expect(f.query).toHaveBeenCalledTimes(1);
+  const [prompt, options] = f.query.mock.calls[0];
+  expect(options.restrictedTools).toEqual(['CronList', 'CronDelete']);
+  expect(options.shellSupervision).toBe('always');
+  expect(options.requestUserInput).toBeUndefined();
+  expect(prompt).toMatch(/<wp-schedule-[a-f0-9]+ trust="untrusted-data">/);
+});

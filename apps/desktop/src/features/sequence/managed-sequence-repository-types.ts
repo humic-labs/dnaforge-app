@@ -1,7 +1,7 @@
 import type { WorkspaceIdentity } from '@waypoint/domain-services';
 import type { GeneticCodeSpec } from '@waypoint/sequence-utils';
 import type { SequencePackageDocument } from '../../db/sequence-package';
-import type { ManagedSequenceDocumentRef } from '../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export interface ResolvedManagedSequenceDocument {
   ref: ManagedSequenceDocumentRef;

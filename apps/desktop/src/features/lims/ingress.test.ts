@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
-import type { LimsEntity } from '../../shared/lims';
-import { listImportableSheets } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
+import { listImportableSheets } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   applyAcceptedLimsImportPlan,
   applyImportPlanColumnMappings,

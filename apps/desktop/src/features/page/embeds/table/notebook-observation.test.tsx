@@ -12,8 +12,8 @@ import { usePageStore } from '../../store';
 import { useEditorAutosave } from '../../hooks/useEditorAutosave';
 import { withNotebookAuthorityOperation } from '../../notebook-authority-queue';
 import { openWorkspaceDocument } from '../../open-workspace-document';
-import { useCanvasStore } from '../../../canvas/public/store';
-import { presentDocument } from '../../../canvas/public/present-document';
+import { useCanvasStore } from '../../../canvas/store';
+import { presentDocument } from '../../../canvas/present-document';
 import { beginTelemetryEpisode } from '../../../../lib/telemetry-correlation';
 import {
   TABLE_NOTEBOOK_UPDATE_META,

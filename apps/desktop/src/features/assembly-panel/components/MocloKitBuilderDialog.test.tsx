@@ -3,7 +3,7 @@ import { withUserMessage } from '@waypoint/user-messages';
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseMocloKitDefinition } from '../../design/public/moclo-kit-definition';
+import { parseMocloKitDefinition } from '../../design/moclo-kit-definition';
 import { MocloKitBuilderDialog } from './MocloKitBuilderDialog';
 
 const mocks = vi.hoisted(() => ({
@@ -16,11 +16,11 @@ vi.mock('../../../db/catalog-reference-search', () => ({
   searchCatalogReferencesByName: mocks.searchCatalog,
 }));
 
-vi.mock('../../design/public/moclo-schema-catalog', () => ({
+vi.mock('../../design/moclo-schema-catalog', () => ({
   saveMocloKit: mocks.saveMocloKit,
 }));
 
-vi.mock('../../design/public/moclo-kit-templates', () => ({
+vi.mock('../../design/moclo-kit-templates', () => ({
   loadMocloKitTemplates: mocks.templates,
 }));
 

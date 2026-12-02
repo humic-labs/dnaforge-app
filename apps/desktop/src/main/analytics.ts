@@ -335,11 +335,6 @@ export function registerAnalyticsHandlers(
       await setMainAnalyticsConsentWithinPolicy(enabled);
     },
   });
-
-  mainIpc.handle('analytics:setOptIn', async (_event, enabled: unknown) => {
-    if (typeof enabled !== 'boolean') return;
-    await setMainAnalyticsConsentWithinPolicy(enabled);
-  });
 }
 
 async function setMainAnalyticsConsentWithinPolicy(enabled: boolean): Promise<void> {

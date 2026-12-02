@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../ai/public/molecular-prompt-trials', async (original) => ({
-  ...(await original<typeof import('../ai/public/molecular-prompt-trials')>()),
+vi.mock('../ai/molecular-prompt-trials', async (original) => ({
+  ...(await original<typeof import('../ai/molecular-prompt-trials')>()),
   readMolecularPromptTrialForTurn: (id?: string) =>
     ['owned-turn', 'profiled-turn', 'document-turn'].includes(id ?? '')
       ? {
@@ -31,7 +31,7 @@ import {
 
 describe('isolated visualization trial tools', () => {
   it('normalizes exact document targets while rejecting another document or a conflicting alias', async () => {
-    const { molecularTrialArgumentTargets } = await import('../ai/public/molecular-prompt-trials');
+    const { molecularTrialArgumentTargets } = await import('../ai/molecular-prompt-trials');
     const reference = {
       kind: 'molecular-document',
       version: 1,

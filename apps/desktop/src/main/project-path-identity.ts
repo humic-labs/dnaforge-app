@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import { join, relative } from 'node:path';
-import { normalizePathForBoundary, pathRelativeToBoundary } from '../shared/path-boundary';
+import { normalizePathForBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export async function resolveRegisteredProjectPath(
   requested: string,

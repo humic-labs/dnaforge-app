@@ -19,7 +19,7 @@ import {
 } from '../lims';
 import { registerLimsEntityInsideTx } from '../lims-engine-core';
 import { rememberDeveloperImportSourceRootsInDb } from '../registry-source-eligibility';
-import { LIMS_ENTITY_KINDS } from '../../shared/lims';
+import { LIMS_ENTITY_KINDS } from '@waypoint/scientific-artifacts/shared/lims';
 
 let db: Database.Database;
 

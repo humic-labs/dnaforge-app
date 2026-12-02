@@ -2,7 +2,7 @@ import { referenceContentIdentity } from './reference-content-identity';
 import type {
   ReferenceAssemblyEntry,
   ReferenceAssemblyMember,
-} from '../../features/sequence/reference-catalog';
+} from './reference-catalog-types';
 import {
   PREPARED_REFERENCE_DEFINITION_V2,
   type PreparedReferenceDefinitionV2,

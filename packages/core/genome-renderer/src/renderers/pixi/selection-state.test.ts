@@ -97,6 +97,14 @@ describe('selection-state reducer', () => {
         circular: false,
       })
     ).toEqual([100, 190]);
+    expect(
+      shiftSelectionRange({
+        currentRange: [50, 200],
+        bp: 950,
+        genomeLength: 1000,
+        circular: false,
+      })
+    ).toEqual([50, 950]);
   });
 
   it('detects positions inside wrapped and non-wrapped selections', () => {

@@ -1,28 +1,20 @@
-
 use crate::error::{self, IndexerError};
 use crate::model::{Feature, Interval, ParsedRecord, Strand, Topology};
 use anyhow::Result;
-use gb_io::reader::SeqReader;
+use dna_genbank::{
+    decompose_location as decompose_shared_location, location_uses_external, read_genbank_records,
+    Strand as SharedStrand,
+};
 use gb_io::seq::{Feature as GbFeature, Location, Seq, Topology as GbTopology};
-use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read};
+use std::io::BufReader;
 use std::path::Path;
-use std::rc::Rc;
 
 pub fn parse_genbank(path: &Path) -> Result<Vec<ParsedRecord>> {
-    let failed = |e: &dyn std::fmt::Display| IndexerError::GenbankParseFailed(format!("{}: {}", path.display(), e));
+    let failed =
+        |e: &dyn std::fmt::Display| IndexerError::GenbankParseFailed(format!("{}: {}", path.display(), e));
     let file = std::fs::File::open(path).map_err(|e| failed(&e))?;
-    let names = Rc::new(RefCell::new(Vec::new()));
-    let input = ColonSafeLocus {
-        inner: BufReader::new(file),
-        line: Vec::new(),
-        position: 0,
-        names: Rc::clone(&names),
-    };
-    let mut records = SeqReader::new(input)
-        .collect::<std::result::Result<Vec<Seq>, _>>()
-        .map_err(|e| failed(&e))?;
+    let records = read_genbank_records(BufReader::new(file)).map_err(|e| failed(&e))?;
     if records.is_empty() {
         return Err(IndexerError::GenbankParseFailed(format!(
             "no records parsed from {}",
@@ -30,73 +22,7 @@ pub fn parse_genbank(path: &Path) -> Result<Vec<ParsedRecord>> {
         ))
         .into());
     }
-    for (record, original) in records.iter_mut().zip(names.borrow_mut().drain(..)) {
-        if original.is_some() {
-            record.name = original;
-        }
-    }
     records.into_iter().map(convert_seq).collect()
-}
-
-fn locus_name_bounds(line: &[u8]) -> Option<(usize, usize)> {
-    let rest = line.strip_prefix(b"LOCUS")?;
-    let offset = line.len() - rest.len();
-    let start = offset
-        + rest
-            .iter()
-            .position(|byte| *byte != b' ' && *byte != b'\t')?;
-    let end = line[start..]
-        .iter()
-        .position(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
-        .map_or(line.len(), |length| start + length);
-    Some((start, end))
-}
-
-struct ColonSafeLocus<R> {
-    inner: R,
-    line: Vec<u8>,
-    position: usize,
-    names: Rc<RefCell<Vec<Option<String>>>>,
-}
-
-impl<R: BufRead> ColonSafeLocus<R> {
-    fn next_line(&mut self) -> std::io::Result<bool> {
-        self.line.clear();
-        self.position = 0;
-        if self.inner.read_until(b'\n', &mut self.line)? == 0 {
-            return Ok(false);
-        }
-        if let Some((start, end)) = locus_name_bounds(&self.line) {
-            let name = &mut self.line[start..end];
-            let original = name
-                .contains(&b':')
-                .then(|| String::from_utf8_lossy(name).into_owned());
-            if original.is_some() {
-                for byte in name.iter_mut().filter(|byte| **byte == b':') {
-                    *byte = b'_';
-                }
-            }
-            self.names.borrow_mut().push(original);
-        }
-        Ok(true)
-    }
-}
-
-impl<R: BufRead> Read for ColonSafeLocus<R> {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let mut filled = 0;
-        while filled < buffer.len() {
-            if self.position == self.line.len() && !self.next_line()? {
-                break;
-            }
-            let count = (buffer.len() - filled).min(self.line.len() - self.position);
-            buffer[filled..filled + count]
-                .copy_from_slice(&self.line[self.position..self.position + count]);
-            self.position += count;
-            filled += count;
-        }
-        Ok(filled)
-    }
 }
 
 fn convert_seq(seq: Seq) -> Result<ParsedRecord> {
@@ -146,11 +72,7 @@ fn convert_feature(f: GbFeature, record_length: u64) -> Result<Option<Feature>> 
 
     let (strand, intervals) = decompose_location(&f.location, record_length)?;
     if intervals.is_empty() {
-        return Err(IndexerError::GenbankParseFailed(format!(
-            "feature has zero intervals (location={})",
-            location_string
-        ))
-        .into());
+        return Ok(None);
     }
     let qualifiers = f
         .qualifiers
@@ -166,84 +88,22 @@ fn convert_feature(f: GbFeature, record_length: u64) -> Result<Option<Feature>> 
     }))
 }
 
-fn location_uses_external(loc: &Location) -> bool {
-    match loc {
-        Location::External(_, _) => true,
-        Location::Complement(inner) => location_uses_external(inner),
-        Location::Join(parts)
-        | Location::Order(parts)
-        | Location::Bond(parts)
-        | Location::OneOf(parts) => parts.iter().any(location_uses_external),
-        Location::Range(_, _) | Location::Between(_, _) | Location::Gap(_) => false,
-    }
-}
-
 pub fn decompose_location(loc: &Location, record_length: u64) -> Result<(Strand, Vec<Interval>)> {
-    match loc {
-        Location::Range((start, _), (end, _)) => {
-            let s_gb = *start as u64;
-            let e_gb = *end as u64;
-            if *end >= *start {
-                let s = s_gb.saturating_add(1);
-                let e = e_gb;
-                Ok((Strand::Plus, vec![Interval { start: s, end: e }]))
-            } else {
-                if record_length == 0 {
-                    return Err(IndexerError::GenbankParseFailed(
-                        "bare-range origin wrap requires non-zero record length".into(),
-                    )
-                    .into());
-                }
-                let s = s_gb.saturating_add(1);
-                if s > record_length {
-                    return Err(IndexerError::GenbankParseFailed(format!(
-                        "wrap-range start ({}) > record length ({})",
-                        s, record_length
-                    ))
-                    .into());
-                }
-                Ok((
-                    Strand::Plus,
-                    vec![
-                        Interval {
-                            start: s,
-                            end: record_length,
-                        },
-                        Interval {
-                            start: 1,
-                            end: e_gb,
-                        },
-                    ],
-                ))
-            }
-        }
-        Location::Complement(inner) => {
-            let (_, intervals) = decompose_location(inner, record_length)?;
-            let reversed: Vec<Interval> = intervals.into_iter().rev().collect();
-            Ok((Strand::Minus, reversed))
-        }
-        Location::Join(parts) | Location::Order(parts) => {
-            let mut all_intervals = Vec::with_capacity(parts.len());
-            let mut strand = Strand::Plus;
-            for part in parts {
-                let (s, ivs) = decompose_location(part, record_length)?;
-                if matches!(s, Strand::Minus) {
-                    strand = Strand::Minus;
-                }
-                all_intervals.extend(ivs);
-            }
-            Ok((strand, all_intervals))
-        }
-        Location::Between(_, _)
-        | Location::Bond(_)
-        | Location::OneOf(_)
-        | Location::External(_, _)
-        | Location::Gap(_) => Err(IndexerError::GenbankParseFailed(format!(
-            "unsupported Location variant: {:?}",
-            loc
-        ))
-        .into()),
-    }
+    let decomposed = decompose_shared_location(loc, record_length)
+        .map_err(|err| IndexerError::GenbankParseFailed(err.to_string()))?;
+    let strand = match decomposed.strand {
+        SharedStrand::Plus => Strand::Plus,
+        SharedStrand::Minus => Strand::Minus,
+    };
+    let intervals = decomposed
+        .spans
+        .into_iter()
+        .map(|span| Interval {
+            start: span.start,
+            end: span.end,
+        })
+        .collect();
+    Ok((strand, intervals))
 }
 
 #[cfg(test)]

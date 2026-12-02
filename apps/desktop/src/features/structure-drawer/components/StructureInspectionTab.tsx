@@ -9,18 +9,18 @@ import {
   AlleleProteinAwaitingStructure,
 } from './InspectionProteinProducts';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useStore } from 'zustand';
 import { useSidecarStatus } from '../../../hooks/use-sidecar-status';
 import { inspectionProteinKey, type StructureInspection } from '../structure-inspection';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
 import {
   getStructureInspectionSession,
   isPinnedInspectionViewLoaded,
 } from '../state/structure-inspection-sessions';
 import { candidateRowsForResolved } from '../api/candidates';
 import { focusInspectionSelection, loadInspectionDocument } from '../inspection-scene';
-import type { MolecularView } from '../../page/public/embeds/structure3d/molecularView';
+import type { MolecularView } from '../../page/embeds/structure3d/utils/molecularView';
 import { loadInspectionComparison, type InspectionScene } from '../inspection-comparison';
 import { InspectionMeasurements } from './InspectionMeasurements';
 import { InspectionExport } from './InspectionExport';
@@ -28,14 +28,14 @@ import { applyInspectionMeasurement } from '../apply-inspection-measurement';
 import { StructureDrawerContent } from './StructureDrawerContent';
 import { loadInspectionPrediction, reuseInspectionPrediction } from '../inspection-prediction';
 import { ProteinPredictions } from '../../compute/public/ProteinPredictions';
-import { coordinateDigest } from '../../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../../page/embeds/structure3d/utils/molecularView';
 import {
   getWorkspaceResidueSelectionsStore,
   getWorkspaceResidueSelectionsStoreVersion,
   subscribeWorkspaceResidueSelectionsStores,
 } from '../state/selected-codon-registry';
 import { textCoordinates } from '../../../shared/binary-coordinates';
-import { useStructureRendererHostId } from '../../page/public/embeds/structure3d/agentStructureRenderers';
+import { useStructureRendererHostId } from '../../page/embeds/structure3d/agentStructureRenderers';
 
 export function StructureInspectionTab({
   inspection,
@@ -522,7 +522,7 @@ export function StructureInspectionTab({
             throw new Error('Wait for the structure to finish loading.');
           setApplyingMeasurement(true);
           try {
-            const { handleMolData } = await import('../../agent-bridge/public/structure-tools');
+            const { handleMolData } = await import('../../agent-bridge/structure-tools/index');
             const result = await handleMolData({ operation: 'apply', structureViewId, layer });
             if (!result.ok) throw new Error(result.error);
             if (!('unresolved' in result))

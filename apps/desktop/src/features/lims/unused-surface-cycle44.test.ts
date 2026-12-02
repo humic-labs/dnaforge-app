@@ -26,8 +26,9 @@ describe('cycle 44 unused exports', () => {
     expect(source('db/data-stores-manifest.ts')).toMatch(/NON_SQLITE_DATA_STORES/);
     expect(source('components/SettingsSubsection.tsx')).not.toMatch(/function SettingsGroup/);
     expect(source('components/SettingsSubsection.tsx')).toMatch(/function SettingsSubsection/);
-    expect(source('shared/context/index.ts')).not.toMatch(/usePanelContext/);
-    expect(source('shared/context/index.ts')).toMatch(/PanelContextProvider/);
+    expect(source('context/index.ts')).not.toMatch(/usePanelContext/);
+    expect(source('context/index.ts')).not.toMatch(/PanelContextProvider/);
+    expect(source('context/index.ts')).toMatch(/DarkModeProvider/);
     expect(source('features/sequence/openSequenceFile.ts')).toMatch(/function openSequencePackage/);
     expect(source('features/document-opening/compat.ts')).not.toMatch(
       /function openSequencePackage/

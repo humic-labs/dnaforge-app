@@ -1,5 +1,5 @@
 import { platform } from '../../platform';
-import { useCanvasStore } from '../../features/canvas/public/store';
+import { useCanvasStore } from '../../features/canvas/store';
 import { assertComparisonProjectionReference } from '../../features/sequence/comparison-projection-binding';
 import { NATIVE_COMPARISON_FIXTURE } from './native-comparison-fixture';
 import { materializeNativeProjectionSource } from './native-projection-source-fixture';

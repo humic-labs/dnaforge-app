@@ -6,7 +6,7 @@ import type { DiscoveryRanker } from '../../../shared/discovery-ranking';
 import { platform } from '../../../platform';
 import { managedSkillLocator, selectManagedSkills, type AgentManagedSkill } from '../../../shared/agent-capability-controls';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { getUserFolders } from './path-utils';
 
 const PROVIDERS = ['codex-sdk', 'claude-agent-sdk', 'grok-acp'] as const;
