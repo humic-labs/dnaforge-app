@@ -115,9 +115,9 @@ try {
     );
   }
 
-  await expect.poll(async () => Object.keys((await ribbon())?.atoms ?? {})).toEqual(['37', '99']);
   await view.click();
   await page.locator('[data-menu-item-id="cartoon"]').click();
+  await expect.poll(async () => Object.keys((await ribbon())?.atoms ?? {})).toEqual(['37', '99']);
   await color.selectOption('chain');
   await expect
     .poll(ribbon)
