@@ -2801,7 +2801,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   const trackViewSession = useTrackViewSessionSource(tab, {
     referenceName: assembly?.displayName ?? tab.label,
     autosave: {
-      workspaceRoot: workspaceRoot ?? undefined,
+      workspaceRoot: workspaceFolders.find((folder) => folder.path === workspaceRoot)?.path,
       editRevision: trackEditRevision,
       selection: indexedLayers.liveSelection,
     },
