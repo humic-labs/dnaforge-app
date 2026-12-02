@@ -268,7 +268,6 @@ export function registerTerminalIpc(
     } else await saveQueue;
     await terminals.dispose();
   };
-  mainIpc.handle('terminal:focus', (event, id) => keyboardFocus.focus(owner(event), id));
   mainIpc.handle(
     'terminal:paste',
     async (event, id: string, warnMultiline: boolean): Promise<string> => {
@@ -288,6 +287,7 @@ export function registerTerminalIpc(
   );
   let policyQueue = Promise.resolve();
   handleGroup(terminalContract, {
+    focus: (event, id) => keyboardFocus.focus(owner(event), id),
     complete: (event, id, requestId) => terminals.complete(owner(event), id, requestId),
     cancelCompletions: (event, requestId) => terminals.cancelCompletions(owner(event), requestId),
     commitCompletion: (event, id, token) => terminals.commitCompletion(owner(event), id, token),

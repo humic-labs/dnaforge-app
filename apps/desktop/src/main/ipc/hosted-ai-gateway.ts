@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { isHostedNativeToolName, type HostedStreamEvent } from '@waypoint/hosted-ai-contract';
 import { userMessagePayload, userMessageValue, userToolLabel } from '@waypoint/user-messages';
-import { handleGroup, mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
+import { handleGroup, sendRendererIpc } from '../../shared/ipc-contract';
+import { hostedAiGatewayContract } from '../../shared/ipc/hosted-ai-gateway.contract';
 import { hostedAllowanceContract } from '../../shared/ipc/hosted-allowance.contract';
 
 import { HostedAiGatewayClient, resolveHostedAiGatewayUrl } from '../hosted-ai-gateway';
@@ -609,9 +610,6 @@ export function registerHostedAiGatewayHandlers(
         'Research Contribution was withdrawn during this DNAForge AI turn.'
       ),
   });
-  mainIpc.handle(HOSTED_AI_GATEWAY_PREPARE_CONTRIBUTION_CHANNEL, (event, request: unknown) =>
-    contributionGate.prepare(event.sender.id, request)
-  );
   const registerOwner = (owner: Electron.WebContents) => {
     if (owners.has(owner.id)) return;
     owners.set(owner.id, owner);
@@ -1307,17 +1305,19 @@ export function registerHostedAiGatewayHandlers(
   handleGroup(hostedAllowanceContract, {
     readIncludedAllowance: () => client.readIncludedAllowance(),
   });
-  mainIpc.handle(HOSTED_AI_GATEWAY_GET_ROUTE_AVAILABILITY_CHANNEL, async () => {
-    const result = await client.getRouteAvailability();
-    await appendHostedCodexRouteAvailabilityJournal({
-      userDataRoot: app.getPath('userData'),
-      result,
-    }).catch(() => console.error('[HostedCodex] Route availability journal write failed.'));
-    return result;
+  handleGroup(hostedAiGatewayContract, {
+    prepareContribution: (event, request: unknown) =>
+      contributionGate.prepare(event.sender.id, request),
+    getRouteAvailability: async () => {
+      const result = await client.getRouteAvailability();
+      await appendHostedCodexRouteAvailabilityJournal({
+        userDataRoot: app.getPath('userData'),
+        result,
+      }).catch(() => console.error('[HostedCodex] Route availability journal write failed.'));
+      return result;
+    },
+    requestRawTraceDeletion: () => client.requestRawTraceDeletion(),
   });
-  mainIpc.handle(HOSTED_AI_GATEWAY_REQUEST_RAW_TRACE_DELETION_CHANNEL, () =>
-    client.requestRawTraceDeletion()
-  );
 
   unsubscribeHostedAuth?.();
   unsubscribeHostedAuth = subscribeAuthState((state) => {

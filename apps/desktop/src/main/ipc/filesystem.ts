@@ -7,6 +7,8 @@ import { assertWorkspaceContentPublicationWritable } from './workspace-content-p
 import { nativeDocuments } from '../features/native-documents';
 
 import { handleGroup, mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
+import { fsPackagesContract } from '../../shared/ipc/fs-packages.contract';
+import { convertFileSrcContract } from '../../shared/ipc/convert-file-src.contract';
 import { sequenceAlignmentHistoryContract } from '../../shared/ipc/sequence-alignment-history.contract';
 import { app, BrowserWindow } from 'electron';
 
@@ -292,9 +294,11 @@ export function registerFilesystemHandlers(): void {
     }
   );
 
-  mainIpc.handle(
-    'fs:publishNotebookPackageV2',
-    async (event, input: SerializablePublishNotebookPackageInput) => {
+  handleGroup(fsPackagesContract, {
+    publishNotebookPackageV2InMain: async (
+      event,
+      input: SerializablePublishNotebookPackageInput
+    ) => {
       const workspaceRoot = await assertSafePath(input.workspaceRoot, { requireAbsolute: true });
       const packageRoot = await withSafeWritablePath(input.packageRoot, async (path) => path);
       const { getDb } = await import('./database');
@@ -317,12 +321,11 @@ export function registerFilesystemHandlers(): void {
             );
           }),
       });
-    }
-  );
-
-  mainIpc.handle(
-    'fs:migrateNotebookPackageAtPath',
-    async (event, input: MigrateNotebookPackageAtPathInput) => {
+    },
+    migrateNotebookPackageAtPathInMain: async (
+      event,
+      input: MigrateNotebookPackageAtPathInput
+    ) => {
       const workspaceRoot = await assertSafePath(input.workspaceRoot, { requireAbsolute: true });
       const packageRoot = await withSafeWritablePath(input.packageRoot, async (path) => path, {
         requireAbsolute: true,
@@ -346,12 +349,11 @@ export function registerFilesystemHandlers(): void {
             { requireAbsolute: true }
           ),
       });
-    }
-  );
-
-  mainIpc.handle(
-    'fs:prepareNotebookPackageRename',
-    async (event, input: Omit<PrepareNotebookPackageRenameInput, 'now'>) => {
+    },
+    prepareNotebookPackageRenameInMain: async (
+      event,
+      input: Omit<PrepareNotebookPackageRenameInput, 'now'>
+    ) => {
       const workspaceRoot = await assertSafePath(input.workspaceRoot, { requireAbsolute: true });
       const [packageRoot, nextPackageRoot] = await withSafeWritablePaths(
         [{ path: input.packageRoot }, { path: input.nextPackageRoot }],
@@ -385,12 +387,11 @@ export function registerFilesystemHandlers(): void {
             }
           ),
       });
-    }
-  );
-
-  mainIpc.handle(
-    'fs:recoverNotebookPackageRenameIfNeeded',
-    async (event, input: RecoverNotebookPackageRenameInput) => {
+    },
+    recoverNotebookPackageRenameIfNeededInMain: async (
+      event,
+      input: RecoverNotebookPackageRenameInput
+    ) => {
       const workspaceRoot = await assertSafePath(input.workspaceRoot, { requireAbsolute: true });
       const packageRoot = await withSafeWritablePath(input.packageRoot, async (path) => path, {
         requireAbsolute: true,
@@ -418,12 +419,8 @@ export function registerFilesystemHandlers(): void {
             { requireAbsolute: true }
           ),
       });
-    }
-  );
-
-  mainIpc.handle(
-    'fs:packageSequenceFile',
-    async (
+    },
+    packageSequenceFile: async (
       event,
       filePath: string,
       options?: {
@@ -491,12 +488,8 @@ export function registerFilesystemHandlers(): void {
           };
         })
       );
-    }
-  );
-
-  mainIpc.handle(
-    'fs:createPackageScratch',
-    async (event, packageRoot: string, mutationToken?: string) => {
+    },
+    createPackageScratch: async (event, packageRoot: string, mutationToken?: string) => {
       const rendererGeneration = mutationRendererLifecycle.register(event.sender);
       const assertRendererCurrent = (): void =>
         mutationRendererLifecycle.assertCurrent(event.sender, rendererGeneration);
@@ -573,26 +566,26 @@ export function registerFilesystemHandlers(): void {
         releaseWorkspaceMutation?.();
         throw error;
       }
-    }
-  );
-
-  mainIpc.handle('fs:removePackageScratch', async (event, cleanupToken: string) => {
-    const mutationPath = packageScratchCapabilities.mutationPathForOwnedLease(
-      cleanupToken,
-      event.sender.id
-    );
-    return withSafeWritablePath(mutationPath, async () => {
-      const { getDb } = await import('./database');
-      await assertUnversionedRendererFilesystemMutationAllowed(getDb(), event.sender.id, [
-        mutationPath,
-      ]);
-      return packageScratchCapabilities.remove(cleanupToken, event.sender.id);
-    });
-  });
-
-  mainIpc.handle(
-    'fs:renamePackageScratchMember',
-    async (event, cleanupToken: string, oldPath: string, newPath: string) => {
+    },
+    removePackageScratch: async (event, cleanupToken: string) => {
+      const mutationPath = packageScratchCapabilities.mutationPathForOwnedLease(
+        cleanupToken,
+        event.sender.id
+      );
+      return withSafeWritablePath(mutationPath, async () => {
+        const { getDb } = await import('./database');
+        await assertUnversionedRendererFilesystemMutationAllowed(getDb(), event.sender.id, [
+          mutationPath,
+        ]);
+        return packageScratchCapabilities.remove(cleanupToken, event.sender.id);
+      });
+    },
+    renamePackageScratchMember: async (
+      event,
+      cleanupToken: string,
+      oldPath: string,
+      newPath: string
+    ) => {
       return withSafeWritablePaths(
         [{ path: oldPath }, { path: newPath }],
         async ([safeOldPath, safeNewPath]) => {
@@ -609,12 +602,14 @@ export function registerFilesystemHandlers(): void {
           );
         }
       );
-    }
-  );
+    },
+  });
 
-  mainIpc.handle('fs:convertFileSrc', async (_event, filePath: string) => {
-    await assertSafePath(filePath);
-    return `file://${filePath}`;
+  handleGroup(convertFileSrcContract, {
+    convertFileSrc: async (_event, filePath: string) => {
+      await assertSafePath(filePath);
+      return `file://${filePath}`;
+    },
   });
 
   const activeWatchers = new Map<string, FSWatcher>();
