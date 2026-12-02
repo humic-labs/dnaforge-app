@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AcceptedAssemblyOligoUse } from '../../assembly/public/accepted-oligo-uses';
-import type { SavedPrimerLink } from '../../design/public/saved-primer-links';
+import type { AcceptedAssemblyOligoUse } from '../../assembly/accepted-oligo-uses';
+import type { SavedPrimerLink } from '../../design/saved-primer-links';
 import { useDesignStore } from '../../design/public/store';
 import type { DesignPrimer, SequenceDesign } from '../../design/public/types';
 import {
@@ -14,16 +14,16 @@ import { PrimerAssemblyUses } from './PrimerAssemblyUses';
 const navigation = vi.hoisted(() => ({ openDocument: vi.fn() }));
 const acceptedAssemblies = vi.hoisted(() => ({ acceptedAssemblyUsesOfOligo: vi.fn() }));
 
-vi.mock('../../document-opening/public/open-document', () => ({
+vi.mock('../../document-opening/open-document', () => ({
   openDocument: navigation.openDocument,
 }));
 
-vi.mock('../../assembly/public/accepted-oligo-uses', () => ({
+vi.mock('../../assembly/accepted-oligo-uses', () => ({
   acceptedAssemblyUsesOfOligo: acceptedAssemblies.acceptedAssemblyUsesOfOligo,
 }));
 
-vi.mock('../../junction-workbench/public/settings', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../junction-workbench/public/settings')>()),
+vi.mock('../../junction-workbench/settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../junction-workbench/settings')>()),
   describeAssemblyTmContext: (polymerase?: string | null) => ({
     evaluates: 'binding-part' as const,
     modelLabel: polymerase === 'q5' ? 'NEB Q5' : 'Default (SantaLucia)',

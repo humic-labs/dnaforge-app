@@ -6,7 +6,7 @@ import { getSequenceDocumentMetadata } from '@waypoint/sequence-utils';
 import type { getFileSystem } from '../../../hooks/useMockedFileSystem';
 import { useSequence } from './useSequence';
 import { useSequenceStore } from '../store';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import {
   parseBinarySequenceFileAsAnnotated,

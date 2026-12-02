@@ -7,14 +7,14 @@ import { findWorkspaceRootForPath } from '../../db/workspace-catalog';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { inferCatalogFileKind } from '../../shared/catalog-file-kind';
 import { resolveNativeFastaSourceAuthority } from '../../services/native-catalog-destination';
-import { isEntityArtifactPath } from '../lims/public/entity-artifact';
-import { presentDocument } from '../canvas/public/present-document';
-import { useCanvasStore } from '../canvas/public/store';
+import { isEntityArtifactPath } from '../../shared/entity-artifact';
+import { presentDocument } from '../canvas/present-document';
+import { useCanvasStore } from '../canvas/store';
 import {
   cancelledDocumentOpen,
   type DocumentOpenResult,
-} from '../canvas/public/document-presentation';
-import type { TabType } from '../canvas/public/types';
+} from '../canvas/document-presentation';
+import type { TabType } from '../canvas/types';
 import type { OpenDocumentRequest, OpenFileDocumentRequest } from './types';
 import { registerPendingReadableContent } from '../../lib/readable-content-telemetry';
 import { beginPdfRead } from '../pdf/public/telemetry';
@@ -47,7 +47,7 @@ type FileDocumentKind =
   | 'table';
 
 const openWorkspace: FileHandler = async (request) =>
-  (await import('../page/public/open-workspace-document')).openWorkspaceDocument(request);
+  (await import('../page/open-workspace-document')).openWorkspaceDocument(request);
 
 async function openLiteral(
   request: OpenFileDocumentRequest,
@@ -124,7 +124,7 @@ export async function awaitTrackViewPresentation(
 }
 
 const openSequence: FileHandler = async (request) =>
-  (await import('../sequence/public/openSequenceFile')).openSequenceFileResult({
+  (await import('../sequence/openSequenceFile')).openSequenceFileResult({
     ...request.sequenceOptions,
     filePath: request.target.path,
     label: request.label,
@@ -174,16 +174,16 @@ const fileHandlers = {
     return result;
   },
   'molecular-document': async (request) =>
-    (await import('../molecular-documents/public/open')).openMolecularDocument(
+    (await import('../molecular-documents/open')).openMolecularDocument(
       request.target.path,
       request
     ),
   'track-view': async (request) => openTrackViewTarget(request.target.path, request),
   entity: async (request) =>
-    (await import('../lims/public/open-entity-artifact')).openEntityArtifact(request),
+    (await import('../lims/open-entity-artifact')).openEntityArtifact(request),
   sequence: openSequence,
   structure: async (request) =>
-    (await import('../structure-files/public/openStructureFile')).openStructureFileResult({
+    (await import('../structure-files/openStructureFile')).openStructureFileResult({
       ...request.structureOptions,
       filePath: request.target.path,
       label: request.label,
@@ -193,7 +193,7 @@ const fileHandlers = {
   page: openWorkspace,
   design: openWorkspace,
   primer: async (request) =>
-    (await import('../primers/public/open-primer-document')).openPrimerDocument(request),
+    (await import('../primers/open-primer-document')).openPrimerDocument(request),
   protein: (request) => openLiteral(request, 'protein'),
   text: openLiteral,
   file: openLiteral,
@@ -351,7 +351,7 @@ async function dispatchDocument(request: OpenDocumentRequest): Promise<DocumentO
     });
   }
   if (target.kind === 'sequence-document' || target.kind === 'sequence-package') {
-    const opener = await import('../sequence/public/openSequenceFile');
+    const opener = await import('../sequence/openSequenceFile');
     if (request.signal?.aborted) return cancelledDocumentOpen();
     const options = {
       ...request.sequenceOptions,
@@ -378,7 +378,7 @@ async function dispatchDocument(request: OpenDocumentRequest): Promise<DocumentO
           'Molecular results must open through their verified document reference or document file.',
       };
     if (target.tabType === 'record') {
-      return (await import('../lims/public/open-entity-artifact')).openSavedEntityRecord(
+      return (await import('../lims/open-entity-artifact')).openSavedEntityRecord(
         target.entityId,
         request
       );

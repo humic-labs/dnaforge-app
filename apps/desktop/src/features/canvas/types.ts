@@ -4,7 +4,7 @@ import type {
   IndexedGenomeTabState,
   IndexedGenomeViewRestoreCommand,
 } from '../../shared/indexed-genome';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
 import type { StructureInspection } from '../structure-drawer/public/inspection-types';
 import type { SourceFileView } from '../../shared/external-preview';
 import type {
@@ -15,7 +15,7 @@ import type { SequenceDocumentRef } from '../../shared/managed-sequence-document
 import type { CutSiteDisplayRequest } from '@waypoint/workspace-editor';
 import type { LegacyMigrationFastaRead } from '../../shared/legacy-migration-read';
 import type { FastaKindReadAuthority } from '../../shared/fasta-kind';
-import type { OligoOrderType } from '../primers/public/oligo-order-type';
+import type { OligoOrderType } from '../primers/oligo-order-type';
 
 export type EditableArtifactKind = 'primer' | 'protein' | 'assembly';
 

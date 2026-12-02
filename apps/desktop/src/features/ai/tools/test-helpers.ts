@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import type { SequenceDocumentRef } from '../../../shared/managed-sequence-document';
 
 let _uuidSeq = 0;

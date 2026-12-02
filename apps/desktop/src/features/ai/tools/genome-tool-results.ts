@@ -1,4 +1,4 @@
-import { toolFailure, type ToolStateChange } from '../../agent-bridge/public/tool-result';
+import { toolFailure, type ToolStateChange } from '../../agent-bridge/tool-result';
 
                                                                                    
 export function indexedViewToolFailure<Code extends string>(

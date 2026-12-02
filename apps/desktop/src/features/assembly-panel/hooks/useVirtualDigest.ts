@@ -8,7 +8,7 @@ import {
   sortCutSitesByPosition,
 } from '@waypoint/sequence-utils';
 import type { RestrictionDigestEnd } from '../../design/public/types';
-import { createRestrictionDigestEnd } from '../../design/public/restriction-digest';
+import { createRestrictionDigestEnd } from '../../design/restriction-digest';
 
 export interface OverhangInfo {
   sequence: string;

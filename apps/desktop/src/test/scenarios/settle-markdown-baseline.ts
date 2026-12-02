@@ -3,7 +3,7 @@ import { notebookPackagePaths } from '../../db/notebook-package';
 import { isAdoptableMarkdownPath } from '../../shared/markdown-notebook';
 import { normalizePathForBoundary, pathIsAtOrUnder } from '../../shared/path-boundary';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { waitForNativeFileDocumentReadiness } from '../../features/workspace/public/file-document-client';
+import { waitForNativeFileDocumentReadiness } from '../../features/workspace/file-document-client';
 import { openWorkspaceFromSource } from '../../features/workspace-loader/open-workspace-from-source';
 import { runWorkspaceReconcileOperation } from '../../services/workspace-operations';
 import type { AppScenario } from './types';

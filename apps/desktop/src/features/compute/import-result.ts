@@ -4,13 +4,13 @@ import { inferCatalogFileKind } from '../../shared/catalog-file-kind';
 import { getStructureFileFormat } from '../../shared/scientific-file-types';
 import { submittedEncodedMolecules } from '../../shared/encoded-molecule';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
-import { openDocument } from '../document-opening/public/open-document';
+import { openDocument } from '../document-opening/open-document';
 import type {
   ComputeImportDetails,
   ComputeJobRecord,
   ProteinInspectionComputeTarget,
 } from '../../shared/compute-jobs-ipc';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 import { buildDefaultMolecularDocument } from '../../shared/default-molecular-view';
 import {
   MOLECULAR_DOCUMENT_SUFFIX,

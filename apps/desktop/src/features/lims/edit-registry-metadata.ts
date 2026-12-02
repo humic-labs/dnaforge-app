@@ -1,8 +1,8 @@
 import type { LimsRegistrySummary } from '../../shared/lims';
 import { getCurrentCatalogFileForEntity } from '../../db/workspace-catalog';
-import { openDocument } from '../document-opening/public/open-document';
-import { useCanvasStore } from '../canvas/public/store';
-import type { MetadataEditorTabType } from '../canvas/public/types';
+import { openDocument } from '../document-opening/open-document';
+import { useCanvasStore } from '../canvas/store';
+import type { MetadataEditorTabType } from '../canvas/types';
 import { openLimsEntity, isLimsEntityOpened } from './open-entity';
 
 export async function editRegistryMetadata(

@@ -1,5 +1,5 @@
 import { reportSaveFailure } from '../../../lib/report-save-failure';
-import { useDocumentLifecycle } from '../../../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import {
   toUserMessage,
   withUserMessage,
@@ -8,7 +8,7 @@ import {
   userMessage,
 } from '@waypoint/user-messages';
 import { DraftSaveOwner } from '../../../lib/draft-save-owner';
-import { subscribeLimsRegistrationChanged } from '../../lims/public/events';
+import { subscribeLimsRegistrationChanged } from '../../lims/events';
 import { SavedMolecularStructures } from '../../compute/public/SavedMolecularStructures';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { inferCatalogFileKind } from '../../../shared/catalog-file-kind';
@@ -17,14 +17,14 @@ import type { FastaKindReadAuthority } from '../../../shared/fasta-kind';
 import { resolveNativeFastaSourceAuthority } from '../../../services/native-catalog-destination';
 import { FastaKindReadStatus } from '../../../components/FastaKindReadStatus';
 import { getCatalogEntityForFilePath } from '../../../db/workspace-catalog';
-import { queryLimsEntities } from '../../lims/public/operations';
-import { resolveAminoAcidSequence } from '../../lims/public/protein-sequence';
+import { queryLimsEntities } from '../../lims/operations';
+import { resolveAminoAcidSequence } from '../../lims/protein-sequence';
 import type { AminoAcidSequenceRef, LimsEntity, ProteinSequenceRef } from '../../../shared/lims';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { useDrawerState } from '../../sequence/public/hooks/useDrawerState';
-import { SequenceDrawer } from '../../sequence/public/components/SequenceDrawer';
-import { StructureDrawerContent } from '../../structure-drawer/public/components/StructureDrawerContent';
-import { buildStructureDrawerRequestFromProteinEntity } from '../../structure-drawer/public/api/build-structure-request';
+import { useDrawerState } from '../../sequence/hooks/useDrawerState';
+import { SequenceDrawer } from '../../sequence/components/SequenceDrawer';
+import { StructureDrawerContent } from '../../structure-drawer/components/StructureDrawerContent';
+import { buildStructureDrawerRequestFromProteinEntity } from '../../structure-drawer/api/build-structure-request';
 import { useStructureDrawerStore } from '../../structure-drawer/public';
 import { useToastStore } from '../../../stores/toast-store';
 import { ProteinResidueTrack, type ProteinResidueSelection } from './ProteinResidueTrack';

@@ -4,16 +4,16 @@ import { fireEvent, render, waitFor } from '@testing-library/react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { MentionExtension } from '../editor/extensions/mention';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   getRegistryPresentationForTest,
   observeRegistryPresentation,
   presentDocument,
   resetRegistryPresentationForTest,
 } from '../../../test/fixtures/entity-reference-presentation';
-import type { OpenDocumentRequest } from '../../document-opening/public/types';
-import type { TabType } from '../../canvas/public/types';
-import type { DocumentOpenResult } from '../../canvas/public/document-presentation';
+import type { OpenDocumentRequest } from '../../document-opening/types';
+import type { TabType } from '../../canvas/types';
+import type { DocumentOpenResult } from '../../canvas/document-presentation';
 import {
   beginTelemetryEpisode,
   __resetTelemetryCorrelationForTests,
@@ -124,7 +124,7 @@ vi.mock('../../../db/workspace-catalog', () => ({
 }));
 vi.mock('../../../db/resolve-by-object-uuid', () => ({ resolveFileByObjectUuid: state.byUuid }));
 vi.mock('../../../db/resolve-by-content-hash', () => ({ resolveFileByContentHash: state.byHash }));
-vi.mock('../../primers/public/primer-references', () => ({
+vi.mock('../../primers/primer-references', () => ({
   getCanonicalOligoEntity: state.canonicalOligo,
 }));
 
@@ -146,11 +146,11 @@ vi.mock('../../../services/workspace-reconcile-lifecycle', () => ({
 vi.mock('../../sequence/public/sequence-package-product', () => ({
   resolveSequencePackageRootForProductPath: async () => null,
 }));
-vi.mock('../../document-opening/public/open-document', () => ({ openDocument: state.open }));
+vi.mock('../../document-opening/open-document', () => ({ openDocument: state.open }));
 vi.mock('../../document-opening/public/open-selected-document', () => ({
   openSelectedDocument: state.selected,
 }));
-vi.mock('../../lims/public/open-entity', () => ({
+vi.mock('../../lims/open-entity', () => ({
   openLimsEntity: state.lims,
   isLimsEntityOpened: (result: { status: string }) => result.status.startsWith('opened'),
 }));

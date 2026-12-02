@@ -8,13 +8,13 @@ import { LIMS_BUILTIN_ENTITY_SCHEMAS } from '../../shared/lims';
 import { EntityCreationHost } from './EntityCreationHost';
 import { supportsGenericEntityCreation } from './SchemaEntityCreationForm';
 import { openEntityCreation, useEntityCreationStore } from './entity-creation-store';
-import { EntityArtifactCreationProjectionError } from '../lims/public/record-entity-artifact';
-import type { EntityArtifactV2 } from '../lims/public/entity-artifact';
+import { EntityArtifactCreationProjectionError } from '../lims/record-entity-artifact';
+import type { EntityArtifactV2 } from '../../shared/entity-artifact';
 
 const commandMocks = vi.hoisted(() => ({ createEntity: vi.fn(), listSchemas: vi.fn() }));
 
-vi.mock('../lims/public/record-entity-artifact', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../lims/public/record-entity-artifact')>()),
+vi.mock('../lims/record-entity-artifact', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lims/record-entity-artifact')>()),
   recordEntityArtifact: commandMocks.createEntity,
 }));
 

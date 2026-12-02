@@ -7,7 +7,7 @@ import {
   deriveAssemblyIssues,
   issueBlocksGate,
   issuesToValidationErrors,
-} from '../../assembly/public/issues/assembly-issues';
+} from '../../assembly/issues/assembly-issues';
 import { realAssemblyPipelineAppScenario } from '../../../test/scenarios/assembly-real-pipeline';
 import type { SequenceDesign } from '../types';
 

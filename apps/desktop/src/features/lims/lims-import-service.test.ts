@@ -54,11 +54,11 @@ vi.mock('./register-open-sequence', () => ({
   isRegisterableOpenSequenceKind: () => false,
 }));
 
-vi.mock('../workspace-loader/public/workspace-created-telemetry', () => ({
+vi.mock('../workspace-loader/workspace-created-telemetry', () => ({
   createTrackedEmptyWorkspace: h.createTrackedEmptyWorkspace,
 }));
 
-vi.mock('../import-wizard/public/import-telemetry', () => ({
+vi.mock('../import-wizard/import-telemetry', () => ({
   createImportAttemptId: () => 'op-1',
   importElapsedMs: () => 5,
   importStartMark: () => 0,

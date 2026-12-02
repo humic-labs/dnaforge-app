@@ -3,7 +3,7 @@ import { useDocumentDraft } from '../../../shared/use-document-draft';
 import { serializePrimerArtifact, sha256Hex } from '../primer-artifact';
 import { publishedPrimerDraft, restorePrimerDraftSettings } from '../primer-draft-settings';
 import { reportSaveFailure } from '../../../lib/report-save-failure';
-import { useDocumentLifecycle } from '../../../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import {
   toUserMessage,
   withUserMessage,
@@ -13,17 +13,17 @@ import {
 } from '@waypoint/user-messages';
 import { EntityDetails } from '../../entity-details/public/EntityDetails';
 import { useOptionalEntityDetailsSession } from '../../entity-details/public/session';
-import { subscribeLimsRegistrationChanged } from '../../lims/public/events';
+import { subscribeLimsRegistrationChanged } from '../../lims/events';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRef } from 'react';
 import { observeWorkflowAction } from '../../../lib/workflow-telemetry';
 import { MetadataIcon } from '../../../components/icons';
 import { useToastStore } from '../../../stores/toast-store';
 import { useAuthStore } from '../../../stores/auth-store';
-import type { Tab } from '../../canvas/public/types';
-import { useCanvasStore } from '../../canvas/public/store';
+import type { Tab } from '../../canvas/types';
+import { useCanvasStore } from '../../canvas/store';
 import { useMetadataEditRequest } from '../../canvas/public/use-metadata-edit-request';
-import { SequenceDrawer } from '../../sequence/public/components/SequenceDrawer';
+import { SequenceDrawer } from '../../sequence/components/SequenceDrawer';
 import { createFileAuthoritativePrimer } from '../create-file-authoritative-primer';
 import type { CreatePrimerInput } from '../types';
 import { PrimerAssemblyUses } from './PrimerAssemblyUses';
@@ -37,7 +37,7 @@ import {
   type PendingPrimerArtifactPublication,
   type ReadPrimerArtifactResult,
 } from '../primer-artifact-service';
-import { requestTabClose } from '../../canvas/public/artifact-document-lifecycle';
+import { requestTabClose } from '../../canvas/artifact-document-lifecycle';
 import {
   oligoOrderTypeLabel,
   parseIdtOligoNotation,
@@ -48,7 +48,7 @@ import {
   NEW_DOCUMENT_BASELINE,
   useUnsavedDraftRecovery,
   type NewDraftPayload,
-} from '../../../shared/unsaved-draft-recovery';
+} from '../../../lib/unsaved-draft-recovery';
 
 interface PrimerCreationTabProps {
   tab: Tab;

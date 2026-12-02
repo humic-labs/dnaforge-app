@@ -8,13 +8,13 @@ import {
   type QuantitativeTrackPresentationV1,
 } from '@waypoint/genome-data';
 
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   applyTrackPresentationPatch,
   useLaneContractStore,
   type Lane,
   type TrackPresentationPatch,
-} from '../../sequence/public/lane-contract-store';
+} from '../../sequence/lane-contract-store';
 import { findOpenIndexedTab } from './indexed-current-view';
 import { HEX_COLOR_PATTERN } from '../../../shared/published-schema-patterns';
 import {
@@ -22,7 +22,7 @@ import {
   toolFailure,
   toolSuccess,
   type ToolFailure,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 
 const quantitativeSettingsSchema = z
   .object({

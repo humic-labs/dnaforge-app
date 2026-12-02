@@ -9,14 +9,14 @@ import {
   tmModelSelectValue,
   type TmModel,
   type TmConditions,
-} from '../design/public/algorithms/tm-model';
+} from '../../shared/primer-thermodynamics/tm-model';
 import {
   createTmCalculator,
   resolveTmModelWithSource,
   type TmCalculator,
   type TmCalculatorConfig,
   type TmModelResolution,
-} from '../design/public/algorithms/tm-service';
+} from '../../shared/primer-thermodynamics/tm-service';
 
 export type JunctionWorkbenchViewportVariant =
   | 'legacy-linked-camera'

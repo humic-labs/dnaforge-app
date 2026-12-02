@@ -6,10 +6,10 @@ import {
 } from '../../shared/managed-sequence-document';
 import { assertWorkspaceEditorsSettled } from '../../services/workspace-editor-mutation-state';
 import { useToastStore } from '../../stores/toast-store';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useSequenceStore } from './store';
 import { resolveSequenceDocument } from './sequence-document-repository';
-import { openDocument } from '../document-opening/public/open-document';
+import { openDocument } from '../document-opening/open-document';
 
 export function notifySavedAnnotationDocument(
   receipt: AnnotationDocumentApplyResponse,

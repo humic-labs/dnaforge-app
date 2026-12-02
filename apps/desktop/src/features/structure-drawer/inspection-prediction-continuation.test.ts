@@ -15,7 +15,7 @@ vi.mock('../../db/entity-references', () => ({
     fixture.rows.set(id, { ...row, data: JSON.stringify(changes.data) });
   }),
 }));
-vi.mock('../sequence/public/sequence-document-repository', async (importOriginal) => ({
+vi.mock('../sequence/sequence-document-repository', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveSequenceDocumentById: vi.fn(async (documentId) => ({
     documentId,
@@ -29,7 +29,7 @@ vi.mock('../scientific-document/services/desktop-scientific-documents', () => ({
     document: { content: fixture.content },
   })),
 }));
-vi.mock('../document-opening/public/open-document', () => ({
+vi.mock('../document-opening/open-document', () => ({
   openDocument: vi.fn(async () => {
     const tabId = useCanvasStore.getState().openTab('main', {
       type: 'sequence',
@@ -48,7 +48,7 @@ vi.mock('../document-opening/public/open-document', () => ({
   }),
 }));
 import { parseTextSequenceFileAsAnnotated } from '../../shared/parse-sequence-file';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { buildStructureDrawerRequestFromCds } from './api/build-structure-request';
 import {
@@ -57,7 +57,7 @@ import {
   structureInspectionId,
 } from './structure-inspection';
 import { attachInspectionPrediction, prepareInspectionPrediction } from './inspection-prediction';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 
 const genbank = `LOCUS       reference                 12 bp    DNA     linear   SYN 01-JAN-2026
 DEFINITION  Minimal prediction continuation reference.

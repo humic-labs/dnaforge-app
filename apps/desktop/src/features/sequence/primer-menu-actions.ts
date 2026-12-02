@@ -5,8 +5,8 @@ import {
   resolveWorkspaceEntityPath,
   workspacePathCandidates,
 } from '../../shared/resolve-entity-path';
-import { writePrimerIdtOrderClipboard } from '../sequence-clipboard/public/primer-clipboard';
-import type { BoundPrimer, Primer } from '../primers/public/types';
+import { writePrimerIdtOrderClipboard } from '../sequence-clipboard/primer-clipboard';
+import type { BoundPrimer, Primer } from '../../shared/primer-artifacts/types';
 
 export function boundPrimerForDisplay(
   display: { id: string; sourcePrimerId?: string },

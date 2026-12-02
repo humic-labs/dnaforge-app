@@ -7,7 +7,7 @@ import { NotebookLayoutControl } from './NotebookLayoutControl';
 import { FORMATTING_ICONS } from '../editor/lib/formatting-icons';
 import type { Editor } from '@tiptap/react';
 import { formatShortcut } from '@waypoint/ui-components/keyboard';
-import { Tooltip } from '@/shared/components';
+import { Tooltip } from '@/components/shared';
 import {
   HIGHLIGHT_COLORS,
   DEFAULT_HIGHLIGHT_COLOR,

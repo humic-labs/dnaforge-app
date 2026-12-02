@@ -14,7 +14,7 @@ import { openWorkspaceFromSource } from '../features/workspace-loader/open-works
 import {
   getCanonicalOligoEntity,
   resolveCanonicalPrimerReference,
-} from '../features/primers/public/primer-references';
+} from '../features/primers/primer-references';
 import { resolveExactNativeCatalogDestination } from './native-catalog-destination';
 import { parseLimsSchemaFields } from '../shared/lims';
 

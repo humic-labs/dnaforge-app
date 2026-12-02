@@ -23,7 +23,7 @@ import {
 import { CompactFilterSelect } from '@waypoint/ui-components';
 import { SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
 
-import { Button } from '../../../shared/components/Button';
+import { Button } from '../../../components/shared/Button';
 import { SettingsIcon } from '../../../components/icons';
 import type { SequenceDataLayerPresentation } from '../../../shared/sequence-data-layer';
 import type {

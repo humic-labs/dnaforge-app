@@ -7,7 +7,7 @@ import {
   type WorkTaskCommand,
 } from '@waypoint/domain-services';
 import { platform } from '../../platform';
-import { Button } from '../../shared/components/Button';
+import { Button } from '../../components/shared/Button';
 import type { WorkTaskRecord } from '../../shared/work-tasks-ipc';
 import { DateField, fieldClass } from './DateField';
 import { dateDraft, describeDate, fieldDate } from './task-form';

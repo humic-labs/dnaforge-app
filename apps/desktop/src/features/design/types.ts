@@ -1,8 +1,8 @@
-import type { AssemblyResult } from '../assembly/public/assembly-result-types';
+import type { AssemblyResult } from '../assembly/assembly-result-types';
 import type {
   AcceptedAssemblyHistoricalComponentSource,
   AcceptedAssemblyVersion,
-} from '../assembly/public/accepted-types';
+} from '../assembly/accepted-types';
 import type {
   AssemblyMethod,
   AssemblyMethodDraftSnapshot,

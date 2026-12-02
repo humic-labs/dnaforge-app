@@ -7,7 +7,7 @@
                                                   
    
 
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import {
   backtranslate,
@@ -16,8 +16,8 @@ import {
   BACKTRANSLATE_HOST_LABELS,
 } from '@waypoint/sequence-utils';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { queryLimsEntities } from '../../lims/public/operations';
-import { resolveAminoAcidSequence } from '../../lims/public/protein-sequence';
+import { queryLimsEntities } from '../../lims/operations';
+import { resolveAminoAcidSequence } from '../../lims/protein-sequence';
 import type { AminoAcidSequenceRef } from '../../../shared/lims';
 
 export const backtranslateSchema = z

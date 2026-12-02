@@ -1,4 +1,4 @@
-import { initDevConsole } from './shared/utils/devConsoleInit';
+import { initDevConsole } from './lib/dev-console-init';
 initDevConsole();
 import { installNativeWheelMetadataSource } from '@waypoint/platform/wheel-motion';
 import { installPresentationInput } from './presentation/browser-input';
@@ -43,13 +43,13 @@ import { initPlatform, platform } from './platform';
 import App from './App';
 import { StartupSurface, type StartupStage } from './startup/StartupSurface';
 import { prepareSequenceFonts } from './startup/sequence-fonts';
-import { ErrorBoundary } from './shared/components/ErrorBoundary';
+import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { isBrowserOnly } from './utils/environment';
 import {
   MacTeamIdCutoverBlocker,
   shouldShowMacTeamIdCutoverBlocker,
 } from './components/MacTeamIdCutoverBlocker';
-import { Providers } from './shared/context';
+import { Providers } from './context';
 import { CommandScopeProvider } from './commands';
 import './index.css';
 
@@ -202,10 +202,10 @@ if (new URLSearchParams(window.location.search).has('proteinExperimentWorker')) 
       }
       const { observeEntityViews } = await import('./services/observe-entity-views');
       const { initDirtyReporter, initSaveAllHandler, saveAllUnsavedWork } =
-        await import('./shared/dirty-reporter');
+        await import('./lib/dirty-reporter');
       const { startUnsavedSequenceRecovery } =
         await import('./features/sequence/unsaved-sequence-recovery');
-      const { offerUnsavedNewDrafts } = await import('./shared/unsaved-draft-recovery');
+      const { offerUnsavedNewDrafts } = await import('./lib/unsaved-draft-recovery');
       const { installLegacyUnsavedDiscard } = await import('./services/legacy-unsaved-discard');
       const { installBlankWindowFallback } = await import('./startup/blank-window-fallback');
       const { installRendererAgentBridge } =

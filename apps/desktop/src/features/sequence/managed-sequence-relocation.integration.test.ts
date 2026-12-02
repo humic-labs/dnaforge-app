@@ -21,7 +21,7 @@ import {
   sequencePackagePaths,
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useSequenceStore } from './store';
 import { managedSequenceRepository } from './managed-sequence-repository';

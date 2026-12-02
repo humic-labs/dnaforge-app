@@ -9,8 +9,8 @@ import {
   getCodonsForSingleCDS,
   type ResidueSelection,
 } from '@waypoint/workspace-editor';
-import { buildStructureDrawerRequestFromAnnotation } from '../../structure-drawer/public/api/build-structure-request';
-import type { StructureDrawerRequest } from '../../structure-drawer/public/types/structure-drawer';
+import { buildStructureDrawerRequestFromAnnotation } from '../../structure-drawer/api/build-structure-request';
+import type { StructureDrawerRequest } from '../../structure-drawer/types/structure-drawer';
 import type { Mutation } from '../types';
 import { deriveMutationProteinProduct } from './mutation-protein-product';
 

@@ -1,5 +1,5 @@
 import type { HomologyEncoding, SequenceDesign } from '../design/public/types';
-import { isRestrictionDigestRegion } from '../design/public/restriction-digest';
+import { isRestrictionDigestRegion } from '../design/restriction-digest';
 
 export type HomologyArmSide = 'left' | 'right';
 

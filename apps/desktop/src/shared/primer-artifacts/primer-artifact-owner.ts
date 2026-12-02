@@ -4,7 +4,7 @@ import { withUserMessage } from '@waypoint/user-messages';
 import type { createPrimerRecoveryServices } from './primer-recovery-owner';
 import type { LimsEntityActionInput } from '../lims';
 import type { ArtifactRegistryOperations } from '../artifact-operation-ports';
-import type { createCatalogRepository } from '../../db/catalog-repository';
+import type { createCatalogRepository } from '../catalog-repository';
 import type { SequenceDocumentResolver } from '../sequence-document-location';
 import type { createDnaSequenceOwner } from '../registry-artifacts/dna-sequence-owner';
 import type {

@@ -29,7 +29,7 @@ import {
   type LimsImportPlan,
   type LimsImportPlanColumn,
 } from '../../../shared/lims';
-import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '../../primers/public/primer-schema-contract';
+import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '../../../shared/primer-artifacts/primer-schema-contract';
 import { createLimsImportPlan, inspectLimsSource } from '../ingress';
 import { sheetSyncRowsFromImportPlan } from '../sheet-sync-import';
 import {

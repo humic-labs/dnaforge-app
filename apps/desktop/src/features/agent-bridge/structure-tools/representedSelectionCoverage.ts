@@ -1,7 +1,7 @@
 import { OrderedSet, SortedArray } from 'molstar/lib/mol-data/int';
 import type { Loci } from 'molstar/lib/mol-model/loci';
 import { StructureElement, Unit } from 'molstar/lib/mol-model/structure';
-import type { MolstarPlugin } from '../../page/public/embeds/structure3d/viewerCache';
+import type { MolstarPlugin } from '../../page/embeds/structure3d/viewerCache';
 
 export function representedSelectionCoverage(plugin: MolstarPlugin, loci: Loci) {
   if (loci.kind !== 'element-loci') return null;

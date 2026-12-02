@@ -14,7 +14,7 @@ import type { AssistantHostId } from '../features/ai/assistant-hosts';
 import { useCanvasStore } from '../features/canvas/store';
 import { getTabIcon, getTabIconForTab } from '../features/canvas/components/Tab';
 import { projectTabStripTab } from '../features/canvas/tab-menu-presentation';
-import { useSequenceStore } from '../features/sequence/public/store';
+import { useSequenceStore } from '../features/sequence/store';
 import { sequenceDocumentKey } from '../shared/managed-sequence-document';
 import { EmptyStateChatComposer } from './chat/EmptyStateChatComposer';
 import { getReleaseNote } from '../lib/release-notes';

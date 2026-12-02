@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import type { SequenceDataLayerTrackControls } from '../data-layers/useSequenceDataLayers';
 import { SequenceAnnotationTracksControl } from './SequenceAnnotationTracksPanel';
 

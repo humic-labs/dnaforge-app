@@ -1,6 +1,6 @@
 export { workspaceProjectsOutputSchema } from './workspace-edit-output-schemas';
 import { z } from 'zod';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   getWorkspaceProjectControl,
   listWorkspaceLibrary,
@@ -12,7 +12,7 @@ import {
   renameProject,
   removalWouldLeaveNoWorkspace,
 } from '../../workspace-loader/public/workspace-project-control';
-import { assertWorkspaceDocumentsClean } from '../../workspace/public/workspace-document-guards';
+import { assertWorkspaceDocumentsClean } from '../../workspace/workspace-document-guards';
 import { getCurrentWorkspaceScope, useWorkspaceStore } from '../../../stores/workspaceStore';
 import { contentFingerprint } from '../../../db/entity-substrate/adapter';
 import type { AgentProjectScope } from '../../../shared/agent-project-scope';

@@ -11,12 +11,12 @@ import { findWorkspaceRootForPath } from '../../db/workspace-catalog';
 import { parseTextSequenceFileAsAnnotated } from '../../shared/parse-sequence-file';
 import type { ProteinInspectionComputeTarget } from '../../shared/compute-jobs-ipc';
 import { useWorkspaceStore, getCurrentWorkspaceScope } from '../../stores/workspaceStore';
-import { useCanvasStore } from '../canvas/public/store';
-import { openDocument } from '../document-opening/public/open-document';
-import { resolveSequenceDocumentById } from '../sequence/public/sequence-document-repository';
-import { primerBindingToViewState } from '../sequence/public/primer-binding-viewstate';
+import { useCanvasStore } from '../canvas/store';
+import { openDocument } from '../document-opening/open-document';
+import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
+import { primerBindingToViewState } from '../sequence/primer-binding-viewstate';
 import { readDesktopScientificDocument } from '../scientific-document/public/read-desktop-scientific-document';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 import { buildStructureDrawerRequestFromCds } from './api/build-structure-request';
 import { inspectionProteinKey, type StructureInspection } from './structure-inspection';
 

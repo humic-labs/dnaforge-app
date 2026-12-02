@@ -7,7 +7,7 @@ import { isDesktopRuntime } from '../../utils/environment';
 import {
   registerNativeDocumentClientFlush,
   waitForNativeFileDocumentReadiness,
-} from '../workspace/public/file-document-client';
+} from '../workspace/file-document-client';
 import type {
   SequenceModelCommand,
   SequenceStore,

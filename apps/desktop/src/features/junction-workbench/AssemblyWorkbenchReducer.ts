@@ -12,14 +12,14 @@ import type {
 } from '../design/public/types';
 import { getComposedSequence } from '../design/public/types';
 import { IUPAC_EXPANSION } from '@waypoint/sequence-utils';
-import { parseIdtOligoNotation } from '../primers/public/oligo-modifications';
-import { anchorForGap } from '../design/public/spacer-invariants';
+import { parseIdtOligoNotation } from '../../shared/primer-artifacts/oligo-modifications';
+import { anchorForGap } from '../design/spacer-invariants';
 import {
   getEffectiveDesignRegions,
   isHomologyAssemblyMethod,
   isRestrictionDigestRegion,
-} from '../design/public/restriction-digest';
-import { switchAssemblyMethodPreservingDraft } from '../design/public/assembly-method-drafts';
+} from '../design/restriction-digest';
+import { switchAssemblyMethodPreservingDraft } from '../design/assembly-method-drafts';
 import {
   calculateGcContent,
   calculateNewEncodingForOverhang,
@@ -35,7 +35,7 @@ import {
   updatePrimerOverhangFromHomology,
   updatePrimerPbsLength,
   updatePrimerPbsWindow,
-} from '../design/public/algorithms/draft-assembly';
+} from '../design/algorithms/draft-assembly';
 import { createAppTmCalculator, useSettingsStore } from './settings';
 
 const defaultPcrTm = (): number => useSettingsStore.getState().defaultPcrTm;

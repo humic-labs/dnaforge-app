@@ -8,10 +8,10 @@ import { notebookDocumentSchema } from '../../../shared/notebook-document';
 export { notebookDocumentSchema } from '../../../shared/notebook-document';
 import type { JSONContent } from '@tiptap/core';
 import type {} from '@tiptap/starter-kit';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { usePageStore } from '../../page/public/store';
-import { getNotebookEditorControl } from '../../page/public/notebook-editor-control';
-import { useCanvasStore } from '../../canvas/public/store';
+import { getNotebookEditorControl } from '../../page/notebook-editor-control';
+import { useCanvasStore } from '../../canvas/store';
 import { contentFingerprint } from '../../../db/entity-substrate/adapter';
 import { canonicalNotebookJson } from '../../../db/notebook-markdown-codec';
 import { resolveWorkspaceScope } from '../../../db/workspace-catalog';
@@ -24,12 +24,12 @@ import {
 import {
   createWorkspaceNotebook,
   NotebookCreationError,
-} from '../../page/public/create-notebook-command';
-import { resolveOwningRootForPage } from '../../page/public/resolve-owning-root-for-page';
+} from '../../page/create-notebook-command';
+import { resolveOwningRootForPage } from '../../page/entity-ref/resolve-owning-root-for-page';
 import {
   executeTableEditorCommand,
   getTableEditorControl,
-} from '../../page/public/table-editor-control';
+} from '../../page/embeds/table/table-editor-control';
 import { resolveNotebookRichBlockNode } from '../../../db/notebook-content-extensions';
 import { getEntityReference } from '../../../db/entity-references';
 import {

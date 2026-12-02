@@ -35,7 +35,7 @@ vi.mock('./store', () => ({
   useStructure3dStore: (selector: (state: unknown) => unknown) =>
     selector({ registerStructure: vi.fn(), expandedStructures: {} }),
 }));
-vi.mock('../../../canvas/public/store', () => ({
+vi.mock('../../../canvas/store', () => ({
   useCanvasStore: (selector: (state: unknown) => unknown) =>
     selector({ panels: {}, openWithSmartPlacement: vi.fn() }),
 }));

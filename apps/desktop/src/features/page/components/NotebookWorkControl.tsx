@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { platform } from '../../../platform';
-import { Button } from '../../../shared/components/Button';
+import { Button } from '../../../components/shared/Button';
 import type {
   WorkNotebookPlacement,
   WorkPlacementIntent,

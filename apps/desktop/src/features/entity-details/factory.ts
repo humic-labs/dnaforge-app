@@ -1,6 +1,6 @@
 import { userMessage, toUserMessage, UserMessageError } from '@waypoint/user-messages';
-import { setSequenceGeneticCodeOnDocument } from '../sequence/public/set-sequence-genetic-code';
-import { resolveSequenceDocumentById } from '../sequence/public/sequence-document-repository';
+import { setSequenceGeneticCodeOnDocument } from '../sequence/set-sequence-genetic-code';
+import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
 import { platform } from '../../platform';
 import { SavedDocumentCompletionError } from '../../services/saved-document-completion';
 import {
@@ -18,10 +18,10 @@ import { parseTextSequenceFileAsAnnotated } from '../../shared/parse-sequence-fi
 import { readStableWorkspaceGeneration } from '../../services/workspace-sync-renderer-generation';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { reconcileWorkspaceAfterFilesChanged } from '../../services/workspace-operations';
-import { managedSequenceRepository } from '../sequence/public/managed-sequence-repository';
-import { useSequenceStore } from '../sequence/public/store';
-import { useCanvasStore } from '../canvas/public/store';
-import { getLimsRegistryPreview, getLimsSchemas } from '../lims/public/operations';
+import { managedSequenceRepository } from '../sequence/managed-sequence-repository';
+import { useSequenceStore } from '../sequence/store';
+import { useCanvasStore } from '../canvas/store';
+import { getLimsRegistryPreview, getLimsSchemas } from '../lims/operations';
 import { prepareRegistryMetadataEdit } from '../lims/public/registry-metadata-edit';
 import {
   loadSavedEntityRecord,
@@ -32,8 +32,8 @@ import {
   listProjectEditFolders,
   mergeProjectEditFolders,
 } from '../workspace-loader/public/project-edit-folders';
-import { currentGeneticCodeChoice } from '../sequence/public/components/GeneticCodeControl';
-import { geneticCodeOverrideFor } from '../sequence/public/genetic-code-field-model';
+import { currentGeneticCodeChoice } from '../sequence/components/GeneticCodeControl';
+import { geneticCodeOverrideFor } from '../sequence/genetic-code-field-model';
 import type { EntityDetailsDefinition, EntityDetailsTarget, EntityDetailsValues } from './types';
 
 import { createEntityDetailsFactory } from './adapter-factory';

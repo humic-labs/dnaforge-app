@@ -7,9 +7,9 @@ import { emitRegistryChanged } from '../../../shared/registry-events';
 import {
   projectSavedTrackView,
   TRACK_VIEW_LIBRARY_CHANGED,
-} from '../../sequence/public/track-view-library';
+} from '../../sequence/track-view-library';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { resultTool, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure } from '../../agent-bridge/tool-result';
 
 export function createTrackViewsTool(folders: WorkspaceFolder[]) {
   return resultTool({

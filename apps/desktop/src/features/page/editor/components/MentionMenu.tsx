@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { ProjectRootIcon } from '../../../../components/icons/glyphs';
 import { Button } from '../../../../components/ui';
-import { Kbd } from '../../../../shared/components/Kbd';
+import { Kbd } from '../../../../components/shared/Kbd';
 import type { Entity, EntityGroup, EntityLinkCategory, EntityType } from '../lib/search';
 import {
   entityLocationLabel,

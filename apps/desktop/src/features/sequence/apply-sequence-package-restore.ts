@@ -9,9 +9,9 @@ import type {
 import { assertWorkspaceEditorsSettled } from '../../services/workspace-editor-mutation-state';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import { runWorkspaceReconcileOperation } from '../../services/workspace-operations';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { gitCommitPaths, gitRepoRoot } from '../workspace/public/git';
-import { useSequenceStore } from './public/store';
+import { useSequenceStore } from './store';
 
 export interface SequenceRestoreDeliveredResult extends SequenceRestoreApplyResult {
   delivery: {

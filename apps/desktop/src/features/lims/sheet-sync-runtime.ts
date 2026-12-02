@@ -12,7 +12,7 @@ import {
   gitHead,
   gitShowCommit,
 } from '../workspace/public/git';
-import { readPrimerArtifactAtPath } from '../primers/public/primer-artifact-service';
+import { readPrimerArtifactAtPath } from '../primers/primer-artifact-service';
 import { queryLimsEntities } from './operations';
 import { persistImportSet } from './import-set';
 import { parseGoogleSyncSource } from './google-sync-source';

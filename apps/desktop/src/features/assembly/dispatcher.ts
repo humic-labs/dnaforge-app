@@ -9,8 +9,8 @@ import {
   normalizeAssemblySlots,
   normalizeRegionInput,
   withAssemblySlotStructure,
-} from '../design/public/assembly-slots';
-import { computeDraftAssembly } from '../design/public/algorithms/draft-assembly';
+} from '../design/assembly-slots';
+import { computeDraftAssembly } from '../design/algorithms/draft-assembly';
 import {
   type AssemblyState,
   type AssemblyWorkbenchDesignState,
@@ -20,16 +20,16 @@ import {
   type SequenceDesign,
   type ValidationError,
 } from '../design/public/types';
-import { repositionSpacersFromAnchors } from '../design/public/spacer-invariants';
+import { repositionSpacersFromAnchors } from '../design/spacer-invariants';
 import {
   getComposedSequenceForDesign,
   getEffectiveDesignRegions,
   isHomologyAssemblyMethod,
-} from '../design/public/restriction-digest';
+} from '../design/restriction-digest';
 import {
   recomputeHomologyMetadata,
   recomputePrimers,
-} from '../design/public/algorithms/draft-assembly';
+} from '../design/algorithms/draft-assembly';
 import {
   assemblyCommands,
   isEditorCommand,
@@ -50,18 +50,18 @@ import {
   type Result,
 } from './refusals';
 import { transitionAssemblyState } from './state-machine';
-import { createAppTmCalculator, useSettingsStore } from '../junction-workbench/public/settings';
+import { createAppTmCalculator, useSettingsStore } from '../junction-workbench/settings';
 import {
   deriveAssemblyIssues,
   issueBlocksGate,
   issuesToValidationErrors,
 } from './issues/assembly-issues';
 import { beginToolOperation, type ToolOperation } from '../../lib/analytics-operation';
-import { isGoldenGateFixedRegionOrderCompatible } from '../design/public/assembly-rail-reorder';
-import { isGoldenGateSchemaStructureLocked } from '../design/public/golden-gate-schema';
+import { isGoldenGateFixedRegionOrderCompatible } from '../design/assembly-rail-reorder';
+import { isGoldenGateSchemaStructureLocked } from '../design/golden-gate-schema';
 import { preserveHistoricalComputedChoices } from './historical-component-composition';
-import { restoreAssemblyPrimerEditIntents } from '../junction-workbench/public/AssemblyWorkbenchReducer';
-import { ensureAssemblyWorkbenchIdentity } from '../junction-workbench/public/AssemblyWorkbenchIdentity';
+import { restoreAssemblyPrimerEditIntents } from '../junction-workbench/AssemblyWorkbenchReducer';
+import { ensureAssemblyWorkbenchIdentity } from '../junction-workbench/AssemblyWorkbenchIdentity';
 
 export type AssemblyStoreAdapter = {
   getDesign: (designId: string) => SequenceDesign | undefined;

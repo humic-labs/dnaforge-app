@@ -18,7 +18,7 @@ import {
   SEQUENCE_INTRINSIC_FIELD_DEFINITIONS,
   isDerivedSequencePropertyField,
 } from '../../../../shared/sequence-entity-schema';
-import { SchemaOriginBadge } from '../../../../shared/components/SchemaOriginBadge';
+import { SchemaOriginBadge } from '../../../../components/shared/SchemaOriginBadge';
 import { defineLimsSchema, refineLimsSchema } from '../../operations';
 import type { RegistrySchemaSource } from './registry-schema-library-types';
 

@@ -24,14 +24,14 @@ import {
   resumePrimerArtifactSave,
   PrimerAcceptedSavePendingError,
   updatePrimerArtifactContent,
-} from '../primers/public/primer-artifact-service';
+} from '../primers/primer-artifact-service';
 import {
   primerSequenceValidationMessage,
   validatePrimerSequence,
-} from '../primers/public/primer-validation';
-import { parseIdtOligoNotation } from '../primers/public/oligo-modifications';
-import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '../primers/public/primer-schema-contract';
-import { getLimsSchemas } from '../lims/public/operations';
+} from '../primers/primer-validation';
+import { parseIdtOligoNotation } from '../../shared/primer-artifacts/oligo-modifications';
+import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '../../shared/primer-artifacts/primer-schema-contract';
+import { getLimsSchemas } from '../lims/operations';
 import {
   primerArtifactMetadataFields,
   type PrimerEntitySchemaSnapshot,
@@ -213,7 +213,7 @@ export async function oligoDefinition(
             })
           );
           if (next.notation !== scientific.notation) {
-            const { primerServices } = await import('../primers/public/primer-services');
+            const { primerServices } = await import('../primers/primer-services');
             for (const sequenceId of new Set(
               loaded.resolvedBindings.map((binding) => binding.sequenceId)
             ))

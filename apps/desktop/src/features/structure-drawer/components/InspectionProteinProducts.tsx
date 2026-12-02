@@ -1,6 +1,6 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { toUserMessage } from '@waypoint/user-messages';
-import type { MolecularComparison } from '../../page/public/embeds/structure3d/molecularView';
+import type { MolecularComparison } from '../../page/embeds/structure3d/utils/molecularView';
 import { useState } from 'react';
 import { listSavedMolecularViews } from '../../../db/entity-references';
 import { getCurrentWorkspaceScope } from '../../../stores/workspaceStore';

@@ -692,7 +692,7 @@ async function applyPresetTrackViewCompositionIfAny(
   if (preset.trackViewLocalSources) {
     const [{ platform }, { admitIndexedBigWigRequest }] = await Promise.all([
       import('../../platform'),
-      import('../../features/sequence/public/indexed-track-admission'),
+      import('../../features/sequence/indexed-track-admission'),
     ]);
     const projectRoot = await platform().path.projectRoot();
     if (!projectRoot) {

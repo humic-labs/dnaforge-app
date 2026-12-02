@@ -6,21 +6,21 @@ import {
   type InternalCutSite,
   type OverhangConflict,
   type OverhangConflictType,
-} from '../../design/public/validation/golden-gate-overhangs';
+} from '../../design/validation/golden-gate-overhangs';
 import {
   GIBSON_MIN_HOMOLOGY_LENGTH,
   GIBSON_MAX_HOMOLOGY_LENGTH,
 } from '../../design/public/validation-constants';
-import { isHomologyAssemblyMethod } from '../../design/public/restriction-digest';
-import { findDuplicateSpacerGroups } from '../../design/public/spacer-invariants';
+import { isHomologyAssemblyMethod } from '../../design/restriction-digest';
+import { findDuplicateSpacerGroups } from '../../design/spacer-invariants';
 import type {
   DesignRegion,
   GoldenGateEnzyme,
   SequenceDesign,
   ValidationError,
 } from '../../design/public/types';
-import type { VirtualDigestDiagnosticKind } from '../../assembly-panel/public/hooks/useVirtualDigest';
-import type { AssemblyWorkbenchErrorCode } from '../../junction-workbench/public/AssemblyWorkbenchContract';
+import type { VirtualDigestDiagnosticKind } from '../../assembly-panel/hooks/useVirtualDigest';
+import type { AssemblyWorkbenchErrorCode } from '../../junction-workbench/AssemblyWorkbenchContract';
 
 export type AssemblyIssueSeverity = 'error' | 'warning' | 'info';
 

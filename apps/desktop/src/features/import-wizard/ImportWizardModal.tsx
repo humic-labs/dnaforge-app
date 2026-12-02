@@ -12,12 +12,12 @@ import {
 import type { NucleicAcid } from '@waypoint/sequence-utils';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { safeFocus } from '../../shared/utils/safeFocus';
-import type { ImportWizardState, ImportItem } from '../workspace-loader/public/import-wizard-state';
+import type { ImportWizardState, ImportItem } from '../workspace-loader/import-wizard-state';
 import {
   importItemSourcePath,
   isImportableItem,
-} from '../workspace-loader/public/import-wizard-state';
-import type { ImportDestination } from '../workspace-loader/public/resolve-import-destination';
+} from '../workspace-loader/import-wizard-state';
+import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 import { wizardReducer, confirmButton, type WizardAction } from './wizard-reducer';
 import { allImportablePlaced } from './import-placement';
 import { WorkspaceFolderPicker } from '../../components/WorkspaceFolderPicker';

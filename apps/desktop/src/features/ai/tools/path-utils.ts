@@ -6,18 +6,18 @@ import {
   isAbsolutePathLike,
   pathRelativeToBoundary,
 } from '../../../shared/path-boundary';
-import { useCanvasStore } from '../../canvas/public/store';
-import { useSequenceStore } from '../../sequence/public/store';
+import { useCanvasStore } from '../../canvas/store';
+import { useSequenceStore } from '../../sequence/store';
 import {
   resolveSequenceDocument,
   resolveCanonicalSequenceDocumentById,
-} from '../../sequence/public/sequence-document-repository';
+} from '../../sequence/sequence-document-repository';
 import { looksLikeWorkspacePath } from '../../../shared/resolve-entity-path';
 import {
   getUserFolders,
   normalizeAbsolutePath,
   type ResolvedMultiRootPath,
-} from '../../workspace/public/path-resolve';
+} from '../../workspace/path-resolve';
 import {
   annotationsToBiologyFeatures,
   parseBiologyFile,
@@ -34,7 +34,7 @@ export {
   resolveMultiRootPath,
   resolveWorkspacePath,
   type ResolvedMultiRootPath,
-} from '../../workspace/public/path-resolve';
+} from '../../workspace/path-resolve';
 
 export interface ResolvedOpenTabWorkspaceBasename extends ResolvedMultiRootPath {
   documentId: string | null;

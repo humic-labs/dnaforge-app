@@ -1,4 +1,4 @@
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool, DesignToolEffects } from './design-tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
@@ -10,7 +10,7 @@ import { pathRelativeToBoundary } from '../../../shared/path-boundary';
 import {
   buildFileDnaSequenceRef,
   buildFileDnaSequenceSnapshot,
-} from '../../lims/public/dna-sequence';
+} from '../../lims/dna-sequence';
 import {
   PrimerArtifactRevisionError,
   PrimerHistoryError,
@@ -22,7 +22,7 @@ import {
   type SavedPrimerArtifact,
   type UpdatePrimerArtifactContentInput,
   type UpdatePrimerArtifactBindingInput,
-} from '../../primers/public/primer-artifact-service';
+} from '../../primers/primer-artifact-service';
 import {
   sha256Hex,
   serializePrimerArtifact,
@@ -43,24 +43,24 @@ import {
   type OligoModificationPlacement,
   type OligoOrderType,
   type PrimerOligoCompositionV1,
-} from '../../primers/public/oligo-modifications';
-import type { Primer } from '../../primers/public/types';
-import { savedOligoSnapshot } from '../../primers/public/saved-oligo-snapshot';
-import { NEB_TM_OPTIONS } from '../../design/public/algorithms/tm-model';
-import { assemblyUsesOfOligo } from '../../design/public/saved-primer-links';
+} from '../../../shared/primer-artifacts/oligo-modifications';
+import type { Primer } from '../../../shared/primer-artifacts/types';
+import { savedOligoSnapshot } from '../../primers/saved-oligo-snapshot';
+import { NEB_TM_OPTIONS } from '../../../shared/primer-thermodynamics/tm-model';
+import { assemblyUsesOfOligo } from '../../design/saved-primer-links';
 import { useDesignStore } from '../../design/public/store';
 import type { SequenceDesign } from '../../design/public/types';
-import { describeAssemblyTmContext } from '../../junction-workbench/public/settings';
+import { describeAssemblyTmContext } from '../../junction-workbench/settings';
 import {
   primerServices,
   type Primer3OligoResult,
   type PrimerCandidateSearchRequest,
   type PrimerCandidateSearchResult,
-} from '../../primers/public/primer-services';
+} from '../../primers/primer-services';
 import { designResourceUri } from './agent-mutation';
 import { resolveTmModelById } from './configure-primer-tm';
 import { normalizeSequenceDocumentId, resolveWorkspacePath, getUserFolders } from './path-utils';
-import { resolveSequenceDocumentById } from '../../sequence/public/sequence-document-repository';
+import { resolveSequenceDocumentById } from '../../sequence/sequence-document-repository';
 import { DNA_WITH_N_PATTERN, IUPAC_BASES_PATTERN } from '../../../shared/published-schema-patterns';
 
 const DESIGN_CACHE_TTL_MS = 15 * 60_000;

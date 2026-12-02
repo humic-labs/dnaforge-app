@@ -5,7 +5,7 @@ import type {
   ResolvedProjectResourceReference,
 } from '../shared/project-resource-reference';
 import { pathRelativeToBoundary } from '../shared/path-boundary';
-import { useCanvasStore } from '../features/canvas/public/store';
+import { useCanvasStore } from '../features/canvas/store';
 import { mountOwner } from './entity-navigation-resolution';
 import {
   dispatchReferenceEvent,

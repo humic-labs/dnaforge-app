@@ -5,7 +5,7 @@ import {
   WORKSPACE_FILES_CHANGED_EVENT,
   type WorkspaceFilesChangedDetail,
 } from './workspace-files-changed-event';
-import type { PrimerRecoveryInventory } from '../features/primers/public/primer-recovery-report';
+import type { PrimerRecoveryInventory } from '../features/primers/primer-recovery-report';
 import type { LegacyPrimerLibraryRecoveryResult } from '../shared/legacy-primer-library-recovery';
 
 type ReportInventory = (inventory: PrimerRecoveryInventory) => void;
@@ -54,7 +54,7 @@ async function save(
     );
     if (result.status === 'complete') {
       const { refreshPrimerRecoveryInventory } =
-        await import('../features/primers/public/primer-recovery-report');
+        await import('../features/primers/primer-recovery-report');
       if (isCurrent && !(await current())) return { status: 'cancelled' };
       const inventory = await refreshPrimerRecoveryInventory();
       if (isCurrent && !(await current())) return { status: 'cancelled' };

@@ -25,19 +25,19 @@ import {
   DEFAULT_PBS_LENGTH,
   isGoldenGateJunctionOffsetLocked,
   primerPbsLengthRange,
-} from '../design/public/algorithms/draft-assembly';
+} from '../design/algorithms/draft-assembly';
 import {
   getEffectiveDesignRegions,
   isRestrictionDigestRegion,
   isPcrTemplateRegion,
   selectPhysicalDesignPrimerPairs,
-} from '../design/public/restriction-digest';
-import { selectAssemblyBoundaryMap } from '../design/public/assembly-boundaries';
+} from '../design/restriction-digest';
+import { selectAssemblyBoundaryMap } from '../design/assembly-boundaries';
 import {
   goldenGateConflictSeverity,
   goldenGateConflictTitle,
   validateGoldenGateAssembly,
-} from '../design/public/validation/golden-gate-overhangs';
+} from '../design/validation/golden-gate-overhangs';
 import {
   ASSEMBLY_WORKBENCH_CAPABILITIES,
   ASSEMBLY_WORKBENCH_COMMAND_TYPES,

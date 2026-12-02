@@ -5,10 +5,10 @@ import {
   toUserMessage,
   userMessage,
 } from '@waypoint/user-messages';
-import { AISettingsBoundary } from '../ai/public/AISettingsBoundary';
+import { AISettingsBoundary } from '../ai/AISettingsBoundary';
 import { AgentPresentationSettings } from './AgentPresentationSettings';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { AGENT_TRANSPORT_LABELS } from '../ai/public/agent-cli-labels';
+import { AGENT_TRANSPORT_LABELS } from '../ai/agent-cli-labels';
 import {
   buildAssistantRouteOptions,
   DEFAULT_CLI_PERMISSION_MODE,
@@ -21,8 +21,8 @@ import {
   getDirectApiHostDescriptor,
   getEffectiveHostedRouteReadiness,
   type AssistantHostId,
-} from '../ai/public/assistant-hosts';
-import { CliModelPicker } from '../ai/public/CliModelPicker';
+} from '../ai/assistant-hosts';
+import { CliModelPicker } from '../ai/CliModelPicker';
 import {
   getCliReasoningEffortOptions,
   getCliPersonalityOptions,
@@ -30,17 +30,17 @@ import {
   normalizeCliPersonalityForModel,
   normalizeCliReasoningEffortForModel,
   normalizeCliServiceTierForModel,
-} from '../ai/public/cli-host-capabilities';
-import { getDetectedCliDefaultModel, getDetectedCliModels } from '../ai/public/cli-model-catalog';
-import { CliInstallInstructions } from '../ai/public/CliInstallInstructions';
-import { getAllProviderMetas } from '../ai/public/providers';
+} from '../ai/cli-host-capabilities';
+import { getDetectedCliDefaultModel, getDetectedCliModels } from '../ai/cli-model-catalog';
+import { CliInstallInstructions } from '../ai/CliInstallInstructions';
+import { getAllProviderMetas } from '../ai/providers/index';
 import {
   DEFAULT_CLI_REASONING_EFFORTS,
   MAX_ADDITIONAL_AGENT_INSTRUCTIONS_LENGTH,
   useAISettingsStore,
   type CustomCliHarnessDefinition,
-} from '../ai/public/settings';
-import { useAgentCliAuthFlow } from '../ai/public/hooks/useAgentCliAuthFlow';
+} from '../ai/settings';
+import { useAgentCliAuthFlow } from '../ai/hooks/useAgentCliAuthFlow';
 import { useAuthStore } from '../../stores/auth-store';
 import {
   platform,
@@ -62,7 +62,7 @@ import {
   type AgentGrant,
   type AgentGrantKind,
   type AgentGrantStoreSnapshot,
-} from '../agent-grants/public/store';
+} from '../agent-grants/store';
 import {
   CheckIcon,
   ChevronRotatableIcon,

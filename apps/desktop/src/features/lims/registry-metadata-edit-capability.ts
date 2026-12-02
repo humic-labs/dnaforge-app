@@ -1,7 +1,7 @@
 import type { LimsRegistryPreview, LimsRegistryRepresentationKind } from '../../shared/lims';
 import { PRIMER_ARTIFACT_SCHEMA } from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
 import { isEntityRecordArtifactProjection } from '../../shared/registry-file-types';
-import type { MetadataEditorTabType } from '../canvas/public/types';
+import type { MetadataEditorTabType } from '../canvas/types';
 
 const REPRESENTATION_EDITORS = {
   record_file: null,

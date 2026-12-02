@@ -9,7 +9,7 @@ import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequenc
 import type { SequencePresentation } from '../../../shared/sequence-presentation';
 import type { SequencePackageDocument } from '../../../db/sequence-package';
 import type { BackboneSegment } from '@waypoint/plasmid-viewer';
-import type { AcceptedAssemblySidecarPayload } from '../../assembly/public/accepted-types';
+import type { AcceptedAssemblySidecarPayload } from '../../assembly/accepted-types';
 import { EntityDetails } from '../../entity-details/public/EntityDetails';
 
 interface SequenceMetadataDrawerProps {

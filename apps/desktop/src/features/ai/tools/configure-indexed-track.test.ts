@@ -1,8 +1,8 @@
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import { configureIndexedTrackOutputSchema } from './genome-output-schemas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../../canvas/public/store';
-import { useLaneContractStore } from '../../sequence/public/lane-contract-store';
+import { useCanvasStore } from '../../canvas/store';
+import { useLaneContractStore } from '../../sequence/lane-contract-store';
 import { execTool as executeTool, mockUUID, resetCanvasStore } from './test-helpers';
 import {
   configureIndexedTrackSchema,

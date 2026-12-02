@@ -22,7 +22,7 @@ import type {
   PrimerMutationOptions,
   ReadPrimerArtifactResult,
 } from './primer-artifact-owner';
-import type { createCatalogRepository } from '../../db/catalog-repository';
+import type { createCatalogRepository } from '../catalog-repository';
 import type { PrimerRecoveryDependencies } from './primer-recovery-port';
 import type { ArtifactRegistryOperations } from '../artifact-operation-ports';
 export interface PrimerApplicationDependencies {

@@ -4,7 +4,7 @@ import {
   getCurrentSequenceFileForDocumentId,
 } from '../../db/workspace-catalog';
 import type { AcceptedAssemblySourceIdentityResolver } from './accepted-service';
-import { assertCanonicalSequenceSource } from '../sequence/public/sequence-document-repository';
+import { assertCanonicalSequenceSource } from '../sequence/sequence-document-repository';
 
 export const resolveAcceptedSourceIdentity: AcceptedAssemblySourceIdentityResolver = async (
   sourceSequenceId,

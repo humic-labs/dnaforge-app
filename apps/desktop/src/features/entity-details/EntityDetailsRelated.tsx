@@ -9,7 +9,7 @@ import {
 } from '../../shared/lims';
 import type { ExternalProviderSourceRequest } from '../../shared/benchling-migration-raw-source';
 import { isExactProviderStableId } from '../../shared/provider-object-reference';
-import { sourceFieldIsUnconnected } from '../lims/public/unconnected-registry';
+import { sourceFieldIsUnconnected } from '../lims/unconnected-registry';
 import {
   RegistryFailedTag,
   RegistryHistoryTimeline,
@@ -17,8 +17,8 @@ import {
   RegistryClassificationReview,
   RegistryGenomeEvidence,
 } from '../lims/public/details-presenters';
-import { primerBindingToViewState } from '../sequence/public/primer-binding-viewstate';
-import type { TabViewState } from '../canvas/public/types';
+import { primerBindingToViewState } from '../sequence/primer-binding-viewstate';
+import type { TabViewState } from '../canvas/types';
 
 function focusFromLinkPayload(payload: Record<string, unknown>): TabViewState | undefined {
   const start = payload?.bindingStart;

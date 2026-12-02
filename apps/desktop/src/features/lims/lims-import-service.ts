@@ -24,8 +24,8 @@ import {
   trackImportFailed,
   trackImportStarted,
   type ImportFailureStage,
-} from '../import-wizard/public/import-telemetry';
-import { createTrackedEmptyWorkspace } from '../workspace-loader/public/workspace-created-telemetry';
+} from '../import-wizard/import-telemetry';
+import { createTrackedEmptyWorkspace } from '../workspace-loader/workspace-created-telemetry';
 import type { ImportDoorKind, WizardStep } from './components/LimsImportWizard';
 import { resolveImportSource } from './components/lims-import-source';
 import { copyTabularSourceIntoWorkspace } from './components/tabular-file-copy';

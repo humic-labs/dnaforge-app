@@ -13,7 +13,7 @@ import {
   SavedRecordOrganizationStatus,
   useOrganizationRecordSync,
 } from '../../lims/public/organization-record-status';
-import { emitLimsRegistryChanged } from '../../lims/public/events';
+import { emitLimsRegistryChanged } from '../../lims/events';
 import { primerServices } from '../primer-services';
 import type { ReadPrimerArtifactResult } from '../primer-artifact-service';
 

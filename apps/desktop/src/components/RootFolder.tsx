@@ -35,7 +35,7 @@ import {
   SpinnerIcon,
 } from './icons';
 import { FileTreeItem } from './FileTreeItem';
-import { Tooltip } from '../shared/components/Tooltip';
+import { Tooltip } from './shared/Tooltip';
 import { isPathInsideBoundary, pathRelativeToBoundary } from '../shared/path-boundary';
 import { useShallow } from 'zustand/react/shallow';
 import { hostedWorkspaceById } from '../hosted/workspace-roster';

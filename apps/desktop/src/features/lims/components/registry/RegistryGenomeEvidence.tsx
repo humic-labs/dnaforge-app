@@ -1,6 +1,6 @@
 import type { LimsRegistryPreview } from '../../../../shared/lims';
 import { registryConfidenceLabel } from '../../../../shared/strain-genome-evidence';
-import { MetadataRow, MetadataList } from '../../../../shared/components/MetadataSection';
+import { MetadataRow, MetadataList } from '../../../../components/shared/MetadataSection';
 
 export function RegistryGenomeEvidence({ preview }: { preview: LimsRegistryPreview }) {
   const evidence = preview.summary.evidenceSummary;

@@ -1,11 +1,11 @@
 import type { OligoOrderType } from '../oligo-modifications';
-import type { TmConditions, TmModel } from '../../design/public/algorithms/tm-model';
-import { isOwczarzyModel } from '../../design/public/algorithms/tm-model';
+import type { TmConditions, TmModel } from '../../../shared/primer-thermodynamics/tm-model';
+import { isOwczarzyModel } from '../../../shared/primer-thermodynamics/tm-model';
 import type { UsePrimerTmResult } from '../hooks/usePrimerTm';
 import type { PrimerDirection } from '../types';
 import { PrimerLengthField } from './PrimerLengthField';
-import { TmModelSelect } from '../../design/public/components/TmModelSelect';
-import { OwczarzyConditionsFields } from '../../design/public/components/OwczarzyConditionsFields';
+import { TmModelSelect } from '../../design/components/TmModelSelect';
+import { OwczarzyConditionsFields } from '../../design/components/OwczarzyConditionsFields';
 
 const MIN_PRIMER_LENGTH = 10;
 

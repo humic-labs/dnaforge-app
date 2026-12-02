@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openSelectedDocument } from './open-selected-document';
 import { openFileBrowserFile } from '../../components/open-file-browser-file';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import {
   finishGenomeViewFileOpen,
   startPendingGenomeViewFileOpen,

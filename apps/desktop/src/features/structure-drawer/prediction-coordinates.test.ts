@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 import { validatePredictionCoordinates } from './prediction-coordinates';
 
 const pdb = `ATOM      1  CA  MET A   1       0.000   0.000   0.000  1.00 90.00           C  

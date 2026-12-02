@@ -10,12 +10,12 @@ describe('cycle 42 unused surface', () => {
   it('drops unused components and helpers', () => {
     expect(operations).not.toHaveProperty('getAllLimsPrimers');
     expect(typeof operations.registerLimsEntity).toBe('function');
-    expect(existsSync(join(root, 'shared/components/Card.tsx'))).toBe(false);
-    expect(existsSync(join(root, 'shared/components/LoadingStates.tsx'))).toBe(false);
+    expect(existsSync(join(root, 'components/shared/Card.tsx'))).toBe(false);
+    expect(existsSync(join(root, 'components/shared/LoadingStates.tsx'))).toBe(false);
     expect(existsSync(join(root, 'features/page/embeds/components/EmbedPlaceholder.tsx'))).toBe(
       false
     );
-    const barrel = readFileSync(join(root, 'shared/components/index.ts'), 'utf8');
+    const barrel = readFileSync(join(root, 'components/shared/index.ts'), 'utf8');
     expect(barrel).not.toMatch(/\bCard\b/);
     expect(barrel).not.toMatch(/SidebarSkeleton/);
     expect(barrel).toMatch(/Button/);

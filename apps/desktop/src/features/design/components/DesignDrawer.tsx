@@ -4,7 +4,7 @@ import { useCallback, useRef } from 'react';
 import { useDesignStore } from '../store';
 import type { AssemblyState } from '../types';
 import { AssemblyPanelContent } from '../../assembly-panel/public';
-import type { AssemblySchemaPickerRequest } from '../../assembly-panel/public/schema-picker-request';
+import type { AssemblySchemaPickerRequest } from '../../assembly-panel/schema-picker-request';
 
 interface DesignDrawerProps {
   designId: string;

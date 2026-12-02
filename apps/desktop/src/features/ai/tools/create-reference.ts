@@ -4,7 +4,7 @@ import {
   toolFailure,
   toolSuccess,
   type ToolStateChange,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import { platform } from '../../../platform';
 import {
@@ -31,11 +31,11 @@ import type {
   ChainSequence,
   ResidueLocation,
   Structure3dAttrs,
-} from '../../page/public/embeds/structure3d/types';
+} from '../../page/embeds/structure3d/types';
 import {
   projectSavedSelectionRevisionToHighlightGroup,
   residueLocationsForSavedSelectionRevision,
-} from '../../page/public/embeds/structure3d/utils/savedSelectionProjection';
+} from '../../page/embeds/structure3d/utils/savedSelectionProjection';
 import { resolveSavedResidueSelectionRecord } from './saved-residue-selections';
 import { workspaceRootPathForGitLocator } from '../references/inline/origin';
 import { findContainingPathBoundary } from '../../../shared/path-boundary';
@@ -45,7 +45,7 @@ import {
   molecularViewReferenceTargets,
   molecularViewTargetSnapshotIndex,
   validateMolecularViewCoordinates,
-} from '../../page/public/embeds/structure3d/molecularView';
+} from '../../page/embeds/structure3d/utils/molecularView';
 import { encodeInlineReferenceDeclaration } from '../references/inline/codec';
 import {
   molecularViewTargetLocator,
@@ -55,7 +55,7 @@ import { resolveMolecularReferenceSnapshot } from '../references/molecular';
 import {
   resolveCanonicalPrimerReference,
   type PrimerReferenceRequest,
-} from '../../primers/public/primer-references';
+} from '../../primers/primer-references';
 import { resolveWorkspaceScope } from '../../../db/workspace-catalog';
 import {
   molecularDocumentReferenceHref,
@@ -420,7 +420,7 @@ export interface CreateReferenceToolDependencies {
 const defaultDependencies: CreateReferenceToolDependencies = {
   getStructureContext: async (structureRef) =>
     (
-      await import('../../agent-bridge/public/structure-tools')
+      await import('../../agent-bridge/structure-tools/index')
     ).getRegisteredStructureSelectionContext(structureRef),
   getReference: getEntityReference,
   resolvePrimerReference: resolveCanonicalPrimerReference,

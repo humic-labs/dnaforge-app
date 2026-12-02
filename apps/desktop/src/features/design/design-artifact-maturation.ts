@@ -68,7 +68,7 @@ async function defaultEnsureConstructBinding(input: {
   const packageDocument = parseSequencePackageDocument(await fs.readTextFile(metaPath));
   if (packageDocument.id !== input.constructId)
     throw new Error('The published package does not belong to the accepted construct.');
-  const { registerAcceptedAssemblyAsLimsEntity } = await import('../lims/public/assembly-bridge');
+  const { registerAcceptedAssemblyAsLimsEntity } = await import('../lims/assembly-bridge');
   await registerAcceptedAssemblyAsLimsEntity({
     packageDocument,
     productGenBankContent: await fs.readTextFile(

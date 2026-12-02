@@ -9,13 +9,13 @@ import {
   molecularExactSelectionSchema,
   type MolecularExactSelection,
 } from './molecularExactSelectionSchema';
-import type { MolstarPlugin } from '../../page/public/embeds/structure3d/viewerCache';
-import { molecularAtomSelector } from '../../page/public/embeds/structure3d/molstar/molecularConnections';
+import type { MolstarPlugin } from '../../page/embeds/structure3d/viewerCache';
+import { molecularAtomSelector } from '../../page/embeds/structure3d/molstar/molecularConnections';
 import {
   molViewSpecStructureBindings,
   resolveMolViewSpecStructureRef,
-} from '../../page/public/embeds/structure3d/molstar/molViewSpecStructureIdentity';
-import { buildMolecularInteractionContext } from '../../page/public/embeds/structure3d/molstar/molecularInteractionContext';
+} from '../../page/embeds/structure3d/molstar/molViewSpecStructureIdentity';
+import { buildMolecularInteractionContext } from '../../page/embeds/structure3d/molstar/molecularInteractionContext';
 import {
   getMolViewSpecScene,
   sameMolViewSpecDisplayTree,

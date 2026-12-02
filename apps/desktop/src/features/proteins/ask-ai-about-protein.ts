@@ -1,7 +1,7 @@
 import { createEntityReference } from '../../db/entity-references';
 import { getCurrentWorkspaceScope } from '../../stores/workspaceStore';
-import { useCanvasStore } from '../canvas/public/store';
-import { useChatStore } from '../ai/public/hooks/useChat';
+import { useCanvasStore } from '../canvas/store';
+import { useChatStore } from '../ai/hooks/useChat';
 import type { LimsEntity } from '../../shared/lims';
 import type { ProteinResidueSelection } from './components/ProteinResidueTrack';
 

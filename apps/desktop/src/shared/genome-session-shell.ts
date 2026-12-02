@@ -1,5 +1,5 @@
 import { userStateForGenomeTrackState } from './indexed-genome';
-import { isAnnotationBearingExtension } from '../features/sequence/indexed-genome-paths';
+import { isAnnotationBearingExtension } from './indexed-genome-paths';
 import type {
   GenomeDebugBudgets,
   GenomeDebugOpenTimings,

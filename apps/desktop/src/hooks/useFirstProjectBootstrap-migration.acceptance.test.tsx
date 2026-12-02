@@ -17,7 +17,7 @@ vi.mock('../features/workspace-loader/workspace-telemetry', () => ({
   beginProjectLifecycle: vi.fn(),
   bindProjectLifecycle: vi.fn(),
 }));
-vi.mock('../features/primers/public/primer-recovery-report', () => ({
+vi.mock('../features/primers/primer-recovery-report', () => ({
   refreshPrimerRecoveryInventory: mocks.refreshInventory,
   getLatestPrimerRecoveryInventory: () => null,
 }));

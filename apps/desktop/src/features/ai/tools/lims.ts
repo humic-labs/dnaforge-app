@@ -1,14 +1,14 @@
 import { navigateToRegistryEntity } from '../../lims/public/registry-presentation';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import { LIMS_REGISTRATION_STATUSES, LIMS_REGISTRY_SORTS } from '../../../shared/lims';
 import {
   getLimsRegistryPreview,
   queryLimsEntities,
   queryLimsRegistrySummaries,
-} from '../../lims/public/operations';
-import { getLimsEntityById, resolveLimsEntityOpenTarget } from '../../lims/public/open-target';
-import { isLimsEntityOpened, openLimsEntity } from '../../lims/public/open-entity';
+} from '../../lims/operations';
+import { getLimsEntityById, resolveLimsEntityOpenTarget } from '../../lims/open-target';
+import { isLimsEntityOpened, openLimsEntity } from '../../lims/open-entity';
 import { projectPublicSequenceValue } from './public-sequence-projection';
 export * from './lims-output-schemas';
 

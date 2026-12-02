@@ -11,7 +11,7 @@ import {
   ANNOTATION_TRACK_IDENTITY_CONTRACT_TOKEN,
   ANNOTATION_TRACK_IDENTITY_PREVIOUS_CONTRACT_TOKENS,
   type AnnotationTrackIdentityPublishedContractToken,
-} from '../../features/sequence/annotation-layer-identity';
+} from '../annotation-layer-identity';
 import { annotationSceneCompilerContractFingerprint } from '../annotation-scene-compiler-contract';
 import type { AssemblyAnnotationRoleSidecarDiskDescriptorV1 } from '../assembly-annotation-role-sidecar';
 import {

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { getFileSystem } from '../../../hooks/useMockedFileSystem';
 import { useSequence } from './useSequence';
 import { useSequenceStore } from '../store';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { parseTextSequenceFileAsAnnotated } from '../../../shared/parse-sequence-file';
 import { validateTraceQuality } from '../../trace/public';

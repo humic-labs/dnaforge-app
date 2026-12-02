@@ -13,12 +13,12 @@
                                                                      
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { sequenceReadFailure } from './sequence-tool-failure';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { queryLimsEntities } from '../../lims/public/operations';
-import { resolveAminoAcidSequence } from '../../lims/public/protein-sequence';
+import { queryLimsEntities } from '../../lims/operations';
+import { resolveAminoAcidSequence } from '../../lims/protein-sequence';
 import type { AminoAcidSequenceRef } from '../../../shared/lims';
 
 export const runMsaSchema = z

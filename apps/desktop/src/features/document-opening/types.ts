@@ -1,7 +1,7 @@
-import type { Tab, TabType, TabViewState } from '../canvas/public/types';
-import type { OpenStrategy } from '../canvas/public/document-presentation';
+import type { Tab, TabType, TabViewState } from '../canvas/types';
+import type { OpenStrategy } from '../canvas/document-presentation';
 import type { SequenceDocumentRef } from '../../shared/managed-sequence-document';
-import type { OpenSequenceFileOptions } from '../sequence/public/openSequenceFile';
+import type { OpenSequenceFileOptions } from '../sequence/openSequenceFile';
 
 export type DocumentTarget =
   | { kind: 'file'; path: string; tabType?: TabType }

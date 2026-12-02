@@ -4,7 +4,7 @@ import {
   parseSequencePackageDocument,
   serializeSequencePackageDocument,
   type SequencePackageDocument,
-} from '../db/sequence-package';
+} from './sequence-package';
 import {
   MANAGED_SEQUENCE_CONTENT_FIELD,
   MANAGED_SEQUENCE_DOCUMENT_FIELD,

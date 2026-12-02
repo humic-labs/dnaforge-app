@@ -1,6 +1,6 @@
 import { trackRendererEvent } from '../../lib/analytics';
 import { observeWorkflowAction } from '../../lib/workflow-telemetry';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useSequenceStore } from './store';
 import { observeSequenceSavedReopen } from './sequence-activity';
 import { cancelUnclaimedIndexedGenomeOpens } from './indexed-genome-lifecycle-telemetry';

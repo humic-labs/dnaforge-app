@@ -5,7 +5,7 @@ import {
   LimsRegistrationStatusBadge,
   type LimsBadgeStatus,
 } from '../../lims/public/registration-badge';
-import { subscribeLimsRegistrationChanged } from '../../lims/public/events';
+import { subscribeLimsRegistrationChanged } from '../../lims/events';
 import { managedSequenceRepository } from '../managed-sequence-repository';
 
 type ManagedRegistrationState = {

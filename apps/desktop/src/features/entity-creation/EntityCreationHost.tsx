@@ -5,20 +5,20 @@ import {
   usePresentationListener,
 } from '../../presentation/PresentationSurface';
 import { toUserMessage, userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
-import { SchemaOriginBadge } from '../../shared/components/SchemaOriginBadge';
+import { SchemaOriginBadge } from '../../components/shared/SchemaOriginBadge';
 import { Button, UI_CARD_CLASS } from '../../components/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useToastStore } from '../../stores/toast-store';
 import { findContainingPathBoundary } from '../../shared/path-boundary';
 import type { LimsSchemaDefinitionView } from '../../shared/lims';
-import { StrainCreationForm } from '../lims/public/components/StrainCreationForm';
-import { getLimsSchemas } from '../lims/public/operations';
+import { StrainCreationForm } from '../lims/components/StrainCreationForm';
+import { getLimsSchemas } from '../lims/operations';
 import {
   recordEntityArtifact,
   EntityArtifactCreationProjectionError,
-} from '../lims/public/record-entity-artifact';
-import type { RecordEntityArtifactInput } from '../lims/public/record-entity-artifact';
+} from '../lims/record-entity-artifact';
+import type { RecordEntityArtifactInput } from '../lims/record-entity-artifact';
 import { useEntityCreationStore } from './entity-creation-store';
 import {
   SchemaEntityCreationForm,

@@ -64,8 +64,8 @@ vi.mock('../../db/workspace-catalog', async (importOriginal) => ({
   getCurrentSequenceFileForDocumentId: vi.fn().mockResolvedValue(null),
 }));
 
-vi.mock('../sequence/public/sequence-document-repository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../sequence/public/sequence-document-repository')>()),
+vi.mock('../sequence/sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../sequence/sequence-document-repository')>()),
   resolveSequenceDocumentById: mockResolveSequenceDocument,
 }));
 vi.mock('../../services/read-accepted-scientific-file', () => ({

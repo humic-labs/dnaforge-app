@@ -11,7 +11,7 @@ import {
   entityDiscoveryTypesSchema,
 } from '../../../shared/entity-discovery-schema';
 import { stripTrailingSep } from '../../../shared/path-boundary';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 
 const discoveryRequests = {
   search: entityDiscoveryRequestSchema,

@@ -14,22 +14,22 @@ import {
   type BackbonePartHitPayload,
   type BackbonePartReorderPreview,
 } from '@waypoint/genome-renderer';
-import { WorkspaceViewer } from '../../sequence/public/components/WorkspaceViewer';
+import { WorkspaceViewer } from '../../sequence/components/WorkspaceViewer';
 import { DOCUMENT_TAB_UNDERBAR_MIN_CLASS } from '../../sequence/public/document-tab-underbar';
-import type { CopySelection } from '../../sequence/public/components/useSequenceClipboardActions';
+import type { CopySelection } from '../../sequence/components/useSequenceClipboardActions';
 import { useDesignStore } from '../store';
 import {
   placeDigestTransfer,
   refuseDigestTransfer,
-} from '../../assembly-panel/public/digest-workflow';
+} from '../../assembly-panel/digest-workflow';
 import { copiedRegionContext } from '../copied-region-presentation';
 import { buildCopiedRegionFromDesignRegion } from '../annotation-transfer';
 import { getComposedSequence, ENZYME_SPECS, type SequenceDesign } from '../types';
-import { useRichSequenceClipboardStore } from '../../sequence-clipboard/public/store';
+import { useRichSequenceClipboardStore } from '../../sequence-clipboard/store';
 import {
   resolveSequenceClipboardText,
   writeRichSequenceClipboard,
-} from '../../sequence-clipboard/public/clipboard-service';
+} from '../../sequence-clipboard/clipboard-service';
 import {
   getEffectiveDesignRegions,
   getVisibleRestrictionDigestScarSegments,
@@ -43,19 +43,19 @@ import { rdFragmentAssemblyBlockReason } from '../rd-fragment-policy';
 import { useBackboneSegments, type JunctionPosition } from '../hooks/useBackboneSegments';
 import { selectAssemblyBoundaryMap } from '../assembly-boundaries';
 import { selectGoldenGateScarPreviews } from '../golden-gate-scar-preview';
-import { deriveAssemblyIssues } from '../../assembly/public/issues/assembly-issues';
+import { deriveAssemblyIssues } from '../../assembly/issues/assembly-issues';
 import {
   collectInternalCutSiteMarkers,
   internalCutSiteMarkersToColoredCutSites,
   type InternalCutSiteMarker,
 } from '../internal-cut-sites';
-import { useCanvasStore } from '../../canvas/public/store';
-import type { Tab } from '../../canvas/public/types';
-import { useSequenceStore } from '../../sequence/public/store';
+import { useCanvasStore } from '../../canvas/store';
+import type { Tab } from '../../canvas/types';
+import { useSequenceStore } from '../../sequence/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { EditIcon } from '../../../components/icons';
 import { DesignDrawer } from './DesignDrawer';
-import { MocloAssemblyWorkspace } from '../../assembly-panel/public/components';
+import { MocloAssemblyWorkspace } from '../../assembly-panel/components/index';
 import {
   createMocloWorkspaceModel,
   isMocloMapSchemaStripEnabled,
@@ -71,20 +71,20 @@ import { resolveMocloFactoryWorkspaceRoot } from '../materialize-design-artifact
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../../junction-workbench/public/AssemblyWorkbenchReducer';
-import { createAssemblyWorkbenchSession } from '../../junction-workbench/public/AssemblyWorkbenchSession';
+} from '../../junction-workbench/AssemblyWorkbenchReducer';
+import { createAssemblyWorkbenchSession } from '../../junction-workbench/AssemblyWorkbenchSession';
 import {
   SourceContextRegistry,
   createAssemblyWorkbenchSourceContext,
   createJunctionSourceWindowRequests,
-} from '../../junction-workbench/public/SourceContextRegistry';
+} from '../../junction-workbench/SourceContextRegistry';
 import type {
   WebglMapCrossoverBoundaryCommit,
   WebglMapCrossoverEditRange,
   WebglPrimerRange,
-} from '../../sequence/public/components/useWebglMapInteractions';
-import { projectWebglPrimerPbsBoundary } from '../../sequence/public/components/useWebglMapInteractions';
-import type { WebglMapCursorNavigation } from '../../sequence/public/components/useWebglMapKeyboardNavigation';
+} from '../../sequence/components/useWebglMapInteractions';
+import { projectWebglPrimerPbsBoundary } from '../../sequence/components/useWebglMapInteractions';
+import type { WebglMapCursorNavigation } from '../../sequence/components/useWebglMapKeyboardNavigation';
 import {
   adjustSpacersForReorder,
   detectSingleRegionMove,

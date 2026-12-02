@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import fixture from './rad51-assembly.fixture.json';
 import { computeDraftAssembly } from './draft-assembly';
-import { deriveAssemblyIssues } from '../../assembly/public/issues/assembly-issues';
+import { deriveAssemblyIssues } from '../../assembly/issues/assembly-issues';
 import type { SequenceDesign } from '../types';
 
 export function rad51Design(): SequenceDesign {

@@ -17,7 +17,7 @@ import { trackViewFixture } from '../../../shared/track-view-fixture';
 import type { CanvasTabIdentity, Tab, TabUpdates } from '../../canvas/types';
 import { sequenceDocumentKey } from '../../../shared/managed-sequence-document';
 import { getTrackViewControl } from '../track-view-control';
-import { saveTargetForTab } from '../../canvas/public/artifact-document-lifecycle';
+import { saveTargetForTab } from '../../canvas/artifact-document-lifecycle';
 
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),

@@ -33,9 +33,9 @@ const { confirmDialog, ensureDesignArtifact, resolveRendererToolAuthorizationSpy
   })
 );
 vi.mock('../../../components/confirm-dialog-store', () => ({ confirmDialog }));
-vi.mock('../../design/public/materialize-design-artifact', async (importOriginal) => {
+vi.mock('../../design/materialize-design-artifact', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('../../design/public/materialize-design-artifact')>();
+    await importOriginal<typeof import('../../design/materialize-design-artifact')>();
   return { ...actual, ensureDesignArtifact };
 });
 vi.mock('../../../services/agent-caller', async () => {

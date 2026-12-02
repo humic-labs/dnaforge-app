@@ -99,7 +99,7 @@ import { OversizedDialogHost } from './features/sequence/components/OversizedDia
 import {
   ReferenceGenomePicker,
   ReferenceLibrary,
-} from './features/sequence/public/components/ReferenceGenomePicker';
+} from './features/sequence/components/ReferenceGenomePicker';
 import {
   GENOME_VIEW_OPEN_FINISHED,
   GENOME_VIEW_OPEN_REQUESTED,
@@ -168,7 +168,7 @@ import { QuickLookImportHost } from './components/QuickLookImportHost';
 import { EntityCreationHost } from './features/entity-creation/EntityCreationHost';
 import { openEntityCreation } from './features/entity-creation/entity-creation-store';
 import { useSidebar } from './hooks/useSidebar';
-import { DevConsoleCapture } from './shared/components';
+import { DevConsoleCapture } from './components/shared';
 import { trackRendererEvent, trackToolOpened } from './lib/analytics';
 import { installTelemetryEpisodeCorrelationBridge } from './lib/telemetry-correlation';
 import { installWorkflowTelemetryObservers } from './lib/workflow-telemetry-observers';

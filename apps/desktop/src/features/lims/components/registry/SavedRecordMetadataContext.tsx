@@ -13,7 +13,7 @@ import {
 import {
   fingerprintText,
   useUnsavedDraftRecovery,
-} from '../../../../shared/unsaved-draft-recovery';
+} from '../../../../lib/unsaved-draft-recovery';
 import { registerWorkspaceDisplayParticipant } from '../../../../services/workspace-display-participants';
 import type { LimsUpdateEntityInput } from '../../../../shared/lims';
 import type { OrganizationRegistrySavedRecordResolutionRequest } from '../../../../shared/org-registry-sync';

@@ -7,7 +7,7 @@ import {
   type MouseEventHandler,
   type ReactNode,
 } from 'react';
-import { Tooltip } from '../../shared/components/Tooltip';
+import { Tooltip } from '../shared/Tooltip';
 import {
   UI_NAVIGATION_ACTION_CLASS,
   UI_NAVIGATION_ACTIONS_CLASS,

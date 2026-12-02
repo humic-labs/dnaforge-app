@@ -30,7 +30,7 @@ import { FileTrash } from './FileTrash';
 import {
   FileLifecycleError,
   deleteWorkspaceFile,
-} from '../features/workspace/public/file-lifecycle-commands';
+} from '../features/workspace/file-lifecycle-commands';
 import {
   archiveWorkspaceByPath,
   type WorkspaceLibraryEntry,
@@ -100,7 +100,7 @@ import {
 import { OriginalProviderSourceDialog } from '../features/lims/components/registry/OriginalProviderSourceDialog';
 import type { ExternalProviderSourceRequest } from '../shared/benchling-migration-raw-source';
 import { beginWorkflowAction, observeWorkflowAction } from '../lib/workflow-telemetry';
-import { fileTypeCategory } from '../features/sequence/public/file-open-telemetry';
+import { fileTypeCategory } from '../features/sequence/file-open-telemetry';
 import type { FileEntry } from '../hooks/useFileBrowser';
 import { fileMenuPathActions } from './file-menu-path-actions';
 import { beginSequenceEntryRename } from './sequence-entry-rename';

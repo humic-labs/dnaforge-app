@@ -14,7 +14,7 @@ import {
   entityIconKindForCatalogPresentation,
   iconForEntityKind,
 } from './icons/entity-icon-registry';
-import { TreeRow } from '../shared/components/tree/TreeRow';
+import { TreeRow } from './shared/tree/TreeRow';
 import { getFileIconCategory, getTabTypeForFile } from '../utils/fileTypes';
 import { TREE_HIDDEN_COMPOUND_SUFFIXES } from '../shared/registry-file-types';
 import type { FileSelectionIntent } from './fileBrowserTypes';

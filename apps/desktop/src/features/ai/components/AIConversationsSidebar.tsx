@@ -13,12 +13,12 @@ import { useWorkspace } from '../../../hooks/useWorkspace';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { useToastStore } from '../../../stores/toast-store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useAgentUserInputStore } from '../agent-confirm/agent-user-input-store';
 import { useDestructiveConfirmStore } from '../agent-confirm/destructive-confirm-store';
 import { useChatStore } from '../hooks/useChat';
 import { orderConversationSummaries } from '../orchestration/chat-conversation-list';
-import { resolveChatWorkspacePath } from '../../canvas/public/components/chat-workspace';
+import { resolveChatWorkspacePath } from '../../canvas/components/chat-workspace';
 import { resumeAIConversation } from '../public/chat-navigation';
 
 export function AIConversationsSidebar() {

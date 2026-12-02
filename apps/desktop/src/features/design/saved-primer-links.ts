@@ -1,5 +1,5 @@
 import { reverseComplement } from '@waypoint/sequence-utils';
-import type { PrimerOligoCompositionV1 } from '../primers/public/oligo-modifications';
+import type { PrimerOligoCompositionV1 } from '../../shared/primer-artifacts/oligo-modifications';
 import type {
   AssemblyMethod,
   DesignPrimer,

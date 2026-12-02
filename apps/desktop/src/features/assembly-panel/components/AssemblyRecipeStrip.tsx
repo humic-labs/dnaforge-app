@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useDesignStore } from '../../design/public/store';
 import type { SequenceDesign } from '../../design/public/types';
-import { Button } from '../../../shared/components/Button';
+import { Button } from '../../../components/shared/Button';
 import { assemblyDraftControls } from '../assembly-draft-controls';
 
 export function AssemblyRecipeStrip({

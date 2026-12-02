@@ -16,14 +16,14 @@ const mocks = vi.hoisted(() => {
 vi.mock('../../db/workspace-catalog', () => ({
   getCurrentCatalogFileForEntity: mocks.file,
 }));
-vi.mock('../document-opening/public/open-document', () => ({
+vi.mock('../document-opening/open-document', () => ({
   openDocument: mocks.openDocument,
 }));
 vi.mock('./open-entity', () => ({
   openLimsEntity: mocks.openEntity,
   isLimsEntityOpened: (result: { status: string }) => result.status === 'opened',
 }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({
       panels: { panel: { id: 'panel', tabs: mocks.tabs } },

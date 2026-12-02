@@ -1,4 +1,4 @@
-import { isHomologyAssemblyMethod } from '../design/public/restriction-digest';
+import { isHomologyAssemblyMethod } from '../design/restriction-digest';
 import type { SequenceDesign } from '../design/public/types';
 
 export type AssemblyOptimizeSurface =

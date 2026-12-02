@@ -33,7 +33,7 @@ import {
 } from './artifact-document-lifecycle';
 import { recordSequenceTabCloseGesture } from '../../shared/tab-close-gesture';
 import { cancelPendingPdfRead } from '../pdf/public/pending-read';
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
 import { sequenceDisplayName } from '../../shared/sequence-presentation';
 import { newCanvasNavigationOperation, observeCanvasLayout } from './navigation-observation';
 
@@ -382,7 +382,7 @@ type LegacyDraftTab = Tab & {
   primerDraft?: {
     workspaceRoot: string;
     destinationPath: string;
-    orderType?: import('../primers/public/oligo-order-type').OligoOrderType;
+    orderType?: import('../primers/oligo-order-type').OligoOrderType;
     artifactPath?: string;
   };
   proteinDraft?: { workspaceRoot: string; destinationPath: string };
@@ -2435,7 +2435,7 @@ export async function runCanvasOversizeScan(): Promise<void> {
 
     const scannedByPanel: Record<string, Tab[]> = {};
     const { resolveSequenceDocument } =
-      await import('../sequence/public/sequence-document-repository');
+      await import('../sequence/sequence-document-repository');
     const resolveSequenceSource = async (
       ref: NonNullable<Tab['sequenceDocument']>
     ): Promise<string> => (await resolveSequenceDocument(ref)).sourcePath;
@@ -2449,7 +2449,7 @@ export async function runCanvasOversizeScan(): Promise<void> {
       })
     );
 
-    const { logOversizedDecision } = await import('../sequence/public/oversized-telemetry');
+    const { logOversizedDecision } = await import('../sequence/oversized-telemetry');
     const { extBucket, sizeBucket } = await import('../../shared/oversized-guard');
     for (const tabs of Object.values(scannedByPanel)) {
       for (const t of tabs) {

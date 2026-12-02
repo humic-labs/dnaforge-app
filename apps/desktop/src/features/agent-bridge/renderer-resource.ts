@@ -1,6 +1,6 @@
 import { getEntityReference } from '../../db/entity-references';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
-import { hasCompleteStructureResidueIdentities } from '../ai/public/selection-descriptor/structure';
+import { hasCompleteStructureResidueIdentities } from '../ai/selection-descriptor/structure';
 import { resolveWorkspaceBinding } from './workspace-binding';
 import { legacyProjectScope, type AgentProjectScope } from '../../shared/agent-project-scope';
 import { normalizePathForBoundary } from '../../shared/path-boundary';

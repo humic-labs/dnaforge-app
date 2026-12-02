@@ -1,18 +1,18 @@
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { reportSaveFailure } from '../lib/report-save-failure';
-import { useDocumentLifecycle } from '../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { captureWorkspaceSessionIntent } from '../features/workspace-session/public/electron-session';
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import { getLanguageForFile, isBinaryContent, getFilename } from '../utils/fileTypes';
 import { useCanvasStore } from '../features/canvas/store';
-import { useDarkMode } from '../shared/context/DarkModeContext';
+import { useDarkMode } from '../context/DarkModeContext';
 import { findPreservedMigrationRawSource } from '../shared/benchling-migration-raw-source';
 import { platform } from '../platform';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../utils/environment';
 import { preservedMigrationRawSourceTabType } from '../shared/benchling-migration-preserved-source-routing';
 import { commitReadableContent, failReadableContent } from '../lib/readable-content-telemetry';
-import { fingerprintText, useUnsavedDraftRecovery } from '../shared/unsaved-draft-recovery';
+import { fingerprintText, useUnsavedDraftRecovery } from '../lib/unsaved-draft-recovery';
 import { useToastStore } from '../stores/toast-store';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { isPathInsideBoundary } from '../shared/path-boundary';
@@ -26,7 +26,7 @@ import {
 import {
   FileDocumentClient,
   getFileDocumentClient,
-} from '../features/workspace/public/file-document-client';
+} from '../features/workspace/file-document-client';
 import { terminalTextFromEditor } from '../features/terminal/terminal-editor-input';
 import { runInIntegratedTerminal } from '../features/terminal/terminal-events';
 import { COMMAND_IDS, COMMAND_SCOPES, useCommandHandler } from '../commands';

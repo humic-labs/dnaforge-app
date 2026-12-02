@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMocloKitDefinition } from '../../design/public/moclo-kit-definition';
+import { parseMocloKitDefinition } from '../../design/moclo-kit-definition';
 import {
   emptyLayout,
   findKitDuplicate,

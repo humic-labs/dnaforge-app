@@ -1,8 +1,8 @@
 import {
   parseIdtOligoNotation,
   serializeIdtOligoOrderNotation,
-} from '../primers/public/oligo-modifications';
-import type { OligoOrderType } from '../primers/public/oligo-modifications';
+} from '../../shared/primer-artifacts/oligo-modifications';
+import type { OligoOrderType } from '../../shared/primer-artifacts/oligo-modifications';
 
 export function primerIdtOrderText(
   sequence: string,

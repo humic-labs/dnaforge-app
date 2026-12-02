@@ -15,7 +15,7 @@ import {
   createConsoleRendererAuditSink,
   type RendererToolCallError,
   type RendererToolCallRequest,
-} from '../../agent-bridge/public/renderer-bridge';
+} from '../../agent-bridge/renderer-bridge';
 import {
   ALLOWED_RENDERER_TOOLS,
   getAllowedRendererTool,
@@ -23,7 +23,7 @@ import {
   rendererToolNameForHosted,
   rendererToolSdkInputSchema,
   type RendererToolName,
-} from '../../agent-bridge/public/renderer-tools';
+} from '../../agent-bridge/renderer-tools';
 import { resolveSidecarApiClient } from '../tools/sidecar-client';
 import { callMcpToolMcpCallPost, isApiError } from '@waypoint/api-client';
 import { resolveCurrentAgentCaller } from '../../../services/agent-caller';

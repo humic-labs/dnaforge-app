@@ -216,7 +216,7 @@ vi.mock('../../features/ai/tools/compose-indexed-track-view', () => ({
   composeIndexedTrackView: composeIndexedTrackViewMock,
 }));
 
-vi.mock('../../features/sequence/public/indexed-track-admission', () => ({
+vi.mock('../../features/sequence/indexed-track-admission', () => ({
   admitIndexedBigWigRequest: admitIndexedBigWigRequestMock,
 }));
 

@@ -6,8 +6,8 @@ import {
   type DedupResolution,
   importItemSourcePath,
   isImportableItem,
-} from '../workspace-loader/public/import-wizard-state';
-import type { ImportDestination } from '../workspace-loader/public/resolve-import-destination';
+} from '../workspace-loader/import-wizard-state';
+import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 import { importBucketFor, type ImportBucket } from './import-bucket';
 import type { ImportItemTarget } from './import-item-target';
 

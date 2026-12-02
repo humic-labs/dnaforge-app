@@ -6,10 +6,10 @@
                                                              
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { selectionToolFailure } from './sequence-tool-failure';
 import { z } from 'zod';
-import { calculateGcContent } from '../../design/public/algorithms/tm-calculator';
+import { calculateGcContent } from '../../../shared/primer-thermodynamics/tm-calculator';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import {
   resolveSelectionInput,

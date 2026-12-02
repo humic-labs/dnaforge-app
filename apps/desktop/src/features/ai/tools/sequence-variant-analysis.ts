@@ -6,21 +6,21 @@ import {
   applyVariantProteinMeasurement,
   variantProteinMeasurementOptionsSchema,
 } from '../../alignment-manager/public/variant-protein-measurement';
-import { sha256Hex } from '../../structure-drawer/public/api/protein-identity';
-import { useSequenceStore } from '../../sequence/public/store';
-import { useCanvasStore } from '../../canvas/public/store';
+import { sha256Hex } from '../../structure-drawer/api/protein-identity';
+import { useSequenceStore } from '../../sequence/store';
+import { useCanvasStore } from '../../canvas/store';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
 import { isPathInsideBoundary } from '../../../shared/path-boundary';
 import { managedOperations } from '../../../services/managed-operations';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   getUserFolders,
   loadSequenceDocumentBiologyFile,
   resolveMultiRootPath,
 } from './path-utils';
-import { waitForVariantSourceResult } from '../../sequence/public/variant-source-operation-client';
+import { waitForVariantSourceResult } from '../../sequence/variant-source-operation-client';
 import {
   activateVariantAnalysis,
   describeVariantCalls,
@@ -28,9 +28,9 @@ import {
   inspectVariantAnalysisCall,
   loadVariantAnalysis,
   VariantAnalysisNotFoundError,
-} from '../../alignment-manager/public/variant-analysis';
+} from '../../alignment-manager/variant-analysis';
 import { openTabInCanvas } from './open-tab';
-import { getWorkspaceResidueSelectionsStore } from '../../structure-drawer/public/state/selected-codon-registry';
+import { getWorkspaceResidueSelectionsStore } from '../../structure-drawer/state/selected-codon-registry';
 
 export const startSequenceVariantSchema = z
   .object({

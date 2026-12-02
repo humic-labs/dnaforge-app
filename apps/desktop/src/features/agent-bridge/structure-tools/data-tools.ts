@@ -1,11 +1,11 @@
 import { getCurrentWorkspaceScope, type WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
-import { inspectionMeasurementForLayer } from '../../structure-drawer/public/inspection-measurement-data';
+import { inspectionMeasurementForLayer } from '../../structure-drawer/inspection-measurement-data';
 import { loadMolecularDataPublication } from './molecular-data-source';
-import { inspectMolecularDocumentBinding } from '../../molecular-documents/public/services';
-import { coordinateDigest } from '../../page/public/embeds/structure3d/molecularView';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
+import { inspectMolecularDocumentBinding } from '../../molecular-documents/services';
+import { coordinateDigest } from '../../page/embeds/structure3d/utils/molecularView';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
 import { molDataSchema, structureTargetRef } from './contracts';
 import {
   prepareMolecularDataPublication,
@@ -13,13 +13,13 @@ import {
   molecularDataViewSchema,
   molecularDataLayerSchema,
   type MolecularDataView,
-} from '../../page/public/embeds/structure3d/molecularData';
+} from '../../page/embeds/structure3d/utils/molecularData';
 import {
   molecularDataSceneForPlugin,
   resolveMolecularDataMapping,
   requireDisjointMolecularDataRows,
   molecularDataVisibility,
-} from '../../page/public/embeds/structure3d/molstar/molecularDataScene';
+} from '../../page/embeds/structure3d/molstar/molecularDataScene';
 import { toolSuccess } from '../tool-result';
 import {
   applyMolViewSpecScene,

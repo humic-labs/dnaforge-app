@@ -42,7 +42,7 @@ import {
   type AnnotationChangeDecoration,
   type LinearSequencePresentation,
 } from '@waypoint/genome-renderer';
-import { useDarkMode } from '../../../shared/context/DarkModeContext';
+import { useDarkMode } from '../../../context/DarkModeContext';
 import { useAttachedReadsStore } from '../tracks/attached-reads-store';
 import { getTraceData } from '../tracks/SequenceTracksView';
 import {

@@ -2,7 +2,7 @@ import type { ResidueSelection } from '@waypoint/workspace-editor';
 import {
   validateMolecularViewCoordinates,
   type MolecularView,
-} from '../page/public/embeds/structure3d/molecularView';
+} from '../page/embeds/structure3d/utils/molecularView';
 import {
   getMolViewSpecScene,
   waitForMolViewSpecViewReady,
@@ -12,12 +12,12 @@ import {
   withActivePlugin,
   getStructureKey,
   getPaneRendererHostCacheKey,
-} from '../page/public/embeds/structure3d/viewerCache';
-import { getMolstarPropsFromAttrs } from '../page/public/embeds/structure3d/utils/molstarPropsUtils';
-import { structureKeyOverrideForAttrs } from '../page/public/embeds/structure3d/utils/structureSourceIdentity';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
-import { extractSequenceDataFromPlugin } from '../page/public/embeds/structure3d/hooks/useSequenceData';
+} from '../page/embeds/structure3d/viewerCache';
+import { getMolstarPropsFromAttrs } from '../page/embeds/structure3d/utils/molstarPropsUtils';
+import { structureKeyOverrideForAttrs } from '../page/embeds/structure3d/utils/structureSourceIdentity';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
+import { extractSequenceDataFromPlugin } from '../page/embeds/structure3d/hooks/useSequenceData';
 import { focusOnResidues } from '../page/public/embeds/structure3d/hooks/useResidueHighlight';
 import { residueTargetsFromExtractedQueryChains } from '../page/public/embeds/structure3d/utils/structureLinkTargets';
 import { residueSelectionsToStructureResidues } from '../page/public/embeds/structure3d/utils/residueSelectionBridge';

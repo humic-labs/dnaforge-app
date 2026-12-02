@@ -10,13 +10,13 @@ import {
   toolSuccess,
   toolFailure,
   type ToolFailure,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import { z } from 'zod';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   waitForIndexedLiveViewport,
   type IndexedLiveViewport,
-} from '../../sequence/public/indexed-live-viewport';
+} from '../../sequence/indexed-live-viewport';
 import {
   findOpenIndexedTab,
   projectIndexedCurrentView,

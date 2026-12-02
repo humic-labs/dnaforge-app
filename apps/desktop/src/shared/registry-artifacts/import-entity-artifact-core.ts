@@ -1,5 +1,5 @@
 import type { createEntityArtifactOwner } from './entity-artifact-owner';
-import type { createCatalogRepository } from '../../db/catalog-repository';
+import type { createCatalogRepository } from '../catalog-repository';
 import type { ArtifactHistoryPort } from '../artifact-operation-ports';
 
 import { pathRelativeToBoundary } from '../path-boundary';

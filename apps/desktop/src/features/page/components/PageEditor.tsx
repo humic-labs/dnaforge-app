@@ -40,7 +40,7 @@ import { captureNotebookDocumentUpdate, retireNotebookDocumentSource } from '../
 import { useNotebookFileWatcher } from '../hooks/useNotebookFileWatcher';
 import { isExternalConflictError } from '../notebook-external-conflict';
 import { useSmoothVerticalScroll } from '../hooks/useSmoothVerticalScroll';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { PageSkeleton } from './PageSkeleton';
 import { FormattingToolbar } from './FormattingToolbar';
 import { RelativeSavedLabel } from './RelativeSavedLabel';
@@ -54,7 +54,7 @@ import { getCurrentCatalogFileForEntity } from '../../../db/workspace-catalog';
 import { platform } from '../../../platform';
 import { isProviderObjectClass } from '../../../shared/provider-object-reference';
 import { useOwningReferenceContext } from '../entity-ref/useOwningReferenceContext';
-import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
+import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import type { PageEditorProps } from '../types';
 import {
   dispatchOpenNativeEntityReference,
@@ -76,7 +76,7 @@ import {
   savedMolecularViewReferenceIdFromHref,
 } from '../editor/saved-molecular-view-link';
 import { useToastStore } from '../../../stores/toast-store';
-import { fingerprintText, useUnsavedDraftRecovery } from '../../../shared/unsaved-draft-recovery';
+import { fingerprintText, useUnsavedDraftRecovery } from '../../../lib/unsaved-draft-recovery';
 
 function openImportedProviderReferenceFromAnchor(
   anchor: Element | null,

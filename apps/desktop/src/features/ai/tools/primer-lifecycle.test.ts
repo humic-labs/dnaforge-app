@@ -44,12 +44,12 @@ import { buildPrimerArtifact, serializePrimerArtifact } from '../../primers/publ
 import { configurePrimerTmSchema, configurePrimerTmTool } from './configure-primer-tm';
 
 const targetValidation = vi.hoisted(() => ({ resolve: vi.fn(), read: vi.fn() }));
-vi.mock('../../sequence/public/sequence-document-repository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sequence/public/sequence-document-repository')>()),
+vi.mock('../../sequence/sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../sequence/sequence-document-repository')>()),
   resolveSequenceDocumentById: targetValidation.resolve,
 }));
-vi.mock('../../lims/public/dna-sequence', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lims/public/dna-sequence')>()),
+vi.mock('../../lims/dna-sequence', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/dna-sequence')>()),
   buildFileDnaSequenceRef: targetValidation.read,
   buildFileDnaSequenceSnapshot: vi.fn(),
 }));

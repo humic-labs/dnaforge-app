@@ -6,27 +6,27 @@ import { useCallback } from 'react';
 import {
   clearStructureInspection,
   structureInspectionId,
-} from '../../structure-drawer/public/structure-inspection';
-import { PrimersDrawerContent } from '../../primers/public/components/PrimersDrawerContent';
-import type { PrimerAutoScopeRequest } from '../../primers/public/components/PrimerSearchPanel';
-import type { PrimerPreview } from '../../primers/public/components/PrimerCreationForm';
-import type { BindingHit, PrimerSearchResult } from '../../primers/public/primer-search-service';
+} from '../../structure-drawer/structure-inspection';
+import { PrimersDrawerContent } from '../../primers/components/PrimersDrawerContent';
+import type { PrimerAutoScopeRequest } from '../../primers/components/PrimerSearchPanel';
+import type { PrimerPreview } from '../../primers/components/PrimerCreationForm';
+import type { BindingHit, PrimerSearchResult } from '../../primers/primer-search-service';
 import type {
   BoundPrimer,
   CreatePrimerInput,
   Primer,
   PrimerDirection,
-} from '../../primers/public/types';
-import { StructureDrawerContent } from '../../structure-drawer/public/components/StructureDrawerContent';
-import { useCanvasStore } from '../../canvas/public/store';
-import { emitLimsRegistrationChanged } from '../../lims/public/events';
+} from '../../../shared/primer-artifacts/types';
+import { StructureDrawerContent } from '../../structure-drawer/components/StructureDrawerContent';
+import { useCanvasStore } from '../../canvas/store';
+import { emitLimsRegistrationChanged } from '../../lims/events';
 import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequence-document';
 import type { SequencePresentation } from '../../../shared/sequence-presentation';
 import type { SequencePackageDocument } from '../../../db/sequence-package';
 import type { GitLogEntry } from '../../workspace/public/git';
 import type { PendingAlignmentFile } from '../alignment-file-selection';
 import type { AnnotationDiffResult, DiffResult, SequenceChange } from '../diff/sequence-diff';
-import type { AcceptedAssemblySidecarPayload } from '../../assembly/public/accepted-types';
+import type { AcceptedAssemblySidecarPayload } from '../../assembly/accepted-types';
 import type { GitDiffStatus } from '../hooks/useGitDiff';
 import type { DrawerType } from '../hooks/useDrawerState';
 import type { DraftAnnotation, AnnotationDraft } from '../types';

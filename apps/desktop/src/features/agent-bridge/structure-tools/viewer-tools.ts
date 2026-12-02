@@ -7,31 +7,31 @@ import {
 } from './source-preflight';
 import { throwSequenceError, throwStructureError } from './errors';
 import { lociForSelection } from './interaction-context';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { pageMolecularChains } from '../../../shared/molecular-tool-readback';
 import { openMolecularDocumentTarget } from './document-targets';
 import { useStructureDrawerStore } from '../../structure-drawer/public';
-import { buildStructureDrawerRequestFromCds } from '../../structure-drawer/public/api/build-structure-request';
+import { buildStructureDrawerRequestFromCds } from '../../structure-drawer/api/build-structure-request';
 import {
   loadSequenceDocumentBiologyFile,
   normalizeSequenceDocumentId,
   resolveMultiRootPath,
-} from '../../ai/public/tools/path-utils';
-import { openTabInCanvas } from '../../ai/public/tools/open-tab';
-import { sequenceResourceUri } from '../../ai/public/tools/get-sequence';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+} from '../../ai/tools/path-utils';
+import { openTabInCanvas } from '../../ai/tools/open-tab';
+import { sequenceResourceUri } from '../../ai/tools/get-sequence';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import type {
   Structure3dAttrs,
   Structure3dColorMode,
-} from '../../page/public/embeds/structure3d/types';
-import { recordMolecularScientificScreenshot } from '../../page/public/embeds/structure3d/molstar/molecularScientificReview';
-import { nativeMolViewSpecColorGroups } from '../../page/public/embeds/structure3d/molstar/molViewSpecSwatchSelection';
+} from '../../page/embeds/structure3d/types';
+import { recordMolecularScientificScreenshot } from '../../page/embeds/structure3d/molstar/molecularScientificReview';
+import { nativeMolViewSpecColorGroups } from '../../page/embeds/structure3d/molstar/molViewSpecSwatchSelection';
 import {
   structureViewStateFromAttrs,
   viewRecipeByIdForScene,
-} from '../../page/public/embeds/structure3d/utils/viewRecipe';
-import { attrsPatchFromStructureViewCommand } from '../../page/public/embeds/structure3d/utils/structureViewCommands';
+} from '../../page/embeds/structure3d/utils/viewRecipe';
+import { attrsPatchFromStructureViewCommand } from '../../page/embeds/structure3d/utils/structureViewCommands';
 import {
   molCaptureScreenshotSchema,
   molGetStateSchema,

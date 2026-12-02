@@ -8,7 +8,7 @@ import {
 import {
   searchWorkspace,
   settleCatalogSearchOpen,
-} from '../features/workspace/public/search-commands';
+} from '../features/workspace/search-commands';
 import { referenceIconFor } from '../features/page/entity-ref/reference-icon';
 import { dispatchOpenExactCatalogEntity } from '../features/page/public/native-entity-links';
 import { useDesignStore } from '../features/design/store';

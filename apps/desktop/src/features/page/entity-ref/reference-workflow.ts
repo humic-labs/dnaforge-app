@@ -8,7 +8,7 @@ import {
 import { getTelemetryCorrelationContext } from '../../../lib/telemetry-correlation';
 import { beginWorkflowAction, type WorkflowOperation } from '../../../lib/workflow-telemetry';
 import type { WorkflowOutcomeKind } from '../../../shared/scientific-workflow-vocab';
-import type { DocumentOpenResult, OpenStrategy } from '../../canvas/public/document-presentation';
+import type { DocumentOpenResult, OpenStrategy } from '../../canvas/document-presentation';
 
 export type ReferenceFailure =
   | 'handler_unavailable'

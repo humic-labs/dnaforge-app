@@ -549,7 +549,7 @@ export async function createViewForSelection(input: {
     });
     useWorkspaceStore.getState().bumpFileTreeRefresh();
     const { readMolecularDocument } =
-      await import('../../../../molecular-documents/public/services');
+      await import('../../../../molecular-documents/services');
     const saved = await readMolecularDocument(path, input.workspaceRoot);
     return {
       attrs: {
@@ -573,7 +573,7 @@ export async function saveViewBeforeSelection(
   structureViewId: string,
   attrs: Structure3dAttrs
 ): Promise<{ attrs: Structure3dAttrs; workspaceRoot: string }> {
-  const { handleMolSaveView } = await import('../../../../agent-bridge/public/structure-tools');
+  const { handleMolSaveView } = await import('../../../../agent-bridge/structure-tools/index');
   const result = await handleMolSaveView(
     {
       structureViewId,

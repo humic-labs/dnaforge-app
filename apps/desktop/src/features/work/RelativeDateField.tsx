@@ -2,7 +2,7 @@ import { parseLimsTemporalField } from '@waypoint/scientific-artifacts/shared/li
 import { useEffect, useState } from 'react';
 import { type WorkResolvedDate, type WorkSource } from '@waypoint/domain-services';
 import type { WorkProject } from '../../shared/work-tasks-ipc';
-import { Button } from '../../shared/components/Button';
+import { Button } from '../../components/shared/Button';
 import { platform } from '../../platform';
 import { DateField, fieldClass } from './DateField';
 import { dateDraft, describeDate, type DateDraft } from './task-form';

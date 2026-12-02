@@ -3,9 +3,9 @@ import { type UserMessage, withUserMessage, toUserMessage } from '@waypoint/user
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import { platform } from '../../../platform';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useDesignStore } from '../../design/public/store';
-import { useSequenceStore } from '../../sequence/public/store';
+import { useSequenceStore } from '../../sequence/store';
 import { assertWorkspaceEditorsSettled } from '../../../services/workspace-editor-mutation-state';
 import {
   acceptedAssemblyRecordCandidates,

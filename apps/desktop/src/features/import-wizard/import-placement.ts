@@ -1,5 +1,5 @@
-import { isImportableItem, type ImportItem } from '../workspace-loader/public/import-wizard-state';
-import type { ImportDestination } from '../workspace-loader/public/resolve-import-destination';
+import { isImportableItem, type ImportItem } from '../workspace-loader/import-wizard-state';
+import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 
 export function isPlaced(item: ImportItem): boolean {
   return !!item.target && item.target.kind !== 'default';

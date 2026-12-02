@@ -5,7 +5,7 @@ import {
 } from '../../shared/lims';
 import type { SheetSyncSourceRow, SheetSyncValue } from './sheet-sync';
 import { planSheetSync } from './sheet-sync';
-import { parseIdtOligoNotation } from '../primers/public/oligo-modifications';
+import { parseIdtOligoNotation } from '../../shared/primer-artifacts/oligo-modifications';
 
 export function sheetSyncJsonValue(value: unknown): SheetSyncValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;

@@ -1,5 +1,5 @@
 'use client';
-import { hasStructureCodingBounds } from '../../../../structure-drawer/public/state/use-structure-link-registry';
+import { hasStructureCodingBounds } from '../../../../structure-drawer/state/use-structure-link-registry';
 
 import {
   useCallback,
@@ -19,20 +19,20 @@ import { useStructure3dStore, DEFAULT_INTERACTION_STATE } from '../store';
 import {
   useHoveredResidueStore,
   type HoveredResidueKey,
-} from '../../../../structure-drawer/public/state/hovered-residue-store';
+} from '../../../../structure-drawer/state/hovered-residue-store';
 import {
   getWorkspaceResidueSelectionsStore,
   getWorkspaceResidueSelectionsStoreVersion,
   subscribeWorkspaceResidueSelectionsStores,
-} from '../../../../structure-drawer/public/state/selected-codon-registry';
+} from '../../../../structure-drawer/state/selected-codon-registry';
 import {
   useHoveredCodonStore,
   useResidueSelectionsStore,
   type HoveredCodonKey,
   type ResidueSelection,
 } from '@waypoint/workspace-editor';
-import { useStructureLinkRegistry } from '../../../../structure-drawer/public/state/use-structure-link-registry';
-import { useStructureResidueSessionRegistry } from '../../../../structure-drawer/public/state/structure-residue-session-registry';
+import { useStructureLinkRegistry } from '../../../../structure-drawer/state/use-structure-link-registry';
+import { useStructureResidueSessionRegistry } from '../../../../structure-drawer/state/structure-residue-session-registry';
 import { useSyncExternalStore } from 'react';
 import {
   createDeferredStructureHoverSync,

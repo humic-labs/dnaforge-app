@@ -2,8 +2,8 @@ import {
   molecularViewSchema,
   validateMolecularViewCoordinates,
   type MolecularView,
-} from '../page/public/embeds/structure3d/molecularView';
-import { measurementColor } from '../page/public/embeds/structure3d/residueMeasurement';
+} from '../page/embeds/structure3d/utils/molecularView';
+import { measurementColor } from '../page/embeds/structure3d/utils/residueMeasurement';
 
 const xml = (value: string) =>
   value.replace(

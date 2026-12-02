@@ -1,7 +1,7 @@
 import { isPrimerArtifactPath } from './catalog-file-kind';
-import { isNotebookPackageMetaPath } from '../db/notebook-package';
+import { isNotebookPackageMetaPath } from './notebook-package';
 import { isForgePackageMetaPath } from './forge-package-path';
-import { isSequencePackageFileKind, isSequencePackageMetaPath } from '../db/sequence-package';
+import { isSequencePackageFileKind, isSequencePackageMetaPath } from './sequence-package';
 import {
   pathIsAtOrUnder,
   pathRelativeToBoundary,

@@ -6,13 +6,13 @@ import type { DedupPreviewItem } from '../../shared/import-dedup';
 import {
   resolveImportDestination,
   type ImportDropKind,
-} from '../workspace-loader/public/resolve-import-destination';
-import { buildImportItem } from '../workspace-loader/public/import-item-builder';
-import type { ImportItem, ImportWizardState } from '../workspace-loader/public/import-wizard-state';
+} from '../workspace-loader/resolve-import-destination';
+import { buildImportItem } from '../workspace-loader/import-item-builder';
+import type { ImportItem, ImportWizardState } from '../workspace-loader/import-wizard-state';
 import type { DnaSequenceImportIntent } from './entity-import-intent';
 import { isPathInsideBoundary } from '../../shared/path-boundary';
 import type { SequenceImportPreviewResult } from '../../shared/workspace-git-types';
-import { importItemSourcePath } from '../workspace-loader/public/import-wizard-state';
+import { importItemSourcePath } from '../workspace-loader/import-wizard-state';
 import { externalFormatForPath } from '../../shared/external-preview';
 import type { HandlerFamilyId } from '../../shared/file-associations';
 

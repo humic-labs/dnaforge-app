@@ -1,5 +1,5 @@
 import type { LimsRegistryPreview, LimsRegistrySummary } from '../../../../shared/lims';
-import type { TabViewState } from '../../../canvas/public/types';
+import type { TabViewState } from '../../../canvas/types';
 import type { ExternalProviderSourceRequest } from '../../../../shared/benchling-migration-raw-source';
 import { EntityDetails } from '../../../entity-details/public/EntityDetails';
 

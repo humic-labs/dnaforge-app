@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { assemblyAccession } from '@waypoint/genome-data/annotation-catalog';
 
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { inspectSequenceAnnotationTracks } from './annotation-catalog-commands';
 import { loadAnnotationCatalogs } from './annotation-catalog-registry';
 import { publishAnnotationCatalogWiring } from './annotation-catalog-wiring-status';

@@ -11,7 +11,7 @@ import {
   type SequenceDataLayerCommand,
   type PublishedSequenceDataLayer,
 } from '../../../shared/sequence-data-layer';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   captureSequenceDataLayerViews,
   selectSequenceDataLayerView,

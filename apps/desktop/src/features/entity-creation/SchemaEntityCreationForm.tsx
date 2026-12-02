@@ -1,7 +1,7 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { temporalFieldValue } from '../../shared/registry-temporal-input';
 import { assertLimsTemporalEdits } from '@waypoint/scientific-artifacts/shared/lims-temporal';
-import { RegistryTemporalInput } from '../../shared/components/RegistryTemporalInput';
+import { RegistryTemporalInput } from '../../components/shared/RegistryTemporalInput';
 import { schemaEntityTypeLabel } from '@waypoint/scientific-artifacts/shared/entity-types';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { Button, TextField, TextArea } from '../../components/ui';
@@ -10,7 +10,7 @@ import { WorkspaceFolderPicker } from '../../components/WorkspaceFolderPicker';
 import { findContainingPathBoundary } from '../../shared/path-boundary';
 import type { LimsFieldDefinition, LimsSchemaDefinitionView } from '../../shared/lims';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import type { RecordEntityArtifactInput } from '../lims/public/record-entity-artifact';
+import type { RecordEntityArtifactInput } from '../lims/record-entity-artifact';
 import { RegistryEntityLinkField } from '../lims/public/components/registry/RegistryEntityLinkField';
 
 interface SchemaEntityCreationFormProps {

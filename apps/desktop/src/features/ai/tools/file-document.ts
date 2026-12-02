@@ -1,14 +1,14 @@
 export { nativeFileDocumentOutputSchema as fileDocumentOutputSchema } from './native-document-output-schemas';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {useWorkspaceStore,type WorkspaceFolder} from '../../../stores/workspaceStore';
 import {isFileDocumentDirtyListRequest} from '../../../shared/file-document';
 import {pageNativeDirtyDocuments} from '../../../shared/native-document-drafts';
 import {normalizePathForBoundary} from '../../../shared/path-boundary';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { platform } from '../../../platform';
 import { fileDocumentToolRequestSchema, type FileDocumentTarget } from '../../../shared/file-document';
 import { resolveWorkspaceEntry } from './workspace-entry';
-import { flushFileDocumentClients } from '../../workspace/public/file-document-client';
+import { flushFileDocumentClients } from '../../workspace/file-document-client';
 
 export const fileDocumentSchema = fileDocumentToolRequestSchema;
 

@@ -4,7 +4,7 @@ import { webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { TabularFileViewerTab } from '../../../components/TabularFileViewerTab';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { createFileDocumentTool as createUncheckedFileDocumentTool, fileDocumentSchema, fileDocumentOutputSchema } from './file-document';
 import { checkedToolFactory } from '../../../test-utils/mcp-output-test-helper';
 import { NativeFileDocumentOwner, type NativeFileDocumentRecord } from '../../../main/file-document-owner';
@@ -37,7 +37,7 @@ vi.mock('../../../utils/environment', async (original) => ({
   ...(await original<typeof import('../../../utils/environment')>()),
   isBrowserOnly: () => false,
 }));
-vi.mock('../../../shared/unsaved-draft-recovery', () => ({
+vi.mock('../../../lib/unsaved-draft-recovery', () => ({
   fingerprintText: (text: string) => text,
   useUnsavedDraftRecovery: () => ({ flushDraft: async () => {} }),
 }));

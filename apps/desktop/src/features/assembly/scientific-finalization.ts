@@ -21,7 +21,7 @@ import { readScientificText } from '../scientific-document/public/read-scientifi
 import { pathRelativeToBoundary } from '../../shared/path-boundary';
 import { readScientificNamespace } from '../../services/read-scientific-namespace';
 import { NativeArtifactPublicationPendingError } from '../../services/publish-native-artifact';
-import { prepareUnboundPrimerArtifact } from '../primers/public/primer-artifact-service';
+import { prepareUnboundPrimerArtifact } from '../primers/primer-artifact-service';
 import {
   defaultPrimerArtifactPath,
   parsePrimerArtifact,

@@ -2,9 +2,9 @@ import type {
   AssemblyPrimerOligoEntry,
   OligoBindingSplit,
 } from '../../assembly/public/saved-primer-oligos';
-import type { SavedOligoSnapshot } from '../../design/public/saved-primer-links';
+import type { SavedOligoSnapshot } from '../../design/saved-primer-links';
 import type { DesignPrimer } from '../../design/public/types';
-import { Button } from '../../../shared/components/Button';
+import { Button } from '../../../components/shared/Button';
 import type { AssemblyPrimerOligosView } from '../hooks/useAssemblyPrimerOligos';
 
 const RESTORE_SPLIT_TITLE =

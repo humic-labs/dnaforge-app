@@ -18,36 +18,36 @@ import type { Tab } from '../types';
 import { resolveTabEditor } from '../tab-editor';
 import { classifyTabSession } from '../tab-document-session';
 import { isLegacyChatConversationId, useCanvasStore } from '../store';
-import { useChatStore } from '../../ai/public/hooks/useChat';
+import { useChatStore } from '../../ai/hooks/useChat';
 import { useFileContent } from '../../../hooks/useFileContent';
 import {
   LegacyFastaSequencePackageNotice,
   LooseSequencePackageNotice,
-} from '../../sequence/public/components/LooseSequencePackageNotice';
+} from '../../sequence/components/LooseSequencePackageNotice';
 import { useWorkspace } from '../../../hooks/useWorkspace';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { SequenceTab } from '../../sequence/public/components/SequenceTab';
-import { SequenceErrorBoundary } from '../../sequence/public/components/SequenceErrorBoundary';
-import { IndexedGenomeTab } from '../../sequence/public/components/IndexedGenomeTab';
+import { SequenceTab } from '../../sequence/components/SequenceTab';
+import { SequenceErrorBoundary } from '../../sequence/components/SequenceErrorBoundary';
+import { IndexedGenomeTab } from '../../sequence/components/IndexedGenomeTab';
 import { PageEditor } from '../../page/public';
-import { TablePanel } from '../../page/public/embeds/table/components/TablePanel';
+import { TablePanel } from '../../page/embeds/table/components/TablePanel';
 import { TextViewerTab } from '../../../components/TextViewerTab';
 import { TabularFileViewerTab } from '../../../components/TabularFileViewerTab';
 import { ImageViewerTab } from '../../../components/ImageViewerTab';
-import { PdfTab } from '../../pdf/public/PdfTab';
+import { PdfTab } from '../../pdf/PdfTab';
 import { HtmlViewerTab } from '../../../components/HtmlViewerTab';
-import { ScientificDocumentTab } from '../../scientific-document/public/ScientificDocumentTab';
+import { ScientificDocumentTab } from '../../scientific-document/ScientificDocumentTab';
 import { FullChatView } from '../../../components/FullChatView';
-import { DesignTab } from '../../design/public/components/DesignTab';
+import { DesignTab } from '../../design/components/DesignTab';
 import { AssemblyPanelContent } from '../../assembly-panel';
 import { TabErrorBoundary } from './TabErrorBoundary';
 import { LoadingTab, DeferredSequenceTab, MissingFileTab, ErrorFileTab } from './load-states';
 import { platform } from '../../../platform';
 import { isTabularDataFile } from '../../../utils/fileTypes';
-import { StructureFileTabContent } from '../../structure-files/public/StructureFileTabContent';
-import { ProteinSequenceTab } from '../../proteins/public/components/ProteinSequenceTab';
-import { ProteinCreationTab } from '../../proteins/public/components/ProteinCreationTab';
-import { PrimerCreationTab } from '../../primers/public/components/PrimerCreationTab';
+import { StructureFileTabContent } from '../../structure-files/StructureFileTabContent';
+import { ProteinSequenceTab } from '../../proteins/components/ProteinSequenceTab';
+import { ProteinCreationTab } from '../../proteins/components/ProteinCreationTab';
+import { PrimerCreationTab } from '../../primers/components/PrimerCreationTab';
 import { EntityRecordTab } from '../../lims/public/EntityRecordTab';
 import {
   fileBackedTabPath,
@@ -58,11 +58,11 @@ import {
 import { resolveFilePathWithFallback } from '../../../hooks/resolveFilePath';
 import { resolveChatWorkspacePath } from './chat-workspace';
 import { useChatPortalScrollAnchor } from '../hooks/useChatPortalScrollAnchor';
-import type { AssistantHostId } from '../../ai/public/assistant-hosts';
+import type { AssistantHostId } from '../../ai/assistant-hosts';
 import {
   resolveSequenceDocument,
   type ResolvedSequenceDocument,
-} from '../../sequence/public/sequence-document-repository';
+} from '../../sequence/sequence-document-repository';
 import { isHostedBrowserRuntime } from '../../../utils/environment';
 import {
   commitReadableContent,
@@ -527,7 +527,7 @@ function PanelContentInternal({
         currentTab.initialStructureAttrs?.sourceId;
       if (!filePath) return;
       const found = findTab(currentTab.type, currentTab.entityId);
-      const { openStructureFile } = await import('../../document-opening/public/compat');
+      const { openStructureFile } = await import('../../document-opening/compat');
       const nextTabId = await openStructureFile({
         filePath,
         label: currentTab.label,
@@ -612,7 +612,7 @@ function PanelContentInternal({
                   } else {
                     const found = useCanvasStore.getState().findTab(tab.type, tab.entityId);
                     const { openSequenceDocument } =
-                      await import('../../document-opening/public/compat');
+                      await import('../../document-opening/compat');
                     const strategy = found
                       ? ({ kind: 'panel', panelId: found.panelId } as const)
                       : ({ kind: 'smart' } as const);

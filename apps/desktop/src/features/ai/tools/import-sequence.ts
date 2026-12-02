@@ -3,13 +3,13 @@ import {
   toolFailure,
   toolSuccess,
   type ToolPartialEffect,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
 import type { ImportSequenceContentResult } from '../../../shared/workspace-git-types';
-import { openManagedSequenceDocument } from '../../document-opening/public/compat';
-import { managedSequenceRepository } from '../../sequence/public/managed-sequence-repository';
+import { openManagedSequenceDocument } from '../../document-opening/compat';
+import { managedSequenceRepository } from '../../sequence/managed-sequence-repository';
 import { settleImportedSequenceBindings } from '../../sequence/public/settle-imported-sequence-bindings';
 import { sequenceResourceUri } from './get-sequence';
 import {

@@ -46,7 +46,7 @@ import {
   runSingleFileImportWrite,
   trackSingleFileImportProjectionFailed,
 } from '../features/import-wizard/single-file-import-write';
-import { WORKSPACE_IMPORT_FILE_FILTERS } from '../features/workspace-loader/public/import-file-filters';
+import { WORKSPACE_IMPORT_FILE_FILTERS } from '../features/workspace-loader/import-file-filters';
 import { processFileActivation } from '../features/file-associations/process-file-activation';
 import { FileActivationReceiptLedger } from '../features/file-associations/file-activation-receipts';
 import { watchPreviewTabs } from '../lib/preview-tab-packages';
@@ -54,7 +54,7 @@ import { openExternalPreview } from '../lib/open-external-preview';
 import { useLimsOverlayStore } from '../features/lims/lims-overlay-store';
 import { openRecentlyEditedItem } from '../features/home/open-recently-edited';
 import { restoreRegisteredActiveProjects } from '../features/workspace-loader/restore-active-projects';
-import { waitForNativeFileDocumentReadiness } from '../features/workspace/public/file-document-client';
+import { waitForNativeFileDocumentReadiness } from '../features/workspace/file-document-client';
 import {
   archiveWorkspace,
   archiveWorkspaceByPath,

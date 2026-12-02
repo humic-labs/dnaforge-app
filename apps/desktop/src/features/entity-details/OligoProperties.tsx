@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { PrimerFormMetricsStrip, usePrimerTm } from '../primers/public/metadata-controls';
-import { parseIdtOligoNotation } from '../primers/public/oligo-modifications';
-import { useSettingsStore } from '../junction-workbench/public/settings';
-import { calculateGcContent } from '../design/public/algorithms/tm-calculator';
+import { parseIdtOligoNotation } from '../../shared/primer-artifacts/oligo-modifications';
+import { useSettingsStore } from '../junction-workbench/settings';
+import { calculateGcContent } from '../../shared/primer-thermodynamics/tm-calculator';
 import type { OligoDetailsValues } from './types';
 
 export function OligoProperties({ value }: { value: OligoDetailsValues }) {

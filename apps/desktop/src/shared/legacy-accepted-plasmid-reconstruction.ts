@@ -1,5 +1,5 @@
-import type { SequencePackageDocument } from '../db/sequence-package';
-import { fromPackageRelative } from '../db/sequence-package';
+import type { SequencePackageDocument } from './sequence-package';
+import { fromPackageRelative } from './sequence-package';
 import type { LimsEntity } from './lims';
 import {
   BUILTIN_SEQUENCE_SCHEMA_ID,

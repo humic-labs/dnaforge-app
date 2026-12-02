@@ -3,23 +3,23 @@ import { toUserMessage, renderUserMessage, type UserMessage } from '@waypoint/us
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Notice } from '../../components/ui';
 import { CloseIcon } from '../../components/icons';
-import { MetadataEditingScope } from '../../shared/components/entity-metadata/MetadataEditing';
+import { MetadataEditingScope } from '../../components/shared/entity-metadata/MetadataEditing';
 import { EntityMetadataFieldEditor, RegistryRecordValue } from '../lims/public/metadata-fields';
 import {
   MetadataFieldList,
   MetadataFieldRow,
   MetadataValue,
-} from '../../shared/components/entity-metadata/MetadataLayout';
-import { MetadataField } from '../../shared/components/entity-metadata/MetadataField';
-import { MetadataPicker } from '../../shared/components/entity-metadata/MetadataPicker';
-import { useSequenceStore } from '../sequence/public/store';
-import { SequenceProperties } from '../../shared/components/SequenceProperties';
-import { MetadataAdditionalDetails } from '../../shared/components/MetadataAdditionalDetails';
+} from '../../components/shared/entity-metadata/MetadataLayout';
+import { MetadataField } from '../../components/shared/entity-metadata/MetadataField';
+import { MetadataPicker } from '../../components/shared/entity-metadata/MetadataPicker';
+import { useSequenceStore } from '../sequence/store';
+import { SequenceProperties } from '../../components/shared/SequenceProperties';
+import { MetadataAdditionalDetails } from '../../components/shared/MetadataAdditionalDetails';
 import { otherEntityMetadata } from '../../shared/entity-record';
 import { registrationStatusLabel } from '../../shared/lims';
 import { publicEntitySchemaFields } from '../../shared/public-entity-metadata';
-import { GeneticCodeControl } from '../sequence/public/components/GeneticCodeControl';
-import { geneticCodeTriggerLabel } from '../sequence/public/genetic-code-field-model';
+import { GeneticCodeControl } from '../sequence/components/GeneticCodeControl';
+import { geneticCodeTriggerLabel } from '../sequence/genetic-code-field-model';
 import type { ProjectableEntitySchemaRevisionSnapshot } from '../../shared/entity-schema';
 import { RegistryFailedTag } from '../lims/public/details-presenters';
 import { OligoProperties } from './OligoProperties';

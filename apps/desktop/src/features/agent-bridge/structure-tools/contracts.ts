@@ -1,11 +1,11 @@
-import { molecularConnectionQuerySchema } from '../../page/public/embeds/structure3d/molstar/molecularConnectionReadback';
-export type { MolecularConnectionQuery } from '../../page/public/embeds/structure3d/molstar/molecularConnectionReadback';
+import { molecularConnectionQuerySchema } from '../../page/embeds/structure3d/molstar/molecularConnectionReadback';
+export type { MolecularConnectionQuery } from '../../page/embeds/structure3d/molstar/molecularConnectionReadback';
 import { z } from 'zod';
 import { localStructureFileSourceSchema } from './local-file-source';
-import { molecularScientificReviewInputSchema } from '../../page/public/embeds/structure3d/molstar/molecularScientificReviewSchema';
+import { molecularScientificReviewInputSchema } from '../../page/embeds/structure3d/molstar/molecularScientificReviewSchema';
 import { molecularExactSelectionSchema } from './molecularExactSelectionSchema';
-import { molecularViewEvidenceSchema } from '../../page/public/embeds/structure3d/molecularView';
-import { molecularDataLayerSchema } from '../../page/public/embeds/structure3d/molecularData';
+import { molecularViewEvidenceSchema } from '../../page/embeds/structure3d/utils/molecularView';
+import { molecularDataLayerSchema } from '../../page/embeds/structure3d/utils/molecularData';
 import { molecularDataPublicationRequestSchema } from './molecular-data-source';
 import { molecularParameterEditsSchema } from './document-parameter-contract';
 import {
@@ -128,7 +128,7 @@ import {
   interfaceDetailBasisSchema,
   interfaceDetailSideSchema,
   interfaceProteinAtomicModeSchema,
-} from '../../page/public/embeds/structure3d/molstar/molecularBindingIntent';
+} from '../../page/embeds/structure3d/molstar/molecularBindingIntent';
 
 export const MOLSTAR_MCP_REPRESENTATION_RECIPE_IDS = [
   'cartoon',

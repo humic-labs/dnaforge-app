@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../canvas/public/store';
-import { presentDocument } from '../canvas/public/present-document';
+import { useCanvasStore } from '../canvas/store';
+import { presentDocument } from '../canvas/present-document';
 import { beginWorkflowAction } from '../../lib/workflow-telemetry';
 import { sanitizeClosedBetaProperties } from '../../shared/analytics-allowlist';
 import { sanitizeSdkEvent } from '@waypoint/analytics-policy';

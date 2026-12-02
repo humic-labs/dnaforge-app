@@ -33,7 +33,7 @@
                                                                
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import { useDesignStore } from '../../design/public/store';
@@ -43,11 +43,11 @@ import {
   type NebPolymeraseFamily,
   type NebTmOption,
   type TmModel,
-} from '../../design/public/algorithms/tm-model';
-import { recomputeDesignPrimerTms } from '../../design/public/algorithms/recompute-design-primer-tms';
+} from '../../../shared/primer-thermodynamics/tm-model';
+import { recomputeDesignPrimerTms } from '../../design/algorithms/recompute-design-primer-tms';
 import type { SequenceDesign } from '../../design/public/types';
-import { isPcrTemplateRegion } from '../../design/public/restriction-digest';
-import { createAppTmCalculator } from '../../junction-workbench/public/settings';
+import { isPcrTemplateRegion } from '../../design/restriction-digest';
+import { createAppTmCalculator } from '../../junction-workbench/settings';
 import { createDesignMutationClaim } from './agent-mutation';
 
    

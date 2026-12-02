@@ -1,5 +1,5 @@
 import type { LimsImportPlan, LimsImportPlanRecord } from '../../shared/lims';
-import { createLimsImportPlan } from '../lims/public/ingress';
+import { createLimsImportPlan } from '../lims/ingress';
 
 export interface TabularImportEntry {
   fileName: string;

@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   assemblyIdFromIndexedGenome,
   assemblyReferencesFromIndexedGenome,
-} from '../../sequence/public/attach-indexed-bigwig';
-import { useLaneContractStore } from '../../sequence/public/lane-contract-store';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+} from '../../sequence/attach-indexed-bigwig';
+import { useLaneContractStore } from '../../sequence/lane-contract-store';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import type { AlignedReadSourceGenerationV1 } from '../../../shared/aligned-read-source-generation';
 import { isIndexedTab } from './indexed-current-view';
 

@@ -15,7 +15,7 @@ import { soleWritableProjectRoot } from '../../../shared/project-root-selection'
 import { CanvasTabStrip } from './CanvasTabStrip';
 import { requestManagedSequenceRename } from '../../sequence/public/managed-sequence-rename';
 import { projectTabStripTab } from '../tab-menu-presentation';
-import { useSequenceStore } from '../../sequence/public/store';
+import { useSequenceStore } from '../../sequence/store';
 import { sequenceDocumentKey } from '../../../shared/managed-sequence-document';
 
 interface TabBarProps {

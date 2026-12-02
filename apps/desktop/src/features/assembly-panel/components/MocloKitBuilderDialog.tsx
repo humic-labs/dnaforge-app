@@ -14,12 +14,12 @@ import { Button, TextField, TextArea } from '../../../components/ui';
 import type React from 'react';
 import { ENZYME_SPECS } from '../../design/public/types';
 import type { GoldenGateEnzyme } from '../../design/public/types';
-import type { MocloKitDefinition } from '../../design/public/moclo-kit-definition';
-import { saveMocloKit } from '../../design/public/moclo-schema-catalog';
+import type { MocloKitDefinition } from '../../design/moclo-kit-definition';
+import { saveMocloKit } from '../../design/moclo-schema-catalog';
 import {
   loadMocloKitTemplates,
   type MocloKitTemplate,
-} from '../../design/public/moclo-kit-templates';
+} from '../../design/moclo-kit-templates';
 import { searchCatalogReferencesByName } from '../../../db/catalog-reference-search';
 import {
   DEFAULT_LAYOUT_NAME,
@@ -40,7 +40,7 @@ import {
 import { FilterableSelect } from './FilterableSelect';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { metadataValuesEqual } from '../../../shared/metadata-values';
-import { MetadataSaveButton } from '../../../shared/components/MetadataSaveButton';
+import { MetadataSaveButton } from '../../../components/shared/MetadataSaveButton';
 
 export interface MocloKitBuilderDialogProps {
   projectRoot: string;

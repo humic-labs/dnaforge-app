@@ -1,6 +1,6 @@
 import { platform } from '../../platform';
-import { useSettingsStore } from '../junction-workbench/public/settings';
-import { waitForNativeFileDocumentReadiness } from '../workspace/public/file-document-client';
+import { useSettingsStore } from '../junction-workbench/settings';
+import { waitForNativeFileDocumentReadiness } from '../workspace/file-document-client';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { findContainingPathBoundary } from '../../shared/path-boundary';
 import type { ImportReviewCommand, ImportReviewDocument } from '../../shared/import-review';

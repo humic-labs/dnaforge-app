@@ -1,7 +1,7 @@
 export { alignmentSessionOutputSchema } from './document-edit-output-schemas';
 import { z } from 'zod';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
-import { useVerificationStore } from '../../alignment-manager/public/store';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
+import { useVerificationStore } from '../../alignment-manager/store/index';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { findContainingPathBoundary } from '../../../shared/path-boundary';
 import { contentFingerprint } from '../../../db/entity-substrate/adapter';

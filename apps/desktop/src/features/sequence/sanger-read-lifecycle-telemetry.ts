@@ -12,8 +12,8 @@ import type {
   SangerReadViewportKind,
 } from '../../shared/sanger-read-telemetry-vocab';
 import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
-import { useCanvasStore } from '../canvas/public/store';
-import type { CanvasState, Tab } from '../canvas/public/types';
+import { useCanvasStore } from '../canvas/store';
+import type { CanvasState, Tab } from '../canvas/types';
 
 type FileReadOrigin = Extract<
   SangerReadOrigin,

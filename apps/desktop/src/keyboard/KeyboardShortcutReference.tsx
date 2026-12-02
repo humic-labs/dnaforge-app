@@ -5,7 +5,7 @@ import {
   isApplePlatform,
   type ShortcutDefinition,
 } from '@waypoint/ui-components/keyboard';
-import { Kbd } from '../shared/components/Kbd';
+import { Kbd } from '../components/shared/Kbd';
 import { safeFocus } from '../shared/utils/safeFocus';
 import {
   APP_SHORTCUTS,

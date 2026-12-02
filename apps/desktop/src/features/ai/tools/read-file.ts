@@ -6,7 +6,7 @@ import type { AgentTransport } from '../../../shared/agent-runtime-ipc';
                                                 
    
 
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import { platform } from '../../../platform';
 import type {

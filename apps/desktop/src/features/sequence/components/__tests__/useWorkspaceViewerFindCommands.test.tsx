@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CommandScopeProvider } from '../../../../commands/CommandScopeProvider';
 import { getMountedCommandRegistry } from '../../../../commands/mounted-command-registry';
 import { COMMAND_IDS } from '../../../../commands/types';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 import { useWorkspaceViewerFindCommands } from '../useWorkspaceViewerFindCommands';
 
 type SurfaceProps = Parameters<typeof useWorkspaceViewerFindCommands>[0];

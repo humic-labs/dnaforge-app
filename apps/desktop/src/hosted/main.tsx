@@ -28,7 +28,7 @@ import { prepareHostedOfflineShell } from './offline-shell';
 import { HostedStartupTrace, emitHostedStartupObservation } from './startup-telemetry';
 import { StartupSurface, type StartupStage } from '../startup/StartupSurface';
 import { prepareSequenceFonts } from '../startup/sequence-fonts';
-import { Providers } from '../shared/context';
+import { Providers } from '../context';
 import '../index.css';
 import './hosted.css';
 

@@ -11,7 +11,7 @@ import {
   type DBSequence,
 } from '../../db';
 import { platform } from '../../platform';
-import { assertCanonicalSequenceSource } from '../sequence/public/sequence-document-repository';
+import { assertCanonicalSequenceSource } from '../sequence/sequence-document-repository';
 import type {
   DesignAnnotation,
   DesignRegion,
@@ -19,7 +19,7 @@ import type {
   SequenceDesign,
 } from '../design/public/types';
 import type { AssemblyWorkbenchSourceContext } from './AssemblyWorkbenchContract';
-import { getEffectiveDesignRegions } from '../design/public/restriction-digest';
+import { getEffectiveDesignRegions } from '../design/restriction-digest';
 import {
   DEFAULT_JUNCTION_WINDOW_BP,
   MAX_JUNCTION_WINDOW_BP,

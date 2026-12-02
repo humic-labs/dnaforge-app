@@ -3,9 +3,9 @@ import 'fake-indexeddb/auto';
 import {
   flushPendingUnsavedDraftWrites,
   readUnsavedDraft,
-} from '../../../shared/unsaved-draft-recovery';
+} from '../../../lib/unsaved-draft-recovery';
 import { documentLifecycle } from '../../../shared/document-lifecycle';
-import { isTabDirty } from '../../canvas/public/artifact-document-lifecycle';
+import { isTabDirty } from '../../canvas/artifact-document-lifecycle';
 
 import { userMessage } from '@waypoint/user-messages';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';

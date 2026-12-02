@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import {
   flushPendingUnsavedDraftWrites,
   readUnsavedDraft,
-} from '../../../shared/unsaved-draft-recovery';
+} from '../../../lib/unsaved-draft-recovery';
 import { documentLifecycle } from '../../../shared/document-lifecycle';
 import { expectToastCall } from '../../../test/toast-assertions';
 /** @vitest-environment jsdom */

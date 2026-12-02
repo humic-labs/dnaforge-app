@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom';
 import { CompactFilterMultiSelect } from '../../../components/CompactFilterMultiSelect';
 import { PortalMenu } from '../../../components/PortalMenu';
 import { OpenExternalIcon } from '../../../components/icons';
-import { Tooltip } from '../../../shared/components/Tooltip';
+import { Tooltip } from '../../../components/shared/Tooltip';
 import { safeFocus, scrollIntoNearestScrollContainer } from '../../../shared/utils/safeFocus';
 import {
   IDT_VENDOR_DEFINITION,
@@ -45,7 +45,7 @@ import {
 import {
   writePrimerIdtOrderClipboard,
   writePrimerNaturalBasesClipboard,
-} from '../../sequence-clipboard/public/primer-clipboard';
+} from '../../sequence-clipboard/primer-clipboard';
 
 const TEXT_METRICS = 'font-mono text-sm tracking-wide leading-5 break-all whitespace-pre-wrap';
 const PADDING = 'px-2 py-1.5';

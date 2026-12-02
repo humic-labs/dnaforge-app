@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { workDatePart } from '@waypoint/domain-services';
 import { parseWorkTime } from '@waypoint/scientific-objects';
 import { platform } from '../../platform';
-import { Button } from '../../shared/components/Button';
+import { Button } from '../../components/shared/Button';
 import type {
   WorkTaskRecord,
   WorkTaskSplitRequest,

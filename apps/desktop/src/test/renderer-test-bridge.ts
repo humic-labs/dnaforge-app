@@ -106,7 +106,7 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
       ).hostedToolRequiresUserApproval(toolName),
     waitForNativeDocumentReadiness: async () =>
       (
-        await import('../features/workspace/public/file-document-client')
+        await import('../features/workspace/file-document-client')
       ).waitForNativeFileDocumentReadiness(),
     pdfReviewStateForTest: async (
       registration?: import('../features/paper-protocol-review/store').ProtocolReviewRegistration
@@ -137,18 +137,18 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
     },
     openChatTab: () => useCanvasStore.getState().openChatTab(),
     recordEntityArtifactForTest: async (
-      input: import('../features/lims/public/record-entity-artifact').RecordEntityArtifactInput
+      input: import('../features/lims/record-entity-artifact').RecordEntityArtifactInput
     ) =>
-      (await import('../features/lims/public/record-entity-artifact')).recordEntityArtifact(input),
+      (await import('../features/lims/record-entity-artifact')).recordEntityArtifact(input),
     createFileAuthoritativePrimerForTest: async (
       input: import('../shared/primer-artifacts/types').CreatePrimerInput
     ) =>
       (
-        await import('../features/primers/public/create-file-authoritative-primer')
+        await import('../features/primers/create-file-authoritative-primer')
       ).createFileAuthoritativePrimer(input),
 
     loadMocloKitCatalog: async (projectRoot: string) =>
-      (await import('../features/design/public/moclo-schema-catalog')).loadMocloSchemaCatalog(
+      (await import('../features/design/moclo-schema-catalog')).loadMocloSchemaCatalog(
         projectRoot
       ),
     getFullChatViewReferenceRootCacheDiagnostics: async () =>
@@ -164,7 +164,7 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
         await import('../features/structure-files/openStructureFile')
       ).getStructureOpenCancellationDiagnosticsForTest(),
     openWorkspaceDocumentForTest: async (input: { path: string; label: string }) =>
-      (await import('../features/page/public/open-workspace-document')).openWorkspaceDocument({
+      (await import('../features/page/open-workspace-document')).openWorkspaceDocument({
         target: { kind: 'file', path: input.path, tabType: 'page' },
         label: input.label,
       }),
@@ -644,8 +644,8 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
       }
     },
     openDocument: async (
-      request: import('../features/document-opening/public/types').OpenDocumentRequest
-    ) => (await import('../features/document-opening/public/open-document')).openDocument(request),
+      request: import('../features/document-opening/types').OpenDocumentRequest
+    ) => (await import('../features/document-opening/open-document')).openDocument(request),
     openFile: async (filePath: string) => {
       const fileName = filePath.split('/').pop() || 'Untitled';
       const { openSequenceFile } = await import('../features/document-opening/compat');
@@ -834,7 +834,7 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
       const { getWorkspaceProjectControl } =
         await import('../features/workspace-loader/workspace-project-control');
       const { waitForNativeFileDocumentReadiness } =
-        await import('../features/workspace/public/file-document-client');
+        await import('../features/workspace/file-document-client');
       const control = getWorkspaceProjectControl();
       if (!control) throw new Error('Workspace project controls are unavailable.');
       const roots = await Promise.all(

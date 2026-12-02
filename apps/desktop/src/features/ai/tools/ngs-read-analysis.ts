@@ -4,7 +4,7 @@ import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
 import { isPathInsideBoundary } from '../../../shared/path-boundary';
 import { managedOperations } from '../../../services/managed-operations';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   getUserFolders,
   loadSequenceDocumentBiologyFile,
@@ -14,10 +14,10 @@ import { openTabInCanvas } from './open-tab';
 import {
   importNgsReadAnalysis,
   retainNgsReadOperation,
-} from '../../alignment-manager/public/ngs-read-analysis';
-import { useSequenceStore } from '../../sequence/public/store';
-import { useCanvasStore } from '../../canvas/public/store';
-import { describeVariantCalls } from '../../alignment-manager/public/variant-analysis';
+} from '../../alignment-manager/ngs-read-analysis';
+import { useSequenceStore } from '../../sequence/store';
+import { useCanvasStore } from '../../canvas/store';
+import { describeVariantCalls } from '../../alignment-manager/variant-analysis';
 import {
   trackNgsReadAnalysisSettled,
   trackNgsReadAnalysisStarted,

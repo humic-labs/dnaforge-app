@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/shared/components/Button';
+import { Button } from '@/components/shared/Button';
 import { Button as ActionButton } from '../../../components/ui';
-import { Input } from '@/shared/components/Input';
+import { Input } from '@/components/shared/Input';
 import { MenuRow, MenuSurface } from '@waypoint/ui-components';
 import {
   entityLocationLabel,

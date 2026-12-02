@@ -30,7 +30,7 @@ import { defaultOwnerChoice } from './SharedProjectOwnerPicker';
 import { useSequenceEditModeStore } from '../../stores/sequence-edit-mode-store';
 import { useToastStore } from '../../stores/toast-store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { resolveActiveImportRoot } from '../workspace-loader/public/resolve-import-root';
+import { resolveActiveImportRoot } from '../workspace-loader/resolve-import-root';
 import { confirmDialog } from '../../components/confirm-dialog-store';
 import {
   CLOUD_BACKUP_SCOPE_DETAIL,

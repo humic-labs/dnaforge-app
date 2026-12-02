@@ -1,11 +1,11 @@
-import { useStructureLinkRegistry } from '../../structure-drawer/public/state/use-structure-link-registry';
-import { inspectionProteinKey } from '../../structure-drawer/public/structure-inspection';
+import { useStructureLinkRegistry } from '../../structure-drawer/state/use-structure-link-registry';
+import { inspectionProteinKey } from '../../structure-drawer/structure-inspection';
 import { requireMolViewSpecSurfaceOwnership } from '../../page/public/embeds/structure3d/molstar/molViewSpec';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { loadCatalogStructure } from '../../compute/public/molecular-catalog';
 import { assertMolecularDocumentStorage } from '../../../shared/molecular-document';
 import { MolecularStorageError } from '../../../shared/molecular-storage';
-import { saveMolecularDocumentSnapshot } from '../../molecular-documents/public/services';
+import { saveMolecularDocumentSnapshot } from '../../molecular-documents/services';
 import { molecularDocumentReferenceLinks } from './document-targets';
 import { getEntityReference, getEntityReferenceByLocator } from '../../../db/entity-references';
 import {
@@ -15,20 +15,20 @@ import {
   molecularViewFromReferenceData,
   molecularViewAttrs,
   molecularViewSourceForCoordinates,
-} from '../../page/public/embeds/structure3d/molecularView';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
+} from '../../page/embeds/structure3d/utils/molecularView';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
 import {
   ActiveMolstarViewerError,
   withActivePlugin,
-} from '../../page/public/embeds/structure3d/viewerCache';
-import { hasAgentStructureRenderer } from '../../page/public/embeds/structure3d/agentStructureRenderers';
-import { prepareMolecularScientificReviewForSave } from '../../page/public/embeds/structure3d/molstar/molecularScientificReview';
-import { structureViewStateFromAttrs } from '../../page/public/embeds/structure3d/utils/viewRecipe';
+} from '../../page/embeds/structure3d/viewerCache';
+import { hasAgentStructureRenderer } from '../../page/embeds/structure3d/agentStructureRenderers';
+import { prepareMolecularScientificReviewForSave } from '../../page/embeds/structure3d/molstar/molecularScientificReview';
+import { structureViewStateFromAttrs } from '../../page/embeds/structure3d/utils/viewRecipe';
 import { molSaveViewSchema, structureTargetRef } from './contracts';
 import type { MolecularDocumentReference } from '../../../shared/molecular-document-reference';
 import { toolSuccess } from '../tool-result';
-import { requireNamedMolecularViews } from '../../page/public/embeds/structure3d/molstar/molecularViewNames';
+import { requireNamedMolecularViews } from '../../page/embeds/structure3d/molstar/molecularViewNames';
 import {
   activeMolViewSpecScene,
   acceptSavedMolViewSpecView,

@@ -1,14 +1,14 @@
-import { useCanvasStore } from '../canvas/public/store';
-import type { Tab, TabLoadStatus } from '../canvas/public/types';
-import { presentDocument } from '../canvas/public/present-document';
+import { useCanvasStore } from '../canvas/store';
+import type { Tab, TabLoadStatus } from '../canvas/types';
+import { presentDocument } from '../canvas/present-document';
 import {
   cancelledDocumentOpen,
   presentedTabId,
   type DocumentOpenResult,
   type PresentedDocument,
   type OpenStrategy,
-} from '../canvas/public/document-presentation';
-export type { OpenStrategy } from '../canvas/public/document-presentation';
+} from '../canvas/document-presentation';
+export type { OpenStrategy } from '../canvas/document-presentation';
 import { platform } from '../../platform';
 import { isHostedBrowserRuntime } from '../../utils/environment';
 import { isDeveloperImportSourcePath } from '../../shared/developer-import-sources';

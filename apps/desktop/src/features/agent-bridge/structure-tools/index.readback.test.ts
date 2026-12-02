@@ -1,18 +1,18 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../../canvas/public/store';
-import * as viewerHosts from '../../page/public/embeds/structure3d/molstar/cache';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { useCanvasStore } from '../../canvas/store';
+import * as viewerHosts from '../../page/embeds/structure3d/molstar/cache';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import {
   ActiveMolstarViewerError,
   getPaneRendererHostCacheKey,
-} from '../../page/public/embeds/structure3d/viewerCache';
+} from '../../page/embeds/structure3d/viewerCache';
 import { MolViewSpecSceneError } from '../../page/public/embeds/structure3d/molstar/molViewSpec';
 import {
   agentStructureRendererHostId,
   hasAgentStructureRenderer,
   useAgentStructureRenderers,
-} from '../../page/public/embeds/structure3d/agentStructureRenderers';
+} from '../../page/embeds/structure3d/agentStructureRenderers';
 import { molecularDocumentOwner } from '../../../shared/molecular-document-owner';
 import { molecularDocumentReferenceFor } from '../../../shared/molecular-document-reference';
 import {
@@ -22,7 +22,7 @@ import {
 } from '../../../shared/molecular-document';
 import { MOLECULAR_COORDINATE_MAX_BYTES } from '../../../shared/molecular-storage';
 import { coordinateDigest, type MolecularView } from '../../../shared/molecular-view';
-import type { MolstarSelectedResidueReadbackEntry } from '../../page/public/embeds/structure3d/utils/molstarSelectionReadback';
+import type { MolstarSelectedResidueReadbackEntry } from '../../page/embeds/structure3d/utils/molstarSelectionReadback';
 import {
   handleMolGetScene,
   handleMolGetState,
@@ -33,7 +33,7 @@ import {
 } from './index';
 import * as documentTargets from './document-targets';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
-import { pageMolecularConnections } from '../../page/public/embeds/structure3d/molstar/molecularConnectionReadback';
+import { pageMolecularConnections } from '../../page/embeds/structure3d/molstar/molecularConnectionReadback';
 import {
   molGetSceneOutputSchema,
   molGetStateOutputSchema,
@@ -197,8 +197,8 @@ vi.mock(
   })
 );
 
-vi.mock('../../page/public/embeds/structure3d/viewerCache', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../page/public/embeds/structure3d/viewerCache')>()),
+vi.mock('../../page/embeds/structure3d/viewerCache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../page/embeds/structure3d/viewerCache')>()),
   withActivePlugin: (...args: unknown[]) => readback.withPlugin(...args),
 }));
 vi.mock('../../page/public/embeds/structure3d/molstar/molViewSpec', async (importOriginal) => ({
@@ -222,8 +222,8 @@ vi.mock('../../../db/entity-references', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../db/entity-references')>()),
   getEntityReference: readback.reference,
 }));
-vi.mock('../../molecular-documents/public/services', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../molecular-documents/public/services')>()),
+vi.mock('../../molecular-documents/services', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../molecular-documents/services')>()),
   inspectMolecularDocumentBinding: vi.fn(async (attrs, assets) => ({
     documentOwner: molecularDocumentOwner(attrs),
     documentReference: attrs.molecularDocumentReference,
@@ -236,19 +236,19 @@ vi.mock('../../compute/public/molecular-catalog', async (importOriginal) => ({
   loadCatalogStructure: (...args: unknown[]) => readback.catalogLoad(...args),
 }));
 vi.mock(
-  '../../page/public/embeds/structure3d/utils/molstarSelectionReadback',
+  '../../page/embeds/structure3d/utils/molstarSelectionReadback',
   async (importOriginal) => ({
     ...(await importOriginal<
-      typeof import('../../page/public/embeds/structure3d/utils/molstarSelectionReadback')
+      typeof import('../../page/embeds/structure3d/utils/molstarSelectionReadback')
     >()),
     readMolstarLociResidues: () => readback.groupResidues,
   })
 );
 vi.mock(
-  '../../page/public/embeds/structure3d/molstar/molViewSpecSwatchSelection',
+  '../../page/embeds/structure3d/molstar/molViewSpecSwatchSelection',
   async (importOriginal) => ({
     ...(await importOriginal<
-      typeof import('../../page/public/embeds/structure3d/molstar/molViewSpecSwatchSelection')
+      typeof import('../../page/embeds/structure3d/molstar/molViewSpecSwatchSelection')
     >()),
     nativeMolViewSpecColorGroups: () => readback.groups,
     resolveMolViewSpecColorGroupLociByStructure: () => [

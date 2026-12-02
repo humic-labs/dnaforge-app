@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { promotePreviewTab } from './promote-preview-tab';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { partializeCanvasState } from '../canvas/store';
 import { referencedPreviewPackages } from '../../lib/preview-tab-packages';
 import { sourceViewForReceipt, sourceViewerTabId } from '../../lib/open-external-preview';
@@ -10,7 +10,7 @@ import type {
 } from '../../shared/file-association-ipc';
 
 const native = vi.hoisted(() => ({ find: vi.fn(), describe: vi.fn() }));
-vi.mock('../sequence/public/managed-sequence-repository', () => ({
+vi.mock('../sequence/managed-sequence-repository', () => ({
   managedSequenceRepository: { findByMemberPath: native.find },
 }));
 vi.mock('../../platform', () => ({

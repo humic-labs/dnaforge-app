@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DBEntityReference } from '../../../db/entity-references';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { initPlatform, platform } from '../../../platform';
 import { presentResolvedReference } from './navigate';
-import * as documentOpening from '../../document-opening/public/open-document';
+import * as documentOpening from '../../document-opening/open-document';
 
 describe('saved file reference navigation', () => {
   beforeEach(() => {

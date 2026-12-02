@@ -1,6 +1,6 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { type KeyboardEvent, type MouseEvent, useEffect, useId, useRef, useState } from 'react';
-import { Tooltip } from '../../shared/components/Tooltip';
+import { Tooltip } from '../shared/Tooltip';
 import { CheckIcon, CopyIcon } from '../icons';
 import { beginFileExport } from '../../lib/file-export-telemetry';
 

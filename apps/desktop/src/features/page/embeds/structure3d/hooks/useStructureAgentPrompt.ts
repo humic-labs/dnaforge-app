@@ -1,9 +1,9 @@
 import { usePresentationListener } from '../../../../../presentation/PresentationSurface';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { canOpenSlashAsk } from '../../../../sequence/public/slash-ask/gate';
-import { useCanvasStore } from '../../../../canvas/public/store';
-import type { AskAiSelectionInput } from '../../../../ai/public/ask-ai-about-selection';
+import { canOpenSlashAsk } from '../../../../sequence/slash-ask/gate';
+import { useCanvasStore } from '../../../../canvas/store';
+import type { AskAiSelectionInput } from '../../../../ai/ask-ai-about-selection';
 import { askAiAboutStructureView } from '../../../../ai/public/ask-ai-about-structure-view';
 import type { Structure3dAttrs } from '../types';
 

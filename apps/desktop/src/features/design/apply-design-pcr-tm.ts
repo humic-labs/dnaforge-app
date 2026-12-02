@@ -1,7 +1,7 @@
 import { recomputeDesignPrimerTms } from './algorithms/recompute-design-primer-tms';
 import type { TmModel } from './algorithms/tm-model';
 import { scheduleDraftedPrimerTmRefinement, useDesignStore } from './store';
-import { createAppTmCalculator, useSettingsStore } from '../junction-workbench/public/settings';
+import { createAppTmCalculator, useSettingsStore } from '../junction-workbench/settings';
 
 function polymeraseForModel(model: TmModel): string | null {
   return model.kind === 'neb' ? model.prodcode : null;

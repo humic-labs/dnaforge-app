@@ -3,7 +3,7 @@ import type {
   SequenceDocumentWriteReceipt,
   SequenceDocumentHistoryResult,
 } from '../shared/sequence-edit-lineage';
-import { emitLimsRegistrationChanged } from '../features/lims/public/events';
+import { emitLimsRegistrationChanged } from '../features/lims/events';
 import { gitCommitFile, gitCommitPaths, gitRepoRoot } from '../features/workspace/public/git';
 import {
   fromPackageRelative,

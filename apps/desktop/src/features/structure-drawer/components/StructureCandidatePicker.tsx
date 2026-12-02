@@ -1,7 +1,7 @@
 import { selectableCardClass } from '../../../components/ui/styles';
 import { INTERACTION_CLASS, MenuNativeSelect } from '@waypoint/ui-components';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Tooltip } from '../../../shared/components/Tooltip';
+import { Tooltip } from '../../../components/shared/Tooltip';
 import { candidateRowsForResolved } from '../api/candidates';
 import type {
   ResolverResult,

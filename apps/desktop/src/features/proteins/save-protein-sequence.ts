@@ -32,14 +32,14 @@ import {
   parseEntityArtifact,
   serializeEntityArtifact,
   type EntityArtifact,
-} from '../lims/public/entity-artifact';
-import { emitLimsRegistrationChanged } from '../lims/public/events';
-import { queryLimsEntities } from '../lims/public/operations';
+} from '../../shared/entity-artifact';
+import { emitLimsRegistrationChanged } from '../lims/events';
+import { queryLimsEntities } from '../lims/operations';
 import {
   buildInlineProteinSequenceRef,
   normalizeProteinSequence,
   proteinSequenceValidationError,
-} from '../lims/public/protein-sequence';
+} from '../lims/protein-sequence';
 import { gitCommitPaths, isGitRepo } from '../workspace/public/git';
 
 export type SavedProteinSequence = {

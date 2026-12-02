@@ -16,12 +16,12 @@ vi.mock('../../../platform', () => ({
 vi.mock('../../../lib/analytics-operation', () => ({
   beginToolOperation: () => ({ operationId: 'export-operation', fail: vi.fn(), complete: vi.fn(), cancel: vi.fn() }),
 }));
-vi.mock('../../assembly/public/issues/assembly-issues', () => ({
+vi.mock('../../assembly/issues/assembly-issues', () => ({
   deriveAssemblyIssues: () => [],
   issueBlocksGate: () => false,
 }));
-vi.mock('../../assembly/public/accepted-finalization-preview', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../assembly/public/accepted-finalization-preview')>()),
+vi.mock('../../assembly/accepted-finalization-preview', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../assembly/accepted-finalization-preview')>()),
   resolveBoundAcceptedPackageForDesign: async () => null,
 }));
 

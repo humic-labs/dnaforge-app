@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { installAnalyticsFirehose } from '../../lib/analytics-firehose';
-import { __resetAgentGrantsForTests } from '../agent-grants/public/store';
+import { __resetAgentGrantsForTests } from '../agent-grants/store';
 import { AgentIntegrationsPanel, type AgentIntegrationsPanelProps } from './AgentIntegrationsPanel';
 import type { AgentCliModelCapabilityShape, AgentSdkDetectionShape } from '../../platform';
 

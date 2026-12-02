@@ -38,7 +38,7 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
 }));
 
-vi.mock('./public/primer-services', () => ({ primerServices: { persistence: undefined } }));
+vi.mock('./primer-services', () => ({ primerServices: { persistence: undefined } }));
 
 vi.mock('../../platform', () => ({
   platform: () => {
@@ -56,12 +56,12 @@ import { createLimsBridgeForDb } from '../../main/__tests__/lims-bridge-for-db';
 import { saveSequenceDocumentWithLineage } from '../../main/sequence-document-save';
 import type { SequenceDocumentSaveInput } from '../../shared/sequence-edit-lineage';
 import { parseSequenceFileAsDocument } from '../../shared/parse-sequence-file';
-import { useSequenceStore } from '../sequence/public/store';
-import { persistSequenceDocument } from '../sequence/public/persist-sequence-document';
+import { useSequenceStore } from '../sequence/store';
+import { persistSequenceDocument } from '../sequence/persist-sequence-document';
 import {
   persistRichPastePrimerBindings,
   type RichPastePrimerPersistence,
-} from '../sequence-clipboard/public/persist-primer-bindings';
+} from '../sequence-clipboard/persist-primer-bindings';
 import {
   createBinding,
   deleteBinding,

@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   preview: vi.fn(),
   readable: vi.fn(),
 }));
-vi.mock('../canvas/public/present-document', () => ({ presentDocument: mocks.present }));
+vi.mock('../canvas/present-document', () => ({ presentDocument: mocks.present }));
 vi.mock('../../lib/readable-content-telemetry', () => ({
   registerPendingReadableContent: mocks.readable,
 }));

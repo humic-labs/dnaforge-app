@@ -30,8 +30,8 @@ import {
   revisePrimerArtifactContent,
   serializePrimerArtifact,
 } from '../features/primers/public/primer-artifact';
-import { parseIdtOligoNotation } from '../features/primers/public/oligo-modifications';
-import { serializeEntityArtifact } from '../features/lims/public/entity-artifact';
+import { parseIdtOligoNotation } from '../shared/primer-artifacts/oligo-modifications';
+import { serializeEntityArtifact } from '../shared/entity-artifact';
 import { submitScientificWorkspace } from './scientific-workspace-service';
 import { reconcileScientificNativeProjectionsInsideTx } from './scientific-native-projection';
 import { actOnAcceptedScientificEntity } from './scientific-resource-lifecycle';

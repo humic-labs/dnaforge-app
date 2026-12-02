@@ -1,6 +1,6 @@
 import { platform } from '../../platform';
 import { legacyFileDraftSchema } from '../../shared/file-document-legacy-recovery';
-import { readAllUnsavedDrafts, deleteUnsavedDraft } from '../../shared/unsaved-draft-recovery';
+import { readAllUnsavedDrafts, deleteUnsavedDraft } from '../../lib/unsaved-draft-recovery';
 import { isAbsolutePathLike } from '../../shared/path-boundary';
 
 let migration: Promise<void> = Promise.resolve();

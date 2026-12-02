@@ -2777,7 +2777,7 @@ export const useVerificationStore = create<VerificationStore>()(
             const { applyMutationsToSequence, buildMutationEditLineage } =
               await import('../utils/apply-mutations');
             const { readSequenceFileGuarded } =
-              await import('../../sequence/public/utils/guarded-read');
+              await import('../../sequence/utils/guarded-read');
 
             const fileContent = await readSequenceFileGuarded(sourcePath);
             if ((await computeReferenceHash(sourcePath)) !== currentHash) {

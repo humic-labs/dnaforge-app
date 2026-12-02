@@ -4,21 +4,21 @@ import {
   type DocumentSaveAcknowledgement,
 } from '../../../shared/document-lifecycle';
 import { reportSaveFailure } from '../../../lib/report-save-failure';
-import { useDocumentLifecycle } from '../../../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import { toUserMessage, userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { Button, TextField, TextArea } from '../../../components/ui';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { computeChecksum } from '@waypoint/sequence-utils';
-import { serializeEntityArtifact } from '../../lims/public/entity-artifact';
-import type { Tab } from '../../canvas/public/types';
-import { useCanvasStore } from '../../canvas/public/store';
-import { SequenceDrawer } from '../../sequence/public/components/SequenceDrawer';
+import { serializeEntityArtifact } from '../../../shared/entity-artifact';
+import type { Tab } from '../../canvas/types';
+import { useCanvasStore } from '../../canvas/store';
+import { SequenceDrawer } from '../../sequence/components/SequenceDrawer';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { useToastStore } from '../../../stores/toast-store';
 import {
   normalizeProteinSequence,
   proteinSequenceValidationError,
-} from '../../lims/public/protein-sequence';
+} from '../../lims/protein-sequence';
 import {
   recordProtein,
   ProteinProjectionError,
@@ -26,12 +26,12 @@ import {
 } from '../record-proteins';
 import { updatePublishedProteinDraft } from '../save-protein-sequence';
 import { ProteinSaveLocationPicker } from './ProteinSaveLocationPicker';
-import { requestTabClose } from '../../canvas/public/artifact-document-lifecycle';
+import { requestTabClose } from '../../canvas/artifact-document-lifecycle';
 import {
   NEW_DOCUMENT_BASELINE,
   useUnsavedDraftRecovery,
   type NewDraftPayload,
-} from '../../../shared/unsaved-draft-recovery';
+} from '../../../lib/unsaved-draft-recovery';
 
 interface ProteinCreationTabProps {
   tab: Tab;

@@ -4,8 +4,8 @@ import { platform } from '../../../platform';
 import { isPathInsideBoundary } from '../../../shared/path-boundary';
 import { ASSEMBLY_ACCESSION_PATTERN, TRACK_SLUG_PATTERN } from '../../../shared/track-store';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
-import { getUserFolders, resolveMultiRootPath } from '../../workspace/public/path-resolve';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
+import { getUserFolders, resolveMultiRootPath } from '../../workspace/path-resolve';
 
 export const managedTrackRegistrationStartSchema = z
   .object({

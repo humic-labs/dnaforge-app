@@ -26,7 +26,7 @@ vi.mock('../../platform', () => ({
   }),
 }));
 vi.mock('../../stores/workspaceStore', () => ({ useWorkspaceStore: () => [] }));
-vi.mock('../canvas/public/store', () => ({ useCanvasStore: { getState: () => ({ panels: {} }) } }));
+vi.mock('../canvas/store', () => ({ useCanvasStore: { getState: () => ({ panels: {} }) } }));
 vi.mock('./StructurePreview', () => ({ StructurePreview: () => null }));
 vi.mock('./ChromatogramPreview', () => ({ ChromatogramPreview: () => null }));
 afterEach(cleanup);

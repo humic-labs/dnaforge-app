@@ -1,7 +1,7 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useMemo } from 'react';
 import { resolveSequenceGeneticCode, type AnnotatedSequence } from '@waypoint/sequence-utils';
-import { MetadataPicker } from '../../../shared/components/entity-metadata/MetadataPicker';
+import { MetadataPicker } from '../../../components/shared/entity-metadata/MetadataPicker';
 import { ExclamationCircleIcon } from '../../../components/icons';
 import {
   effectiveGeneticCodeChoice,

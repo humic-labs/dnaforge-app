@@ -28,7 +28,7 @@ vi.mock('../../platform', () => ({
   }),
 }));
 vi.mock('./sequence-document-client', () => ({ getNativeSequenceDocumentClient: () => undefined }));
-vi.mock('../document-opening/public/compat', () => ({ openSequenceFile: ports.open }));
+vi.mock('../document-opening/compat', () => ({ openSequenceFile: ports.open }));
 vi.mock('./create-empty-dna-sequence', () => ({
   createDnaSequencePackage: ports.create,
   normalizeSequencePackageName: (name: string) => name,
@@ -39,13 +39,13 @@ vi.mock('../../db', () => ({ ensureSequenceIdentity: ports.ensureIdentity }));
 vi.mock('./managed-sequence-repository', () => ({
   managedSequenceRepository: { findByMemberPath: ports.findMember },
 }));
-vi.mock('../sequence-clipboard/public/persist-primer-bindings', () => ({
+vi.mock('../sequence-clipboard/persist-primer-bindings', () => ({
   persistRichPastePrimerBindings: ports.bind,
 }));
 vi.mock('../../stores/workspaceStore', () => ({
   useWorkspaceStore: { getState: () => ({ folders: [{ path: ports.root }] }) },
 }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({
       panels: {

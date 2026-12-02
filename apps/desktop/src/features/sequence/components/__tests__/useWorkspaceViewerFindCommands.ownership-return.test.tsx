@@ -1,7 +1,7 @@
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { CommandScopeProvider } from '../../../../commands/CommandScopeProvider';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 import { useWorkspaceViewerFindCommands } from '../useWorkspaceViewerFindCommands';
 
 beforeEach(() => {

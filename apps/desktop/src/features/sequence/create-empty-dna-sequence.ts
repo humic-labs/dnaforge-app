@@ -1,9 +1,9 @@
 import { withUserMessage } from '@waypoint/user-messages';
 import { decodeSequenceDocument, serializeGenBank } from '@waypoint/sequence-utils';
 import { platform } from '../../platform';
-import { openSequenceFile } from '../document-opening/public/compat';
+import { openSequenceFile } from '../document-opening/compat';
 import { useSequenceStore } from './store';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { defineBlob } from '@waypoint/workspace-revisions';
 import { scientificIdentityPath } from '@waypoint/scientific-objects';
 import type { ScientificAcceptedDocumentRevision } from '@waypoint/domain-services';

@@ -48,19 +48,19 @@ import {
   createAssemblyDispatcher,
   legacyStatusToAssemblyState,
   normalizeAssemblyDesign,
-} from '../assembly/public/dispatcher';
+} from '../assembly/dispatcher';
 import {
   acceptedAssemblyVersionActivatesDesign,
   appendAcceptedAssemblyVersionToDesign,
-} from '../assembly/public/accepted-finalization';
-import { sequenceDesignFromAcceptedAssemblyVersion } from '../assembly/public/accepted-reopen';
-import type { AcceptedAssemblyVersion } from '../assembly/public/accepted-types';
-import type { RichSequenceFragment } from '../sequence-clipboard/public/rich-sequence-clipboard';
+} from '../assembly/accepted-finalization';
+import { sequenceDesignFromAcceptedAssemblyVersion } from '../assembly/accepted-reopen';
+import type { AcceptedAssemblyVersion } from '../assembly/accepted-types';
+import type { RichSequenceFragment } from '../sequence-clipboard/rich-sequence-clipboard';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../junction-workbench/public/AssemblyWorkbenchReducer';
-import { reconcileAssemblyWorkbenchState } from '../junction-workbench/public/AssemblyWorkbenchIdentity';
+} from '../junction-workbench/AssemblyWorkbenchReducer';
+import { reconcileAssemblyWorkbenchState } from '../junction-workbench/AssemblyWorkbenchIdentity';
 import {
   recomputePrimers,
   updatePrimerPbsLength,
@@ -80,8 +80,8 @@ import {
 } from './algorithms/draft-assembly';
 import { switchAssemblyMethodPreservingDraft } from './assembly-method-drafts';
 
-import { createAppTmCalculator, useSettingsStore } from '../junction-workbench/public/settings';
-import { deriveAssemblyIssues } from '../assembly/public/issues/assembly-issues';
+import { createAppTmCalculator, useSettingsStore } from '../junction-workbench/settings';
+import { deriveAssemblyIssues } from '../assembly/issues/assembly-issues';
 import {
   collectInternalCutSiteMarkers,
   markerHighlightRange,

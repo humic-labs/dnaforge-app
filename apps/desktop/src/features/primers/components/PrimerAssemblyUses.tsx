@@ -5,16 +5,16 @@ import {
   acceptedAssemblyUsesOfOligo,
   type AcceptedAssemblyOligoPrimerUse,
   type AcceptedAssemblyOligoUse,
-} from '../../assembly/public/accepted-oligo-uses';
+} from '../../assembly/accepted-oligo-uses';
 import {
   assemblyUsesOfOligo,
   formatSourceSite,
   type OligoAssemblyUse,
   type SavedOligoSnapshot,
-} from '../../design/public/saved-primer-links';
+} from '../../design/saved-primer-links';
 import { useDesignStore } from '../../design/public/store';
-import { openDocument } from '../../document-opening/public/open-document';
-import { describeAssemblyTmContext } from '../../junction-workbench/public/settings';
+import { openDocument } from '../../document-opening/open-document';
+import { describeAssemblyTmContext } from '../../junction-workbench/settings';
 import type { PrimerArtifactV1 } from '../primer-artifact';
 import { savedOligoSnapshot } from '../saved-oligo-snapshot';
 

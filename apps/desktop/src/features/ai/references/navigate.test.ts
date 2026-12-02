@@ -5,7 +5,7 @@ import { useCanvasStore } from '../../canvas/store';
 import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { presentResolvedReference as navigateToReference } from './navigate';
-import { coordinateDigest } from '../../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../../page/embeds/structure3d/utils/molecularView';
 import { initializeTestSchema } from '../../../test/initializeTestSchema';
 import { createEntityReference } from '../../../db/entity-references';
 import {
@@ -14,8 +14,8 @@ import {
 } from '../../../shared/molecular-document-reference';
 import type { MolecularView } from '../../../shared/molecular-view';
 import { initPlatform, platform } from '../../../platform';
-import * as documentOpening from '../../document-opening/public/open-document';
-import { openDesignDocument } from '../../design/public/open-design-document';
+import * as documentOpening from '../../document-opening/open-document';
+import { openDesignDocument } from '../../design/open-design-document';
 import { useDesignStore } from '../../design/public/store';
 
 type NavigationDocumentFixture = {
@@ -54,12 +54,12 @@ vi.mock('../../../services/native-catalog-destination', () => ({
   resolveExactNativeCatalogDestination: mocks.resolveExactNativeCatalogDestination,
 }));
 
-vi.mock('../../sequence/public/sequence-document-repository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sequence/public/sequence-document-repository')>()),
+vi.mock('../../sequence/sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../sequence/sequence-document-repository')>()),
   resolveSequenceDocumentById: mocks.resolveSequenceDocumentById,
 }));
 
-vi.mock('../../document-opening/public/compat', () => ({
+vi.mock('../../document-opening/compat', () => ({
   openSequenceDocument: mocks.openSequenceDocument,
   openSequenceFile: mocks.openSequenceFile,
 }));
@@ -67,7 +67,7 @@ vi.mock('../../document-opening/public/compat', () => ({
 vi.mock('../../molecular-documents/public/references', () => ({
   resolveLegacyMolecularDocumentReference: mocks.resolveLegacyMolecularDocumentReference,
 }));
-vi.mock('../../molecular-documents/public/open', () => ({
+vi.mock('../../molecular-documents/open', () => ({
   openMolecularDocument: mocks.openMolecularDocument,
 }));
 

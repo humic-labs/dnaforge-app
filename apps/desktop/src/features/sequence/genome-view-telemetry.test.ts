@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { sanitizeClosedBetaProperties } from '../../shared/analytics-allowlist';
 import { installGenomeViewTelemetry, type GenomeViewTelemetryDeps } from './genome-view-telemetry';
 
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: { getState: vi.fn(), subscribe: vi.fn() },
 }));
 vi.mock('../../lib/analytics', async (importOriginal) => ({

@@ -6,7 +6,7 @@ import type {
   GoldenGateJunction,
   HomologyRegion,
   RestrictionDigestEnds,
-} from '../design/public/assembly-contract';
+} from '../design/assembly-contract';
 
 export const ACCEPTED_ASSEMBLY_SCHEMA_VERSION = 1 as const;
 

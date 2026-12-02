@@ -3,7 +3,7 @@ import type { SequenceDesign } from '../design/public/types';
 import {
   isPcrTemplateRegion,
   isRestrictionDigestRegion,
-} from '../design/public/restriction-digest';
+} from '../design/restriction-digest';
 import {
   ASSEMBLY_METHODS,
   type AssemblyMethodTelemetry,

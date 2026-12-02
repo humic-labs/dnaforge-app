@@ -1,9 +1,9 @@
 import { releasePresentedPreview, syncPreviewTabs } from '../../lib/preview-tab-packages';
 import { platform } from '../../platform';
 import { isPathInsideBoundary } from '../../shared/path-boundary';
-import { useCanvasStore } from '../canvas/public/store';
-import type { Tab } from '../canvas/public/types';
-import { managedSequenceRepository } from '../sequence/public/managed-sequence-repository';
+import { useCanvasStore } from '../canvas/store';
+import type { Tab } from '../canvas/types';
+import { managedSequenceRepository } from '../sequence/managed-sequence-repository';
 
 export async function restoreQuickLookSequence(tab: Tab) {
   const previous = tab.quickLookSource;

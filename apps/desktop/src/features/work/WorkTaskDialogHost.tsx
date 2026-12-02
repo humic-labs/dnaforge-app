@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { platform } from '../../platform';
-import { Button } from '../../shared/components/Button';
-import { Input } from '../../shared/components/Input';
+import { Button } from '../../components/shared/Button';
+import { Input } from '../../components/shared/Input';
 import {
   pastWorkDeadline,
   type WorkAssignee,

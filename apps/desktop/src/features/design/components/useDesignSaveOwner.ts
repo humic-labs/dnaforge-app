@@ -1,16 +1,16 @@
 import { reportSaveFailure } from '../../../lib/report-save-failure';
-import { useDocumentLifecycle } from '../../../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import { userMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef } from 'react';
 import { useCommandScope } from '../../../commands/useCommandScope';
 import { COMMAND_SCOPES } from '../../../commands/types';
 import { useToastStore } from '../../../stores/toast-store';
-import { useCanvasStore } from '../../canvas/public/store';
-import type { Tab } from '../../canvas/public/types';
+import { useCanvasStore } from '../../canvas/store';
+import type { Tab } from '../../canvas/types';
 import {
   isEphemeralArtifactDraft,
   saveTargetForTab,
-} from '../../canvas/public/artifact-document-lifecycle';
+} from '../../canvas/artifact-document-lifecycle';
 import {
   discardDesignArtifactChanges,
   drainDesignArtifactMirrors,

@@ -25,7 +25,7 @@ import type { LimsEntity, LimsRegisterEntityInput } from '../../../shared/lims';
 import { clearMockData, MockDatabaseModule, seedMockData } from '../../../test/platform-mocks';
 import { ExportSection } from './ExportSection';
 import { platform } from '../../../platform';
-import * as primerArtifacts from '../../assembly/public/primer-artifacts';
+import * as primerArtifacts from '../../assembly/primer-artifacts';
 
 const fsState = vi.hoisted(() => ({
   files: new Map<string, string>(),

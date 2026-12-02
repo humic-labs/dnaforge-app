@@ -4,7 +4,7 @@ import {
 } from '../../structure-drawer/public/inspection-allele';
 import { managedOperations } from '../../../services/managed-operations';
 import { z } from 'zod';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
 import { isPathInsideBoundary } from '../../../shared/path-boundary';
@@ -13,12 +13,12 @@ import {
   getUserFolders,
   resolveMultiRootPath,
 } from './path-utils';
-import { useVerificationStore } from '../../alignment-manager/public/store';
+import { useVerificationStore } from '../../alignment-manager/store/index';
 import { openTabInCanvas } from './open-tab';
-import { useCanvasStore } from '../../canvas/public/store';
-import { inspectMutationProtein } from '../../alignment-manager/public/inspect-mutation-protein';
-import { getWorkspaceResidueSelectionsStore } from '../../structure-drawer/public/state/selected-codon-registry';
-import { structureInspectionId } from '../../structure-drawer/public/structure-inspection';
+import { useCanvasStore } from '../../canvas/store';
+import { inspectMutationProtein } from '../../alignment-manager/inspect-mutation-protein';
+import { getWorkspaceResidueSelectionsStore } from '../../structure-drawer/state/selected-codon-registry';
+import { structureInspectionId } from '../../structure-drawer/structure-inspection';
 
 export const analyzeCloneSchema = z
   .object({
