@@ -33,6 +33,7 @@ import {
 } from './artifact-document-lifecycle';
 import { recordSequenceTabCloseGesture } from '../../shared/tab-close-gesture';
 import { cancelPendingPdfRead } from '../pdf/public/pending-read';
+import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
 import { sequenceDisplayName } from '../../shared/sequence-presentation';
 import { newCanvasNavigationOperation, observeCanvasLayout } from './navigation-observation';
 
@@ -170,6 +171,14 @@ function recordRemovedTabs(tabs: readonly Tab[]): void {
   for (const tab of tabs) {
     if (tab.type === 'sequence') recordSequenceTabCloseGesture(tab.id);
     if (tab.type === 'pdf') cancelPendingPdfRead(tab.id);
+    if (tab.type === 'structure') {
+      useStructure3dStore
+        .getState()
+        ?.clearStructureToolState?.(
+          tab.entityId,
+          tab.initialStructureAttrs?.structureViewIdentity?.structureViewId
+        );
+    }
   }
 }
 const LEGACY_CHAT_CONVERSATION_IDS = new Set(['agent-trace-cli-conversation']);

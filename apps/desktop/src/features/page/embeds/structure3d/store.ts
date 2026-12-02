@@ -37,6 +37,11 @@ interface Structure3dStore {
   interactionState: Record<string, ResidueInteractionState>;
   selectionAnchor: Record<string, ResidueLocation | null>;
   selectionRangeBase: Record<string, ResidueLocation[]>;
+  mcpSelections: Record<string, { selection: string }>;
+  dataApplyIntents: Record<string, number>;
+  setMcpSelection: (structureViewId: string, selection: string | null) => void;
+  nextDataApplyIntent: (registrationId: string) => number;
+  clearStructureToolState: (...ids: Array<string | undefined>) => void;
   setHovered: (structureId: string, residue: ResidueLocation | null) => void;
   setSelected: (
     structureId: string,
@@ -155,6 +160,68 @@ export const useStructure3dStore = create<Structure3dStore>((set, get) => ({
   interactionState: {},
   selectionAnchor: {},
   selectionRangeBase: {},
+  mcpSelections: {},
+  dataApplyIntents: {},
+
+  setMcpSelection: (structureViewId, selection) => {
+    set((state) => {
+      if (selection === null) {
+        if (!(structureViewId in state.mcpSelections)) return state;
+        const { [structureViewId]: _, ...rest } = state.mcpSelections;
+        return { mcpSelections: rest };
+      }
+      if (state.mcpSelections[structureViewId]?.selection === selection) return state;
+      return {
+        mcpSelections: {
+          ...state.mcpSelections,
+          [structureViewId]: { selection },
+        },
+      };
+    });
+  },
+
+  nextDataApplyIntent: (registrationId) => {
+    const next = (get().dataApplyIntents[registrationId] ?? 0) + 1;
+    set((state) => ({
+      dataApplyIntents: {
+        ...state.dataApplyIntents,
+        [registrationId]: next,
+      },
+    }));
+    return next;
+  },
+
+  clearStructureToolState: (...ids) => {
+    const keys = ids.filter((id): id is string => typeof id === 'string' && id.length > 0);
+    if (keys.length === 0) return;
+    set((state) => {
+      let mcpChanged = false;
+      let intentsChanged = false;
+      let nextMcpSelections = state.mcpSelections;
+      let nextDataApplyIntents = state.dataApplyIntents;
+      for (const key of keys) {
+        if (key in nextMcpSelections) {
+          if (!mcpChanged) {
+            nextMcpSelections = { ...nextMcpSelections };
+            mcpChanged = true;
+          }
+          delete nextMcpSelections[key];
+        }
+        if (key in nextDataApplyIntents) {
+          if (!intentsChanged) {
+            nextDataApplyIntents = { ...nextDataApplyIntents };
+            intentsChanged = true;
+          }
+          delete nextDataApplyIntents[key];
+        }
+      }
+      if (!mcpChanged && !intentsChanged) return state;
+      return {
+        ...(mcpChanged ? { mcpSelections: nextMcpSelections } : {}),
+        ...(intentsChanged ? { dataApplyIntents: nextDataApplyIntents } : {}),
+      };
+    });
+  },
 
   registerStructure: (id, data, label, callbacks) => {
     const original = data;
@@ -193,15 +260,23 @@ export const useStructure3dStore = create<Structure3dStore>((set, get) => ({
     useStructureLinkRegistry.getState().unregisterLink(id);
     useStructureResidueSessionRegistry.getState().unregisterSession(id);
     set((state) => {
+      const removed = state.expandedStructures[id];
+      const viewId = removed?.data.structureViewIdentity?.structureViewId;
       const { [id]: _, ...rest } = state.expandedStructures;
       const { [id]: __, ...restInteraction } = state.interactionState;
       const { [id]: ___, ...restSelectionAnchor } = state.selectionAnchor;
       const { [id]: ____, ...restSelectionRangeBase } = state.selectionRangeBase;
+      const { [id]: _____, ...restDataApplyIntents } = state.dataApplyIntents;
+      const restMcpSelections = { ...state.mcpSelections };
+      delete restMcpSelections[id];
+      if (viewId) delete restMcpSelections[viewId];
       return {
         expandedStructures: rest,
         interactionState: restInteraction,
         selectionAnchor: restSelectionAnchor,
         selectionRangeBase: restSelectionRangeBase,
+        mcpSelections: restMcpSelections,
+        dataApplyIntents: restDataApplyIntents,
       };
     });
   },
