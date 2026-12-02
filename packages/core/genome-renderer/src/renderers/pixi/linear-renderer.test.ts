@@ -2718,7 +2718,7 @@ describe(' indexed row size and pinned-header isolation', () => {
     renderer.registerTrack(registered);
     renderer.setTrackInstances([cytoband, ...rows]);
     renderer.render(state);
-    return { state, renderer, mounted, rows, cytoband, hitTest, updateHover };
+    return { state, renderer, mounted, rows, cytoband, hitTest, updateHover, registered };
   }
 
   it(' presents a continuously dragged plot between slots and restores or settles the whole stack', async () => {
@@ -2847,6 +2847,35 @@ describe(' indexed row size and pinned-header isolation', () => {
       row.emit('pointermove', pointerAt('pointermove', 64));
       expect(handler).toHaveBeenCalledExactlyOnceWith({ kind: 'jump-to-bp', bp: 250 });
       expect(f.updateHover).toHaveBeenCalledOnce();
+    } finally {
+      f.renderer.destroy();
+    }
+  });
+
+  it('unmounts hidden registered tracks without losing track data and remounts when shown again', async () => {
+    const f = await fixture([120]);
+    try {
+      const unmountSpy = vi.spyOn(f.registered, 'unmount');
+      const paintSpy = vi.spyOn(f.registered, 'paint');
+      const row = f.rows[0];
+      const payload = { marker: 'retained-payload' };
+      f.renderer.setTrackData(row.id, payload);
+      f.renderer.render(f.state);
+      expect(f.mounted).toHaveLength(1);
+      expect(f.mounted[0].destroyed).toBe(false);
+
+      f.renderer.setTrackInstances([f.cytoband, { ...row, visible: false }]);
+      f.renderer.render(f.state);
+      expect(unmountSpy).toHaveBeenCalledTimes(1);
+      expect(f.mounted[0].destroyed).toBe(true);
+
+      paintSpy.mockClear();
+      f.renderer.setTrackInstances([f.cytoband, { ...row, visible: true }]);
+      f.renderer.render(f.state);
+      expect(f.mounted).toHaveLength(2);
+      expect(f.mounted[1].destroyed).toBe(false);
+      expect(paintSpy).toHaveBeenCalledTimes(1);
+      expect(paintSpy.mock.calls[0]?.[0]?.data).toBe(payload);
     } finally {
       f.renderer.destroy();
     }

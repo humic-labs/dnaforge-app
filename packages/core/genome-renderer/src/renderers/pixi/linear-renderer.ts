@@ -1262,14 +1262,21 @@ export class PixiLinearRenderer {
   }
 
   setTrackInstances(tracks: ReadonlyArray<Track>): void {
-    const newIds = new Set(tracks.map((t) => t.id));
+    const nextTracksById = new Map(tracks.map((track) => [track.id, track]));
     for (const [id, container] of Array.from(this.trackContainers.entries())) {
-      if (newIds.has(id)) continue;
-      this.unmountTrackContainer(id, container);
+      const nextTrack = nextTracksById.get(id);
+      if (!nextTrack) {
+        this.unmountTrackContainer(id, container, { preserveData: false });
+      } else if (!nextTrack.visible) {
+        this.unmountTrackContainer(id, container, { preserveData: true });
+      }
     }
     this.trackInstances = tracks;
-    this.trackInstancesById = new Map(tracks.map((track) => [track.id, track]));
-    if (this.trackPresentationDrag && !newIds.has(this.trackPresentationDrag.trackId)) {
+    this.trackInstancesById = nextTracksById;
+    if (
+      this.trackPresentationDrag &&
+      !nextTracksById.get(this.trackPresentationDrag.trackId)?.visible
+    ) {
       this.trackPresentationDrag = null;
     }
     this.trackLayoutRevision += 1;
@@ -2543,7 +2550,17 @@ export class PixiLinearRenderer {
     ): void => {
       for (let i = 0; i < tracksLayout.length; i++) {
         const entry = tracksLayout[i];
-        if (entry.hidden) continue;
+        if (entry.hidden) {
+          const hiddenContainer = this.trackContainers.get(entry.id);
+          if (hiddenContainer) {
+            hiddenContainer.visible = false;
+            const hiddenTrack = this.trackInstancesById.get(entry.id);
+            if (hiddenTrack) {
+              this.trackRenderers.get(hiddenTrack.type)?.clearHover?.(hiddenContainer);
+            }
+          }
+          continue;
+        }
         const track = this.trackInstancesById.get(entry.id);
         if (!track) continue;
         const renderer = this.trackRenderers.get(track.type);
@@ -2560,6 +2577,7 @@ export class PixiLinearRenderer {
           this.trackContainers.set(track.id, container);
           this.attachTrackPointerHandler(track, container, renderer);
         }
+        container.visible = true;
         const parent = track.zone === 'above-legacy' ? this.app.stage : this.scrollingLayer;
         if (container.parent !== parent) {
           const interactionIndex = parent.children.indexOf(this.interactionLayer);
@@ -3604,7 +3622,11 @@ export class PixiLinearRenderer {
     }
   }
 
-  private unmountTrackContainer(id: string, container: Container): void {
+  private unmountTrackContainer(
+    id: string,
+    container: Container,
+    options: { preserveData?: boolean } = {}
+  ): void {
     const track = this.trackInstancesById.get(id);
     const renderer = track ? this.trackRenderers.get(track.type) : null;
     container.parent?.removeChild(container);
@@ -3614,8 +3636,10 @@ export class PixiLinearRenderer {
       if (!container.destroyed) container.destroy({ children: true });
       this.trackContainers.delete(id);
       this.trackMasks.delete(id);
-      this.trackDataStore.delete(id);
-      this.pileupAlternateColumnsByTrack.delete(id);
+      if (!options.preserveData) {
+        this.trackDataStore.delete(id);
+        this.pileupAlternateColumnsByTrack.delete(id);
+      }
     }
   }
 

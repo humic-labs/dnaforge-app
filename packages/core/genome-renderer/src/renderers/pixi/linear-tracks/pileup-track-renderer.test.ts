@@ -7620,4 +7620,29 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     r.setCollapsed(false);
     expect(r.getDiagnostics(c)!.collapsed).toBe(false);
   });
+
+  it('isolates collapsed state per mounted container and destroys histogramGuideLayer on unmount', async () => {
+    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', collapsed: false });
+    const c1 = r.mount(mountArgs);
+    const c2 = r.mount(mountArgs);
+
+    r.setCollapsed(true, c1);
+    expect(r.isCollapsed(c1)).toBe(true);
+    expect(r.isCollapsed(c2)).toBe(false);
+    expect(r.getDiagnostics(c1)!.collapsed).toBe(true);
+    expect(r.getDiagnostics(c2)!.collapsed).toBe(false);
+
+    const stateMap = (
+      r as unknown as {
+        containerState: WeakMap<typeof c1, { histogramGuideLayer: { destroy: () => void } }>;
+      }
+    ).containerState;
+    const guideDestroySpy = vi.spyOn(stateMap.get(c1)!.histogramGuideLayer, 'destroy');
+
+    r.unmount(c1);
+    expect(guideDestroySpy).toHaveBeenCalledOnce();
+    expect(r.getDiagnostics(c2)!.collapsed).toBe(false);
+    r.unmount(c2);
+  });
 });

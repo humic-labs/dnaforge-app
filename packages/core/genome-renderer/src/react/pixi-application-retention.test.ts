@@ -167,4 +167,28 @@ describe('Pixi application retention', () => {
     ).toBeNull();
     expect(destroy).not.toHaveBeenCalled();
   });
+
+  it('evicts and destroys a retained application immediately when webglcontextlost fires during retention', () => {
+    const { application, destroy } = createApplication();
+    registerPixiApplication(application);
+    expect(retainPixiApplication(application, DEFAULT_PROFILE)).toBe(true);
+
+    (application.canvas as HTMLCanvasElement).dispatchEvent(new Event('webglcontextlost'));
+
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(acquireRetainedPixiApplication(DEFAULT_PROFILE)).toBeNull();
+  });
+
+  it('rejects a retained application when renderer.context.gl reports a lost context', () => {
+    const { application, destroy } = createApplication();
+    Object.assign(application.renderer, {
+      gl: null,
+      context: { gl: { isContextLost: () => true } },
+    });
+    registerPixiApplication(application);
+
+    expect(retainPixiApplication(application, DEFAULT_PROFILE)).toBe(false);
+    destroyPixiApplication(application);
+    expect(destroy).toHaveBeenCalledOnce();
+  });
 });

@@ -227,6 +227,7 @@ export class PileupGlobalGuideLayer {
   }
 
   destroy(): void {
+    this.container.removeFromParent();
     this.mesh.destroy();
     this.geometry.destroy(true);
     destroyLayerShader(this.shader);
