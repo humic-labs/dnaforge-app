@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2 } from '@waypoint/genome-renderer';
-
 import { ASSEMBLY_REFERENCE_ASSET_GENERATION_V1 } from '../../../shared/indexed-genome';
 import type { AssemblyAnnotationSceneSourceRequest } from '../../../shared/indexed-genome';
 
@@ -15,9 +13,7 @@ import {
   annotationPresentationSourceIdentity,
   annotationResidentPagePublicationForMap,
   annotationSummarySourceRecordCount,
-  assemblyDisplayName,
   assemblyShellAnnotationSourcePlacementProvenance,
-  compiledBroadMaxSupportedFiniteLaneLimit,
   compiledBroadBootstrapTrackType,
   compiledBroadOverviewTexture,
   compiledBroadOverviewTextureStatus,
@@ -28,22 +24,15 @@ import {
   compiledResidentOwnerReadinessScopeKey,
   createIndexedGenomeViewerInstanceId,
   descriptorAnnotationSourceIdentity,
-  firstPresent,
-  indexedGenomeMapCanvasWidth,
   indexedGenomeMapSequenceWindow,
   indexedGenomeViewerIsDeferred,
   isActivePrepackedMrnaPresentation,
-  isCompiledBroadOwnedAssembly,
   isExactMrnaLayerContract,
   isIndexedGenomeAnnotationOwnerPending,
-  isIndexedGenomeAssemblyRoutingEnabled,
   isPendingAnnotationRasterReady,
-  laneAssemblyId,
   livePresentedPrepackedOwnerMatch,
   nextRetainedAnnotationSourceIdentity,
-  overviewAnnotationAuthorityComplete,
   pendingAnnotationRasterCommitted,
-  pendingAnnotationTargetCache,
   prepackedAnnotationLayoutOwnerKey,
   prepackedSceneEffectiveLayerTypes,
   presentationAnnotationMapperPolicy,
@@ -58,9 +47,6 @@ import {
   sceneAnnotationViewportTileForAssembly,
   sceneAnnotationViewportTilesForAssembly,
   shouldClearCompatibilityProjection,
-  stickyActivatedTick,
-  stickyTrue,
-  suppliedOrLocalAnnotationMapperPolicy,
   temporaryAnnotationRevealProps,
   visibleAnnotationSearchFocusProps,
   viewerDevicePixelRatio,
@@ -139,31 +125,6 @@ describe('indexed-genome-viewer presentation helpers', () => {
     });
   });
 
-  it('detects compiled-broad ownership and assembly routing', () => {
-    expect(isCompiledBroadOwnedAssembly({ id: 'a' }, { identityKey: 'k' })).toBe(true);
-    expect(isCompiledBroadOwnedAssembly(null, { identityKey: 'k' })).toBe(false);
-    expect(isIndexedGenomeAssemblyRoutingEnabled({ id: 'a' }, [{ chrom: 'chr1' }])).toBe(true);
-    expect(isIndexedGenomeAssemblyRoutingEnabled({ id: 'a' }, [])).toBe(false);
-    expect(isIndexedGenomeAssemblyRoutingEnabled(null, [{ chrom: 'chr1' }])).toBe(false);
-  });
-
-  it('clamps mapper policy and lane capability to the compiled-broad contract', () => {
-    const local = { isoformMode: 'canonical' as const, laneLimit: 2 };
-    const controlled = { isoformMode: 'expanded' as const, laneLimit: 4 };
-    expect(suppliedOrLocalAnnotationMapperPolicy(undefined, local)).toBe(local);
-    expect(suppliedOrLocalAnnotationMapperPolicy(controlled, local)).toBe(controlled);
-    expect(compiledBroadMaxSupportedFiniteLaneLimit({ identityKey: 'k' })).toBe(
-      COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2
-    );
-    expect(compiledBroadMaxSupportedFiniteLaneLimit(null)).toBeNull();
-  });
-
-  it('selects a pending annotation cache only while a request is in flight', () => {
-    const cache = { status: 'hit' as const };
-    expect(pendingAnnotationTargetCache({ policy: { laneLimit: 1 } }, () => cache)).toBe(cache);
-    expect(pendingAnnotationTargetCache(null, () => cache)).toBeNull();
-  });
-
   it('recognizes the exact mRNA layer contract and joins the readiness scope', () => {
     expect(isExactMrnaLayerContract(null, ['mRNA'])).toBe(true);
     expect(isExactMrnaLayerContract({ identityKey: 'k' }, ['mRNA'])).toBe(false);
@@ -187,8 +148,6 @@ describe('indexed-genome-viewer presentation helpers', () => {
       ])
     ).toBe('mRNA:a');
     expect(compiledBroadSelectedTargetRosterKey(false, [])).toBeNull();
-    expect(overviewAnnotationAuthorityComplete(false, true)).toBe(true);
-    expect(overviewAnnotationAuthorityComplete(false, false)).toBe(false);
   });
 
   it('treats missing viewport or requirement as not owning the scene', () => {
@@ -254,24 +213,9 @@ describe('indexed-genome-viewer presentation helpers', () => {
     ).toBe(false);
   });
 
-  it('creates a debug instance id and sticky activation tick', () => {
+  it('creates a debug instance id and resolves device pixel ratio', () => {
     expect(createIndexedGenomeViewerInstanceId()).toEqual(expect.any(String));
-    expect(stickyTrue(false, true)).toBe(true);
-    expect(stickyTrue(true, false)).toBe(true);
-    expect(stickyTrue(false, false)).toBe(false);
-    expect(stickyActivatedTick(true)).toBe(1);
-    expect(stickyActivatedTick(false)).toBe(0);
     expect(viewerDevicePixelRatio()).toBeGreaterThanOrEqual(1);
-  });
-
-  it('falls back assembly lane identity and display name', () => {
-    expect(laneAssemblyId('tracks', 'asm', 'chr1')).toBe('tracks');
-    expect(laneAssemblyId(undefined, 'asm', 'chr1')).toBe('asm');
-    expect(laneAssemblyId(undefined, undefined, 'chr1')).toBe('chr1');
-    expect(assemblyDisplayName('Human', 'GRCh38', 'asm')).toBe('Human');
-    expect(assemblyDisplayName(undefined, 'GRCh38', 'asm')).toBe('GRCh38');
-    expect(assemblyDisplayName(undefined, undefined, 'asm')).toBe('asm');
-    expect(firstPresent(undefined, 'mid', 'end')).toBe('mid');
   });
 
   it('gates pending raster policy until request, status, and policy match', () => {
@@ -576,8 +520,6 @@ describe('indexed-genome-viewer presentation helpers', () => {
     ).toBe(false);
     expect(indexedGenomeMapSequenceWindow(true, 'assembly', 'chrom')).toBe('assembly');
     expect(indexedGenomeMapSequenceWindow(false, 'assembly', null)).toBeUndefined();
-    expect(indexedGenomeMapCanvasWidth(0)).toBe(800);
-    expect(indexedGenomeMapCanvasWidth(1200)).toBe(1200);
     expect(annotationSummarySourceRecordCount({ sourceRecordCount: 4, tileFeatures: [1, 2] })).toBe(
       4
     );

@@ -737,7 +737,7 @@ function exactPresentedOwnerMatches(
 }
 
 type PrepackedSceneWindow = Window & {
-  __dna708PrepackedSceneReadiness?: Record<string, unknown> & {
+  __dnaforgePrepackedSceneReadiness?: Record<string, unknown> & {
     runGeneration?: unknown;
     sceneKey?: unknown;
     preparationTimeline?: unknown;
@@ -762,15 +762,15 @@ function publishReadiness(
   if (
     typeof window === 'undefined' ||
     !shouldEnableTestBridge(import.meta.env) ||
-    !('__dna708PrepackedSceneReadiness' in window || status !== 'not-applicable')
+    !('__dnaforgePrepackedSceneReadiness' in window || status !== 'not-applicable')
   ) {
     return;
   }
   const target = prepackedSceneWindow();
   const previous =
-    target.__dna708PrepackedSceneReadiness &&
-    typeof target.__dna708PrepackedSceneReadiness === 'object'
-      ? (target.__dna708PrepackedSceneReadiness as Record<string, unknown>)
+    target.__dnaforgePrepackedSceneReadiness &&
+    typeof target.__dnaforgePrepackedSceneReadiness === 'object'
+      ? (target.__dnaforgePrepackedSceneReadiness as Record<string, unknown>)
       : null;
   const now = performance.now();
   const sameScene =
@@ -796,7 +796,7 @@ function publishReadiness(
   if (priorTimeline[priorTimeline.length - 1]?.status !== publishedStatus) {
     priorTimeline.push({ status: publishedStatus, at: now });
   }
-  target.__dna708PrepackedSceneReadiness = buildPrepackedSceneReadinessSnapshot({
+  target.__dnaforgePrepackedSceneReadiness = buildPrepackedSceneReadinessSnapshot({
     runGeneration,
     publishedStatus,
     descriptor,
@@ -912,7 +912,7 @@ function recordPreparationTrace(
 ): void {
   if (typeof window === 'undefined' || !shouldEnableTestBridge(import.meta.env)) return;
   const target = prepackedSceneWindow();
-  const readiness = target.__dna708PrepackedSceneReadiness;
+  const readiness = target.__dnaforgePrepackedSceneReadiness;
   if (!readiness || readiness.sceneKey !== sceneKey) return;
   const timeline = Array.isArray(readiness.preparationTimeline)
     ? [...readiness.preparationTimeline]
@@ -953,8 +953,8 @@ export function readActivePrepackedAnnotationSceneOwnerOracle(): ActivePrepacked
 function clearPrepackedAssemblyAnnotationSceneReadiness(runGeneration: string): void {
   if (typeof window === 'undefined' || !shouldEnableTestBridge(import.meta.env)) return;
   const target = prepackedSceneWindow();
-  if (target.__dna708PrepackedSceneReadiness?.runGeneration === runGeneration) {
-    delete target.__dna708PrepackedSceneReadiness;
+  if (target.__dnaforgePrepackedSceneReadiness?.runGeneration === runGeneration) {
+    delete target.__dnaforgePrepackedSceneReadiness;
   }
 }
 

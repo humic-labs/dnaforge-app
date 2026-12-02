@@ -998,7 +998,7 @@ function coverageMaxInRange(
 
 describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('enables the coverage fault control in sealed test builds but never production', () => {
-    const scope = { __dna708ForceCoverageLevel: 16.4 };
+    const scope = { __dnaforgeForceCoverageLevel: 16.4 };
     expect(readForcedCoverageLevelForTestBridge({ DEV: true }, scope)).toBe(16);
     expect(readForcedCoverageLevelForTestBridge({ DEV: false, MODE: 'test' }, scope)).toBe(16);
     expect(

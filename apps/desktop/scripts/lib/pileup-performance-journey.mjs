@@ -593,7 +593,7 @@ async function visibleFlanks(page, lane, viewport) {
       if (typeof window.__webglRenderNowForTests !== 'function') {
         throw new Error('The indexed renderer diagnostic frame bridge is unavailable.');
       }
-      window.__dna119ExposePileupRows = true;
+      window.__dnaforgeExposePileupRows = true;
       try {
         window.__webglRenderNowForTests();
         const diagnostic = window.__webglRenderer.getTrackDiagnostics(lane.trackId);
@@ -605,7 +605,7 @@ async function visibleFlanks(page, lane, viewport) {
           sampleCount: samples.length,
         };
       } finally {
-        window.__dna119ExposePileupRows = false;
+        window.__dnaforgeExposePileupRows = false;
         window.__webglRenderNowForTests();
       }
     },
@@ -1228,11 +1228,11 @@ export async function runPileupPerformanceJourney({
   let activeTrace = null;
   const previousDebug = await page.evaluate(() => {
     const previous = {
-      rows: window.__dna119ExposePileupRows,
-      coverage: window.__dna119MeasurePileupCoverage,
+      rows: window.__dnaforgeExposePileupRows,
+      coverage: window.__dnaforgeMeasurePileupCoverage,
     };
-    window.__dna119ExposePileupRows = false;
-    window.__dna119MeasurePileupCoverage = false;
+    window.__dnaforgeExposePileupRows = false;
+    window.__dnaforgeMeasurePileupCoverage = false;
     return previous;
   });
   const flush = () =>
@@ -1656,10 +1656,10 @@ export async function runPileupPerformanceJourney({
           document.removeEventListener('wheel', capture.onWheel, true);
           delete window.__pileupPerformanceCapture;
         }
-        if (previous.rows === undefined) delete window.__dna119ExposePileupRows;
-        else window.__dna119ExposePileupRows = previous.rows;
-        if (previous.coverage === undefined) delete window.__dna119MeasurePileupCoverage;
-        else window.__dna119MeasurePileupCoverage = previous.coverage;
+        if (previous.rows === undefined) delete window.__dnaforgeExposePileupRows;
+        else window.__dnaforgeExposePileupRows = previous.rows;
+        if (previous.coverage === undefined) delete window.__dnaforgeMeasurePileupCoverage;
+        else window.__dnaforgeMeasurePileupCoverage = previous.coverage;
       }, previousDebug)
       .catch(() => {});
     page.off('pageerror', onError);

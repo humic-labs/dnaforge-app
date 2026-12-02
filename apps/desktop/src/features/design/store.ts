@@ -1461,23 +1461,6 @@ export const useDesignStore = create<DesignState & DesignActions>()(
             colorIndex: regionData.colorIndex ?? nextRegionColorIndex(existingRegions),
           };
 
-          try {
-            localStorage.setItem(
-              '__DEBUG_PASTE__',
-              JSON.stringify({
-                timestamp: new Date().toISOString(),
-                input: {
-                  sourceType: regionData.sourceType,
-                  rdOverhangs: regionData.rdOverhangs,
-                },
-                created: {
-                  sourceType: region.sourceType,
-                  rdOverhangs: region.rdOverhangs,
-                },
-              })
-            );
-          } catch (e) {}
-
           const insertIndex = clampRegionInsertIndex(index, existingRegions.length);
 
           const newRegions = [...existingRegions];

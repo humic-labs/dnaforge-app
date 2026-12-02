@@ -341,10 +341,10 @@ if (
     };
 
     void import('./test/cold-start-reload-bridge').then(
-      ({ installDna708bColdStartReloadBridge }) => {
+      ({ installColdStartReloadBridge }) => {
         const liveWindow = getDevTestWindow();
         if (!liveWindow) return;
-        installDna708bColdStartReloadBridge({
+        installColdStartReloadBridge({
           target: liveWindow,
           resetColdCaches: async () => {
             const [scene, cache] = await Promise.all([

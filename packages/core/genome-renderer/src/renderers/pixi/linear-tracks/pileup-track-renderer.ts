@@ -1298,8 +1298,8 @@ interface PileupProbeOptions {
 }
 
 function pileupProbeOptions(): PileupProbeOptions {
-  const g = globalThis as { __dna119PileupProbe?: PileupProbeOptions };
-  return g.__dna119PileupProbe ?? {};
+  const g = globalThis as { __dnaforgePileupProbe?: PileupProbeOptions };
+  return g.__dnaforgePileupProbe ?? {};
 }
 
 function clamp01(x: number): number {
@@ -1500,7 +1500,7 @@ function buildVisibleReadSamples(
   pairedColor: number,
   themeMode?: WebGLThemeMode
 ): PileupVisibleReadSample[] | null {
-  const expose = (globalThis as { __dna119ExposePileupRows?: boolean }).__dna119ExposePileupRows;
+  const expose = (globalThis as { __dnaforgeExposePileupRows?: boolean }).__dnaforgeExposePileupRows;
   if (!expose || !records || !rows || rows.length !== records.length) return null;
   const samples: PileupVisibleReadSample[] = [];
   const y0 = args.containerTopPx + readRowsTopPx;
@@ -2513,9 +2513,9 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       (!tileEngineAuthority && (!coverage || coverage.bins.length === 0));
     const exactDebugProbeNeeded =
       exactRowsMayRender &&
-      (((globalThis as { __dna119MeasurePileupCoverage?: boolean }).__dna119MeasurePileupCoverage ??
+      (((globalThis as { __dnaforgeMeasurePileupCoverage?: boolean }).__dnaforgeMeasurePileupCoverage ??
         false) ||
-        ((globalThis as { __dna119ExposePileupRows?: boolean }).__dna119ExposePileupRows ?? false));
+        ((globalThis as { __dnaforgeExposePileupRows?: boolean }).__dnaforgeExposePileupRows ?? false));
     const shouldBuildExactDerivedRecords =
       records !== null &&
       records.length > 0 &&
@@ -3152,8 +3152,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.loadedStartBp = loadedLo;
     state.loadedEndBp = loadedHi;
     const occupancyStartedAt = nowMs();
-    state.readOccupancy = (globalThis as { __dna119MeasurePileupCoverage?: boolean })
-      .__dna119MeasurePileupCoverage
+    state.readOccupancy = (globalThis as { __dnaforgeMeasurePileupCoverage?: boolean })
+      .__dnaforgeMeasurePileupCoverage
       ? buildReadOccupancy(records, loadedLo, loadedHi)
       : null;
     work.occupancyMs = nowMs() - occupancyStartedAt;
@@ -3184,8 +3184,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.rowCount = assignment.rowCount;
     state.hiddenReadCount = assignment.hiddenReadCount;
     const rowAssignmentMapStartedAt = nowMs();
-    state.lastRowAssignment = (globalThis as { __dna119ExposePileupRows?: boolean })
-      .__dna119ExposePileupRows
+    state.lastRowAssignment = (globalThis as { __dnaforgeExposePileupRows?: boolean })
+      .__dnaforgeExposePileupRows
       ? buildRowAssignmentMap(records, assignment.rows)
       : null;
     work.rowAssignmentMapMs = nowMs() - rowAssignmentMapStartedAt;
@@ -3313,8 +3313,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       themeMode
     );
 
-    state.visibleReadColumnCoverage = (globalThis as { __dna119MeasurePileupCoverage?: boolean })
-      .__dna119MeasurePileupCoverage
+    state.visibleReadColumnCoverage = (globalThis as { __dnaforgeMeasurePileupCoverage?: boolean })
+      .__dnaforgeMeasurePileupCoverage
       ? computeVisibleReadColumnCoverage(
           state.readOccupancy,
           args.viewportBpRange.start,
@@ -5115,7 +5115,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const coverageStatistic = experimentalHybrid.active ? 'mean' : readCoverageStatistic();
     const forcedPresentationBinSize = forcedCoveragePresentationBinSize(
       (import.meta as ImportMeta & { readonly env: { readonly DEV: boolean } }).env.DEV,
-      (globalThis as { __dna708ForceCoverageLevel?: unknown }).__dna708ForceCoverageLevel
+      (globalThis as { __dnaforgeForceCoverageLevel?: unknown }).__dnaforgeForceCoverageLevel
     );
     const depthPct = coverage.depthPercentiles;
     const pctKey = depthPct ? `${depthPct.p95}-${depthPct.p99}-${depthPct.max}` : 'nopct';

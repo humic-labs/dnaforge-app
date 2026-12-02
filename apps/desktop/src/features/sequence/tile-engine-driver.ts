@@ -83,12 +83,12 @@ import type { PileupSource } from './pileup-source';
 
 export function readForcedCoverageLevelForTestBridge(
   env: ViteEnv,
-  scope: { readonly __dna708ForceCoverageLevel?: unknown } = globalThis as {
-    readonly __dna708ForceCoverageLevel?: unknown;
+  scope: { readonly __dnaforgeForceCoverageLevel?: unknown } = globalThis as {
+    readonly __dnaforgeForceCoverageLevel?: unknown;
   }
 ): number | null {
   if (!shouldEnableTestBridge(env)) return null;
-  const forced = scope.__dna708ForceCoverageLevel;
+  const forced = scope.__dnaforgeForceCoverageLevel;
   return typeof forced === 'number' && Number.isFinite(forced) ? Math.round(forced) : null;
 }
 

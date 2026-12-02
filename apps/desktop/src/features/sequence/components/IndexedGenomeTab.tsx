@@ -77,27 +77,6 @@ import {
   indexedAnnotationBadgeType,
   type HostedBackgroundPreparationState,
 } from './indexed-genome-tab-status';
-import {
-  firstPresent,
-  indexedGenomeAssemblyAdmissionReady,
-  indexedGenomeAssemblyAnnotationProductsReady,
-  indexedGenomeAssemblyAnnotationsNotApplicable,
-  indexedGenomeAssemblyIdeogramOnly,
-  indexedGenomeAssemblySourceReady,
-  indexedGenomeAxisLength,
-  indexedGenomeDisplayedViewportRange,
-  indexedGenomeFullAssemblyReadinessRequired,
-  indexedGenomeLaneAssemblyId,
-  indexedGenomeOpenSourceSizeBytes,
-  indexedGenomeRangeEnd,
-  indexedGenomeAdmittedAnnotationSceneRequest,
-  indexedGenomeSearchSources,
-  indexedGenomeTabViewerGate,
-  indexedGenomeViewerAnnotationSceneRequest,
-  indexedGenomeThemeMode,
-  indexedGenomeViewerPresentationOwnerKey,
-  indexedGenomeVisibleHostedBackgroundPreparation,
-} from './indexed-genome-tab-readiness';
 import { useGenomeSearch, type IndexedGenomeSearchMatch } from '../hooks/useGenomeSearch';
 import { autoZoomToFeature } from '../auto-zoom-to-feature';
 import { pickIndexedGenomeWorkspaceRoot } from '../indexed-genome-workspace-root';
@@ -379,7 +358,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   }, []);
   const workspace = useWorkspace();
   const { darkMode } = useDarkMode();
-  const viewerThemeMode = indexedGenomeThemeMode(darkMode);
+  const viewerThemeMode = darkMode ? 'dark' : 'light';
   const annotationProductThemeMode = INDEXED_ANNOTATION_COLOR_BASIS_THEME;
   const workspaceFolders = useWorkspaceStore((s) => s.folders);
 
@@ -396,18 +375,14 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   const indexedState = storedIndexedState ?? localIndexedState;
   const assembly = indexedState?.assembly;
   const scope = indexedState?.scope;
-  const assemblySourceReady = indexedGenomeAssemblySourceReady(
-    Boolean(assembly),
-    indexedState?.assemblySourceReadiness
-  );
-  const assemblyAnnotationsNotApplicable = indexedGenomeAssemblyAnnotationsNotApplicable(
-    Boolean(assembly),
-    indexedState?.assemblyAnnotationProductsReadiness
-  );
-  const assemblyAnnotationProductsReady = indexedGenomeAssemblyAnnotationProductsReady(
-    Boolean(assembly),
-    indexedState?.assemblyAnnotationProductsReadiness
-  );
+  const assemblySourceReady = !assembly || indexedState?.assemblySourceReadiness !== 'pending';
+  const assemblyAnnotationsNotApplicable =
+    Boolean(assembly) && indexedState?.assemblyAnnotationProductsReadiness === 'not-applicable';
+  const assemblyAnnotationProductsReady =
+    !assembly ||
+    indexedState?.assemblyAnnotationProductsReadiness === undefined ||
+    indexedState.assemblyAnnotationProductsReadiness === 'ready' ||
+    indexedState.assemblyAnnotationProductsReadiness === 'not-applicable';
   const [hostedBackgroundPreparation, setHostedBackgroundPreparation] =
     useState<HostedBackgroundPreparationState>({ status: 'idle' });
   const [annotationProductAdmissionGeneration, setAnnotationProductAdmissionGeneration] =
@@ -420,16 +395,11 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     assemblyId: assembly?.assemblyId ?? null,
     status: assembly ? 'checking' : 'ready',
   }));
-  const assemblyAdmissionReady = indexedGenomeAssemblyAdmissionReady({
-    hasAssembly: Boolean(assembly),
-    assemblyId: assembly?.assemblyId,
-    admissionAssemblyId: assemblyAdmission.assemblyId,
-    admissionStatus: assemblyAdmission.status,
-  });
-  const assemblyIdeogramOnly = indexedGenomeAssemblyIdeogramOnly(
-    Boolean(assembly),
-    assemblySourceReady
-  );
+  const assemblyAdmissionReady =
+    !assembly ||
+    (assemblyAdmission.assemblyId === assembly.assemblyId &&
+      assemblyAdmission.status === 'ready');
+  const assemblyIdeogramOnly = Boolean(assembly) && !assemblySourceReady;
   const allowTrackOnlyInteraction = assemblyIdeogramOnly;
   const assemblyChromIds = useMemo(() => assembly?.chromosomes.map((c) => c.chrom), [assembly]);
   const chromGffPaths = useMemo<ReadonlyMap<string, string> | undefined>(() => {
@@ -834,10 +804,9 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     setIndexedState(next);
   }, [externallyAttachedVariantSource]);
   const genomeOpenSourcePath = indexedState?.sourcePath ?? tab.entityId;
-  const viewerPresentationOwnerKey = indexedGenomeViewerPresentationOwnerKey(
-    assembly?.assemblyId,
-    genomeOpenSourcePath
-  );
+  const viewerPresentationOwnerKey = assembly?.assemblyId
+    ? `assembly:${assembly.assemblyId}`
+    : genomeOpenSourcePath;
   const [liveSession] = useState(
     () => new GenomeLiveSession(Boolean(initialIndexedState?.manifest))
   );
@@ -852,10 +821,9 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   } = genomeLiveSessionView(liveSnapshot);
   const visibleHostedBackgroundPreparation = liveSnapshot.capabilityError
     ? { status: 'failed' as const, message: liveSnapshot.capabilityError }
-    : indexedGenomeVisibleHostedBackgroundPreparation(
-        hostedBackgroundPreparation,
-        deriveHostedBackgroundPreparation(indexedState)
-      );
+    : hostedBackgroundPreparation.status === 'idle'
+      ? deriveHostedBackgroundPreparation(indexedState)
+      : hostedBackgroundPreparation;
   const handleViewportPresented = useCallback(
     (sessionId: string, commandId: number | null) => {
       liveSession.viewportPresented(sessionId, commandId);
@@ -1066,12 +1034,9 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
 
   const manifest = indexedState?.manifest ?? null;
   const sourceExtForValidation = indexedState?.sourceExt ?? extensionForPath(genomeOpenSourcePath);
-  const length = indexedGenomeAxisLength(
-    assembly,
-    assemblyTotalLengthBp,
-    indexedState?.metadata?.length,
-    manifest?.length
-  );
+  const length = assembly
+    ? assemblyTotalLengthBp(assembly)
+    : (indexedState?.metadata?.length ?? manifest?.length ?? 0);
   indexedViewportLengthRef.current = length;
   useEffect(() => {
     const saved = initialIndexedViewportRef.current.range;
@@ -1125,10 +1090,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       ),
     [assembly, manifest]
   );
-  const genomeOpenSourceSizeBytes = indexedGenomeOpenSourceSizeBytes(
-    Boolean(assembly),
-    tab.fileSizeBytes
-  );
+  const genomeOpenSourceSizeBytes = assembly ? undefined : tab.fileSizeBytes;
   const sourceMtimeMs = indexedState?.sourceMtimeMs;
   const sourceCtimeMs = indexedState?.sourceCtimeMs;
   const sourceTimestamps = useMemo(
@@ -1152,11 +1114,8 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     () => genomeOpenSourcePath.replace(/\\/g, '/').split('/').pop() || tab.label,
     [genomeOpenSourcePath, tab.label]
   );
-  const sourceChrom = firstPresent(
-    indexedState?.chrom,
-    initialIndexedState?.chrom,
-    fileName.replace(/\.[^.]+$/, '')
-  );
+  const sourceChrom =
+    indexedState?.chrom ?? initialIndexedState?.chrom ?? fileName.replace(/\.[^.]+$/, '');
   useEffect(
     () =>
       registerIndexedLiveViewportReader(tab.id, () => {
@@ -1179,12 +1138,9 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       }),
     [assembly, indexedState?.chrom, manifest?.chrom, sourceChrom, tab.id]
   );
-  const rangeEnd = indexedGenomeRangeEnd(length, rangeStart, windowSize);
-  const displayedViewportRange = indexedGenomeDisplayedViewportRange(
-    liveViewportRange,
-    rangeStart,
-    rangeEnd
-  );
+  const rangeEnd =
+    length > 0 ? Math.min(length, rangeStart + windowSize) : rangeStart + windowSize;
+  const displayedViewportRange = liveViewportRange ?? { start: rangeStart, end: rangeEnd };
   const [annotationMapperPolicy, setAnnotationMapperPolicy] =
     useState<IndexedGenomeAnnotationMapperPolicy>(() => {
       const requested = tab.initialAnnotationMapperPolicy;
@@ -1402,10 +1358,8 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     () => assemblyOverviewTextureReadRequestForAssembly(assembly, workspaceRoot),
     [assembly, workspaceRoot]
   );
-  const fullAssemblyReadinessRequired = indexedGenomeFullAssemblyReadinessRequired(
-    assemblyAnnotationProductsReady,
-    assemblyTextureSourceRequest
-  );
+  const fullAssemblyReadinessRequired =
+    assemblyAnnotationProductsReady && assemblyTextureSourceRequest !== null;
   const expectedPublishedAnnotationAssetGeneration =
     indexedState?.assemblyAssetGenerationsByTheme?.[annotationProductThemeMode];
   const activeAnnotationAssetGeneration = assemblyReferenceAssetGenerationForThemeV1(
@@ -1434,15 +1388,12 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       assemblyTextureSourceRequest,
       expectedPublishedAnnotationAssetGeneration,
     ]);
-  const admittedAssemblyAnnotationSceneRequest = indexedGenomeAdmittedAnnotationSceneRequest(
-    sessionShell?.assemblySearchSource,
-    indexedState?.assemblySearchSource
-  );
-  const viewerAnnotationSceneSourceRequest = indexedGenomeViewerAnnotationSceneRequest(
-    admittedAssemblyAnnotationSceneRequest,
-    assembly?.assemblyId,
-    completeAssemblyAnnotationSceneRequest
-  );
+  const admittedAssemblyAnnotationSceneRequest =
+    sessionShell?.assemblySearchSource ?? indexedState?.assemblySearchSource ?? null;
+  const viewerAnnotationSceneSourceRequest =
+    admittedAssemblyAnnotationSceneRequest?.assemblyId === assembly?.assemblyId
+      ? admittedAssemblyAnnotationSceneRequest
+      : completeAssemblyAnnotationSceneRequest;
   const initialAssemblyProductPreparationOptionsRef = useRef<
     Pick<
       PrepareCurrentAssemblyAnnotationProductSetOptions,
@@ -1574,45 +1525,42 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     setIndexedState,
   });
 
+  const laneAssemblyId = assembly?.assemblyId ?? manifest?.chrom ?? sourceChrom;
   const bamTrackRestore = usePersistedBamTracks({
     laneOwnerId: tab.id,
-    assemblyId: indexedGenomeLaneAssemblyId(assembly?.assemblyId, manifest?.chrom, sourceChrom),
-    assemblyDisplayName: indexedGenomeLaneAssemblyId(
-      assembly?.displayName,
-      manifest?.chrom,
-      sourceChrom
-    ),
+    assemblyId: laneAssemblyId,
+    assemblyDisplayName: assembly?.displayName ?? manifest?.chrom ?? sourceChrom,
     references: variantReferences,
-    persistedTracks: firstPresent(indexedState?.bamTracks, undefined, []),
+    persistedTracks: indexedState?.bamTracks ?? [],
     onChange: persistBamTracks,
   });
   const dataTrackRestore = usePersistedDataTracks({
     laneOwnerId: tab.id,
-    assemblyId: indexedGenomeLaneAssemblyId(assembly?.assemblyId, manifest?.chrom, sourceChrom),
-    persistedTracks: firstPresent(indexedState?.dataTracks, indexedState?.ucscTracks, []),
+    assemblyId: laneAssemblyId,
+    persistedTracks: indexedState?.dataTracks ?? indexedState?.ucscTracks ?? [],
     references: variantReferences,
-    pairedBamTracks: firstPresent(indexedState?.bamTracks, undefined, []),
+    pairedBamTracks: indexedState?.bamTracks ?? [],
     pairedSourcesReady: bamTrackRestore.status === 'ready',
     onChange: persistDataTracks,
   });
   usePersistedSignalReadPileupViews({
     laneOwnerId: tab.id,
-    assemblyId: indexedGenomeLaneAssemblyId(assembly?.assemblyId, manifest?.chrom, sourceChrom),
-    persistedViews: firstPresent(indexedState?.signalReadPileupViews, undefined, []),
+    assemblyId: laneAssemblyId,
+    persistedViews: indexedState?.signalReadPileupViews ?? [],
     sourcesReady: bamTrackRestore.status === 'ready' && dataTrackRestore.status === 'ready',
     onChange: persistSignalReadPileupViews,
   });
 
   const mutationNavigator = useMutationNavigator({
-    assemblyId: indexedGenomeLaneAssemblyId(assembly?.assemblyId, manifest?.chrom, sourceChrom),
+    assemblyId: laneAssemblyId,
     references: variantReferences,
     annotationManifests: mutationAnnotationManifests,
-    persistedSource: firstPresent(indexedState?.variantSource, undefined, null),
+    persistedSource: indexedState?.variantSource ?? null,
     onSourcePrepared: persistVariantSource,
   });
   usePersistedVariantTrack({
     laneOwnerId: tab.id,
-    assemblyId: indexedGenomeLaneAssemblyId(assembly?.assemblyId, manifest?.chrom, sourceChrom),
+    assemblyId: laneAssemblyId,
     source: mutationNavigator.source,
     onChange: persistVariantSource,
   });
@@ -1846,28 +1794,20 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     viewerLoadPhase,
     hasManifest: !!manifest,
   });
-  const {
-    visualChrom,
-    displayedChrom,
-    canShowViewer,
-    canNavigate,
-    sequenceSearchReady,
-    assemblyAnnotationSearchNotApplicable,
-    assemblyAnnotationSearchReady,
-  } = indexedGenomeTabViewerGate({
-    chrom: indexedState?.chrom,
-    manifestChrom: manifest?.chrom,
-    sourceChrom,
-    hasManifest: Boolean(manifest),
-    length,
-    loadPhase,
-    assemblySourceReady,
-    assemblyAdmissionReady,
-    hasAssembly: Boolean(assembly),
-    sessionSearchReadiness: sessionShell?.assemblySearchReadiness,
-    indexedSearchReadiness: indexedState?.assemblySearchReadiness,
-    sessionSearchSourceDefined: sessionShell?.assemblySearchSource !== undefined,
-  });
+  const visualChrom = indexedState?.chrom ?? manifest?.chrom ?? sourceChrom;
+  const displayedChrom = indexedState?.chrom ?? manifest?.chrom ?? visualChrom;
+  const canShowViewer = Boolean(manifest && length > 0);
+  const canNavigate = canShowViewer && loadPhase === 'ready';
+  const sequenceSearchReady = canNavigate && assemblySourceReady && assemblyAdmissionReady;
+  const assemblyAnnotationSearchNotApplicable =
+    Boolean(assembly) &&
+    (sessionShell?.assemblySearchReadiness === 'not-applicable' ||
+      indexedState?.assemblySearchReadiness === 'not-applicable');
+  const assemblyAnnotationSearchReady =
+    !assembly ||
+    sessionShell?.assemblySearchReadiness === 'ready' ||
+    (sessionShell?.assemblySearchReadiness === undefined &&
+      sessionShell?.assemblySearchSource !== undefined);
   const userAnnotations = indexedState?.userAnnotations ?? EMPTY_INDEXED_USER_ANNOTATIONS;
   const userAnnotationDataset = useMemo(
     () => indexedUserAnnotationDataset(userAnnotations, assembly),
@@ -2646,19 +2586,12 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     translateClickedCds,
   ]);
 
-  const searchSources = indexedGenomeSearchSources({
-    completeAssemblyRequest: completeAssemblyAnnotationSceneRequest,
-    annotationIndex,
-    isActive,
-    assemblySearchSource: sessionShell?.assemblySearchSource,
-    assemblySequenceSearchSource,
-  });
   const search = useGenomeSearch({
     manifest,
     chrom: displayedChrom,
-    annotationIndex: searchSources.annotationIndex,
-    assemblyAnnotationSearchSource: searchSources.assemblyAnnotationSearchSource,
-    assemblySequenceSearchSource: searchSources.assemblySequenceSearchSource,
+    annotationIndex: completeAssemblyAnnotationSceneRequest ? null : annotationIndex,
+    assemblyAnnotationSearchSource: isActive ? (sessionShell?.assemblySearchSource ?? null) : null,
+    assemblySequenceSearchSource: isActive ? assemblySequenceSearchSource : null,
     annotationIndexError: null,
     visibleAnnotationTrackIds,
     onJumpToMatch: handleJumpToSearchResult,

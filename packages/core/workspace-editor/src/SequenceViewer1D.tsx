@@ -51,18 +51,6 @@ import type {
   WorkspaceEditorConfig,
 } from './types';
 import { isGappedMode, validateCoordinateSpace } from './coordinate-space';
-import {
-  sequenceViewer1DBoolAttr,
-  sequenceViewer1DCanvasBackground,
-  sequenceViewer1DCursor,
-  sequenceViewer1DExtraLaneHeight,
-  sequenceViewer1DGappedSequenceForLayout,
-  sequenceViewer1DHasCutSites,
-  sequenceViewer1DHasMutationTrack,
-  sequenceViewer1DIsCircular,
-  sequenceViewer1DOptionalCount,
-  sequenceViewer1DShouldTrackScroll,
-} from './sequence-viewer-1d-layout-flags';
 import { useCoordinateSpaceRemap } from './hooks/useCoordinateSpaceRemap';
 import { DEFAULT_EDITOR_CONFIG } from './types';
 import {
@@ -1830,10 +1818,7 @@ export const SequenceViewer1D = forwardRef<SequenceViewer1DHandle, SequenceViewe
     const scrollLeftRef = useRef<number>(0);
     const [scrollLeftForUI, setScrollLeftForUI] = useState<number>(0);
     const [viewportWidth, setViewportWidth] = useState<number>(0);
-    const shouldTrackScrollForReact = sequenceViewer1DShouldTrackScroll(
-      showScrollbar,
-      onViewportChange
-    );
+    const shouldTrackScrollForReact = showScrollbar || Boolean(onViewportChange);
 
     const hoverColRef = useRef<number | null>(null);
     const hoveredCodonRef = useRef<{
@@ -2012,23 +1997,16 @@ export const SequenceViewer1D = forwardRef<SequenceViewer1DHandle, SequenceViewe
 
     const columnCount = effectiveSequence.sequence.length;
     const mutedColumnSet = useMemo(() => new Set(mutedColumns ?? []), [mutedColumns]);
-    const isCircular = sequenceViewer1DIsCircular(
-      isGappedMode(coordinateSpace),
-      effectiveSequence.circular
-    );
-    const hasCutSites = sequenceViewer1DHasCutSites(
-      showCutSites,
-      effectiveCutSites?.length,
-      effectiveScannedCutSites?.length
-    );
-    const gappedSequenceForLayout = sequenceViewer1DGappedSequenceForLayout(
-      isGappedMode(coordinateSpace),
-      coordinateSpace?.gappedSequence
-    );
-    const hasMutationTrackInput = sequenceViewer1DHasMutationTrack(
-      mutations?.length,
-      coordinateSpace?.alignedQuery
-    );
+    const isCircular = isGappedMode(coordinateSpace) ? false : (effectiveSequence.circular ?? false);
+    const hasCutSites =
+      !!showCutSites &&
+      ((effectiveCutSites?.length ?? 0) > 0 || (effectiveScannedCutSites?.length ?? 0) > 0);
+    const gappedSequenceForLayout =
+      isGappedMode(coordinateSpace) && coordinateSpace?.gappedSequence
+        ? coordinateSpace.gappedSequence
+        : undefined;
+    const hasMutationTrackInput =
+      (mutations?.length ?? 0) > 0 || !!coordinateSpace?.alignedQuery;
     const layoutSnapshot = useMemo(() => {
       const contentLayout = compute1DLayout({
         columnCount,
@@ -3627,7 +3605,7 @@ export const SequenceViewer1D = forwardRef<SequenceViewer1DHandle, SequenceViewe
           flexDirection: 'column',
           justifyContent: 'center',
           width: '100%',
-          background: sequenceViewer1DCanvasBackground(transparentBackground),
+          background: transparentBackground ? 'transparent' : 'hsl(var(--color-bg))',
           userSelect: 'none',
           ...style,
         }}
@@ -3637,7 +3615,7 @@ export const SequenceViewer1D = forwardRef<SequenceViewer1DHandle, SequenceViewe
         }}
         data-testid="sequence-viewer-1d"
         data-sequence-wheel-zoom-viewport={wheelScrollEnabled ? '' : undefined}
-        data-layout-anchor-active={sequenceViewer1DBoolAttr(Boolean(anchorLayout))}
+        data-layout-anchor-active={anchorLayout ? 'true' : 'false'}
         data-genetic-code={geneticCodeKey(recordCode.code)}
         data-layout-sequence-row-y={roundLayoutValue(layout.sequenceRowY)}
         data-layout-sequence-row-height={roundLayoutValue(layout.sequenceRowHeight)}
@@ -3648,15 +3626,11 @@ export const SequenceViewer1D = forwardRef<SequenceViewer1DHandle, SequenceViewe
         data-layout-translation-lane-count={layout.translationLaneCount}
         data-layout-translation-band-height={roundLayoutValue(layout.translationBandHeight)}
         data-layout-content-translation-lane-count={contentLayout.translationLaneCount}
-        data-layout-anchor-translation-lane-count={sequenceViewer1DOptionalCount(
-          anchorLayout?.translationLaneCount
-        )}
+        data-layout-anchor-translation-lane-count={anchorLayout?.translationLaneCount ?? ''}
         data-layout-annotation-lane-count={layout.laneCount}
         data-layout-content-annotation-lane-count={contentLayout.laneCount}
-        data-layout-anchor-annotation-lane-count={sequenceViewer1DOptionalCount(
-          anchorLayout?.laneCount
-        )}
-        data-transparent-background={sequenceViewer1DBoolAttr(transparentBackground)}
+        data-layout-anchor-annotation-lane-count={anchorLayout?.laneCount ?? ''}
+        data-transparent-background={transparentBackground ? 'true' : 'false'}
       >
         {}
         <div
@@ -3949,10 +3923,14 @@ export const SequenceViewer1D = forwardRef<SequenceViewer1DHandle, SequenceViewe
           style={{
             position: 'relative',
             width: '100%',
-            height: layout.totalHeight + sequenceViewer1DExtraLaneHeight(extraLanes),
+            height:
+              layout.totalHeight +
+              (extraLanes && extraLanes.length > 0
+                ? extraLanes.reduce((sum, lane) => sum + Math.max(0, lane.height), 0)
+                : 0),
             flex: '0 0 auto',
             overflow: 'hidden',
-            cursor: sequenceViewer1DCursor(pointerInteractionsEnabled, passiveCursor),
+            cursor: pointerInteractionsEnabled ? 'text' : passiveCursor,
             outline: 'none',
           }}
         >
