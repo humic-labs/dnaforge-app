@@ -768,7 +768,9 @@ describe('main/index.ts wiring', () => {
     expect(bridgeContent).toMatch(
       /startAgentToolsBridge\(mainWindow,\s*\{\s*\.\.\.testRendererBridgeOptions\(\),/u
     );
-    expect(indexContent).toContain('startBridge: () => agentToolsBridge.start(mainWindow),');
+    expect(indexContent).toContain(
+      'startBridge: () => agentToolsBridge.start(mainFeatureContext.getMainWindow),'
+    );
   });
 
   it('allows packaged E2E to opt into a visible first BrowserWindow', () => {

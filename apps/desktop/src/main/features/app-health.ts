@@ -1,8 +1,7 @@
-import type { BrowserWindow } from 'electron';
-import type { MainFeature } from './main-feature';
+import type { MainFeature, MainFeatureContext } from './main-feature';
 
-let installedWindow: BrowserWindow | null = null;
-let installTelemetry: ((window: BrowserWindow) => void) | null = null;
+let telemetryInstalled = false;
+let installTelemetry: ((context: MainFeatureContext) => void) | null = null;
 
 async function prepareAppHealth(): Promise<void> {
   const [{ app }, analytics, health, shell, recovery, sentry] = await Promise.all([
@@ -19,16 +18,19 @@ async function prepareAppHealth(): Promise<void> {
   shell.onShellReady(() => startupClock.shellReady());
   analytics.onAnalyticsIdentity(sentry.setSentryAnalyticsIdentity);
   recovery.onRendererHang(analytics.trackAppHang);
-  installTelemetry = (window) =>
-    health.installAppHealthTelemetry(() => (window.isDestroyed() ? undefined : window.webContents));
+  installTelemetry = (context) =>
+    health.installAppHealthTelemetry(() => {
+      const window = context.getMainWindow();
+      return window && !window.isDestroyed() ? window.webContents : undefined;
+    });
 }
 
 export const appHealthFeature: MainFeature = {
   id: 'app-health',
   prepare: prepareAppHealth,
-  onMainWindow: (window) => {
-    if (installedWindow || !installTelemetry) return;
-    installedWindow = window;
-    installTelemetry(window);
+  onMainWindow: (_window, context) => {
+    if (telemetryInstalled || !installTelemetry) return;
+    telemetryInstalled = true;
+    installTelemetry(context);
   },
 };

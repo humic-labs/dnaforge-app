@@ -71,6 +71,7 @@ import {
   skipsStartupRecoveryRelaunchForTest,
   startMainAgentTools,
   startMainFeaturesWithWindow,
+  rebindMainFeaturesWithWindow,
   startMcpHttpServices,
   workspaceSync,
 } from './features';
@@ -228,6 +229,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 let mainWindowRef: BrowserWindow | null = null;
+let mainWindowLifecycleInitialized = false;
 const mainFeatureContext = { getMainWindow: (): BrowserWindow | null => mainWindowRef };
 
 let terminalPrimaryOwnerRef: number | null = null;
@@ -520,8 +522,13 @@ function resolveDevWindowTitle(): string | null {
 }
 
 async function createWindow(): Promise<BrowserWindow> {
+  const previousWindow = mainWindowRef;
   const window = await mainWindowCreationGate.getOrCreate(mainWindowRef, createWindowOnce);
   mainWindowRef = window;
+  if (mainWindowLifecycleInitialized && window !== previousWindow) {
+    rebindMainFeaturesWithWindow(window, mainFeatureContext);
+    agentToolsBridge.rebindWindow(window);
+  }
 
   retryWorkspaceSyncAfterRendererReady(window);
   return window;
@@ -664,20 +671,6 @@ async function createWindowOnce(): Promise<BrowserWindow> {
       safeOpenExternal(url);
     }
     return { action: 'deny' };
-  });
-
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!isTrustedRendererUrl(url, trustedRendererUrl)) {
-      event.preventDefault();
-      safeOpenExternal(url);
-    }
-  });
-
-  mainWindow.webContents.on('will-redirect', (event, url) => {
-    if (!isTrustedRendererUrl(url, trustedRendererUrl)) {
-      event.preventDefault();
-      safeOpenExternal(url);
-    }
   });
 
   let rendererPid = mainWindow.webContents.getOSProcessId();
@@ -910,7 +903,7 @@ async function init(): Promise<void> {
     appendBootLog('renderer_did_finish_load');
     appendBootLog('recovery_window_ready');
     notifyBootSucceeded('recovery_window');
-    initAutoUpdater(mainWindow, { allowPrerelease: false });
+    initAutoUpdater(mainFeatureContext.getMainWindow, { allowPrerelease: false });
     return;
   }
 
@@ -1221,6 +1214,7 @@ async function init(): Promise<void> {
   const mainWindow = await createWindow();
   mainWindowRef = mainWindow;
   startMainFeaturesWithWindow(mainWindow, mainFeatureContext);
+  mainWindowLifecycleInitialized = true;
   appendBootLog('main_window_created');
 
   if (
@@ -1236,9 +1230,9 @@ async function init(): Promise<void> {
     authority: sidecarSessionAuthority,
     getApiUrl,
     getBridge: () => agentToolsBridge.current(),
-    startBridge: () => agentToolsBridge.start(mainWindow),
+    startBridge: () => agentToolsBridge.start(mainFeatureContext.getMainWindow),
   });
-  agentToolsBridge.installRendererPrompts(mainWindow);
+  agentToolsBridge.installRendererPrompts(mainFeatureContext.getMainWindow);
 
   try {
     checkForVersionUpgrade(getDb());
@@ -1254,11 +1248,11 @@ async function init(): Promise<void> {
 
   await nativeDocuments.start({ editingClient: 'renderer', canAssertNoEditingClient });
 
-  startSidecar(mainWindow, agentToolsBridge.sidecarConnection());
+  startSidecar(mainFeatureContext.getMainWindow, agentToolsBridge.sidecarConnection());
   startMcpHttpServices();
 
   const allowPrerelease = readBetaUpdatesSetting(getDb());
-  initAutoUpdater(mainWindow, { allowPrerelease, database: getDb() });
+  initAutoUpdater(mainFeatureContext.getMainWindow, { allowPrerelease, database: getDb() });
 
   trackAppSessionStarted();
 
@@ -1298,8 +1292,6 @@ app.once('will-quit', () => {
   disposeGenomeSearchQueryLifecycles();
   assemblyAnnotationSearchAuthority.dispose();
   assemblyProteinSearchAuthority.dispose();
-  void disposeAssemblyAnnotationSearchQuerySessions();
-  void disposeAssemblyProteinSearchQuerySessions();
 });
 configureUnsavedWorkSaver(
   createNativeDocumentQuitSaver({
@@ -1369,6 +1361,14 @@ productQuit = createQuitPromptBinding({
           { name: 'remote endpoint explorer', run: () => remoteEndpointExplorer.stopAll() },
           ...mainFeatureShutdownSteps(),
           { name: 'git read requests', run: shutdownGitReadRequests },
+          {
+            name: 'assembly annotation search query sessions',
+            run: disposeAssemblyAnnotationSearchQuerySessions,
+          },
+          {
+            name: 'assembly protein search query sessions',
+            run: disposeAssemblyProteinSearchQuerySessions,
+          },
           { name: 'hosted AI gateway', run: shutdownHostedAiGatewayHandlers },
           {
             name: 'native document renderer publisher',

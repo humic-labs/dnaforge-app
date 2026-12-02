@@ -85,6 +85,7 @@ interface SidecarSupervisorState {
   actorState: SidecarActorState;
   started: boolean;
   mainWindow: BrowserWindow | null;
+  getMainWindow: () => BrowserWindow | null;
   rendererBridge?: RendererBridgeConfig;
   restartAttempts: number;
   restartTimer: NodeJS.Timeout | null;
@@ -100,6 +101,7 @@ const supervisorState: SidecarSupervisorState = {
   actorState: 'stopped',
   started: false,
   mainWindow: null,
+  getMainWindow: () => null,
   restartAttempts: 0,
   restartTimer: null,
   launchId: 0,
@@ -109,6 +111,12 @@ const supervisorState: SidecarSupervisorState = {
   commandQueue: Promise.resolve(),
   needsPortReallocation: false,
 };
+
+function resolveCurrentMainWindow(): BrowserWindow | null {
+  const dynamicWindow = supervisorState.getMainWindow();
+  if (dynamicWindow) return dynamicWindow;
+  return supervisorState.mainWindow;
+}
 
 export function getSidecarActorState(): SidecarActorState {
   return supervisorState.actorState;
@@ -284,7 +292,7 @@ export function preflightSidecarRuntime(): void {
 
 export type SidecarStatus = SidecarSessionState;
 
-sidecarSessionAuthority.subscribe(({ state }) => sendStatus(supervisorState.mainWindow, state));
+sidecarSessionAuthority.subscribe(({ state }) => sendStatus(resolveCurrentMainWindow(), state));
 
 export function getLastSidecarStatus(): SidecarStatus {
   return sidecarSessionAuthority.snapshot().state;
@@ -763,16 +771,18 @@ function reportExistingSidecarMismatch(result: Extract<HealthProbe, { state: 'mi
 }
 
 export function startSidecar(
-  mainWindow: BrowserWindow | null,
+  mainWindow: BrowserWindow | (() => BrowserWindow | null) | null,
   rendererBridge?: RendererBridgeConfig
 ): Promise<void> {
   if (supervisorState.bootstrap) return supervisorState.bootstrap;
+  const getMainWindow = typeof mainWindow === 'function' ? mainWindow : () => mainWindow;
   supervisorState.started = true;
-  supervisorState.mainWindow = mainWindow;
+  supervisorState.mainWindow = typeof mainWindow === 'function' ? mainWindow() : mainWindow;
+  supervisorState.getMainWindow = getMainWindow;
   supervisorState.rendererBridge = rendererBridge;
   const bootstrapLaunchId = supervisorState.launchId;
   const bootstrap = enqueueSupervisorCommand(() =>
-    startSidecarBootstrap(mainWindow, rendererBridge, bootstrapLaunchId)
+    startSidecarBootstrap(getMainWindow, rendererBridge, bootstrapLaunchId)
   );
   supervisorState.bootstrap = bootstrap;
   const clearBootstrap = (): void => {
@@ -783,12 +793,13 @@ export function startSidecar(
 }
 
 async function startSidecarBootstrap(
-  mainWindow: BrowserWindow | null,
+  getMainWindow: () => BrowserWindow | null,
   rendererBridge?: RendererBridgeConfig,
   bootstrapLaunchId: number = supervisorState.launchId
 ): Promise<void> {
   supervisorState.started = true;
-  supervisorState.mainWindow = mainWindow;
+  supervisorState.getMainWindow = getMainWindow;
+  supervisorState.mainWindow = getMainWindow();
   supervisorState.rendererBridge = rendererBridge;
   if (supervisorState.launchId !== bootstrapLaunchId) return;
   if (sidecarSessionAuthority.snapshot().state === 'stopped') return;

@@ -69,6 +69,7 @@ export interface AgentToolsBridgeServer {
     readonly projectScope?: AgentProjectScope;
     readonly auditMode?: 'local';
   }): Promise<RendererToolCallResponseShape>;
+  rebindWindow?(window: BrowserWindow | null): void;
   close(): Promise<void>;
 }
 
@@ -116,7 +117,7 @@ export function cancelRendererToolCallsForTurn(turnId: string): number {
 }
 
 export async function startAgentToolsBridge(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | (() => BrowserWindow | null),
   options: {
     port?: number;
     sessionToken?: string;
@@ -127,6 +128,12 @@ export async function startAgentToolsBridge(
     projectAuthority?: RegisteredProjectAuthority;
   } = {}
 ): Promise<AgentToolsBridgeServer> {
+  let getMainWindow: () => BrowserWindow | null =
+    typeof mainWindow === 'function' ? mainWindow : () => mainWindow;
+  const resolveLiveMainWindow = (): BrowserWindow | null => {
+    const win = getMainWindow();
+    return win && !win.isDestroyed() ? win : null;
+  };
   const grant = mintInAppChatGrant({
     sessionToken: options.sessionToken,
     capabilities: options.capabilities,
@@ -139,14 +146,14 @@ export async function startAgentToolsBridge(
     options.projectAuthority ?? createRegisteredProjectAuthority({ db: getDb });
 
   const operations = new RendererOperations(
-    mainWindow,
+    resolveLiveMainWindow,
     timeoutMs,
     options.resolveRendererTarget ?? proteinExperimentRendererForTurn,
     projectAuthority
   );
   const server = createServer((req, res) => {
     void handleRequest(req, res, {
-      mainWindow,
+      getMainWindow: resolveLiveMainWindow,
       sessionToken,
       timeoutMs,
       operations,
@@ -215,6 +222,12 @@ export async function startAgentToolsBridge(
         unregisterActiveRendererToolCall(authorityRequestId);
       }
     },
+    rebindWindow: (nextWindow) => {
+      if (typeof mainWindow !== 'function') {
+        getMainWindow = () => nextWindow;
+      }
+      operations.syncMainRenderer();
+    },
     close: () => {
       operations.close();
       return closeServer(server);
@@ -226,7 +239,7 @@ async function handleRequest(
   req: IncomingMessage,
   res: ServerResponse,
   options: {
-    mainWindow: BrowserWindow;
+    getMainWindow: () => BrowserWindow | null;
     sessionToken: string;
     timeoutMs: number;
     operations: RendererOperations;
@@ -262,7 +275,8 @@ async function handleRequest(
       return;
     }
     if (parsedUrl.pathname === '/__external-access/workspace-bound') {
-      if (options.mainWindow.isDestroyed()) {
+      const mainWindow = options.getMainWindow();
+      if (!mainWindow || mainWindow.isDestroyed()) {
         writeJson(res, 503, { ok: false });
         return;
       }
@@ -417,7 +431,7 @@ async function handleResourceRead(
   req: IncomingMessage,
   res: ServerResponse,
   options: {
-    mainWindow: BrowserWindow;
+    getMainWindow: () => BrowserWindow | null;
     sessionToken: string;
     timeoutMs: number;
     projectAuthority: RegisteredProjectAuthority;
@@ -471,7 +485,7 @@ async function handleResourceRead(
     const turnId = readHeader(req, 'x-dnaforge-turn-id') || undefined;
     const projectScope = requestProjectScope(req);
     const response = await sendRendererResourceRead(
-      options.mainWindow,
+      options.getMainWindow(),
       {
         referenceId,
         ...(turnId ? { turnId } : {}),
@@ -499,7 +513,7 @@ async function handleResourceRead(
 }
 
 function sendRendererResourceRead(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   payload: {
     referenceId: string;
     turnId?: string;
@@ -513,7 +527,7 @@ function sendRendererResourceRead(
   },
   timeoutMs: number
 ): Promise<unknown> {
-  if (mainWindow.isDestroyed()) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
     return Promise.reject(new Error('Renderer window is not available.'));
   }
 
@@ -552,7 +566,7 @@ async function handleTestReferenceNavigation(
   req: IncomingMessage,
   res: ServerResponse,
   options: {
-    mainWindow: BrowserWindow;
+    getMainWindow: () => BrowserWindow | null;
     sessionToken: string;
     timeoutMs: number;
   }
@@ -611,7 +625,7 @@ async function handleTestReferenceNavigation(
   }
 
   try {
-    const navigation = await navigateRendererReference(options.mainWindow, referenceId);
+    const navigation = await navigateRendererReference(options.getMainWindow(), referenceId);
     writeJson(res, 200, { ok: true, navigation });
   } catch (err) {
     writeJson(res, 500, {
@@ -629,7 +643,7 @@ async function handleTestUiObservation(
   req: IncomingMessage,
   res: ServerResponse,
   options: {
-    mainWindow: BrowserWindow;
+    getMainWindow: () => BrowserWindow | null;
     sessionToken: string;
     timeoutMs: number;
   },
@@ -661,8 +675,12 @@ async function handleTestUiObservation(
   }
 
   try {
+    const mainWindow = options.getMainWindow();
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      throw new Error('Renderer window is not available.');
+    }
     const observation = await observeRendererUi(
-      options.mainWindow,
+      mainWindow,
       url.searchParams.get('label') || undefined,
       url.searchParams.get('designId') || undefined
     );
@@ -680,10 +698,10 @@ async function handleTestUiObservation(
 }
 
 function navigateRendererReference(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   referenceId: string
 ): Promise<unknown> {
-  if (mainWindow.isDestroyed()) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
     return Promise.reject(new Error('Renderer window is not available.'));
   }
 
@@ -719,21 +737,18 @@ const MAIN_CALL_WAIT_MS = 3_600_000;
 
 class RendererOperations {
   private readonly entries = new Map<string, RendererOperation>();
-  private readonly renderer: WebContents;
+  private boundRenderer: WebContents | null = null;
   private readonly unsubscribeReleasedTurns: () => void;
   private closed = false;
   private readonly lost = () => this.invalidate();
 
   constructor(
-    private readonly mainWindow: BrowserWindow,
+    private readonly getMainWindow: () => BrowserWindow | null,
     private readonly timeoutMs: number,
     private readonly resolveRendererTarget: (turnId?: string) => WebContents | null | undefined,
     private readonly projectAuthority: RegisteredProjectAuthority
   ) {
-    this.renderer = mainWindow.webContents;
-    this.renderer.on?.('destroyed', this.lost);
-    this.renderer.on?.('render-process-gone', this.lost);
-    this.renderer.on?.('did-start-navigation', this.onNavigation);
+    this.syncMainRenderer();
     this.unsubscribeReleasedTurns = onProteinExperimentTurnReleased((turnId) => {
       for (const [key, operation] of this.entries) {
         if (
@@ -745,6 +760,32 @@ class RendererOperations {
           this.entries.delete(key);
       }
     });
+  }
+
+  syncMainRenderer(): WebContents | null {
+    const mainWindow = this.getMainWindow();
+    const nextRenderer =
+      mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed?.()
+        ? mainWindow.webContents
+        : null;
+    if (this.boundRenderer === nextRenderer) return nextRenderer;
+    this.detachMainRenderer();
+    this.boundRenderer = nextRenderer;
+    if (nextRenderer) {
+      nextRenderer.on?.('destroyed', this.lost);
+      nextRenderer.on?.('render-process-gone', this.lost);
+      nextRenderer.on?.('did-start-navigation', this.onNavigation);
+    }
+    return nextRenderer;
+  }
+
+  private detachMainRenderer(): void {
+    const renderer = this.boundRenderer;
+    this.boundRenderer = null;
+    if (!renderer) return;
+    renderer.removeListener?.('destroyed', this.lost);
+    renderer.removeListener?.('render-process-gone', this.lost);
+    renderer.removeListener?.('did-start-navigation', this.onNavigation);
   }
 
   private readonly onNavigation = (
@@ -815,8 +856,15 @@ class RendererOperations {
           )
         );
       }
-      const renderer = experimental ? workerTarget : this.renderer;
-      if (this.closed || this.mainWindow.isDestroyed() || !renderer || renderer.isDestroyed?.()) {
+      const mainWindow = this.getMainWindow();
+      const renderer = experimental ? workerTarget : this.syncMainRenderer();
+      if (
+        this.closed ||
+        !mainWindow ||
+        mainWindow.isDestroyed() ||
+        !renderer ||
+        renderer.isDestroyed?.()
+      ) {
         return Promise.resolve(
           operationError(
             payload,
@@ -1005,9 +1053,7 @@ class RendererOperations {
   close(): void {
     this.closed = true;
     this.unsubscribeReleasedTurns();
-    this.renderer.removeListener?.('destroyed', this.lost);
-    this.renderer.removeListener?.('render-process-gone', this.lost);
-    this.renderer.removeListener?.('did-start-navigation', this.onNavigation);
+    this.detachMainRenderer();
     this.invalidate();
     this.entries.clear();
   }

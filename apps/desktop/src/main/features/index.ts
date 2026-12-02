@@ -130,6 +130,14 @@ export function startMainFeaturesWithWindow(
   }
 }
 
+export function rebindMainFeaturesWithWindow(
+  window: BrowserWindow,
+  context: MainFeatureContext,
+  features: readonly MainFeature[] = MAIN_FEATURES
+): void {
+  for (const feature of features) feature.onMainWindowRecreated?.(window, context);
+}
+
 export function openMainFeatureProtocolUrl(
   url: string,
   context: MainFeatureContext,

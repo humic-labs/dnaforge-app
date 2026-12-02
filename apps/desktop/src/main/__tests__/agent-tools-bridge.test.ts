@@ -726,4 +726,79 @@ describe('agent tools bridge resource read', () => {
     });
     expect(mainWindow.webContents.send).not.toHaveBeenCalled();
   });
+
+  it('routes tool calls and resource reads to a recreated window via a dynamic getter and detaches destroyed listeners', async () => {
+    const makeWindow = () => {
+      const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+      const sends: Array<{ channel: string; payload: unknown }> = [];
+      return {
+        destroyed: false,
+        sends,
+        listeners,
+        isDestroyed() {
+          return this.destroyed;
+        },
+        webContents: {
+          isDestroyed() {
+            return false;
+          },
+          on(event: string, listener: (...args: unknown[]) => void) {
+            const set = listeners.get(event) ?? new Set();
+            set.add(listener);
+            listeners.set(event, set);
+          },
+          removeListener(event: string, listener: (...args: unknown[]) => void) {
+            listeners.get(event)?.delete(listener);
+          },
+          send: vi.fn((channel: string, payload: unknown) => {
+            sends.push({ channel, payload });
+          }),
+        },
+      };
+    };
+
+    const first = makeWindow();
+    const second = makeWindow();
+    let current = first;
+
+    const { startAgentToolsBridge } = await import('../agent-tools-bridge');
+    const server = await startAgentToolsBridge(() => current as never, {
+      sessionToken: 'renderer-session-token',
+      capabilities: ['read-workspace'],
+      timeoutMs: 10_000,
+    });
+    servers.push(server);
+
+    expect(first.listeners.get('destroyed')?.size).toBe(1);
+    first.destroyed = true;
+    current = second;
+    server.rebindWindow?.(second as never);
+
+    expect(first.listeners.get('destroyed')?.size).toBe(0);
+    expect(second.listeners.get('destroyed')?.size).toBe(1);
+
+    const callPromise = fetch(`${server.url}/__tools/call`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-DNAForge-Session': 'renderer-session-token',
+        'X-DNAForge-Agent-Identity': 'agent_stdio_external',
+        'X-DNAForge-Agent-Capabilities': 'read-workspace',
+      },
+      body: JSON.stringify({ tool_name: 'get_workspace', args: {}, action_id: 'recreated-action' }),
+    }).then((response) => response.json());
+
+    await vi.waitFor(() => expect(second.sends).toHaveLength(1));
+    expect(first.sends).toHaveLength(0);
+    const payload = second.sends[0]?.payload as { requestId: string };
+    ipcEvents.emit(`agent-tools:response:${payload.requestId}`, second.webContents, {
+      ok: true,
+      result: { workspace: 'recreated' },
+      audit_id: 'audit-recreated',
+    });
+    await expect(callPromise).resolves.toMatchObject({
+      ok: true,
+      result: { workspace: 'recreated' },
+    });
+  });
 });
