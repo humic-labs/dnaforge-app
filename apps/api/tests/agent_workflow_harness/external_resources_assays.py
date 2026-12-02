@@ -20,8 +20,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from src.agent_workflow_harness.runtime import request_json
 from src.external.contract import Capability
+from tests.agent_workflow_harness.runtime import request_json
 
 REQUESTED_CAPABILITIES: tuple[str, ...] = (
     Capability.EXTERNAL_FETCH_ANNOTATION.value,

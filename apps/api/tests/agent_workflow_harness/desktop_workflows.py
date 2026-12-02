@@ -10,22 +10,22 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from src.agent_workflow_harness.closed_loop import (
+from tests.agent_workflow_harness.closed_loop import (
     score_add_design_region_closed_loop,
     score_create_design_closed_loop,
     score_draft_design_assembly_closed_loop,
     score_import_sequence_closed_loop,
     score_open_tab_closed_loop,
 )
-from src.agent_workflow_harness.mcp_calls import (
+from tests.agent_workflow_harness.mcp_calls import (
     call_renderer_tool,
     mcp_tool_error,
     mcp_tool_job_metadata,
     read_mcp_json_resource,
     require_mcp_tool_success,
 )
-from src.agent_workflow_harness.runtime import HarnessFailure, post_json, request_json, require
-from src.agent_workflow_harness.stdio_client import MCPStdioClient, start_mcp_companion
+from tests.agent_workflow_harness.runtime import HarnessFailure, post_json, request_json, require
+from tests.agent_workflow_harness.stdio_client import MCPStdioClient, start_mcp_companion
 
 
 def check_workspace_git_status(

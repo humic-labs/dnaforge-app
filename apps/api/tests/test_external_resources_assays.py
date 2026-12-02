@@ -1,6 +1,6 @@
 """ / L1 — closed-loop assay runners for external_resources.
 
-Tests the four assays in `src/agent_workflow_harness/external_resources_assays.py`
+Tests the four assays in `tests/agent_workflow_harness/external_resources_assays.py`
 without booting a real sidecar. We monkeypatch `request_json` to return
 canned responses + seed the DB directly with `ControlPlaneStore` so the
 assays' DB-side observers see the same state a real sidecar fetch would
@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from src.control_plane.store import ControlPlaneStore
-from src.agent_workflow_harness import external_resources_assays as assays
 from src.external.contract import Capability
+from tests.agent_workflow_harness import external_resources_assays as assays
 
 
 def _store_with(tmp_path) -> tuple[ControlPlaneStore, Path]:

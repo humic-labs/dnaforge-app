@@ -23,7 +23,7 @@ def start_fake_renderer(
         [
             sys.executable,
             "-m",
-            "src.agent_workflow_harness.fake_renderer",
+            "tests.agent_workflow_harness.fake_renderer",
             "--port",
             str(renderer_port),
             "--token",

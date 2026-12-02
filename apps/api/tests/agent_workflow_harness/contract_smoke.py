@@ -9,19 +9,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.agent_workflow_harness.mcp_calls import (
+from tests.agent_workflow_harness.mcp_calls import (
     call_renderer_tool_with_evidence,
     mcp_tool_error,
     read_mcp_json_resource,
     require_mcp_tool_success,
 )
-from src.agent_workflow_harness.runtime import (
+from tests.agent_workflow_harness.runtime import (
     HarnessFailure,
     default_mcp_grant_capabilities,
     read_renderer_calls,
     require,
 )
-from src.agent_workflow_harness.stdio_client import MCPStdioClient, start_mcp_companion
+from tests.agent_workflow_harness.stdio_client import MCPStdioClient, start_mcp_companion
 
 RETAINED_RENDERER_TOOLS = [
     "list_files",

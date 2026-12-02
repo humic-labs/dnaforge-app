@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
@@ -55,7 +56,11 @@ def _schedule_grant_observation(
         if receipt is not None:
             background_tasks.add_task(emit_external_access_observation, receipt)
     except Exception:
-        pass
+        logging.getLogger(__name__).warning(
+            "Failed to schedule grant observation for stage %s",
+            stage,
+            exc_info=True,
+        )
 
 
 DEFAULT_LOCAL_MCP_SCOPES = frozenset(
@@ -304,7 +309,11 @@ async def bind_local_mcp_grant(
         row = get_control_plane_store().get_agent_identity(body.grant_id) or {}
         _schedule_grant_observation(background_tasks, "workspace_bind", row)
     except Exception:
-        pass
+        logging.getLogger(__name__).warning(
+            "Failed to record workspace_bind observation for grant %s",
+            body.grant_id,
+            exc_info=True,
+        )
     return {"ok": True}
 
 
@@ -332,7 +341,11 @@ async def revoke_agent_grant(
         row = get_control_plane_store().get_agent_identity(grant_id) or {}
         _schedule_grant_observation(background_tasks, "selected_revoke", row)
     except Exception:
-        pass
+        logging.getLogger(__name__).warning(
+            "Failed to record selected_revoke observation for grant %s",
+            grant_id,
+            exc_info=True,
+        )
     return {"ok": True}
 
 
