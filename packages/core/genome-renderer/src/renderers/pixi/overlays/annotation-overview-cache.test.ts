@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Feature } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';
 import {
@@ -136,6 +136,62 @@ describe('AnnotationOverviewCacheManager', () => {
     const afterInvalidate = manager.getOverviewAggregationCache(path, ctx);
     expect(afterInvalidate).not.toBe(first);
     expect(manager.lastCacheHit).toBe(false);
+  });
+
+  it('reads prepared levels without rebuilding or publishing them during preparation', async () => {
+    const manager = new AnnotationOverviewCacheManager();
+    const ctx = createContext([
+      {
+        id: 1,
+        type: 'gene',
+        start: 40,
+        end: 999,
+        direction: 'forward',
+        displayName: 'forward',
+        color: 0xabcdef,
+        lane: 0,
+      },
+    ]);
+    const getOffset = vi.fn(ctx.getOffset);
+    await manager.prepareRetainedLevels({ ...ctx, getOffset }, 0.000125);
+    expect(manager.retainedDensityAtlasDiagnostics().estimatedBinCount).toBe(0);
+    getOffset.mockClear();
+    for (const scale of [0.000125, 0.00025, 0.0005, 0.001]) {
+      const expected = new AnnotationOverviewCacheManager().getRetainedOverviewBodyCache(
+        createPath(scale),
+        ctx
+      );
+      expect(
+        manager.getRetainedOverviewBodyCache(createPath(scale), { ...ctx, getOffset })
+      ).toEqual(expected);
+    }
+    expect(getOffset).not.toHaveBeenCalled();
+  });
+
+  it('discards scheduled preparation on invalidation before reading replacement geometry', async () => {
+    const manager = new AnnotationOverviewCacheManager();
+    const ctx = createContext([
+      {
+        id: 1,
+        type: 'gene',
+        start: 40,
+        end: 999,
+        direction: 'forward',
+        displayName: 'old',
+        color: 0xabcdef,
+        lane: 0,
+      },
+    ]);
+    const oldOffset = vi.fn(() => -14);
+    const pending = manager.prepareRetainedLevels({ ...ctx, getOffset: oldOffset }, 0.000125);
+    manager.invalidate();
+    const replacement = { ...ctx, features: [{ ...ctx.features[0], id: 2 }], getOffset: () => -30 };
+    const path = createPath(0.001);
+    await pending;
+    expect(oldOffset).not.toHaveBeenCalled();
+    const bins = manager.getRetainedOverviewBodyCache(path, replacement)?.bins;
+    expect(bins?.length).toBeGreaterThan(0);
+    expect(bins?.every((bin) => bin.featureId === 2 && bin.offset === -30)).toBe(true);
   });
 
   it('keeps spliced CDS features as passthroughs for retained hit parity', () => {

@@ -459,10 +459,9 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     return this.featureOffset(feature);
   }
 
-  private featureOffset(feature: Feature): number {
-    const L = this._layout;
-    if (L) {
-      const contracted = this.featureEnvelope(feature);
+  private featureOffset(feature: Feature, contract = this._contract): number {
+    if (contract) {
+      const contracted = this.featureEnvelope(feature, contract);
       if (!contracted) {
         throw new Error(
           `Annotation lane contract missing ${feature.type} lane ${feature.type === 'CDS' ? (feature.cdsLane ?? feature.lane ?? 0) : feature.lane}`
@@ -474,11 +473,11 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     return -14;
   }
 
-  private featureEnvelope(feature: Feature) {
-    if (!this._contract) return null;
+  private featureEnvelope(feature: Feature, contract = this._contract) {
+    if (!contract) return null;
     const laneIndex =
       feature.type === 'CDS' ? (feature.cdsLane ?? feature.lane ?? 0) : feature.lane;
-    return getAnnotationLaneEnvelope(this._contract, feature.type, laneIndex);
+    return getAnnotationLaneEnvelope(contract, feature.type, laneIndex);
   }
 
   private featurePixelWidth(feature: Feature, path: PathMapper): number {
@@ -1842,17 +1841,43 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.annotationSearchFocusPresentationLane = null;
   }
 
-  private overviewCacheContext(): AnnotationOverviewCacheContext {
+  async prepareRetainedOverview(layout: UnifiedLayout, pixelsPerBp: number): Promise<void> {
+    if (!this.enabled || !this.presentationVisible || !retainedOverviewAnnotationsEnabled()) return;
+    const plan = planRetainedAnnotationRender({
+      enabled: true,
+      style: retainedOverviewAnnotationStyle(),
+      hasLayout: true,
+      genomeLength: this.genomeLength,
+      featureCount: this.features.length,
+      isArcMode: true,
+      pixelsPerBp,
+    });
+    if (plan.kind === 'fallback') return;
+    const contract = resolveAnnotationTrackContract({
+      layout,
+      maxAnnotationLane: this.maxAnnotationLane,
+      maxCdsLane: this.maxCdsLane,
+    });
+    await this.overviewCache.prepareRetainedLevels(
+      this.overviewCacheContext(layout, contract),
+      pixelsPerBp
+    );
+  }
+
+  private overviewCacheContext(
+    layout = this._layout,
+    contract = this._contract
+  ): AnnotationOverviewCacheContext {
     return {
       features: this.features,
       genomeLength: this.genomeLength,
-      layout: this._layout,
+      layout,
       maxAnnotationLane: this.maxAnnotationLane,
       maxCdsLane: this.maxCdsLane,
       minAggregateFeaturePixels: MIN_NARROW_FEATURE_PX,
       getEndBp: (feature) =>
         feature.end > feature.start ? feature.end : feature.end + this.genomeLength,
-      getOffset: (feature) => this.featureOffset(feature),
+      getOffset: (feature) => this.featureOffset(feature, contract),
       getHalfHeight: () => this.scaledBarHeight() / 2,
       getColor,
       getAlpha: (feature, featureScoped) =>
@@ -3811,6 +3836,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
   }
 
   destroy(): void {
+    this.overviewCache.invalidate();
     this.releaseRetiredGpuResourcesAfterPresent(true);
     this.graphics.destroy();
     this.retainedTranscriptDecorationGraphics.destroy();
