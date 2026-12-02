@@ -153,7 +153,11 @@ import { useFileDrag } from './hooks/useFileDrag';
 import { useJobsSidebar } from './hooks/useJobsSidebar';
 import { useWorkspaceLibrary } from './hooks/useWorkspaceLibrary';
 import { useWorkspaceProjectActions } from './hooks/useWorkspaceProjectActions';
-import { useAppStartup } from './hooks/useAppStartup';
+import {
+  createInitialAppStartupState,
+  reduceAppStartupState,
+  useAppStartup,
+} from './hooks/useAppStartup';
 import { useAppTestBridges } from './hooks/useAppTestBridges';
 import { useAppRuntimeCommands } from './hooks/useAppRuntimeCommands';
 import { useImportWizard } from './features/import-wizard/useImportWizard';
@@ -424,9 +428,19 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     };
   }, []);
 
-  const [shellPrepared, setShellPrepared] = useState(() => isHostedBrowserRuntime());
-  const [workspaceRestored, setWorkspaceRestored] = useState(() => isHostedBrowserRuntime());
-  const [shellError, setShellError] = useState<string | null>(null);
+  const [startupState, dispatchStartup] = useReducer(reduceAppStartupState, undefined, () =>
+    createInitialAppStartupState(isHostedBrowserRuntime())
+  );
+  const shellPrepared = startupState.phase !== 'booting';
+  const workspaceRestored =
+    startupState.phase === 'ready' ||
+    (startupState.phase === 'error' && startupState.stage === 'shell');
+  const projectCollectionRestored =
+    startupState.phase === 'ready' ||
+    (startupState.phase !== 'error' && startupState.projectCollectionRestored);
+  const onProjectCollectionRestored = useCallback(() => {
+    dispatchStartup({ type: 'project-collection-restored' });
+  }, []);
   const [isDevPanelOpen, setIsDevPanelOpen] = useState(false);
   const hostedFileInputRef = useRef<HTMLInputElement>(null);
   const [hostedHistoryOpen, setHostedHistoryOpen] = useState(false);
@@ -468,7 +482,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
       ),
     [benchlingMigrationDialogOpen, benchlingMigrationPlatform]
   );
-  const projectCollectionRestoredRef = useRef(false);
   const {
     snapshot: benchlingMigrationStatus,
     completedRun: completedBenchlingMigrationRun,
@@ -724,8 +737,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     y: number;
   } | null>(null);
 
-  const { library, libraryLoaded, libraryLoadError, mountedProjects, projectHomeProject } =
-    useWorkspaceLibrary({
+  const { library, libraryLoadError, mountedProjects, projectHomeProject } = useWorkspaceLibrary({
       shellPrepared,
       workspacePath,
       folders,
@@ -823,7 +835,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         });
       }
     } catch {}
-  }, [setWorkspacePath, workspacePath]);
+  }, []);
 
   useEffect(() => {
     if (import.meta.env.DEV !== true) return;
@@ -1627,7 +1639,8 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     setHostedStatus,
     setHostedBrowserReadOpen,
     hostedFileInputRef,
-    projectCollectionRestoredRef,
+    projectCollectionRestored,
+    onProjectCollectionRestored,
     handleFileSelect,
     reconcileChangedWorkspace,
     handleCreateEntity,
@@ -1646,16 +1659,10 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     artifactTitleFromCreationContext,
   });
   useAppStartup({
-    shellPrepared,
-    setShellPrepared,
-    shellError,
-    setShellError,
-    workspaceRestored,
-    setWorkspaceRestored,
+    startupState,
+    dispatchStartup,
     workspaceLoading,
     workspaceError: workspace.error,
-    libraryLoaded,
-    projectCollectionRestoredRef,
     onShellReady,
     optionalSetupStarted,
     devScenarioRuntimeEnabled: DEV_SCENARIO_RUNTIME_ENABLED,
@@ -1771,11 +1778,15 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     [openAssistantSettings, configureAssistantHost]
   );
 
-  if (shellError || !shellPrepared || !workspaceRestored) {
+  if (startupState.phase !== 'ready') {
     return (
       <StartupSurface
-        stage={!workspaceRestored ? 'workspace' : 'shell'}
-        error={shellError ?? (!workspaceRestored ? (workspace.error ?? libraryLoadError) : null)}
+        stage={startupState.phase === 'error' ? startupState.stage : 'workspace'}
+        error={
+          startupState.phase === 'error'
+            ? startupState.error
+            : (workspace.error ?? libraryLoadError)
+        }
       />
     );
   }

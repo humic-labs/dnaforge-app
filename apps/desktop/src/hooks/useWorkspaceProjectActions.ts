@@ -110,7 +110,8 @@ type WorkspaceProjectActionsOptions = WorkspaceArtifactActionsOptions &
     readonly setHostedStatus: Dispatch<SetStateAction<string | null>>;
     readonly setHostedBrowserReadOpen: Dispatch<SetStateAction<boolean>>;
     readonly hostedFileInputRef: MutableRefObject<HTMLInputElement | null>;
-    readonly projectCollectionRestoredRef: MutableRefObject<boolean>;
+    readonly projectCollectionRestored: boolean;
+    readonly onProjectCollectionRestored: () => void;
     readonly handleFileSelect: (
       path: string,
       tabType: TabType,
@@ -148,7 +149,8 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
     setHostedStatus,
     setHostedBrowserReadOpen,
     hostedFileInputRef,
-    projectCollectionRestoredRef,
+    projectCollectionRestored,
+    onProjectCollectionRestored,
     handleFileSelect,
     reconcileChangedWorkspace,
     handleCreateEntity,
@@ -311,9 +313,11 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
     [reconcileChangedWorkspace, openWorkspaceSource]
   );
 
+  const projectCollectionRestoreStartedRef = useRef(false);
   useEffect(() => {
     if (
-      projectCollectionRestoredRef.current ||
+      projectCollectionRestored ||
+      projectCollectionRestoreStartedRef.current ||
       !isDesktopRuntime() ||
       !libraryLoaded ||
       workspaceLoading ||
@@ -321,9 +325,16 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
     ) {
       return;
     }
+    projectCollectionRestoreStartedRef.current = true;
     restoreRegisteredActiveProjects(registeredProjectFolders);
-    projectCollectionRestoredRef.current = true;
-  }, [libraryLoaded, projectCollectionRestoredRef, workspaceLoading, registeredProjectFolders]);
+    onProjectCollectionRestored();
+  }, [
+    libraryLoaded,
+    onProjectCollectionRestored,
+    projectCollectionRestored,
+    workspaceLoading,
+    registeredProjectFolders,
+  ]);
 
   const autoSeedAttempted = useRef(false);
   useEffect(() => {
