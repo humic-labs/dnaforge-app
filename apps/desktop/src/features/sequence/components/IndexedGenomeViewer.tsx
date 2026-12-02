@@ -2161,12 +2161,17 @@ export function IndexedGenomeViewer({
     return () => {
       cancelled = true;
       fetchTokenRef.current += 1;
-      cameraTiles.annotationTileTokenRef.current += 1;
+      const activeAnnotationRequestId =
+        cameraTiles.annotationTileSemaphoreRef.current.active?.requestId;
+      const pendingAnnotationRequestId = cameraTiles.annotationTilePendingRef.current?.requestId;
       cameraTiles.reset();
       pendingAnnotationResidentPageCandidateRef.current = null;
       cancelGenomeRequest(sessionId, summaryTilePendingRequestRef.current);
       cancelGenomeRequest(sessionId, sequenceWindowPendingRef.current?.requestId);
-      cancelGenomeRequest(sessionId, cameraTiles.annotationTilePendingRef.current?.requestId);
+      cancelGenomeRequest(sessionId, activeAnnotationRequestId);
+      if (pendingAnnotationRequestId && pendingAnnotationRequestId !== activeAnnotationRequestId) {
+        cancelGenomeRequest(sessionId, pendingAnnotationRequestId);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest, sessionId, length, activatedTick, rendererAssembly]);

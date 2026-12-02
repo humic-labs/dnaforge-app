@@ -183,12 +183,25 @@ export class IndexedGenomeCameraTileDispatcher {
       pendingCoverage: this.annotationTilePendingRef.current,
     });
 
-    if (decision.kind === 'skip-wide') {
+    const clearActiveAndPendingRequests = (): void => {
+      const activeRequestId = this.annotationTileSemaphoreRef.current.active?.requestId;
+      const pendingRequestId = this.annotationTilePendingRef.current?.requestId;
       this.annotationTileTokenRef.current += 1;
       this.clearAnnotationTileDispatchTimer();
-      host.cancelRequest(this.annotationTilePendingRef.current?.requestId);
+      this.annotationTileSemaphoreRef.current = createAnnotationTileSemaphoreState();
+      this.annotationTilePendingDispatchRef.current = null;
       this.annotationTilePendingRef.current = null;
       host.setPending(null);
+      if (activeRequestId) {
+        host.cancelRequest(activeRequestId);
+      }
+      if (pendingRequestId && pendingRequestId !== activeRequestId) {
+        host.cancelRequest(pendingRequestId);
+      }
+    };
+
+    if (decision.kind === 'skip-wide') {
+      clearActiveAndPendingRequests();
       host.recordEvent('annotation-viewport-tile-skip-wide', {
         reason: input.reason,
         centerBp: decision.centerBp,
@@ -199,12 +212,13 @@ export class IndexedGenomeCameraTileDispatcher {
     }
 
     if (decision.kind === 'loaded-coverage') {
-      if (this.annotationTilePendingRef.current) {
-        this.annotationTileTokenRef.current += 1;
-        this.clearAnnotationTileDispatchTimer();
-        host.cancelRequest(this.annotationTilePendingRef.current.requestId);
-        this.annotationTilePendingRef.current = null;
-        host.setPending(null);
+      if (
+        this.annotationTilePendingRef.current ||
+        this.annotationTileDispatchTimerRef.current != null ||
+        this.annotationTileSemaphoreRef.current.active !== null ||
+        this.annotationTileSemaphoreRef.current.queued !== null
+      ) {
+        clearActiveAndPendingRequests();
       }
       host.recordEvent('annotation-viewport-tile-covered', {
         reason: input.reason,
@@ -282,7 +296,11 @@ export class IndexedGenomeCameraTileDispatcher {
       deferMs: input.deferMs ?? 0,
     });
 
+    const semaphoreDescriptor = { requestId, token, startBp, endBp };
+    let semaphoreReleased = false;
     const drainSemaphoreActive = (): void => {
+      if (semaphoreReleased) return;
+      semaphoreReleased = true;
       const cleanup = recordSemaphoreActiveCleared(
         this.annotationTileSemaphoreRef.current,
         requestId
@@ -291,31 +309,31 @@ export class IndexedGenomeCameraTileDispatcher {
       if (cleanup.decision.kind === 'dispatch-queued') {
         const queuedDispatch = this.annotationTilePendingDispatchRef.current;
         this.annotationTilePendingDispatchRef.current = null;
-        queuedDispatch?.();
+        if (queuedDispatch) {
+          queuedDispatch();
+        } else {
+          this.annotationTileSemaphoreRef.current = createAnnotationTileSemaphoreState();
+        }
       }
     };
-    const dispatchAnnotationTileRequest = (): void => {
-      this.annotationTileDispatchTimerRef.current = null;
-      if (token !== this.annotationTileTokenRef.current) {
-        drainSemaphoreActive();
-        return;
-      }
-      const annotationRequest = buildAnnotationTileRequest({
-        chrom: host.manifest.chrom,
-        start: startBp,
-        end: endBp,
-        lod: 1,
-        generation: token,
-        fidelity: 'best_available',
-        byteBudget: ANNOTATION_VIEWPORT_TILE_BYTE_BUDGET,
-        sourceFingerprint: sourceFingerprintForManifest(host.manifest),
-        visibleTypes: host.visibleTypes,
-        laneLimit: host.laneLimit,
-      });
-      void Promise.resolve()
-        .then(() => host.fetchTile(annotationRequest, requestId))
-        .then((tile) => {
-          drainSemaphoreActive();
+
+    const executeAcquiredAnnotationTileRequest = (): void => {
+      void (async () => {
+        try {
+          if (token !== this.annotationTileTokenRef.current) return;
+          const annotationRequest = buildAnnotationTileRequest({
+            chrom: host.manifest.chrom,
+            start: startBp,
+            end: endBp,
+            lod: 1,
+            generation: token,
+            fidelity: 'best_available',
+            byteBudget: ANNOTATION_VIEWPORT_TILE_BYTE_BUDGET,
+            sourceFingerprint: sourceFingerprintForManifest(host.manifest),
+            visibleTypes: host.visibleTypes,
+            laneLimit: host.laneLimit,
+          });
+          const tile = await host.fetchTile(annotationRequest, requestId);
           if (token !== this.annotationTileTokenRef.current) return;
           this.annotationTilePendingRef.current = null;
           host.setPending(null);
@@ -364,9 +382,7 @@ export class IndexedGenomeCameraTileDispatcher {
             featureCount: features.length,
             laneEpoch: tile.laneEpoch ?? annotationRequest.laneEpoch,
           });
-        })
-        .catch((err) => {
-          drainSemaphoreActive();
+        } catch (err) {
           if (token !== this.annotationTileTokenRef.current) return;
           const message = err instanceof Error ? err.message : String(err);
           this.annotationTilePendingRef.current = null;
@@ -388,34 +404,41 @@ export class IndexedGenomeCameraTileDispatcher {
             message,
           });
           host.onTrackError('annotation', message);
-        });
+        } finally {
+          drainSemaphoreActive();
+        }
+      })();
     };
 
-    const semaphoreDescriptor = { requestId, token, startBp, endBp };
-    const semaphoreDecision = decideSemaphoreDispatch(
-      this.annotationTileSemaphoreRef.current,
-      semaphoreDescriptor
-    );
-    if (semaphoreDecision.kind === 'queued') {
-      this.annotationTileSemaphoreRef.current = recordSemaphoreQueuedSupersede(
+    const dispatchAnnotationTileRequest = (): void => {
+      this.annotationTileDispatchTimerRef.current = null;
+      if (token !== this.annotationTileTokenRef.current) return;
+      const semaphoreDecision = decideSemaphoreDispatch(
         this.annotationTileSemaphoreRef.current,
         semaphoreDescriptor
       );
-      this.annotationTilePendingDispatchRef.current = dispatchAnnotationTileRequest;
-      host.recordEvent('annotation-viewport-tile-queued', {
-        token,
-        requestId,
-        cancelRequestId: semaphoreDecision.cancelRequestId,
-        droppedQueuedRequestId: semaphoreDecision.droppedQueuedRequestId,
-        startBp,
-        endBp,
-      });
-      return;
-    }
-    this.annotationTileSemaphoreRef.current = recordSemaphoreActiveStarted(
-      this.annotationTileSemaphoreRef.current,
-      semaphoreDescriptor
-    );
+      if (semaphoreDecision.kind === 'queued') {
+        this.annotationTileSemaphoreRef.current = recordSemaphoreQueuedSupersede(
+          this.annotationTileSemaphoreRef.current,
+          semaphoreDescriptor
+        );
+        this.annotationTilePendingDispatchRef.current = executeAcquiredAnnotationTileRequest;
+        host.recordEvent('annotation-viewport-tile-queued', {
+          token,
+          requestId,
+          cancelRequestId: semaphoreDecision.cancelRequestId,
+          droppedQueuedRequestId: semaphoreDecision.droppedQueuedRequestId,
+          startBp,
+          endBp,
+        });
+        return;
+      }
+      this.annotationTileSemaphoreRef.current = recordSemaphoreActiveStarted(
+        this.annotationTileSemaphoreRef.current,
+        semaphoreDescriptor
+      );
+      executeAcquiredAnnotationTileRequest();
+    };
 
     const deferMs = Math.max(0, Math.trunc(input.deferMs ?? 0));
     if (deferMs > 0) {
@@ -434,10 +457,13 @@ export class IndexedGenomeCameraTileDispatcher {
   }
 
   reset(): void {
+    this.annotationTileTokenRef.current += 1;
     this.clearAnnotationTileDispatchTimer();
     this.clearAnnotationTileCommitIdleTimer();
     this.clearCameraChangeDispatchTimer();
+    this.annotationTileSemaphoreRef.current = createAnnotationTileSemaphoreState();
     this.annotationTilePendingDispatchRef.current = null;
+    this.annotationTileHysteresisRef.current = null;
     this.pendingCameraChangeRef.current = null;
     this.pendingAnnotationViewportTileCommitRef.current = null;
     this.cameraInteractionActiveRef.current = false;
