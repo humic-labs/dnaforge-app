@@ -139,6 +139,38 @@ function evidenceFile(directory, name) {
   return file;
 }
 
+export function failedTrackReloadTransitions(directory, contextRoot) {
+  const receipt = evidenceFile(directory, 'evidence/transitions/receipt.json');
+  const { reloadStartup } = JSON.parse(readFileSync(receipt, 'utf8'));
+  const failed = reloadStartup?.find((observation) => observation.phase === 'failed');
+  if (!Number.isFinite(failed?.startedAtMs) || !Number.isFinite(failed.failedElapsedMs)) return;
+
+  assert.equal(realpathSync(contextRoot), contextRoot, 'Disposable context root changed');
+  const previous = reloadStartup.find((observation) => observation.phase === 'before')?.startup
+    ?.loadId;
+  const observed = failed.startup?.loadId;
+  const events = [];
+  const pattern =
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) renderer_(load_started|did_finish_load|shell_ready|shell_invalidated) load=([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/gm;
+  for (const file of ['profile/logs/main-boot.log.1', 'profile/logs/main-boot.log']) {
+    if (file.endsWith('.1') && !existsSync(join(contextRoot, file))) continue;
+    const log = readFileSync(evidenceFile(contextRoot, file), 'utf8');
+    for (const [, at, event, loadId] of log.matchAll(pattern)) {
+      const elapsedMs = Date.parse(at) - failed.startedAtMs;
+      if (elapsedMs >= 0 && loadId !== previous) events.push({ loadId, event, elapsedMs });
+    }
+  }
+  if (observed && observed !== previous) return events.filter(({ loadId }) => loadId === observed);
+  const started = new Set(
+    events
+      .filter(
+        ({ event, elapsedMs }) => event === 'load_started' && elapsedMs <= failed.failedElapsedMs
+      )
+      .map(({ loadId }) => loadId)
+  );
+  return events.filter(({ loadId }) => started.has(loadId));
+}
+
 export function validateJourneyReceipt(directory, phase, sourceSha) {
   const file = evidenceFile(directory, 'receipt.json');
   const receipt = JSON.parse(readFileSync(file, 'utf8'));
@@ -540,6 +572,14 @@ export async function runNativeJourneys({
           if (journeyFailure)
             throw new AggregateError([journeyFailure, error], 'Native journey and cleanup failed');
           throw error;
+        } finally {
+          if (name === 'track' && journeyFailure && result.runtime) {
+            try {
+              result.trackReloadTransitions = failedTrackReloadTransitions(directory, context.root);
+            } catch {
+              result.trackReloadTransitions = null;
+            }
+          }
         }
       }
       report.generatedOutputs = sourceIdentity(root, sourceSha).generatedOutputs;
