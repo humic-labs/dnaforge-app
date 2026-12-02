@@ -288,6 +288,7 @@ export interface AgentSessionStartRequestShape {
 }
 
 export interface AgentSessionRunResultShape {
+  failure?: import('./native-turn-failure').NativeTurnFailure;
   providerInputLimit?: AgentProviderInputLimit;
   sessionId: string;
   provider: AgentTransport;
