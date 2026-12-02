@@ -16,7 +16,8 @@ export async function waitForInitialWorkspaceIndexing(page, paths) {
 
 export async function reloadNativePage(page, { timeoutMs = 60000, observe = () => {} } = {}) {
   assert.ok(Number.isFinite(timeoutMs) && timeoutMs > 0, 'Reload needs a finite deadline');
-  const deadline = Date.now() + timeoutMs;
+  const startedAtMs = Date.now();
+  const deadline = startedAtMs + timeoutMs;
   const remaining = () => {
     const timeout = deadline - Date.now();
     assert.ok(timeout > 0, 'Native reload readiness timed out');
@@ -26,8 +27,15 @@ export async function reloadNativePage(page, { timeoutMs = 60000, observe = () =
   const expired = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error('Native reload readiness timed out')), timeoutMs);
   });
-  const read = () =>
-    Promise.race([page.evaluate(() => window.electronAPI?.startup?.getState?.()), expired]);
+  let lastReadElapsedMs = null;
+  const read = async () => {
+    const state = await Promise.race([
+      page.evaluate(() => window.electronAPI?.startup?.getState?.()),
+      expired,
+    ]);
+    lastReadElapsedMs = Date.now() - startedAtMs;
+    return state;
+  };
   let startup = null;
   try {
     startup = await read();
@@ -55,7 +63,13 @@ export async function reloadNativePage(page, { timeoutMs = 60000, observe = () =
       await delay(Math.min(50, remaining()));
     }
   } catch (error) {
-    await observe({ phase: 'failed', startup });
+    await observe({
+      phase: 'failed',
+      startup,
+      startedAtMs,
+      lastReadElapsedMs,
+      failedElapsedMs: Date.now() - startedAtMs,
+    });
     throw error;
   } finally {
     clearTimeout(timer);
