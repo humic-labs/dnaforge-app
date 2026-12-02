@@ -215,10 +215,14 @@ export async function executeHostedCodexTurn(
 
   const unsubscribe = bridge.onTurnEvent((event) => {
     if (!sameTurn(event, request)) return;
-    eventChain = eventChain.then(async () => {
-      if (event.kind === 'text_delta') updateText(event.delta);
-      else await appendTool(event);
-    });
+    eventChain = eventChain
+      .then(async () => {
+        if (event.kind === 'text_delta') updateText(event.delta);
+        else await appendTool(event);
+      })
+      .catch((error) => {
+        console.error('[HostedCodex] Failed to process turn event:', error);
+      });
   });
   const stop = (): void => {
     void bridge

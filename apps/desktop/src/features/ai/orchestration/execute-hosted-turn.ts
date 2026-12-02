@@ -192,7 +192,8 @@ export async function executeHostedTurn({
   trackShadowLedgerAppend,
   onStopped,
 }: ExecuteHostedTurnOptions): Promise<HostedTurnDisposition> {
-  registerMolecularHydrogenRequest(turnId, content);
+  const disposeMolecularHydrogen = registerMolecularHydrogenRequest(turnId, content);
+  try {
   const { model, ledgerIdentity } = await resolveHostedTurnModel({
     provider,
     modelName,
@@ -473,4 +474,7 @@ export async function executeHostedTurn({
   messages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
   await finishTurn('completed', 'completed');
   return 'completed';
+  } finally {
+    disposeMolecularHydrogen();
+  }
 }

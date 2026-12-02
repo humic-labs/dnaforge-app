@@ -1452,11 +1452,19 @@ export async function queryGrok(prompt: string, options: QueryOptions = {}): Pro
       opened?.rpc.close();
     } finally {
       if (opened) {
-        void opened.processExited
-          .then(() => policy?.dispose())
-          .catch((error: unknown) =>
-            console.error('[agent-sdk] Could not release the Grok process policy:', error)
-          );
+        let disposedPolicy = false;
+        const disposePolicy = () => {
+          if (disposedPolicy) return;
+          disposedPolicy = true;
+          clearTimeout(disposalTimer);
+          policy?.dispose();
+        };
+        const disposalTimer = setTimeout(disposePolicy, 5_000);
+        disposalTimer.unref?.();
+        void opened.processExited.then(disposePolicy, (error: unknown) => {
+          disposePolicy();
+          console.error('[agent-sdk] Could not release the Grok process policy:', error);
+        });
       } else {
         policy?.dispose();
       }

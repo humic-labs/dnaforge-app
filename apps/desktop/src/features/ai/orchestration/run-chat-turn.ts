@@ -470,6 +470,7 @@ export async function runChatTurn(
     throw error;
   }
   let controller: AbortController | null = null;
+  let startedTurn = false;
   let convId: string = '';
   let turnId: string | null = null;
   let turnLifecycle: ChatTurnLifecycle | null = null;
@@ -597,6 +598,7 @@ export async function runChatTurn(
     const getConv = () => get()._convStates.get(convId) ?? EMPTY_CONV_STATE;
 
     controller = new AbortController();
+    startedTurn = true;
     registerChatAbortController(convId, controller);
 
     projectChatExecution(set, convId);
@@ -940,6 +942,7 @@ export async function runChatTurn(
       const fixedBridge = hostedCodexBridge();
       if (!fixedBridge) throw new Error('DNAForge AI is unavailable in this environment.');
       const folders = turnExecutionFolders;
+      hostedTurnPrepared = false;
       await executeHostedCodexTurn({
         permissions: turnPermissions,
         bridge: fixedBridge,
@@ -972,10 +975,12 @@ export async function runChatTurn(
 
     if (!apiKey) {
       console.error('[Chat] sendMessage aborted at model creation: apiKey unexpectedly null');
+      const missingKeyMessage = userMessageWithValues('assistant.keyMissing', {
+        provider: userMessageValue(getProviderMeta(provider).label),
+      });
+      await finishTurn('failed', 'missing_api_key', missingKeyMessage);
       setConversationState(set, convId, () => ({
-        error: userMessageWithValues('assistant.keyMissing', {
-          provider: userMessageValue(getProviderMeta(provider).label),
-        }),
+        error: missingKeyMessage,
       }));
       return 'started';
     }
@@ -1088,10 +1093,10 @@ export async function runChatTurn(
     await cancelPreparedHostedTurn();
     callbacksOpen = false;
     if (sendClaim.isCurrent()) {
-      if (!controller?.signal.aborted) controller?.abort();
+      if (startedTurn && !controller?.signal.aborted) controller?.abort();
       sendClaim.release();
       const projectionId = convId || requestedConvId;
-      if (projectionId) {
+      if (startedTurn && projectionId) {
         setConversationState(unscopedSet, projectionId, () => ({
           ...conversationExecution(projectionId).projection(),
           streamingBlocks: [],

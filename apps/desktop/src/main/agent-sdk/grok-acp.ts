@@ -1,6 +1,7 @@
 import { publicAgentTraceDisplay } from '../../shared/agent-trace-display';
 import type { AgentTraceDisplayShape } from '../../shared/agent-runtime-ipc';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { terminateChildProcess } from './terminate-child-process';
 import {
   cpSync,
   mkdirSync,
@@ -434,7 +435,7 @@ export function openGrokAcpClient(input: OpenGrokAcpClientInput): OpenGrokAcpCli
       if (mcpUserInputHandoff) discardGrokUserInputHandoff(mcpUserInputHandoff);
     } finally {
       connection.close();
-      child.kill('SIGTERM');
+      terminateChildProcess(child);
     }
   };
   const rpc: GrokAcpRpc = {
