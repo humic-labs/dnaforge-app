@@ -18,3 +18,11 @@ node apps/desktop/scripts/structure-bfactor-journey.mjs
 ```
 
 The journey opens 1L63, installs Klimt, and selects B-factor. It checks the visible cartoon’s colors at the alpha carbons of Pro 37 (56.88 Å²) and Leu 99 (8.39 Å²) in chain A. Set `STRUCTURE_JOURNEY_EVIDENCE` to a directory to keep the capture and measured colors. The upstream 1TIM example has zero in every atomic B-factor field and cannot demonstrate a gradient.
+
+## View ownership during asynchronous switches
+
+Run the transition check from `apps/desktop` with `pnpm exec vitest run src/features/page/embeds/structure3d/hooks/proteinViewMachine.model.test.ts`.
+
+The check walks the production reducer through all reachable transitions up to eight events. The available choices are the native view and two distinct extensions, including choosing the same extension again. Every request number from zero through one beyond the latest choice can report success or failure. The expected state is reconstructed from the user's most recent choice and the first matching reply after it. A stale, duplicate, or premature reply must leave the state alone. Equivalent states share one continuation; a failure prints the shortest counterexample as an event sequence.
+
+This checks the decision about who should draw. The desktop journey checks that the Mol* renderer honors that decision.

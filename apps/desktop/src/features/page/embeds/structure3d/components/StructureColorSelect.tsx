@@ -1,5 +1,6 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import type { ReactNode } from 'react';
+import { applyNativeProteinView } from '../hooks/proteinViewMachine';
 import type { ProteinExtensionView } from '../hooks/useProteinExtensionView';
 
 export type ColorExtension = Pick<
@@ -30,13 +31,12 @@ export function StructureColorSelect<Mode extends string>({
       value={extensionColors ? 'extension' : value}
       disabled={disabled}
       onChange={(event) => {
-        if (extensions?.selectedId) extensions.select(null);
-        onChange(event.target.value as Mode);
+        applyNativeProteinView(extensions, () => onChange(event.target.value as Mode));
       }}
     >
       {extensionColors && (
         <option value="extension" disabled>
-          Extension colors
+          {extensions?.pending ? 'Applying extension…' : 'Extension colors'}
         </option>
       )}
       {children}
