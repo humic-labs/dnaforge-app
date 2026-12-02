@@ -290,7 +290,10 @@ import { biologicalColumn, effectiveEnd, isCrossCycleDrag } from './utils/circul
 import type { ReferenceColumnOverlay } from './lanes/overlay-types';
 export type { ReferenceColumnOverlay } from './lanes/overlay-types';
 import { isSplicedCDS } from './translation';
-import { findSplicedCodonWithIndexAtPosition } from './hit-detection/spliced-cds';
+import {
+  findSplicedCodonWithIndexAtPosition,
+  orderedCdsSegments,
+} from './hit-detection/spliced-cds';
 import { useKeyboardNavigation1D } from './hooks/useKeyboardNavigation1D';
 import { handleShiftClickNucleotide, handleOptionShiftClickNucleotide } from './selection-model';
 import {
@@ -3261,10 +3264,14 @@ export const SequenceViewer1D = forwardRef<SequenceViewer1DHandle, SequenceViewe
 
         const strand = (cds.direction ?? 1) as 1 | -1;
 
-        if (isSplicedCDS(cds)) {
-          const segments = cds.segments;
-          if (!segments) return null;
-          const codon = findSplicedCodonWithIndexAtPosition(bioCol, segments);
+        if (isSplicedCDS(cds, columnCount)) {
+          const segments = orderedCdsSegments(cds);
+          if (segments.length === 0) return null;
+          const codonStart = Number.parseInt(cds.qualifiers?.codon_start?.[0] ?? '1', 10);
+          const codon = findSplicedCodonWithIndexAtPosition(bioCol, segments, {
+            strand,
+            codonStartOffset: Number.isFinite(codonStart) ? Math.max(0, codonStart - 1) : 0,
+          });
           if (!codon) return null;
           return {
             cds,
