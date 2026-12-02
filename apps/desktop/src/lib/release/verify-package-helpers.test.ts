@@ -431,13 +431,14 @@ describe('helperPlatformSuffix', () => {
     ['linux', 'arm64', 'aarch64-unknown-linux-musl'],
     ['linux', 'x64', 'x86_64-unknown-linux-musl'],
     ['win32', 'x64', 'x86_64-pc-windows-msvc'],
+    ['win32', 'arm64', 'aarch64-pc-windows-msvc'],
   ] as const)('maps %s/%s to the packaged Rust target suffix', (platform, arch, suffix) => {
     expect(helpers.helperPlatformSuffix(platform, arch)).toBe(suffix);
   });
 
   it('fails closed for an unsupported Windows architecture', () => {
-    expect(() => helpers.helperPlatformSuffix('win32', 'arm64')).toThrow(
-      'Unsupported helper platform: win32/arm64'
+    expect(() => helpers.helperPlatformSuffix('win32', 'ia32')).toThrow(
+      'Unsupported helper platform: win32/ia32'
     );
   });
 });

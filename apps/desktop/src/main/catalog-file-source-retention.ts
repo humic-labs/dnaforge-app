@@ -12,7 +12,7 @@ import { retainNotebookPackage } from './retain-notebook-package';
 import { retainSequencePackage } from './retain-sequence-package';
 import { savedFileWorkspace } from './saved-file-publication';
 import { basename, dirname, isAbsolute } from 'node:path';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { inferCatalogFileKind } from '../shared/catalog-file-kind';
 import { assertWorkspaceProjectionPathSafe } from './workspace-projection-boundary';

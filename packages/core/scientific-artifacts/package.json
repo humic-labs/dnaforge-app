@@ -21,17 +21,18 @@
     "./native-references": "./src/native-references.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
   },
   "license": "GPL-3.0-only",
   "dependencies": {
-    "@waypoint/domain-services": "workspace:*",
     "@waypoint/scientific-objects": "workspace:*",
     "@waypoint/sequence-utils": "workspace:*",
     "@waypoint/share-bundle": "workspace:*",
     "@waypoint/workspace-revisions": "workspace:*"
   },
   "devDependencies": {
-    "typescript": "~5.8.3"
+    "typescript": "~5.8.3",
+    "vitest": "^4.0.18"
   }
 }

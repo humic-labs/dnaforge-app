@@ -2,7 +2,7 @@ import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { readSequencePackageHistoryIndex } from '../../db/sequence-package-history-io';
 import { sequencePackagePaths } from '../../db/sequence-package';
 import { platform } from '../../platform';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   SequenceRestoreApplyRequest,
   SequenceRestoreApplyResult,

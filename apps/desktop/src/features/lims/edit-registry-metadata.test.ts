@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LimsRegistrySummary } from '../../shared/lims';
+import type { LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 import { editRegistryMetadata } from './edit-registry-metadata';
 
 const mocks = vi.hoisted(() => {

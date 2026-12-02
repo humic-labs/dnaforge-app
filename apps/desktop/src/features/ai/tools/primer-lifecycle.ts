@@ -3,10 +3,10 @@ import { designToolFailure, runDesignTool, DesignToolEffects } from './design-to
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';
-import type { LimsEntity } from '../../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import type { DBCatalogEntityFile } from '../../../db/workspace-catalog';
 import { resolveWorkspaceScope } from '../../../db/workspace-catalog';
-import { pathRelativeToBoundary } from '../../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   buildFileDnaSequenceRef,
   buildFileDnaSequenceSnapshot,
@@ -43,7 +43,7 @@ import {
   type OligoModificationPlacement,
   type OligoOrderType,
   type PrimerOligoCompositionV1,
-} from '../../../shared/primer-artifacts/oligo-modifications';
+} from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
 import type { Primer } from '../../../shared/primer-artifacts/types';
 import { savedOligoSnapshot } from '../../primers/saved-oligo-snapshot';
 import { NEB_TM_OPTIONS } from '../../../shared/primer-thermodynamics/tm-model';

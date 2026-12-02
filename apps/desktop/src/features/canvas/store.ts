@@ -20,12 +20,12 @@ import {
   shouldRevalidateFileTabOnReopen,
   sameFileTabReadAuthority,
 } from './oversize-scan';
-import { pathIsAtOrUnder, rebasePath } from '../../shared/path-boundary';
+import { pathIsAtOrUnder, rebasePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { looksLikeWorkspacePath } from '../../shared/resolve-entity-path';
 import {
   sequenceDocumentKey,
   type SequenceDocumentRef,
-} from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   isEphemeralArtifactDraft,
   isTabDirty,

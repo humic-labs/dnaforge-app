@@ -15,7 +15,7 @@ import { TrackViewActions as SessionActions } from './TrackViewActions';
 import { useTrackViewSessionSource } from './useTrackViewSessionSource';
 import { trackViewFixture } from '../../../shared/track-view-fixture';
 import type { CanvasTabIdentity, Tab, TabUpdates } from '../../canvas/types';
-import { sequenceDocumentKey } from '../../../shared/managed-sequence-document';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { getTrackViewControl } from '../track-view-control';
 import { saveTargetForTab } from '../../canvas/artifact-document-lifecycle';
 

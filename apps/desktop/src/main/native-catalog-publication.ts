@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { NATIVE_WORKSPACE_MANIFEST_PATH } from '../shared/native-workspace-manifest';
 import { assertWorkspaceProjectionPathSafe } from './workspace-projection-boundary';
 import { syncDirectory } from './fs-durability';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 type CatalogPublication = Readonly<{
   schema: 'dnaforge.native-catalog-publication.v1';

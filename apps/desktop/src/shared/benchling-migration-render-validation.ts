@@ -1,6 +1,6 @@
 import type { ProjectionKind } from './benchling-migration';
-import { LIMS_ENTITY_KINDS, type LimsRegisterEntityInput } from './lims';
-import { isPortableEntitySchemaRevisionSnapshot } from './entity-schema';
+import { LIMS_ENTITY_KINDS, type LimsRegisterEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
+import { isPortableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 
 export const BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION = 1 as const;
 export const BENCHLING_MIGRATION_RENDER_VALIDATION_REQUEST_CHANNEL =

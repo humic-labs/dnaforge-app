@@ -1,9 +1,4 @@
-import {
-  configureSequenceFonts,
-  JETBRAINS_MONO_FONT_NAME,
-  loadSequenceFonts,
-  type SequenceFontSources,
-} from '@waypoint/platform';
+import { configureSequenceFonts, JETBRAINS_MONO_FONT_NAME, loadSequenceFonts, type SequenceFontSources } from '@waypoint/sequence-utils/rendering';
 import regular from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2?url';
 import medium from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2?url';
 import semibold from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2?url';

@@ -1,6 +1,6 @@
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { normalizePathForBoundary } from '../../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useDesignStore } from '../../design/public/store';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {

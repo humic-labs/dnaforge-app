@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   nebFetch: vi.fn(),
 }));
 
-vi.mock('../design/algorithms/neb-tm-client', () => ({ makeNebFetch: () => mocks.nebFetch }));
+vi.mock('../../services/neb-tm-client', () => ({ makeNebFetch: () => mocks.nebFetch }));
 
 vi.mock('../workspace/public/git', () => ({
   isGitRepo: async () => mocks.gitRepo,

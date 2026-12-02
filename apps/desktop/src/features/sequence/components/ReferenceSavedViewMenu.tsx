@@ -1,7 +1,7 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useState } from 'react';
 import { platform } from '../../../platform';
-import type { LimsEntity } from '../../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { LIMS_ENTITY_QUERY_HARD_MAX } from '../../../shared/lims-registry';
 import { requestRegistryOpen, subscribeRegistryChanged } from '../../../shared/registry-events';
 

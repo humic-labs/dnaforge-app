@@ -18,7 +18,7 @@ import {
 } from '../../db/sequence-package';
 import { prepareSequencePackageRevision } from '../../db/sequence-package-versioning';
 import { readScientificText } from '../scientific-document/public/read-scientific-text';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { readScientificNamespace } from '../../services/read-scientific-namespace';
 import { NativeArtifactPublicationPendingError } from '../../services/publish-native-artifact';
 import { prepareUnboundPrimerArtifact } from '../primers/primer-artifact-service';

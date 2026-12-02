@@ -23,11 +23,11 @@ import {
 import { basename, dirname } from 'node:path';
 import { readAcceptedSequencePackage } from './scientific-sequence-package';
 import { scientificSequencePackageResourceId } from './scientific-sequence-package';
-import { parseNativeStrainRelationships } from './scientific-native-references';
-import { parseEntityArtifact } from '../shared/entity-artifact';
+import { parseNativeStrainRelationships } from '@waypoint/scientific-artifacts/native-references';
+import { parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { parsePrimerArtifact, serializePrimerArtifact } from '../shared/primers/primer-artifact';
-import { scientificNativeCodecs } from './scientific-native-codecs';
-import { nativeRecord, parseNativeJson } from './scientific-native-json';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
+import { nativeRecord, parseNativeJson } from '@waypoint/scientific-artifacts/native-json';
 import type { ScientificObjectStore } from './scientific-object-store';
 
 const atOrUnder = (path: string, root: string) => path === root || path.startsWith(`${root}/`);

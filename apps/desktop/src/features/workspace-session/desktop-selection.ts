@@ -4,7 +4,7 @@ import { settings, workspaces } from '../../db/schema';
 import { platform } from '../../platform';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../../utils/environment';
 import { MOCK_WORKSPACE_PATH } from '../../utils/browser-mocks';
-import { normalizePathForBoundary } from '../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { soleWritableProjectRoot } from '../../shared/project-root-selection';
 
 export const WORKSPACE_PATH_KEY = 'current_workspace_path';

@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readlink, realpath } from 'node:fs/promises';
 import { app } from 'electron';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { QUICK_LOOK_PACKAGE_STORE_DIRECTORY } from '../shared/file-associations';
 import type { HostedNativeProcessLaunch } from './hosted-native-process-supervisor';
 import type { ResolvedCodexAppServerBinary } from './hosted-codex/app-server-binary';

@@ -4,7 +4,7 @@ import type {
   AminoAcidSequenceRef,
   FileAminoAcidSequenceRef,
   ProteinSequenceRef,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { parseFastaAminoAcidSequence } from '../../shared/amino-acid-sequence';
 
 export {

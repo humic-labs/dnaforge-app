@@ -4,7 +4,7 @@ import { userMessage } from '@waypoint/user-messages';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { LIMS_BUILTIN_ENTITY_SCHEMAS } from '../../shared/lims';
+import { LIMS_BUILTIN_ENTITY_SCHEMAS } from '@waypoint/scientific-artifacts/shared/lims';
 import { EntityCreationHost } from './EntityCreationHost';
 import { supportsGenericEntityCreation } from './SchemaEntityCreationForm';
 import { openEntityCreation, useEntityCreationStore } from './entity-creation-store';

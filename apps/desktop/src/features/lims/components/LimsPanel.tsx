@@ -39,7 +39,7 @@ import {
   type LimsSchemaDefinitionView,
   type LimsRegistryDateFilter,
   type LimsQueryRegistrySummariesInput,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { safeFocus, scheduleFocus } from '../../../shared/utils/safeFocus';
 import { platform } from '../../../platform';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';

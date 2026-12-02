@@ -5,7 +5,7 @@ import {
   type LimsEntity,
   type LimsEntityActionInput,
   type LimsRevertEntityResult,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   assertEntityValid,
   getEntityRowById,

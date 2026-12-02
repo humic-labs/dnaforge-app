@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, readdir, realpath, unlink, chmod, link, rename } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   captureWorkspaceSyncBlob,
   hashWorkspaceSyncFileOnDisk,

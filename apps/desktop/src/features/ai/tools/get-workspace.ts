@@ -7,7 +7,7 @@ import { projectAuthorizedCanvas } from '../../canvas/public/project-authorized-
 import { useWorkspaceStore, workspaceScopeFromState } from '../../../stores/workspaceStore';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import type { AgentProjectScope } from '../../../shared/agent-project-scope';
-import { normalizePathForBoundary } from '../../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { projectTabStripTab } from '../../canvas/public/tab-menu-presentation';
 
 export const GET_WORKSPACE_DESCRIPTION =

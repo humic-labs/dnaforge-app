@@ -1,4 +1,4 @@
-import { isAbsolutePathLike, pathRelativeToBoundary } from './path-boundary';
+import { isAbsolutePathLike, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const PROJECT_MEMORY_SCHEMA = {
   manifest: 'waypoint.project-memory.manifest.v1',

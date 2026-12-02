@@ -3,7 +3,7 @@ import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-re
 import {useWorkspaceStore,type WorkspaceFolder} from '../../../stores/workspaceStore';
 import {isFileDocumentDirtyListRequest} from '../../../shared/file-document';
 import {pageNativeDirtyDocuments} from '../../../shared/native-document-drafts';
-import {normalizePathForBoundary} from '../../../shared/path-boundary';
+import {normalizePathForBoundary} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useCanvasStore } from '../../canvas/store';
 import { platform } from '../../../platform';
 import { fileDocumentToolRequestSchema, type FileDocumentTarget } from '../../../shared/file-document';

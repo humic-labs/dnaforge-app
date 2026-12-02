@@ -1,7 +1,7 @@
 import { withUserMessage } from '@waypoint/user-messages';
 import { platform } from '../../platform';
 import { searchCatalogSequencePackagesByIds } from '../../db/catalog-reference-search';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveSequenceDocument } from '../sequence/sequence-document-repository';
 import type {
   WorkspaceTextFileAtomicWriteInput,

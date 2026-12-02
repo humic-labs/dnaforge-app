@@ -1,5 +1,5 @@
 import type { DirtyWorkState } from './dirty-work-state';
-import { findContainingPathBoundary, normalizePathForBoundary } from './path-boundary';
+import { findContainingPathBoundary, normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { sha256Hex } from './sha256';
 
 export interface LegacyUnsavedDiscardScope {

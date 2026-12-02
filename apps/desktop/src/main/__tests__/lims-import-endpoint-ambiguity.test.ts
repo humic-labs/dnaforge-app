@@ -13,7 +13,7 @@ import { ensureSchema } from '../schema';
 import { createTestDb } from './test-db';
 import { registerLimsEntityInDb, seedLimsBuiltinsInDb } from '../lims';
 import { resolveImportLinkEndpoint } from '../lims-import';
-import type { LimsImportLinkPreview } from '../../shared/lims';
+import type { LimsImportLinkPreview } from '@waypoint/scientific-artifacts/shared/lims';
 
 let db: Database.Database;
 

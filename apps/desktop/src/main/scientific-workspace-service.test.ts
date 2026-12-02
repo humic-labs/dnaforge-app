@@ -30,7 +30,7 @@ import {
   revisePrimerArtifactContent,
   serializePrimerArtifact,
 } from '../features/primers/public/primer-artifact';
-import { parseIdtOligoNotation } from '../shared/primer-artifacts/oligo-modifications';
+import { parseIdtOligoNotation } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
 import { serializeEntityArtifact } from '../shared/entity-artifact';
 import { submitScientificWorkspace } from './scientific-workspace-service';
 import { reconcileScientificNativeProjectionsInsideTx } from './scientific-native-projection';

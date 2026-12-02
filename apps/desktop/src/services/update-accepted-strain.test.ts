@@ -4,8 +4,8 @@ import type {
   LimsEntity,
   LimsUpdateEntityInput,
   ScientificStrainEditAuthority,
-} from '../shared/lims';
-import { ENTITY_ARTIFACT_SCHEMA } from '../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import { ENTITY_ARTIFACT_SCHEMA } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),

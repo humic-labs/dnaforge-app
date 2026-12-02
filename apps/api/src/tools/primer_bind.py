@@ -16,6 +16,7 @@ Features:
 import asyncio
 import logging
 
+from dnaforge_annotation.iupac import reverse_complement as _iupac_reverse_complement
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, field_validator
 
@@ -26,12 +27,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tools/primers", tags=["Primer Binding"])
 
 
-COMPLEMENT = str.maketrans("ATCGatcg", "TAGCtagc")
-
-
 def reverse_complement(seq: str) -> str:
-    """Return the reverse complement of a DNA sequence."""
-    return seq.translate(COMPLEMENT)[::-1]
+    return _iupac_reverse_complement(seq)
 
 
 class PrimerBindRequest(BaseModel):

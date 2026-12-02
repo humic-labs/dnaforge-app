@@ -6,7 +6,7 @@ import { catalogNameSearch } from './catalog-name-search';
 import type { CatalogEntityType } from './catalog-entity';
 import type { SqliteIpcValue } from './sqlite-ipc';
 import { isPortableNativeEntityId } from './native-entity-reference';
-import { stripTrailingSep } from './path-boundary';
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { sequenceDisplayName } from './sequence-presentation';
 import type { EntityColorContext } from './entity-color-family';
 import { catalogIconContext } from './catalog-icon-context';

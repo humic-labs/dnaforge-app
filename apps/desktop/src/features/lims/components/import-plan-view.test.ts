@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { LimsIdScheme, LimsImportPlan } from '../../../shared/lims';
+import type { LimsIdScheme, LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
 
 vi.mock('../operations', () => ({
   queryLimsEntities: async () => [],

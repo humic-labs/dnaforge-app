@@ -27,7 +27,7 @@ import {
   isPathInsideBoundary,
   isSafeWorkspaceRelativePath,
   pathRelativeToBoundary,
-} from '../../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { parseBiologyContent } from './parse-biology-file';
 import { HARD_CAP_BYTES, isOversizedFileError } from '../../../shared/oversized-guard';
 import { isSupportedSequencePath } from '../../../shared/scientific-file-types';

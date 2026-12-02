@@ -1,5 +1,5 @@
-import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
-import { normalizePathForBoundary } from '../../shared/path-boundary';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { CanvasState, Tab } from './types';
 
 type CanvasProjection = Pick<CanvasState, 'panels' | 'focusedPanelId'>;

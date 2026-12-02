@@ -10,13 +10,13 @@ import { projectPathIsReadOnly } from '../../../workspace-loader/public/project-
 import {
   normalizePathForBoundary,
   resolveContainingPathBoundary,
-} from '../../../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   fingerprintText,
   useUnsavedDraftRecovery,
 } from '../../../../lib/unsaved-draft-recovery';
 import { registerWorkspaceDisplayParticipant } from '../../../../services/workspace-display-participants';
-import type { LimsUpdateEntityInput } from '../../../../shared/lims';
+import type { LimsUpdateEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 import type { OrganizationRegistrySavedRecordResolutionRequest } from '../../../../shared/org-registry-sync';
 import { getWorkspaceRootById } from '../../../../db/workspace-catalog';
 import { loadSavedEntityRecord } from '../../entity-record-document';

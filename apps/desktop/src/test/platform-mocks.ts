@@ -27,7 +27,7 @@ import {
   normalizeWorkspaceTimestamp,
   type WorkspaceOwnerDiscovery,
 } from '../shared/workspace-access';
-import { pathIsAtOrUnder, pathRelativeToBoundary, rebasePath } from '../shared/path-boundary';
+import { pathIsAtOrUnder, pathRelativeToBoundary, rebasePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { inferCatalogFileKind } from '../shared/catalog-file-kind';
 import { isSequencePackageFileKind } from '../db/sequence-package';
 import {

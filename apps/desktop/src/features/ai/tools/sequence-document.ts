@@ -6,7 +6,7 @@ import { isDesktopRuntime } from '../../../utils/environment';
 import { flushFileDocumentClients } from '../../workspace/file-document-client';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useCanvasStore } from '../../canvas/store';
 import { useSequenceStore } from '../../sequence/store';
 import {

@@ -1,8 +1,8 @@
 import { canonicalPrimerReferenceSnapshot } from './primer-reference-contract';
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
 import { resolveExplicitProjectRoot } from '../../shared/project-root-selection';
-import { normalizePathForBoundary } from '../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { getCatalogEntityForWorkspaceRoot, getWorkspaceRootById } from '../../db/workspace-catalog';
 import {
   findPrimerRegistryEntityId,

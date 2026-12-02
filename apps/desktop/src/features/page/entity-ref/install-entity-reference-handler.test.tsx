@@ -27,7 +27,7 @@ import {
 import {
   sequenceDocumentKey,
   type CatalogSequenceDocumentRef,
-} from '../../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { sanitizeClosedBetaProperties } from '../../../shared/analytics-allowlist';
 import { sanitizeSdkEvent } from '@waypoint/analytics-policy';
 import {

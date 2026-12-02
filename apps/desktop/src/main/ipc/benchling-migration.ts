@@ -69,7 +69,7 @@ import {
   parseExternalProviderSourceRequest,
   type ExternalProviderSourceRequest,
   type ExternalProviderSourceResult,
-} from '../../shared/benchling-migration-raw-source';
+} from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import {
   NATIVE_WORKSPACE_MANIFEST_PATH,
   parseNativeWorkspaceManifest,

@@ -204,7 +204,7 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
     const records = makeReads(2_000, 20, 50).map((record, index) => ({
       ...record,
       strand: index % 3 === 0 ? '-' as const : '+' as const,
-      ...(index % 2 === 0 ? { pair: { paired: true } } : {}),
+      ...(index % 2 === 0 ? { pair: { paired: true as const } } : {}),
     }));
     const layout = new PersistentRowLayout();
     const job = layout.beginAssignment(records, 4, { coordinateOrdered: true });

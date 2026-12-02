@@ -7,7 +7,7 @@ import {
   refreshDesignPrimerTmsFromSettings,
   resetDesignPcrTmSettingsToDefaults,
 } from '../apply-design-pcr-tm';
-import { createAppTmCalculator, useSettingsStore } from '../../junction-workbench/settings';
+import { createAppTmCalculator, useSettingsStore } from '../../../shared/cloning/pcr-settings';
 import { isOwczarzyModel, type TmConditions } from '../algorithms/tm-model';
 import type { AssemblyMethod } from '../types';
 import { useDesignStore } from '../store';

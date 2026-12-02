@@ -1,4 +1,4 @@
-import { isSafeWorkspaceRelativePath } from '../../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { looksLikeWorkspacePath } from './resolve-item-record';
 
 export interface RepairCandidate {

@@ -3,7 +3,7 @@ import {
   parseProviderObjectReference,
   type ProviderObjectReference,
   type ProviderReferenceResolution,
-} from './provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import type {
   MigrationIssue,
   LinkedItemRecoveryProgress,

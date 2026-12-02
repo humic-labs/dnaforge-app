@@ -1,11 +1,11 @@
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { platform } from '../../platform';
 import { resolveWorkspaceId } from '../../db/workspace-catalog';
-import { isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import { sha256Hex, createBuiltinPrimerSchemaSnapshot } from '../primers/public/primer-artifact';
-import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '../../shared/primer-artifacts/primer-schema-contract';
-import { parseIdtOligoNotation } from '../../shared/primer-artifacts/oligo-modifications';
+import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '@waypoint/scientific-artifacts/shared/primers/primer-schema-contract';
+import { parseIdtOligoNotation } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
 import { recordPrimers } from '../primers/record-primers';
 import {
   readPrimerArtifactAtPath,

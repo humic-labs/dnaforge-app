@@ -38,7 +38,7 @@ import {
 } from '../../page/embeds/structure3d/utils/savedSelectionProjection';
 import { resolveSavedResidueSelectionRecord } from './saved-residue-selections';
 import { workspaceRootPathForGitLocator } from '../references/inline/origin';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { looksLikeWorkspacePath } from '../../../shared/resolve-entity-path';
 import {
   molecularViewFromReferenceData,

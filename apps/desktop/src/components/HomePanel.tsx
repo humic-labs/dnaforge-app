@@ -15,7 +15,7 @@ import { useCanvasStore } from '../features/canvas/store';
 import { getTabIcon, getTabIconForTab } from '../features/canvas/components/Tab';
 import { projectTabStripTab } from '../features/canvas/tab-menu-presentation';
 import { useSequenceStore } from '../features/sequence/store';
-import { sequenceDocumentKey } from '../shared/managed-sequence-document';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { EmptyStateChatComposer } from './chat/EmptyStateChatComposer';
 import { getReleaseNote } from '../lib/release-notes';
 import { stripDisplayExtension } from '../utils/fileTypes';

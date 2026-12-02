@@ -11,7 +11,7 @@ import {
   Point,
 } from 'pixi.js';
 import { PixiLinearRenderer } from './linear-renderer';
-import { canvasCdsMetrics } from '@waypoint/platform';
+import { canvasCdsMetrics } from '@waypoint/sequence-utils/rendering';
 import { IndexedPixiLinearRenderer } from './indexed-linear-renderer';
 import type { Genome, RenderState } from '../../types';
 import {

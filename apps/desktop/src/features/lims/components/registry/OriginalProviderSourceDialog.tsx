@@ -10,7 +10,7 @@ import { platform } from '../../../../platform';
 import type {
   ExternalProviderSourceRequest,
   ExternalProviderSourceResult,
-} from '../../../../shared/benchling-migration-raw-source';
+} from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 
 export function OriginalProviderSourceDialog({
   request,

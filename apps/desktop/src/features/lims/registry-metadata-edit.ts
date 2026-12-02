@@ -1,9 +1,9 @@
 import { userMessage, toUserMessage, type UserMessage } from '@waypoint/user-messages';
-import { isExactProviderStableId } from '../../shared/provider-object-reference';
+import { isExactProviderStableId } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { getCurrentCatalogFileForEntity } from '../../db/workspace-catalog';
 import { updateLimsEntity } from '../../services/lims-entity-mutations';
 import { UnconfirmedDocumentSaveError } from '../../services/saved-document-completion';
-import type { LimsRegistryPreview, LimsUpdateEntityInput } from '../../shared/lims';
+import type { LimsRegistryPreview, LimsUpdateEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import {
   listProjectEditFolders,
@@ -11,7 +11,7 @@ import {
 } from '../workspace-loader/public/project-edit-folders';
 import { managedSequenceEditAccess } from './registry-record-edit-access';
 import { canonicalEntityArtifactValue } from '../../shared/entity-artifact-projection';
-import { resolvedEntitySchemaFields } from '../../shared/sequence-entity-schema';
+import { resolvedEntitySchemaFields } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import type { LoadedEntityRecord } from './entity-record-document';
 
 interface RegistryMetadataUpdate {

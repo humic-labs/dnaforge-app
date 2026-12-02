@@ -1,4 +1,4 @@
-import type { LimsSourceMetadata } from '../../shared/lims';
+import type { LimsSourceMetadata } from '@waypoint/scientific-artifacts/shared/lims';
 import type { BenchlingStrainField } from './native-record-classifier';
 import { isBenchlingMissingSourceValue } from './benchling-source-value';
 

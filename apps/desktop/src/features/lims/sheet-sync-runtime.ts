@@ -1,6 +1,6 @@
-import type { LimsEntity, LimsImportPlan } from '../../shared/lims';
+import type { LimsEntity, LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
 import { platform } from '../../platform';
-import { normalizePathForBoundary } from '../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveWorkspaceId } from '../../db/workspace-catalog';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import { reconcileWorkspaceAfterFilesChanged } from '../../services/workspace-operations';

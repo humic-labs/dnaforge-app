@@ -38,7 +38,7 @@ import {
   prepareMolecularPresentationRevision,
 } from '../page/embeds/structure3d/utils/molecularPresentation';
 import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   molecularDocumentReferenceFor,
   molecularDocumentReferenceLocator,

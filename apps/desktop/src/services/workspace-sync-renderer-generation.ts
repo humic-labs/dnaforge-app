@@ -1,4 +1,4 @@
-import { normalizePathForBoundary } from '../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 interface WorkspaceReadGenerationState {
   generation: number;

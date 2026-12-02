@@ -18,7 +18,7 @@ import {
   getWorkspaceRootById,
   getCurrentCatalogFileForEntity,
 } from '../../db/workspace-catalog';
-import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { primerServices } from '../primers/primer-services';
 
 async function openProteinTab(

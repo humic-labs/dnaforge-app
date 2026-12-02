@@ -1,4 +1,4 @@
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export class ReferenceAssetRuntimeMutationError extends Error {
   constructor(candidatePath: string) {

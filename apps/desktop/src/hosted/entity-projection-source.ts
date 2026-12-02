@@ -3,15 +3,15 @@ import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   isEntityArtifactPath,
   parseEntityArtifact,
-} from '../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import {
   canonicalEntityArtifactValue,
   entityArtifactProjectionContent,
   entityArtifactProjectionFingerprint,
 } from '../shared/entity-artifact-projection';
-import { entitySchemaRevisionContent } from '../shared/entity-schema';
+import { entitySchemaRevisionContent } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import type { SettleEntityProjectionSourceInput } from '../shared/entity-projection-source';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { bindHostedLimsDatabase } from './lims';
 import { parseHostedFsPath } from './paths';

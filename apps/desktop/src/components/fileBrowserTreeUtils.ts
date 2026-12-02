@@ -2,7 +2,7 @@ import type { FileEntry } from '../hooks/useFileBrowser';
 import type { WorkspaceBrowserCatalogEntry } from '../shared/workspace-browser-types';
 import type { WorkspaceFolder } from '../stores/workspaceStore';
 import { findWorkspaceRootForPath } from '../db/workspace-catalog';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { FileBrowserTreeEntry, PendingArtifactCreate } from './fileBrowserTypes';
 
 export function sortBrowserEntries(entries: FileBrowserTreeEntry[]): FileBrowserTreeEntry[] {

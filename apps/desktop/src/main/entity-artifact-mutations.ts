@@ -8,11 +8,11 @@ import {
   parseEntityArtifact,
   serializeEntityArtifact,
   type EntityArtifactV2,
-} from '../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { entityArtifactProjectionFingerprint } from '../shared/entity-artifact-projection';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
-import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '../shared/path-boundary';
-import { isEntityRecordArtifactProjection } from '../shared/registry-file-types';
+import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { isEntityRecordArtifactProjection } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   limsEntityFromRow,
   type LimsEntity,
@@ -21,7 +21,7 @@ import {
   type LimsRevertEntityResult,
   type LimsUndoImportBatchInput,
   type LimsUndoImportBatchResult,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { parseLimsEntitySnapshot } from '../shared/lims-entity-snapshot';
 import { getEntityRowById, insertAuditEvent, updateLimsEntityInsideTx } from './lims-engine-core';
 import {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DBEntityReference } from '../../../db/entity-references';
-import type { SequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { useCanvasStore } from '../../canvas/store';
 import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { DBCatalogEntityFile } from '../../db/workspace-catalog';
 import { getCurrentCatalogFileForEntity } from '../../db/workspace-catalog';
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { queryLimsEntities } from '../lims/operations';
 import { resolveSidecarBaseUrl } from '../../services/sidecar-session';
 import { createRendererSidecarApiClient } from '../../services/sidecar-session';

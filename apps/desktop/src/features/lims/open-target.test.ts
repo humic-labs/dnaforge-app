@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LimsEntity, LimsRegisterEntityInput } from '../../shared/lims';
+import type { LimsEntity, LimsRegisterEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 
 const mocks = vi.hoisted(() => ({
   queryLimsEntities: vi.fn(),

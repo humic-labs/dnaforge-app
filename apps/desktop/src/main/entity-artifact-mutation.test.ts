@@ -17,7 +17,7 @@ import {
   parseEntityArtifact,
   serializeEntityArtifact,
   type EntityArtifactV1,
-} from '../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 
 describe('file-authoritative Registry commands', () => {
   let bridge: ReturnType<typeof createLimsTestBridge>;

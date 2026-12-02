@@ -1,7 +1,7 @@
 import type { DesignPrimer, DesignPrimerPair } from '../design/public/types';
 import { calculateGcContent } from '../design/algorithms/draft-assembly';
 import { primerTmSequence } from '../design/algorithms/refine-design-tm';
-import { createAppTmCalculator } from '../junction-workbench/settings';
+import { createAppTmCalculator } from '../../shared/cloning/pcr-settings';
 import { sha256Hex } from '../primers/public/primer-artifact';
 
 export function assemblyPrimerAnnealing(primer: Pick<DesignPrimer, 'sequence' | 'pbs'>) {

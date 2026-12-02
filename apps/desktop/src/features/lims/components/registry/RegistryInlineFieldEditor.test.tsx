@@ -2,7 +2,7 @@ import { userMessage } from '@waypoint/user-messages';
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { EntitySchemaFieldSnapshot } from '../../../../shared/entity-schema';
+import type { EntitySchemaFieldSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { RegistryInlineFieldEditor } from './RegistryInlineFieldEditor';
 
 const targets = vi.hoisted(() => ({ query: vi.fn(), open: vi.fn() }));

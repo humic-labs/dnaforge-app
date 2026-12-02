@@ -12,7 +12,7 @@ import {
   type LimsEntity,
   type LimsUpdateEntityInput,
   type LimsRevertEntityResult,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   parseApplyOligoClassificationRequest,
   type AppliedOligoClassification,
@@ -23,7 +23,7 @@ import {
   parseNativeWorkspaceManifest,
   type NativeWorkspaceManifestEntityV2,
 } from '../shared/native-workspace-manifest';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../shared/entity-schema';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { parseLimsEntitySnapshot } from '../shared/lims-entity-snapshot';
 import {
   nativeMutationRequestBytes,

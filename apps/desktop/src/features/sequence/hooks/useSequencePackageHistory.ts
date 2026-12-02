@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import { onDesktopEvent } from '../../../shared/desktop-event-bus';
-import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   readSequencePackageHistoryIndex,
   readSequencePackageRevision,

@@ -1,3 +1,5 @@
+import { validateWorkspaceRelativePath } from '@waypoint/workspace-revisions';
+
 export type PathBoundaryPlatform = 'posix' | 'win32';
 
 export interface PathBoundaryOptions {
@@ -10,7 +12,7 @@ export type PathBoundaryResolution<T> =
   | { status: 'ambiguous' };
 
 export function isAbsolutePathLike(input: string): boolean {
-  return input.startsWith('/') || input.startsWith('\\') || /^[A-Za-z]:[\\/]/.test(input);
+  return input.startsWith('/') || input.startsWith('\\') || /^[A-Za-z]:/.test(input);
 }
 
 export function normalizePathForBoundary(input: string, options: PathBoundaryOptions = {}): string {
@@ -69,6 +71,9 @@ export function pathIsAtOrUnder(path: string, root: string): boolean {
 }
 
 export function rebasePath(path: string, oldRoot: string, newRoot: string): string {
+  if (!isPathInsideBoundary(path, oldRoot)) {
+    throw new RangeError(`Path "${path}" is not inside boundary "${oldRoot}".`);
+  }
   if (path === oldRoot) return newRoot;
   return `${newRoot}${path.slice(oldRoot.length)}`;
 }
@@ -111,13 +116,12 @@ export function resolveContainingPathBoundary<T extends { path: string }>(
 }
 
 export function isSafeWorkspaceRelativePath(path: string): boolean {
-  if (!path || isAbsolutePathLike(path)) return false;
-  const parts = path.replace(/\\/g, '/').split('/');
-  return parts.every((part) => part.length > 0 && part !== '.' && part !== '..');
+  if (typeof path !== 'string' || path !== path.trim()) return false;
+  return validateWorkspaceRelativePath(path).ok;
 }
 
 function inferPathPlatform(...paths: string[]): PathBoundaryPlatform {
-  if (paths.some((value) => /^(?:[A-Za-z]:[\\/]|\\\\|\/\/)/.test(value) || value.includes('\\'))) {
+  if (paths.some((value) => /^(?:[A-Za-z]:|\\\\|\/\/)/.test(value) || value.includes('\\'))) {
     return 'win32';
   }
   if (paths.some((value) => value.startsWith('/'))) {

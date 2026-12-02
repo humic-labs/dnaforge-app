@@ -1,4 +1,4 @@
-import { TRANSCRIPT_INTRON_STYLE, cdsConnectorCenterOffset } from '@waypoint/platform';
+import { TRANSCRIPT_INTRON_STYLE, cdsConnectorCenterOffset } from '@waypoint/sequence-utils/rendering';
 import { Graphics, Text } from 'pixi.js';
 import type { Feature, RenderState } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';

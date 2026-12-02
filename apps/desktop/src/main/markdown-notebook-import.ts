@@ -9,7 +9,7 @@ import { readFileBoundedFromHandle } from './ipc/bounded-file-read';
 import { z } from 'zod';
 import lockfile from 'proper-lockfile';
 import { contentFingerprint } from '../shared/content-fingerprint';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import {
   isAdoptableMarkdownPath,

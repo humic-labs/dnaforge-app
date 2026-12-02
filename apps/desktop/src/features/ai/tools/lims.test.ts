@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { execTool } from './test-helpers';
 import { assertMcpOutput, checkedToolFactory } from '../../../test-utils/mcp-output-test-helper';
-import type { LimsEntity, LimsRegistrySummary, LimsRegistryPreview } from '../../../shared/lims';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../../../shared/entity-schema';
+import type { LimsEntity, LimsRegistrySummary, LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import type { ToolFailure } from '../../agent-bridge/tool-result';
 import { registryRepresentationForEntity } from '../../../shared/registry-entity-opening';
-import { PRIMER_ARTIFACT_SCHEMA } from '../../../shared/primer-artifact-schema';
+import { PRIMER_ARTIFACT_SCHEMA } from '@waypoint/scientific-artifacts/shared/primer-artifact-schema';
 
 const mocks = vi.hoisted(() => ({
   queryLimsEntities: vi.fn(),

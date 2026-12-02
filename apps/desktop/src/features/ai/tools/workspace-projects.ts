@@ -16,7 +16,7 @@ import { assertWorkspaceDocumentsClean } from '../../workspace/workspace-documen
 import { getCurrentWorkspaceScope, useWorkspaceStore } from '../../../stores/workspaceStore';
 import { contentFingerprint } from '../../../db/entity-substrate/adapter';
 import type { AgentProjectScope } from '../../../shared/agent-project-scope';
-import { normalizePathForBoundary } from '../../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const identity = { projectId: z.string().min(1), expectedRevision: z.string().min(1) };
 export const workspaceProjectsSchema = z

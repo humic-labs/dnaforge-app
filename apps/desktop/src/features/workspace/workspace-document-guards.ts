@@ -7,7 +7,7 @@ import { useCanvasStore } from '../canvas/store';
 import { useSequenceStore } from '../sequence/store';
 import { resolveSequenceDocument } from '../sequence/sequence-document-repository';
 import { getCurrentCatalogFileForEntity } from '../../db/workspace-catalog';
-import { isAbsolutePathLike, pathIsAtOrUnder } from '../../shared/path-boundary';
+import { isAbsolutePathLike, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export async function assertWorkspaceDocumentsClean(targetPath: string) {
   if (!isBrowserOnly()) {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
-import type { LimsEntityKind } from '../../../shared/lims';
+import type { LimsEntityKind } from '@waypoint/scientific-artifacts/shared/lims';
 
 vi.mock('../operations', () => ({
   queryLimsEntities: async () => [],

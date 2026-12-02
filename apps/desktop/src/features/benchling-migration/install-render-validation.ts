@@ -27,7 +27,7 @@ import {
   type LimsEntity,
   type LimsFieldDefinition,
   type LimsRegisterEntityInput,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { getTabTypeForFile } from '../../utils/fileTypes';
 
 type RendererValidationDeps = {

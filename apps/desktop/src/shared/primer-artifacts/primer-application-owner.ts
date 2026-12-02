@@ -1,6 +1,6 @@
 import { canonicalEntityArtifactValue } from '../entity-artifact-projection';
-import { validatePrimerSequence } from './primer-validation';
-import { defaultPrimerArtifactPath } from './primer-artifact';
+import { validatePrimerSequence } from '@waypoint/scientific-artifacts/shared/primers/primer-validation';
+import { defaultPrimerArtifactPath } from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
 import type {
   CreatePrimerInput,
   CreateBindingInput,
@@ -9,7 +9,7 @@ import type {
   PrimerBinding,
   DeleteResult,
   ImportBatchResult,
-} from './types';
+} from '@waypoint/scientific-artifacts/shared/primers/types';
 import {
   calculatePrimerTmWithCalculator,
   type PrimerTmCalculationService,

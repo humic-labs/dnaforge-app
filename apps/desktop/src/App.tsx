@@ -120,7 +120,7 @@ import {
   UNTITLED_PRIMER_NAME,
   UNTITLED_RNA_OLIGO_NAME,
 } from './features/primers/primer-draft-name';
-import { findContainingPathBoundary } from './shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { getTabTypeForFile } from './utils/fileTypes';
 import { GoToFileDialog } from './keyboard/GoToFileDialog';
 import { useAppShortcutActions } from './keyboard/useAppShortcutActions';

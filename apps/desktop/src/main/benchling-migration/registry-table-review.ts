@@ -6,11 +6,11 @@ import {
   type RegistryTableReviewCandidate,
 } from '../../shared/benchling-registry-table-review';
 import type { SourceRelationship } from '../../shared/benchling-migration';
-import { classifyLimsEntityFieldIssues } from '../../shared/lims';
+import { classifyLimsEntityFieldIssues } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   isExactProviderStableId,
   providerObjectClassForStableId,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { localBundleProvenanceUrn } from './native-export-decoder';
 import {
   readNativeExportArchiveEntries,

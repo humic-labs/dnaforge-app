@@ -1,5 +1,5 @@
 import type { SourceObject } from '../../shared/benchling-migration';
-import { providerObjectClassForStableId } from '../../shared/provider-object-reference';
+import { providerObjectClassForStableId } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 
 export function isNeedsSequenceCompletion(
   existing: SourceObject,

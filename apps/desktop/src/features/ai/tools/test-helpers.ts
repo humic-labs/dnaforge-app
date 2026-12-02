@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { useCanvasStore } from '../../canvas/store';
-import type { SequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 let _uuidSeq = 0;
 

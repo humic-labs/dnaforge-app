@@ -11,7 +11,7 @@ import {
   findContainingPathBoundary,
   pathIsAtOrUnder,
   isSafeWorkspaceRelativePath,
-} from './path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isTextSequenceFileKind, TEXT_SEQUENCE_FILE_KINDS } from './catalog-file-kind';
 import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from './sequence-package-contract';
 import {

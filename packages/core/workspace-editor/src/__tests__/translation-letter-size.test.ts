@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { cdsReplacementZoomPresentation } from '@waypoint/platform';
+import { cdsReplacementZoomPresentation } from '@waypoint/sequence-utils/rendering';
 import { drawTranslation } from '../translation-drawing';
 import { DEFAULT_EDITOR_CONFIG, type ClassifiedCDS } from '../types';
 import {

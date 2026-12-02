@@ -16,6 +16,7 @@ import { useDesignStore } from '../../design/public/store';
 import type { SequenceDesign } from '../../design/public/types';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { peekEntityDetailsSession } from '../../entity-details/public/session';
+import '../../assembly/components/PrimerAssemblyUses';
 import { PrimerCreationTab } from './PrimerCreationTab';
 import { PrimerPublicationPendingError } from '../primer-artifact-service';
 import { useAuthStore } from '../../../stores/auth-store';

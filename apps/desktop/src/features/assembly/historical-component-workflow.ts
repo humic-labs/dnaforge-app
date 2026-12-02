@@ -1,7 +1,7 @@
 import { computeChecksum } from '@waypoint/sequence-utils';
 import { readPackageAssemblyWorkingCopy } from '../../db/sequence-package-working-copy-storage';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import {
   drainDesignArtifactMirrors,

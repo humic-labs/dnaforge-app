@@ -1,5 +1,5 @@
-import { tmModelLabel } from '../../shared/primer-thermodynamics/tm-model';
-import type { SavedOligoSnapshot } from '../design/saved-primer-links';
+import { tmModelLabel } from '@waypoint/scientific-artifacts/shared/primers/tm/tm-model';
+import type { SavedOligoSnapshot } from '../../shared/cloning/saved-oligo-snapshot';
 import type { PrimerArtifactV1 } from './primer-artifact';
 
 export function savedOligoSnapshot(artifact: PrimerArtifactV1): SavedOligoSnapshot {

@@ -7,13 +7,13 @@ import { isSequencePackageFileKind } from '../../db/sequence-package';
 import type {
   CatalogSequenceDocumentRef,
   SequenceDocumentRef,
-} from '../../shared/managed-sequence-document';
-import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   managedSequenceRepository,
   type ManagedSequenceResolutionOptions,
 } from './managed-sequence-repository';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { platform } from '../../platform';
 import { isFastaKindSourcePath } from '../../shared/fasta-kind';
 

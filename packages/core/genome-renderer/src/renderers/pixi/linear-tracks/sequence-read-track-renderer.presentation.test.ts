@@ -43,7 +43,7 @@ afterAll(() => {
 });
 
 const chromosome = { id: 'owned-read', displayName: 'Owned read', length: 6, cytobands: [] };
-const mountArgs = { chromosome, theme: { mode: 'light' } } as TrackMountArgs;
+const mountArgs = { chromosome, theme: { mode: 'light' } } as unknown as TrackMountArgs;
 
 function readData(quality: readonly number[] | undefined = [30, 31, 32, 33, 34, 35]): ReadData {
   return {

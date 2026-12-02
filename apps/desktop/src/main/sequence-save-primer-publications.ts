@@ -29,7 +29,7 @@ import {
 import type { SavedPrimerArtifact } from '../shared/primer-artifacts/primer-artifact-owner';
 import { assertWorkspaceSyncDatabaseFence } from './workspace-sync-database-fence';
 import { ScientificObjectStore } from './scientific-object-store';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 
 const identity = z.string().min(1).max(256);
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);

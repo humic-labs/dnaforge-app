@@ -1,1 +1,1 @@
-export * from '@waypoint/platform';
+export * from '@waypoint/platform/shortcuts';

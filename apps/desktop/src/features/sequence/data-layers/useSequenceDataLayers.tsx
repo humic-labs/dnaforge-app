@@ -10,7 +10,7 @@ import {
   fingerprintSequenceDataLayerAnnotations,
   sequenceDataLayerAnnotationCandidates,
 } from '../../../shared/sequence-data-layer-annotations';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   SEQUENCE_DATA_LAYERS_CHANGED,
   sequenceDataLayerPresentationSchema,

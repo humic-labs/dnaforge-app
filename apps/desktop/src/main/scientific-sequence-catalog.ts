@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { join, relative } from 'node:path';
 import { defineBlob } from '@waypoint/workspace-revisions';
-import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '../shared/managed-sequence-document';
+import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { SEQUENCE_PACKAGE_FILE_KIND } from '../db/sequence-package';
 import { materializeFileBinding } from './native-workspace-materializer';
 

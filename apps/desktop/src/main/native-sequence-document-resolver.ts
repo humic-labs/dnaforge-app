@@ -14,7 +14,7 @@ import { assertLegacySequenceMetadataTransactionSettledInMain } from './sequence
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { BoundedFileChangedError, readFileBoundedFromHandle } from './ipc/bounded-file-read';
 import type { NativeAnnotationDocument } from './managed-annotation-document-command';
 import { canonicalWorkspacePath } from './primer-artifact-files';

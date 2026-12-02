@@ -3,7 +3,7 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { resolveMocloFactoryWorkspaceRoot } from '../design/materialize-design-artifact';
 import type { SavedOligoSnapshot } from '../design/saved-primer-links';
 import { useDesignStore } from '../design/public/store';
-import { describeAssemblyTmContext } from '../junction-workbench/settings';
+import { describeAssemblyTmContext } from '../../shared/cloning/pcr-settings';
 import { primerServices } from '../primers/primer-services';
 import { recordPrimers } from '../primers/record-primers';
 import { savedOligoSnapshot } from '../primers/saved-oligo-snapshot';

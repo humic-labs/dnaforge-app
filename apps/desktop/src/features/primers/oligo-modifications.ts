@@ -1,1 +1,1 @@
-export * from '../../shared/primers/oligo-modifications';
+export * from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';

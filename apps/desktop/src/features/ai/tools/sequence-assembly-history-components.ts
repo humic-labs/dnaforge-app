@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { resolveAcceptedAssemblyRecord } from '../../assembly/accepted-record-reader';
 import {

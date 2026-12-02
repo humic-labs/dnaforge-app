@@ -110,18 +110,20 @@ export function formatShortcut(
 }
 
 export type CommandModifierLike = {
-  metaKey: boolean;
-  ctrlKey: boolean;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
 };
 
-export type ShortcutEventLike = CommandModifierLike & {
+export type ShortcutEventLike = {
   key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
 };
 
 export function hasCommandModifier(event: CommandModifierLike, platform?: string): boolean {
-  return isApplePlatform(platform) ? event.metaKey : event.ctrlKey;
+  return isApplePlatform(platform) ? Boolean(event.metaKey) : Boolean(event.ctrlKey);
 }
 
 export function matchesShortcut(
@@ -149,15 +151,14 @@ export function matchesShortcut(
   return event.key.toLowerCase() === keyToken.toLowerCase();
 }
 
-export type PointerModifierLike = {
-  metaKey?: boolean;
-  ctrlKey?: boolean;
+export type PointerModifierLike = CommandModifierLike & {
   button?: number;
 };
 
-export function hasPlatformCommandModifier(event: PointerModifierLike, platform?: string): boolean {
-  return isApplePlatform(platform) ? Boolean(event.metaKey) : Boolean(event.ctrlKey);
-}
+export const hasPlatformCommandModifier: (
+  event: PointerModifierLike,
+  platform?: string
+) => boolean = hasCommandModifier;
 
 export function isAppleControlPrimaryClick(event: PointerModifierLike, platform?: string): boolean {
   return isApplePlatform(platform) && event.button === 0 && Boolean(event.ctrlKey);

@@ -13,7 +13,7 @@ import {
   importCanonicalRecords,
   type CanonicalGraphBundle,
 } from '@waypoint/workspace-revisions/codec';
-import { createScientificReaderFamily } from './graph';
+import { createScientificReaderFamilyWithVerifiedBlobs } from './graph';
 import type { ScientificFileCodec } from './files';
 import { validateScientificChange } from './references';
 import { parseUniqueJson } from './unique-json';
@@ -90,17 +90,17 @@ export function exportScientificHistory(
   graph: RevisionGraph,
   input: ScientificHistoryReader
 ): ScientificHistoryV1 {
-  const bundle = exportCanonicalClosure(graph);
-  const closure = historyDependencies(graph, bundle);
-  const envelope: ScientificHistoryV1 = Object.freeze({
-    format: SCIENTIFIC_HISTORY_FORMAT,
-    formatVersion: SCIENTIFIC_HISTORY_FORMAT_VERSION,
-    graph: bundle,
-    blobs: closure.blobs,
-    requiredCodecs: closure.requiredCodecs,
-  });
-  validateScientificHistory(envelope, input);
-  return envelope;
+  try {
+    const bundle = exportCanonicalClosure(graph);
+    const closure = historyDependencies(graph, bundle);
+    return validateScientificHistoryClosure(graph, bundle, closure, input).envelope;
+  } catch (cause) {
+    if (cause instanceof ScientificHistoryInvalidError) throw cause;
+    throw new ScientificHistoryInvalidError(
+      cause instanceof Error ? cause.message : 'Invalid scientific history.',
+      { cause }
+    );
+  }
 }
 
 export function validateScientificHistory(
@@ -128,99 +128,21 @@ export function validateScientificHistory(
     if (!imported.ok) throw new Error(`Invalid scientific graph: ${imported.error.kind}`);
     const graph = imported.value;
     const bundle = exportCanonicalClosure(graph);
-    const accepted = bundle.refs.find((ref) => ref.name === 'accepted');
-    if (!accepted) throw new Error('Scientific history is missing its accepted ref.');
-    const parsed = accepted.head === null ? null : parseWorkspaceVersionId(accepted.head);
-    if (parsed && !parsed.ok) throw new Error('Scientific history accepted head is invalid.');
-    const acceptedHead = parsed?.ok ? parsed.value : null;
-
-    if (JSON.stringify(value.graph) !== JSON.stringify(bundle))
+    if (!sameCanonicalBundle(value.graph, bundle))
       throw new Error('Scientific history graph is not in canonical export order.');
     const closure = historyDependencies(graph, bundle);
     if (
       !Array.isArray(value.blobs) ||
       value.blobs.some((blob) => !exactObject(blob, ['hash', 'byteLength'])) ||
-      JSON.stringify(value.blobs) !== JSON.stringify(closure.blobs)
+      !sameBlobInventory(value.blobs, closure.blobs)
     )
       throw new Error('Scientific history blob inventory differs from its complete closure.');
     if (
       !Array.isArray(value.requiredCodecs) ||
-      JSON.stringify(value.requiredCodecs) !== JSON.stringify(closure.requiredCodecs)
+      !sameStringList(value.requiredCodecs, closure.requiredCodecs)
     )
       throw new Error('Scientific history codec inventory differs from its complete closure.');
-    for (const format of closure.requiredCodecs)
-      if ((input.codecs ?? []).filter((codec) => codec.format === format).length !== 1)
-        throw new Error(`Scientific history decoder unavailable: ${format}`);
-    for (const blob of closure.blobs) {
-      const bytes = input.readBlob(blob);
-      if (!bytes || bytes.byteLength !== blob.byteLength || defineBlob(bytes).hash !== blob.hash)
-        throw new Error(`Scientific history blob unavailable or corrupt: ${blob.hash}`);
-    }
-
-    const readers = createScientificReaderFamily({ ...input, graph });
-    const detached = readers.at(null);
-    for (const record of bundle.records) {
-      if (record.kind !== 'resource-revision') continue;
-      const revision = inspectResourceRevision(
-        graph,
-        record.id as Parameters<typeof inspectResourceRevision>[1]
-      );
-      if (!revision.ok) throw new Error('Scientific history revision is missing.');
-      if (!revision.value.tombstone && revision.value.stateHash)
-        detached.revision({
-          resourceId: revision.value.resourceId,
-          revisionId: revision.value.id,
-        });
-    }
-    const readerAt = readers.at;
-    for (const record of bundle.records) {
-      if (record.kind !== 'workspace-version') continue;
-      const id = parseWorkspaceVersionId(record.id);
-      if (!id.ok) throw new Error('Scientific history workspace version is invalid.');
-      const version = inspectWorkspaceVersion(graph, id.value);
-      if (!version.ok) throw new Error('Scientific history workspace version is missing.');
-      const after = readerAt(id.value);
-      const current = after.listCurrent();
-      for (const parent of version.value.parentIds.length ? version.value.parentIds : [null]) {
-        const before = readerAt(parent);
-        const changed = new Set(
-          [...before.listCurrent(), ...current].map((entry) => entry.resourceId)
-        );
-        const issues = validateScientificChange({
-          before,
-          after,
-          changedResourceIds: [...changed],
-        });
-        if (issues.length)
-          throw new Error(`Scientific history references are invalid: ${issues[0]?.code}`);
-      }
-      for (const snapshot of current) {
-        const codec = input.codecs?.find(
-          (entry) => entry.format === snapshot.representation?.format
-        );
-        const issues = codec?.validateReferences?.({ snapshot, reader: after });
-        if (issues?.length)
-          throw new Error(`Scientific history native references are invalid: ${issues[0]?.code}`);
-      }
-      input.validateVersion?.({
-        graph,
-        head: id.value,
-        workspaceId: bundle.workspaceId,
-        acceptedHead,
-        reader: after,
-      });
-    }
-    return Object.freeze({
-      envelope: Object.freeze({
-        format: SCIENTIFIC_HISTORY_FORMAT,
-        formatVersion: SCIENTIFIC_HISTORY_FORMAT_VERSION,
-        graph: bundle,
-        blobs: closure.blobs,
-        requiredCodecs: closure.requiredCodecs,
-      }),
-      graph,
-      head: acceptedHead,
-    });
+    return validateScientificHistoryClosure(graph, bundle, closure, input);
   } catch (cause) {
     if (cause instanceof ScientificHistoryInvalidError) throw cause;
     throw new ScientificHistoryInvalidError(
@@ -228,6 +150,150 @@ export function validateScientificHistory(
       { cause }
     );
   }
+}
+
+function validateScientificHistoryClosure(
+  graph: RevisionGraph,
+  bundle: CanonicalGraphBundle,
+  closure: { readonly blobs: readonly BlobRef[]; readonly requiredCodecs: readonly string[] },
+  input: ScientificHistoryReader
+): ValidatedScientificHistory {
+  const accepted = bundle.refs.find((ref) => ref.name === 'accepted');
+  if (!accepted) throw new Error('Scientific history is missing its accepted ref.');
+  const parsed = accepted.head === null ? null : parseWorkspaceVersionId(accepted.head);
+  if (parsed && !parsed.ok) throw new Error('Scientific history accepted head is invalid.');
+  const acceptedHead = parsed?.ok ? parsed.value : null;
+
+  for (const format of closure.requiredCodecs)
+    if ((input.codecs ?? []).filter((codec) => codec.format === format).length !== 1)
+      throw new Error(`Scientific history decoder unavailable: ${format}`);
+  const verifiedBlobs = new Map<string, Uint8Array>();
+  for (const blob of closure.blobs) {
+    const bytes = input.readBlob(blob);
+    if (!bytes || bytes.byteLength !== blob.byteLength || defineBlob(bytes).hash !== blob.hash)
+      throw new Error(`Scientific history blob unavailable or corrupt: ${blob.hash}`);
+    verifiedBlobs.set(blob.hash, bytes);
+  }
+
+  const readers = createScientificReaderFamilyWithVerifiedBlobs({ ...input, graph }, verifiedBlobs);
+  const detached = readers.at(null);
+  for (const record of bundle.records) {
+    if (record.kind !== 'resource-revision') continue;
+    const revision = inspectResourceRevision(
+      graph,
+      record.id as Parameters<typeof inspectResourceRevision>[1]
+    );
+    if (!revision.ok) throw new Error('Scientific history revision is missing.');
+    if (!revision.value.tombstone && revision.value.stateHash)
+      detached.revision({
+        resourceId: revision.value.resourceId,
+        revisionId: revision.value.id,
+      });
+  }
+  const readerAt = readers.at;
+  for (const record of bundle.records) {
+    if (record.kind !== 'workspace-version') continue;
+    const id = parseWorkspaceVersionId(record.id);
+    if (!id.ok) throw new Error('Scientific history workspace version is invalid.');
+    const version = inspectWorkspaceVersion(graph, id.value);
+    if (!version.ok) throw new Error('Scientific history workspace version is missing.');
+    const after = readerAt(id.value);
+    const current = after.listCurrent();
+    for (const parent of version.value.parentIds.length ? version.value.parentIds : [null]) {
+      const before = readerAt(parent);
+      const changed = new Set(
+        [...before.listCurrent(), ...current].map((entry) => entry.resourceId)
+      );
+      const issues = validateScientificChange({
+        before,
+        after,
+        changedResourceIds: [...changed],
+      });
+      if (issues.length)
+        throw new Error(`Scientific history references are invalid: ${issues[0]?.code}`);
+    }
+    for (const snapshot of current) {
+      const codec = input.codecs?.find(
+        (entry) => entry.format === snapshot.representation?.format
+      );
+      const issues = codec?.validateReferences?.({ snapshot, reader: after });
+      if (issues?.length)
+        throw new Error(`Scientific history native references are invalid: ${issues[0]?.code}`);
+    }
+    input.validateVersion?.({
+      graph,
+      head: id.value,
+      workspaceId: bundle.workspaceId,
+      acceptedHead,
+      reader: after,
+    });
+  }
+  return Object.freeze({
+    envelope: Object.freeze({
+      format: SCIENTIFIC_HISTORY_FORMAT,
+      formatVersion: SCIENTIFIC_HISTORY_FORMAT_VERSION,
+      graph: bundle,
+      blobs: closure.blobs,
+      requiredCodecs: closure.requiredCodecs,
+    }),
+    graph,
+    head: acceptedHead,
+  });
+}
+
+function sameCanonicalBundle(
+  candidate: Record<string, unknown>,
+  expected: CanonicalGraphBundle
+): boolean {
+  if (
+    candidate.formatVersion !== expected.formatVersion ||
+    candidate.workspaceId !== expected.workspaceId
+  )
+    return false;
+  const records = candidate.records as readonly Record<string, unknown>[];
+  const refs = candidate.refs as readonly Record<string, unknown>[];
+  if (records.length !== expected.records.length || refs.length !== expected.refs.length)
+    return false;
+  for (let index = 0; index < records.length; index += 1) {
+    const left = records[index];
+    const right = expected.records[index];
+    if (
+      !left ||
+      !right ||
+      left.kind !== right.kind ||
+      left.id !== right.id ||
+      left.canonicalJson !== right.canonicalJson
+    )
+      return false;
+  }
+  for (let index = 0; index < refs.length; index += 1) {
+    const left = refs[index];
+    const right = expected.refs[index];
+    if (!left || !right || left.name !== right.name || left.head !== right.head) return false;
+  }
+  return true;
+}
+
+function sameBlobInventory(
+  candidate: readonly Record<string, unknown>[],
+  expected: readonly BlobRef[]
+): boolean {
+  if (candidate.length !== expected.length) return false;
+  for (let index = 0; index < candidate.length; index += 1) {
+    const left = candidate[index];
+    const right = expected[index];
+    if (!left || !right || left.hash !== right.hash || left.byteLength !== right.byteLength)
+      return false;
+  }
+  return true;
+}
+
+function sameStringList(candidate: readonly unknown[], expected: readonly string[]): boolean {
+  if (candidate.length !== expected.length) return false;
+  for (let index = 0; index < candidate.length; index += 1) {
+    if (candidate[index] !== expected[index]) return false;
+  }
+  return true;
 }
 
 export function serializeScientificHistory(envelope: ScientificHistoryV1): Uint8Array {

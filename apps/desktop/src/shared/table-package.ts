@@ -1,7 +1,7 @@
 import { canonicalJson } from './canonical-json';
 import { sha256Hex } from './sha256-sync';
 import { TABLE_NOTEBOOK_BLOCK } from './table-notebook-contract';
-import { isAbsolutePathLike } from './path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { stripWorkspaceScope } from './workspace-scoped-identity';
 import {
   tableDocumentKey,

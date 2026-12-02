@@ -12,8 +12,8 @@ import {
   type GeneticCodeSpec,
   GENETIC_CODES,
 } from '@waypoint/sequence-utils';
-import type { EntitySchemaFieldSnapshot } from '../../entity-schema';
-import { classifyLimsEntityFieldIssues, isLimsFieldType } from '../../lims';
+import type { EntitySchemaFieldSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
+import { classifyLimsEntityFieldIssues, isLimsFieldType } from '@waypoint/scientific-artifacts/shared/lims';
 
 export const EMPTY_REGISTRY_FIELD_TEXT = '-';
 

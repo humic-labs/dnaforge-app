@@ -13,7 +13,7 @@ vi.mock('../../lims/protein-sequence', () => seqMock);
 
 import { createBacktranslateTool } from './backtranslate';
 import { execTool as executeTool } from './test-helpers';
-import type { LimsEntity } from '../../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 
 const GFP = 'MSKGEELFTGVVPILVELDGDVNGHKFSVSGEG';
 
