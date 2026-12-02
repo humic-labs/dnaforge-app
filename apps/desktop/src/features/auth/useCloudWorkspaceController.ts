@@ -45,21 +45,14 @@ import {
   formatShareSnapshotSuccess,
 } from './share-snapshot';
 import { formatCloudSurfaceError } from './cloud-surface-error';
+import {
+  useCloudWorkspaceCommandStore,
+  type CloudWorkspaceCommandAction,
+} from './cloud-workspace-command-store';
 
 type SyncWorkspaceRow = { repo_uuid: string | null };
 type OpenedSyncWorkspaceRow = { path: string; name: string };
-export type SyncAction =
-  | 'enable'
-  | 'force'
-  | 'share'
-  | 'delete'
-  | 'resolve-keep-local'
-  | 'resolve-use-remote'
-  | 'people'
-  | 'reconcile'
-  | 'resolve-merge'
-  | 'recover'
-  | 'selection';
+export type SyncAction = CloudWorkspaceCommandAction;
 export type ConflictResolution = 'keep_local' | 'use_remote';
 
 function localOnlySyncStatus(): WorkspaceSyncStatus {
@@ -130,13 +123,11 @@ export function useCloudWorkspaceController(
   const revealPath = useWorkspaceStore((s) => s.revealPath);
   const addToast = useToastStore((s) => s.addToast);
 
-  const [syncBusy, setSyncBusy] = useState<SyncAction | null>(null);
   const [syncWorkspaceUuid, setSyncWorkspaceUuid] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<WorkspaceSyncStatus | null>(null);
   const [syncedProjects, setSyncedProjects] = useState<WorkspaceSyncProjectSummary[]>([]);
   const [syncedProjectsLoading, setSyncedProjectsLoading] = useState(false);
   const [syncedProjectsError, setSyncedProjectsError] = useState<UserMessage | null>(null);
-  const [openingRemoteWorkspaceId, setOpeningRemoteWorkspaceId] = useState<string | null>(null);
   const [uploadPreview, setUploadPreview] = useState<WorkspaceSyncUploadPreviewOk | null>(null);
   const [uploadPreviewError, setUploadPreviewError] = useState<UserMessage | null>(null);
   const [statusUnavailable, setStatusUnavailable] = useState(false);
@@ -148,37 +139,45 @@ export function useCloudWorkspaceController(
   const [accessError, setAccessError] = useState<UserMessage | null>(null);
   const [mergeConflict, setMergeConflict] = useState<WorkspaceSyncMergeConflictView | null>(null);
 
+  const active = menuOpen && signedIn && cloudSyncEnabled;
+
+  const mountedRef = useRef(true);
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const currentWorkspaceUuidRef = useRef<string | null>(null);
-  const commandInFlightRef = useRef<symbol | null>(null);
+  const viewEpochRef = useRef(0);
+  const confirmingRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   function applySyncWorkspaceUuid(next: string | null): void {
     if (currentWorkspaceUuidRef.current !== next) {
-      commandInFlightRef.current = null;
-      setSyncBusy(null);
-      setOpeningRemoteWorkspaceId(null);
+      viewEpochRef.current += 1;
     }
     currentWorkspaceUuidRef.current = next;
     setSyncWorkspaceUuid(next);
   }
 
-  function beginCommand(): symbol | null {
-    if (commandInFlightRef.current !== null) return null;
-    const command = Symbol('cloud-command');
-    commandInFlightRef.current = command;
-    return command;
+  function isViewActiveFor(workspaceUuid: string, viewEpoch: number): boolean {
+    return (
+      mountedRef.current &&
+      activeRef.current &&
+      currentWorkspaceUuidRef.current === workspaceUuid &&
+      viewEpochRef.current === viewEpoch
+    );
   }
 
-  function isCurrentCommand(command: symbol): boolean {
-    return commandInFlightRef.current === command;
-  }
-
-  function finishCommand(command: symbol): void {
-    if (!isCurrentCommand(command)) return;
-    commandInFlightRef.current = null;
-    setSyncBusy(null);
-    setOpeningRemoteWorkspaceId(null);
-  }
-
-  const active = menuOpen && signedIn && cloudSyncEnabled;
+  const activeWorkspaceCommand = useCloudWorkspaceCommandStore((state) =>
+    syncWorkspaceUuid ? (state.byWorkspace[syncWorkspaceUuid] ?? null) : null
+  );
+  const activeOpenCommand = useCloudWorkspaceCommandStore((state) => state.openingProject);
+  const syncBusy = activeWorkspaceCommand?.action ?? null;
+  const openingRemoteWorkspaceId = activeOpenCommand?.remoteWorkspaceId ?? null;
 
   const workspaceRootPath = resolveActiveImportRoot({ folders, selectedPath });
   const syncDisplay = describeWorkspaceSyncDisplay({
@@ -207,11 +206,10 @@ export function useCloudWorkspaceController(
   }
 
   useEffect(() => {
-    if (active) return;
-    commandInFlightRef.current = null;
-    setSyncBusy(null);
-    setOpeningRemoteWorkspaceId(null);
-    setStatusUnavailable(false);
+    viewEpochRef.current += 1;
+    if (!active) {
+      setStatusUnavailable(false);
+    }
   }, [active]);
 
   useEffect(() => {
@@ -451,16 +449,14 @@ export function useCloudWorkspaceController(
     };
   }, [active, syncWorkspaceUuid, remoteBound, conflictPending]);
 
-  async function refreshAccess(command?: symbol): Promise<void> {
-    if (!syncWorkspaceUuid || (command !== undefined && !isCurrentCommand(command))) return;
+  async function refreshAccess(targetUuid?: string, targetViewEpoch?: number): Promise<void> {
+    const uuid = targetUuid ?? syncWorkspaceUuid;
+    const viewEpoch = targetViewEpoch ?? viewEpochRef.current;
+    if (!uuid || !isViewActiveFor(uuid, viewEpoch)) return;
     setAccessLoading(true);
     try {
-      const result = await platform().cloudSync.listAccess(syncWorkspaceUuid);
-      if (
-        syncWorkspaceUuid !== currentWorkspaceUuidRef.current ||
-        (command !== undefined && !isCurrentCommand(command))
-      )
-        return;
+      const result = await platform().cloudSync.listAccess(uuid);
+      if (!isViewActiveFor(uuid, viewEpoch)) return;
       if (result.ok) {
         setAccess(result.listing);
         setAccessError(null);
@@ -468,41 +464,42 @@ export function useCloudWorkspaceController(
         setAccessError(toUserMessage(result, 'account.failed'));
       }
     } catch (err) {
-      if (command !== undefined && !isCurrentCommand(command)) return;
+      if (!isViewActiveFor(uuid, viewEpoch)) return;
       setAccessError(
         renderUserMessage(formatCloudSurfaceError(err, 'failure.could-not-load-who-has-access'))
       );
     } finally {
-      if (command === undefined || isCurrentCommand(command)) setAccessLoading(false);
+      if (isViewActiveFor(uuid, viewEpoch)) setAccessLoading(false);
     }
   }
 
   async function runPeopleCommand<T extends WorkspaceSyncActionOk>(
     failureKey: UserMessageKey,
     operation: () => Promise<T | WorkspaceSyncActionError>,
-    successMessage: (result: T) => UserMessage
+    successMessage: (result: T) => UserMessage | Promise<UserMessage>
   ): Promise<void> {
-    if (!syncWorkspaceUuid) return;
-    if (commandInFlightRef.current) return;
-    const command = beginCommand();
+    const uuid = syncWorkspaceUuid;
+    if (!uuid) return;
+    const command = useCloudWorkspaceCommandStore
+      .getState()
+      .tryBeginWorkspaceCommand(uuid, 'people');
     if (command === null) return;
+    const viewEpoch = viewEpochRef.current;
     try {
-      setSyncBusy('people');
       const result = await operation();
-      if (!isCurrentCommand(command)) return;
       if (!result.ok) {
         reportSyncActionFailure(result);
         return;
       }
-      addToast(renderUserMessage(successMessage(result)), { definition: 'cloud-action-completed' });
-      await refreshAccess(command);
+      const message = await successMessage(result);
+      addToast(renderUserMessage(message), { definition: 'cloud-action-completed' });
+      await refreshAccess(uuid, viewEpoch);
     } catch (err) {
-      if (!isCurrentCommand(command)) return;
       addToast(renderUserMessage(formatCloudSurfaceError(err, failureKey)), {
         definition: 'cloud-action-failed',
       });
     } finally {
-      finishCommand(command);
+      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
     }
   }
 
@@ -512,7 +509,7 @@ export function useCloudWorkspaceController(
     await runPeopleCommand(
       'sharing.invitationUnconfirmed',
       () => platform().cloudSync.inviteCollaborator(uuid, { email, role }),
-      (result) => {
+      async (result) => {
         if (result.emailSent)
           return userMessageWithValues('sharing.people.invitation-sent-to-value0', {
             value0: userMessageValue(email),
@@ -530,12 +527,14 @@ export function useCloudWorkspaceController(
           );
         }
         const url = result.acceptUrl;
-        if (url && navigator.clipboard?.writeText) {
-          void navigator.clipboard.writeText(url).catch(() => undefined);
-          return userMessageWithValues(
-            'sharing.people.invitation-saved-for-value0-email-could-not-be-sent-so-the-invite-link-was-copied-for-you-to-share',
-            { value0: userMessageValue(email) }
-          );
+        if (url) {
+          try {
+            await platform().clipboard.writeText(url);
+            return userMessageWithValues(
+              'sharing.people.invitation-saved-for-value0-email-could-not-be-sent-so-the-invite-link-was-copied-for-you-to-share',
+              { value0: userMessageValue(email) }
+            );
+          } catch {}
         }
         return userMessageWithValues(
           'sharing.people.invitation-saved-for-value0-but-the-email-could-not-be-sent',
@@ -552,15 +551,23 @@ export function useCloudWorkspaceController(
     const uuid = syncWorkspaceUuid;
     if (!uuid) return;
     if (role === null) {
-      const confirmed = await confirmDialog({
-        title: userMessage('dialog.remove-access'),
-        message: userMessage(
-          'dialog.they-will-no-longer-be-able-to-open-or-change-this-project-through-dna'
-        ),
-        confirmLabel: userMessage('dialog.remove-access-other'),
-        cancelLabel: userMessage('dialog.cancel'),
-      });
-      if (!confirmed) return;
+      if (confirmingRef.current) return;
+      const confirmEpoch = viewEpochRef.current;
+      confirmingRef.current = true;
+      let confirmed = false;
+      try {
+        confirmed = await confirmDialog({
+          title: userMessage('dialog.remove-access'),
+          message: userMessage(
+            'dialog.they-will-no-longer-be-able-to-open-or-change-this-project-through-dna'
+          ),
+          confirmLabel: userMessage('dialog.remove-access-other'),
+          cancelLabel: userMessage('dialog.cancel'),
+        });
+      } finally {
+        confirmingRef.current = false;
+      }
+      if (!confirmed || !isViewActiveFor(uuid, confirmEpoch)) return;
     }
     await runPeopleCommand(
       'sharing.accessUnconfirmed',
@@ -630,25 +637,25 @@ export function useCloudWorkspaceController(
   async function runReconcile(): Promise<void> {
     const uuid = syncWorkspaceUuid;
     if (!uuid) return;
-    if (commandInFlightRef.current) return;
-    const command = beginCommand();
+    const command = useCloudWorkspaceCommandStore
+      .getState()
+      .tryBeginWorkspaceCommand(uuid, 'reconcile');
     if (command === null) return;
+    const viewEpoch = viewEpochRef.current;
     try {
-      setSyncBusy('reconcile');
       const result = await platform().cloudSync.reconcile(uuid);
-      if (!isCurrentCommand(command)) return;
       if (!result.ok) {
         reportSyncActionFailure(result);
         return;
       }
       if (result.outcome === 'conflicts') {
-        setMergeConflict(result.conflict);
+        if (isViewActiveFor(uuid, viewEpoch)) setMergeConflict(result.conflict);
         addToast(userMessage('notice.some-items-need-your-decision-before-they-can-sync'), {
           definition:
             'use-cloud-workspace-controller-some-items-need-your-decision-before-they-can-sync',
         });
       } else if (result.outcome === 'merged') {
-        setMergeConflict(null);
+        if (isViewActiveFor(uuid, viewEpoch)) setMergeConflict(null);
         addToast(
           userMessageWithValues('notice.combined-changes-from-value-with-yours-syncing-now', {
             value0: userMessageValue(result.remoteAuthor ?? 'a collaborator'),
@@ -659,14 +666,13 @@ export function useCloudWorkspaceController(
           }
         );
       } else {
-        setMergeConflict(null);
+        if (isViewActiveFor(uuid, viewEpoch)) setMergeConflict(null);
         addToast(userMessage('notice.nothing-new-to-combine-syncing-now'), {
           definition: 'use-cloud-workspace-controller-nothing-new-to-combine-syncing-now',
         });
       }
-      await refreshSyncStatus(uuid, command);
+      await refreshSyncStatus(uuid, viewEpoch);
     } catch (err) {
-      if (!isCurrentCommand(command)) return;
       addToast(
         renderUserMessage(formatCloudSurfaceError(err, 'notice.could-not-combine-changes')),
         {
@@ -674,7 +680,7 @@ export function useCloudWorkspaceController(
         }
       );
     } finally {
-      finishCommand(command);
+      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
     }
   }
 
@@ -684,22 +690,22 @@ export function useCloudWorkspaceController(
     const uuid = syncWorkspaceUuid;
     const conflict = mergeConflict;
     if (!uuid || !conflict) return;
-    if (commandInFlightRef.current) return;
-    const command = beginCommand();
+    const command = useCloudWorkspaceCommandStore
+      .getState()
+      .tryBeginWorkspaceCommand(uuid, 'resolve-merge');
     if (command === null) return;
+    const viewEpoch = viewEpochRef.current;
     try {
-      setSyncBusy('resolve-merge');
       const result = await platform().cloudSync.resolveMergeConflict(uuid, {
         conflictId: conflict.conflictId,
         choices,
       });
-      if (!isCurrentCommand(command)) return;
       if (!result.ok) {
         reportSyncActionFailure(result);
         return;
       }
       if (result.outcome === 'conflicts') {
-        setMergeConflict(result.conflict);
+        if (isViewActiveFor(uuid, viewEpoch)) setMergeConflict(result.conflict);
         addToast(
           userMessage(
             'notice.a-newer-shared-version-arrived-while-you-were-choosing-a-few-items-sti'
@@ -710,14 +716,13 @@ export function useCloudWorkspaceController(
           }
         );
       } else {
-        setMergeConflict(null);
+        if (isViewActiveFor(uuid, viewEpoch)) setMergeConflict(null);
         addToast(userMessage('notice.your-choices-were-applied-syncing-now'), {
           definition: 'use-cloud-workspace-controller-your-choices-were-applied-syncing-now',
         });
       }
-      await refreshSyncStatus(uuid, command);
+      await refreshSyncStatus(uuid, viewEpoch);
     } catch (err) {
-      if (!isCurrentCommand(command)) return;
       addToast(
         renderUserMessage(formatCloudSurfaceError(err, 'notice.could-not-apply-your-choices')),
         {
@@ -725,17 +730,14 @@ export function useCloudWorkspaceController(
         }
       );
     } finally {
-      finishCommand(command);
+      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
     }
   }
 
-  async function refreshSyncStatus(workspaceUuid: string, command: symbol): Promise<void> {
-    if (!isCurrentCommand(command)) return;
+  async function refreshSyncStatus(workspaceUuid: string, viewEpoch: number): Promise<void> {
+    if (!isViewActiveFor(workspaceUuid, viewEpoch)) return;
     const status = await platform().cloudSync.getStatus(workspaceUuid);
-
-    // flow awaits a user confirmation dialog, and a background reconcile/import
-
-    if (!isCurrentCommand(command) || workspaceUuid !== currentWorkspaceUuidRef.current) return;
+    if (!isViewActiveFor(workspaceUuid, viewEpoch)) return;
     setSyncStatus(status);
   }
 
@@ -746,9 +748,11 @@ export function useCloudWorkspaceController(
     const workspaceUuid = syncWorkspaceUuid;
     const selection = uploadPreview?.selection;
     if (!workspaceUuid || !selection) return;
-    const command = beginCommand();
+    const command = useCloudWorkspaceCommandStore
+      .getState()
+      .tryBeginWorkspaceCommand(workspaceUuid, 'selection');
     if (command === null) return;
-    setSyncBusy('selection');
+    const viewEpoch = viewEpochRef.current;
     try {
       const request =
         kind === 'save-rules'
@@ -761,65 +765,111 @@ export function useCloudWorkspaceController(
       const result = await platform().cloudSync.updateSelection(workspaceUuid, request, {
         owner: ownerChoice,
       });
-      if (!isCurrentCommand(command)) return;
       if (!result.ok) {
-        setUploadPreviewError(toUserMessage(result, 'account.failed'));
-        const refreshed = await platform().cloudSync.previewUpload(workspaceUuid, {
-          owner: ownerChoice,
-        });
-        if (isCurrentCommand(command) && refreshed.ok) setUploadPreview(refreshed);
+        if (isViewActiveFor(workspaceUuid, viewEpoch)) {
+          setUploadPreviewError(toUserMessage(result, 'account.failed'));
+          const refreshed = await platform().cloudSync.previewUpload(workspaceUuid, {
+            owner: ownerChoice,
+          });
+          if (isViewActiveFor(workspaceUuid, viewEpoch) && refreshed.ok) {
+            setUploadPreview(refreshed);
+          }
+        }
         return;
       }
-      setUploadPreview(result);
-      setUploadPreviewError(null);
-      if (
-        kind === 'approve' &&
-        syncStatus &&
-        syncStatus.syncAxis !== 'local_only' &&
-        !syncStatus.blockers.includes('sync_disabled')
-      ) {
-        await refreshSyncStatus(workspaceUuid, command);
-        const refreshed = await platform().cloudSync.previewUpload(workspaceUuid, {
-          owner: ownerChoice,
-        });
-        if (isCurrentCommand(command) && refreshed.ok) setUploadPreview(refreshed);
+      if (isViewActiveFor(workspaceUuid, viewEpoch)) {
+        setUploadPreview(result);
+        setUploadPreviewError(null);
+        if (
+          kind === 'approve' &&
+          syncStatus &&
+          syncStatus.syncAxis !== 'local_only' &&
+          !syncStatus.blockers.includes('sync_disabled')
+        ) {
+          await refreshSyncStatus(workspaceUuid, viewEpoch);
+          const refreshed = await platform().cloudSync.previewUpload(workspaceUuid, {
+            owner: ownerChoice,
+          });
+          if (isViewActiveFor(workspaceUuid, viewEpoch) && refreshed.ok) {
+            setUploadPreview(refreshed);
+          }
+        }
       }
     } catch (error) {
-      if (isCurrentCommand(command))
+      if (isViewActiveFor(workspaceUuid, viewEpoch)) {
         setUploadPreviewError(
           renderUserMessage(formatCloudSurfaceError(error, 'notice.sync-action-failed'))
         );
+      } else {
+        addToast(renderUserMessage(formatCloudSurfaceError(error, 'notice.sync-action-failed')), {
+          definition: 'use-cloud-workspace-controller-sync-action-failed',
+        });
+      }
     } finally {
-      finishCommand(command);
+      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(workspaceUuid, command);
     }
   }
 
   async function runAutoSyncAction(action: SyncAction): Promise<void> {
-    if (!syncWorkspaceUuid) return;
-    if (commandInFlightRef.current) return;
-    if (
-      action === 'enable' &&
-      !window.confirm(`Enable cloud backup for this project?\n\n${CLOUD_BACKUP_SCOPE_DETAIL}`)
-    ) {
-      return;
-    }
-    if (
-      action === 'delete' &&
-      !window.confirm(
-        'Remove the cloud copy for this project? Local files stay on this device, share links stop working, and cloud backup will pause.'
-      )
-    ) {
+    const uuid = syncWorkspaceUuid;
+    if (!uuid) return;
+    const store = useCloudWorkspaceCommandStore.getState();
+    if (store.openingProject !== null || store.byWorkspace[uuid]) return;
+    if (action === 'share' && useSequenceEditModeStore.getState().active) {
+      addToast(toUserMessage(SHARE_SNAPSHOT_EDIT_MODE_BLOCKED), {
+        definition: 'share-snapshot-edit-blocked',
+      });
       return;
     }
 
-    const command = beginCommand();
+    if (action === 'enable' || action === 'delete' || action === 'share') {
+      if (confirmingRef.current) return;
+      const confirmEpoch = viewEpochRef.current;
+      confirmingRef.current = true;
+      let confirmed = false;
+      try {
+        if (action === 'enable') {
+          confirmed = await confirmDialog({
+            title: userMessage('dialog.enable-cloud-backup'),
+            message: userMessageWithValues('dialog.enable-cloud-backup-for-project', {
+              value0: userMessageValue(CLOUD_BACKUP_SCOPE_DETAIL),
+            }),
+            confirmLabel: userMessage('dialog.enable-cloud-backup-action'),
+            cancelLabel: userMessage('dialog.cancel'),
+          });
+        } else if (action === 'delete') {
+          confirmed = await confirmDialog({
+            title: userMessage('dialog.remove-cloud-copy'),
+            message: userMessage('dialog.remove-cloud-copy-message'),
+            confirmLabel: userMessage('dialog.remove-cloud-copy-action'),
+            cancelLabel: userMessage('dialog.cancel'),
+            tone: 'danger',
+            safeDefault: true,
+          });
+        } else {
+          confirmed = await confirmDialog({
+            title: toUserMessage(SHARE_SNAPSHOT_CONFIRM_TITLE, 'operation.failedTitle'),
+            message: toUserMessage(SHARE_SNAPSHOT_CONFIRM_MESSAGE, 'operation.confirm'),
+            confirmLabel: userMessage('dialog.back-up-copy-link'),
+            cancelLabel: userMessage('dialog.cancel'),
+          });
+        }
+      } catch {
+        return;
+      } finally {
+        confirmingRef.current = false;
+      }
+      if (!confirmed || !isViewActiveFor(uuid, confirmEpoch)) return;
+    }
+
+    const command = useCloudWorkspaceCommandStore
+      .getState()
+      .tryBeginWorkspaceCommand(uuid, action);
     if (command === null) return;
+    const viewEpoch = viewEpochRef.current;
     try {
-      setSyncBusy(action);
-
       if (action === 'delete') {
-        const result = await platform().cloudSync.deleteCloudCopy(syncWorkspaceUuid);
-        if (!isCurrentCommand(command)) return;
+        const result = await platform().cloudSync.deleteCloudCopy(uuid);
         if (!result.ok) {
           reportSyncActionFailure(result);
           return;
@@ -828,26 +878,12 @@ export function useCloudWorkspaceController(
           definition:
             'use-cloud-workspace-controller-cloud-copy-removed-this-project-is-now-local-only',
         });
-        await refreshSyncStatus(syncWorkspaceUuid, command);
+        await refreshSyncStatus(uuid, viewEpoch);
         return;
       }
 
       if (action === 'share') {
-        if (useSequenceEditModeStore.getState().active) {
-          addToast(toUserMessage(SHARE_SNAPSHOT_EDIT_MODE_BLOCKED), {
-            definition: 'share-snapshot-edit-blocked',
-          });
-          return;
-        }
-        const confirmed = await confirmDialog({
-          title: toUserMessage(SHARE_SNAPSHOT_CONFIRM_TITLE, 'operation.failedTitle'),
-          message: toUserMessage(SHARE_SNAPSHOT_CONFIRM_MESSAGE, 'operation.confirm'),
-          confirmLabel: userMessage('dialog.back-up-copy-link'),
-          cancelLabel: userMessage('dialog.cancel'),
-        });
-        if (!confirmed || !isCurrentCommand(command)) return;
-        const result = await platform().cloudSync.copyShareLink(syncWorkspaceUuid);
-        if (!isCurrentCommand(command)) return;
+        const result = await platform().cloudSync.copyShareLink(uuid);
         if (!result.ok) {
           reportSyncActionFailure(result);
           return;
@@ -860,7 +896,6 @@ export function useCloudWorkspaceController(
         } catch {
           copied = false;
         }
-        if (!isCurrentCommand(command)) return;
         addToast(
           copied
             ? toUserMessage(
@@ -877,7 +912,7 @@ export function useCloudWorkspaceController(
               ),
           { definition: 'cloud-share-result', variant: copied ? 'success' : 'warning' }
         );
-        await refreshSyncStatus(syncWorkspaceUuid, command);
+        await refreshSyncStatus(uuid, viewEpoch);
         return;
       }
 
@@ -885,22 +920,22 @@ export function useCloudWorkspaceController(
       let choice = ownerChoice;
       if (action === 'enable' && !organizationsLoadedRef.current) {
         const listed = await platform().cloudSync.listOrganizations();
-        if (!isCurrentCommand(command)) return;
         orgs = listed.ok ? listed.organizations : [];
-        setOrganizations(orgs);
         choice = defaultOwnerChoice(orgs);
-        setOwnerChoice(choice);
-        organizationsLoadedRef.current = true;
+        if (isViewActiveFor(uuid, viewEpoch)) {
+          setOrganizations(orgs);
+          setOwnerChoice(choice);
+          organizationsLoadedRef.current = true;
+        }
       }
       const owner = choice;
       const result =
         action === 'enable'
-          ? await platform().cloudSync.setEnabled(syncWorkspaceUuid, true, {
+          ? await platform().cloudSync.setEnabled(uuid, true, {
               owner,
               selectionRevision: uploadPreview?.selection?.revision,
             })
-          : await platform().cloudSync.forceSync(syncWorkspaceUuid);
-      if (!isCurrentCommand(command)) return;
+          : await platform().cloudSync.forceSync(uuid);
       if (!result.ok) {
         reportSyncActionFailure(result);
         return;
@@ -913,36 +948,55 @@ export function useCloudWorkspaceController(
           : userMessage('notice.sync-requested'),
         { definition: 'use-cloud-workspace-controller-sync-requested' }
       );
-      await refreshSyncStatus(syncWorkspaceUuid, command);
-      const refreshed = await platform().cloudSync.previewUpload(syncWorkspaceUuid, { owner });
-      if (isCurrentCommand(command) && refreshed.ok) setUploadPreview(refreshed);
+      await refreshSyncStatus(uuid, viewEpoch);
+      if (isViewActiveFor(uuid, viewEpoch)) {
+        const refreshed = await platform().cloudSync.previewUpload(uuid, { owner });
+        if (isViewActiveFor(uuid, viewEpoch) && refreshed.ok) setUploadPreview(refreshed);
+      }
     } catch (err) {
-      if (!isCurrentCommand(command)) return;
       addToast(renderUserMessage(formatCloudSurfaceError(err, 'notice.sync-action-failed')), {
         definition: 'use-cloud-workspace-controller-sync-action-failed',
       });
     } finally {
-      finishCommand(command);
+      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
     }
   }
 
   async function runConflictResolution(resolution: ConflictResolution): Promise<void> {
-    if (!syncWorkspaceUuid) return;
-    if (commandInFlightRef.current) return;
-    if (
-      resolution === 'keep_local' &&
-      !window.confirm('Upload local changes as the new cloud version?')
-    ) {
-      return;
+    const uuid = syncWorkspaceUuid;
+    if (!uuid) return;
+    const store = useCloudWorkspaceCommandStore.getState();
+    if (store.openingProject !== null || store.byWorkspace[uuid]) return;
+    if (resolution === 'keep_local') {
+      if (confirmingRef.current) return;
+      const confirmEpoch = viewEpochRef.current;
+      confirmingRef.current = true;
+      let confirmed = false;
+      try {
+        confirmed = await confirmDialog({
+          title: userMessage('dialog.upload-local-version'),
+          message: userMessage('dialog.upload-local-changes-as-new-cloud-version'),
+          confirmLabel: userMessage('dialog.upload-local-version-action'),
+          cancelLabel: userMessage('dialog.cancel'),
+        });
+      } catch {
+        return;
+      } finally {
+        confirmingRef.current = false;
+      }
+      if (!confirmed || !isViewActiveFor(uuid, confirmEpoch)) return;
     }
 
     let serverResolved = false;
-    const command = beginCommand();
+    const action: SyncAction =
+      resolution === 'keep_local' ? 'resolve-keep-local' : 'resolve-use-remote';
+    const command = useCloudWorkspaceCommandStore
+      .getState()
+      .tryBeginWorkspaceCommand(uuid, action);
     if (command === null) return;
+    const viewEpoch = viewEpochRef.current;
     try {
-      setSyncBusy(resolution === 'keep_local' ? 'resolve-keep-local' : 'resolve-use-remote');
-      const result = await platform().cloudSync.resolveConflict(syncWorkspaceUuid, resolution);
-      if (!isCurrentCommand(command)) return;
+      const result = await platform().cloudSync.resolveConflict(uuid, resolution);
       if (!result.ok) {
         reportSyncActionFailure(result);
         return;
@@ -957,7 +1011,6 @@ export function useCloudWorkspaceController(
            LIMIT 1`,
           [result.workspaceUuid]
         );
-        if (!isCurrentCommand(command)) return;
         const workspace = rows.find(
           (row) => typeof row.path === 'string' && typeof row.name === 'string'
         );
@@ -970,16 +1023,15 @@ export function useCloudWorkspaceController(
         addFolder(workspace.path, workspace.name);
         revealPath(workspace.path);
         reportWorkspaceOpened(workspace.name, result.warnings);
-        onProjectOpened();
+        if (isViewActiveFor(uuid, viewEpoch)) onProjectOpened();
         return;
       }
 
       addToast(userMessage('notice.local-changes-queued-for-backup'), {
         definition: 'use-cloud-workspace-controller-local-changes-queued-for-backup',
       });
-      await refreshSyncStatus(syncWorkspaceUuid, command);
+      await refreshSyncStatus(uuid, viewEpoch);
     } catch (err) {
-      if (!isCurrentCommand(command)) return;
       addToast(
         renderUserMessage(formatCloudSurfaceError(err, 'notice.conflict-resolution-failed')),
         {
@@ -987,21 +1039,21 @@ export function useCloudWorkspaceController(
         }
       );
       if (serverResolved) {
-        await refreshSyncStatus(syncWorkspaceUuid, command).catch(() => undefined);
+        await refreshSyncStatus(uuid, viewEpoch).catch(() => undefined);
       }
     } finally {
-      finishCommand(command);
+      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
     }
   }
 
   async function openSyncedProject(project: WorkspaceSyncProjectSummary): Promise<void> {
-    if (commandInFlightRef.current) return;
-    const command = beginCommand();
+    const command = useCloudWorkspaceCommandStore
+      .getState()
+      .tryBeginOpenProject(project.remoteWorkspaceId, currentWorkspaceUuidRef.current);
     if (command === null) return;
+    const viewEpoch = viewEpochRef.current;
     try {
-      setOpeningRemoteWorkspaceId(project.remoteWorkspaceId);
       const result = await platform().cloudSync.openSyncedProject(project.remoteWorkspaceId);
-      if (!isCurrentCommand(command)) return;
       if (!result.ok) {
         reportSyncActionFailure(result);
         return;
@@ -1013,7 +1065,6 @@ export function useCloudWorkspaceController(
          LIMIT 1`,
         [result.workspaceUuid]
       );
-      if (!isCurrentCommand(command)) return;
       const workspace = rows.find(
         (row) => typeof row.path === 'string' && typeof row.name === 'string'
       );
@@ -1026,9 +1077,10 @@ export function useCloudWorkspaceController(
       addFolder(workspace.path, workspace.name);
       revealPath(workspace.path);
       reportWorkspaceOpened(workspace.name, result.warnings);
-      onProjectOpened();
+      if (mountedRef.current && activeRef.current && viewEpochRef.current === viewEpoch) {
+        onProjectOpened();
+      }
     } catch (err) {
-      if (!isCurrentCommand(command)) return;
       addToast(
         renderUserMessage(formatCloudSurfaceError(err, 'notice.could-not-open-cloud-project')),
         {
@@ -1036,36 +1088,49 @@ export function useCloudWorkspaceController(
         }
       );
     } finally {
-      finishCommand(command);
+      useCloudWorkspaceCommandStore.getState().finishOpenProject(command);
     }
   }
 
   async function recoverScientificDrafts(): Promise<void> {
     const uuid = syncWorkspaceUuid;
     const candidate = syncStatus?.recoveryCandidate;
+    const store = useCloudWorkspaceCommandStore.getState();
     if (
       !uuid ||
       candidate?.representation !== 'scientific_manifest_v1' ||
-      commandInFlightRef.current
-    )
+      store.openingProject !== null ||
+      store.byWorkspace[uuid] ||
+      confirmingRef.current
+    ) {
       return;
-    const confirmed = await confirmDialog({
-      title: userMessage('dialog.recover-saved-history-and-drafts'),
-      message: userMessage(
-        'dialog.create-a-separate-recovery-profile-with-the-accepted-scientific-histor'
-      ),
-      confirmLabel: userMessage('dialog.recover'),
-    });
-    if (!confirmed || uuid !== currentWorkspaceUuidRef.current) return;
-    const command = beginCommand();
+    }
+    const confirmEpoch = viewEpochRef.current;
+    confirmingRef.current = true;
+    let confirmed = false;
+    try {
+      confirmed = await confirmDialog({
+        title: userMessage('dialog.recover-saved-history-and-drafts'),
+        message: userMessage(
+          'dialog.create-a-separate-recovery-profile-with-the-accepted-scientific-histor'
+        ),
+        confirmLabel: userMessage('dialog.recover'),
+      });
+    } catch {
+      return;
+    } finally {
+      confirmingRef.current = false;
+    }
+    if (!confirmed || !isViewActiveFor(uuid, confirmEpoch)) return;
+    const command = useCloudWorkspaceCommandStore
+      .getState()
+      .tryBeginWorkspaceCommand(uuid, 'recover');
     if (command === null) return;
     try {
-      setSyncBusy('recover');
       const result = await platform().cloudSync.recoverScientificDrafts(
         uuid,
         candidate.candidateId
       );
-      if (!isCurrentCommand(command)) return;
       if (!result.ok) {
         reportSyncActionFailure(result);
         return;
@@ -1087,7 +1152,6 @@ export function useCloudWorkspaceController(
         { definition: 'scientific-cloud-recovery-complete' }
       );
     } catch (error) {
-      if (!isCurrentCommand(command)) return;
       addToast(
         renderUserMessage(
           formatCloudSurfaceError(error, 'notice.could-not-recover-scientific-history')
@@ -1097,7 +1161,7 @@ export function useCloudWorkspaceController(
         }
       );
     } finally {
-      finishCommand(command);
+      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
     }
   }
 
@@ -1136,7 +1200,7 @@ export function useCloudWorkspaceController(
     access,
     accessLoading,
     accessError,
-    refreshAccess,
+    refreshAccess: () => refreshAccess(),
     inviteCollaborator,
     changeAccess,
     setOrgAudience,

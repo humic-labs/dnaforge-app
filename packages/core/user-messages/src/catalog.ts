@@ -2061,6 +2061,16 @@ export const USER_MESSAGES = {
   'dialog.recover-saved-history-and-drafts': 'Recover saved history and drafts',
   'dialog.recover': 'Recover',
   'dialog.enable-cloud-backup-to-share': 'Enable cloud backup to share?',
+  'dialog.enable-cloud-backup': 'Enable cloud backup?',
+  'dialog.enable-cloud-backup-action': 'Enable cloud backup',
+  'dialog.remove-cloud-copy': 'Remove cloud copy?',
+  'dialog.remove-cloud-copy-message':
+    'Remove the cloud copy for this project? Local files stay on this device, share links stop working, and cloud backup will pause.',
+  'dialog.remove-cloud-copy-action': 'Remove cloud copy',
+  'dialog.upload-local-version': 'Upload local version?',
+  'dialog.upload-local-changes-as-new-cloud-version':
+    'Upload local changes as the new cloud version?',
+  'dialog.upload-local-version-action': 'Upload local changes',
   'dialog.enable-continue': 'Enable & continue',
   'dialog.update-an-attached-primer': 'Update an attached primer?',
   'dialog.update-sequence': 'Update sequence',
@@ -2781,6 +2791,7 @@ export const USER_MESSAGE_TEMPLATES = {
   'dialog.switch-to-value': 'Switch to {value0}?',
   'dialog.free-port-value': 'Free port {value0}?',
   'dialog.value-without-saving': '{value0} Without Saving',
+  'dialog.enable-cloud-backup-for-project': 'Enable cloud backup for this project?\n\n{value0}',
 } as const;
 
 declare const userMessageBrand: unique symbol;
