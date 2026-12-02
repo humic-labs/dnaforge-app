@@ -527,6 +527,7 @@ type AlignmentLoadRequest = {
   baseline: ReferenceVerificationState | undefined;
 };
 const alignmentLoadRequests = new Map<string, AlignmentLoadRequest>();
+const stalenessCheckEpochs = new Map<string, number>();
 
 export const useVerificationStore = create<VerificationStore>()(
   subscribeWithSelector(
@@ -1569,130 +1570,131 @@ export const useVerificationStore = create<VerificationStore>()(
             return applied;
           }),
 
-        resumeSessionAlignmentOperation: async (documentId, sessionId): Promise<void> => {
-          const state = get();
-          const sourcePath = requireReferenceSourcePath(state, documentId);
-          const session = state.verificationState[documentId]?.sessions.find(
-            (value) => value.id === sessionId
-          );
-          const operation = session?.alignmentOperation;
-          if (!session || !operation || operation.status !== 'active') return;
+        resumeSessionAlignmentOperation: async (documentId, sessionId): Promise<void> =>
+          runOneSessionOperation(documentId, sessionId, async () => {
+            const state = get();
+            const sourcePath = requireReferenceSourcePath(state, documentId);
+            const session = state.verificationState[documentId]?.sessions.find(
+              (value) => value.id === sessionId
+            );
+            const operation = session?.alignmentOperation;
+            if (!session || !operation || operation.status !== 'active') return;
 
-          const pendingKey = prefsKey(documentId, sessionId);
-          set((current) => ({
-            pendingTrackIds: {
-              ...current.pendingTrackIds,
-              [pendingKey]: new Set(operation.queries.map((query) => query.id)),
-            },
-          }));
+            const pendingKey = prefsKey(documentId, sessionId);
+            set((current) => ({
+              pendingTrackIds: {
+                ...current.pendingTrackIds,
+                [pendingKey]: new Set(operation.queries.map((query) => query.id)),
+              },
+            }));
 
-          let retained: Awaited<ReturnType<typeof retainedEvidencePaths>> | null = null;
-          try {
-            retained = operation.evidenceRunId
-              ? await retainedEvidencePaths(sourcePath, operation.evidenceRunId)
-              : null;
-            const archivedResult =
-              retained && operation.evidenceRunId
-                ? await readRetainedProducerResult(
-                    documentId,
-                    retained.packageRoot,
-                    operation.evidenceRunId,
-                    operation.id,
-                    operation.inputRevision
-                  )
+            let retained: Awaited<ReturnType<typeof retainedEvidencePaths>> | null = null;
+            try {
+              retained = operation.evidenceRunId
+                ? await retainedEvidencePaths(sourcePath, operation.evidenceRunId)
                 : null;
-            const result =
-              archivedResult ??
-              (await waitForPairwiseSessionAlignmentResult({
-                id: operation.id,
-                inputRevision: operation.inputRevision,
-              }));
-            if (retained && operation.evidenceRunId && !archivedResult) {
-              await platform().fs.completeSequenceEvidenceRun({
-                workspaceRoot: retained.packageRoot,
-                packageRoot: retained.packageRoot,
-                packageId: documentId,
-                runId: operation.evidenceRunId,
-                managedOperationId: operation.id,
-                inputRevision: operation.inputRevision,
-                result,
-              });
-            }
-            const current = await readCurrentSessionAlignmentMaterialization(
-              retained?.referenceReadPath ?? sourcePath,
-              operation.queries.map((query) => ({
-                ...query,
-                queryPath: retained?.queryPaths.get(query.id) ?? query.queryPath,
-              }))
-            );
-            const applied = await get().applySessionAlignmentResult(
-              documentId,
-              sessionId,
-              operation.id,
-              operation.inputRevision,
-              result,
-              current.referenceSequence,
-              current.querySequences,
-              current.referenceAnnotations,
-              current.referenceGeneticCode,
-              current.referenceChecksum,
-              current.referenceTopology
-            );
-            if (applied) await get().checkStaleness(documentId);
-          } catch (error) {
-            const terminalFailure = error instanceof PairwiseSessionOperationError;
-            const status: SessionAlignmentOperationStatus =
-              terminalFailure &&
-              (error.operationState === 'canceled' || error.operationState === 'interrupted')
-                ? error.operationState
-                : 'failed';
-            set((current) => {
-              const refState = current.verificationState[documentId];
-              if (!refState) return current;
-              const sessions = refState.sessions.map((value) =>
-                value.id === sessionId &&
-                value.alignmentOperation?.id === operation.id &&
-                value.alignmentOperation.status === 'active'
-                  ? {
-                      ...value,
-                      alignmentOperation: {
-                        ...value.alignmentOperation,
-                        status: terminalFailure ? status : ('active' as const),
-                      },
-                    }
-                  : value
-              );
-              const { [pendingKey]: _, ...remainingPending } = current.pendingTrackIds;
-              return {
-                verificationState: {
-                  ...current.verificationState,
-                  [documentId]: { ...refState, sessions },
-                },
-                pendingTrackIds: remainingPending,
-              };
-            });
-            if (terminalFailure && retained && operation.evidenceRunId) {
-              await platform()
-                .fs.failSequenceEvidenceRun({
+              const archivedResult =
+                retained && operation.evidenceRunId
+                  ? await readRetainedProducerResult(
+                      documentId,
+                      retained.packageRoot,
+                      operation.evidenceRunId,
+                      operation.id,
+                      operation.inputRevision
+                    )
+                  : null;
+              const result =
+                archivedResult ??
+                (await waitForPairwiseSessionAlignmentResult({
+                  id: operation.id,
+                  inputRevision: operation.inputRevision,
+                }));
+              if (retained && operation.evidenceRunId && !archivedResult) {
+                await platform().fs.completeSequenceEvidenceRun({
                   workspaceRoot: retained.packageRoot,
                   packageRoot: retained.packageRoot,
                   packageId: documentId,
                   runId: operation.evidenceRunId,
                   managedOperationId: operation.id,
                   inputRevision: operation.inputRevision,
-                  status,
-                })
-                .catch((recordError) => {
-                  debugWarn(
-                    '[resumeSessionAlignmentOperation] Could not retain terminal status',
-                    recordError
-                  );
+                  result,
                 });
+              }
+              const current = await readCurrentSessionAlignmentMaterialization(
+                retained?.referenceReadPath ?? sourcePath,
+                operation.queries.map((query) => ({
+                  ...query,
+                  queryPath: retained?.queryPaths.get(query.id) ?? query.queryPath,
+                }))
+              );
+              const applied = await get().applySessionAlignmentResult(
+                documentId,
+                sessionId,
+                operation.id,
+                operation.inputRevision,
+                result,
+                current.referenceSequence,
+                current.querySequences,
+                current.referenceAnnotations,
+                current.referenceGeneticCode,
+                current.referenceChecksum,
+                current.referenceTopology
+              );
+              if (applied) await get().checkStaleness(documentId);
+            } catch (error) {
+              const terminalFailure = error instanceof PairwiseSessionOperationError;
+              const status: SessionAlignmentOperationStatus =
+                terminalFailure &&
+                (error.operationState === 'canceled' || error.operationState === 'interrupted')
+                  ? error.operationState
+                  : 'failed';
+              set((current) => {
+                const refState = current.verificationState[documentId];
+                if (!refState) return current;
+                const sessions = refState.sessions.map((value) =>
+                  value.id === sessionId &&
+                  value.alignmentOperation?.id === operation.id &&
+                  value.alignmentOperation.status === 'active'
+                    ? {
+                        ...value,
+                        alignmentOperation: {
+                          ...value.alignmentOperation,
+                          status: terminalFailure ? status : ('active' as const),
+                        },
+                      }
+                    : value
+                );
+                const { [pendingKey]: _, ...remainingPending } = current.pendingTrackIds;
+                return {
+                  verificationState: {
+                    ...current.verificationState,
+                    [documentId]: { ...refState, sessions },
+                  },
+                  pendingTrackIds: remainingPending,
+                };
+              });
+              if (terminalFailure && retained && operation.evidenceRunId) {
+                await platform()
+                  .fs.failSequenceEvidenceRun({
+                    workspaceRoot: retained.packageRoot,
+                    packageRoot: retained.packageRoot,
+                    packageId: documentId,
+                    runId: operation.evidenceRunId,
+                    managedOperationId: operation.id,
+                    inputRevision: operation.inputRevision,
+                    status,
+                  })
+                  .catch((recordError) => {
+                    debugWarn(
+                      '[resumeSessionAlignmentOperation] Could not retain terminal status',
+                      recordError
+                    );
+                  });
+              }
+              await get().saveSidecar(documentId, { preserveStaleChecksum: true });
+              debugWarn('[resumeSessionAlignmentOperation] Observation failed', error);
             }
-            await get().saveSidecar(documentId, { preserveStaleChecksum: true });
-            debugWarn('[resumeSessionAlignmentOperation] Observation failed', error);
-          }
-        },
+          }),
 
         enrichSessionMutations: async (documentId: string, sessionId: string): Promise<void> => {
           const state = get();
@@ -2353,30 +2355,31 @@ export const useVerificationStore = create<VerificationStore>()(
         ): Promise<void> =>
           saveSidecarInOrder(get().referenceSourcePaths[documentId] ?? '', () =>
             withAlignmentHistoryAccess(get().referenceSourcePaths[documentId] ?? '', async () => {
-              const state = get();
-              const refState = state.verificationState[documentId];
-              if (!refState) return;
-              if (options?.onlyIfCurrent && state.staleReferences[documentId]) return;
-              const sourcePath = requireReferenceSourcePath(state, documentId);
+              const initialState = get();
+              const initialRefState = initialState.verificationState[documentId];
+              if (!initialRefState) return;
+              if (options?.onlyIfCurrent && initialState.staleReferences[documentId]) return;
+              const sourcePath = requireReferenceSourcePath(initialState, documentId);
               try {
-                await appendCurrentEvidenceStates(documentId, sourcePath, refState);
+                await appendCurrentEvidenceStates(documentId, sourcePath, initialRefState);
+                const stateAfterEvidence = get();
                 if (
-                  state.staleReferences[documentId] &&
-                  !state.referenceFileChecksums[documentId] &&
+                  stateAfterEvidence.staleReferences[documentId] &&
+                  !stateAfterEvidence.referenceFileChecksums[documentId] &&
                   !options?.force
                 ) {
                   return;
                 }
-                const recordedChecksum = state.referenceFileChecksums[documentId];
+                const recordedChecksum = stateAfterEvidence.referenceFileChecksums[documentId];
                 let checksum =
-                  state.staleReferences[documentId] && recordedChecksum
+                  stateAfterEvidence.staleReferences[documentId] && recordedChecksum
                     ? recordedChecksum
                     : await computeReferenceHash(sourcePath);
                 if (
                   checksum &&
                   recordedChecksum &&
                   checksum !== recordedChecksum &&
-                  !state.staleReferences[documentId]
+                  !get().staleReferences[documentId]
                 ) {
                   await get().checkStaleness(documentId);
                   if (get().staleReferences[documentId]) {
@@ -2393,6 +2396,18 @@ export const useVerificationStore = create<VerificationStore>()(
                   return;
                 }
 
+                let latestState = get();
+                let latestRefState = latestState.verificationState[documentId];
+                if (!latestRefState) return;
+                if (options?.onlyIfCurrent && latestState.staleReferences[documentId]) return;
+                if (latestRefState !== initialRefState) {
+                  await appendCurrentEvidenceStates(documentId, sourcePath, latestRefState);
+                  latestState = get();
+                  latestRefState = latestState.verificationState[documentId];
+                  if (!latestRefState) return;
+                  if (options?.onlyIfCurrent && latestState.staleReferences[documentId]) return;
+                }
+
                 const refName =
                   sourcePath
                     .split('/')
@@ -2401,8 +2416,8 @@ export const useVerificationStore = create<VerificationStore>()(
 
                 const sidecar = stateToSidecar(
                   refName,
-                  refState,
-                  state.sessionViewPreferences,
+                  latestRefState,
+                  latestState.sessionViewPreferences,
                   checksum
                 );
                 const json = serializeSidecar(sidecar);
@@ -2420,7 +2435,7 @@ export const useVerificationStore = create<VerificationStore>()(
                 }));
 
                 debugLog(
-                  `[saveSidecar] Saved ${refState.sessions.length} sessions to ${sidecarPath}`
+                  `[saveSidecar] Saved ${latestRefState.sessions.length} sessions to ${sidecarPath}`
                 );
               } catch (err) {
                 console.error('[saveSidecar] Failed:', err);
@@ -2588,7 +2603,13 @@ export const useVerificationStore = create<VerificationStore>()(
           )
             return;
           const sourcePath = requireReferenceSourcePath(state, documentId);
+          const epoch = (stalenessCheckEpochs.get(documentId) ?? 0) + 1;
+          stalenessCheckEpochs.set(documentId, epoch);
+          const isCurrentCheck = () =>
+            stalenessCheckEpochs.get(documentId) === epoch &&
+            get().referenceSourcePaths[documentId] === sourcePath;
           const currentHash = await computeReferenceHash(sourcePath);
+          if (!isCurrentCheck()) return;
           let currentLength: number | null = null;
           let currentReference: {
             fileSha256: string | null;
@@ -2601,6 +2622,7 @@ export const useVerificationStore = create<VerificationStore>()(
               readSequenceFile(sourcePath),
               readReferenceForMutations(sourcePath),
             ]);
+            if (!isCurrentCheck()) return;
             currentLength = sequence.length;
             currentReference = {
               fileSha256: currentHash,
@@ -2609,23 +2631,28 @@ export const useVerificationStore = create<VerificationStore>()(
               checkpointId: await currentPackageCheckpointId(sourcePath),
             };
           } catch {} // eslint-disable-line no-empty
-          const staleIds = refState
+          if (!isCurrentCheck()) return;
+          const latestState = get();
+          const latestStoredChecksum = latestState.referenceFileChecksums[documentId];
+          const latestRefState = latestState.verificationState[documentId];
+          const staleIds = latestRefState
             ? [
                 ...detectPerSessionStaleness(
-                  refState.sessions,
-                  !storedChecksum || !currentHash || currentHash !== storedChecksum,
+                  latestRefState.sessions,
+                  !latestStoredChecksum || !currentHash || currentHash !== latestStoredChecksum,
                   currentLength,
                   currentReference
                 ),
               ]
             : [];
-          const checksumStale = !storedChecksum || !currentHash || currentHash !== storedChecksum;
+          const checksumStale =
+            !latestStoredChecksum || !currentHash || currentHash !== latestStoredChecksum;
           const hasLegacyTrack =
-            refState?.sessions.some((session) =>
+            latestRefState?.sessions.some((session) =>
               session.tracks.some((track) => !track.testedReference)
             ) ?? false;
           const hasVersionedTrack =
-            refState?.sessions.some((session) =>
+            latestRefState?.sessions.some((session) =>
               session.tracks.some((track) => Boolean(track.testedReference))
             ) ?? false;
           const isStale =

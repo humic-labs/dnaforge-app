@@ -1272,6 +1272,7 @@ export function IndexedGenomeViewer({
     laneLimit,
     glyphV2Enabled,
     annotationSearchFocusSource: assemblyAnnotationSearchFocusSource,
+    onTrackError: (kind, message) => onTrackErrorRef.current?.(kind, message),
   });
   const assemblyExactAnnotationCoverage = useMemo(() => {
     if (assemblyAnnotationPages.length > 0) {
@@ -2005,7 +2006,9 @@ export function IndexedGenomeViewer({
       chrom: manifest.chrom,
       sessionReady: Boolean(sessionId),
     });
-    const alreadyPresented = coordinateGenomeEverReadyChromRef.current === manifest.chrom;
+    const coordinateGenomeIdentityKey = `${sessionId ?? ''}\u0000${sourceFingerprintForManifest(manifest)}\u0000${manifest.chrom}`;
+    const alreadyPresented =
+      coordinateGenomeEverReadyChromRef.current === coordinateGenomeIdentityKey;
     if (!alreadyPresented) {
       setState({ kind: 'loading', message: `Loading ${manifest.chrom}…` });
     }
@@ -2061,7 +2064,7 @@ export function IndexedGenomeViewer({
           if ((options.notifyReady ?? true) && !committedFirstTile) {
             committedFirstTile = true;
             coordinateGenomeReadyRef.current = true;
-            coordinateGenomeEverReadyChromRef.current = manifest.chrom;
+            coordinateGenomeEverReadyChromRef.current = coordinateGenomeIdentityKey;
             onLoadPhaseRef.current?.('ready');
           }
         };
@@ -2148,7 +2151,7 @@ export function IndexedGenomeViewer({
       } catch (err) {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : 'Failed to load indexed genome.';
-        if (coordinateGenomeEverReadyChromRef.current === manifest.chrom) {
+        if (coordinateGenomeEverReadyChromRef.current === coordinateGenomeIdentityKey) {
           onTrackErrorRef.current?.('annotation', message);
           coordinateGenomeReadyRef.current = true;
           onLoadPhaseRef.current?.('ready');

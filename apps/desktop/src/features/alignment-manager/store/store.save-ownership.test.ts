@@ -77,4 +77,49 @@ describe('alignment save ownership', () => {
       JSON.parse(last?.[1] ?? '{}').sessions.map((session: { name: string }) => session.name)
     ).toEqual(['First session', 'Second session']);
   });
+
+  it('re-reads fresh store mutations made while saveSidecar awaits hashing instead of writing a stale snapshot', async () => {
+    const sessionId = useVerificationStore.getState().createSession('document-a', {
+      name: 'Original name',
+      mode: 'one-per-clone',
+      queryPaths: [],
+    });
+    const hash = deferred<string>();
+    computeReferenceHash.mockReturnValueOnce(hash.promise);
+
+    const savePromise = useVerificationStore.getState().saveSidecar('document-a');
+    await vi.waitFor(() => expect(computeReferenceHash).toHaveBeenCalledTimes(1));
+
+    useVerificationStore.getState().renameSession('document-a', sessionId, 'Renamed during save');
+    hash.resolve('reference-hash');
+    await savePromise;
+
+    const written = JSON.parse(writeAlignmentHistory.mock.calls.at(-1)?.[1] ?? '{}');
+    expect(written.sessions.map((session: { name: string }) => session.name)).toEqual([
+      'Renamed during save',
+    ]);
+  });
+
+  it('discards out-of-order checkStaleness results when a newer staleness check supersedes an older one', async () => {
+    useVerificationStore.setState((state) => ({
+      ...state,
+      referenceFileChecksums: { 'document-a': 'hash-current' },
+    }));
+    const firstHash = deferred<string>();
+    const secondHash = deferred<string>();
+    computeReferenceHash
+      .mockReturnValueOnce(firstHash.promise)
+      .mockReturnValueOnce(secondHash.promise);
+
+    const olderCheck = useVerificationStore.getState().checkStaleness('document-a');
+    const newerCheck = useVerificationStore.getState().checkStaleness('document-a');
+
+    secondHash.resolve('hash-current');
+    await newerCheck;
+    expect(useVerificationStore.getState().staleReferences['document-a']).toBe(false);
+
+    firstHash.resolve('hash-old-different');
+    await olderCheck;
+    expect(useVerificationStore.getState().staleReferences['document-a']).toBe(false);
+  });
 });
