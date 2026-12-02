@@ -1288,6 +1288,7 @@ export async function runPileupPerformanceJourney({
     );
   try {
     const identity = await sourceIdentity(page, apiPort);
+    report.source = identity;
     report.readiness = await nativeReadiness(page, apiPort);
     await flush();
     assert.equal(
