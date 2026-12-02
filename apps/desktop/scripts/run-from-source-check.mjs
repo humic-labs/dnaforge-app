@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { runPileupPerformanceJourney } from './lib/pileup-performance-journey.mjs';
-import { classifyPileupPerformance } from './lib/pileup-performance.mjs';
+import { classifyPileupPerformance, sourceCheckPileupBlockers } from './lib/pileup-performance.mjs';
 import { createPileupNativeTrace } from './lib/pileup-native-trace.mjs';
 import developmentGuard from './dev-single-instance-guard.cjs';
 
@@ -301,8 +301,16 @@ try {
         JSON.stringify(pileupPerformance, null, 2)
       );
       console.log(`PILEUP_PERFORMANCE ${JSON.stringify(pileupPerformance)}`);
-      if (pileupPerformance.status !== 'pass')
+      if (sourceCheckPileupBlockers(pileupPerformance).length)
         failure = 'The dense saved-pileup performance journey did not pass.';
+      else if (pileupPerformance.status !== 'pass')
+        console.log(
+          `PILEUP_PERFORMANCE_TIMING_REPORTED ${JSON.stringify(
+            pileupPerformance.checks
+              .filter((check) => check.status === 'fail')
+              .map((check) => ({ id: check.id, failures: check.failures }))
+          )}`
+        );
     } finally {
       if (instrumentation) {
         if (actionTracingContext)

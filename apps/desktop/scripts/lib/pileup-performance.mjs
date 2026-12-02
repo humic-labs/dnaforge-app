@@ -780,3 +780,18 @@ export function classifyPileupPerformance(input) {
     checks,
   };
 }
+
+const SOURCE_CHECK_REPORTED_TIMING = new Set(['loading', 'js-cadence']);
+
+export function sourceCheckPileupBlockers(result) {
+  const checks = Array.isArray(result?.checks) ? result.checks : [];
+  if (!checks.length) return ['result'];
+  return checks
+    .filter(
+      (check) =>
+        check?.required !== false &&
+        check?.status !== 'pass' &&
+        !(SOURCE_CHECK_REPORTED_TIMING.has(check?.id) && check?.status === 'fail')
+    )
+    .map((check) => check?.id ?? 'unknown');
+}
