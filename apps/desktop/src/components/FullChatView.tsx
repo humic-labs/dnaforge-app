@@ -23,12 +23,12 @@ import React, {
   useMemo,
   memo,
 } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   useChatStore,
   EMPTY_CONV_STATE,
   type ChatMessage,
   type ChatTurnSummary,
-  type ContentBlock,
 } from '../features/ai/hooks/useChat';
 import { useChatRouteControls } from '../features/ai/hooks/useChatRouteControls';
 import type { AssistantHostId } from '../features/ai/assistant-hosts';
@@ -43,11 +43,7 @@ import { platform } from '../platform';
 import { safeFocus, scheduleFocus } from '../shared/utils/safeFocus';
 import { usePresentationScope } from '../presentation/PresentationSurface';
 import { findContainingPathBoundary, pathRelativeToBoundary } from '../shared/path-boundary';
-import type {
-  InlineReferenceTargetType,
-  ResolveInlineReferenceTargetRequest,
-  ResolveInlineReferenceTargetResult,
-} from '../shared/inline-reference-ipc';
+import type { InlineReferenceTargetType } from '../shared/inline-reference-ipc';
 import {
   AGENT_ATTACHMENT_MAX_COUNT,
   AGENT_ATTACHMENT_MAX_TOTAL_BYTES,
@@ -55,13 +51,11 @@ import {
 import {
   createEntityReference,
   getEntityReferencesByIds,
-  setEntityReferenceWorkspaceRootPathIfMissing,
   type DBEntityReference,
 } from '../db/entity-references';
-import { getMessageReferences, getMessageReferencesForMessages } from '../db';
+import { getMessageReferencesForMessages } from '../db';
 import { getCurrentWorkspaceScope, useWorkspaceStore } from '../stores/workspaceStore';
-import { useCanvasStore } from '../features/canvas/store';
-import { REF_TOKEN_PATTERN, isReferenceCreationTool } from '../features/ai/references/constants';
+import { isReferenceCreationTool } from '../features/ai/references/constants';
 import { getFilename, stripDisplayExtension } from '../utils/fileTypes';
 import { navigateToReference } from '../features/ai/references/navigate';
 import { useToastStore } from '../stores/toast-store';
@@ -127,558 +121,32 @@ import {
 import type { InlineReferencePart } from '../features/ai/references/inline/types';
 import { openProjectResourceReference } from '../services/notebook-resource-navigation';
 import { entityIconKindForWorkspaceTarget } from './icons/entity-icon-registry';
-
-const MAX_REFERENCE_LOAD_ATTEMPTS = 3;
-const RESOLVED_REFERENCE_ROOT_CACHE_MAX_ENTRIES = 256;
-const INLINE_REFERENCE_TARGET_TIMEOUT_MS = 15_000;
-const INLINE_REFERENCE_ORIGIN_PERSISTENCE_TIMEOUT_MS = 15_000;
-
-let holdNextReferenceTargetResolution = false;
+import {
+  beginResolvedReferenceRootActivation,
+  completeResolvedReferenceRootActivation,
+  isResolvedReferenceRootCacheOwnerMounted,
+  openSequenceReference,
+  openStructureReference,
+  persistReferenceOriginBounded,
+  recordResolvedReferenceRootCacheEvent,
+  registerResolvedReferenceRootCacheOwner,
+  releaseResolvedReferenceRootCacheOwner,
+  rememberResolvedReferenceRoot,
+  resolveInlineReferenceTargetBounded,
+  resolveSequencePackageProductForReference,
+  type ReferenceActivationOwner,
+  type ResolvedReferenceRootCacheEvent,
+} from './chat/chat-reference-resolution';
+import {
+  MAX_REFERENCE_LOAD_ATTEMPTS,
+  useChatMessageReferences,
+} from './chat/useChatMessageReferences';
 
 function formatAgentCapabilityKind(kind: AgentCapabilityChoice['control']['kind']): string {
   return kind
     .split('-')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');
-}
-
-export function holdNextFullChatViewReferenceTargetResolutionForTest(): void {
-  if (holdNextReferenceTargetResolution) {
-    throw new Error('A FullChatView target resolution is already held.');
-  }
-  holdNextReferenceTargetResolution = true;
-}
-
-interface ReferenceActivationOwner {
-  activationId: string;
-  ownerId: number;
-  controller: AbortController;
-  signal: AbortSignal;
-}
-
-function updateReferenceTargetResolutionDiagnostic(
-  ownerId: number,
-  phase: 'start' | 'complete' | 'abort'
-): void {
-  const owner = resolvedReferenceRootCacheOwners.get(ownerId);
-  if (!owner) return;
-  if (phase === 'start') {
-    owner.targetResolutionsStarted += 1;
-    owner.activeTargetResolutions += 1;
-    return;
-  }
-  owner.activeTargetResolutions = Math.max(0, owner.activeTargetResolutions - 1);
-  owner.completedTargetResolutions += phase === 'complete' ? 1 : 0;
-  owner.abortedTargetResolutions += phase === 'abort' ? 1 : 0;
-}
-
-function resolveInlineReferenceTargetBounded(
-  request: ResolveInlineReferenceTargetRequest,
-  activation: ReferenceActivationOwner | null = null
-): Promise<ResolveInlineReferenceTargetResult> {
-  if (activation?.signal.aborted) {
-    return Promise.resolve({ ok: false, code: 'target-unavailable' });
-  }
-  const rawResolution = platform().fs.resolveInlineReferenceTarget(request);
-  if (activation) updateReferenceTargetResolutionDiagnostic(activation.ownerId, 'start');
-  const holdDelivery = activation !== null && holdNextReferenceTargetResolution;
-  if (holdDelivery) holdNextReferenceTargetResolution = false;
-  return new Promise((resolve) => {
-    let settled = false;
-    const settle = (
-      result: ResolveInlineReferenceTargetResult,
-      phase: 'complete' | 'abort'
-    ): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      activation?.signal.removeEventListener('abort', abort);
-      if (activation) updateReferenceTargetResolutionDiagnostic(activation.ownerId, phase);
-      resolve(result);
-    };
-    const timeout = setTimeout(
-      () => settle({ ok: false, code: 'target-unavailable' }, 'complete'),
-      INLINE_REFERENCE_TARGET_TIMEOUT_MS
-    );
-    const abort = (): void => settle({ ok: false, code: 'target-unavailable' }, 'abort');
-    activation?.signal.addEventListener('abort', abort, { once: true });
-    if (activation?.signal.aborted) {
-      abort();
-      return;
-    }
-    void rawResolution.then(
-      (result) => {
-        if (!holdDelivery) settle(result, 'complete');
-      },
-      () => {
-        if (!holdDelivery) settle({ ok: false, code: 'target-unavailable' }, 'complete');
-      }
-    );
-  });
-}
-
-function updateReferenceEntityOpenDiagnostic(
-  ownerId: number,
-  operationId: string,
-  phase: 'start' | 'complete' | 'abort'
-): void {
-  const owner = resolvedReferenceRootCacheOwners.get(ownerId);
-  if (!owner) return;
-  if (phase === 'start') {
-    owner.entityOpensStarted += 1;
-    owner.activeEntityOpens += 1;
-    owner.activeEntityOpenOperationIds.push(operationId);
-    return;
-  }
-  owner.activeEntityOpens = Math.max(0, owner.activeEntityOpens - 1);
-  owner.activeEntityOpenOperationIds = owner.activeEntityOpenOperationIds.filter(
-    (candidate) => candidate !== operationId
-  );
-  owner.completedEntityOpens += phase === 'complete' ? 1 : 0;
-  owner.abortedEntityOpens += phase === 'abort' ? 1 : 0;
-  if (phase === 'complete') owner.completedEntityOpenOperationIds = [operationId];
-  else owner.abortedEntityOpenOperationIds = [operationId];
-}
-
-function trackReferenceEntityOpen<T>(
-  activation: ReferenceActivationOwner,
-  operation: () => Promise<T>
-): Promise<T | null> {
-  if (activation.signal.aborted) return Promise.resolve(null);
-  updateReferenceEntityOpenDiagnostic(activation.ownerId, activation.activationId, 'start');
-  let rawOperation: Promise<T>;
-  try {
-    rawOperation = operation();
-  } catch (error) {
-    updateReferenceEntityOpenDiagnostic(activation.ownerId, activation.activationId, 'complete');
-    return Promise.reject(error);
-  }
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const settle = (phase: 'complete' | 'abort', callback: () => void): void => {
-      if (settled) return;
-      settled = true;
-      activation.signal.removeEventListener('abort', abort);
-      updateReferenceEntityOpenDiagnostic(activation.ownerId, activation.activationId, phase);
-      callback();
-    };
-    const abort = (): void => settle('abort', () => resolve(null));
-    activation.signal.addEventListener('abort', abort, { once: true });
-    if (activation.signal.aborted) {
-      abort();
-      return;
-    }
-    rawOperation.then(
-      (value) => settle('complete', () => resolve(value)),
-      (error: unknown) => settle('complete', () => reject(error))
-    );
-  });
-}
-
-async function openSavedEntityBesideChat(
-  tabType: 'sequence' | 'structure',
-  entityId: string | null,
-  sourceConversationId: string | null,
-  signal: AbortSignal,
-  open: (
-    strategy: { kind: 'focused' } | { kind: 'panel'; panelId: string }
-  ) => Promise<string | null>
-): Promise<string | null> {
-  if (signal.aborted) return null;
-  const canvas = useCanvasStore.getState();
-  const chatPanel = sourceConversationId ? canvas.findTab('chat', sourceConversationId) : null;
-  if (!chatPanel) {
-    const openedTabId = await open({ kind: 'focused' });
-    return signal.aborted ? null : openedTabId;
-  }
-
-  const existing = entityId ? canvas.findTab(tabType, entityId) : null;
-  if (existing) {
-    if (signal.aborted) return null;
-    const placement = canvas.agentContentPlacement(chatPanel.panelId);
-    if (existing.panelId !== placement.targetPanelId) {
-      canvas.moveTab(existing.panelId, placement.targetPanelId, existing.tabId);
-    }
-    const current = useCanvasStore.getState();
-    current.setActiveTab(placement.targetPanelId, existing.tabId);
-    current.focusPanel(placement.workingPanelId);
-    return existing.tabId;
-  }
-
-  const openedTabId = await open({ kind: 'panel', panelId: chatPanel.panelId });
-  if (!openedTabId || signal.aborted) return null;
-
-  const current = useCanvasStore.getState();
-  const openedPanelId = Object.values(current.panels).find((panel) =>
-    panel.tabs.some((tab) => tab.id === openedTabId)
-  )?.id;
-  const currentChatPanel = sourceConversationId
-    ? current.findTab('chat', sourceConversationId)
-    : null;
-  if (!openedPanelId || !currentChatPanel) return openedTabId;
-
-  const placement = current.agentContentPlacement(currentChatPanel.panelId);
-  if (openedPanelId !== placement.targetPanelId) {
-    current.moveTab(openedPanelId, placement.targetPanelId, openedTabId);
-  }
-  const placed = useCanvasStore
-    .getState()
-    .panels[placement.targetPanelId]?.tabs.some((tab) => tab.id === openedTabId);
-  if (!placed) {
-    const afterMove = useCanvasStore.getState();
-    if (placement.createdPanelId && afterMove.panels[placement.createdPanelId]?.tabs.length === 0) {
-      afterMove.closePanel(placement.createdPanelId);
-    }
-    return null;
-  }
-  current.setActiveTab(placement.targetPanelId, openedTabId);
-  current.focusPanel(placement.workingPanelId);
-  return openedTabId;
-}
-
-async function resolveSequencePackageProductForReference(packageRoot: string): Promise<string> {
-  const { resolveSequencePackageProductPath } =
-    await import('../features/sequence/sequence-package-product');
-  return resolveSequencePackageProductPath(packageRoot);
-}
-
-function openSequenceReference(
-  input: { sourcePath: string; label: string },
-  sourceConversationId: string | null,
-  activation: ReferenceActivationOwner
-): Promise<{ tabId: string; documentId: string } | null> {
-  return trackReferenceEntityOpen(activation, async () => {
-    const { openSequenceFile } = await import('../features/document-opening/compat');
-    if (activation.signal.aborted) return null;
-    const tabId = await openSequenceFile({
-      filePath: input.sourcePath,
-      label: input.label,
-      strategy: { kind: 'smart' },
-      signal: activation.signal,
-    });
-    if (!tabId || activation.signal.aborted) return null;
-    const tab = Object.values(useCanvasStore.getState().panels)
-      .flatMap((panel) => panel.tabs)
-      .find((candidate) => candidate.id === tabId && candidate.type === 'sequence');
-    if (!tab) return null;
-    const placedTabId = await openSavedEntityBesideChat(
-      'sequence',
-      tab.entityId,
-      sourceConversationId,
-      activation.signal,
-      async () => tabId
-    );
-    return placedTabId ? { tabId: placedTabId, documentId: tab.entityId } : null;
-  });
-}
-
-function openStructureReference(
-  input: { filePath: string; label: string },
-  sourceConversationId: string | null,
-  activation: ReferenceActivationOwner
-): Promise<string | null> {
-  return trackReferenceEntityOpen(activation, async () => {
-    const { openStructureFile } = await import('../features/document-opening/compat');
-    if (activation.signal.aborted) return null;
-    return openSavedEntityBesideChat(
-      'structure',
-      null,
-      sourceConversationId,
-      activation.signal,
-      (strategy) =>
-        openStructureFile({
-          ...input,
-          strategy,
-          signal: activation.signal,
-          operationId: activation.activationId,
-        })
-    );
-  });
-}
-
-interface ResolvedReferenceRootCacheEvent {
-  kind: 'insert' | 'hit';
-  evictions: number;
-  size: number;
-}
-
-interface ResolvedReferenceRootCacheOwnerDiagnostic {
-  ownerId: number;
-  mounted: boolean;
-  size: number;
-  insertions: number;
-  hits: number;
-  evictions: number;
-  peakSize: number;
-  startedActivations: number;
-  activeActivations: number;
-  completedActivations: number;
-  successfulActivations: number;
-  failedActivations: number;
-  activationProtocolErrors: number;
-  targetResolutionsStarted: number;
-  activeTargetResolutions: number;
-  completedTargetResolutions: number;
-  abortedTargetResolutions: number;
-  entityOpensStarted: number;
-  activeEntityOpens: number;
-  completedEntityOpens: number;
-  abortedEntityOpens: number;
-  activeEntityOpenOperationIds: string[];
-  completedEntityOpenOperationIds: string[];
-  abortedEntityOpenOperationIds: string[];
-  originPersistencesStarted: number;
-  activeOriginPersistences: number;
-  completedOriginPersistences: number;
-  abortedOriginPersistences: number;
-}
-
-const resolvedReferenceRootCacheOwners = new Map<
-  number,
-  ResolvedReferenceRootCacheOwnerDiagnostic
->();
-let nextResolvedReferenceRootCacheOwnerId = 0;
-let lastReleasedReferenceRootCacheOwner: ResolvedReferenceRootCacheOwnerDiagnostic | null = null;
-
-function cloneReferenceRootCacheOwnerDiagnostic(
-  owner: ResolvedReferenceRootCacheOwnerDiagnostic
-): ResolvedReferenceRootCacheOwnerDiagnostic {
-  return {
-    ...owner,
-    activeEntityOpenOperationIds: [...owner.activeEntityOpenOperationIds],
-    completedEntityOpenOperationIds: [...owner.completedEntityOpenOperationIds],
-    abortedEntityOpenOperationIds: [...owner.abortedEntityOpenOperationIds],
-  };
-}
-
-export function getFullChatViewReferenceRootCacheDiagnostics(): {
-  activeOwners: number;
-  totalSize: number;
-  insertions: number;
-  hits: number;
-  evictions: number;
-  peakSize: number;
-  startedActivations: number;
-  activeActivations: number;
-  completedActivations: number;
-  successfulActivations: number;
-  failedActivations: number;
-  activationProtocolErrors: number;
-  targetResolutionsStarted: number;
-  activeTargetResolutions: number;
-  completedTargetResolutions: number;
-  abortedTargetResolutions: number;
-  entityOpensStarted: number;
-  activeEntityOpens: number;
-  completedEntityOpens: number;
-  abortedEntityOpens: number;
-  originPersistencesStarted: number;
-  activeOriginPersistences: number;
-  completedOriginPersistences: number;
-  abortedOriginPersistences: number;
-  owners: ResolvedReferenceRootCacheOwnerDiagnostic[];
-  lastReleasedOwner: ResolvedReferenceRootCacheOwnerDiagnostic | null;
-} {
-  const diagnostics = {
-    activeOwners: resolvedReferenceRootCacheOwners.size,
-    totalSize: 0,
-    insertions: 0,
-    hits: 0,
-    evictions: 0,
-    peakSize: 0,
-    startedActivations: 0,
-    activeActivations: 0,
-    completedActivations: 0,
-    successfulActivations: 0,
-    failedActivations: 0,
-    activationProtocolErrors: 0,
-    targetResolutionsStarted: 0,
-    activeTargetResolutions: 0,
-    completedTargetResolutions: 0,
-    abortedTargetResolutions: 0,
-    entityOpensStarted: 0,
-    activeEntityOpens: 0,
-    completedEntityOpens: 0,
-    abortedEntityOpens: 0,
-    originPersistencesStarted: 0,
-    activeOriginPersistences: 0,
-    completedOriginPersistences: 0,
-    abortedOriginPersistences: 0,
-    owners: [] as ResolvedReferenceRootCacheOwnerDiagnostic[],
-    lastReleasedOwner: lastReleasedReferenceRootCacheOwner
-      ? cloneReferenceRootCacheOwnerDiagnostic(lastReleasedReferenceRootCacheOwner)
-      : null,
-  };
-  for (const owner of resolvedReferenceRootCacheOwners.values()) {
-    diagnostics.totalSize += owner.size;
-    diagnostics.insertions += owner.insertions;
-    diagnostics.hits += owner.hits;
-    diagnostics.evictions += owner.evictions;
-    diagnostics.peakSize = Math.max(diagnostics.peakSize, owner.peakSize);
-    diagnostics.startedActivations += owner.startedActivations;
-    diagnostics.activeActivations += owner.activeActivations;
-    diagnostics.completedActivations += owner.completedActivations;
-    diagnostics.successfulActivations += owner.successfulActivations;
-    diagnostics.failedActivations += owner.failedActivations;
-    diagnostics.activationProtocolErrors += owner.activationProtocolErrors;
-    diagnostics.targetResolutionsStarted += owner.targetResolutionsStarted;
-    diagnostics.activeTargetResolutions += owner.activeTargetResolutions;
-    diagnostics.completedTargetResolutions += owner.completedTargetResolutions;
-    diagnostics.abortedTargetResolutions += owner.abortedTargetResolutions;
-    diagnostics.entityOpensStarted += owner.entityOpensStarted;
-    diagnostics.activeEntityOpens += owner.activeEntityOpens;
-    diagnostics.completedEntityOpens += owner.completedEntityOpens;
-    diagnostics.abortedEntityOpens += owner.abortedEntityOpens;
-    diagnostics.originPersistencesStarted += owner.originPersistencesStarted;
-    diagnostics.activeOriginPersistences += owner.activeOriginPersistences;
-    diagnostics.completedOriginPersistences += owner.completedOriginPersistences;
-    diagnostics.abortedOriginPersistences += owner.abortedOriginPersistences;
-    diagnostics.owners.push(cloneReferenceRootCacheOwnerDiagnostic(owner));
-  }
-  return diagnostics;
-}
-
-export function registerResolvedReferenceRootCacheOwner(): number {
-  const ownerId = ++nextResolvedReferenceRootCacheOwnerId;
-  resolvedReferenceRootCacheOwners.set(ownerId, {
-    ownerId,
-    mounted: true,
-    size: 0,
-    insertions: 0,
-    hits: 0,
-    evictions: 0,
-    peakSize: 0,
-    startedActivations: 0,
-    activeActivations: 0,
-    completedActivations: 0,
-    successfulActivations: 0,
-    failedActivations: 0,
-    activationProtocolErrors: 0,
-    targetResolutionsStarted: 0,
-    activeTargetResolutions: 0,
-    completedTargetResolutions: 0,
-    abortedTargetResolutions: 0,
-    entityOpensStarted: 0,
-    activeEntityOpens: 0,
-    completedEntityOpens: 0,
-    abortedEntityOpens: 0,
-    activeEntityOpenOperationIds: [],
-    completedEntityOpenOperationIds: [],
-    abortedEntityOpenOperationIds: [],
-    originPersistencesStarted: 0,
-    activeOriginPersistences: 0,
-    completedOriginPersistences: 0,
-    abortedOriginPersistences: 0,
-  });
-  return ownerId;
-}
-
-export function beginResolvedReferenceRootActivation(ownerId: number): void {
-  const owner = resolvedReferenceRootCacheOwners.get(ownerId);
-  if (!owner) return;
-  owner.startedActivations += 1;
-  owner.activeActivations += 1;
-}
-
-export function completeResolvedReferenceRootActivation(ownerId: number, succeeded: boolean): void {
-  const owner = resolvedReferenceRootCacheOwners.get(ownerId);
-  if (!owner) return;
-  if (owner.activeActivations <= 0) {
-    owner.activationProtocolErrors += 1;
-    return;
-  }
-  owner.activeActivations -= 1;
-  owner.completedActivations += 1;
-  owner.successfulActivations += succeeded ? 1 : 0;
-  owner.failedActivations += succeeded ? 0 : 1;
-  if (!owner.mounted && owner.activeActivations === 0) {
-    lastReleasedReferenceRootCacheOwner = cloneReferenceRootCacheOwnerDiagnostic(owner);
-    resolvedReferenceRootCacheOwners.delete(ownerId);
-  }
-}
-
-export function releaseResolvedReferenceRootCacheOwner(ownerId: number): void {
-  const owner = resolvedReferenceRootCacheOwners.get(ownerId);
-  if (!owner) return;
-  owner.mounted = false;
-  owner.size = 0;
-  if (owner.activeActivations === 0) {
-    lastReleasedReferenceRootCacheOwner = cloneReferenceRootCacheOwnerDiagnostic(owner);
-    resolvedReferenceRootCacheOwners.delete(ownerId);
-  }
-}
-
-export function resetFullChatViewReferenceRootCacheDiagnosticsForTest(): void {
-  resolvedReferenceRootCacheOwners.clear();
-  nextResolvedReferenceRootCacheOwnerId = 0;
-  lastReleasedReferenceRootCacheOwner = null;
-  holdNextReferenceTargetResolution = false;
-}
-
-function persistReferenceOriginBounded(
-  referenceId: string,
-  rootPath: string,
-  activation: ReferenceActivationOwner
-): Promise<string | null> {
-  if (activation.signal.aborted) return Promise.resolve(null);
-  const owner = resolvedReferenceRootCacheOwners.get(activation.ownerId);
-  if (owner) {
-    owner.originPersistencesStarted += 1;
-    owner.activeOriginPersistences += 1;
-  }
-  const rawPersistence = setEntityReferenceWorkspaceRootPathIfMissing(referenceId, rootPath);
-  return new Promise((resolve) => {
-    let settled = false;
-    const settle = (winner: string | null, phase: 'complete' | 'abort'): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      activation.signal.removeEventListener('abort', abort);
-      const currentOwner = resolvedReferenceRootCacheOwners.get(activation.ownerId);
-      if (currentOwner) {
-        currentOwner.activeOriginPersistences = Math.max(
-          0,
-          currentOwner.activeOriginPersistences - 1
-        );
-        currentOwner.completedOriginPersistences += phase === 'complete' ? 1 : 0;
-        currentOwner.abortedOriginPersistences += phase === 'abort' ? 1 : 0;
-      }
-      resolve(winner);
-    };
-    const timeout = setTimeout(
-      () => settle(null, 'complete'),
-      INLINE_REFERENCE_ORIGIN_PERSISTENCE_TIMEOUT_MS
-    );
-    const abort = (): void => settle(null, 'abort');
-    activation.signal.addEventListener('abort', abort, { once: true });
-    if (activation.signal.aborted) {
-      abort();
-      return;
-    }
-    void rawPersistence.then(
-      (winner) => settle(winner, 'complete'),
-      () => settle(null, 'complete')
-    );
-  });
-}
-
-export function rememberResolvedReferenceRoot(
-  cache: Map<string, string>,
-  referenceId: string,
-  rootPath: string,
-  onCacheEvent?: (event: ResolvedReferenceRootCacheEvent) => void
-): void {
-  const kind = cache.has(referenceId) ? 'hit' : 'insert';
-  cache.delete(referenceId);
-  cache.set(referenceId, rootPath);
-  let evictions = 0;
-  while (cache.size > RESOLVED_REFERENCE_ROOT_CACHE_MAX_ENTRIES) {
-    const oldestReferenceId = cache.keys().next().value;
-    if (oldestReferenceId === undefined) break;
-    cache.delete(oldestReferenceId);
-    evictions += 1;
-  }
-  onCacheEvent?.({ kind, evictions, size: cache.size });
 }
 
 interface CollapsedTraceGroup {
@@ -742,8 +210,8 @@ interface StreamingSectionProps {
   stopGeneration: () => void;
   isStreaming: boolean;
   activeTurn: ChatTurnSummary | null;
-
-  streamingBlocksOverride?: ContentBlock[];
+  conversationId: string | null;
+  useIsolatedFallback: boolean;
 }
 
 function completedReferenceToolInput(message: ChatMessage): unknown {
@@ -764,10 +232,14 @@ const StreamingSection = memo(function StreamingSection({
   stopGeneration,
   isStreaming,
   activeTurn,
-  streamingBlocksOverride,
+  conversationId,
+  useIsolatedFallback,
 }: StreamingSectionProps) {
-  const topStreamingBlocks = useChatStore((s) => s.streamingBlocks);
-  const streamingBlocks = streamingBlocksOverride ?? topStreamingBlocks;
+  const streamingBlocks = useChatStore((s) => {
+    const convState = conversationId ? s._convStates.get(conversationId) : undefined;
+    if (convState) return convState.streamingBlocks;
+    return useIsolatedFallback ? EMPTY_CONV_STATE.streamingBlocks : s.streamingBlocks;
+  });
   const projectedStreamingBlocks = useMemo(
     () =>
       projectTraceItems(
@@ -951,15 +423,21 @@ function InitializedChatView({
   const [animatingPromotionIds, setAnimatingPromotionIds] = useState<Set<string>>(() => new Set());
 
   const {
-    messages: storeMessages,
-    turns: storeTurns,
-    activeTurnId: storeActiveTurnId,
     conversations,
     currentConversationId,
-    isLoading: storeIsLoading,
-    isStreaming: storeIsStreaming,
-    error: storeError,
-    queuedMessages: storeQueuedMessages,
+    hasBoundConversationState,
+    hasStoredViewConvState,
+    needsIsolatedFallback,
+    messages,
+    turns,
+    activeTurnId,
+    isLoading,
+    isStreaming,
+    storeError,
+    queuedMessages,
+    hasStreamingContent,
+    pendingMessage,
+    pendingDraft,
     sendMessage,
     advanceQueueThrough,
     setError,
@@ -968,15 +446,67 @@ function InitializedChatView({
     stopGeneration,
     loadConversations,
     setComposerDraft,
-  } = useChatStore();
-
-  const boundConversationState = useChatStore((state) =>
-    conversationId ? (state._convStates.get(conversationId) ?? null) : null
+    setPendingMessage: clearPending,
+    setPendingDraft: clearPendingDraft,
+  } = useChatStore(
+    useShallow((state) => {
+      const boundConvState = conversationId
+        ? (state._convStates.get(conversationId) ?? null)
+        : null;
+      const viewConvId = scoped
+        ? (conversationId ?? null)
+        : (conversationId ?? state.currentConversationId ?? null);
+      const storedViewConvState =
+        viewConvId === conversationId
+          ? boundConvState
+          : viewConvId
+            ? (state._convStates.get(viewConvId) ?? null)
+            : null;
+      const isolatedFallback = Boolean(
+        viewConvId &&
+          (scoped ||
+            !isOpen ||
+            (state.currentConversationId && viewConvId !== state.currentConversationId))
+      );
+      const viewState = storedViewConvState ?? (isolatedFallback ? EMPTY_CONV_STATE : null);
+      return {
+        conversations: state.conversations,
+        currentConversationId: state.currentConversationId,
+        hasBoundConversationState: boundConvState !== null,
+        hasStoredViewConvState: storedViewConvState !== null,
+        needsIsolatedFallback: isolatedFallback,
+        messages: viewState ? viewState.messages : state.messages,
+        turns: viewState ? viewState.turns : state.turns,
+        activeTurnId: viewState ? viewState.activeTurnId : state.activeTurnId,
+        isLoading: viewState ? viewState.isLoading : state.isLoading,
+        isStreaming: viewState ? viewState.isStreaming : state.isStreaming,
+        storeError: viewState ? viewState.error : state.error,
+        queuedMessages:
+          (viewState ? viewState.queuedMessages : state.queuedMessages) ??
+          EMPTY_CONV_STATE.queuedMessages,
+        hasStreamingContent: viewState
+          ? viewState.streamingBlocks.length > 0
+          : state.streamingBlocks.length > 0,
+        pendingMessage: state.pendingMessage,
+        pendingDraft: state.pendingDraft,
+        sendMessage: state.sendMessage,
+        advanceQueueThrough: state.advanceQueueThrough,
+        setError: state.setError,
+        switchConversation: state.switchConversation,
+        hydrateConversation: state.hydrateConversation,
+        stopGeneration: state.stopGeneration,
+        loadConversations: state.loadConversations,
+        setComposerDraft: state.setComposerDraft,
+        setPendingMessage: state.setPendingMessage,
+        setPendingDraft: state.setPendingDraft,
+      };
+    })
   );
+
   const conversationIsKnown = Boolean(
     conversationId &&
-    (boundConversationState ||
-      conversations.some((conversation) => conversation.id === conversationId))
+      (hasBoundConversationState ||
+        conversations.some((conversation) => conversation.id === conversationId))
   );
 
   const viewConversationId = scoped
@@ -993,29 +523,7 @@ function InitializedChatView({
     sendAttemptRef.current += 1;
   }
 
-  const storedViewConvState = useChatStore((s) =>
-    viewConversationId === conversationId
-      ? boundConversationState
-      : viewConversationId
-        ? (s._convStates.get(viewConversationId) ?? null)
-        : null
-  );
-  const needsIsolatedFallback = Boolean(
-    viewConversationId &&
-    (scoped || !isOpen || (currentConversationId && viewConversationId !== currentConversationId))
-  );
-  const viewConvState = storedViewConvState ?? (needsIsolatedFallback ? EMPTY_CONV_STATE : null);
-  const messages = viewConvState ? viewConvState.messages : storeMessages;
-  const turns = viewConvState ? viewConvState.turns : storeTurns;
-  const activeTurnId = viewConvState ? viewConvState.activeTurnId : storeActiveTurnId;
-  const isLoading = viewConvState ? viewConvState.isLoading : storeIsLoading;
-  const isStreaming = viewConvState ? viewConvState.isStreaming : storeIsStreaming;
-  const error: UserMessage | null =
-    preStartError ?? (viewConvState ? viewConvState.error : storeError);
-  const queuedMessages =
-    (viewConvState ? viewConvState.queuedMessages : storeQueuedMessages) ??
-    EMPTY_CONV_STATE.queuedMessages;
-  const viewStreamingBlocks = viewConvState ? viewConvState.streamingBlocks : undefined;
+  const error: UserMessage | null = preStartError ?? storeError;
 
   const handleAdvanceQueueThrough = useCallback(
     (targetMessageId: string) => {
@@ -1040,10 +548,6 @@ function InitializedChatView({
     []
   );
 
-  const hasStreamingContentTop = useChatStore((s) => s.streamingBlocks.length > 0);
-  const hasStreamingContent = viewConvState
-    ? viewConvState.streamingBlocks.length > 0
-    : hasStreamingContentTop;
   const isThinking = isLoading && !hasStreamingContent;
 
   useEffect(() => {
@@ -1053,7 +557,7 @@ function InitializedChatView({
   const historyObservation = useHistoryPaneObservation({
     conversationId: viewConversationId,
     known: conversationIsKnown,
-    hasState: storedViewConvState !== null,
+    hasState: hasStoredViewConvState,
     isOpen,
     scoped,
     switchConversation,
@@ -1066,7 +570,7 @@ function InitializedChatView({
     conversationId,
     currentConversationId,
     conversationIsKnown,
-    conversationHasState: boundConversationState !== null,
+    conversationHasState: hasBoundConversationState,
     switchConversation: historyObservation.switchForOwnership,
     hydrateConversation: historyObservation.hydrateForOwnership,
   });
@@ -1093,11 +597,6 @@ function InitializedChatView({
     setPreStartError(null);
   }, [conversationId]);
 
-  const pendingMessage = useChatStore((s) => s.pendingMessage);
-  const clearPending = useChatStore((s) => s.setPendingMessage);
-
-  const pendingDraft = useChatStore((s) => s.pendingDraft);
-  const clearPendingDraft = useChatStore((s) => s.setPendingDraft);
   const pendingDraftFocusFrameRef = useRef<number | null>(null);
   const pendingDraftFocusTimeoutRef = useRef<number | null>(null);
 
@@ -1139,29 +638,13 @@ function InitializedChatView({
     clearPending,
   ]);
 
-  const [referenceMap, setReferenceMap] = useState<Map<string, DBEntityReference>>(new Map());
-
-  const [messageReferenceIds, setMessageReferenceIds] = useState<Map<string, string[]>>(new Map());
-  const [referenceResolution, setReferenceResolution] = useState<
-    Map<string, 'loading' | 'resolved' | 'absent' | 'unavailable'>
-  >(new Map());
-  const [entityReferenceLoadFailures, setEntityReferenceLoadFailures] = useState<
-    Map<string, number>
-  >(new Map());
-
-  const [referenceLoadFailures, setReferenceLoadFailures] = useState<Map<string, number>>(
-    new Map()
-  );
-  const referenceConversationIdRef = useRef(viewConversationId);
+  const { referenceMap, messageReferenceIds, referenceResolution, referenceLoadFailures } =
+    useChatMessageReferences(viewConversationId, messages, queuedMessages);
+  const traceConversationIdRef = useRef(viewConversationId);
 
   useEffect(() => {
-    if (referenceConversationIdRef.current === viewConversationId) return;
-    referenceConversationIdRef.current = viewConversationId;
-    setReferenceMap(new Map());
-    setMessageReferenceIds(new Map());
-    setReferenceResolution(new Map());
-    setEntityReferenceLoadFailures(new Map());
-    setReferenceLoadFailures(new Map());
+    if (traceConversationIdRef.current === viewConversationId) return;
+    traceConversationIdRef.current = viewConversationId;
     setExpandedTraceGroups(new Set());
   }, [viewConversationId]);
 
@@ -1475,118 +958,6 @@ function InitializedChatView({
     });
   }, []);
 
-  useEffect(() => {
-    const unseen = messages.filter(
-      (msg) =>
-        msg.role !== 'tool' &&
-        msg.role !== 'activity' &&
-        !messageReferenceIds.has(msg.id) &&
-        (referenceLoadFailures.get(msg.id) ?? 0) < MAX_REFERENCE_LOAD_ATTEMPTS
-    );
-    if (unseen.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      const additions = new Map<string, string[]>();
-      const failures = new Map<string, number>();
-      for (const msg of unseen) {
-        let structured: string[];
-        try {
-          structured = await getMessageReferences(msg.id);
-        } catch (err) {
-          console.error('[FullChatView] getMessageReferences failed for', msg.id, err);
-          failures.set(msg.id, (referenceLoadFailures.get(msg.id) ?? 0) + 1);
-          continue;
-        }
-        let ids = structured;
-        if (ids.length === 0 && msg.content.includes('[[ref:')) {
-          const parsed: string[] = [];
-          const pattern = new RegExp(REF_TOKEN_PATTERN, 'g');
-          for (const match of msg.content.matchAll(pattern)) {
-            if (!parsed.includes(match[1])) parsed.push(match[1]);
-          }
-          ids = parsed;
-        }
-        additions.set(msg.id, ids);
-      }
-      if (cancelled) return;
-      if (additions.size > 0) {
-        setMessageReferenceIds((prev) => new Map([...prev, ...additions]));
-      }
-      if (failures.size > 0) {
-        setReferenceLoadFailures((prev) => new Map([...prev, ...failures]));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [messages, referenceLoadFailures]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const allRefIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const list of messageReferenceIds.values()) {
-      for (const id of list) ids.add(id);
-    }
-    for (const message of messages) {
-      for (const id of message.referenceIds ?? []) ids.add(id);
-    }
-    for (const queuedMessage of queuedMessages) {
-      for (const id of queuedMessage.referenceIds) ids.add(id);
-    }
-    return ids;
-  }, [messageReferenceIds, messages, queuedMessages]);
-
-  useEffect(() => {
-    if (allRefIds.size === 0) {
-      if (referenceMap.size > 0) setReferenceMap(new Map());
-      return;
-    }
-
-    const idsToLoad = [...allRefIds].filter((id) => {
-      if (referenceMap.has(id)) return false;
-      const status = referenceResolution.get(id);
-      if (status === 'absent' || status === 'unavailable') return false;
-      return (entityReferenceLoadFailures.get(id) ?? 0) < MAX_REFERENCE_LOAD_ATTEMPTS;
-    });
-    if (idsToLoad.length === 0) return;
-
-    getEntityReferencesByIds(idsToLoad)
-      .then((refs) => {
-        const resolvedIds = new Set(refs.map((ref) => ref.id));
-        setReferenceMap((prev) => {
-          const next = new Map(prev);
-          for (const ref of refs) {
-            next.set(ref.id, ref);
-          }
-          return next;
-        });
-        setReferenceResolution((prev) => {
-          const next = new Map(prev);
-          for (const id of idsToLoad) {
-            next.set(id, resolvedIds.has(id) ? 'resolved' : 'absent');
-          }
-          return next;
-        });
-      })
-      .catch((err) => {
-        console.error('[FullChatView] Failed to load references:', err);
-        setEntityReferenceLoadFailures((prev) => {
-          const next = new Map(prev);
-          for (const id of idsToLoad) {
-            next.set(id, (prev.get(id) ?? 0) + 1);
-          }
-          return next;
-        });
-        setReferenceResolution((prev) => {
-          const next = new Map(prev);
-          for (const id of idsToLoad) {
-            const nextAttempt = (entityReferenceLoadFailures.get(id) ?? 0) + 1;
-            next.set(id, nextAttempt >= MAX_REFERENCE_LOAD_ATTEMPTS ? 'unavailable' : 'loading');
-          }
-          return next;
-        });
-      });
-  }, [allRefIds, entityReferenceLoadFailures, referenceMap, referenceResolution]);
-
   const [composeReferences, setComposeReferences] = useState<DBEntityReference[]>([]);
   useLayoutEffect(() => {
     liveComposerRef.current = { ...liveComposerRef.current, input };
@@ -1749,15 +1120,7 @@ function InitializedChatView({
 
   const observeResolvedReferenceRootCache = useCallback(
     (event: ResolvedReferenceRootCacheEvent): void => {
-      const ownerId = resolvedReferenceRootCacheOwnerIdRef.current;
-      if (ownerId === null) return;
-      const owner = resolvedReferenceRootCacheOwners.get(ownerId);
-      if (!owner) return;
-      owner.size = event.size;
-      owner.insertions += event.kind === 'insert' ? 1 : 0;
-      owner.hits += event.kind === 'hit' ? 1 : 0;
-      owner.evictions += event.evictions;
-      owner.peakSize = Math.max(owner.peakSize, event.size);
+      recordResolvedReferenceRootCacheEvent(resolvedReferenceRootCacheOwnerIdRef.current, event);
     },
     []
   );
@@ -1765,8 +1128,7 @@ function InitializedChatView({
   const setReferenceBusy = useCallback((key: string, busy: boolean): void => {
     if (busy) activationInFlightRef.current.add(key);
     else activationInFlightRef.current.delete(key);
-    const ownerId = resolvedReferenceRootCacheOwnerIdRef.current;
-    if (ownerId === null || resolvedReferenceRootCacheOwners.get(ownerId)?.mounted !== true) {
+    if (!isResolvedReferenceRootCacheOwnerMounted(resolvedReferenceRootCacheOwnerIdRef.current)) {
       return;
     }
     setBusyReferenceKeys((current) => {
@@ -1852,7 +1214,7 @@ function InitializedChatView({
       });
       if (
         activation.signal.aborted ||
-        resolvedReferenceRootCacheOwners.get(activation.ownerId)?.mounted !== true
+        !isResolvedReferenceRootCacheOwnerMounted(activation.ownerId)
       ) {
         return { ok: false, code: 'origin-unrecoverable' };
       }
@@ -1875,7 +1237,7 @@ function InitializedChatView({
         );
         if (
           activation.signal.aborted ||
-          resolvedReferenceRootCacheOwners.get(activation.ownerId)?.mounted !== true
+          !isResolvedReferenceRootCacheOwnerMounted(activation.ownerId)
         ) {
           return { ok: false, code: 'origin-unrecoverable' };
         }
@@ -1937,13 +1299,13 @@ function InitializedChatView({
       try {
         if (
           activation.signal.aborted ||
-          resolvedReferenceRootCacheOwners.get(activation.ownerId)?.mounted !== true
+          !isResolvedReferenceRootCacheOwnerMounted(activation.ownerId)
         )
           return;
         const root = await resolveReferenceRoot(ref, activation);
         if (
           activation.signal.aborted ||
-          resolvedReferenceRootCacheOwners.get(activation.ownerId)?.mounted !== true
+          !isResolvedReferenceRootCacheOwnerMounted(activation.ownerId)
         )
           return;
         if (!root.ok) {
@@ -2075,7 +1437,7 @@ function InitializedChatView({
       try {
         if (
           activation.signal.aborted ||
-          resolvedReferenceRootCacheOwners.get(activation.ownerId)?.mounted !== true
+          !isResolvedReferenceRootCacheOwnerMounted(activation.ownerId)
         )
           return;
         let rootPath: string | null = null;
@@ -2083,7 +1445,7 @@ function InitializedChatView({
           const root = await resolveReferenceRoot(authoritativeReference, activation);
           if (
             activation.signal.aborted ||
-            resolvedReferenceRootCacheOwners.get(activation.ownerId)?.mounted !== true
+            !isResolvedReferenceRootCacheOwnerMounted(activation.ownerId)
           )
             return;
           if (!root.ok) {
@@ -2825,6 +2187,26 @@ function InitializedChatView({
     });
   }, [messages, viewConversation]);
 
+  const composerSendDisabled =
+    (!input.trim() && attachedFiles.length === 0 && composeReferences.length === 0) ||
+    activeRouteSendBlocked;
+  const composerSendTitle =
+    activeRouteFallbackNotice && !activeRouteSendBlocked
+      ? activeRouteFallbackNotice
+      : activeDirectApiNeedsKey
+        ? 'Add a Direct API key before sending'
+        : activeCliNeedsLogin
+          ? 'Sign in to this CLI host before sending'
+          : activeHostedNeedsLogin
+            ? 'Sign in to DNAForge before sending'
+            : activeHostedUnavailable
+              ? 'DNAForge AI is temporarily unavailable; choose another route'
+              : activeRouteSendBlocked
+                ? 'Waiting for AI route detection'
+                : isLoading
+                  ? 'Queue message (Enter)'
+                  : 'Send (Enter)';
+
   return (
     <div
       ref={handleDropZoneRef}
@@ -2901,27 +2283,8 @@ function InitializedChatView({
                 onKeyDown={handleKeyDown}
                 onPaste={handleSequencePaste}
                 onSend={handleSend}
-                sendDisabled={
-                  (!input.trim() && attachedFiles.length === 0 && composeReferences.length === 0) ||
-                  activeRouteSendBlocked
-                }
-                sendTitle={
-                  activeRouteFallbackNotice && !activeRouteSendBlocked
-                    ? activeRouteFallbackNotice
-                    : activeDirectApiNeedsKey
-                      ? 'Add a Direct API key before sending'
-                      : activeCliNeedsLogin
-                        ? 'Sign in to this CLI host before sending'
-                        : activeHostedNeedsLogin
-                          ? 'Sign in to DNAForge before sending'
-                          : activeHostedUnavailable
-                            ? 'DNAForge AI is temporarily unavailable; choose another route'
-                            : activeRouteSendBlocked
-                              ? 'Waiting for AI route detection'
-                              : isLoading
-                                ? 'Queue message (Enter)'
-                                : 'Send (Enter)'
-                }
+                sendDisabled={composerSendDisabled}
+                sendTitle={composerSendTitle}
                 isLoading={isLoading}
                 inputRef={inputRef}
                 error={error}
@@ -3125,7 +2488,8 @@ function InitializedChatView({
                     stopGeneration={handleStopGeneration}
                     isStreaming={isStreaming}
                     activeTurn={activeTurn}
-                    streamingBlocksOverride={viewStreamingBlocks}
+                    conversationId={viewConversationId}
+                    useIsolatedFallback={needsIsolatedFallback}
                   />
                   {}
                   {isThinking && (
@@ -3242,25 +2606,8 @@ function InitializedChatView({
                         agentActions={renderAgentActionsControl()}
                         route={renderAssistantRouteSelector()}
                         onSend={handleSend}
-                        sendDisabled={
-                          (!input.trim() &&
-                            attachedFiles.length === 0 &&
-                            composeReferences.length === 0) ||
-                          activeRouteSendBlocked
-                        }
-                        sendTitle={
-                          activeRouteFallbackNotice && !activeRouteSendBlocked
-                            ? activeRouteFallbackNotice
-                            : activeDirectApiNeedsKey
-                              ? 'Add a Direct API key before sending'
-                              : activeCliNeedsLogin
-                                ? 'Sign in to this CLI host before sending'
-                                : activeRouteSendBlocked
-                                  ? 'Waiting for AI route detection'
-                                  : isLoading
-                                    ? 'Queue message (Enter)'
-                                    : 'Send (Enter)'
-                        }
+                        sendDisabled={composerSendDisabled}
+                        sendTitle={composerSendTitle}
                       >
                         {renderComposerModelControls()}
                         {renderRouteConfigurationPrompt()}

@@ -239,7 +239,9 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'test') {
         projectRoot
       ),
     getFullChatViewReferenceRootCacheDiagnostics: async () =>
-      (await import('./components/FullChatView')).getFullChatViewReferenceRootCacheDiagnostics(),
+      (
+        await import('./components/chat/chat-reference-resolution')
+      ).getFullChatViewReferenceRootCacheDiagnostics(),
     holdNextStructureOpenBeforeCommit: async () =>
       (
         await import('./features/structure-files/openStructureFile')
