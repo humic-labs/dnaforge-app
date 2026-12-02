@@ -10,7 +10,7 @@ import { reconcileWorkspaceAfterFilesChanged } from '../../../services/workspace
 import { useCanvasStore } from '../../canvas/store';
 import { openDocument } from '../../document-opening/open-document';
 import { useToastStore } from '../../../stores/toast-store';
-import { resolveContainingPathBoundary } from '../../../shared/path-boundary';
+import { resolveContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useProjectEditFolders } from '../../workspace-loader/public/use-project-edit-folders';
 import { projectPathIsReadOnly } from '../../workspace-loader/public/project-edit-folders';
 

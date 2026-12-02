@@ -37,7 +37,7 @@ import { buildInlineDnaSequenceRef } from '../shared/registry-artifacts/dna-sequ
 import {
   createTmCalculator,
   LOCAL_TM_CALCULATOR,
-} from '../shared/primer-thermodynamics/tm-service';
+} from '@waypoint/scientific-artifacts/shared/primers/tm/tm-service';
 import type { PrimerTmCalculationService } from '../shared/primer-tm-contract';
 import type { ImportReviewDocument, ImportReviewReceipt } from '../shared/import-review';
 import type { WorkflowOperation } from '../shared/workflow-operation';
@@ -63,7 +63,7 @@ import { managedGitStatus } from './workspace-git/native';
 import { nativeDocumentFetch } from './sidecar-session-runtime';
 import type { NativeAgentAuthority } from './agent-grant-authority';
 import { hasRequiredCapabilities } from '../shared/capability-policy';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { WorkspacePathValidationInput } from '../shared/workspace-file-atomic';
 
 async function canonicalNativeArtifactPath(input: WorkspacePathValidationInput) {

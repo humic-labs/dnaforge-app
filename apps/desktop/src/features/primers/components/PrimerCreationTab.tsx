@@ -27,7 +27,7 @@ import { useMetadataEditRequest } from '../../canvas/public/use-metadata-edit-re
 import { SequenceDrawer } from '../../sequence/components/SequenceDrawer';
 import { createFileAuthoritativePrimer } from '../create-file-authoritative-primer';
 import type { CreatePrimerInput } from '../types';
-import { PrimerAssemblyUses } from './PrimerAssemblyUses';
+import { PrimerAssemblyUsesSlot } from './primer-assembly-uses-slot';
 import { PrimerCreationForm } from './PrimerCreationForm';
 import { PrimerOrganizationRecordStatus } from './PrimerOrganizationRecordStatus';
 import { PrimerSequenceInput } from './PrimerSequenceInput';
@@ -717,7 +717,7 @@ export function PrimerCreationTab({ tab, panelId }: PrimerCreationTabProps) {
           </div>
         </aside>
       </fieldset>
-      {loadedArtifact ? <PrimerAssemblyUses artifact={loadedArtifact.artifact} /> : null}
+      {loadedArtifact ? <PrimerAssemblyUsesSlot artifact={loadedArtifact.artifact} /> : null}
     </div>
   );
 }

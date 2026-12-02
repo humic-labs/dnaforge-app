@@ -20,12 +20,34 @@ import os
 import platform
 import queue
 import subprocess
-import sys
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator, Optional
+
+try:
+    from .native_helpers import (
+        UnsupportedHelperPlatformError,
+        find_repo_root as _find_repo_root,
+        host_helper_suffix,
+        locate_helper_binary,
+        parse_schema_version_output,
+        runtime_tools_dir as _runtime_tools_dir,
+    )
+except ImportError:
+    import importlib.util as _importlib_util
+
+    _nh_path = Path(__file__).resolve().parent / "native_helpers.py"
+    _nh_spec = _importlib_util.spec_from_file_location("native_helpers", _nh_path)
+    _nh_mod = _importlib_util.module_from_spec(_nh_spec)  # type: ignore[arg-type]
+    _nh_spec.loader.exec_module(_nh_mod)  # type: ignore[union-attr]
+    UnsupportedHelperPlatformError = _nh_mod.UnsupportedHelperPlatformError
+    _find_repo_root = _nh_mod.find_repo_root
+    host_helper_suffix = _nh_mod.host_helper_suffix
+    locate_helper_binary = _nh_mod.locate_helper_binary
+    parse_schema_version_output = _nh_mod.parse_schema_version_output
+    _runtime_tools_dir = _nh_mod.runtime_tools_dir
 
 
 class DnaIndexerError(Exception):
@@ -74,138 +96,36 @@ class DnaIndexerResult:
 
 
 def _host_suffix() -> str:
-    system = platform.system().lower()
-    machine = platform.machine().lower()
-    if system == "darwin":
-        if machine in ("arm64", "aarch64"):
-            return "aarch64-apple-darwin"
-        try:
-            proc = subprocess.run(
-                ["sysctl", "-n", "machdep.cpu.brand_string"],
-                capture_output=True,
-                text=True,
-                timeout=2,
-            )
-            if proc.returncode == 0 and "Apple" in proc.stdout:
-                return "aarch64-apple-darwin"
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        return "x86_64-apple-darwin"
-    if system == "linux":
-        if machine in ("arm64", "aarch64"):
-            return "aarch64-unknown-linux-musl"
-        if machine in ("x86_64", "amd64", "x64"):
-            return "x86_64-unknown-linux-musl"
-    if system == "windows":
-        if machine in ("x86_64", "amd64", "x64"):
-            return "x86_64-pc-windows-msvc"
-    raise DnaIndexerError(
-        "UNSUPPORTED_INPUT_FORMAT",
-        f"dna-indexer not built for {system}/{machine}",
-    )
+    try:
+        return host_helper_suffix(
+            platform.system(),
+            platform.machine(),
+            run_sysctl=subprocess.run,
+        )
+    except UnsupportedHelperPlatformError as exc:
+        raise DnaIndexerError("UNSUPPORTED_INPUT_FORMAT", str(exc)) from exc
 
 
 def find_dna_indexer_binary() -> Path:
-    """Locate the `dna-indexer` binary.
-
-    Search order:
-      1. `DNA_INDEXER_PATH` env var (explicit override — used by tests).
-      2. The packaged desktop bundle: `<.app>/Contents/Helpers/dna-indexer-<suffix>`
-         (apps/desktop bundles via electron-builder extraFiles per the
-         Step 1 install path commit).
-      3. The dev tree: `apps/desktop/resources/helpers/dna-indexer-<suffix>`
-         (LFS-tracked, present in the worktree).
-      4. The cargo build output: `target/release/dna-indexer` (for cargo-test
-         scenarios where the desktop bundle isn't built).
-    """
-    if env := os.environ.get("DNA_INDEXER_PATH"):
-        p = Path(env)
-        if p.is_file() and os.access(p, os.X_OK):
-            return p
-        raise DnaIndexerNotFoundError([p])
-
-    suffix = _host_suffix()
-    ext = ".exe" if suffix.endswith("-windows-msvc") else ""
-    candidates: list[Path] = []
-
-    if app_helpers := os.environ.get("DNAFORGE_HELPERS_DIR"):
-        candidates.append(Path(app_helpers) / f"dna-indexer-{suffix}{ext}")
-
-    repo_root = _find_repo_root()
-    if repo_root is not None:
-        candidates.append(
-            repo_root
-            / "apps"
-            / "desktop"
-            / "resources"
-            / "helpers"
-            / f"dna-indexer-{suffix}{ext}"
+    try:
+        binary, searched = locate_helper_binary(
+            "dna-indexer",
+            env_var="DNA_INDEXER_PATH",
+            tool_dir_name="dna-indexer",
+            suffix_resolver=_host_suffix,
+            repo_root_resolver=lambda: _find_repo_root(),
         )
-        candidates.append(repo_root / "target" / "release" / f"dna-indexer{ext}")
-
-    runtime_tools_dir = _runtime_tools_dir(suffix)
-    if runtime_tools_dir is not None:
-        candidates.append(runtime_tools_dir / f"dna-indexer{ext}")
-
-    for c in candidates:
-        if c.is_file() and os.access(c, os.X_OK):
-            return c
-    raise DnaIndexerNotFoundError(candidates)
-
-
-def _find_repo_root() -> Optional[Path]:
-    """Walk up from this file to find the worktree root (marked by Cargo.toml
-    + tools/dna-indexer/)."""
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        if (parent / "Cargo.toml").is_file() and (
-            parent / "tools" / "dna-indexer"
-        ).is_dir():
-            return parent
-    return None
-
-
-def _runtime_tools_dir(helper_suffix: str) -> Optional[Path]:
-    """Return the runtime tools directory populated by ensure_tools().
-
-    The helper binary in apps/desktop/resources/helpers is stored with a
-    platform suffix in its filename, but ensure_tools/download-binaries install
-    it as an unsuffixed `dna-indexer` beside the third-party tools.
-    """
-    if base := os.environ.get("WAYPOINT_DATA_DIR"):
-        root = Path(base)
-    elif sys.platform == "darwin":
-        root = Path.home() / "Library" / "Application Support" / "Waypoint"
-    elif os.name == "nt":
-        root = (
-            Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-            / "Waypoint"
-        )
-    else:
-        root = (
-            Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-            / "waypoint"
-        )
-
-    suffixes = [helper_suffix]
-    if helper_suffix.endswith("-unknown-linux-musl"):
-        suffixes.append(
-            helper_suffix.replace("-unknown-linux-musl", "-unknown-linux-gnu")
-        )
-
-    for suffix in suffixes:
-        tools_dir = root / "tools" / suffix
-        if tools_dir.is_dir():
-            return tools_dir
-    return root / "tools" / suffixes[0]
+    except UnsupportedHelperPlatformError as exc:
+        raise DnaIndexerError("UNSUPPORTED_INPUT_FORMAT", str(exc)) from exc
+    if binary is None:
+        raise DnaIndexerNotFoundError(searched)
+    return binary
 
 
 SUPPORTED_SCHEMA_VERSIONS = frozenset({1, 2})
 
 
 def check_binary_compatibility(binary: Path) -> int:
-    """Run `dna-indexer --version`, parse the schema version, raise if
-    incompatible. Returns the schema version on success."""
     proc = subprocess.run(
         [str(binary), "--version"],
         capture_output=True,
@@ -217,15 +137,7 @@ def check_binary_compatibility(binary: Path) -> int:
             "BINARY_NOT_FOUND",
             f"dna-indexer --version exited {proc.returncode}: {proc.stderr.strip()}",
         )
-    parts = proc.stdout.strip().split()
-    schema = None
-    for i, tok in enumerate(parts):
-        if tok == "schema" and i + 1 < len(parts):
-            try:
-                schema = int(parts[i + 1])
-            except ValueError:
-                pass
-            break
+    schema = parse_schema_version_output(proc.stdout)
     if schema is None:
         raise DnaIndexerError(
             "VERSION_MISMATCH",

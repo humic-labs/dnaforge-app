@@ -14,7 +14,7 @@ import {
   isAbsolutePathLike,
   isSafeWorkspaceRelativePath,
   pathIsAtOrUnder,
-} from '../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 interface MemoryNotebookDb {
   select<T>(sql: string, params?: Array<string | number | null>): Promise<T>;

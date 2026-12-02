@@ -1,4 +1,4 @@
-import { CODON_FONT_WEIGHT, CODON_OUTLINE_WIDTH, codonFontSize } from '@waypoint/platform';
+import { CODON_FONT_WEIGHT, CODON_OUTLINE_WIDTH, codonFontSize } from '@waypoint/sequence-utils/rendering';
 import type { SequenceDrawingContext } from './rendering/drawing-context';
 import { repeatedTextPainter } from './rendering/repeated-text';
 

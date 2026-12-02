@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { SourceObject } from '../../shared/benchling-migration';
 import type { NativeWorkspaceMigrationSourceRef } from '../../shared/native-workspace-manifest';
-import { isExactProviderStableId } from '../../shared/provider-object-reference';
+import { isExactProviderStableId } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import {
   parseRegistryTableMappingDecision,
   parseReviewedRegistryTableRowRef,

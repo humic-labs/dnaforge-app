@@ -1,4 +1,4 @@
-import type { LimsEntity } from '../lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import type { PrimerArtifactBindingV1 } from './primer-artifact';
 
 export function canonicalPrimerReferenceSnapshot(

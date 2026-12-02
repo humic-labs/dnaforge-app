@@ -14,10 +14,10 @@ import { useState, isValidElement, type ReactElement } from 'react';
 import { useWorkspaceStore } from '../../../../stores/workspaceStore';
 import { peekEntityDetailsSession } from '../../../entity-details/public/session';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ExternalProviderSourceRequest } from '../../../../shared/benchling-migration-raw-source';
-import type { LimsEntity, LimsPendingRef, LimsRegistryPreview } from '../../../../shared/lims';
+import type { ExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
+import type { LimsEntity, LimsPendingRef, LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import { OriginalProviderSourceDialog } from './OriginalProviderSourceDialog';
-import { LIMS_BUILTIN_ENTITY_SCHEMAS } from '../../../../shared/lims';
+import { LIMS_BUILTIN_ENTITY_SCHEMAS } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   RegistryPreviewPane as MetadataPreviewPane,
   type RegistryPreviewPaneProps,

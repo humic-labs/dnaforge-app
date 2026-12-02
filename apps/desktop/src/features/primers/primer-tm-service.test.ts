@@ -7,11 +7,11 @@ import {
 } from '../design/algorithms/tm-model';
 import { useSettingsStore } from '../junction-workbench/settings';
 import { primerTmCalculationService } from './primer-tm-service';
-import { estimateLegacyPrimerTm } from '../../shared/primers/primer-tm';
+import { estimateLegacyPrimerTm } from '@waypoint/scientific-artifacts/shared/primers/primer-tm-compatibility';
 
 const { nebFetchMock } = vi.hoisted(() => ({ nebFetchMock: vi.fn() }));
 
-vi.mock('../design/algorithms/neb-tm-client', () => ({
+vi.mock('../../services/neb-tm-client', () => ({
   makeNebFetch: () => nebFetchMock,
 }));
 

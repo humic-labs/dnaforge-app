@@ -108,6 +108,8 @@ enum Command {
         #[arg(long = "in")]
         input: PathBuf,
     },
+    /// Print the unified JSON schema-version handshake.
+    SchemaVersion,
     /// Hold the machine-local reference-asset writer lock and commit its
     /// publication pointer on command. This private protocol lets the Node
     /// asset tool use the OS file lock without a native Node addon.
@@ -123,6 +125,14 @@ enum Command {
 
 fn main() {
     let cli = Cli::parse();
+
+    if matches!(&cli.command, Some(Command::SchemaVersion)) {
+        println!(
+            "{{\"name\":\"dna-indexer\",\"version\":\"{}\",\"schema_version\":{SCHEMA_VERSION}}}",
+            env!("CARGO_PKG_VERSION")
+        );
+        std::process::exit(0);
+    }
 
     if let Some(Command::ReferenceAssetLock {
         lock_path,
@@ -151,6 +161,12 @@ fn main() {
             }
         }
     }
+
+    let fallback_kind = match &cli.command {
+        Some(Command::IngestGff3 { .. }) | Some(Command::IngestGff3Assembly { .. }) => "gff3",
+        Some(Command::IngestFastaAssembly { .. }) | Some(Command::CompressFasta { .. }) => "fasta",
+        _ => "genbank",
+    };
 
     let outcome = match cli.command {
         Some(Command::Index {
@@ -183,7 +199,9 @@ fn main() {
             out_dir,
         }) => run_ingest_fasta_assembly(&input_fasta, &contig_map, &out_dir),
         Some(Command::CompressFasta { input }) => run_compress_fasta(&input),
-        Some(Command::ReferenceAssetLock { .. }) | Some(Command::InspectFasta { .. }) => {
+        Some(Command::ReferenceAssetLock { .. })
+        | Some(Command::InspectFasta { .. })
+        | Some(Command::SchemaVersion) => {
             unreachable!("handled above")
         }
         None => {
@@ -206,7 +224,20 @@ fn main() {
             let typed = e
                 .downcast_ref::<IndexerError>()
                 .cloned()
-                .unwrap_or_else(|| IndexerError::GenbankParseFailed(format!("{:#}", e)));
+                .unwrap_or_else(|| {
+                    let message = format!("{:#}", e);
+                    match fallback_kind {
+                        "gff3" => IndexerError::Gff3ParseFailed(message),
+                        "fasta" => {
+                            if e.downcast_ref::<std::io::Error>().is_some() {
+                                IndexerError::IoFailed(message)
+                            } else {
+                                IndexerError::FastaParseFailed(message)
+                            }
+                        }
+                        _ => IndexerError::GenbankParseFailed(message),
+                    }
+                });
             error::to_json_stderr(&typed, &ctx);
 
             emit_terminal_status(&TerminalStatus {
@@ -713,23 +744,6 @@ struct TerminalStatus {
     semantic_candidates: Option<AssemblySemanticCandidatesStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
     annotation_rows: Option<u64>,
-}
-
-impl TerminalStatus {
-    fn not_implemented(msg: &str) -> Self {
-        TerminalStatus {
-            ok: false,
-            code: Some("NOT_IMPLEMENTED".to_string()),
-            message: Some(msg.to_string()),
-            length: 0,
-            feature_count: 0,
-            topology: None,
-            paths: None,
-            bundles: None,
-            semantic_candidates: None,
-            annotation_rows: None,
-        }
-    }
 }
 
 #[derive(Debug, Serialize)]

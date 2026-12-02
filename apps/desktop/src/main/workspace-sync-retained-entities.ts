@@ -1,5 +1,5 @@
 import type { WorkspaceSyncBundle, WorkspaceSyncFile } from '@waypoint/share-bundle';
-import { REGISTRY_FILE_TYPES } from '../shared/registry-file-types';
+import { REGISTRY_FILE_TYPES } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   NATIVE_WORKSPACE_MANIFEST_PATH,
   nativeWorkspaceEntityPrimaryFile,

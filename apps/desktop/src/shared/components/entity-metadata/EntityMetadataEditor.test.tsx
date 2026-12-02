@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { EntitySchemaFieldSnapshot } from '../../entity-schema';
+import type { EntitySchemaFieldSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { EntityMetadataFieldEditor } from './EntityMetadataFieldEditor';
 
 describe('shared entity metadata editing', () => {

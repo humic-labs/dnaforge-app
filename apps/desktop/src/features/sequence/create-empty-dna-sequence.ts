@@ -15,7 +15,7 @@ import {
   NativeArtifactPublicationPendingError,
 } from '../../services/publish-native-artifact';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   buildSequencePackageDocument,
   serializeSequencePackageDocument,

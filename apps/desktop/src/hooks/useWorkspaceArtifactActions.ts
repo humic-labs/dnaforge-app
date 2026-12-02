@@ -13,7 +13,7 @@ import { usePageStore } from '../features/page';
 import { useDesignStore } from '../features/design';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { useToastStore } from '../stores/toast-store';
-import { findContainingPathBoundary } from '../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { soleWritableProjectRoot, writableProjectRoots } from '../shared/project-root-selection';
 import { registerContextualCatalogEntity } from '../db/workspace-catalog';
 import { createDesignArtifactFile } from '../db/workspace-artifacts';

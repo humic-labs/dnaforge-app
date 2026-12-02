@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { useSequencePackageHistory } from './useSequencePackageHistory';
 const ports = vi.hoisted(() => ({ readIndex: vi.fn(), readRevision: vi.fn(), fs: {} }));
 vi.mock('../../../platform', () => ({ platform: () => ({ fs: ports.fs }) }));

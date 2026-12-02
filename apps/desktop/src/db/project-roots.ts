@@ -1,5 +1,5 @@
 import { platform } from '../platform';
-import { stripTrailingSep } from '../shared/path-boundary';
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 
 interface ProjectRow {

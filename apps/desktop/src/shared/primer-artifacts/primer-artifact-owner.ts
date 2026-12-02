@@ -2,7 +2,7 @@ import { readRetainedPrimerSource, type PrimerRestoreSelection } from './primer-
 import { readBoundPrimerArtifact } from '../primers/primer-artifact';
 import { withUserMessage } from '@waypoint/user-messages';
 import type { createPrimerRecoveryServices } from './primer-recovery-owner';
-import type { LimsEntityActionInput } from '../lims';
+import type { LimsEntityActionInput } from '@waypoint/scientific-artifacts/shared/lims';
 import type { ArtifactRegistryOperations } from '../artifact-operation-ports';
 import type { createCatalogRepository } from '../catalog-repository';
 import type { SequenceDocumentResolver } from '../sequence-document-location';
@@ -17,8 +17,8 @@ import { primerArtifactRelativePath } from './primer-artifact-path';
 import { readPrimerById } from './primer-repository';
 import type { ArtifactIO } from '../artifact-io';
 import type { buildInlineDnaSequenceRef } from '../registry-artifacts/dna-sequence-value';
-import type { LimsEntity } from '../lims';
-import type { CreatePrimerInput, Primer, PrimerOrigin, DeleteResult } from './types';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
+import type { CreatePrimerInput, Primer, PrimerOrigin, DeleteResult } from '@waypoint/scientific-artifacts/shared/primers/types';
 import type { PrimerTmCalculationService } from '../primer-tm-contract';
 import type { ScientificAcceptedDocumentRevision } from '@waypoint/domain-services';
 import {
@@ -53,9 +53,9 @@ import {
   type PrimerTmCalculationV1,
   type PrimerArtifactContentRevisionInput,
   type PrimerAnnealingSegment,
-} from './primer-artifact';
+} from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
 import { scientificIdentityPath } from '@waypoint/scientific-objects';
-import { pathRelativeToBoundary } from '../path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   NativeArtifactPublicationPendingError,
   type ScientificArtifactPort,

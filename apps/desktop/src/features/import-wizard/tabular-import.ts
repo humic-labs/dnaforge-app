@@ -1,4 +1,4 @@
-import type { LimsImportPlan, LimsImportPlanRecord } from '../../shared/lims';
+import type { LimsImportPlan, LimsImportPlanRecord } from '@waypoint/scientific-artifacts/shared/lims';
 import { createLimsImportPlan } from '../lims/ingress';
 
 export interface TabularImportEntry {

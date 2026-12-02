@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseResourcePath, parseWorkspacePath } from './path';
+import { parseResourcePath, parseWorkspacePath, validateWorkspaceRelativePath } from './path';
 import { pathCollisionKey, validateMaterializedTree, validatePathMove } from './path';
 
 function workspacePath(value: string) {
@@ -14,6 +14,7 @@ describe('portable paths', () => {
     ['', 'empty'],
     ['/absolute', 'absolute'],
     ['C:/drive', 'drive-qualified'],
+    ['C:foo.gb', 'drive-qualified'],
     ['a\\b', 'backslash'],
     ['a//b', 'empty-segment'],
     ['a/./b', 'dot-segment'],
@@ -30,6 +31,7 @@ describe('portable paths', () => {
     [[...Array<string>(6)].map(() => 'x'.repeat(200)).join('/'), 'path-too-long'],
   ] as const)('rejects %j as %s', (value, kind) => {
     expect(parseWorkspacePath(value)).toEqual({ ok: false, error: { kind } });
+    expect(validateWorkspaceRelativePath(value)).toEqual({ ok: false, error: { kind } });
   });
 
   it('normalizes display spelling to NFC and retains slash-separated structure', () => {

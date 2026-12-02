@@ -53,7 +53,7 @@ fn parse_gff3_impl(
     expected_circular: Option<bool>,
 ) -> Result<ParsedGff3> {
     let file = File::open(gff3_path)
-        .map_err(|e| IndexerError::GenbankParseFailed(format!("{}: {}", gff3_path.display(), e)))?;
+        .map_err(|e| IndexerError::Gff3ParseFailed(format!("{}: {}", gff3_path.display(), e)))?;
 
     let reader: Box<dyn Read> = {
         let mut buffered = BufReader::new(file);
@@ -71,27 +71,24 @@ fn parse_gff3_impl(
     let mut embedded_fasta_id: Option<String> = None;
     let mut in_fasta_section = false;
     let mut seqid_seen: Option<String> = None;
-    let (mut sequence_region_lengths, circular_sequence_ids, globally_circular) =
-        discover_gff3_metadata(gff3_path)?;
+    let mut sequence_region_lengths: HashMap<String, u64> = HashMap::new();
+    let mut circular_sequence_ids: HashSet<String> = HashSet::new();
+    let mut metadata_discovered = false;
     if let (Some(expected), Some(length)) = (expected_seqid, expected_length) {
         sequence_region_lengths
             .entry(expected.to_string())
             .or_insert(length);
     }
-    let mut circular_sequence_ids = circular_sequence_ids;
     if expected_circular == Some(true) {
         if let Some(expected) = expected_seqid {
             circular_sequence_ids.insert(expected.to_string());
         }
     }
-    let mut topology = if globally_circular {
+    let mut topology = if expected_circular == Some(true) {
         Topology::Circular
     } else {
         Topology::Linear
     };
-    if expected_circular == Some(true) {
-        topology = Topology::Circular;
-    }
     let mut observed_sequence_lengths: HashMap<String, u64> = HashMap::new();
 
     for (lineno, line) in BufReader::new(reader).lines().enumerate() {
@@ -118,7 +115,7 @@ fn parse_gff3_impl(
                     gff3_path.display()
                 ));
             }
-            embedded_fasta.extend_from_slice(line.as_bytes());
+            embedded_fasta.extend(line.bytes().filter(|b| !b.is_ascii_whitespace()));
             continue;
         }
 
@@ -157,6 +154,18 @@ fn parse_gff3_impl(
         let mut row = match parse_row(&line) {
             Ok(row) => row,
             Err(error) => {
+                if !metadata_discovered {
+                    metadata_discovered = true;
+                    let (discovered_lengths, discovered_circular, globally_circular) =
+                        discover_gff3_metadata(gff3_path)?;
+                    for (seqid, length) in discovered_lengths {
+                        sequence_region_lengths.entry(seqid).or_insert(length);
+                    }
+                    circular_sequence_ids.extend(discovered_circular);
+                    if globally_circular {
+                        topology = Topology::Circular;
+                    }
+                }
                 let repaired = repair_reversed_circular_virtual_interval(
                     &line,
                     line.split('\t')
@@ -287,7 +296,7 @@ fn parse_gff3_impl(
         }
     }
     if features_in_order.is_empty() && !allow_empty_features {
-        return Err(IndexerError::GenbankParseFailed(format!(
+        return Err(IndexerError::Gff3ParseFailed(format!(
             "{}: GFF3 input contained no feature rows",
             gff3_path.display()
         ))
@@ -744,7 +753,7 @@ fn discover_gff3_metadata(
     gff3_path: &Path,
 ) -> Result<(HashMap<String, u64>, HashSet<String>, bool)> {
     let file = File::open(gff3_path)
-        .map_err(|e| IndexerError::GenbankParseFailed(format!("{}: {}", gff3_path.display(), e)))?;
+        .map_err(|e| IndexerError::Gff3ParseFailed(format!("{}: {}", gff3_path.display(), e)))?;
     let reader: Box<dyn Read> = {
         let mut buffered = BufReader::new(file);
         let buf = buffered.fill_buf().unwrap_or(&[]);
@@ -760,6 +769,9 @@ fn discover_gff3_metadata(
     let mut globally_circular = false;
     for line in BufReader::new(reader).lines() {
         let line = line?;
+        if line == "##FASTA" {
+            break;
+        }
         if let Some(value) = line.strip_prefix("##sequence-region ") {
             let mut fields = value.split_whitespace();
             let seqid = fields.next();
@@ -1786,5 +1798,24 @@ mod tests {
             vec!["forward", "reverse"]
         );
         std::fs::remove_file(&attributes).ok();
+    }
+
+    #[test]
+    fn embedded_fasta_strips_inline_whitespace_and_errors_are_typed() {
+        let with_spaces = write_temp(
+            "embedded_fasta_whitespace",
+            "##gff-version 3\n\
+             chr1\ttest\tgene\t1\t8\t.\t+\t.\tID=g1;Name=g1\n\
+             ##FASTA\n\
+             >chr1\n\
+             AC GT\tTA GC \n",
+        );
+        let parsed = parse_gff3(&with_spaces, None).unwrap();
+        assert_eq!(parsed.record.sequence, b"acgttagc");
+        std::fs::remove_file(&with_spaces).ok();
+
+        let err = parse_gff3(Path::new("/nonexistent/missing.gff3"), None).unwrap_err();
+        let typed = err.downcast_ref::<IndexerError>().expect("typed error");
+        assert_eq!(typed.code(), "GFF3_PARSE_FAILED");
     }
 }

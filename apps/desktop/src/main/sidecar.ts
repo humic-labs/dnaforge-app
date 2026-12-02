@@ -460,11 +460,23 @@ function spawnSidecarProcess(
     const apiDir = resolveApiDir(app.getAppPath());
     const python = resolveDevPython(apiDir);
     const agentToolsDir = join(apiDir, '../../packages/core/agent-tools');
+    const candidateGuardianPath =
+      process.platform === 'win32'
+        ? resolveProcessGuardianPath({
+            appPath: app.getAppPath(),
+            resourcesPath: process.resourcesPath,
+            isPackaged: false,
+          })
+        : undefined;
     const sourceLaunch = resolveDevelopmentSidecarLaunch({
       pythonPath: python,
       apiDir,
       apiPort,
       ownerPid: process.pid,
+      guardianPath:
+        candidateGuardianPath && existsSync(candidateGuardianPath)
+          ? candidateGuardianPath
+          : undefined,
     });
 
     console.log(

@@ -41,11 +41,11 @@ import {
   settleDatabaseRegisteredRecordInTx,
 } from './org-registry-local-mutations';
 
-import { validateSequenceSchemaPropertyFields } from '../shared/sequence-entity-schema';
+import { validateSequenceSchemaPropertyFields } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { readNativeSequenceClassificationReview } from './native-sequence-classification-review';
 import { registrySourceEligibilitySql } from './registry-source-eligibility';
 import {
@@ -172,7 +172,7 @@ import {
   type LimsEntityHistoryInput,
   type LimsSchemaRevisionRow,
   type LimsBackfillRegistryIdsResult,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 import {
   backfillLimsRegistryIdsInDb as backfillLimsRegistryIdsCoreInDb,

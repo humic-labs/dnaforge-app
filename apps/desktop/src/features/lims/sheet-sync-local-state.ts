@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { platform } from '../../platform';
 import { resolveWorkspaceScope } from '../../db/workspace-catalog';
-import { normalizePathForBoundary } from '../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { sha256Hex } from '../primers/public/primer-artifact';
 import type { SheetSyncConnection } from './sheet-sync-connection';
 

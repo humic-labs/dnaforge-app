@@ -3,7 +3,7 @@ import type { AnnotationDocumentApplyResponse } from '@waypoint/api-client';
 import {
   sequenceDocumentKey,
   type SequenceDocumentRef,
-} from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { assertWorkspaceEditorsSettled } from '../../services/workspace-editor-mutation-state';
 import { useToastStore } from '../../stores/toast-store';
 import { useCanvasStore } from '../canvas/store';

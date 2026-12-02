@@ -35,7 +35,7 @@ import {
   restorePrimerArtifactBytes,
   rewriteAffectedPrimerArtifacts,
 } from './relocate-primer-artifacts';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import {
   withDeclaredWorkspaceMutation,

@@ -1,5 +1,5 @@
-import { buildMutationProteinContext } from '../alignment-manager/public/mutation-protein-context';
-import { mutationProteinProductSchema } from '../alignment-manager/public/mutation-protein-product';
+import { buildMutationProteinContext } from './api/mutation-protein-context';
+import { mutationProteinProductSchema } from './api/mutation-protein-product';
 import { alleleStructureRequest } from './inspection-allele';
 import { z } from 'zod';
 import {

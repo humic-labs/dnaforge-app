@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cdsReplacementZoomPresentation } from '@waypoint/platform';
+import { cdsReplacementZoomPresentation } from '@waypoint/sequence-utils/rendering';
 import { computeSequenceRevealMetrics } from '../../../genome-renderer/src/renderers/pixi/shared/track-layout';
 import {
   MIN_ZOOM,

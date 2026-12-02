@@ -9,7 +9,7 @@ import {
   listImportableSheets,
   type LimsImportPlan,
   type LimsSchemaDefinitionView,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type { ImportItem, SpreadsheetImport } from '../workspace-loader/import-wizard-state';
 import { importItemSourcePath } from '../workspace-loader/import-wizard-state';
 import { getExtension } from '../../utils/fileTypes';

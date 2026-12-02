@@ -6,7 +6,7 @@ import { isTabDirty } from './artifact-document-lifecycle';
 import type { PanelState, Tab, TabType } from './types';
 import { sequenceDisplayName } from '../../shared/sequence-presentation';
 import type { EntityColorContext } from '../../shared/entity-color-family';
-import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { sequenceDocumentModel } from '../sequence/store';
 import {
   getCurrentCatalogFileForEntity,

@@ -14,8 +14,8 @@ import {
   type LimsImportPlan,
   type LimsRegistrySummaryPage,
   type LimsSchemaDefinitionView,
-} from '../../shared/lims';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import {
   createImportAttemptId,

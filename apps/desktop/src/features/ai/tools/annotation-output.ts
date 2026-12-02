@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { isSafeWorkspaceRelativePath } from '../../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { parseAnnotationOutputFile } from '../../sequence/annotation-output-client';

@@ -14,7 +14,7 @@ import {
 } from '../../../shared/parse-sequence-file';
 import { validateTraceQuality } from '../../trace/public';
 import { resetWorkspaceSyncRendererGenerationsForTest } from '../../../services/workspace-sync-renderer-generation';
-import type { SequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 const io = vi.hoisted(() => ({
   readFile: vi.fn<(path: string) => Promise<Uint8Array>>(),

@@ -8,7 +8,7 @@ import { platform } from '../../platform';
 import { useCanvasStore } from '../canvas/store';
 import type { Tab } from '../canvas/types';
 import { managedSequenceRepository } from '../sequence/managed-sequence-repository';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export async function promotePreviewTab(
   receipt: ExternalPreviewReceipt,

@@ -1,1 +1,1 @@
-export * from '../../shared/primers/primer-schema-contract';
+export * from '@waypoint/scientific-artifacts/shared/primers/primer-schema-contract';

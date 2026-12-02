@@ -30,15 +30,15 @@ import {
   primerSequenceValidationMessage,
   validatePrimerSequence,
 } from '../primers/primer-validation';
-import { parseIdtOligoNotation } from '../../shared/primer-artifacts/oligo-modifications';
-import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '../../shared/primer-artifacts/primer-schema-contract';
+import { parseIdtOligoNotation } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
+import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '@waypoint/scientific-artifacts/shared/primers/primer-schema-contract';
 import { getLimsSchemas } from '../lims/operations';
 import {
   primerArtifactMetadataFields,
   type PrimerEntitySchemaSnapshot,
 } from '../primers/public/primer-artifact';
 import { confirmDialog } from '../../components/confirm-dialog-store';
-import type { LimsRegistryPreview } from '../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import type { EntityDetailsDefinition, EntityDetailsValues } from './types';
 
 export async function oligoDefinition(

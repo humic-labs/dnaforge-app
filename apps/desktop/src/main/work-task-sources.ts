@@ -1,4 +1,4 @@
-import { ENTITY_ARTIFACT_CURRENT_SCHEMA, parseEntityArtifact } from '../shared/entity-artifact';
+import { ENTITY_ARTIFACT_CURRENT_SCHEMA, parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { parseLimsTemporalField } from '@waypoint/scientific-artifacts/shared/lims-temporal';
 import type Database from 'better-sqlite3';
 import {
@@ -15,7 +15,7 @@ import {
   parseLimsSchemaFields,
   type LimsEntity,
   type LimsEntityRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type { WorkProject } from '../shared/work-tasks-ipc';
 import { getSchemaRevisionForEntity } from './lims-engine-core';
 import { workRefused } from './work-task-projects';

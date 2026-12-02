@@ -5,7 +5,7 @@ import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   type ManagedSequenceContentSummary,
   type ManagedSequenceDocumentRef,
-} from './managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   managedSequenceRegistryFields,
   projectSequencePackageRegistrySchema,

@@ -4,7 +4,7 @@ import {
   parseProviderObjectReference,
   type ProviderObjectReference,
   type ProviderReferenceResolution,
-} from '../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { queryProviderBindingCandidates } from './catalog-provider-bindings';
 import {
   resolveProviderReference,

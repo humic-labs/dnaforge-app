@@ -51,6 +51,7 @@ import numpy as np
 from ..compute_scheduling import prefer_current_thread
 from .dna_coverage_shellout import (
     DnaCoverageError,
+    DnaCoverageNotFoundError,
     coverage_engine_identity,
     run_build_base_layer,
     run_coverage_tile,
@@ -875,6 +876,12 @@ def _load_cached_base_layer(path: Path) -> np.ndarray:
     return base
 
 
+def _can_fallback_from_rust_coverage_error(exc: DnaCoverageError) -> bool:
+    if exc.code == "UNSUPPORTED_PLATFORM":
+        return True
+    return isinstance(exc, DnaCoverageNotFoundError) and "DNA_COVERAGE_PATH" not in os.environ
+
+
 def _build_base_layer(
     resolved: str,
     resolved_index: Optional[str],
@@ -882,17 +889,6 @@ def _build_base_layer(
     chrom: str,
     chrom_len: int,
 ) -> tuple[np.ndarray, Optional[int]]:
-    """Stream the whole chromosome and return a length-BASE_BINS float32 array of
-    PEAK per-base depth per base-bin. Never allocates a full-span array.
-
-    Per base-bin peak is computed by, for each WINDOW_BP window, building a local
-    per-base depth (difference array over the window only), then max-pooling each
-    base-bin slice that falls in the window. Reads spanning the window edge are
-    clipped to the window — correct for PEAK because a read contributes the same
-    +1 depth on both sides of the cut, and the per-base-bin max is taken over the
-    union of windows the bin touches (a base-bin never straddles a window edge:
-    WINDOW_BP is chosen as a multiple of the base-bin size below).
-    """
     if (
         use_rust_coverage()
         and not _is_remote_bam(resolved)
@@ -915,6 +911,9 @@ def _build_base_layer(
             return np.load(tmp_name, allow_pickle=False).astype(
                 np.float32, copy=False
             ), summary.get("alignedBaseCount")
+        except DnaCoverageError as exc:
+            if not _can_fallback_from_rust_coverage_error(exc):
+                raise
         finally:
             try:
                 os.unlink(tmp_name)
@@ -964,6 +963,9 @@ def _build_base_layer(
     return base, aligned_base_count
 
 
+_DEFAULT_BUILD_BASE_LAYER = _build_base_layer
+
+
 def _build_base_layer_to_path(
     resolved: str,
     resolved_index: Optional[str],
@@ -979,27 +981,32 @@ def _build_base_layer_to_path(
     the Rust helper is disabled; it must not be the default for local BAMs.
     """
     if (
-        use_rust_coverage()
+        _build_base_layer is _DEFAULT_BUILD_BASE_LAYER
+        and use_rust_coverage()
         and not _is_remote_bam(resolved)
         and not (resolved_index is not None and _is_remote_bam(resolved_index))
     ):
-        summary = run_build_base_layer(
-            bam_path=Path(resolved),
-            chrom=chrom,
-            out_path=out_path,
-            base_bins=BASE_BINS,
-            window_bp=WINDOW_BP,
-            threads=_coverage_htslib_threads(),
-            index_path=Path(resolved_index) if resolved_index is not None else None,
-            reference_fasta=(
-                Path(resolved_reference) if resolved_reference is not None else None
-            ),
-        )
-        return (
-            summary["provenance"],
-            summary["maxDepth"],
-            summary.get("alignedBaseCount"),
-        )
+        try:
+            summary = run_build_base_layer(
+                bam_path=Path(resolved),
+                chrom=chrom,
+                out_path=out_path,
+                base_bins=BASE_BINS,
+                window_bp=WINDOW_BP,
+                threads=_coverage_htslib_threads(),
+                index_path=Path(resolved_index) if resolved_index is not None else None,
+                reference_fasta=(
+                    Path(resolved_reference) if resolved_reference is not None else None
+                ),
+            )
+            return (
+                summary["provenance"],
+                summary["maxDepth"],
+                summary.get("alignedBaseCount"),
+            )
+        except DnaCoverageError as exc:
+            if not _can_fallback_from_rust_coverage_error(exc):
+                raise
 
     base, aligned_base_count = _build_base_layer(
         resolved,
@@ -1057,20 +1064,24 @@ def _local_coverage_tile(
         and not _is_remote_bam(resolved)
         and not (resolved_index is not None and _is_remote_bam(resolved_index))
     ):
-        result = _coverage_tile_from_rust(
-            bam_path=resolved,
-            chrom=chrom,
-            start=start,
-            end=end,
-            bins=actual_bins,
-            bin_size_bp=bin_size_bp,
-            index_path=resolved_index,
-            reference_fasta=resolved_reference,
-        )
+        try:
+            result = _coverage_tile_from_rust(
+                bam_path=resolved,
+                chrom=chrom,
+                start=start,
+                end=end,
+                bins=actual_bins,
+                bin_size_bp=bin_size_bp,
+                index_path=resolved_index,
+                reference_fasta=resolved_reference,
+            )
 
-        if check_cancelled is not None:
-            check_cancelled()
-        return result
+            if check_cancelled is not None:
+                check_cancelled()
+            return result
+        except DnaCoverageError as exc:
+            if not _can_fallback_from_rust_coverage_error(exc):
+                raise
 
     bin_size = actual_bin
     out = np.zeros(actual_bins, dtype=np.float32)
@@ -1303,22 +1314,29 @@ def _load_or_build_base_layer(
                     return _load_cached_base_layer(cache_path), chrom_len
                 except (OSError, ValueError):
                     pass
-            base, aligned_base_count = _build_base_layer(
-                resolved, resolved_index, resolved_reference, chrom, chrom_len
-            )
             try:
-                _atomic_write_npy(cache_path, base)
+                provenance, max_depth, aligned_base_count = _build_base_layer_to_path(
+                    resolved,
+                    resolved_index,
+                    resolved_reference,
+                    chrom,
+                    chrom_len,
+                    cache_path,
+                )
                 _write_base_layer_manifest(
                     cache_path,
                     chrom=chrom,
                     chrom_len=chrom_len,
-                    max_depth=float(np.max(base)),
-                    provenance={"method": "python-window-base-layer", "exact": True},
+                    max_depth=max_depth,
+                    provenance=provenance,
                     aligned_base_count=aligned_base_count,
                 )
+                return _load_cached_base_layer(cache_path), chrom_len
             except OSError:
-                pass
-            return base, chrom_len
+                base, _aligned_base_count = _build_base_layer(
+                    resolved, resolved_index, resolved_reference, chrom, chrom_len
+                )
+                return base, chrom_len
 
     base, _aligned_base_count = _build_base_layer(
         resolved, resolved_index, resolved_reference, chrom, chrom_len

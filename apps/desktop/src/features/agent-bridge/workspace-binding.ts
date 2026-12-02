@@ -1,6 +1,6 @@
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
 import { workspaceScopeFromState } from '../../stores/workspaceStore';
-import { normalizePathForBoundary } from '../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { legacyProjectScope, type AgentProjectScope } from '../../shared/agent-project-scope';
 
 const FOLDER_BINDING_PREFIX = 'folder:';

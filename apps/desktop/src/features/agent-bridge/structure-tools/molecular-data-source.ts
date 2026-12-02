@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { platform } from '../../../platform';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { isPathInsideBoundary } from '../../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { getUserFolders, resolveMultiRootPath } from '../../workspace/path-resolve';
 import { sha256Hex } from '../../structure-drawer/api/protein-identity';
 import { molecularDataPublicationSchema } from '../../page/embeds/structure3d/utils/molecularData';

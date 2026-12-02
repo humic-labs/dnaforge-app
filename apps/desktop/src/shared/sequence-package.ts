@@ -31,7 +31,7 @@ import {
   type EntitySchemaRevisionSnapshot,
   type SchemaBoundEntityRelationship,
   type SchemaBoundSequenceEntityMetadata,
-} from './sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 
 export {
   BUILTIN_SEQUENCE_SCHEMA_ID,
@@ -40,13 +40,13 @@ export {
   DEFAULT_SEQUENCE_ENTITY_METADATA,
   createDefaultSequenceEntityMetadata,
   createDefaultPlasmidEntityMetadata,
-} from './sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 export type {
   EntitySchemaFieldSnapshot,
   EntitySchemaRevisionSnapshot,
   SchemaBoundEntityRelationship,
   SchemaBoundSequenceEntityMetadata,
-} from './sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 
 export {
   SEQUENCE_ASSETS_DIR,

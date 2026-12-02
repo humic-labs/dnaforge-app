@@ -1,4 +1,4 @@
-import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export function sequenceTabManagedDocument<T extends { kind: string }>(
   documentRef: T

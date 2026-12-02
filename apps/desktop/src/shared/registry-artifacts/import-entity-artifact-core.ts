@@ -2,13 +2,13 @@ import type { createEntityArtifactOwner } from './entity-artifact-owner';
 import type { createCatalogRepository } from '../catalog-repository';
 import type { ArtifactHistoryPort } from '../artifact-operation-ports';
 
-import { pathRelativeToBoundary } from '../path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   LIMS_GIT_EXPORT_RELATIVE_PATH,
   type LimsApplyImportBatchResult,
   type LimsImportPlan,
   type LimsImportPlanRecord,
-} from '../lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { sha256Hex } from '../sha256';
 
 import {
@@ -20,7 +20,7 @@ import {
   serializeEntityArtifact,
   type EntityArtifactRelationshipV1,
   type EntityArtifactV2,
-} from '../entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import type {
   ApplyAcceptedLimsImportPlanOperation,
   LimsImportFileProvenance,
@@ -28,7 +28,7 @@ import type {
 import type { ImportSetMemberV1, ImportSetSourceInput } from './import-set-core';
 import type { PersistImportSetOperation } from './import-set-core';
 import type { ArtifactIO } from '../artifact-io';
-import { classifyLimsEntityFieldIssues, requireSupportedLimsFieldDefinitions } from '../lims';
+import { classifyLimsEntityFieldIssues, requireSupportedLimsFieldDefinitions } from '@waypoint/scientific-artifacts/shared/lims';
 
 export interface ImportedEntityArtifactDependencies {
   fs: Pick<ArtifactIO['fs'], 'exists' | 'readTextFile' | 'writeWorkspaceTextFileAtomic'>;

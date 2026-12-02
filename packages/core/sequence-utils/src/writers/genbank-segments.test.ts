@@ -107,6 +107,7 @@ describe('serializeGenBank — join() is emitted from segments, not only from _l
       direction: -1,
     };
     const out = serializeGenBank({
+      id: 'plasmid',
       name: 'plasmid',
       sequence: 'ACGT'.repeat(50),
       length: 200,

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { useVerificationStore } from '../../alignment-manager/store/index';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { contentFingerprint } from '../../../db/entity-substrate/adapter';
 import { loadSequenceDocumentBiologyFile, resolveMultiRootPath } from './path-utils';
 

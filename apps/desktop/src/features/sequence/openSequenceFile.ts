@@ -51,7 +51,7 @@ import {
   sequenceDocumentKey,
   type ManagedSequenceDocumentRef,
   type SequenceDocumentRef,
-} from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { managedSequenceRepository } from './managed-sequence-repository';
 import {
   catalogSequenceDocumentRef,

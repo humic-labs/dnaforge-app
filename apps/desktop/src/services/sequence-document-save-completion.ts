@@ -12,7 +12,7 @@ import {
   sequencePackagePaths,
 } from '../db/sequence-package';
 import { platform } from '../platform';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export interface SavedSequenceDocument {
   documentId: string;

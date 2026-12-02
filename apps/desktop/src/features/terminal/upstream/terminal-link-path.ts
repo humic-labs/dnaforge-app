@@ -2,7 +2,7 @@
  *  Copyright (c) Microsoft Corporation. All rights reserved.
  *  Licensed under the MIT License. See LICENSE.txt for license information.
  *--------------------------------------------------------------------------------------------*/
-import { isAbsolutePathLike } from '../../../shared/path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export function resolveTerminalLinkPath(
   link: string,

@@ -1,5 +1,5 @@
 import { platform } from '../platform';
-import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '../shared/path-boundary';
+import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { escapeLikeWildcards } from './catalog-reference-search';
 
 export interface CurrentFileByFilename {

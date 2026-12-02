@@ -1,4 +1,4 @@
-import { TRANSCRIPT_INTRON_STYLE } from '@waypoint/platform';
+import { TRANSCRIPT_INTRON_STYLE } from '@waypoint/sequence-utils/rendering';
 
 import type { WebGLThemeMode } from '../shared/theme';
 import { writePackedBpCoordinate } from './bp-coordinate-packing';

@@ -3,7 +3,7 @@ import {
   initializeHostedWorkspaceSession,
 } from '../../hosted/controller';
 import { hostedWorkspaceIdFromInput, parseHostedFsPath } from '../../hosted/paths';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { createWorkspaceSessionFileCommands } from './session-file-commands';
 
 export const electronWorkspaceSessionController = hostedWorkspaceSessionController;

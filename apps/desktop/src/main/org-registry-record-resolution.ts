@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { WorkspaceSyncAccessListing } from '../shared/workspace-sync-ipc';
 import { updateWorkspaceSyncAccessRecord } from './workspace-sync-access-record';
 import type {

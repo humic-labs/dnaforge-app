@@ -3,7 +3,7 @@ import {
   normalizePathForBoundary,
   resolveContainingPathBoundary,
   type PathBoundaryResolution,
-} from '../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export interface ResolveActiveImportRootInput {
   folders: WorkspaceFolder[];

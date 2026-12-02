@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CDS_GLYPH_STYLE } from '@waypoint/platform';
+import { CDS_GLYPH_STYLE } from '@waypoint/sequence-utils/rendering';
 import { drawTranslationLabels1D } from '../translation-labels-1d';
 import {
   getRecordingLog,

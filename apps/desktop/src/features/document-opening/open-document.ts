@@ -19,7 +19,7 @@ import type { OpenDocumentRequest, OpenFileDocumentRequest } from './types';
 import { registerPendingReadableContent } from '../../lib/readable-content-telemetry';
 import { beginPdfRead } from '../pdf/public/telemetry';
 import { TRACK_VIEW_SUFFIX } from '../../shared/track-view';
-import { MOLECULAR_DOCUMENT_FILE_SUFFIX } from '../../shared/registry-file-types';
+import { MOLECULAR_DOCUMENT_FILE_SUFFIX } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import { requestGenomeViewFileOpen } from '../sequence/public/genome-view-open-request';
 import { beginImageOpenRequest, admitImageOpen } from './image-view-lifecycle';
 import { resolveFilesystemDocumentTarget } from './filesystem-target';

@@ -7,7 +7,7 @@ import {
 import { locateSequencePackageMetaPath } from '../../db/sequence-package-io';
 import { getCurrentCatalogFileForEntity, markCatalogFileMissing } from '../../db/workspace-catalog';
 import { platform } from '../../platform';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resumeDesignArtifactMirror, retireDesignArtifactMirror } from './design-artifact-mirror';
 
 interface CurrentDesignArtifactBinding {

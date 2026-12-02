@@ -38,7 +38,7 @@ import type { QuickLookPackageReceipt } from '../../shared/file-association-ipc'
 import { DEFAULT_INDEXED_ANNOTATION_MAPPER_POLICY } from '../../shared/indexed-genome';
 import { isDesktopRuntime } from '../../utils/environment';
 import { createRuntimeProfile, type RuntimeProfile } from '../../shared/runtime-profile';
-import type { LimsImportPlan } from '../../shared/lims';
+import type { LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
 import type { DrawerType } from '../../features/sequence/hooks/useDrawerState';
 import {
   clearRequestedSequenceDrawer,
@@ -1425,7 +1425,7 @@ async function registerScenarioSequenceSources(scenario: AppScenario): Promise<v
   if (!scenario.sequenceSources) return;
 
   const [{ bindCatalogEntityToFile, registerCatalogEntity }, { findContainingPathBoundary }] =
-    await Promise.all([import('../../db/workspace-catalog'), import('../../shared/path-boundary')]);
+    await Promise.all([import('../../db/workspace-catalog'), import('@waypoint/scientific-artifacts/shared/path-boundary')]);
 
   for (const [documentId, source] of Object.entries(scenario.sequenceSources)) {
     if (source.sequenceDocument?.kind === 'managed-sequence') continue;

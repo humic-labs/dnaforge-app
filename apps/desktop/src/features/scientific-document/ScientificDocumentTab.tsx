@@ -34,7 +34,7 @@ import {
   useWorkspaceStore,
   type WorkspaceFolder,
 } from '../../stores/workspaceStore';
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   addProtocolStep,
   appendProtocolRunTextAmendment,

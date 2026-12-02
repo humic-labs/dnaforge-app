@@ -48,19 +48,19 @@ import {
   createAssemblyDispatcher,
   legacyStatusToAssemblyState,
   normalizeAssemblyDesign,
-} from '../assembly/dispatcher';
+} from './assembly-engine/dispatcher';
 import {
   acceptedAssemblyVersionActivatesDesign,
   appendAcceptedAssemblyVersionToDesign,
-} from '../assembly/accepted-finalization';
-import { sequenceDesignFromAcceptedAssemblyVersion } from '../assembly/accepted-reopen';
-import type { AcceptedAssemblyVersion } from '../assembly/accepted-types';
+} from './assembly-engine/accepted-finalization';
+import { sequenceDesignFromAcceptedAssemblyVersion } from './assembly-engine/accepted-reopen';
+import type { AcceptedAssemblyVersion } from './assembly-engine/accepted-types';
 import type { RichSequenceFragment } from '../sequence-clipboard/rich-sequence-clipboard';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../junction-workbench/AssemblyWorkbenchReducer';
-import { reconcileAssemblyWorkbenchState } from '../junction-workbench/AssemblyWorkbenchIdentity';
+} from './workbench/AssemblyWorkbenchReducer';
+import { reconcileAssemblyWorkbenchState } from './workbench/AssemblyWorkbenchIdentity';
 import {
   recomputePrimers,
   updatePrimerPbsLength,
@@ -70,9 +70,7 @@ import {
   computeOverhangSequence,
   computePbsSequence,
   forwardSpacerIsSeparateCargo,
-  computeGoldenGateJunctions,
   computeGoldenGatePrimers,
-  isGoldenGateJunctionOffsetLocked,
   reverseComplement,
   spacerContributesToAnnealing,
   identifyJunctions,
@@ -80,8 +78,8 @@ import {
 } from './algorithms/draft-assembly';
 import { switchAssemblyMethodPreservingDraft } from './assembly-method-drafts';
 
-import { createAppTmCalculator, useSettingsStore } from '../junction-workbench/settings';
-import { deriveAssemblyIssues } from '../assembly/issues/assembly-issues';
+import { createAppTmCalculator, useSettingsStore } from '../../shared/cloning/pcr-settings';
+import { deriveAssemblyIssues } from './assembly-engine/assembly-issues';
 import {
   collectInternalCutSiteMarkers,
   markerHighlightRange,
@@ -2197,86 +2195,22 @@ export const useDesignStore = create<DesignState & DesignActions>()(
           const design = state.designs[designId];
           if (!design || !design.goldenGateJunctions || !design.goldenGateConfig) return state;
 
-          const targetJunction = design.goldenGateJunctions.find(
-            (junction) => junction.junctionIndex === junctionIndex
-          );
-          if (!targetJunction || isGoldenGateJunctionOffsetLocked(targetJunction)) return state;
-
-          const offsetOverrides = new Map<number, number>();
-          for (const junction of design.goldenGateJunctions) {
-            if (!isGoldenGateJunctionOffsetLocked(junction)) {
-              offsetOverrides.set(
-                junction.junctionIndex,
-                junction.junctionIndex === junctionIndex ? newOffset : junction.offset
-              );
-            }
-          }
-
-          const goldenGateJunctions = computeGoldenGateJunctions(
-            design.regions,
-            design.topology,
-            design.spacers,
-            design.goldenGateConfig.enzyme,
-            offsetOverrides
-          );
-
-          const existingPbsLengths = new Map<string, number>();
-          for (const pair of design.designPrimers) {
-            const fwdLen = pair.forward.pbs.end - pair.forward.pbs.start;
-            const revLen = pair.reverse.pbs.end - pair.reverse.pbs.start;
-            existingPbsLengths.set(`${pair.fragmentIndex}-forward`, fwdLen);
-            existingPbsLengths.set(`${pair.fragmentIndex}-reverse`, revLen);
-          }
-
-          const newPrimers = computeGoldenGatePrimers(
-            design.regions,
-            goldenGateJunctions,
-            design.topology,
-            design.goldenGateConfig.enzyme,
-            design.spacers,
-            design.primerDesignConstraints?.targetPcrTm ?? useSettingsStore.getState().defaultPcrTm,
-            createAppTmCalculator(design.pcrPolymerase)
-          );
-
-          const designPrimers = newPrimers.map((pair) => {
-            const fwdPbsLen = existingPbsLengths.get(`${pair.fragmentIndex}-forward`);
-            const revPbsLen = existingPbsLengths.get(`${pair.fragmentIndex}-reverse`);
-
-            return {
-              ...pair,
-              forward:
-                fwdPbsLen && fwdPbsLen !== pair.forward.pbs.end - pair.forward.pbs.start
-                  ? updatePrimerPbsLength(
-                      pair.forward,
-                      fwdPbsLen,
-                      design.regions,
-                      design.spacers,
-                      createAppTmCalculator(design.pcrPolymerase)
-                    )
-                  : pair.forward,
-              reverse:
-                revPbsLen && revPbsLen !== pair.reverse.pbs.end - pair.reverse.pbs.start
-                  ? updatePrimerPbsLength(
-                      pair.reverse,
-                      revPbsLen,
-                      design.regions,
-                      design.spacers,
-                      createAppTmCalculator(design.pcrPolymerase)
-                    )
-                  : pair.reverse,
-            };
+          const result = applyAssemblyWorkbenchCommand({
+            design,
+            viewState: createAssemblyWorkbenchViewState(design),
+            command: {
+              type: 'setGoldenGateOffset',
+              junctionIndex,
+              offset: newOffset,
+              expectedDesignVersion: design.version,
+            },
           });
+          if (result.status !== 'applied') return state;
 
           return {
             designs: {
               ...state.designs,
-              [designId]: {
-                ...design,
-                goldenGateJunctions,
-                designPrimers,
-                version: nextAssemblyVersion(design),
-                updatedAt: new Date(),
-              },
+              [designId]: result.nextDesign,
             },
           };
         });

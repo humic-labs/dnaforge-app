@@ -3,7 +3,7 @@ import {
   SEQUENCE_PACKAGE_PAYLOAD_DIR,
   SEQUENCE_PRIMERS_DIR,
 } from './sequence-package-contract';
-import { createDefaultSequenceEntityMetadata } from './sequence-entity-schema';
+import { createDefaultSequenceEntityMetadata } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 
 export function migrateSequencePackageV1ToV2(
   doc: Record<string, unknown>

@@ -22,13 +22,13 @@ import {
   type Result,
 } from '@waypoint/workspace-revisions';
 import { parsePrimerArtifact } from '../shared/primers/primer-artifact';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import {
   nativePlacementCoordinatesMatch,
   nativePlacementTargetMatches,
   nativeStrainRelationshipMatches,
   parseNativeStrainRelationships,
-} from './scientific-native-references';
+} from '@waypoint/scientific-artifacts/native-references';
 
 const must = <T, E>(result: Result<T, E>): T => {
   if (!result.ok)

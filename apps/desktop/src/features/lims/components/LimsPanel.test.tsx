@@ -35,7 +35,7 @@ import type {
   LimsRegisterEntityInput,
   LimsUpdateEntityInput,
   LimsUndoImportBatchInput,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { compareRegistrySummaries } from '../../../shared/lims-registry';
 import type { PlatformBridge } from '../../../platform/index';
 import {

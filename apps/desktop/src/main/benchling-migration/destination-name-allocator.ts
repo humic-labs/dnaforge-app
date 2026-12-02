@@ -15,7 +15,7 @@ import type {
 } from '../../shared/benchling-import-decision';
 import type { ProjectionDestination } from '../../shared/benchling-migration';
 import type { CatalogRecordPresentationKind } from '../../shared/catalog-entity';
-import { isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const PROTECTED_TOP_LEVEL_NAMES = new Set(['.git', '.dnaforge', '.forge', '.waypoint']);
 const WINDOWS_RESERVED_BASENAMES = new Set([

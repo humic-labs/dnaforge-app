@@ -2,7 +2,7 @@ import { mapPortableRecordRelationships } from '../shared/portable-record-relati
 import {
   hasScientificSequenceField,
   type PortableEntitySchemaRevisionSnapshot,
-} from '../shared/entity-schema';
+} from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   bindCatalogEntityToFile,
   deleteCatalogWorkspacePlacement,

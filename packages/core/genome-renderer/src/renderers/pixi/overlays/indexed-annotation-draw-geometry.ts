@@ -1,4 +1,4 @@
-import { TRANSCRIPT_INTRON_STYLE, intronTickPitch, intronTickAlpha } from '@waypoint/platform';
+import { TRANSCRIPT_INTRON_STYLE, intronTickPitch, intronTickAlpha } from '@waypoint/sequence-utils/rendering';
 import type { Graphics } from 'pixi.js';
 import type { Feature, RenderState } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';

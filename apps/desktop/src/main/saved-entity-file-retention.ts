@@ -4,7 +4,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { isSavedEntityMember } from '../shared/catalog-file-kind';
 import { retainedEntityMessage } from '../shared/workspace-file-trash';
 import { nativeWorkspaceEntityPhysicalRoot } from '../shared/native-workspace-manifest';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { readCatalogManifestSource, type CatalogSourceOwner } from './catalog-source-authority';
 import { ScientificObjectStore, hasAcceptedScientificWorkspace } from './scientific-object-store';
 import {

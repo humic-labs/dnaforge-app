@@ -29,7 +29,7 @@ import type {
   HostedAiTurnBindingRequest,
 } from '../shared/hosted-ai-gateway-ipc';
 import type { DestructiveFileConfirmRequest } from '../shared/agent-confirm-types';
-import { isPathInsideAnyBoundary } from '../shared/path-boundary';
+import { isPathInsideAnyBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { canonicalizePath, classifyToolCall } from './agent-sdk/tool-permission-policy';
 import { describeToolCallForConfirmation } from './agent-sdk/destructive-file-guard';
 import {

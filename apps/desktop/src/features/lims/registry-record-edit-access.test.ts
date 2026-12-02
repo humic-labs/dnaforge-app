@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toUserMessage } from '@waypoint/user-messages';
-import type { LimsRegistrySummary } from '../../shared/lims';
+import type { LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 import { registryRecordEditAccess } from './registry-record-edit-access';
 
 const summary = (path = '/projects/samples/pDEMO421'): LimsRegistrySummary =>

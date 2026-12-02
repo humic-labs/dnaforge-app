@@ -5,7 +5,7 @@ import {
   listImportableSheets,
   type LimsEntityKind,
   type LimsImportPlan,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import type { DryRunLimsImportInput } from '../../lims/ingress';
 import { prepareLimsImportReview } from '../../lims/import-review-client';

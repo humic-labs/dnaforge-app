@@ -17,7 +17,7 @@ import { sequenceTrackCommandSchema } from './sequence-track-command-schema';
 import type { AgentProjectScope } from '../../../shared/agent-project-scope';
 import { listSavedTrackViews } from '../../sequence/track-view-library';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { findContainingPathBoundary, pathIsAtOrUnder } from '../../../shared/path-boundary';
+import { findContainingPathBoundary, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveMultiRootPath } from './path-utils';
 import {
   resolveExplicitProjectRoot,

@@ -1,8 +1,8 @@
 import { platform } from '../platform';
 import { isSequencePackageFileKind } from './sequence-package';
 import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from './sequence-package-contract';
-import type { SequenceDocumentRef } from '../shared/managed-sequence-document';
-import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '../shared/path-boundary';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { SqliteIpcValue } from '../shared/sqlite-ipc';
 import { catalogNameSearch } from './catalog-name-search';
 

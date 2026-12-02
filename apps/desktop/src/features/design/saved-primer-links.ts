@@ -1,5 +1,13 @@
 import { reverseComplement } from '@waypoint/sequence-utils';
-import type { PrimerOligoCompositionV1 } from '../../shared/primer-artifacts/oligo-modifications';
+import type { PrimerOligoCompositionV1 } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
+import type {
+  SavedOligoBindingSnapshot,
+  SavedOligoSnapshot,
+} from '../../shared/cloning/saved-oligo-snapshot';
+export type {
+  SavedOligoBindingSnapshot,
+  SavedOligoSnapshot,
+} from '../../shared/cloning/saved-oligo-snapshot';
 import type {
   AssemblyMethod,
   DesignPrimer,
@@ -37,32 +45,6 @@ export interface AssemblyPrimerUse {
   tmC: number | null;
   chemistry: PrimerOligoCompositionV1 | null;
   sourceSite: AssemblyPrimerSourceSite | null;
-}
-
-export interface SavedOligoBindingSnapshot {
-  id: string;
-  documentId: string;
-  start: number;
-  end: number;
-  strand: 1 | -1;
-  placement: string;
-  confirmed: boolean;
-  sourceDigest: string | null;
-}
-
-export interface SavedOligoSnapshot {
-  oligoId: string;
-  catalogNumber: string;
-  name: string;
-  bases: string;
-  sequenceContentHash: string;
-  artifactRevision: number;
-  chemistry: PrimerOligoCompositionV1 | null;
-  bindingSequence: string | null;
-  tmC: number | null;
-  tmConcentrationNm: number | null;
-  tmModelLabel: string | null;
-  bindings: SavedOligoBindingSnapshot[];
 }
 
 export type SavedPrimerLinkState =

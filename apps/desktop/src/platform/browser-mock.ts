@@ -16,7 +16,7 @@ import {
   getMockGitStatusPorcelain,
   setFileTree,
 } from '../test/platform-mocks';
-import { isPathInsideAnyBoundary, normalizePathForBoundary } from '../shared/path-boundary';
+import { isPathInsideAnyBoundary, normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { STANDARD_SAMPLE_WORKSPACE_MANIFEST } from '../shared/sample-workspace-ipc';
 import { ASSEMBLY_COMPILED_BROAD_RASTER_WIRE_V1 } from '../shared/indexed-genome';
 import { deriveWorkspaceSyncStatus } from '../shared/cloud-sync-status';

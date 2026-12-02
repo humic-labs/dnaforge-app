@@ -7,12 +7,12 @@ import {
   getCurrentCatalogFileForEntity,
   findWorkspaceRootForPath,
 } from '../../db/workspace-catalog';
-import type { LimsRegistryPreview } from '../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   createSequenceEntityMetadataForSchema,
   resolvedEntitySchemaFields,
   BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT,
-} from '../../shared/sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import { validatedSequenceEntityRegistrationStatus } from '../../shared/entity-record';
 import { parseTextSequenceFileAsAnnotated } from '../../shared/parse-sequence-file';
 import { readStableWorkspaceGeneration } from '../../services/workspace-sync-renderer-generation';

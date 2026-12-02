@@ -3,7 +3,7 @@ import {
   LIMS_BUILTIN_ENTITY_SCHEMAS,
   type LimsImportPlan,
   type LimsImportPlanRecord,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 const mocks = vi.hoisted(() => ({
   files: new Map<string, string>(),

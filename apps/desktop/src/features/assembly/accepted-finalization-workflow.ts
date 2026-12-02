@@ -7,7 +7,7 @@ import {
 } from '@waypoint/user-messages';
 import { observeAssemblySaved } from './journey-telemetry';
 import { platform } from '../../platform';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useSequenceStore } from '../sequence/store';
 import {
@@ -44,13 +44,13 @@ import {
 } from './accepted-writer';
 import type { AcceptedAssemblyVersion } from './accepted-types';
 import type { PreparedFinalizationCandidate } from './accepted-finalization-preview';
-import type { ManagedSequenceDocumentRef } from '../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import {
   resolveReconcileWorkspaceRoot,
   runWorkspaceReconcileOperation,
 } from '../../services/workspace-operations';
-import { LIMS_GIT_EXPORT_RELATIVE_PATH } from '../../shared/lims';
+import { LIMS_GIT_EXPORT_RELATIVE_PATH } from '@waypoint/scientific-artifacts/shared/lims';
 import { fromPackageRelative, parseSequencePackageDocument } from '../../db/sequence-package';
 import { sequencePackagePaths } from '../../db/sequence-package';
 import {

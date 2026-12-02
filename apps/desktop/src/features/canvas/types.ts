@@ -11,7 +11,7 @@ import type {
   ExternalPreviewReceipt,
   QuickLookPackageReceipt,
 } from '../../shared/file-association-ipc';
-import type { SequenceDocumentRef } from '../../shared/managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { CutSiteDisplayRequest } from '@waypoint/workspace-editor';
 import type { LegacyMigrationFastaRead } from '../../shared/legacy-migration-read';
 import type { FastaKindReadAuthority } from '../../shared/fasta-kind';

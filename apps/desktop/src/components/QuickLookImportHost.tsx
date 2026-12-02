@@ -19,7 +19,7 @@ import { useCanvasStore } from '../features/canvas/store';
 import { ImportDestinationPicker } from '../features/import-wizard/ImportDestinationPicker';
 import type { ImportDestination } from '../features/workspace-loader/resolve-import-destination';
 import { useQuickLookImportStore } from '../stores/quick-look-import-store';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { syncPreviewTabs, releasePresentedPreview } from '../lib/preview-tab-packages';
 import { promotePreviewTab } from '../features/external-preview/promote-preview-tab';
 

@@ -6894,7 +6894,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
 
   it('keeps coverage density visible at read zoom until exact rows are drawable', async () => {
     const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
+    const r = new PixiPileupTrackRenderer({
+      type: 'pileup-test',
+      maxRows: 8,
+      readRowsAssignWorkBudgetMs: 1_000,
+    });
     const c = r.mount(mountArgs);
     const coverage = {
       bins: Array.from({ length: 20 }, () => 12),
@@ -6970,7 +6974,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
 
   it('does not rebuild invisible coverage while exact read rows move', async () => {
     const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
+    const r = new PixiPileupTrackRenderer({
+      type: 'pileup-test',
+      maxRows: 8,
+      readRowsAssignWorkBudgetMs: 1_000,
+    });
     const c = r.mount(mountArgs);
     const records = [
       read(0, 400, 'exact-a', {

@@ -438,7 +438,7 @@ import type {
 import type {
   ExternalProviderSourceRequest,
   ExternalProviderSourceResult,
-} from '../shared/benchling-migration-raw-source';
+} from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import type {
   MigrationRenderValidationRequest,
   MigrationRenderValidationResponse,
@@ -498,7 +498,7 @@ import type {
   LimsEntityHistoryEntry,
   LimsAuditRow,
   LimsSchemaRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   AgentAuthEnvelopeShape,
   AgentAuthOptionsShape,

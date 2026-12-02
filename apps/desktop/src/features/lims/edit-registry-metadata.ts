@@ -1,4 +1,4 @@
-import type { LimsRegistrySummary } from '../../shared/lims';
+import type { LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 import { getCurrentCatalogFileForEntity } from '../../db/workspace-catalog';
 import { openDocument } from '../document-opening/open-document';
 import { useCanvasStore } from '../canvas/store';

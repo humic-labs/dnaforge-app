@@ -35,13 +35,13 @@ import {
   inspectAcceptedProductIntegrity,
 } from './accepted-product-integrity';
 import { platform } from '../../platform';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { soleWritableProjectRoot } from '../../shared/project-root-selection';
-import { loadSourceSequenceForKey } from '../junction-workbench/SourceContextRegistry';
+import { loadSourceSequenceForKey } from '../design/workbench/SourceContextRegistry';
 import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
 import { readAcceptedScientificFile } from '../../services/read-accepted-scientific-file';
 import { getLimsSchemas } from '../lims/operations';
-import { createSequenceEntityMetadataForSchema } from '../../shared/sequence-entity-schema';
+import { createSequenceEntityMetadataForSchema } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 
 export class FinalizationProjectError extends Error {
   constructor(

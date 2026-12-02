@@ -1,5 +1,5 @@
-import { isExactProviderStableId } from './provider-object-reference';
-import { LIMS_OLIGO_USES } from './lims';
+import { isExactProviderStableId } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
+import { LIMS_OLIGO_USES } from '@waypoint/scientific-artifacts/shared/lims';
 
 export type OligoClassificationChoice =
   | { kind: 'keep_generic' }

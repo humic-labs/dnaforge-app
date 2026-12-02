@@ -27,7 +27,7 @@ import {
   type DBCatalogEntity,
 } from './workspace-catalog';
 import { scopedProjectionId, stripWorkspaceScope } from '../shared/workspace-scoped-identity';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   WORKSPACE_FILE_RELOCATED_EVENT,
   type WorkspaceFileRelocatedDetail,

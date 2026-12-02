@@ -24,7 +24,7 @@ import {
 } from '../../../db/sequence-package-restore';
 import { getCurrentSequenceFileForDocumentId } from '../../../db/workspace-catalog';
 import { platform } from '../../../platform';
-import { findContainingPathBoundary, isAbsolutePathLike } from '../../../shared/path-boundary';
+import { findContainingPathBoundary, isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   SequenceRestoreApplyRequest,
   SequenceRestorePreviewRequest,
