@@ -1121,14 +1121,14 @@ export function registerFilesystemHandlers(): void {
       }
     },
     rename: async (event, oldPath: string, newPath: string, mutationToken?: string) => {
-      const [candidateOldPath, candidateNewPath] = await withSafeWritablePaths(
+      const [safeOldPath, safeNewPath] = await withSafeWritablePaths(
         [{ path: oldPath }, { path: newPath }],
         async (paths) => paths
       );
-      packageScratchCapabilities.assertGenericMutationAllowed(candidateOldPath, candidateNewPath);
+      packageScratchCapabilities.assertGenericMutationAllowed(safeOldPath, safeNewPath);
       return withKnownWorkspaceMutation(
         event.sender.id,
-        [candidateOldPath, candidateNewPath],
+        [safeOldPath, safeNewPath],
         (assertCurrent) =>
           withSafeWritablePaths(
             [{ path: oldPath }, { path: newPath }],
@@ -1171,11 +1171,11 @@ export function registerFilesystemHandlers(): void {
       );
     },
     move: async (event, sourcePath: string, destinationDir: string) => {
-      const [candidateSourcePath, candidateDestinationDir] = await withSafeWritablePaths(
+      const [safeSourcePath, safeDestinationDir] = await withSafeWritablePaths(
         [{ path: sourcePath }, { path: destinationDir }],
         async (paths) => paths
       );
-      const candidatePlan = planMoveIntoDirectory(candidateSourcePath, candidateDestinationDir);
+      const candidatePlan = planMoveIntoDirectory(safeSourcePath, safeDestinationDir);
       if (!candidatePlan.ok) {
         throw new Error(
           candidatePlan.reason === 'noop'
@@ -1183,14 +1183,15 @@ export function registerFilesystemHandlers(): void {
             : 'MOVE_INTO_SELF: cannot move a folder into itself or a subfolder'
         );
       }
+      const { destPath } = candidatePlan;
       packageScratchCapabilities.assertGenericMutationAllowed(
-        candidateSourcePath,
-        candidateDestinationDir,
-        candidatePlan.destPath
+        safeSourcePath,
+        safeDestinationDir,
+        destPath
       );
       return withKnownWorkspaceMutation(
         event.sender.id,
-        [candidateSourcePath, candidatePlan.destPath],
+        [safeSourcePath, destPath],
         (assertCurrent) =>
           withSafeWritablePaths(
             [{ path: sourcePath }, { path: destinationDir }],
