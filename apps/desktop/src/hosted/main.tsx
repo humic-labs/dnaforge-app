@@ -59,6 +59,11 @@ void (async () => {
     configureHostedCatalogFileRebinder(rebindCatalogFilePath);
     await initPlatform();
   });
+  void import('../features/canvas/store')
+    .then(({ runCanvasOversizeScan }) => runCanvasOversizeScan())
+    .catch((error: unknown) =>
+      console.warn('[Hosted startup] Canvas oversize scan failed:', error)
+    );
   const { demoSessionId, carry } = await startupTrace.run('demo_state', () => ({
     demoSessionId: resolveDemoSessionId(),
     carry: readDemoCarry(),
