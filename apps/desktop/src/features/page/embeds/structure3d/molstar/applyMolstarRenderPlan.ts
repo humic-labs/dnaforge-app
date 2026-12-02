@@ -44,6 +44,7 @@ import {
 } from './molstarRenderPlan';
 import type { RenderableStructureRole } from '../utils/viewRecipeRenderPlan';
 import type { MolstarPlugin } from './cache';
+import { applyNativeCanvasStyle } from './extension-render-capture';
 
 export type { MolstarRenderPlanApplyKeys } from './molstarRenderPlan';
 
@@ -1030,7 +1031,11 @@ function nonPolymerRenderRoleForComponentLabel(label: string): RenderableStructu
   return null;
 }
 
-function applyCanvasPostprocessingFromPlan(plugin: unknown, plan: MolstarRenderPlan): void {
+function applyCanvasPostprocessingFromPlan(plugin: MolstarPlugin, plan: MolstarRenderPlan): void {
+  applyNativeCanvasStyle(plugin, () => writeCanvasPostprocessingFromPlan(plugin, plan));
+}
+
+function writeCanvasPostprocessingFromPlan(plugin: unknown, plan: MolstarRenderPlan): void {
   const canvas = (plugin as { canvas3d?: { props?: unknown; setProps?: (props: unknown) => void } })
     ?.canvas3d;
   if (!canvas?.setProps) return;
