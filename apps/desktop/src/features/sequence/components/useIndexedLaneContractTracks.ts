@@ -109,6 +109,7 @@ export function useIndexedLaneContractTracks({
   const mountDatasets = mountDatasetsRef.current;
 
   const cytobandVisible = useTrackGutterLayoutStore((state) => state.cytobandVisible);
+  const currentRenderer = isActive ? (webglRef.current?.getLinearRenderer?.() ?? null) : null;
 
   useLayoutEffect(() => {
     if (!isActive) return;
@@ -446,6 +447,7 @@ export function useIndexedLaneContractTracks({
       }
     };
   }, [
+    currentRenderer,
     cytobandVisible,
     isActive,
     manifestChrom,
@@ -465,7 +467,7 @@ export function useIndexedLaneContractTracks({
     if (syncTrackColors(renderer, activeStressDatasets)) {
       webglRef.current?.requestRender();
     }
-  }, [activeStressDatasets, isActive, rendererReadyEpoch, webglRef]);
+  }, [activeStressDatasets, currentRenderer, isActive, rendererReadyEpoch, webglRef]);
 }
 
 function sameTrackDataDataset(left: ActiveStressDataset, right: ActiveStressDataset): boolean {

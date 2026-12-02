@@ -245,26 +245,42 @@ export function compiledBroadRasterThemeMode(
 }
 
 export function retainCompiledBroadTrackMountTypes(
-  current: { scopeKey: string; trackTypes: Set<string> },
+  current: { scopeKey: string; trackTypes: ReadonlySet<string> },
   scopeKey: string,
   visibleLayerTypes: readonly string[],
   bootstrapTrackType: string | null
 ): { scopeKey: string; trackTypes: Set<string> } {
-  const next =
-    current.scopeKey === scopeKey ? current : { scopeKey, trackTypes: new Set<string>() };
+  const baseTrackTypes = current.scopeKey === scopeKey ? current.trackTypes : new Set<string>();
+  const additions: string[] = [];
   for (const trackType of visibleLayerTypes) {
-    next.trackTypes.add(trackType);
+    if (!baseTrackTypes.has(trackType)) additions.push(trackType);
   }
-  if (!bootstrapTrackType) return next;
-  const mountedBootstrap = resolveAnnotationTrackIdentity(
-    bootstrapTrackType,
-    next.trackTypes,
-    (mountedTrackType) => mountedTrackType
-  );
-  if (mountedBootstrap.status === 'missing') {
-    next.trackTypes.add(bootstrapTrackType);
+  const candidateTrackTypes =
+    additions.length > 0 || current.scopeKey !== scopeKey
+      ? new Set<string>([...baseTrackTypes, ...additions])
+      : baseTrackTypes;
+  let needsBootstrap = false;
+  if (bootstrapTrackType) {
+    const mountedBootstrap = resolveAnnotationTrackIdentity(
+      bootstrapTrackType,
+      candidateTrackTypes,
+      (mountedTrackType) => mountedTrackType
+    );
+    needsBootstrap = mountedBootstrap.status === 'missing';
   }
-  return next;
+  if (
+    current.scopeKey === scopeKey &&
+    additions.length === 0 &&
+    !needsBootstrap &&
+    current.trackTypes instanceof Set
+  ) {
+    return current as { scopeKey: string; trackTypes: Set<string> };
+  }
+  const nextTrackTypes = new Set<string>(candidateTrackTypes);
+  if (needsBootstrap && bootstrapTrackType) {
+    nextTrackTypes.add(bootstrapTrackType);
+  }
+  return { scopeKey, trackTypes: nextTrackTypes };
 }
 
 export function pendingAnnotationRasterCommitted(input: {

@@ -19,7 +19,15 @@ import {
 
 import { TrackViewActions } from './TrackViewActions';
 import { assertTrackViewReference, trackViewReference } from '../open-track-view';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { Tab } from '../../canvas/public/types';
 import { useCanvasStore } from '../../canvas/public/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
@@ -1394,23 +1402,30 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     admittedAssemblyAnnotationSceneRequest?.assemblyId === assembly?.assemblyId
       ? admittedAssemblyAnnotationSceneRequest
       : completeAssemblyAnnotationSceneRequest;
-  const initialAssemblyProductPreparationOptionsRef = useRef<
+  const assemblyProductPreparationOptions = useMemo<
     Pick<
       PrepareCurrentAssemblyAnnotationProductSetOptions,
       'themeMode' | 'policy' | 'expectedGeneration'
     >
-  >({
-    themeMode: annotationProductThemeMode,
-    policy: { ...annotationMapperPolicy },
-    ...(activeAnnotationAssetGeneration
-      ? {
-          expectedGeneration: {
-            sourceFingerprint: activeAnnotationAssetGeneration.sourceFingerprint,
-            inventoryFingerprint: activeAnnotationAssetGeneration.inventoryFingerprint,
-          },
-        }
-      : {}),
-  });
+  >(
+    () => ({
+      themeMode: annotationProductThemeMode,
+      policy: { ...annotationMapperPolicy },
+      ...(activeAnnotationAssetGeneration
+        ? {
+            expectedGeneration: {
+              sourceFingerprint: activeAnnotationAssetGeneration.sourceFingerprint,
+              inventoryFingerprint: activeAnnotationAssetGeneration.inventoryFingerprint,
+            },
+          }
+        : {}),
+    }),
+    [activeAnnotationAssetGeneration, annotationMapperPolicy, annotationProductThemeMode]
+  );
+  const assemblyProductPreparationOptionsRef = useRef(assemblyProductPreparationOptions);
+  useLayoutEffect(() => {
+    assemblyProductPreparationOptionsRef.current = assemblyProductPreparationOptions;
+  }, [assemblyProductPreparationOptions]);
   const interactionPayloadEnabled = assemblySourceReady;
   const prepackedAnnotationSceneCache = useAssemblyPrepackedAnnotationSceneCache({
     interactionPayloadEnabled:
@@ -1642,7 +1657,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
               }
             : await prepareCurrentAssemblyAnnotationProductSet(assembly, {
                 workspaceRoot,
-                ...initialAssemblyProductPreparationOptionsRef.current,
+                ...assemblyProductPreparationOptionsRef.current,
               })
           : null;
         preparedAssemblyProduct = productReady;

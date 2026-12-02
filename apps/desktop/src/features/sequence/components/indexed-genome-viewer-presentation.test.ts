@@ -261,9 +261,11 @@ describe('indexed-genome-viewer presentation helpers', () => {
 
   it('retains compiled-broad mount types across hides and adds a missing bootstrap', () => {
     const current = { scopeKey: 'scope', trackTypes: new Set(['gene']) };
-    const same = retainCompiledBroadTrackMountTypes(current, 'scope', ['mRNA'], 'mRNA');
-    expect(same).toBe(current);
-    expect([...same.trackTypes].sort()).toEqual(['gene', 'mRNA']);
+    const grown = retainCompiledBroadTrackMountTypes(current, 'scope', ['mRNA'], 'mRNA');
+    expect(grown).not.toBe(current);
+    expect([...current.trackTypes]).toEqual(['gene']);
+    expect([...grown.trackTypes].sort()).toEqual(['gene', 'mRNA']);
+    expect(retainCompiledBroadTrackMountTypes(grown, 'scope', ['mRNA'], 'mRNA')).toBe(grown);
     const next = retainCompiledBroadTrackMountTypes(current, 'other', ['CDS'], 'gene');
     expect(next.scopeKey).toBe('other');
     expect([...next.trackTypes].sort()).toEqual(['CDS', 'gene']);

@@ -1902,7 +1902,10 @@ export function IndexedGenomeViewer({
   }, [canvasHostEl]);
   const sceneViewportPublicationKeyRef = useRef<string | null>(null);
   const lastViewportCenterRef = useRef<number | null>(null);
-  const lastCommittedTargetViewportIdRef = useRef<number | null>(null);
+  const lastCommittedTargetViewportRef = useRef<{
+    id: number;
+    rendererReadyEpoch: number;
+  } | null>(null);
   const pendingTargetPresentationRef = useRef<{
     renderer: NonNullable<ReturnType<IndexedGenomeTileNativeMapHandle['getLinearRenderer']>>;
     sessionId: string | undefined;
@@ -2370,7 +2373,12 @@ export function IndexedGenomeViewer({
     if (state.kind !== 'ready' || !fullAssemblyInteractionReady || !targetViewport) {
       return;
     }
-    if (lastCommittedTargetViewportIdRef.current === targetViewport.id) return;
+    if (
+      lastCommittedTargetViewportRef.current?.id === targetViewport.id &&
+      lastCommittedTargetViewportRef.current.rendererReadyEpoch === rendererReadyEpoch
+    ) {
+      return;
+    }
     const handle = webglRef.current;
     if (!handle || length <= 0) return;
     const start = Math.max(0, Math.min(length - 1, targetViewport.start));
@@ -2382,7 +2390,10 @@ export function IndexedGenomeViewer({
       ? { renderer, sessionId, id: targetViewport.id, ...committed }
       : null;
     const centerBp = (committed.start + committed.end) / 2;
-    lastCommittedTargetViewportIdRef.current = targetViewport.id;
+    lastCommittedTargetViewportRef.current = {
+      id: targetViewport.id,
+      rendererReadyEpoch,
+    };
     lastViewportCenterRef.current = centerBp;
     onTargetViewportCommittedRef.current?.({ id: targetViewport.id, ...committed });
     recordIndexedGenomeViewerEvent(debugInstanceIdRef.current, 'external-viewport-commit', {
@@ -2483,19 +2494,53 @@ export function IndexedGenomeViewer({
     stableSourceIdentity: stableAnnotationSourceIdentity,
     sourceScopeKey: annotationSourceScopeKey,
   });
-  const compiledBroadTrackMountStateRef = useRef<{
+  const [retainedCompiledBroadTrackMountState, setRetainedCompiledBroadTrackMountState] = useState<{
     scopeKey: string;
     trackTypes: Set<string>;
-  }>({ scopeKey: compiledBroadTrackMountScopeKey, trackTypes: new Set<string>() });
-  compiledBroadTrackMountStateRef.current = retainCompiledBroadTrackMountTypes(
-    compiledBroadTrackMountStateRef.current,
+  }>(() =>
+    retainCompiledBroadTrackMountTypes(
+      { scopeKey: compiledBroadTrackMountScopeKey, trackTypes: new Set<string>() },
+      compiledBroadTrackMountScopeKey,
+      rendererEffectiveVisibleLayerTypes,
+      compiledBroadBootstrapTrackType
+    )
+  );
+  const compiledBroadTrackMountState = useMemo(
+    () =>
+      retainCompiledBroadTrackMountTypes(
+        retainedCompiledBroadTrackMountState,
+        compiledBroadTrackMountScopeKey,
+        rendererEffectiveVisibleLayerTypes,
+        compiledBroadBootstrapTrackType
+      ),
+    [
+      compiledBroadBootstrapTrackType,
+      compiledBroadTrackMountScopeKey,
+      rendererEffectiveVisibleLayerTypes,
+      retainedCompiledBroadTrackMountState,
+    ]
+  );
+  useEffect(() => {
+    setRetainedCompiledBroadTrackMountState((previous) =>
+      retainCompiledBroadTrackMountTypes(
+        previous,
+        compiledBroadTrackMountScopeKey,
+        rendererEffectiveVisibleLayerTypes,
+        compiledBroadBootstrapTrackType
+      )
+    );
+  }, [
+    compiledBroadBootstrapTrackType,
     compiledBroadTrackMountScopeKey,
     rendererEffectiveVisibleLayerTypes,
-    compiledBroadBootstrapTrackType
+  ]);
+  const mountedCompiledBroadTrackTypes = useMemo(
+    () =>
+      [...compiledBroadTrackMountState.trackTypes].sort((left, right) =>
+        left.localeCompare(right)
+      ),
+    [compiledBroadTrackMountState.trackTypes]
   );
-  const mountedCompiledBroadTrackTypes = [
-    ...compiledBroadTrackMountStateRef.current.trackTypes,
-  ].sort((left, right) => left.localeCompare(right));
   const annotationPyramidAvailableTypes = useAnnotationPyramidInventory({
     seedProduct: prepackedAnnotationSceneCache.descriptor?.request ?? null,
     requestKey: prepackedAnnotationSceneCache.descriptor?.runtimeCacheKey ?? null,
@@ -2923,9 +2968,11 @@ export function IndexedGenomeViewer({
 
   const [compatibilityProjection, setCompatibilityProjection] =
     useState<IndexedGenomeCompatibilityProjection | null>(null);
-  if (shouldClearCompatibilityProjection(compiledBroadOwnsAssembly, compatibilityProjection)) {
-    setCompatibilityProjection(null);
-  }
+  useEffect(() => {
+    if (shouldClearCompatibilityProjection(compiledBroadOwnsAssembly, compatibilityProjection)) {
+      setCompatibilityProjection(null);
+    }
+  }, [compiledBroadOwnsAssembly, compatibilityProjection]);
   const handleCompatibilityProjectionChange = useCallback(
     (next: IndexedGenomeCompatibilityProjection) => {
       setCompatibilityProjection((previous) => (previous === next ? previous : next));
@@ -3024,19 +3071,30 @@ export function IndexedGenomeViewer({
     onAnnotationIndexBuilt?.(annotationIndex);
   }, [annotationIndex, onAnnotationIndexBuilt]);
 
-  const lastCommittedSearchHighlightIdRef = useRef<number | null>(null);
+  const lastCommittedSearchHighlightRef = useRef<{
+    id: number;
+    rendererReadyEpoch: number;
+  } | null>(null);
   useEffect(() => {
     if (state.kind !== 'ready') return;
     const handle = webglRef.current;
     if (!handle) return;
     if (!searchHighlight) {
-      lastCommittedSearchHighlightIdRef.current = null;
+      lastCommittedSearchHighlightRef.current = null;
       handle.setSelection?.(null, null);
       handle.setProteinSearchHighlightRanges?.(null);
       return;
     }
-    if (lastCommittedSearchHighlightIdRef.current === searchHighlight.id) return;
-    lastCommittedSearchHighlightIdRef.current = searchHighlight.id;
+    if (
+      lastCommittedSearchHighlightRef.current?.id === searchHighlight.id &&
+      lastCommittedSearchHighlightRef.current.rendererReadyEpoch === rendererReadyEpoch
+    ) {
+      return;
+    }
+    lastCommittedSearchHighlightRef.current = {
+      id: searchHighlight.id,
+      rendererReadyEpoch,
+    };
     const start = Math.max(0, Math.min(length, Math.floor(searchHighlight.start)));
     const end = Math.max(start + 1, Math.min(length, Math.ceil(searchHighlight.end)));
     const proteinSegments = searchHighlight.proteinSegments
@@ -3053,7 +3111,7 @@ export function IndexedGenomeViewer({
       handle.setProteinSearchHighlightRanges?.(null);
       handle.setSelection?.(start, end - 1);
     }
-  }, [searchHighlight, state.kind, length]);
+  }, [searchHighlight, state.kind, length, rendererReadyEpoch]);
 
   const availableTypes = useMemo(() => {
     if (rendererAssembly && assemblyAnnotationTrackTypes !== undefined) {
