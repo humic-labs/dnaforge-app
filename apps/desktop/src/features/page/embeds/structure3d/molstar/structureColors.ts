@@ -354,7 +354,8 @@ function uniformReportedBFactor(structures: ReadonlySet<Structure>): number | nu
       if (!Unit.isAtomic(unit)) return undefined;
       const column = unit.model.atomicConformation.B_iso_or_equiv;
       if (!column.isDefined) continue;
-      for (const element of unit.elements) {
+      for (let index = 0; index < unit.elements.length; index++) {
+        const element = unit.elements[index];
         if (column.valueKind(element) !== Column.ValueKind.Present) continue;
         const value = column.value(element);
         if (!Number.isFinite(value)) continue;
