@@ -4534,6 +4534,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       viewportPx: 1_000,
     };
     const internals = driver as unknown as {
+      readTileProjectionMaterializeCount: number;
       cache: {
         set: (entry: unknown) => void;
       };
@@ -4592,6 +4593,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(first.stableBandReady).toBe(false);
     expect(first.readyBandTileCount).toBe(2);
     expect(first.expectedBandTileCount).toBe(16);
+    expect(internals.readTileProjectionMaterializeCount).toBe(2);
 
     publishReadyTile(6);
     const partialExpansion = internals.composeReads(view, level);
@@ -4601,6 +4603,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     ).toBe(first.revisionKey);
     expect(partialExpansion.windowStartBp).toBe(first.windowStartBp);
     expect(partialExpansion.windowEndBp).toBe(first.windowEndBp);
+    expect(internals.readTileProjectionMaterializeCount).toBe(2);
 
     for (let index = 0; index < 4; index += 1) publishReadyTile(index);
     const stagedHandoff = internals.composeReads(view, level);
@@ -4617,6 +4620,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       oneTileAfterHandoff.revisionKey,
       'successive partial arrivals must remain data-cache-only until the atomic band handoff'
     ).toBe(first.revisionKey);
+    expect(internals.readTileProjectionMaterializeCount).toBe(2);
 
     for (let index = 0; index < 16; index += 1) publishReadyTile(index);
     const completeBand = internals.composeReads(view, level);
