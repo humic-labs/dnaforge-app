@@ -66,7 +66,7 @@ class RangeHandler(BaseHTTPRequestHandler):
     def log_message(self, *_args): pass
     def do_GET(self):
         global blocked_count
-        if self.path=='/blocked.bam':
+        if self.path.endswith('/blocked.bam'):
             with blocked_lock:
                 blocked_count+=1
                 if blocked_count>=data_capacity:blocked_entered.set()
@@ -106,7 +106,7 @@ async def run():
     server=RangeServer(('127.0.0.1',0),RangeHandler)
     thread=threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
-    source=dict(bamPath=f'http://127.0.0.1:{server.server_port}/reads.bam', indexPath=sys.argv[1]+'.bai')
+    source=dict(bamPath=f'http://dnaforge-source:test-token-0123456789@127.0.0.1:{server.server_port}/external/range-proxy/reads.bam', indexPath=sys.argv[1]+'.bai')
     kind=sys.argv[2]
     if kind=='control':
         await tiles.alignment_header_route(tiles._AlignmentHeaderBody(**source))
@@ -260,7 +260,7 @@ async def test_remote_alignment_execution_matches_its_admitted_capacity(tmp_path
     jobs = [
         asyncio.create_task(
             tiles._run_alignment_native(
-                "http://127.0.0.1/reads.bam",
+                "http://dnaforge-source:test-token-0123456789@127.0.0.1:8000/external/range-proxy/reads.bam",
                 _record_worker_then_wait,
                 str(started),
                 str(release),
@@ -279,17 +279,25 @@ async def test_remote_alignment_execution_matches_its_admitted_capacity(tmp_path
         remote_htslib_process._shutdown()
 
 
+def _decode_owner_from_proxy_path(path: str) -> tuple[str, str]:
+    import base64
+
+    stem = Path(path).name.removesuffix(".bam")
+    name, encoded = stem.split(".", 1)
+    padded = encoded + "=" * (-len(encoded) % 4)
+    return name, base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+
+
 def _observed_alignment_worker(*args):
     """Publish the owned PID before entering an actual native HTTP read."""
-    from urllib.parse import parse_qs, urlsplit
+    from urllib.parse import urlsplit
 
     from src.routes import tiles
 
     parsed = urlsplit(args[0])
-    owner_path = parse_qs(parsed.query)["owner"][0]
+    name, owner_path = _decode_owner_from_proxy_path(parsed.path)
     Path(owner_path).write_text(str(os.getpid()))
-    if parsed.path == "/blocked.bam":
-
+    if name == "blocked":
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     return tiles._compute_alignment_tile(*args)
 
@@ -299,13 +307,14 @@ def _large_alignment_result(size):
 
 
 def _observed_alignment_read_worker(*args):
-    from urllib.parse import parse_qs, urlsplit
+    from urllib.parse import urlsplit
 
     from src.routes import tiles
 
     parsed = urlsplit(args[0])
-    Path(parse_qs(parsed.query)["owner"][0]).write_text(str(os.getpid()))
-    if parsed.path == "/blocked.bam":
+    name, owner_path = _decode_owner_from_proxy_path(parsed.path)
+    Path(owner_path).write_text(str(os.getpid()))
+    if name == "blocked":
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     return tiles._compute_alignment_read(*args)
 
@@ -361,7 +370,7 @@ def cancellable_alignment_range_server(tmp_path):
             pass
 
         def do_GET(self):
-            name = urlsplit(self.path).path.removeprefix("/").removesuffix(".bam")
+            name = Path(urlsplit(self.path).path).name.removesuffix(".bam").split(".", 1)[0]
             value = self.headers.get("Range")
             first, last = 0, len(payload) - 1
             if value:
@@ -401,7 +410,7 @@ def cancellable_alignment_range_server(tmp_path):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     state = {
-        "base": f"http://127.0.0.1:{server.server_port}",
+        "base": f"http://dnaforge-source:test-token-0123456789@127.0.0.1:{server.server_port}/external/range-proxy",
         "index": str(bam) + ".bai",
         "entered": entered,
         "closed": closed,
@@ -418,12 +427,11 @@ def cancellable_alignment_range_server(tmp_path):
 
 
 def _cancellation_source(server, name, owner_path):
-    from urllib.parse import urlencode
+    import base64
 
+    encoded = base64.urlsafe_b64encode(str(owner_path).encode("utf-8")).decode("ascii").rstrip("=")
     return {
-        "bamPath": server["base"]
-        + f"/{name}.bam?"
-        + urlencode({"owner": str(owner_path)}),
+        "bamPath": server["base"] + f"/{name}.{encoded}.bam",
         "indexPath": server["index"],
         "chrom": "chr1",
     }
