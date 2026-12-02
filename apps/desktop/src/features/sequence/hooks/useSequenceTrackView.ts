@@ -35,13 +35,13 @@ export function useSequenceTrackView(
   );
   const saved = tab?.trackView;
   const sourceId = sequenceDocumentKey(reference);
-  const ownerId = saved?.document.id ?? sourceId;
+  const ownerId = tabId;
   const savedState = saved?.document.sequenceView;
   const saveError = useReadViewSaveErrors((errors) => errors[tabId]);
   const [restoreError, setRestoreError] = useState('');
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [restoredAlignment, setRestoredAlignment] = useState(false);
-  const previousOwner = useRef(ownerId);
+  const viewId = saved?.document.id;
   const alignmentOwnerId = sourceId;
   const restoreSource = useRef(savedState);
   restoreSource.current = savedState;
@@ -50,16 +50,17 @@ export function useSequenceTrackView(
   useEffect(() => {
     let active = true;
     const state = restoreSource.current;
-    if (!state) return;
+    if (!state) {
+      const reads = useAttachedReadsStore.getState();
+      const prior = reads.attachedBySequenceId[sourceId];
+      if (prior?.length && !reads.attachedBySequenceId[ownerId]) {
+        reads.restore(ownerId, prior);
+        reads.clear(sourceId);
+      }
+      return;
+    }
     setRestoreError('');
     const reads = useAttachedReadsStore.getState();
-    if (previousOwner.current !== ownerId) {
-      if (reads.attachedBySequenceId[previousOwner.current]) {
-        reads.restore(ownerId, reads.attachedBySequenceId[previousOwner.current]);
-        reads.clear(previousOwner.current);
-      }
-      previousOwner.current = ownerId;
-    }
     const current = reads.attachedBySequenceId[ownerId] ?? [];
     const restore = async () => {
       const result = await Promise.all(
@@ -78,7 +79,9 @@ export function useSequenceTrackView(
       );
       if (!active) return;
       const latest = useAttachedReadsStore.getState().attachedBySequenceId[ownerId] ?? [];
-      const restored = result.filter((r) => !latest.some((read) => read.id === r.id));
+      const restored = result.filter(
+        (r) => !current.some((read) => read.id === r.id) && !latest.some((read) => read.id === r.id)
+      );
       if (restored.length) reads.restore(ownerId, [...latest, ...restored]);
       attachmentsRestored.current = true;
     };
@@ -111,7 +114,7 @@ export function useSequenceTrackView(
     return () => {
       active = false;
     };
-  }, [ownerId, filePath, alignmentOwnerId, restoreAttempt]);
+  }, [ownerId, viewId, sourceId, filePath, alignmentOwnerId, restoreAttempt]);
 
   const commit = useCallback(
     (layout?: ReadTrackLayout, name?: string, alignmentChanged = false) => {
@@ -145,7 +148,7 @@ export function useSequenceTrackView(
       );
       for (const read of reads)
         if (read.sourcePath) files.set(read.id, { id: read.id, path: read.sourcePath });
-      const state = {
+      const state: SequenceTrackViewState = {
         reference,
         ...(referenceHasTrace ? { referenceHasTrace: true } : {}),
         attachments: [...files.values()],
@@ -167,13 +170,11 @@ export function useSequenceTrackView(
     ]
   );
 
-  useEffect(
-    () =>
-      subscribeToReadAttachments((target) => {
-        if (target === ownerId) commit();
-      }),
-    [ownerId, commit]
-  );
+  const commitAttachment = useRef(commit);
+  commitAttachment.current = commit;
+  useEffect(() => {
+    return subscribeToReadAttachments(tabId, () => commitAttachment.current());
+  }, [tabId]);
 
   return {
     saved,

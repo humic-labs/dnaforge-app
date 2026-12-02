@@ -116,25 +116,25 @@ export function commitReadTrackView(tabId: string, edit: Omit<ReadViewEdit, 'upd
     const unsubscribe = useCanvasStore.subscribe((state, previous) => {
       if (state.panels === previous.panels || findReadViewTab(tabId)) return;
       unsubscribe();
-      void allocated.flush().then((ok) => {
-        if (!ok) {
+      const finish = async () => {
+        if (!(await allocated.flush())) {
           const error = useReadViewSaveErrors.getState()[tabId];
-          useToastStore
-            .getState()
-            .addToast(
-              toUserMessage(
-                error || 'The closed Track view could not be saved.',
-                'operation.failed'
-              ),
-              { definition: 'track-view-failed' }
-            );
+          useToastStore.getState().addRichToast({
+            definition: 'track-view-failed',
+            message: toUserMessage(
+              error || 'The closed Track view could not be saved.',
+              'operation.failed'
+            ),
+            actions: [{ label: 'Retry saving Track view', onClick: finish }],
+          });
         }
         if (sessions.get(tabId) === allocated) sessions.delete(tabId);
         useReadViewSaveErrors.setState((state) => {
           const { [tabId]: _discarded, ...rest } = state;
           return rest;
         }, true);
-      });
+      };
+      void finish();
     });
   }
   session.commit({ ...edit, updatedAt: new Date().toISOString() });

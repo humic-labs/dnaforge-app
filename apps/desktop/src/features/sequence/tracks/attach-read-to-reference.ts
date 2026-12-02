@@ -7,6 +7,7 @@ import {
 import { getFileSystem } from '../../../hooks/useMockedFileSystem';
 import { callPairwiseCircularAware } from '../../alignment-manager/public/utils/circular-alignment';
 import { useAttachedReadsStore, type AttachedRead } from './attached-reads-store';
+import { captureReadAttachmentTarget } from './read-attachment-target';
 import { buildAlignedChromatogramOptions } from './aligned-chromatogram';
 
 const activeReadAttachments = new Map<string, symbol>();
@@ -65,7 +66,10 @@ export async function attachReadToReference(
   ab1Path: string,
   opts: AttachOptions = {}
 ): Promise<AttachResult> {
-  const key = JSON.stringify([documentId, opts.readIdOverride ?? ab1Path]);
+  const target = opts.restoreOnly
+    ? { ownerId: documentId, isOpen: () => true }
+    : captureReadAttachmentTarget(documentId);
+  const key = JSON.stringify([target.ownerId, opts.readIdOverride ?? ab1Path]);
   const request = Symbol();
   activeReadAttachments.set(key, request);
   try {
@@ -128,7 +132,11 @@ export async function attachReadToReference(
 
     if (activeReadAttachments.get(key) !== request)
       throw new Error('The read attachment was superseded by a newer request.');
-    if (!opts.restoreOnly) useAttachedReadsStore.getState().attach(documentId, read);
+    if (!opts.restoreOnly) {
+      if (!target.isOpen())
+        throw new Error('The sequence tab closed before the read could be attached.');
+      useAttachedReadsStore.getState().attach(target.ownerId, read);
+    }
 
     return {
       read,

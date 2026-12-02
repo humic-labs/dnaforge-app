@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useCanvasStore } from '../../canvas/public/store';
 import type { ChromatogramLaneOptions } from './chromatogram-lane';
 
 export interface AttachedRead {
@@ -19,13 +20,26 @@ interface AttachedReadsState {
   clear: (sequenceId?: string) => void;
 }
 
-type AttachmentListener = (sequenceId: string) => void;
-const listeners = new Set<AttachmentListener>();
-export function subscribeToReadAttachments(listener: AttachmentListener) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
+const listeners = new Map<string, () => void>();
+export function subscribeToReadAttachments(tabId: string, listener: () => void) {
+  listeners.set(tabId, listener);
+  const isOpen = () =>
+    Object.values(useCanvasStore.getState().panels).some((panel) =>
+      panel.tabs.some((tab) => tab.id === tabId)
+    );
+  const release = () => {
+    if (isOpen()) return;
+    unsubscribe();
+    if (listeners.get(tabId) === listener) {
+      listeners.delete(tabId);
+      useAttachedReadsStore.getState().clear(tabId);
+    }
   };
+  const unsubscribe = useCanvasStore.subscribe((state, previous) => {
+    if (listeners.get(tabId) !== listener) unsubscribe();
+    else if (state.panels !== previous.panels) release();
+  });
+  return release;
 }
 
 export const useAttachedReadsStore = create<AttachedReadsState>((set) => ({
@@ -45,7 +59,7 @@ export const useAttachedReadsStore = create<AttachedReadsState>((set) => ({
         },
       };
     });
-    for (const listener of listeners) listener(sequenceId);
+    listeners.get(sequenceId)?.();
   },
   detach: (sequenceId, readId) => {
     let removed = false;
@@ -62,7 +76,7 @@ export const useAttachedReadsStore = create<AttachedReadsState>((set) => ({
         },
       };
     });
-    if (removed) for (const listener of listeners) listener(sequenceId);
+    if (removed) listeners.get(sequenceId)?.();
   },
   clear: (sequenceId) =>
     set((state) => {
