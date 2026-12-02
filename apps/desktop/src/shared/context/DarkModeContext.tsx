@@ -1,7 +1,15 @@
 import { usePresentationListener } from '../../presentation/PresentationSurface';
 ('use client');
-import { createContext, useContext, useEffect, useLayoutEffect, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  type ReactNode,
+} from 'react';
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import { matchesAppShortcut } from '../../keyboard/shortcutRegistry';
 import { isDesktopRuntime } from '../../utils/environment';
 import {
@@ -273,7 +281,14 @@ function toggleDarkMode(): void {
 export function DarkModeProvider({ children }: { children: ReactNode }) {
   const presentationEvents = usePresentationListener();
 
-  const state = themeStore();
+  const { darkMode, themeMode, phase, revision } = themeStore(
+    useShallow((state) => ({
+      darkMode: state.darkMode,
+      themeMode: state.themeMode,
+      phase: state.phase,
+      revision: state.revision,
+    }))
+  );
   useLayoutEffect(() => {
     hydrateTheme(true);
   }, []);
@@ -304,18 +319,16 @@ export function DarkModeProvider({ children }: { children: ReactNode }) {
       presentationEvents.remove(window, 'keydown', keyDown);
     };
   }, [presentationEvents]);
-  return (
-    <DarkModeContext.Provider
-      value={{
-        darkMode: state.darkMode,
-        themeMode: state.themeMode,
-        setThemeMode,
-        toggleDarkMode,
-        persistence: state,
-        retryPersistence: retryThemePreference,
-      }}
-    >
-      {children}
-    </DarkModeContext.Provider>
+  const value = useMemo<DarkModeContextValue>(
+    () => ({
+      darkMode,
+      themeMode,
+      setThemeMode,
+      toggleDarkMode,
+      persistence: { phase, revision },
+      retryPersistence: retryThemePreference,
+    }),
+    [darkMode, themeMode, phase, revision]
   );
+  return <DarkModeContext.Provider value={value}>{children}</DarkModeContext.Provider>;
 }

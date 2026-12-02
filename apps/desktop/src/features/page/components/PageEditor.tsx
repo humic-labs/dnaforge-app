@@ -9,6 +9,7 @@ import {
 } from '../notebook-document-client';
 import { isElectron } from '../../../utils/environment';
 import { useEffect, useState, useMemo, useCallback, useRef, useSyncExternalStore } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useEditor, EditorContent } from '@tiptap/react';
 import type { JSONContent, Editor } from '@tiptap/core';
 
@@ -195,9 +196,16 @@ function PageEditorInner({
     () => nativeNotebook?.statusKey ?? 'browser'
   );
   void nativeStatus;
-  const { pages, dirtyIds, fetchPage, savePage, setDirty, ensureReferencesRepaired } =
-    usePageStore();
-  const { panels, updateTab } = useCanvasStore();
+  const page = usePageStore((state) => state.pages[pageId]);
+  const isPageDirty = usePageStore((state) => state.dirtyIds.has(pageId));
+  const { fetchPage, savePage, setDirty, ensureReferencesRepaired } = usePageStore(
+    useShallow((state) => ({
+      fetchPage: state.fetchPage,
+      savePage: state.savePage,
+      setDirty: state.setDirty,
+      ensureReferencesRepaired: state.ensureReferencesRepaired,
+    }))
+  );
   const { startFlow, setEditor } = useFlowManager();
 
   const referenceContext = useOptionalReferenceContext();
@@ -209,13 +217,10 @@ function PageEditorInner({
     getReferenceGeneration
   );
 
-  const page = pages[pageId];
   const [isLoading, setIsLoading] = useState(!page);
   const sourceDetails = useNotebookSourceDetails(pageId);
 
   const setDirtyRef = useStableRef(setDirty);
-  const panelsRef = useStableRef(panels);
-  const updateTabRef = useStableRef(updateTab);
   const startFlowRef = useStableRef(startFlow);
 
   const contentRef = useRef<JSONContent | null>(page?.content ?? null);
@@ -274,10 +279,11 @@ function PageEditorInner({
 
   const handleSaved = useCallback((id: string) => {
     setDirtyRef.current(id, false);
-    const tabInfo = findTabForPage(panelsRef.current, id);
+    const { panels, updateTab } = useCanvasStore.getState();
+    const tabInfo = findTabForPage(panels, id);
     if (tabInfo) {
       const title = usePageStore.getState().pages[id]?.title;
-      updateTabRef.current(tabInfo.panelId, tabInfo.tabId, {
+      updateTab(tabInfo.panelId, tabInfo.tabId, {
         ...(title ? { label: title } : {}),
       });
     }
@@ -289,7 +295,7 @@ function PageEditorInner({
   const notebookWatcher = useNotebookFileWatcher({
     pageId,
     workspaceRoot: referenceContext?.owningRoot ?? null,
-    isDirty: dirtyIds.has(pageId),
+    isDirty: isPageDirty,
     onKeepLocal: nativeNotebook
       ? async (expectedCanonicalFingerprint) => {
           await nativeNotebook.command({ kind: 'keep-local', expectedCanonicalFingerprint });
