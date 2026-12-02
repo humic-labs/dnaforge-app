@@ -553,12 +553,12 @@ export function FolderIcon({
 
 export function ProjectRootIcon({
   colorFamily,
-  className = 'w-4 h-4 flex-shrink-0 text-accent',
+  className = 'w-4 h-4 flex-shrink-0',
 }: IconProps) {
   return (
     <svg
-      className={className}
-      data-entity-color-family={colorFamily ?? 'neutral'}
+      className={`text-accent ${className}`}
+      data-entity-color-family={colorFamily}
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"
