@@ -1956,10 +1956,6 @@ export class PixiLinearRenderer {
     this.drawRuler(state, viewStartBp, viewEndBp, bpPerPixel, layout);
     this._timings.sequence = performance.now() - t0;
 
-    t0 = performance.now();
-    this.drawHighlightAndCursor(state, path, layout, viewStartBp, bpPerPixel);
-    this._timings.highlight = performance.now() - t0;
-
     const registeredTrackPaintPending = this.renderRegisteredTracks(
       state,
       path,
@@ -1968,6 +1964,11 @@ export class PixiLinearRenderer {
       viewEndBp,
       registeredTrackZoneLayout
     );
+
+    t0 = performance.now();
+    this.drawHighlightAndCursor(state, path, layout, viewStartBp, bpPerPixel);
+    this._timings.highlight = performance.now() - t0;
+
     this.pileupGlobalGuideLayer.paint({
       columns: this.pileupGlobalGuideColumns,
       pathMapper: path,
@@ -2859,6 +2860,25 @@ export class PixiLinearRenderer {
     }
   }
 
+  private selectionRowBounds(
+    row: RenderState['highlightRow'],
+    layout: UnifiedLayout,
+    defaultTop: number,
+    defaultBottom: number
+  ): { top: number; bottom: number } | null {
+    if (!row) return { top: defaultTop, bottom: defaultBottom };
+    if (typeof row === 'object') {
+      const top = this.lastTrackContainerTops.get(row.trackId);
+      const height = this.lastTrackLayoutEntries.get(row.trackId)?.height;
+      return top === undefined || height === undefined ? null : { top, bottom: top + height };
+    }
+    const rows = this.sequenceTrack?.getLinearComparisonRowBounds();
+    if (rows) return rows[row];
+    return row === 'forward'
+      ? { top: layout.fwdStrandTop, bottom: layout.fwdStrandBottom }
+      : { top: layout.revStrandTop, bottom: layout.revStrandBottom };
+  }
+
   private drawHighlightAndCursor(
     state: RenderState,
     path: PathMapper,
@@ -2918,12 +2938,15 @@ export class PixiLinearRenderer {
           : [[rawStart, Math.min(rawEnd + 1, this.genome.length)]];
       const edgeBoundaries = [rawStart, Math.min(rawEnd + 1, this.genome.length)];
 
+      const bounds = this.selectionRowBounds(state.highlightRow, layout, hlTop, hlBot);
       for (const [start, endBoundary] of segments) {
+        if (!bounds) continue;
         const hlX1 = (start - viewStartBp) / bpPerPixel;
         const hlX2 = (endBoundary - viewStartBp) / bpPerPixel;
         if (hlX2 < -50 || hlX1 > state.width + 50) continue;
-        this.selectionGraphics.rect(hlX1, hlTop, Math.max(1, hlX2 - hlX1), hlBot - hlTop);
-        this.selectionGraphics.fill({
+        const graphics = typeof state.highlightRow === 'object' ? g : this.selectionGraphics;
+        graphics.rect(hlX1, bounds.top, Math.max(1, hlX2 - hlX1), bounds.bottom - bounds.top);
+        graphics.fill({
           color: theme.selectionFill,
           alpha: theme.selectionFillAlpha,
         });
@@ -3371,9 +3394,13 @@ export class PixiLinearRenderer {
     const endX = bpToX(Math.min(range[1] + 1, this.genome.length));
     const interactionContract = resolveInteractionOverlayContract({ layout, mode: 'linear' });
     const band = requireTrackLaneEnvelope(interactionContract, 'selection-band');
-    const top = layout.fwdStrandTop + band.minOffset - 4;
-    const bottom = layout.fwdStrandTop + band.maxOffset + 4;
-    if (screenY < top || screenY > bottom) return null;
+    const bounds = this.selectionRowBounds(
+      state.highlightRow,
+      layout,
+      layout.fwdStrandTop + band.minOffset,
+      layout.fwdStrandTop + band.maxOffset
+    );
+    if (!bounds || screenY < bounds.top - 4 || screenY > bounds.bottom + 4) return null;
 
     const startDist = Math.abs(screenX - startX);
     const endDist = Math.abs(screenX - endX);

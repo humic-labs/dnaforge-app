@@ -99,7 +99,10 @@ describe.skipIf(!hasPysam())('LocalIndexedGenomeDataSource', () => {
 
   it.skipIf(
     !existsSync(
-      path.join(REPO_ROOT, 'test-fixtures/genome-rendering/generated/dense-boundary-annotations/boundary.fa')
+      path.join(
+        REPO_ROOT,
+        'test-fixtures/genome-rendering/generated/dense-boundary-annotations/boundary.fa'
+      )
     )
   )(
     'returns parent and child annotations that start outside a boundary viewport but overlap it',
@@ -133,7 +136,10 @@ describe.skipIf(!hasPysam())('LocalIndexedGenomeDataSource', () => {
 
   it.skipIf(
     !existsSync(
-      path.join(REPO_ROOT, 'test-fixtures/genome-rendering/generated/dense-boundary-annotations/boundary.fa')
+      path.join(
+        REPO_ROOT,
+        'test-fixtures/genome-rendering/generated/dense-boundary-annotations/boundary.fa'
+      )
     )
   )('returns bounded lazy feature details with parent/child closure', async () => {
     const fixtureDir = path.join(
@@ -289,6 +295,31 @@ describe('LocalIndexedGenomeDataSource leftover uncompressed FASTA', () => {
 });
 
 describe('LocalIndexedGenomeDataSource search validation', () => {
+  it('retains FASTA case across cached blocks and both search strands', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'genome-data-case-'));
+    const fastaPath = path.join(dir, 'mixed.fa');
+    const faiPath = fastaPath + '.fai';
+    await writeSmallFasta(fastaPath, faiPath, 'mixed', 'aCcTACCT');
+    const source = new LocalIndexedGenomeDataSource(
+      { chrom: 'mixed', fastaPath, faiPath },
+      { sequenceBlockSize: 2, searchChunkSize: 3 }
+    );
+    try {
+      expect(await source.getSequence('mixed', 0, 8)).toBe('aCcTACCT');
+      expect(await source.getSequence('mixed', 1, 6)).toBe('CcTAC');
+      const hits = await collectSearchHits(
+        source.searchSequence('mixed', 'AgGt', {
+          caseSensitive: true,
+          reverseComplement: true,
+        })
+      );
+      expect(hits).toMatchObject([{ start: 0, end: 4, strand: 'reverse' }]);
+    } finally {
+      await source.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('rejects malformed indexed bytes inside the worker-owned motif scan', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'genome-data-invalid-search-'));
     const fastaPath = path.join(dir, 'crafted.fa');

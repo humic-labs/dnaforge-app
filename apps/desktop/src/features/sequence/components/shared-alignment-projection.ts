@@ -1,3 +1,4 @@
+import { applyAlignmentGaps } from '@waypoint/sequence-utils';
 import type { CoordinateSpace } from '@waypoint/workspace-editor';
 import type { ChromatogramLaneOptions } from '../tracks/chromatogram-lane';
 import type { SharedAlignmentLane } from './shared-sequence-read-model';
@@ -26,9 +27,11 @@ export function buildSharedAlignmentProjection(
   if (!reference || tracks.length === 0) return null;
   const normalizedReference = reference.toUpperCase();
   const parsed = tracks.map((track) => {
-    const alignedReference = track.alignedReference.toUpperCase();
-    const alignedQuery = track.alignedQuery.toUpperCase();
-    const ungappedReference = alignedReference.replace(/-/g, '');
+    const alignedReference = track.alignedReference;
+    const alignedQuery = track.sanger?.sequence
+      ? applyAlignmentGaps(track.alignedQuery, track.sanger.sequence)
+      : track.alignedQuery;
+    const ungappedReference = alignedReference.replace(/-/g, '').toUpperCase();
     const doubled = normalizedReference + normalizedReference;
     const offset =
       track.referenceOffset ??
@@ -79,7 +82,7 @@ export function buildSharedAlignmentProjection(
   for (let boundary = 0; boundary <= reference.length; boundary += 1) {
     boundaryStart[boundary] = referenceColumns.length;
     for (let i = 0; i < insertionWidths[boundary]; i += 1) referenceColumns.push('-');
-    if (boundary < reference.length) referenceColumns.push(normalizedReference[boundary]);
+    if (boundary < reference.length) referenceColumns.push(reference[boundary]);
   }
   const sharedReference = referenceColumns.join('');
   const lanes: SharedAlignmentLane[] = rows.map((row) => {

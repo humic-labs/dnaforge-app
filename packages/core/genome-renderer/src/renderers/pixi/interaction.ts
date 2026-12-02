@@ -1235,6 +1235,10 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     const isTap = elapsed < 300 && Math.sqrt(dx * dx + dy * dy) < DRAG_THRESHOLD;
 
     if (!isTap) return;
+    if (state.retainRangeOnPointerTap && state.highlightRange && !e.shiftKey) {
+      cancelPendingHostClear();
+      return;
+    }
 
     const now = performance.now();
     const doubleTap =

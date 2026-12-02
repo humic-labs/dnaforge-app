@@ -145,7 +145,7 @@ export class IndexedGenomeDataSource implements GenomeDataSource {
           if (fetched === undefined) {
             throw new Error(`Sequence range ${chrom}:${blockStart}-${blockEnd} not found`);
           }
-          blockSeq = fetched.toUpperCase();
+          blockSeq = fetched;
           this.sequenceCache.set(cacheKey, blockSeq);
         }
         throwIfAborted(options.signal);

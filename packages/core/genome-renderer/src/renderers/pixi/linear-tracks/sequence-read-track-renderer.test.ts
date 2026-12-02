@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Graphics, Text } from 'pixi.js';
 import type { SequenceReadTrackData } from './sequence-read-track-renderer';
 import type { TrackPaintArgs } from './types';
-import { webglThemeForMode } from '../shared/theme';
+import { SEQUENCE_FONT_FAMILY, webglThemeForMode } from '../shared/theme';
 
 let ReadRenderer: typeof import('./sequence-read-track-renderer').PixiSequenceReadTrackRenderer;
 beforeAll(async () => {
@@ -31,7 +31,7 @@ const theme = webglThemeForMode('light');
 const read: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {
   kind: 'sanger',
   label: 'read',
-  sequence: 'AC',
+  sequence: 'aC',
   trace: {
     channels: { A: [10, 100], C: [5, 0], G: [0, 0], T: [0, 100] },
     peakPositions: [0, 1],
@@ -59,7 +59,14 @@ function draw(data: typeof read, scale: number, offset = 0) {
     chromosome,
     theme,
     data,
-    pathMapper: { pixelsPerBp: scale, bpLeftX: (column: number) => column * scale + offset },
+    pathMapper: {
+      pixelsPerBp: scale,
+      sequenceFontSize: 11,
+      rowHeight: 14,
+      sequenceOpacity: 1,
+      sequenceVisible: scale >= 4,
+      bpLeftX: (column: number) => column * scale + offset,
+    },
     viewportWidthPx: scale * chromosome.length,
     layoutEntry: { height: 138 },
     viewportBpRange: { start: 0, end: chromosome.length },
@@ -111,7 +118,14 @@ it('retains a visible called-base glyph as the first displayed column changes', 
       chromosome,
       theme,
       data: read,
-      pathMapper: { pixelsPerBp: 8, bpLeftX: (column: number) => (column - start) * 8 },
+      pathMapper: {
+        pixelsPerBp: 8,
+        sequenceFontSize: 11,
+        rowHeight: 14,
+        sequenceOpacity: 1,
+        sequenceVisible: true,
+        bpLeftX: (column: number) => (column - start) * 8,
+      },
       viewportWidthPx: (end - start) * 8,
       layoutEntry: { height: 138 },
       viewportBpRange: { start, end },
@@ -120,7 +134,11 @@ it('retains a visible called-base glyph as the first displayed column changes', 
   const letter = (value: string) =>
     container.children.find((child) => 'text' in child && child.text === value) as Text;
   const second = letter('C');
-  const mixed = letter('M');
+  const mixed = letter('a');
+  expect(mixed.style.fontFamily).toBe(SEQUENCE_FONT_FAMILY);
+  expect(mixed.tint).toBe(0xb45309);
+  expect(mixed.anchor.x).toBe(0.5);
+  expect(mixed.x).toBe(4);
   const firstX = second.x;
   paintWindow(1, 2);
   expect(letter('C')).toBe(second);
@@ -128,6 +146,6 @@ it('retains a visible called-base glyph as the first displayed column changes', 
   expect(second.x).toBe(firstX - 8);
   expect(mixed.visible).toBe(false);
   paintWindow(0, 2);
-  expect(letter('M')).toBe(mixed);
+  expect(letter('a')).toBe(mixed);
   expect(mixed.visible).toBe(true);
 });

@@ -1,6 +1,11 @@
 import { Container, Graphics, Text } from 'pixi.js';
+import {
+  configureLinearSequenceGlyph,
+  createLinearSequenceGlyph,
+  createLinearSequenceGlyphStyles,
+} from '../shared/linear-sequence-glyph';
 import type { BUILTIN_TRACK_TYPES } from '../../../tracks/builtins';
-import type { TraceData } from '@waypoint/sequence-utils';
+import { sequenceReadBaseAt, type TraceData } from '@waypoint/sequence-utils';
 import type {
   PixiLinearTrackRenderer,
   TrackHitResult,
@@ -60,7 +65,9 @@ interface MountedState {
   readonly background: Graphics;
   readonly marks: Graphics;
   readonly curves: Graphics;
-  readonly labels: Map<string, { texts: Text[]; used: number }>;
+  readonly label: Text;
+  readonly glyphStyle: Text['style'];
+  readonly glyphs: Map<string, { texts: Text[]; used: number }>;
   diagnostics: ReadTrackDiagnostics;
   painted: {
     readonly data: Extract<SequenceReadTrackData, { kind: 'sanger' }>;
@@ -116,32 +123,34 @@ function sampleAmplitude(samples: ReadonlyArray<number>, index: number): number 
   return Math.abs(samples[left] ?? 0) * (1 - fraction) + Math.abs(samples[right] ?? 0) * fraction;
 }
 
-function textAt(
+function drawBase(
   state: MountedState,
+  args: TrackPaintArgs,
   value: string,
   x: number,
   y: number,
-  color: number,
-  size: number
+  tint: number
 ): Text {
-  const key = `${size}:${color}:${value}`;
-  let pool = state.labels.get(key);
+  let pool = state.glyphs.get(value);
   if (!pool) {
     pool = { texts: [], used: 0 };
-    state.labels.set(key, pool);
+    state.glyphs.set(value, pool);
   }
-  let label = pool.texts[pool.used++];
-  if (!label) {
-    label = new Text({
-      text: value,
-      style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: size, fill: color },
-    });
-    pool.texts.push(label);
-    state.container.addChild(label);
-  }
-  label.position.set(x, y);
-  label.visible = true;
-  return label;
+  const index = pool.used++;
+  const glyph = (pool.texts[index] ??= createLinearSequenceGlyph(
+    state.glyphStyle,
+    state.container
+  ));
+  configureLinearSequenceGlyph(glyph, {
+    text: value,
+    style: state.glyphStyle,
+    tint,
+    displayFontSize: args.pathMapper.sequenceFontSize,
+    x,
+    y,
+  });
+  glyph.alpha = args.pathMapper.sequenceOpacity;
+  return glyph;
 }
 
 function primitiveIntersectsViewport(
@@ -177,13 +186,20 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const background = new Graphics();
     const marks = new Graphics();
     const curves = new Graphics();
-    container.addChild(background, marks, curves);
+    const label = new Text({
+      text: '',
+      style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 11, fill: 0xffffff },
+    });
+    label.position.set(8, 3);
+    container.addChild(background, marks, curves, label);
     this.states.set(container, {
       container,
       background,
       marks,
       curves,
-      labels: new Map(),
+      label,
+      glyphStyle: createLinearSequenceGlyphStyles().primary,
+      glyphs: new Map(),
       painted: null,
       diagnostics: {
         kind: null,
@@ -212,10 +228,11 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     background.clear();
     marks.clear();
     curves.clear();
-    for (const pool of state.labels.values()) pool.used = 0;
+    for (const pool of state.glyphs.values()) pool.used = 0;
     const data = args.data;
+    state.label.visible = Boolean(data);
     if (!data) {
-      for (const pool of state.labels.values())
+      for (const pool of state.glyphs.values())
         for (const label of pool.texts) label.visible = false;
       return;
     }
@@ -232,7 +249,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const backgroundColor = data.kind === 'sanger' ? 0xfafafa : 0xf8fafc;
     background.rect(0, 0, width, height).fill({ color: dark ? 0x17212f : backgroundColor });
     background.rect(0, height - 1, width, 1).fill({ color: dark ? 0x334155 : 0xe2e8f0 });
-    textAt(state, data.label, 8, 3, muted, 11);
+    state.label.text = data.label;
+    state.label.tint = muted;
 
     const counts = {
       gain: data.kind === 'sanger' ? (data.gain ?? 1) : 1,
@@ -255,7 +273,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     } else {
       this.paintSanger(args, state, data, bounds, ink, counts, visibility);
     }
-    for (const pool of state.labels.values()) {
+    for (const pool of state.glyphs.values()) {
       for (let i = pool.used; i < pool.texts.length; i++) pool.texts[i].visible = false;
     }
     state.diagnostics = {
@@ -293,7 +311,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     counts: { baseGlyphs: number; mutationColumns: number }
   ): void {
     const pixelsPerBase = args.pathMapper.pixelsPerBp;
-    if (pixelsPerBase < 7) {
+    if (!args.pathMapper.sequenceVisible) {
       state.marks.rect(0, 25, args.viewportWidthPx, 6).fill({ color: 0x8b5cf6, alpha: 0.55 });
       return;
     }
@@ -302,21 +320,14 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       const reference = data.alignedReference[column] ?? '-';
       const x = args.pathMapper.bpLeftX(column);
       if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
-      const changed = query !== reference;
+      const changed = query.toUpperCase() !== reference.toUpperCase();
       if (changed) {
         state.marks
           .rect(x, 19, Math.max(1, pixelsPerBase), 19)
           .fill({ color: query === '-' || reference === '-' ? 0xf97316 : 0xef4444, alpha: 0.2 });
         counts.mutationColumns += 1;
       }
-      textAt(
-        state,
-        query,
-        x + Math.max(0, (pixelsPerBase - 8) / 2),
-        20,
-        changed ? 0xdc2626 : ink,
-        13
-      );
+      drawBase(state, args, query, x + pixelsPerBase / 2, 29, changed ? 0xdc2626 : ink);
       counts.baseGlyphs += 1;
     }
   }
@@ -350,13 +361,16 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     );
     const height = args.layoutEntry.height;
     const traceTop = Math.min(14, Math.floor(height * 0.11));
-    const letterHeight = 14;
+    const letterHeight = Math.max(14, args.pathMapper.rowHeight);
     const qualityHeight = 22;
     const lettersTop = height - Math.min(4, Math.floor(height * 0.03)) - letterHeight;
     const baseline = lettersTop - qualityHeight;
     const traceHeight = Math.max(0, baseline - traceTop - 1);
     const dark = args.theme.mode === 'dark';
-    for (let column = bounds.start; pixelsPerBase >= 1.5 && column < bounds.end; column += 1) {
+    const drawTraceDetail = pixelsPerBase >= 1.5;
+    const showBases = args.pathMapper.sequenceVisible && args.pathMapper.sequenceOpacity > 0;
+    const detailEnd = drawTraceDetail || showBases ? bounds.end : bounds.start;
+    for (let column = bounds.start; column < detailEnd; column += 1) {
       const virtual = virtualColumn(column, data.baseToColumn, cycle);
       const peak = virtual === null ? -1 : calledBaseIndex(data.baseToColumn, virtual);
       const x = args.pathMapper.bpLeftX(column);
@@ -375,7 +389,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       }
       if (peak < 0) continue;
       const quality = Math.max(0, Math.min(1, (data.quality?.[peak] ?? 0) / 40));
-      if (quality > 0) {
+      if (drawTraceDetail && quality > 0) {
         const barHeight = Math.max(1, qualityHeight * quality);
         state.marks
           .rect(x, lettersTop - barHeight, pixelsPerBase, barHeight)
@@ -396,20 +410,22 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       }
       const mixed = data.mixedCalls?.get(peak);
       if (mixed) counts.mixedCalls += 1;
-      if (pixelsPerBase < 4) continue;
-      const glyph = textAt(
+      if (!showBases) continue;
+      const base = sequenceReadBaseAt(data, peak);
+      if (!base) continue;
+      const glyph = drawBase(
         state,
-        mixed ?? data.sequence[peak] ?? '',
-        x + (pixelsPerBase - 7) / 2,
-        lettersTop,
-        mutationSet.has(column) ? 0xdc2626 : mixed ? 0xb45309 : ink,
-        11
+        args,
+        base,
+        x + pixelsPerBase / 2,
+        lettersTop + letterHeight / 2,
+        mutationSet.has(column) ? 0xdc2626 : mixed ? 0xb45309 : ink
       );
       counts.baseGlyphs += 1;
       visibility.basesVisible ||= primitiveIntersectsViewport(
         args,
-        glyph.x,
-        glyph.y,
+        glyph.x - glyph.width / 2,
+        glyph.y - glyph.height / 2,
         glyph.width,
         glyph.height
       );

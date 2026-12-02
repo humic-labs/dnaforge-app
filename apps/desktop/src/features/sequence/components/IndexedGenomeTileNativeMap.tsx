@@ -44,6 +44,7 @@ import {
   type Feature,
   type FeatureHitPayload,
   type Genome,
+  type RenderState,
   type CodonMutationInfo,
   type ReadHitPayload,
   PILEUP_READ_QUALITY_STOPS,
@@ -100,6 +101,9 @@ export interface IndexedGenomeTileNativeMapHandle {
   setViewCenter: (centerBp: number) => void;
   setSelection: (startPos: number | null, endPos: number | null) => void;
 
+  setSelectionRow: (row: RenderState['highlightRow'], retainRangeOnTap?: boolean) => void;
+
+  clientToCanvasY: (clientY: number) => number | null;
   getSelection: () => readonly [number, number] | null;
 
   setProteinSearchHighlightRanges: (
@@ -960,6 +964,20 @@ export const IndexedGenomeTileNativeMap = memo(
             state.highlightRange = startPos != null && endPos != null ? [startPos, endPos] : null;
             if (state.highlightRange) state.cursorPosition = null;
             handle.requestRender();
+          },
+          setSelectionRow: (row, retainRangeOnTap) => {
+            const state = handle.getState();
+            if (!state) return;
+            state.highlightRow = row;
+            if (retainRangeOnTap !== undefined) state.retainRangeOnPointerTap = retainRangeOnTap;
+            handle.requestRender();
+          },
+          clientToCanvasY: (clientY) => {
+            const rect = containerRef.current?.querySelector('canvas')?.getBoundingClientRect();
+            const state = handle.getState();
+            return rect && rect.height > 0 && state
+              ? ((clientY - rect.top) * state.height) / rect.height
+              : null;
           },
           getSelection: () => {
             if (handle.getState()?.contactProjection || handle.getState()?.comparisonProjection)

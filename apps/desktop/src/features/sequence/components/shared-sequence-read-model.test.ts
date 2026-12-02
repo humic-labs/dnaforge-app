@@ -61,6 +61,22 @@ describe('shared sequence/read scene', () => {
     ]);
   });
 
+  it('retains source case when aligning against a normalized reference', () => {
+    const projection = buildSharedAlignmentProjection('aCgT', [
+      { id: 'r', label: 'r', alignedReference: 'AC-GT', alignedQuery: 'aTtgT' },
+    ])!;
+    expect(projection.coordinateSpace.gappedSequence).toBe('aC-gT');
+    expect(projection.lanes[0].alignedQuery).toBe('aTtgT');
+    const scene = buildSharedSequenceReadScene({
+      documentId: 'mixed',
+      genome: { ...genome(), sequence: 'aCgT' },
+      coordinateSpace: { ...projection.coordinateSpace, gappedSequence: 'AC-GT' },
+      alignmentLanes: projection.lanes,
+    });
+    expect(scene.genome.sequence).toBe('aC-gT');
+    expect(scene.lanes[0]).toMatchObject({ alignedQuery: 'aTtgT' });
+  });
+
   it('preserves attached read placement and circular virtual columns', () => {
     const scene = buildSharedSequenceReadScene({
       genome: { ...genome(), circular: true },

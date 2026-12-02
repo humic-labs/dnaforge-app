@@ -86,8 +86,8 @@ describe('comparison painter source sequence windows', () => {
   it('uses explicit source windows across indels without filling unavailable bases from full strings', () => {
     const projection = createComparisonProjection({
       ...comparisonFixture(),
-      targetSequenceWindows: [{ start: 2, sequence: 'ga' }],
-      querySequenceWindows: [{ start: 2, sequence: 'tcga' }],
+      targetSequenceWindows: [{ start: 2, sequence: 'gA' }],
+      querySequenceWindows: [{ start: 2, sequence: 'TcGa' }],
     });
     expectRows(
       projection,
@@ -95,14 +95,14 @@ describe('comparison painter source sequence windows', () => {
       [
         [2, '-'],
         [3, '-'],
-        [4, 'G'],
+        [4, 'g'],
         [5, 'A'],
       ],
       [
         [2, 'T'],
-        [3, 'C'],
+        [3, 'c'],
         [4, 'G'],
-        [5, 'A'],
+        [5, 'a'],
         [6, '-'],
       ]
     );
@@ -113,21 +113,21 @@ describe('comparison painter source sequence windows', () => {
       ...comparisonFixture(),
       targetSequence: undefined,
       querySequence: undefined,
-      targetSequenceWindows: [{ start: 11, sequence: 'cg' }],
+      targetSequenceWindows: [{ start: 11, sequence: 'cG' }],
       querySequenceWindows: [
         { start: 12, sequence: 'g' },
-        { start: 10, sequence: 'a' },
+        { start: 10, sequence: 'A' },
       ],
     });
     expectRows(
       projection,
       { projectionId: projection.id, startColumn: 41, endColumn: 44 },
       [
-        [42, 'C'],
+        [42, 'c'],
         [43, 'G'],
       ],
       [
-        [41, 'C'],
+        [41, 'c'],
         [43, 'T'],
       ]
     );
@@ -192,16 +192,16 @@ describe('comparison painter source sequence windows', () => {
       projection,
       { projectionId: projection.id, startColumn: 0, endColumn: 36 },
       [
-        [0, 'A'],
-        [1, 'C'],
-        [34, 'G'],
-        [35, 'T'],
+        [0, 'a'],
+        [1, 'c'],
+        [34, 'g'],
+        [35, 't'],
       ],
       [
-        [0, 'A'],
-        [1, 'C'],
-        [34, 'C'],
-        [35, 'A'],
+        [0, 'a'],
+        [1, 'c'],
+        [34, 'c'],
+        [35, 'a'],
       ]
     );
   });

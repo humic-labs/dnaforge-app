@@ -1955,6 +1955,27 @@ describe('setupInteraction selection clearing', () => {
     interaction.cleanup();
   });
 
+  it('retains the column range for a row-target tap and commits a new drag normally', () => {
+    const canvas = document.createElement('canvas');
+    document.body.appendChild(canvas);
+    const state = makeState({ highlightRange: [3, 7], retainRangeOnPointerTap: true });
+    const interaction = setupInteraction(canvas, state);
+    interaction.genomeLength = 100;
+    interaction.screenToBp = (x) => x;
+    try {
+      tap(canvas, 30, 10);
+      expect(state.highlightRange).toEqual([3, 7]);
+      expect(state.cursorPosition).toBeNull();
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: 30, clientY: 10 }));
+      canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 46, clientY: 10 }));
+      canvas.dispatchEvent(new MouseEvent('pointerup', { clientX: 46, clientY: 10 }));
+      expect(state.highlightRange).toEqual([30, 46]);
+    } finally {
+      interaction.cleanup();
+      canvas.remove();
+    }
+  });
+
   it('reports the exact selection handle that begins a range resize', () => {
     const canvas = document.createElement('canvas');
     document.body.appendChild(canvas);

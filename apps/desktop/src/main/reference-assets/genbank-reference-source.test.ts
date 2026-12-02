@@ -28,7 +28,7 @@ FEATURES             Location/Qualifiers
      CDS             complement(join(7..9,
                      10..12))
 ORIGIN
-        1 acgtacgt acgt
+        1 aCgTacgt acgt
 //
 `;
 
@@ -39,7 +39,7 @@ describe('GenBank custom reference sources', () => {
         seqId: 'TESTSEQ',
         organism: 'Test organism',
         accession: 'GCF_000000001.1',
-        sequence: 'ACGTACGTACGT',
+        sequence: 'aCgTacgtacgt',
         features: [
           { type: 'gene', start: 1, end: 6, strand: '+' },
           { type: 'CDS', start: 1, end: 3, strand: '+', phase: 0 },
@@ -75,7 +75,7 @@ describe('GenBank custom reference sources', () => {
     const genbankPath = join(root, 'sample.gbff');
     await import('node:fs/promises').then(({ writeFile }) => writeFile(genbankPath, SAMPLE));
     const [fastaPath, gffPath] = await materializeGenbankSources(genbankPath, root);
-    expect(await readFile(fastaPath, 'utf8')).toContain('>TESTSEQ');
+    expect(await readFile(fastaPath, 'utf8')).toContain('>TESTSEQ\naCgTacgtacgt');
     expect(await readFile(gffPath, 'utf8')).toContain('##gff-version 3');
     expect(await readFile(gffPath, 'utf8')).toContain('gene\t1\t6');
     expect(await readFile(gffPath, 'utf8')).toContain('CDS\t1\t3\t.\t+\t0\t');

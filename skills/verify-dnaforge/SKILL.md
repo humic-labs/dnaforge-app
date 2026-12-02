@@ -8,6 +8,9 @@ description:
 
 # Verify DNAForge desktop workflows
 
+For alignment-column selection and case-sensitive display, follow the
+[nucleotide selection workflow](features/nucleotide-selection.md).
+
 For native document delivery, preview and import, follow the
 [external files workflow](features/external-files.md).
 

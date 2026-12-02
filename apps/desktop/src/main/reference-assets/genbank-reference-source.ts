@@ -82,8 +82,7 @@ function splitOneRecord(record: string): SplitGenbankRecord {
     .split(/\r?\n/u)
     .slice(1)
     .join('')
-    .replace(/[^acgtn]/giu, '')
-    .toUpperCase();
+    .replace(/[\s\d/]/gu, '');
   if (origin.length === 0) throw new Error(`GenBank record ${locus[1]} has an empty sequence.`);
   const features = readFeatureSpans(featuresText, origin.length);
   return { seqId: locus[1], organism, accession, sequence: origin, features };

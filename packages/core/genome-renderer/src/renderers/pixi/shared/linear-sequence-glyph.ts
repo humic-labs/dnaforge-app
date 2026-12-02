@@ -42,7 +42,7 @@ export function linearSequenceGlyphVerticalMetrics(
   const baseline =
     fontMetrics.ascent + Math.max(0, (style.lineHeight - fontMetrics.fontSize) / 2) - height / 2;
   const letters = Object.keys(IUPAC_COMPLEMENT)
-    .filter((character) => /^[a-z]$/.test(character))
+    .filter((character) => /^[a-z]$/i.test(character))
     .join('');
   const ink = context.measureText(letters);
   const body = context.measureText('a');
@@ -133,10 +133,7 @@ export function configureLinearSequenceGlyph(
   glyph: Text,
   configuration: LinearSequenceGlyphConfiguration
 ): void {
-  const renderedText =
-    configuration.text === '+' || configuration.text === '−'
-      ? configuration.text
-      : configuration.text.slice(0, 1).toLowerCase() || 'n';
+  const renderedText = configuration.text.slice(0, 1) || 'n';
   if (glyph.text !== renderedText) glyph.text = renderedText;
   if (glyph.style !== configuration.style) glyph.style = configuration.style;
   if (glyph.tint !== configuration.tint) glyph.tint = configuration.tint;

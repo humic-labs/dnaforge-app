@@ -8,6 +8,11 @@ import {
   type ComparisonCamera,
   type ComparisonProjection,
 } from '../../comparison-projection';
+import {
+  configureLinearSequenceGlyph,
+  createLinearSequenceGlyphStyles,
+} from './shared/linear-sequence-glyph';
+import { sequenceFontSizeForPixelsPerBp } from './shared/sequence-sizing';
 import type { RenderState } from '../../types';
 import {
   TextPool,
@@ -21,6 +26,8 @@ import {
 export class ComparisonProjectionPainter {
   readonly container = new Container();
   readonly graphics = new Graphics();
+  private readonly glyphStyle = createLinearSequenceGlyphStyles().primary;
+  private readonly bases: TextPool;
   private readonly labels: TextPool;
   private diagnostics: object | null = null;
   private theme: string | undefined;
@@ -29,6 +36,7 @@ export class ComparisonProjectionPainter {
     this.container.eventMode = 'none';
     this.container.visible = false;
     this.container.addChild(this.graphics);
+    this.bases = new TextPool(this.container, this.glyphStyle);
     this.labels = new TextPool(
       this.container,
       new TextStyle({ fontSize: RULER_FONT_SIZE, fontFamily: LABEL_FONT_FAMILY })
@@ -39,6 +47,7 @@ export class ComparisonProjectionPainter {
     this.container.visible = true;
     const g = this.graphics.clear();
     this.labels.reset();
+    this.bases.reset();
     const theme = webglThemeForMode(state.themeMode);
     if (this.theme !== theme.mode) {
       this.theme = theme.mode;
@@ -185,6 +194,7 @@ export class ComparisonProjectionPainter {
       }
     }
     if (pixelsPerColumn >= 10) {
+      const displayFontSize = sequenceFontSizeForPixelsPerBp(pixelsPerColumn);
       const sequenceWindows = {
         target: projection.targetSequenceWindows
           ?.filter((window) => window.sequence.length > 0)
@@ -224,11 +234,14 @@ export class ComparisonProjectionPainter {
           if (base && locus.kind === 'base' && side === 'query' && loci.strand === '-')
             base = complementBase(base);
           if (base) {
-            label(
-              base.toUpperCase(),
-              x(column + 0.5),
-              side === 'target' ? plot.targetY : plot.queryY
-            );
+            configureLinearSequenceGlyph(this.bases.acquire(), {
+              text: base,
+              style: this.glyphStyle,
+              tint: theme.text,
+              displayFontSize,
+              x: x(column + 0.5),
+              y: side === 'target' ? plot.targetY : plot.queryY,
+            });
             baseLetters += 1;
           }
         }
@@ -271,6 +284,7 @@ export class ComparisonProjectionPainter {
 
   destroy(): void {
     this.labels.destroy();
+    this.bases.destroy();
     this.container.destroy({ children: true });
   }
 }

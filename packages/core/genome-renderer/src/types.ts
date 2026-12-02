@@ -536,6 +536,8 @@ export interface RenderState {
   viewportRange?: [number, number] | null;
   viewportIndicatorVisible?: boolean;
   highlightRange: [number, number] | null;
+  highlightRow?: 'forward' | 'secondary' | { trackId: string };
+  retainRangeOnPointerTap?: boolean;
 
   annotationChangeDecorations?: ReadonlyMap<number, AnnotationChangeDecoration>;
   sequencePresentation?: LinearSequencePresentation;

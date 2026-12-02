@@ -416,3 +416,5 @@ export {
 
 export { indexOfSubsequenceBmh, normalizeProteinSearchQuery } from './protein-search';
 export { normalizeProteinSequence, proteinSequenceValidationError } from './protein-sequence';
+
+export { sequenceReadBaseAt, applyAlignmentGaps } from './sequence-read-base';
