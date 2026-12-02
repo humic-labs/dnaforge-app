@@ -750,6 +750,7 @@ export function SharedSequenceReadViewer({
     lane?: SharedSequenceReadLane;
     row?: HighlightRow;
     retained?: Columns;
+    clearOnTap?: boolean;
   }>({});
   const activePick = useMemo(() => {
     if (
@@ -985,6 +986,16 @@ export function SharedSequenceReadViewer({
       reference: { ...storedLayout.reference, hiddenAnnotationTypes },
     });
   };
+  const clearTrackSelection = () => {
+    dismissColumnSelection();
+    setPickedRow(null);
+    setReadMenu(null);
+    mapRef.current?.setSelectionPreviewRow(undefined);
+    mapRef.current?.setSelectionRow(undefined);
+    mapRef.current?.setSelectionTapAction(undefined);
+    mapRef.current?.setSelection(null, null);
+    clearNativeSelection();
+  };
   useIndexedLaneContractTracks({
     enabled: !!scene,
     webglRef: mapRef,
@@ -995,6 +1006,10 @@ export function SharedSequenceReadViewer({
     supplementalTracks: trackBindings,
     onTrackSelection: (start, end, trackId) => {
       const lane = scene?.lanes.find((candidate) => candidate.id === trackId);
+      if (pointerRow.current.clearOnTap) {
+        clearTrackSelection();
+        return;
+      }
       const range = pointerRow.current.retained ?? { start, end };
       commitColumns(range, lane, lane && { trackId: lane.id });
     },
@@ -1218,11 +1233,21 @@ export function SharedSequenceReadViewer({
     const previous =
       activePick?.row ?? (comparison && selectionSource === 'before' ? 'secondary' : 'forward');
     const columns = mapRef.current?.getSelection();
+    const plain = !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
+    const inside = !!(
+      row &&
+      columns &&
+      mapRef.current?.hitTestSelectionColumns(event.clientX, columns)
+    );
     const retained =
-      row && !sameSelectionRow(row, previous) && columns && !event.shiftKey
-        ? { start: columns[0], end: columns[1] }
-        : undefined;
-    return { row, lane, retained };
+      plain && inside && columns ? { start: columns[0], end: columns[1] } : undefined;
+    return {
+      row,
+      lane,
+      retained,
+      changedRow: !sameSelectionRow(row, previous),
+      clearOnTap: plain && !!columns && !inside,
+    };
   };
 
   const handleNativeContextMenu = useCallback<IndexedGenomeContextMenuHandler>(
@@ -1472,7 +1497,23 @@ export function SharedSequenceReadViewer({
           </span>
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
+      <div
+        className="flex min-h-0 flex-1"
+        onClick={(event) => {
+          const target = event.target;
+          if (
+            event.button === 0 &&
+            target instanceof Element &&
+            event.currentTarget.contains(target) &&
+            !(target instanceof HTMLCanvasElement) &&
+            !target.closest(
+              'button, input, select, textarea, a, [role="slider"], [role="separator"], [role="menuitem"]'
+            ) &&
+            mapRef.current?.getSelection()
+          )
+            clearTrackSelection();
+        }}
+      >
         {scene && !comparison && (
           <ReadTrackGutter
             mapRef={mapRef}
@@ -1509,8 +1550,8 @@ export function SharedSequenceReadViewer({
               clearSelectionPreview();
               return;
             }
-            const { row, retained } = pointerSelection(event);
-            mapRef.current?.setSelectionPreviewRow(retained ? row : undefined);
+            const { row, retained, changedRow } = pointerSelection(event);
+            mapRef.current?.setSelectionPreviewRow(retained && changedRow ? row : undefined);
           }}
           onPointerLeave={clearSelectionPreview}
           onPointerCancel={clearSelectionPreview}
@@ -1525,8 +1566,11 @@ export function SharedSequenceReadViewer({
             selectionSourceRef.current = source;
             if (comparison) onSelectionSourceChange?.(source);
             event.currentTarget.focus({ preventScroll: true });
-            mapRef.current?.setSelectionRow(row, !!retained);
-            if (retained) commitColumns(retained, lane, row);
+            mapRef.current?.setSelectionTapAction(
+              retained ? 'retain' : pick.clearOnTap ? 'clear' : undefined
+            );
+            if (!pick.clearOnTap) mapRef.current?.setSelectionRow(row);
+            if (retained && pick.changedRow) commitColumns(retained, lane, row);
           }}
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
         >
@@ -1551,6 +1595,9 @@ export function SharedSequenceReadViewer({
                 clearNativeSelection();
               }}
               onContextMenu={handleNativeContextMenu}
+              onSelectionStart={(mode) => {
+                if (mode === 'new') mapRef.current?.setSelectionRow(pointerRow.current.row);
+              }}
               onSelectionChange={(start, end) => {
                 const { row, lane } = pointerRow.current;
                 commitColumns({ start, end }, lane, row);

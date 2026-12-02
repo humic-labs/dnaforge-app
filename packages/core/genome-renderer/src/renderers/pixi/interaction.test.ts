@@ -1978,7 +1978,7 @@ describe('setupInteraction selection clearing', () => {
   it('retains the column range for a row-target tap and commits a new drag normally', () => {
     const canvas = document.createElement('canvas');
     document.body.appendChild(canvas);
-    const state = makeState({ highlightRange: [3, 7], retainRangeOnPointerTap: true });
+    const state = makeState({ highlightRange: [3, 7], selectionTapAction: 'retain' });
     const interaction = setupInteraction(canvas, state);
     interaction.genomeLength = 100;
     interaction.screenToBp = (x) => x;
@@ -1996,10 +1996,32 @@ describe('setupInteraction selection clearing', () => {
     }
   });
 
+  it('clears an outside tap near a resize handle and keeps deliberate handle dragging', () => {
+    const canvas = document.createElement('canvas');
+    const state = makeState({ highlightRange: [3, 7], selectionTapAction: 'clear' });
+    const interaction = setupInteraction(canvas, state);
+    interaction.genomeLength = 100;
+    interaction.screenToBp = (x) => x;
+    interaction.hitTestSelectionHandle = () => 'end';
+    interaction.onPositionClick = vi.fn();
+    try {
+      tap(canvas, 8, 10);
+      expect(state.highlightRange).toBeNull();
+      expect(interaction.onPositionClick).toHaveBeenCalledWith(8);
+      state.highlightRange = [3, 7];
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: 8, clientY: 10 }));
+      canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 25, clientY: 10 }));
+      canvas.dispatchEvent(new MouseEvent('pointerup', { clientX: 25, clientY: 10 }));
+      expect(state.highlightRange).toEqual([3, 25]);
+    } finally {
+      interaction.cleanup();
+    }
+  });
+
   it('ends the pending drag when a track consumes the pointer release', () => {
     const canvas = document.createElement('canvas');
     document.body.appendChild(canvas);
-    const state = makeState({ highlightRange: [3, 7], retainRangeOnPointerTap: true });
+    const state = makeState({ highlightRange: [3, 7], selectionTapAction: 'retain' });
     const interaction = setupInteraction(canvas, state);
     interaction.genomeLength = 100;
     interaction.screenToBp = (x) => x;

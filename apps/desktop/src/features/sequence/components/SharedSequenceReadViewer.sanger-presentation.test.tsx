@@ -528,11 +528,19 @@ describe('Sanger read caller presentation', () => {
       f.renderer.render(state());
       const id = lane(f.data.mock.calls).id;
       const y = f.renderer.getLaneScreenSnapshot().trackScreenBounds[id].topPx + 2;
+      const path = f.renderer.getCurrentPathMapper()!;
       const point = (type: string, init: MouseEventInit = {}) =>
-        fireEvent(canvas, new MouseEvent(type, { bubbles: true, clientY: y, ...init }));
+        fireEvent(
+          canvas,
+          new MouseEvent(type, { bubbles: true, clientX: path.bpCenterX(2), clientY: y, ...init })
+        );
       point('pointermove');
       expect(state().selectionPreviewRow).toBeUndefined();
       state().highlightRange = [1, 3];
+      point('pointermove', { clientX: path.bpLeftX(4) });
+      expect(state().selectionPreviewRow).toBeUndefined();
+      point('pointermove', { clientX: path.bpLeftX(1) - 0.5 });
+      expect(state().selectionPreviewRow).toBeUndefined();
       point('pointermove');
       const preview = state().selectionPreviewRow;
       expect(preview).toEqual({ trackId: id });

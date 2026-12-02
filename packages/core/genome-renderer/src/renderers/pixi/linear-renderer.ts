@@ -3405,6 +3405,14 @@ export class PixiLinearRenderer {
     state.viewOffset = clampLinearViewOffset(targetViewStartBp / this.genome.length, state.zoom);
   }
 
+  hitTestSelectionColumns(screenX: number, range: readonly [number, number]): boolean {
+    const path = this._layout;
+    if (!path) return false;
+    return selectionSegments(range, this.genome.length).some(
+      ([start, end]) => screenX >= path.bpLeftX(start) && screenX < path.bpLeftX(end)
+    );
+  }
+
   hitTestSelectionHandle(
     screenX: number,
     screenY: number,

@@ -1218,6 +1218,25 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       canvas.style.cursor = '';
       return;
     }
+    const endedAtPress =
+      Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < DRAG_THRESHOLD;
+    if (
+      state.selectionTapAction === 'clear' &&
+      endedAtPress &&
+      dragMode !== 'new' &&
+      (isDragging || !handle.hitTestFn?.(e.clientX, e.clientY))
+    ) {
+      cancelGesture();
+      const bp = handle.screenToBp?.(e.clientX, e.clientY, state);
+      if (bp !== undefined) {
+        applySelectionAction(state, { type: 'place-cursor', bp });
+        handle.onPositionClick?.(bp);
+      } else {
+        setHighlightRange(null, { clearSelectedIds: true });
+        handle.onFeatureClick?.(null);
+      }
+      return;
+    }
     if (isDragging) {
       const range = state.highlightRange;
       emitSelectionChange(range);
@@ -1237,13 +1256,9 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     }
 
     dragStartBp = -1;
-    const elapsed = performance.now() - pointerDownTime;
-    const dx = e.clientX - pointerDownX;
-    const dy = e.clientY - pointerDownY;
-    const isTap = elapsed < 300 && Math.sqrt(dx * dx + dy * dy) < DRAG_THRESHOLD;
-
+    const isTap = performance.now() - pointerDownTime < 300 && endedAtPress;
     if (!isTap) return;
-    if (state.retainRangeOnPointerTap && state.highlightRange && !e.shiftKey) {
+    if (state.selectionTapAction === 'retain' && state.highlightRange && !e.shiftKey) {
       cancelPendingHostClear();
       return;
     }

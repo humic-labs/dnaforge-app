@@ -538,7 +538,7 @@ export interface RenderState {
   highlightRange: [number, number] | null;
   highlightRow?: 'forward' | 'secondary' | { trackId: string };
   selectionPreviewRow?: RenderState['highlightRow'];
-  retainRangeOnPointerTap?: boolean;
+  selectionTapAction?: 'retain' | 'clear';
 
   annotationChangeDecorations?: ReadonlyMap<number, AnnotationChangeDecoration>;
   sequencePresentation?: LinearSequencePresentation;

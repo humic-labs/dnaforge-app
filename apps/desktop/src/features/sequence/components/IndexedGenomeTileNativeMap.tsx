@@ -110,9 +110,11 @@ export interface IndexedGenomeTileNativeMapHandle {
   setViewCenter: (centerBp: number) => void;
   setSelection: (startPos: number | null, endPos: number | null) => void;
 
-  setSelectionRow: (row: RenderState['highlightRow'], retainRangeOnTap?: boolean) => void;
+  setSelectionRow: (row: RenderState['highlightRow']) => void;
+  setSelectionTapAction: (action: RenderState['selectionTapAction']) => void;
 
   setSelectionPreviewRow: (row: RenderState['highlightRow']) => void;
+  hitTestSelectionColumns: (clientX: number, range: readonly [number, number]) => boolean;
   clientToCanvasY: (clientY: number) => number | null;
   getSelection: () => readonly [number, number] | null;
 
@@ -177,6 +179,7 @@ export interface IndexedGenomeTileNativeMapProps
   onSelectedAnnotationChange?: (annotation: IndexedGenomeSelectedAnnotation | null) => void;
   onContextMenu?: IndexedGenomeContextMenuHandler;
   onSelectionChange?: IndexedGenomeSelectionChangeHandler;
+  onSelectionStart?: UseIndexedPixiMapOptions['onSelectionStart'];
 
   onSelectionClear?: () => void;
 
@@ -253,6 +256,7 @@ export const IndexedGenomeTileNativeMap = memo(
         onSelectedAnnotationChange,
         onContextMenu,
         onSelectionChange,
+        onSelectionStart,
         onSelectionClear,
         sequenceOverlays = EMPTY_INDEXED_SEQUENCE_OVERLAYS,
         onCameraChange,
@@ -611,6 +615,7 @@ export const IndexedGenomeTileNativeMap = memo(
         onOrfClick: onSelectionClear,
         onPositionClick: onSelectionClear,
         onContextMenu: interactionEnabled ? onContextMenu : undefined,
+        onSelectionStart: interactionEnabled ? onSelectionStart : undefined,
         onSelectionChange: interactionEnabled ? onSelectionChange : undefined,
         onCameraChange: interactionEnabled ? onCameraChange : undefined,
         onRendererReady,
@@ -975,11 +980,14 @@ export const IndexedGenomeTileNativeMap = memo(
             if (state.highlightRange) state.cursorPosition = null;
             handle.requestRender();
           },
-          setSelectionRow: (row, retainRangeOnTap) => {
+          setSelectionTapAction: (action) => {
+            const state = handle.getState();
+            if (state) state.selectionTapAction = action;
+          },
+          setSelectionRow: (row) => {
             const state = handle.getState();
             if (!state) return;
             state.highlightRow = row;
-            if (retainRangeOnTap !== undefined) state.retainRangeOnPointerTap = retainRangeOnTap;
             handle.requestRender();
           },
           setSelectionPreviewRow: (row) => {
@@ -987,6 +995,20 @@ export const IndexedGenomeTileNativeMap = memo(
             if (!state || sameSelectionRow(state.selectionPreviewRow, row)) return;
             state.selectionPreviewRow = row;
             handle.requestRender();
+          },
+          hitTestSelectionColumns: (clientX, range) => {
+            const rect = containerRef.current?.querySelector('canvas')?.getBoundingClientRect();
+            const state = handle.getState();
+            const renderer = handle.getLinearRenderer();
+            return !!(
+              rect &&
+              rect.width > 0 &&
+              state &&
+              renderer?.hitTestSelectionColumns(
+                ((clientX - rect.left) * state.width) / rect.width,
+                range
+              )
+            );
           },
           clientToCanvasY: (clientY) => {
             const rect = containerRef.current?.querySelector('canvas')?.getBoundingClientRect();
