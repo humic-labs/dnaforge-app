@@ -1,4 +1,4 @@
-import { MenuNativeSelect } from '@waypoint/ui-components';
+import { StructureColorSelect, type ColorExtension } from './StructureColorSelect';
 import { structureScoreState } from '../utils/structureScoreState';
 import type { StructureScoreContext } from '../utils/structureScoreState';
 import { toUserMessage } from '@waypoint/user-messages';
@@ -22,6 +22,7 @@ export function MolViewSpecColorControls({
   scene,
   index,
   source,
+  proteinExtensions,
   getLatestAttrs,
   updateAttrs,
 }: {
@@ -29,6 +30,7 @@ export function MolViewSpecColorControls({
   scene: string;
   index: number;
   source: string | StructureScoreContext;
+  proteinExtensions?: ColorExtension;
   getLatestAttrs: () => Structure3dAttrs | undefined;
   updateAttrs: (updates: Partial<Structure3dAttrs>) => void;
 }) {
@@ -76,13 +78,12 @@ export function MolViewSpecColorControls({
       <label className="flex flex-col gap-1">
         <span className="text-[10px] uppercase tracking-wide text-fg-muted">Color</span>
         <span className="block min-w-0 w-full">
-          <MenuNativeSelect
-            density="compact"
-            aria-label="Color structure"
-            data-testid="color-mode-select"
+          <StructureColorSelect
+            extensions={proteinExtensions}
+            label="Color structure"
             value={selectedMode}
             disabled={!plugin || busy}
-            onChange={(event) => void apply(event.target.value as SceneColorMode)}
+            onChange={apply}
           >
             <option value="" disabled>
               Custom scene colors
@@ -92,7 +93,7 @@ export function MolViewSpecColorControls({
                 {label}
               </option>
             ))}
-          </MenuNativeSelect>
+          </StructureColorSelect>
         </span>
         {busy && <span role="status">Applying colors…</span>}
       </label>

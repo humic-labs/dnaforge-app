@@ -29,7 +29,7 @@ export function colorLegendsForMolViewSpecScene(
   return groups.length ? [TableLegend(groups.map(({ label, color }) => [label, color]))] : [];
 }
 
-export type ColorKey = { title: string; legend: Legend };
+export type ColorKey = { title: string; legend: Legend; note?: string };
 
 export function molecularDataKeyTitle(
   layer: Pick<MolecularDataLayer, 'column' | 'units' | 'style'>
@@ -62,14 +62,22 @@ export function colorKeysForThemes(
   themes: readonly StructureThemeLegend[],
   source: string | (StructureScoreContext & Pick<Structure3dAttrs, 'molecularData'>) | undefined
 ): ColorKey[] {
-  const keys: ColorKey[] = themes.flatMap(({ themeName, legend }) => {
+  const keys: ColorKey[] = themes.flatMap(({ themeName, legend, uniformBFactor }) => {
     const title =
       themeName === 'plddt-confidence'
         ? 'pLDDT'
         : themeName === 'uncertainty'
           ? structureScoreState(source).label
           : null;
-    return title ? [{ title, legend }] : [];
+    if (!title) return [];
+    if (title === 'B-factor (Å²)' && uniformBFactor !== undefined) {
+      const note =
+        uniformBFactor === null
+          ? 'No B factors were reported.'
+          : `All reported B factors are ${uniformBFactor} Å².`;
+      return [{ title, legend, note }];
+    }
+    return [{ title, legend }];
   });
   const data = typeof source === 'object' ? source.molecularData : undefined;
   const layer = data?.layers.find(({ id }) => id === data.activeLayerId);

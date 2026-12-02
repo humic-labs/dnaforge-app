@@ -1,5 +1,5 @@
 import { sha256Hex } from '@/shared/sha256-sync';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   installProteinExtension,
   listInstalledProteinExtensions,
@@ -26,6 +26,7 @@ export function useProteinExtensionView(plugin: MolstarPlugin | null, viewKey: s
   const [choice, setChoice] = useState<{ key: string; id: string | null } | null>(null);
   const [installed, setInstalled] = useState<InstalledProteinExtension[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const activation = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   const selectedId = choice?.key === storageKey ? choice.id : null;
@@ -64,6 +65,7 @@ export function useProteinExtensionView(plugin: MolstarPlugin | null, viewKey: s
 
   const select = useCallback(
     (id: string | null) => {
+      if (id === null) activation.current?.abort();
       setError(null);
       setChoice({ key: storageKey, id });
       try {
@@ -90,6 +92,7 @@ export function useProteinExtensionView(plugin: MolstarPlugin | null, viewKey: s
       return;
     }
     const controller = new AbortController();
+    activation.current = controller;
     let release: (() => void) | undefined;
     setError(null);
     setPending(true);
@@ -120,6 +123,7 @@ export function useProteinExtensionView(plugin: MolstarPlugin | null, viewKey: s
       });
     return () => {
       controller.abort();
+      activation.current = null;
       release?.();
     };
   }, [plugin, selectedId, storageKey, installed]);

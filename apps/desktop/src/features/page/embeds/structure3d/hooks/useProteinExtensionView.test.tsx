@@ -87,8 +87,10 @@ describe('installed protein views', () => {
     act(() => result.current.select(id));
     await waitFor(() => expect(finish).toBeDefined());
     const signal: AbortSignal = handlers.run.mock.calls[0][2];
-    act(() => result.current.select(null));
-    expect(signal.aborted).toBe(true);
+    act(() => {
+      result.current.select(null);
+      expect(signal.aborted).toBe(true);
+    });
     await act(async () => {
       finish?.({});
     });

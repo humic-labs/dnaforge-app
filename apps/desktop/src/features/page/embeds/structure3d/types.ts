@@ -576,7 +576,11 @@ export interface StructureSequenceData {
   colorLegends?: readonly StructureThemeLegend[];
 }
 
-export type StructureThemeLegend = { themeName: string; legend: Legend };
+export type StructureThemeLegend = {
+  themeName: string;
+  legend: Legend;
+  uniformBFactor?: number | null;
+};
 
 export interface StructureCoordinateModelSelection {
   blockIndex: number;

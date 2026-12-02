@@ -150,6 +150,40 @@ describe('ViewerControls', () => {
     expect(onVisibleBackboneSideChainsChange).toHaveBeenCalledWith(true);
   });
 
+  it.each(['sidebar', 'bar'] as const)('hands color back to the native viewer in %s', (layout) => {
+    const select = vi.fn();
+    const onColorModeChange = vi.fn();
+    render(
+      <ViewerControls
+        proteinExtensions={{
+          installed: [{ id: 'vendor.protein', label: 'Independent style' }],
+          active: 'vendor.protein',
+          selectedId: 'vendor.protein',
+          pending: false,
+          available: true,
+          error: null,
+          select,
+          install: vi.fn(),
+          uninstall: vi.fn(),
+        }}
+        colorMode="bfactor"
+        showWater={false}
+        spin={false}
+        source="pdb"
+        layout={layout}
+        onColorModeChange={onColorModeChange}
+        onShowWaterChange={vi.fn()}
+        onSpinChange={vi.fn()}
+        onSelectRecipe={vi.fn()}
+      />
+    );
+    const colors = screen.getByLabelText('Structure color mode');
+    expect(colors).toHaveDisplayValue('Extension colors');
+    fireEvent.change(colors, { target: { value: 'bfactor' } });
+    expect(select).toHaveBeenCalledWith(null);
+    expect(onColorModeChange).toHaveBeenCalledWith('bfactor');
+  });
+
   it('installs and selects a protein extension through the normal view menu', () => {
     const extensions = {
       installed: [{ id: 'vendor.protein', label: 'Independent style' }],

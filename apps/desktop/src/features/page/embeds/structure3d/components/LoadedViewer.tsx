@@ -962,6 +962,7 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
                     />
                   )}
                   <MolViewSpecColorControls
+                    proteinExtensions={proteinExtensions}
                     plugin={isLoaded ? plugin : null}
                     scene={presentationAttrs.molViewSpec}
                     index={presentationAttrs.molViewSpecSnapshotIndex ?? 0}
