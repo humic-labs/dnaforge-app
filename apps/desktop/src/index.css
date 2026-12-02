@@ -1479,3 +1479,7 @@ a[data-benchling-link-destination='external']::after {
 .sequence-document:has(.track-divider-vertical) .sequence-info-row {
   border-bottom: var(--track-divider-size) solid var(--track-divider-color);
 }
+
+.project-file-tree .wp-interactive:is([role='treeitem'], [data-interaction-group='true']) {
+  transition: none;
+}
