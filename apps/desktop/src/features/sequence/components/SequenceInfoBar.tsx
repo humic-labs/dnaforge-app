@@ -46,6 +46,7 @@ interface SequenceInfoBarProps {
 
   trailingContent?: ReactNode;
   shareControl?: ReactNode;
+  onAlign?: () => void;
 
   onEdit?: () => void;
   editingPending?: boolean;
@@ -72,6 +73,7 @@ export function SequenceInfoBar({
   limsBadge,
   trailingContent,
   shareControl,
+  onAlign,
   onEdit,
   editingPending = false,
   editButtonTestId = 'sequence-edit-button',
@@ -115,6 +117,7 @@ export function SequenceInfoBar({
         limsBadge ||
         trailingContent ||
         shareControl ||
+        onAlign ||
         onEdit ||
         showVisibilityToggle ||
         showMapLayout ||
@@ -177,6 +180,11 @@ export function SequenceInfoBar({
               onClick={preview.onImportToEdit}
             >
               Import to Edit
+            </Button>
+          )}
+          {onAlign && (
+            <Button variant="appbar" onClick={onAlign}>
+              Align…
             </Button>
           )}
           {onEdit ? (

@@ -29,6 +29,7 @@ export function SequenceTabInfoChrome({
   hostedRevisionNumber,
   hostedPendingDraft = false,
   shareControl,
+  onAlign,
   isViewerEditMode,
   editingPending = false,
   onRequestEdit,
@@ -64,6 +65,7 @@ export function SequenceTabInfoChrome({
   hostedRevisionNumber: number | null;
   hostedPendingDraft?: boolean;
   shareControl: ReactNode;
+  onAlign?: () => void;
   isViewerEditMode: boolean;
   editingPending?: boolean;
   onRequestEdit: (documentId: string) => void;
@@ -128,6 +130,7 @@ export function SequenceTabInfoChrome({
             ) : undefined
           }
           shareControl={!isHostedDocument && !readOnly && !quickLook ? shareControl : undefined}
+          onAlign={!readOnly && !quickLook && !isHostedBrowserRuntime() ? onAlign : undefined}
           onEdit={
             !readOnly && !isViewerEditMode ? () => onRequestEdit(sequenceDocumentId) : undefined
           }

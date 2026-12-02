@@ -812,6 +812,32 @@ describe('AlignmentDrawerContent', () => {
       expect(onClearPendingFiles).toHaveBeenCalledTimes(1);
     });
 
+    it('submits only the checked read and requires at least one read', async () => {
+      render(
+        <AlignmentDrawerContent
+          documentId={documentId}
+          sourcePath={referencePath}
+          referenceName={referenceName}
+          pendingFiles={[
+            { path: '/reads/F.ab1', name: 'F.ab1' },
+            { path: '/reads/R.ab1', name: 'R.ab1' },
+          ]}
+        />
+      );
+      const submit = screen.getByRole('button', { name: /create & align/i });
+      const forward = screen.getByRole('checkbox', { name: 'F.ab1' });
+      fireEvent.click(forward);
+      fireEvent.click(screen.getByRole('checkbox', { name: 'R.ab1' }));
+      expect(submit).toBeDisabled();
+      fireEvent.click(forward);
+      await act(async () => {
+        fireEvent.click(submit);
+      });
+      expect(mockRunSessionAlignments).toHaveBeenCalledWith(documentId, 'new-session-id', [
+        '/reads/F.ab1',
+      ]);
+    });
+
     it('forwards dropped files to the parent instead of opening the picker', () => {
       mockVerificationState = undefined;
       const onDroppedFiles = vi.fn();

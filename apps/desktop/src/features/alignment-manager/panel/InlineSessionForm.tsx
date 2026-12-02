@@ -11,7 +11,7 @@ interface InlineSessionFormProps {
   files: PendingFile[];
   referenceName: string;
   onCancel: () => void;
-  onSubmit: (name: string, mode: SessionMode) => Promise<void> | void;
+  onSubmit: (name: string, mode: SessionMode, paths: string[]) => Promise<void> | void;
   onAddFiles?: () => void;
 }
 
@@ -28,13 +28,19 @@ export function InlineSessionForm({
   const [mode, setMode] = useState<SessionMode>('one-per-clone');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
+  const selectedFiles = files.filter((file) => !excluded.has(file.path));
 
   const handleSubmit = async () => {
     const finalName = name.trim() || defaultName;
     setIsSubmitting(true);
     setError(null);
     try {
-      await onSubmit(finalName, mode);
+      await onSubmit(
+        finalName,
+        mode,
+        selectedFiles.map((file) => file.path)
+      );
     } catch (err) {
       setError(toUserMessage(err, 'failure.failed-to-create-session'));
       setIsSubmitting(false);
@@ -90,7 +96,7 @@ export function InlineSessionForm({
       {}
       <div className="mb-3">
         <div className="flex items-center justify-between mb-1">
-          <label className="text-xs text-fg-muted">Files to align ({files.length})</label>
+          <span className="text-xs text-fg-muted">Files to align ({selectedFiles.length})</span>
           {onAddFiles && (
             <button
               onClick={onAddFiles}
@@ -102,8 +108,24 @@ export function InlineSessionForm({
           )}
         </div>
         <div className="max-h-24 overflow-y-auto text-xs text-fg-muted bg-bg rounded border border-border p-2">
-          {files.map((f, i) => (
-            <div key={i}>• {f.name}</div>
+          {files.map((file) => (
+            <label key={file.path} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={!excluded.has(file.path)}
+                disabled={isSubmitting}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setExcluded((previous) => {
+                    const next = new Set(previous);
+                    if (checked) next.delete(file.path);
+                    else next.add(file.path);
+                    return next;
+                  });
+                }}
+              />
+              {file.name}
+            </label>
           ))}
         </div>
       </div>
@@ -152,7 +174,7 @@ export function InlineSessionForm({
         </button>
         <button
           onClick={handleSubmit}
-          disabled={isSubmitting}
+          disabled={isSubmitting || !selectedFiles.length}
           className="px-3 py-1.5 text-sm bg-accent text-white rounded hover:bg-accent/80 disabled:opacity-50 flex items-center gap-2"
         >
           {isSubmitting ? (

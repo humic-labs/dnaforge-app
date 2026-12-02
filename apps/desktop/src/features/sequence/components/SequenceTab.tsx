@@ -47,6 +47,7 @@ import {
   type ReReadPastedFeatures,
 } from '../../sequence-clipboard/public/use-rich-sequence-clipboard';
 import { useAlignmentTraces } from './use-alignment-traces';
+import { useAttachedReadsStore } from '../tracks/attached-reads-store';
 import { useAlignmentDerivedState } from '../../alignment-manager/public/hooks/useAlignmentDerivedState';
 import { useVerificationStore } from '../../alignment-manager/public/store';
 import { selectAlignmentQueryFiles } from '../../alignment-manager/public/select-alignment-query-files';
@@ -454,8 +455,9 @@ export function SequenceTab({
   );
   const openDrawer = useCallback(
     (drawer: DrawerType) => {
-      if (drawer !== 'metadata' && !canLeaveMetadata()) return;
+      if (drawer !== 'metadata' && !canLeaveMetadata()) return false;
       openDrawerUnchecked(drawer);
+      return true;
     },
     [canLeaveMetadata, openDrawerUnchecked]
   );
@@ -1719,6 +1721,15 @@ export function SequenceTab({
     }
   }, [filePath]);
 
+  const startAlignmentSetup = () => {
+    if (!openDrawer('alignments')) return;
+    if (pendingAlignmentFiles.length) return;
+    const reads = useAttachedReadsStore.getState().attachedBySequenceId[tabId] ?? [];
+    const paths = reads.flatMap((read) => (read.sourcePath ? [read.sourcePath] : []));
+    if (paths.length) setPendingAlignmentFiles(pendingAlignmentFilesFromSelection(paths));
+    else void handleAddAlignmentFiles();
+  };
+
   const selectedStructureRequest = useMemo(() => {
     if (!sequence?.annotations?.length || !sequence) return null;
 
@@ -2416,6 +2427,7 @@ export function SequenceTab({
             >
               <SequenceHistoryNotice documentId={sequenceDocumentId} />
               <SequenceTabInfoChrome
+                onAlign={startAlignmentSetup}
                 readOnly={readOnly || historicalSequence !== null}
                 presentation={
                   historicalRevision
