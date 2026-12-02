@@ -437,17 +437,6 @@ export class AgentSessionManager {
 
   recoverInterruptedSessions(): number {
     const now = this.now();
-    this.db
-      .prepare(
-        `
-          UPDATE chat_turns
-          SET status = 'interrupted',
-              terminal_reason = 'App restarted before the turn completed.',
-              completed_at = COALESCE(completed_at, ?)
-          WHERE status = 'running'
-        `
-      )
-      .run(now);
     const staleSessions = this.db
       .prepare(
         `SELECT id, turn_id, provider, status, provider_conversation_id, started_at,
