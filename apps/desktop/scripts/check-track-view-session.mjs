@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkReadViewAutosave } from './lib/check-read-view-autosave.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -8,10 +9,10 @@ import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
 
 const { values } = parseArgs({
-  options: { out: { type: 'string' }, phase: { type: 'string', default: 'transitions' } },
+  options: { out: { type: 'string' }, read: { type: 'string' }, phase: { type: 'string', default: 'transitions' } },
 });
 assert.ok(values.out, 'Use --out with an absolute durable evidence directory');
-assert.ok(['transitions', 'restored'].includes(values.phase));
+assert.ok(['transitions', 'restored', 'autosave'].includes(values.phase));
 const out = resolve(values.out);
 const stage = join(out, values.phase);
 mkdirSync(join(stage, 'frames'), { recursive: true });
@@ -64,60 +65,64 @@ try {
     const { useWorkspaceStore } = await import('/src/stores/workspaceStore.ts');
     return useWorkspaceStore.getState().folders.find(f => f.name === name).path;
   }, name);
-  const sourcePath = join(stage, 'reference.fa');
-  writeFileSync(sourcePath, `>chr1\n${'ACGT'.repeat(1000)}\n`);
-  const saved = await page.evaluate(async ({ workspace, sourcePath }) => {
-    const { platform } = await import('/src/platform/index.ts');
-    const imported = await platform().referenceAssets.importLocal({ operationId: crypto.randomUUID(), sourcePath, themeMode: 'light' });
-    if (imported.status !== 'ready') throw new Error(JSON.stringify(imported));
-    const saved = await platform().trackViews.command({ operation: 'create', project: workspace, referenceId: imported.entry.id, requestId: crypto.randomUUID(), name: 'Session baseline', path: 'Session baseline.dnaforge-track-view.json', viewport: { chrom: 'chr1', start0: 100, end0: 800 }, tracks: [] });
-    const { openTrackView } = await import('/src/features/sequence/open-track-view.ts');
-    const tabId = await openTrackView(saved.path);
-    return { ...saved, tabId };
-  }, { workspace, sourcePath });
-  const agent = (operation) => page.evaluate(async ({ operation, workspace }) => {
-    const { createAppViewsTool } = await import('/src/features/ai/tools/app-views.ts');
-    return createAppViewsTool([{ name: 'Session project', path: workspace }]).execute({ operation }, { toolCallId: crypto.randomUUID(), messages: [] });
-  }, { operation, workspace });
-  const inspect = () => agent({ kind: 'inspect', tabId: saved.tabId });
-  const step = async (name, extra = {}) => {
-    const screenshot = `${String(receipt.steps.length + 1).padStart(2, '0')}.png`;
-    await page.screenshot({ path: join(stage, screenshot) });
-    receipt.steps.push({ name, screenshot, state: await inspect(), file: JSON.parse(readFileSync(saved.path, 'utf8')), ...extra });
-  };
-  await expect.poll(async () => (await inspect()).ok, { timeout: 60000 }).toBe(true);
-  await step('opened-native-reference-and-saved-view');
-  await page.getByRole('button', { name: 'Save view', exact: true }).click();
-  await expect.poll(async () => (await inspect()).dirty).toBe(false);
-  await page.getByRole('button', { name: 'Track view actions', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Track view name', exact: true }).fill('Human rename');
-  await page.getByRole('button', { name: 'Rename', exact: true }).click();
-  await expect.poll(() => JSON.parse(readFileSync(saved.path, 'utf8')).name).toBe('Human rename');
-  await step('human-renamed-native-file');
-  const before = await inspect();
-  const renamed = await agent({ kind: 'rename', tabId: saved.tabId, name: 'Agent rename', expectedRevision: before.revision });
-  assert.equal(renamed.ok, true, JSON.stringify(renamed));
-  await step('agent-renamed-same-native-file', { renamed });
-  const stale = await agent({ kind: 'save', tabId: saved.tabId, name: 'Stale change', expectedRevision: before.revision });
-  assert.equal(stale.ok, false);
-  assert.equal(stale.code, 'STALE_VIEW');
-  await page.getByRole('button', { name: 'Track view actions', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Save As…', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Track view name', exact: true }).fill('Cancelled copy');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await step('cancelled-copy-without-changing-file');
-  const copy = await agent({ kind: 'duplicate', tabId: saved.tabId, name: 'Independent copy', expectedRevision: (await inspect()).revision, destinationProject: workspace, path: 'Independent copy.dnaforge-track-view.json' });
-  assert.equal(copy.ok, true, JSON.stringify(copy));
-  assert.notEqual(copy.viewId, saved.viewId);
-  assert.equal(JSON.parse(readFileSync(copy.path, 'utf8')).name, 'Independent copy');
-  await step('agent-created-independent-copy', { copy });
-  await page.reload();
-  await expect.poll(async () => (await inspect()).ok, { timeout: 60000 }).toBe(true);
-  assert.equal((await inspect()).document.name, 'Agent rename');
-  await step('reopened-with-persisted-baseline');
-  receipt.workspace = workspace;
-  receipt.saved = saved;
+  if (values.phase === 'autosave') {
+    await checkReadViewAutosave({ page, stage, workspace, receipt, read: values.read });
+  } else {
+    const sourcePath = join(stage, 'reference.fa');
+    writeFileSync(sourcePath, `>chr1\n${'ACGT'.repeat(1000)}\n`);
+    const saved = await page.evaluate(async ({ workspace, sourcePath }) => {
+      const { platform } = await import('/src/platform/index.ts');
+      const imported = await platform().referenceAssets.importLocal({ operationId: crypto.randomUUID(), sourcePath, themeMode: 'light' });
+      if (imported.status !== 'ready') throw new Error(JSON.stringify(imported));
+      const saved = await platform().trackViews.command({ operation: 'create', project: workspace, referenceId: imported.entry.id, requestId: crypto.randomUUID(), name: 'Session baseline', path: 'Session baseline.dnaforge-track-view.json', viewport: { chrom: 'chr1', start0: 100, end0: 800 }, tracks: [] });
+      const { openTrackView } = await import('/src/features/sequence/open-track-view.ts');
+      const tabId = await openTrackView(saved.path);
+      return { ...saved, tabId };
+    }, { workspace, sourcePath });
+    const agent = (operation) => page.evaluate(async ({ operation, workspace }) => {
+      const { createAppViewsTool } = await import('/src/features/ai/tools/app-views.ts');
+      return createAppViewsTool([{ name: 'Session project', path: workspace }]).execute({ operation }, { toolCallId: crypto.randomUUID(), messages: [] });
+    }, { operation, workspace });
+    const inspect = () => agent({ kind: 'inspect', tabId: saved.tabId });
+    const step = async (name, extra = {}) => {
+      const screenshot = `${String(receipt.steps.length + 1).padStart(2, '0')}.png`;
+      await page.screenshot({ path: join(stage, screenshot) });
+      receipt.steps.push({ name, screenshot, state: await inspect(), file: JSON.parse(readFileSync(saved.path, 'utf8')), ...extra });
+    };
+    await expect.poll(async () => (await inspect()).ok, { timeout: 60000 }).toBe(true);
+    await step('opened-native-reference-and-saved-view');
+    await page.getByRole('button', { name: 'Save view', exact: true }).click();
+    await expect.poll(async () => (await inspect()).dirty).toBe(false);
+    await page.getByRole('button', { name: 'Track view actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Track view name', exact: true }).fill('Human rename');
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await expect.poll(() => JSON.parse(readFileSync(saved.path, 'utf8')).name).toBe('Human rename');
+    await step('human-renamed-native-file');
+    const before = await inspect();
+    const renamed = await agent({ kind: 'rename', tabId: saved.tabId, name: 'Agent rename', expectedRevision: before.revision });
+    assert.equal(renamed.ok, true, JSON.stringify(renamed));
+    await step('agent-renamed-same-native-file', { renamed });
+    const stale = await agent({ kind: 'save', tabId: saved.tabId, name: 'Stale change', expectedRevision: before.revision });
+    assert.equal(stale.ok, false);
+    assert.equal(stale.code, 'STALE_VIEW');
+    await page.getByRole('button', { name: 'Track view actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Save As…', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Track view name', exact: true }).fill('Cancelled copy');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await step('cancelled-copy-without-changing-file');
+    const copy = await agent({ kind: 'duplicate', tabId: saved.tabId, name: 'Independent copy', expectedRevision: (await inspect()).revision, destinationProject: workspace, path: 'Independent copy.dnaforge-track-view.json' });
+    assert.equal(copy.ok, true, JSON.stringify(copy));
+    assert.notEqual(copy.viewId, saved.viewId);
+    assert.equal(JSON.parse(readFileSync(copy.path, 'utf8')).name, 'Independent copy');
+    await step('agent-created-independent-copy', { copy });
+    await page.reload();
+    await expect.poll(async () => (await inspect()).ok, { timeout: 60000 }).toBe(true);
+    assert.equal((await inspect()).document.name, 'Agent rename');
+    await step('reopened-with-persisted-baseline');
+    receipt.workspace = workspace;
+    receipt.saved = saved;
+  }
   assert.deepEqual(receipt.pageErrors, []);
   receipt.status = 'passed';
 } catch (error) {

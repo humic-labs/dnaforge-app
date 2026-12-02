@@ -23,6 +23,40 @@ afterEach(async () => {
 });
 
 describe('Track view file authority', () => {
+  it('keeps concurrent same-minute views distinct and saves edits back to the original file', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dated-track-view-'));
+    roots.push(root);
+    const project = join(root, 'project');
+    await mkdir(project);
+    const library = new TrackViewLibrary(join(root, 'library'), store);
+    const createdAt = new Date(2026, 11, 1, 14, 14, 52).toISOString();
+    const create = (id: string) =>
+      library.save({
+        createDated: { workspaceRoot: project },
+        expectedRevision: null,
+        document: { ...trackViewFixture(id), createdAt, updatedAt: createdAt },
+      });
+    const views = await Promise.all([create('track-view-first001'), create('track-view-second02')]);
+    expect(views.map((view) => view.document.name).sort()).toEqual([
+      '2026-12-01 14-14',
+      '2026-12-01 14-14 (2)',
+    ]);
+    for (const view of views) {
+      expect(view.path).toBe(join(project, view.document.name + '.dnaforge-track-view.json'));
+      expect((await library.read(view.document.id)).path).toBe(view.path);
+    }
+    expect((await create(views[0].document.id)).path).toBe(views[0].path);
+    const updatedAt = new Date(2026, 11, 3, 10, 25).toISOString();
+    const saved = await library.save({
+      document: { ...views[0].document, updatedAt },
+      expectedRevision: views[0].revision,
+    });
+    expect(saved.path).toBe(views[0].path);
+    expect(saved.document.createdAt).toBe(createdAt);
+    expect(saved.document.updatedAt).toBe(updatedAt);
+    expect(await readdir(project)).toHaveLength(2);
+  });
+
   it('projects six physical metadata/document files into five named views after restart', async () => {
     const root = await mkdtemp(join(tmpdir(), 'track-view-mixed-library-'));
     roots.push(root);
