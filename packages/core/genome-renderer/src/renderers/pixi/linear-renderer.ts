@@ -2892,6 +2892,12 @@ export class PixiLinearRenderer {
     }
     const rows = this.sequenceTrack?.getLinearComparisonRowBounds();
     if (rows) return rows[row];
+    if (
+      row === 'forward' &&
+      this.presentedSecondarySequenceRow &&
+      this.getState()?.sequencePresentation?.alignedQuery === undefined
+    )
+      return { top: layout.fwdStrandTop, bottom: layout.revStrandBottom };
     return row === 'forward'
       ? { top: layout.fwdStrandTop, bottom: layout.fwdStrandBottom }
       : { top: layout.revStrandTop, bottom: layout.revStrandBottom };

@@ -59,6 +59,10 @@
   background: transparent;
   box-shadow: none;
 }
+.wp-menu[data-menu-surface='context'] .wp-menu-row-shortcut {
+  font-family: inherit;
+}
+.wp-menu[data-menu-surface='context'] .wp-menu-row,
 .wp-menu[data-menu-surface='inline-workspace'] .wp-menu-row {
   transition: none;
 }

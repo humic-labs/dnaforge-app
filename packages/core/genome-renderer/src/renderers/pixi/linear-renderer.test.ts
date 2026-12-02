@@ -1919,6 +1919,38 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     expect(renderer.hitTestSelectionHandle(interiorSelectionX, y, state)).toBeNull();
   });
 
+  it('resizes a reference interval from either strand and limits a distinct query to its own row', async () => {
+    const state = createState();
+    state.zoom = 40;
+    state.highlightRange = [10, 14];
+    state.highlightRow = 'forward';
+    const renderer = new PixiLinearRenderer();
+    const genome = createGenome();
+    await renderer.init(
+      {
+        stage: new Container(),
+        canvas: document.createElement('canvas'),
+      } as unknown as Application,
+      genome,
+      () => state
+    );
+    try {
+      renderer.render(state);
+      const layout = () =>
+        (renderer as unknown as { _overlayLayout: UnifiedLayout })._overlayLayout;
+      const right = (15 * state.width * state.zoom) / genome.length;
+      expect(renderer.hitTestSelectionHandle(right, layout().fwdStrandCenter, state)).toBe('end');
+      expect(renderer.hitTestSelectionHandle(right, layout().revStrandCenter, state)).toBe('end');
+      state.sequencePresentation = { alignedQuery: 'C'.repeat(genome.length) };
+      renderer.render(state);
+      expect(renderer.hitTestSelectionHandle(right, layout().revStrandCenter, state)).toBeNull();
+      state.highlightRow = 'secondary';
+      expect(renderer.hitTestSelectionHandle(right, layout().revStrandCenter, state)).toBe('end');
+    } finally {
+      renderer.destroy();
+    }
+  });
+
   it('draws the vertical cursor on a text boundary', async () => {
     const state = createState();
     state.zoom = 40;

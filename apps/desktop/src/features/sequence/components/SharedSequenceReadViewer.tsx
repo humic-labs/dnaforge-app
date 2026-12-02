@@ -29,7 +29,6 @@ import type { ComponentProps } from 'react';
 import type { ResolvedDataColor } from '@waypoint/platform';
 import type { CoordinateSpace, AnnotationStateIdentity } from '@waypoint/workspace-editor';
 import {
-  complementBase,
   type AnnotatedSequence,
   type Annotation,
   type SearchMatch,
@@ -796,11 +795,7 @@ export function SharedSequenceReadViewer({
       onCopyReference(activePick.reference, bases);
       return;
     }
-    const text =
-      row === 'secondary' && !query && !lane
-        ? Array.from(bases, (base) => complementBase(base, scene?.genome.nucleicAcid)).join('')
-        : bases;
-    void navigator.clipboard.writeText(text).then(
+    void navigator.clipboard.writeText(bases).then(
       () => setCopyError(false),
       () => setCopyError(true)
     );
@@ -1189,7 +1184,7 @@ export function SharedSequenceReadViewer({
           lane: !comparison ? scene?.lanes.find((lane) => lane.kind === 'alignment') : undefined,
         };
       }
-      return { row: row ?? undefined };
+      return { row: row ? 'forward' : undefined };
     },
     [scene, comparison, sequencePresentation?.alignedQuery]
   );

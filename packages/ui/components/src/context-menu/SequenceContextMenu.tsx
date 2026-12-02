@@ -309,6 +309,7 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
       role="menu"
       aria-label="Sequence actions"
       data-testid="sequence-context-menu"
+      surface="context"
       density="compact"
       selection={false}
       shortcuts
