@@ -17,12 +17,178 @@ import { resolveEntityRecordFieldValues } from '../shared/entity-record';
 import { createLimsEntityQuery } from '../shared/lims-entity-query';
 import { createRegistryQuery } from '../shared/registry-query';
 import type { PlatformBridge } from '../platform/types';
+import type { HostedLimsDatabasePort, HostedLimsTableSnapshot, SqlRow } from './memory-db';
 
-export function createHostedLims(): PlatformBridge['lims'] {
+export interface HostedLimsOptions {
+  readonly db?: HostedLimsDatabasePort;
+  readonly getAccountId?: () => string | null;
+  readonly subscribeAccountChange?: (listener: (accountId: string | null) => void) => () => void;
+}
+
+const EMPTY_LIMS_SNAPSHOT: HostedLimsTableSnapshot = {
+  entities: [],
+  links: [],
+  schemas: [],
+  schemaRevisions: [],
+};
+
+const BUILTIN_SCHEMA_NAMES = new Set(LIMS_BUILTIN_ENTITY_SCHEMAS.map((schema) => schema.name));
+const limsDatabaseBinders = new WeakMap<object, (db: HostedLimsDatabasePort) => void>();
+
+function isLimsDatabasePort(value: unknown): value is HostedLimsDatabasePort {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as HostedLimsDatabasePort).syncLimsTables === 'function' &&
+    typeof (value as HostedLimsDatabasePort).setBeforeLimsRead === 'function'
+  );
+}
+
+export function bindHostedLimsDatabase(lims: unknown, db: unknown): void {
+  if (!lims || typeof lims !== 'object' || !isLimsDatabasePort(db)) return;
+  limsDatabaseBinders.get(lims)?.(db);
+}
+
+export function createHostedLims(options: HostedLimsOptions = {}): PlatformBridge['lims'] {
   const entities: LimsEntity[] = [];
   const links: LimsLink[] = [];
   const schemaSnapshots = new Map<string, ProjectableEntitySchemaRevisionSnapshot>();
   let eventSeq = 0;
+  let boundDb: HostedLimsDatabasePort | null = null;
+  let activeAccountId: string | null = options.getAccountId?.() ?? null;
+
+  function buildTableSnapshot(): HostedLimsTableSnapshot {
+    const schemaById = new Map<string, SqlRow>();
+    const revisionById = new Map<string, SqlRow>();
+    const registerSnapshot = (snapshot: ProjectableEntitySchemaRevisionSnapshot) => {
+      const serializedFields = JSON.stringify(snapshot.fields);
+      if (!schemaById.has(snapshot.schemaId)) {
+        schemaById.set(snapshot.schemaId, {
+          id: snapshot.schemaId,
+          kind: 'entity',
+          name: snapshot.name,
+          display_name: snapshot.displayName,
+          description: snapshot.description ?? null,
+          fields: serializedFields,
+          current_revision_id: snapshot.schemaRevisionId,
+          version: snapshot.version,
+          builtin: BUILTIN_SCHEMA_NAMES.has(snapshot.name) ? 1 : 0,
+          workspace_id: null,
+          actor: null,
+          event_seq: null,
+          tombstone: 0,
+          created_at: 0,
+          updated_at: 0,
+          archived_at: null,
+        });
+      }
+      if (!revisionById.has(snapshot.schemaRevisionId)) {
+        revisionById.set(snapshot.schemaRevisionId, {
+          id: snapshot.schemaRevisionId,
+          schema_id: snapshot.schemaId,
+          version: snapshot.version,
+          fields: serializedFields,
+          actor: null,
+          workspace_id: null,
+          event_seq: null,
+          tombstone: 0,
+          created_at: 0,
+          archived_at: null,
+        });
+      }
+    };
+    for (const snapshot of schemaSnapshots.values()) registerSnapshot(snapshot);
+    const entityRows: SqlRow[] = entities.map((entity) => {
+      const snapshot = schemaSnapshots.get(entity.schemaRevisionId) ?? hostedSchemaSnapshot(entity);
+      registerSnapshot(snapshot);
+      return {
+        id: entity.id,
+        kind: entity.kind,
+        schema_id: entity.schemaId ?? snapshot.schemaId,
+        schema_revision_id: entity.schemaRevisionId,
+        name: entity.name,
+        fields: JSON.stringify(entity.fields),
+        registration_status: entity.registrationStatus,
+        domain_status: entity.domainStatus,
+        registry_id: entity.registryId,
+        workspace_id: entity.workspaceId,
+        actor: entity.actor,
+        event_seq: entity.eventSeq,
+        tombstone: entity.tombstone ? 1 : 0,
+        created_at: entity.createdAt,
+        updated_at: entity.updatedAt,
+        archived_at: entity.archivedAt,
+      };
+    });
+    const linkRows: SqlRow[] = links.map((link) => ({
+      id: link.id,
+      from_entity_id: link.fromEntityId,
+      to_entity_id: link.toEntityId,
+      type: link.type,
+      payload: JSON.stringify(link.payload),
+      workspace_id: link.workspaceId,
+      actor: link.actor,
+      event_seq: link.eventSeq,
+      tombstone: link.tombstone ? 1 : 0,
+      created_at: link.createdAt,
+      updated_at: link.updatedAt,
+      archived_at: link.archivedAt,
+    }));
+    return {
+      entities: entityRows,
+      links: linkRows,
+      schemas: [...schemaById.values()],
+      schemaRevisions: [...revisionById.values()],
+    };
+  }
+
+  function syncToBoundDb(clearAll = false): void {
+    if (!boundDb) return;
+    boundDb.syncLimsTables(clearAll ? EMPTY_LIMS_SNAPSHOT : buildTableSnapshot(), clearAll);
+  }
+
+  function clearAllState(): void {
+    entities.splice(0, entities.length);
+    links.splice(0, links.length);
+    schemaSnapshots.clear();
+    eventSeq = 0;
+    syncToBoundDb(true);
+  }
+
+  function ensureAccountScope(): void {
+    if (!options.getAccountId) return;
+    const currentAccountId = options.getAccountId();
+    if (currentAccountId !== activeAccountId) {
+      activeAccountId = currentAccountId;
+      clearAllState();
+    }
+  }
+
+  function attachDatabase(db: HostedLimsDatabasePort): void {
+    if (boundDb === db) {
+      ensureAccountScope();
+      syncToBoundDb();
+      return;
+    }
+    if (boundDb) boundDb.setBeforeLimsRead(null);
+    boundDb = db;
+    boundDb.setBeforeLimsRead(() => {
+      ensureAccountScope();
+      syncToBoundDb();
+    });
+    ensureAccountScope();
+    syncToBoundDb();
+  }
+
+  if (options.db) attachDatabase(options.db);
+  if (options.subscribeAccountChange) {
+    options.subscribeAccountChange((nextAccountId) => {
+      if (nextAccountId === null || nextAccountId !== activeAccountId) {
+        activeAccountId = nextAccountId;
+        clearAllState();
+      }
+    });
+  }
 
   function requireEntity(id: string, includeArchived = false): LimsEntity {
     const entity = entities.find((row) => row.id === id && (includeArchived || !row.tombstone));
@@ -88,7 +254,7 @@ export function createHostedLims(): PlatformBridge['lims'] {
     };
   }
 
-  return {
+  const api: PlatformBridge['lims'] = {
     readCommittedPrimerSource: async () => null,
     readPrimerArtifactRevisionState: async () => ({ state: 'not_enrolled' }),
     revisePrimerArtifact: async () => {
@@ -109,6 +275,7 @@ export function createHostedLims(): PlatformBridge['lims'] {
       throw new HostedCapabilityError('lims.refineSchema');
     },
     registerEntity: async (input) => {
+      ensureAccountScope();
       const existing = entities.find((row) => row.id === (input.id ?? ''));
       if (existing) return existing;
       const now = input.createdAt ?? Date.now();
@@ -138,15 +305,19 @@ export function createHostedLims(): PlatformBridge['lims'] {
         archivedAt: null,
       };
       entities.push(entity);
+      syncToBoundDb();
       return entity;
     },
     upgradeLegacyEntityArtifact: async () => ({ published: false }),
-    repairEntityProjectionFromAudit: async (entityId) =>
-      entities.some((entity) => entity.id === entityId),
+    repairEntityProjectionFromAudit: async (entityId) => {
+      ensureAccountScope();
+      return entities.some((entity) => entity.id === entityId);
+    },
     reconstructLegacyAcceptedPlasmid: async () => {
       throw new HostedCapabilityError('lims.reconstructLegacyAcceptedPlasmid');
     },
     updateEntity: async (input) => {
+      ensureAccountScope();
       const entity = requireEntity(input.id, true);
       if (input.name !== undefined) entity.name = input.name;
       if (input.fields) {
@@ -159,29 +330,36 @@ export function createHostedLims(): PlatformBridge['lims'] {
       if (input.workspaceId !== undefined) entity.workspaceId = input.workspaceId;
       entity.eventSeq = ++eventSeq;
       entity.updatedAt = Date.now();
+      syncToBoundDb();
       return entity;
     },
     revertEntity: async (input) => {
+      ensureAccountScope();
       const entity = requireEntity(input.id, true);
       return { reverted: false, entity, reason: 'no-prior-edit' };
     },
     archiveEntity: async (input) => {
+      ensureAccountScope();
       const entity = requireEntity(input.id);
       entity.tombstone = true;
       entity.archivedAt = Date.now();
       entity.updatedAt = entity.archivedAt;
       entity.eventSeq = ++eventSeq;
+      syncToBoundDb();
       return entity;
     },
     restoreEntity: async (input) => {
+      ensureAccountScope();
       const entity = requireEntity(input.id, true);
       entity.tombstone = false;
       entity.archivedAt = null;
       entity.updatedAt = Date.now();
       entity.eventSeq = ++eventSeq;
+      syncToBoundDb();
       return entity;
     },
     getEntityHistory: async (input) => {
+      ensureAccountScope();
       const entity = entities.find((row) => row.id === input.entityId);
       if (!entity) return [];
       return [
@@ -196,6 +374,7 @@ export function createHostedLims(): PlatformBridge['lims'] {
       ];
     },
     linkEntities: async (input) => {
+      ensureAccountScope();
       const link: LimsLink = {
         id: crypto.randomUUID(),
         fromEntityId: input.fromEntityId,
@@ -211,9 +390,11 @@ export function createHostedLims(): PlatformBridge['lims'] {
         archivedAt: null,
       };
       links.push(link);
+      syncToBoundDb();
       return link;
     },
     replaceOutgoingRelationships: async (input) => {
+      ensureAccountScope();
       let tombstoned = 0;
       const desired = new Set(
         input.relationships.map(
@@ -247,31 +428,32 @@ export function createHostedLims(): PlatformBridge['lims'] {
           active.push(existing);
           continue;
         }
-        active.push(
-          await (async () => {
-            const created: LimsLink = {
-              id: crypto.randomUUID(),
-              fromEntityId: input.entityId,
-              toEntityId: relationship.toEntityId,
-              type: relationship.type,
-              payload: relationship.payload ?? {},
-              workspaceId: input.workspaceId ?? null,
-              actor: input.actor ?? 'hosted-user',
-              eventSeq: ++eventSeq,
-              tombstone: false,
-              createdAt: Date.now(),
-              updatedAt: Date.now(),
-              archivedAt: null,
-            };
-            links.push(created);
-            return created;
-          })()
-        );
+        const created: LimsLink = {
+          id: crypto.randomUUID(),
+          fromEntityId: input.entityId,
+          toEntityId: relationship.toEntityId,
+          type: relationship.type,
+          payload: relationship.payload ?? {},
+          workspaceId: input.workspaceId ?? null,
+          actor: input.actor ?? 'hosted-user',
+          eventSeq: ++eventSeq,
+          tombstone: false,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          archivedAt: null,
+        };
+        links.push(created);
+        active.push(created);
       }
+      syncToBoundDb();
       return { active, tombstoned };
     },
-    queryEntities: async (input = {}) => createLimsEntityQuery(input).selectProjectedRows(entities),
+    queryEntities: async (input = {}) => {
+      ensureAccountScope();
+      return createLimsEntityQuery(input).selectProjectedRows(entities);
+    },
     countEntitiesByKind: async () => {
+      ensureAccountScope();
       const counts = new Map<string, number>(LIMS_ENTITY_KINDS.map((kind) => [kind, 0]));
       for (const entity of entities) {
         if (!entity.tombstone) {
@@ -302,6 +484,7 @@ export function createHostedLims(): PlatformBridge['lims'] {
     getRegistrationBadgeCandidates: async () => [],
     getAllPrimers: async () => [],
     queryRegistrySummaries: async (input = {}) => {
+      ensureAccountScope();
       const {
         entities: selected,
         totalCount,
@@ -316,6 +499,7 @@ export function createHostedLims(): PlatformBridge['lims'] {
       };
     },
     getRegistryPreview: async (input) => {
+      ensureAccountScope();
       const entity = requireEntity(input.entityId, true);
       const summary = summaryFor(entity);
       return {
@@ -370,8 +554,8 @@ export function createHostedLims(): PlatformBridge['lims'] {
       throw new HostedCapabilityError('lims.seedStarterRegistry');
     },
     resetRegistry: async () => {
-      entities.splice(0, entities.length);
-      links.splice(0, links.length);
+      ensureAccountScope();
+      clearAllState();
       return { cleared: true as const, entityCount: 0 as const };
     },
     recordStrainParentGenome: async () => {
@@ -388,6 +572,9 @@ export function createHostedLims(): PlatformBridge['lims'] {
     },
     logTelemetry: async (input) => hostedTelemetryRow(input),
   };
+
+  limsDatabaseBinders.set(api, attachDatabase);
+  return api;
 }
 
 function builtinSchemaView(kind: string): LimsSchemaDefinitionView | null {
