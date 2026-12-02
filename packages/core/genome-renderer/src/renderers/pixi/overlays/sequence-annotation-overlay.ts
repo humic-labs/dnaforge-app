@@ -1,4 +1,4 @@
-import { CDS_GLYPH_STYLE, TRANSCRIPT_INTRON_STYLE } from '@waypoint/platform';
+import { CDS_GLYPH_STYLE, TRANSCRIPT_INTRON_STYLE } from '@waypoint/sequence-utils/rendering';
 import { compoundCdsOutlineCommands } from './compound-cds-outline';
 import { interactionOutlineStrokeStyle } from './indexed-annotation-draft-outlines';
 
@@ -494,6 +494,8 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     if (!L) return `no-layout|h:${state.height}`;
     return [
       `h:${state.height}`,
+      `fst:${L.fwdStrandTop}`,
+      `tst:${L.trackScrollTop}`,
       `ao:${L.annotationOffset}`,
       `as:${L.annotationStep}`,
       `co:${L.cdsBarOffset}`,
@@ -643,6 +645,8 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     const sequenceOpacity = this._layout?.sequenceOpacity ?? 0;
     const overviewLaneScale = this._layout?.overviewLaneScale ?? 1;
     const laneGeometryScale = this._layout?.laneGeometryScale ?? overviewLaneScale;
+    const fwdStrandTop = this._layout?.fwdStrandTop ?? 0;
+    const trackScrollTop = this._layout?.trackScrollTop ?? 0;
     return {
       zoom: `${state.zoom}`,
       viewOffset: `${state.viewOffset}`,
@@ -650,6 +654,8 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       width: `${state.width}`,
       height: `${state.height}`,
       geometryHeight: `${state.geometryHeight ?? state.height}`,
+      fwdStrandTop: `${fwdStrandTop}`,
+      trackScrollTop: `${trackScrollTop}`,
       themeMode: state.themeMode ?? 'light',
       sequenceVisible: this._layout?.sequenceVisible ? '1' : '0',
       sequenceRevealProgress: `${revealProgress}`,
@@ -670,6 +676,8 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       parts.width,
       parts.height,
       parts.geometryHeight,
+      parts.fwdStrandTop,
+      parts.trackScrollTop,
       parts.themeMode,
       parts.sequenceVisible,
       parts.sequenceRevealProgress,

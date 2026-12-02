@@ -1,6 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
+import { HostedCapabilityError } from './errors';
+import { createHostedLims } from './lims';
 import { createHostedMemoryDb } from './memory-db';
 import { userMessage } from '@waypoint/user-messages';
 
@@ -809,4 +811,285 @@ it('retains browser transcript references through typed owners and refuses quali
   expect(
     await db.select('SELECT display_label FROM entity_references WHERE id = ?', [row.id])
   ).toEqual([{ display_label: 'External' }]);
+});
+
+describe('hosted memory db structured SQL, constraints, transactions, and LIMS parity', () => {
+  it('executes production JOIN, JSON, CASE, IS ?, and string-literal queries accurately', async () => {
+    const db = createHostedMemoryDb({
+      tables: [
+        [
+          'entity_references',
+          [
+            {
+              id: 'ref-view-scoped',
+              entity_type: 'structure',
+              display_label: 'Scoped view',
+              locator: 'structure://view/1',
+              deep_link_params: null,
+              data: JSON.stringify({ kind: 'molecular-view', camera: { fov: 40 } }),
+              source: 'user',
+              status: 'created',
+              workspace_scope: 'scope-a',
+              workspace_root_path: null,
+              created_at: 20,
+              updated_at: 20,
+            },
+            {
+              id: 'ref-view-null-scope',
+              entity_type: 'structure',
+              display_label: 'Unscoped view',
+              locator: 'structure://view/2',
+              deep_link_params: null,
+              data: JSON.stringify({ kind: 'molecular-view' }),
+              source: 'user',
+              status: 'created',
+              workspace_scope: null,
+              workspace_root_path: null,
+              created_at: 30,
+              updated_at: 30,
+            },
+            {
+              id: 'ref-invalid-json',
+              entity_type: 'structure',
+              display_label: 'Broken JSON',
+              locator: 'structure://view/3',
+              deep_link_params: null,
+              data: '{not valid json',
+              source: 'user',
+              status: 'created',
+              workspace_scope: 'scope-a',
+              workspace_root_path: null,
+              created_at: 40,
+              updated_at: 40,
+            },
+            {
+              id: 'ref-other-kind',
+              entity_type: 'structure',
+              display_label: 'Other structure',
+              locator: 'structure://view/4',
+              deep_link_params: null,
+              data: JSON.stringify({ kind: 'pdb-entry' }),
+              source: 'user',
+              status: 'created',
+              workspace_scope: 'scope-a',
+              workspace_root_path: null,
+              created_at: 50,
+              updated_at: 50,
+            },
+          ],
+        ],
+      ],
+      autoincrement: [],
+    });
+    await db.execute(
+      'INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)',
+      ['msg-1', 'ref-view-null-scope', 1]
+    );
+    await db.execute(
+      'INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)',
+      ['msg-1', 'ref-view-scoped', 0]
+    );
+
+    const forMessage = await db.select<Array<{ id: string }>>(
+      `SELECT er.* FROM entity_references er
+       JOIN message_references mr ON er.id = mr.reference_id
+       WHERE mr.message_id = ?
+       ORDER BY mr.position ASC`,
+      ['msg-1']
+    );
+    expect(forMessage.map((row) => row.id)).toEqual(['ref-view-scoped', 'ref-view-null-scope']);
+
+    const scopedViews = await db.select<Array<{ id: string; display_label: string }>>(
+      `SELECT id, display_label, created_at FROM entity_references
+       WHERE entity_type = 'structure' AND workspace_scope IS ? AND json_valid(data)
+         AND json_extract(data, '$.kind') = 'molecular-view'
+       ORDER BY created_at DESC, id DESC LIMIT 50`,
+      ['scope-a']
+    );
+    expect(scopedViews).toEqual([
+      { id: 'ref-view-scoped', display_label: 'Scoped view', created_at: 20 },
+    ]);
+
+    const unscopedViews = await db.select<Array<{ id: string }>>(
+      `SELECT id, display_label, created_at FROM entity_references
+       WHERE entity_type = 'structure' AND workspace_scope IS ? AND json_valid(data)
+         AND json_extract(data, '$.kind') = 'molecular-view'
+       ORDER BY created_at DESC, id DESC LIMIT 50`,
+      [null]
+    );
+    expect(unscopedViews.map((row) => row.id)).toEqual(['ref-view-null-scope']);
+
+    const byLocator = await db.select<Array<{ id: string }>>(
+      `SELECT * FROM entity_references
+       WHERE locator = ? AND entity_type = 'structure'
+         AND CASE WHEN json_valid(data) THEN json_extract(data, '$.kind') END = 'molecular-view'
+       ORDER BY created_at DESC LIMIT 1`,
+      ['structure://view/1']
+    );
+    expect(byLocator.map((row) => row.id)).toEqual(['ref-view-scoped']);
+
+    await db.execute(
+      'INSERT INTO chat_turns (id, conversation_id, status) VALUES (?, ?, ?)',
+      ['turn-1', 'conv-1', 'completed']
+    );
+    await db.execute(
+      `INSERT INTO agent_structured_outputs
+       (turn_id, schema_json, raw_result, validation_status, parsed_json, validation_error, artifact_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['turn-1', '{}', '{"ok":true}', 'valid', '{"ok":true}', null, 'art-1', 100]
+    );
+    const outputs = await db.select<Array<{ turn_id: string; artifact_id: string }>>(
+      `SELECT output.*
+       FROM agent_structured_outputs output
+       JOIN chat_turns turn ON turn.id = output.turn_id
+       WHERE turn.conversation_id = ?`,
+      ['conv-1']
+    );
+    expect(outputs).toEqual([expect.objectContaining({ turn_id: 'turn-1', artifact_id: 'art-1' })]);
+  });
+
+  it('fails closed with HostedCapabilityError on unsupported SELECT syntax or functions instead of returning []', async () => {
+    const db = createHostedMemoryDb();
+    await expect(db.select('SELECT * FROM workspaces WINDOW w AS ()')).rejects.toBeInstanceOf(
+      HostedCapabilityError
+    );
+    await expect(
+      db.select('SELECT unsupported_fn(name) FROM workspaces')
+    ).rejects.toBeInstanceOf(HostedCapabilityError);
+    await expect(
+      db.select('DELETE FROM workspaces')
+    ).rejects.toBeInstanceOf(HostedCapabilityError);
+  });
+
+  it('enforces primary key and unique constraints across settings and primer reservations', async () => {
+    const db = createHostedMemoryDb();
+    await db.execute('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', [
+      'primer_catalog_reservation:P001',
+      'P',
+      1,
+    ]);
+    await expect(
+      db.execute('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', [
+        'primer_catalog_reservation:P001',
+        'P',
+        2,
+      ])
+    ).rejects.toThrow('UNIQUE constraint failed: settings.key');
+
+    const allocated = await Promise.all([
+      db.allocatePrimerCatalogNumber(1),
+      db.allocatePrimerCatalogNumber(1),
+      db.allocatePrimerCatalogNumber(1),
+    ]);
+    expect(allocated).toEqual(['P002', 'P003', 'P004']);
+    const reservations = await db.select<Array<{ key: string }>>(
+      "SELECT key FROM settings WHERE key LIKE 'primer_catalog_reservation:%' ORDER BY key ASC"
+    );
+    expect(reservations.map((row) => row.key)).toEqual([
+      'primer_catalog_reservation:P001',
+      'primer_catalog_reservation:P002',
+      'primer_catalog_reservation:P003',
+      'primer_catalog_reservation:P004',
+    ]);
+  });
+
+  it('serializes concurrent async transactions so a rollback never overwrites another transaction’s committed rows', async () => {
+    const db = createHostedMemoryDb();
+    let releaseFirst!: () => void;
+    const tx1 = db.withTransaction(async (tx) => {
+      await tx.execute('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', [
+        'tx1',
+        'failing',
+        1,
+      ]);
+      await new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      throw new Error('rollback tx1');
+    });
+    const tx2 = db.withTransaction(async (tx) => {
+      await tx.execute('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', [
+        'tx2',
+        'committed',
+        2,
+      ]);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    releaseFirst();
+
+    await expect(tx1).rejects.toThrow('rollback tx1');
+    await expect(tx2).resolves.toBeUndefined();
+    expect(await db.select('SELECT key, value FROM settings ORDER BY key ASC')).toEqual([
+      { key: 'tx2', value: 'committed' },
+    ]);
+  });
+
+  it('projects LIMS entities registered via hosted LIMS into readMountedCatalogSearchRows and SQL queries', async () => {
+    const workspaceId = '11111111-1111-4111-8111-111111111111';
+    const root = `/hosted/${workspaceId}`;
+    const source = {
+      snapshot: {
+        workspaceId,
+        revisionId: null,
+        revisionNumber: 0,
+        files: [
+          {
+            path: 'records/strain-a.entity.json',
+            resourceId: 'res-1',
+            contentRevision: 'sha256:fixture',
+            contentSha256: 'a'.repeat(64),
+            sizeBytes: 10,
+            contentType: 'application/json',
+          },
+        ],
+      },
+      displayName: 'Lab project',
+    };
+    const db = createHostedMemoryDb(undefined, { getCatalogSource: () => source });
+    const lims = createHostedLims({ db });
+    const entity = await db.registerCatalogEntity({
+      id: 'strain-entity-1',
+      type: 'record',
+      name: 'MG1655 host',
+      locator: 'entity://lims/strain-entity-1',
+      storageType: 'file',
+      workspaceRoot: root,
+    });
+    await db.bindCatalogEntityFile({
+      entityId: entity.id,
+      path: `${root}/records/strain-a.entity.json`,
+      workspaceRoot: root,
+      fileKind: 'entity-artifact',
+    });
+    await lims.registerEntity({
+      id: entity.id,
+      kind: 'strain',
+      name: 'MG1655 host',
+      workspaceId: entity.workspace_id,
+      fields: {},
+    });
+
+    const limsRows = await db.select<Array<{ id: string; kind: string }>>(
+      'SELECT id, kind FROM lims_entity WHERE id = ?',
+      [entity.id]
+    );
+    expect(limsRows).toEqual([{ id: entity.id, kind: 'strain' }]);
+
+    const searchRows = await db.readMountedCatalogSearchRows({
+      workspaceRoots: [root],
+      query: 'MG1655',
+      entityTypes: ['record'],
+      openLocalDesignIds: [],
+      limit: 10,
+    });
+    expect(searchRows).toEqual([
+      expect.objectContaining({
+        entity_id: entity.id,
+        registry_kind: 'strain',
+        icon_kind: 'strain',
+        icon_path: `${root}/records/strain-a.entity.json`,
+        schema_name: 'strain',
+      }),
+    ]);
+  });
 });

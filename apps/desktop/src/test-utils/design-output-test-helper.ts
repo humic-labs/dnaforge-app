@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { assertToolOperationResult } from '../features/agent-bridge/public/tool-result';
+import { assertToolOperationResult } from '../features/agent-bridge/tool-result';
 import { assertMcpOutput } from './mcp-output-test-helper';
 import { execOpts } from '../features/ai/tools/test-helpers';
 

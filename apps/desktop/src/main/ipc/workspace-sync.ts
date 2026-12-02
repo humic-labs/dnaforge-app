@@ -345,14 +345,6 @@ export function registerWorkspaceSyncHandlers(deps: RegisterWorkspaceSyncHandler
     return { ok: true };
   });
 
-  mainIpc.handle(
-    'cloudSync:listWorkspaceHistory',
-    async (_event, remoteWorkspaceId: unknown, options: unknown) =>
-      actions.listWorkspaceHistory(
-        parseRemoteWorkspaceId(remoteWorkspaceId),
-        parseWorkspaceSyncHistoryOptions(options)
-      )
-  );
   handleGroup(scientificRecoveryContract, {
     recoverScientificDrafts: async (_event, workspaceUuid, candidateId) =>
       actions.recoverScientificDrafts(
@@ -361,6 +353,11 @@ export function registerWorkspaceSyncHandlers(deps: RegisterWorkspaceSyncHandler
       ),
   });
   handleGroup(cloudSyncContract, {
+    listWorkspaceHistory: async (_event, remoteWorkspaceId: unknown, options: unknown) =>
+      actions.listWorkspaceHistory(
+        parseRemoteWorkspaceId(remoteWorkspaceId),
+        parseWorkspaceSyncHistoryOptions(options)
+      ),
     getStatus: async (_event, workspaceUuid: unknown) =>
       statusPublisher.getStatus(parseWorkspaceUuid(workspaceUuid)),
     setEnabled: async (_event, workspaceUuid: unknown, enabled: unknown, options: unknown) =>

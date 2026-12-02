@@ -42,7 +42,9 @@ interface AuthStore {
   state: DesktopAuthState;
   initialized: boolean;
   hydrated: boolean;
+  hydrationError: string | null;
   init: () => void;
+  dispose: () => void;
   startSignIn: () => Promise<void>;
   cancelSignIn: () => Promise<void>;
   reopenSignIn: () => Promise<void>;
@@ -59,20 +61,40 @@ interface AuthStore {
   }) => Promise<{ ok: boolean; message?: string }>;
 }
 
+let stateEventVersion = 0;
+let initVersion = 0;
+let unsubscribeAuthState: (() => void) | null = null;
+
+function disposeAuthListener(): void {
+  const unsubscribe = unsubscribeAuthState;
+  unsubscribeAuthState = null;
+  unsubscribe?.();
+}
+
 export const useAuthStore = create<AuthStore>((set, get) => ({
   state: { status: 'signed-out' },
   initialized: false,
   hydrated: false,
+  hydrationError: null,
 
   init: () => {
     if (get().initialized) return;
     const auth = authBridge();
     if (!auth) return;
 
-    set({ initialized: true });
+    disposeAuthListener();
+    const currentInit = ++initVersion;
+    const startEventVersion = stateEventVersion;
+    set({ initialized: true, hydrationError: null });
 
-    auth.onAuthStateChanged((state) => {
-      set({ state, hydrated: isHydrationTerminalState(state) ? true : get().hydrated });
+    unsubscribeAuthState = auth.onAuthStateChanged((state) => {
+      if (currentInit !== initVersion) return;
+      stateEventVersion += 1;
+      set({
+        state,
+        hydrated: isHydrationTerminalState(state) ? true : get().hydrated,
+        hydrationError: null,
+      });
       if (state.status === 'error') {
         useToastStore
           .getState()
@@ -97,24 +119,42 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       }
     });
 
+    const isStaleHydration = () =>
+      currentInit !== initVersion || stateEventVersion !== startEventVersion;
+
     const hydrate = async () => {
       if (typeof auth.getState === 'function') {
         try {
-          set({ state: await auth.getState(), hydrated: true });
+          const nextState = await auth.getState();
+          if (isStaleHydration()) return;
+          set({ state: nextState, hydrated: true, hydrationError: null });
           return;
         } catch {}
       }
       try {
         const session = await auth.getActiveSession();
+        if (isStaleHydration()) return;
         set({
           state: session ? { status: 'signed-in', session } : { status: 'signed-out' },
           hydrated: true,
+          hydrationError: null,
         });
-      } catch {
-        set({ state: { status: 'signed-out' }, hydrated: true });
+      } catch (error) {
+        if (isStaleHydration()) return;
+        set({
+          hydrated: false,
+          hydrationError:
+            error instanceof Error ? error.message : 'Failed to verify authentication state.',
+        });
       }
     };
     void hydrate();
+  },
+
+  dispose: () => {
+    initVersion += 1;
+    disposeAuthListener();
+    set({ initialized: false });
   },
 
   startSignIn: async () => {
@@ -127,10 +167,14 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         });
       return;
     }
+    const startEventVersion = stateEventVersion;
     await auth.startSignIn();
     if (typeof auth.getState === 'function') {
       try {
-        set({ state: await auth.getState() });
+        const nextState = await auth.getState();
+        if (stateEventVersion === startEventVersion) {
+          set({ state: nextState });
+        }
       } catch {}
     }
   },
@@ -180,3 +224,9 @@ useAuthStore.subscribe(({ state, hydrated }) => {
 
 publishDesktopAuthSnapshot(useAuthStore.getState());
 useAuthStore.subscribe(publishDesktopAuthSnapshot);
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    useAuthStore.getState().dispose();
+  });
+}

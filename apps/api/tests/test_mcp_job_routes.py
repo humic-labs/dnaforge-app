@@ -133,3 +133,18 @@ def test_mcp_job_routes_revalidate_grant_state(job_client):
     assert get_response.json()["error"]["code"] == "GRANT_REVOKED"
     assert delete_response.status_code == 401
     assert delete_response.json()["error"]["code"] == "GRANT_REVOKED"
+
+
+def test_mcp_job_and_jobs_share_unified_404_shape_and_sse(job_client):
+    client, _, headers, own_job_id, _, _ = job_client
+
+    mcp_missing = client.get("/mcp/jobs/missing", headers=headers)
+    job_missing = client.get("/jobs/missing", headers=headers)
+    events_response = client.get(f"/mcp/jobs/{own_job_id}/events", headers=headers)
+
+    assert mcp_missing.status_code == job_missing.status_code == 404
+    assert mcp_missing.json() == job_missing.json()
+    assert mcp_missing.json()["error"]["code"] == "UNKNOWN_JOB"
+    assert mcp_missing.json()["detail"] == "Unknown job: missing"
+    assert events_response.status_code == 200
+    assert events_response.headers["content-type"].startswith("text/event-stream")

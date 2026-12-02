@@ -2,13 +2,13 @@ import { useSyncExternalStore, useEffect } from 'react';
 import { loadEntityDetails } from './factory';
 import { EntityDetailsSession } from './session';
 import type { EntityDetailsTarget } from './types';
-import { getLimsEntityHistory } from '../lims/public/operations';
+import { getLimsEntityHistory } from '../lims/operations';
 import {
   emitLimsRegistrationChanged,
   emitLimsRegistryChanged,
   subscribeLimsRegistrationChanged,
   subscribeLimsRegistryChanged,
-} from '../lims/public/events';
+} from '../lims/events';
 
 import { sessions } from './editing-sessions';
 export { peekEntityDetailsSession, findUnsettledEntityDetailsSession } from './editing-sessions';

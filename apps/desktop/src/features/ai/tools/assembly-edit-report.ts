@@ -6,9 +6,9 @@ import {
   projectAssemblySlots,
   type AssemblyGapView,
   type AssemblySlotView,
-} from '../../design/public/slot-projection';
-import { getComposedSequenceForDesign } from '../../design/public/restriction-digest';
-import type { RefusalReason } from '../../assembly/public/refusals';
+} from '../../design/slot-projection';
+import { getComposedSequenceForDesign } from '../../design/restriction-digest';
+import type { RefusalReason } from '../../assembly/refusals';
 
 export interface SpacerPlacement {
   spacerId: string;

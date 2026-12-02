@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { workspaceMutationRootIdentity } from './workspace-sync-mutation-lease';
 
 export class WorkspaceWriteAdmissionError extends Error {

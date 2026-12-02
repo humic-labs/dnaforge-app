@@ -44,6 +44,10 @@ export function parseWorkspacePath(value: string): Result<WorkspacePath, PathErr
   return parsePortablePath(value);
 }
 
+export function validateWorkspaceRelativePath(value: string): Result<WorkspacePath, PathError> {
+  return parseWorkspacePath(value);
+}
+
 export function parseResourcePath(value: string): Result<ResourcePath, PathError> {
   return parsePortablePath(value);
 }

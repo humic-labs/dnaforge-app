@@ -169,4 +169,11 @@ export const cloudSyncContract = defineGroup('cloudSync', {
     [orgId: string, accountId: string, request: { roleId: WorkspaceSyncOrgRole }],
     WorkspaceSyncOrgMemberMutationResult
   >(),
+  listWorkspaceHistory: invoke<
+    [
+      remoteWorkspaceId: string,
+      options?: import('../workspace-sync-ipc').WorkspaceSyncHistoryOptions,
+    ],
+    import('../workspace-sync-ipc').WorkspaceSyncVersionHistory
+  >(),
 });

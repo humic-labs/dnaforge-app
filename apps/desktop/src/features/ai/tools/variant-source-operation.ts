@@ -1,15 +1,15 @@
 import { z } from 'zod';
 
 import { platform } from '../../../platform';
-import { isPathInsideBoundary } from '../../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
-import { useCanvasStore } from '../../canvas/public/store';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
+import { useCanvasStore } from '../../canvas/store';
 import {
   assemblyIdFromIndexedGenome,
   assemblyReferencesFromIndexedGenome,
-} from '../../sequence/public/attach-indexed-bigwig';
-import { getUserFolders, resolveMultiRootPath } from '../../workspace/public/path-resolve';
+} from '../../sequence/attach-indexed-bigwig';
+import { getUserFolders, resolveMultiRootPath } from '../../workspace/path-resolve';
 import { isIndexedTab } from './indexed-current-view';
 
 export const managedVariantSourceStartSchema = z

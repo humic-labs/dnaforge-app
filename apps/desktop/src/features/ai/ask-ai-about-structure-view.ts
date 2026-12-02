@@ -1,6 +1,6 @@
 import { getEntityReference } from '../../db/entity-references';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
-import { useCanvasStore } from '../canvas/public/store';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
+import { useCanvasStore } from '../canvas/store';
 import { useChatStore } from './hooks/useChat';
 import { createAskAiSelectionReference, type AskAiSelectionInput } from './ask-ai-about-selection';
 import { resolveMolecularViewerSubject } from '../../shared/molecular-reference';
@@ -17,7 +17,7 @@ async function referenceForViewer({
   workspaceRoot: string | null;
 }) {
   resolveMolecularViewerSubject(structureViewId, attrs);
-  const { handleMolSaveView } = await import('../agent-bridge/public/structure-tools');
+  const { handleMolSaveView } = await import('../agent-bridge/structure-tools/index');
   const captured = await handleMolSaveView({
     structureViewId,
     title: attrs.label?.trim() || attrs.title?.trim() || 'Current molecular view',

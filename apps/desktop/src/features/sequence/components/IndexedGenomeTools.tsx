@@ -4,8 +4,8 @@ import { flushSync } from 'react-dom';
 import { RestrictionEnzymeDropdown } from '@waypoint/ui-components';
 
 import { useStructureDrawerStore } from '../../structure-drawer/public';
-import { StructureDrawerContent } from '../../structure-drawer/public/components/StructureDrawerContent';
-import type { StructureDrawerRequest } from '../../structure-drawer/public/types/structure-drawer';
+import { StructureDrawerContent } from '../../structure-drawer/components/StructureDrawerContent';
+import type { StructureDrawerRequest } from '../../structure-drawer/types/structure-drawer';
 
 import { useDrawerState } from '../hooks/useDrawerState';
 import { DEFAULT_VIEWER_CONFIG, type ViewerConfig } from '../types';
@@ -17,7 +17,7 @@ import { SequenceToolbarSidebar } from './SequenceToolbarSidebar';
 import { useIndexedCutSites, type IndexedCutSiteAvailability } from './useIndexedCutSites';
 import { useIndexedPrimers, type IndexedPrimerSelection } from './useIndexedPrimers';
 import type { IndexedGenomePrimerBinding } from '../../../shared/indexed-genome';
-import type { PrimerDirection } from '../../primers/public/types';
+import type { PrimerDirection } from '../../../shared/primer-artifacts/types';
 
 const INDEXED_TOOLS = SEQUENCE_VIEWER_TOOLS['indexed-genome'];
 

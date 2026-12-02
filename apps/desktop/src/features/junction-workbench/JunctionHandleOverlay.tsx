@@ -6,7 +6,7 @@ import {
   assemblyPrimerHandleVisualForMode,
   type AssemblyPrimerHandleVisual,
 } from '@waypoint/genome-renderer';
-import { useDarkMode } from '../../shared/context/DarkModeContext';
+import { useDarkMode } from '../../context/DarkModeContext';
 import type { AssemblyWorkbenchEditableField } from './AssemblyWorkbenchContract';
 import {
   beginAssemblyWorkbenchEditTransaction,

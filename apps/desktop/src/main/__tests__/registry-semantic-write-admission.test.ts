@@ -40,8 +40,8 @@ import { workspaceMutationCapabilities } from '../ipc/workspace-mutation-capabil
 import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   serializeEntityArtifact,
-} from '../../shared/entity-artifact';
-import type { LimsApplyImportBatchInput, LimsRegisterEntityInput } from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
+import type { LimsApplyImportBatchInput, LimsRegisterEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('Registry semantic mutation admission at native IPC', () => {
   const sender = Object.assign(new EventEmitter(), { id: 366165 });

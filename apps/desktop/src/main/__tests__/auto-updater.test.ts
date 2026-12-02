@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import Database from 'better-sqlite3';
 
 const userDataRoot = vi.hoisted(() => ({ value: '' }));
 const appIdentityName = vi.hoisted(() => ({ value: 'DNAForge' }));
@@ -82,43 +81,6 @@ describe('auto-updater', () => {
 
   afterEach(() => {
     if (userDataRoot.value) rmSync(userDataRoot.value, { recursive: true, force: true });
-  });
-
-  it('delivers the synthetic download after the active SQLite query returns', async () => {
-    const { _emitUpdateDownloadedForTest } = await import('../auto-updater');
-    const database = new Database(':memory:');
-    try {
-      database.exec('CREATE TABLE receipts (version TEXT NOT NULL)');
-      const info = {
-        version: '2.0.0',
-        releaseDate: '2026-01-01T00:00:00.000Z',
-        path: 'fixture.AppImage',
-        sha512: 'fixture',
-        files: [{ url: 'fixture.AppImage', sha512: 'fixture' }],
-        downloadedFile: 'fixture.AppImage',
-      };
-      mockAutoUpdater.emit.mockImplementationOnce((_event, received: typeof info) => {
-        database.prepare('INSERT INTO receipts VALUES (?)').run(received.version);
-        return true;
-      });
-      let completion: ReturnType<typeof _emitUpdateDownloadedForTest> | undefined;
-      database.function('complete_download', () => {
-        completion = _emitUpdateDownloadedForTest(info);
-        return 1;
-      });
-
-      expect(database.prepare('SELECT complete_download() AS queued').get()).toEqual({
-        queued: 1,
-      });
-      expect(mockAutoUpdater.emit).not.toHaveBeenCalled();
-      await completion;
-      expect(mockAutoUpdater.emit).toHaveBeenCalledExactlyOnceWith('update-downloaded', info);
-      expect(database.prepare('SELECT version FROM receipts').all()).toEqual([
-        { version: '2.0.0' },
-      ]);
-    } finally {
-      database.close();
-    }
   });
 
   it('should register event handlers and schedule delayed update check', async () => {
@@ -453,6 +415,84 @@ describe('auto-updater', () => {
     }
   });
 
+  it('keeps downloaded state consistent on matching update-available and routes events to a dynamic window getter', async () => {
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const handlers = new Map<string, (...args: unknown[]) => unknown>();
+    mockAutoUpdater.on.mockImplementation((event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener);
+    });
+    const electron = await import('electron');
+    vi.mocked(electron.ipcMain.handle).mockImplementation(
+      (channel: string, handler: (...args: unknown[]) => unknown) => {
+        handlers.set(channel, handler);
+      }
+    );
+
+    const firstWindow = {
+      destroyed: false,
+      webContents: { send: vi.fn() },
+      isDestroyed() {
+        return this.destroyed;
+      },
+    };
+    const secondWindow = {
+      destroyed: false,
+      webContents: { send: vi.fn() },
+      isDestroyed() {
+        return this.destroyed;
+      },
+    };
+    let activeWindow = firstWindow;
+
+    const originalPlatform = process.platform;
+    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    try {
+      const { initAutoUpdater, isUpdateDownloaded } = await import('../auto-updater');
+      initAutoUpdater(() => activeWindow as never);
+      const info = { version: '2.1.0', files: [{ sha512: 'digest-a', size: 64 }] };
+      listeners.get('update-available')?.(info);
+      listeners.get('update-downloaded')?.(info);
+      expect(isUpdateDownloaded()).toBe(true);
+
+      listeners.get('update-available')?.(info);
+      expect(isUpdateDownloaded()).toBe(true);
+
+      firstWindow.destroyed = true;
+      activeWindow = secondWindow;
+
+      await handlers.get('update:check-manual')?.({});
+      expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled();
+      expect(secondWindow.webContents.send).toHaveBeenCalledWith('update:downloaded', {
+        version: '2.1.0',
+      });
+    } finally {
+      vi.stubGlobal('process', { ...process, platform: originalPlatform });
+    }
+  });
+
+  it('logs persistence failures in checkForVersionUpgrade instead of swallowing them silently', async () => {
+    const { createTestDb } = await import('./test-db');
+    const db = createTestDb();
+    db.exec(
+      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
+    );
+    db.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('_last_app_version', '0.9.0', Date.now());
+    db.pragma('query_only = ON');
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const { checkForVersionUpgrade } = await import('../auto-updater');
+      expect(() => checkForVersionUpgrade(db)).not.toThrow();
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[AutoUpdater] Failed to persist version upgrade state:',
+        expect.anything()
+      );
+    } finally {
+      errorSpy.mockRestore();
+      db.close();
+    }
+  });
+
   it('should skip in dev mode', async () => {
     vi.doMock('electron', () => ({
       app: {
@@ -514,15 +554,15 @@ describe('auto-updater', () => {
 
   it('installUpdate should request ordinary quit before native installation when no dirty work', async () => {
     const { autoUpdater } = await import('electron-updater');
-    const { installUpdate, _setUpdateDownloadedForTest, _setMainWindowForTest } =
+    const { initAutoUpdater, installUpdate, _setUpdateDownloadedForTest } =
       await import('../auto-updater');
     const { setDirtyState } = await import('../dirty-state-cache');
     setDirtyState({ hasDirtyWork: false, details: '' });
-    _setUpdateDownloadedForTest(true);
-    _setMainWindowForTest({
+    initAutoUpdater({
       webContents: { send: vi.fn() },
       isDestroyed: () => false,
     } as any);
+    _setUpdateDownloadedForTest(true);
 
     await installUpdate();
 

@@ -1,6 +1,6 @@
 import type { ArtifactIO } from '../artifact-io';
-import type { createSequenceIdentityRepository } from '../../db/sequence-identity-repository';
-import type { createCatalogRepository } from '../../db/catalog-repository';
+import type { createSequenceIdentityRepository } from '../sequence-identity-repository';
+import type { createCatalogRepository } from '../catalog-repository';
 import type { inferCatalogFileKind } from '../catalog-file-kind';
 
 import { computeChecksum, resolveSequenceGeneticCode } from '@waypoint/sequence-utils';
@@ -10,7 +10,7 @@ import {
   type DnaSequenceSourceFormat,
   type DnaSequenceTopology,
   type FileDnaSequenceRef,
-} from '../lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   parseBinarySequenceFileAsAnnotated,
   parseTextSequenceFileAsAnnotated,

@@ -4,7 +4,7 @@ import { createHostedMemoryDb } from './memory-db';
 import { createHostedProjectionSourceCommands } from './entity-projection-source';
 import { createMemoryNotebookPageCommands } from '../platform/memory-notebook-pages';
 import { entityArtifactProjectionFingerprint } from '../shared/entity-artifact-projection';
-import { parseEntityArtifact, serializeEntityArtifact } from '../shared/entity-artifact';
+import { parseEntityArtifact, serializeEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import type { SettleEntityProjectionSourceInput } from '../shared/entity-projection-source';
 
 const WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
@@ -50,7 +50,7 @@ vi.mock('./controller', () => ({
 }));
 
 const { buildPrimerArtifact, serializePrimerArtifact } =
-  await import('../shared/primer-artifacts/primer-artifact');
+  await import('@waypoint/scientific-artifacts/shared/primers/primer-artifact');
 const { searchPrimers } = await import('../features/primers/primer-service');
 const { registerLimsEntityArtifactAdapter } =
   await import('../db/entity-substrate/lims-entity-adapter');

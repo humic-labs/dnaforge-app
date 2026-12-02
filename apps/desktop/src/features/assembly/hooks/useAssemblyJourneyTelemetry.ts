@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import type { SequenceDesign } from '../../design/public/types';
 import {
   assemblyInputObservation,

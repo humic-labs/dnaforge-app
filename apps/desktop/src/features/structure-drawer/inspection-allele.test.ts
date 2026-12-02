@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { buildMutationProteinContext } from '../alignment-manager/public/mutation-protein-context';
 import {
   alleleStructureRequest,

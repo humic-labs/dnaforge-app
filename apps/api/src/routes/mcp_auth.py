@@ -480,10 +480,32 @@ def effective_capabilities_for_session_request(
     requested = _dedupe_capabilities(
         [capability for capability in requested_capabilities if capability != "*"]
     )
-    grant = session_grant_capabilities()
+    grant = active_session_grant_capabilities()
     if grant is None:
         return []
     return _capabilities_within_grant(requested, grant)
+
+
+def active_session_grant_capabilities() -> list[str] | None:
+    bound_identity_id = _clean_env_value(MCP_GRANT_IDENTITY_ENV)
+    if bound_identity_id is not None:
+        identity = get_control_plane_store().get_agent_identity(bound_identity_id)
+        if (
+            identity is None
+            or _grant_error_for_identity(bound_identity_id, identity) is not None
+        ):
+            return []
+        raw_scope = identity.get("scope_json")
+        persisted = _dedupe_capabilities(
+            raw_scope if isinstance(raw_scope, list) else []
+        )
+        env_grant = session_grant_capabilities()
+        if env_grant is None:
+            return persisted
+        return _capabilities_within_grant(
+            persisted, env_grant, use_grant_when_unrequested=False
+        )
+    return session_grant_capabilities()
 
 
 def session_grant_capabilities() -> list[str] | None:

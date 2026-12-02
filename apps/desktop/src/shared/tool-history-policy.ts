@@ -1,4 +1,4 @@
-import rendererToolManifest from '../../../../packages/core/agent-tools/renderer-tool-manifest.json';
+import rendererToolMetadata from '../../../../packages/core/agent-tools/renderer-tool-metadata.json';
 
 export type ToolHistoryMode = 'inspect-only' | 'reactivate';
 export type ToolHistoryHandler = 'open-tab' | 'highlight-range';
@@ -21,7 +21,7 @@ type RawHistoryPolicy = {
 };
 
 const REACTIVATION_HANDLERS = new Set<ToolHistoryHandler>(['open-tab', 'highlight-range']);
-const manifest = rendererToolManifest as typeof rendererToolManifest & {
+const manifest = rendererToolMetadata as typeof rendererToolMetadata & {
   historyPolicy?: RawHistoryPolicy;
 };
 

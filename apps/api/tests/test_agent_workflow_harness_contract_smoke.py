@@ -7,13 +7,13 @@ from typing import Any
 
 import pytest
 
-from src.agent_workflow_harness.contract_smoke import (
+from tests.agent_workflow_harness.contract_smoke import (
     RETAINED_RENDERER_TOOLS,
     check_renderer_bridge,
     check_tool_catalog,
     check_workflow_prepare,
 )
-from src.agent_workflow_harness.runtime import HarnessFailure
+from tests.agent_workflow_harness.runtime import HarnessFailure
 
 
 class FakeClient:

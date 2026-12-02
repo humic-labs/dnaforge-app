@@ -1,5 +1,5 @@
 import type { PairwiseSessionAlignmentResult } from '@waypoint/api-client/models';
-import type { SequencePackageEvidenceRun } from '../db/sequence-package';
+import type { SequencePackageEvidenceRun } from './sequence-package';
 
 export const MAX_SEQUENCE_EVIDENCE_INPUT_BYTES = 25 * 1024 * 1024;
 

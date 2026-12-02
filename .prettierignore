@@ -71,3 +71,4 @@ apps/desktop/src/features/sequence/annotation-catalog/datasets/
 .ci/fixtures/molecular-data-real-agent/*.json
 
 apps/desktop/scripts/fixtures/jev-discovery/
+apps/desktop/src/main/reference-assets/catalog-data/

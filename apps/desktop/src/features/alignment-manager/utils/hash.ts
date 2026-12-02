@@ -1,4 +1,4 @@
-import { readSequenceFileGuarded } from '../../sequence/public/utils/guarded-read';
+import { readSequenceFileGuarded } from '../../sequence/utils/guarded-read';
 
 async function sha256Hex(value: string): Promise<string> {
   const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));

@@ -10,7 +10,8 @@ import pytest
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
-from src.agent_workflows import build_workflow_run_preparation, load_workflow_contracts
+from src.agent.mcp_tool_names import portable_tool_catalog
+from src.agent.workflows import build_workflow_run_preparation, load_workflow_contracts
 from src.concurrency import dispatcher
 from src.concurrency.builtins import (
     echo_handler,
@@ -26,7 +27,6 @@ from src.concurrency.tool_validation import (
     validate_tool_value,
 )
 from src.concurrency.workflow_output import WorkflowPreparationOutput
-from src.mcp_tool_names import portable_tool_catalog
 
 
 def test_molecular_save_validation_identifies_the_misplaced_scene_digest():

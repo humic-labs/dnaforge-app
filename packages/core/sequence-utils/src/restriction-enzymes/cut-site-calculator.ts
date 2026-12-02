@@ -74,11 +74,23 @@ export function findCutSites(
   let match: RegExpExecArray | null;
   while ((match = forwardRegex.exec(scanned)) !== null) {
     const rawStart = match.index;
-    const recognitionStart = norm(rawStart);
-    const recognitionEnd = norm(rawStart + recLen);
+    if (wrap && rawStart >= length) break;
+    forwardRegex.lastIndex = rawStart + 1;
 
     const cutPositionTopUnwrapped = rawStart + enzyme.cut_position_top;
     const cutPositionBottomUnwrapped = rawStart + enzyme.cut_position_bottom;
+    if (
+      !wrap &&
+      (cutPositionTopUnwrapped < 0 ||
+        cutPositionTopUnwrapped > length ||
+        cutPositionBottomUnwrapped < 0 ||
+        cutPositionBottomUnwrapped > length)
+    ) {
+      continue;
+    }
+
+    const recognitionStart = norm(rawStart);
+    const recognitionEnd = norm(rawStart + recLen);
     const cutPositionTop = norm(cutPositionTopUnwrapped);
     const cutPositionBottom = norm(cutPositionBottomUnwrapped);
 
@@ -92,9 +104,6 @@ export function findCutSites(
       strand: 'forward',
     });
 
-    if (match[0].length === 0) {
-      forwardRegex.lastIndex++;
-    }
     if (options.maxHits !== undefined && cutSites.length >= options.maxHits) {
       return cutSites;
     }
@@ -106,12 +115,24 @@ export function findCutSites(
 
     while ((match = reverseRegex.exec(scanned)) !== null) {
       const rawStart = match.index;
-      const recognitionStart = norm(rawStart);
-      const rawEnd = rawStart + recLen;
-      const recognitionEnd = norm(rawEnd);
+      if (wrap && rawStart >= length) break;
+      reverseRegex.lastIndex = rawStart + 1;
 
+      const rawEnd = rawStart + recLen;
       const cutPositionTopUnwrapped = rawEnd - enzyme.cut_position_bottom;
       const cutPositionBottomUnwrapped = rawEnd - enzyme.cut_position_top;
+      if (
+        !wrap &&
+        (cutPositionTopUnwrapped < 0 ||
+          cutPositionTopUnwrapped > length ||
+          cutPositionBottomUnwrapped < 0 ||
+          cutPositionBottomUnwrapped > length)
+      ) {
+        continue;
+      }
+
+      const recognitionStart = norm(rawStart);
+      const recognitionEnd = norm(rawEnd);
       const cutPositionTop = norm(cutPositionTopUnwrapped);
       const cutPositionBottom = norm(cutPositionBottomUnwrapped);
 
@@ -125,9 +146,6 @@ export function findCutSites(
         strand: 'reverse',
       });
 
-      if (match[0].length === 0) {
-        reverseRegex.lastIndex++;
-      }
       if (options.maxHits !== undefined && cutSites.length >= options.maxHits) {
         return cutSites;
       }
@@ -137,34 +155,70 @@ export function findCutSites(
   return cutSites;
 }
 
-export function findAllCutSites(sequence: string, enzymes: RestrictionEnzyme[]): CutSite[] {
-  return enzymes.flatMap((enzyme) => findCutSites(sequence, enzyme));
+export function findAllCutSites(
+  sequence: string,
+  enzymes: RestrictionEnzyme[],
+  options: FindCutSitesOptions = {}
+): CutSite[] {
+  return enzymes.flatMap((enzyme) => findCutSites(sequence, enzyme, options));
 }
 
-export function countCutSites(sequence: string, enzyme: RestrictionEnzyme): number {
+export function countCutSites(
+  sequence: string,
+  enzyme: RestrictionEnzyme,
+  options: FindCutSitesOptions = {}
+): number {
   if (enzyme.cut_position_top === null || enzyme.cut_position_bottom === null) {
     return 0;
   }
+  if (options.maxHits !== undefined && options.maxHits <= 0) return 0;
+
   const recSeq = enzyme.recognition_sequence;
+  const recLen = enzyme.recognition_sequence_length;
+  const length = sequence.length;
+  const wrap = options.circular === true && length >= recLen;
+  const scanned = wrap ? sequence + sequence.slice(0, recLen - 1) : sequence;
+
   let count = 0;
   const forwardRegex = recognitionToRegex(recSeq);
   let match: RegExpExecArray | null;
-  while ((match = forwardRegex.exec(sequence)) !== null) {
+  while ((match = forwardRegex.exec(scanned)) !== null) {
+    const rawStart = match.index;
+    if (wrap && rawStart >= length) break;
+    forwardRegex.lastIndex = rawStart + 1;
+    if (!wrap) {
+      const cutTop = rawStart + enzyme.cut_position_top;
+      const cutBottom = rawStart + enzyme.cut_position_bottom;
+      if (cutTop < 0 || cutTop > length || cutBottom < 0 || cutBottom > length) continue;
+    }
     count += 1;
-    if (match[0].length === 0) forwardRegex.lastIndex++;
+    if (options.maxHits !== undefined && count >= options.maxHits) return count;
   }
   if (!isPalindrome(recSeq)) {
     const reverseRegex = recognitionToRegex(reverseComplement(recSeq));
-    while ((match = reverseRegex.exec(sequence)) !== null) {
+    while ((match = reverseRegex.exec(scanned)) !== null) {
+      const rawStart = match.index;
+      if (wrap && rawStart >= length) break;
+      reverseRegex.lastIndex = rawStart + 1;
+      if (!wrap) {
+        const rawEnd = rawStart + recLen;
+        const cutTop = rawEnd - enzyme.cut_position_bottom;
+        const cutBottom = rawEnd - enzyme.cut_position_top;
+        if (cutTop < 0 || cutTop > length || cutBottom < 0 || cutBottom > length) continue;
+      }
       count += 1;
-      if (match[0].length === 0) reverseRegex.lastIndex++;
+      if (options.maxHits !== undefined && count >= options.maxHits) return count;
     }
   }
   return count;
 }
 
-export function getActiveEnzymeData(sequence: string, enzyme: RestrictionEnzyme): ActiveEnzyme {
-  const cutSites = findCutSites(sequence, enzyme);
+export function getActiveEnzymeData(
+  sequence: string,
+  enzyme: RestrictionEnzyme,
+  options: FindCutSitesOptions = {}
+): ActiveEnzyme {
+  const cutSites = findCutSites(sequence, enzyme, options);
   return {
     enzyme,
     cutCount: cutSites.length,

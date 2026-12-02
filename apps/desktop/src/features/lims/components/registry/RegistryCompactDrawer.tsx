@@ -1,6 +1,6 @@
 import type { ReactNode, RefObject } from 'react';
 import { ChevronRightIcon, SearchIcon } from '../../../../components/icons/glyphs';
-import { formatLimsRelationshipType, type LimsRegistrySummary } from '../../../../shared/lims';
+import { formatLimsRelationshipType, type LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 import { iconForLimsKind } from '../registry-presenters';
 import { NavigationRow } from '../../../../components/ui';
 

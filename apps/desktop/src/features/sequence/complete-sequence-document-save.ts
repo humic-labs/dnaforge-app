@@ -1,4 +1,4 @@
-import { useVerificationStore } from '../alignment-manager/public/store';
+import { useVerificationStore } from '../alignment-manager/store/index';
 import type {
   SequenceDocumentSavePublication,
   SequenceDocumentWriteReceipt,

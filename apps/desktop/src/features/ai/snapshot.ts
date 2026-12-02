@@ -1,6 +1,6 @@
 import { useChatStore } from './hooks/useChat';
 import { useAISettingsStore } from './settings';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { platform } from '../../platform';
 
 export interface ChatSnapshot {

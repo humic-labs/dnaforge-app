@@ -62,6 +62,7 @@ const { showScientificStorageRecovery } = vi.hoisted(() => ({
 vi.mock('../scientific-recovery-ui', () => ({ showScientificStorageRecovery }));
 vi.mock('../dirty-state-cache', () => ({
   getDirtyState: () => dirtyState(),
+  readCurrentDirtyState: async () => dirtyState(),
 }));
 
 import { buildMenu, PUBLIC_PRODUCT_DOCS_URL } from '../menu';

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { decodeSequenceDocument, parseGenBankFull } from '@waypoint/sequence-utils';
 import { parseSequencePackageDocument } from '../../db/sequence-package';
 import { SEQUENCE_PACKAGE_FORMAT_VERSION } from '../../db/sequence-package-contract';
-import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '../../shared/sequence-entity-schema';
+import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import {
   createQuickLookPackageStore,
   QUICK_LOOK_MAX_GENBANK_RECORDS,

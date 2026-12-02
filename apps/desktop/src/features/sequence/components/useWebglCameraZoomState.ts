@@ -133,7 +133,10 @@ export function useWebglCameraZoomState({
   const armWebglCameraZoomStateSyncTimer = useCallback(() => {
     if (webglCameraZoomStateSyncTimerRef.current !== null) return;
     const tick = () => {
-      if (zoomSourceRef.current?.source !== webglCameraZoomSource) return;
+      if (zoomSourceRef.current?.source !== webglCameraZoomSource) {
+        webglCameraZoomStateSyncTimerRef.current = null;
+        return;
+      }
       const remainingMs = webglCameraZoomStateSyncDeadlineRef.current - nowMs();
       if (remainingMs > 0) {
         webglCameraZoomStateSyncTimerRef.current = setTimeout(tick, remainingMs);
@@ -171,7 +174,10 @@ export function useWebglCameraZoomState({
     ]
   );
 
-  useEffect(() => clearScheduledWebglCameraZoomStateSync, [clearScheduledWebglCameraZoomStateSync]);
+  useEffect(
+    () => clearScheduledWebglCameraZoomStateSync,
+    [clearScheduledWebglCameraZoomStateSync, viewportScopeKey]
+  );
 
   useEffect(() => {
     if (liveCameraZoomScopeRef.current !== viewportScopeKey)

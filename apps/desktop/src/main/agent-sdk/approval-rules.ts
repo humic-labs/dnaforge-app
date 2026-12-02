@@ -6,15 +6,103 @@ import {
 import { basename, dirname, relative, sep } from 'node:path';
 
 import type { AgentApprovalPath, AgentApprovalRule } from '../../shared/agent-approval';
-import { canonicalizePath } from './tool-permission-policy';
+import { canonicalizePath, extractReadOnlyGitSubcommand } from './tool-permission-policy';
+import { parsePosixShellCommand, type ParsedShellCommand } from './posix-shell-parser';
 
 export interface ApprovalRoot {
   path: string;
   name: string;
 }
 
-const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'fish', 'ksh', 'csh', 'tcsh']);
+const SETUP_PROGRAMS = new Set(['cd', 'pushd', 'popd', 'export', 'set', 'source', '.']);
+const NON_REUSABLE_APPROVAL_PROGRAMS = new Set([
+  'awk',
+  'aws',
+  'az',
+  'bash',
+  'bun',
+  'cargo',
+  'chgrp',
+  'chmod',
+  'chown',
+  'cmake',
+  'command',
+  'cp',
+  'csh',
+  'curl',
+  'dash',
+  'dd',
+  'deno',
+  'doas',
+  'docker',
+  'env',
+  'eval',
+  'exec',
+  'find',
+  'fish',
+  'ftp',
+  'gawk',
+  'gcloud',
+  'gh',
+  'git',
+  'go',
+  'gzip',
+  'install',
+  'ksh',
+  'kubectl',
+  'ln',
+  'lua',
+  'make',
+  'mv',
+  'nawk',
+  'nc',
+  'ncat',
+  'nohup',
+  'node',
+  'npm',
+  'npx',
+  'open',
+  'osascript',
+  'perl',
+  'php',
+  'pip',
+  'pip3',
+  'pipx',
+  'pnpm',
+  'podman',
+  'python',
+  'python2',
+  'python3',
+  'rm',
+  'rmdir',
+  'rsync',
+  'ruby',
+  'scp',
+  'sed',
+  'sftp',
+  'sh',
+  'shred',
+  'socat',
+  'sqlite3',
+  'ssh',
+  'su',
+  'sudo',
+  'tar',
+  'tcsh',
+  'tee',
+  'telnet',
+  'timeout',
+  'truncate',
+  'unlink',
+  'unzip',
+  'uv',
+  'wget',
+  'xargs',
+  'yarn',
+  'zip',
+  'zsh',
+]);
 
 function containingRoot(path: string, roots: readonly ApprovalRoot[]): ApprovalRoot | null {
   let best: ApprovalRoot | null = null;
@@ -47,65 +135,33 @@ export function displayApprovalCommand(command: string, roots: readonly Approval
     .reduce((text, root) => text.split(root.path).join(root.name), command);
 }
 
-function tokens(command: string): string[] {
-  return command.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+function extractWrappedShellScript(cmd: ParsedShellCommand): string | null {
+  const program = cmd.words[0] ? basename(cmd.words[0]).toLowerCase() : null;
+  if (!program || !SHELLS.has(program)) return null;
+  const flagIndex = cmd.words.findIndex((word, idx) => idx > 0 && /^-[a-z]*c$/.test(word));
+  if (flagIndex < 0 || flagIndex + 1 >= cmd.words.length) return null;
+  return cmd.words.slice(flagIndex + 1).join(' ');
 }
 
-function unquote(token: string): string {
-  return token.length >= 2 && /^(["'])[\s\S]*\1$/.test(token) ? token.slice(1, -1) : token;
-}
-
-const SETUP_PROGRAMS = new Set(['cd', 'pushd', 'popd', 'export', 'set', 'source', '.']);
-
-function segments(command: string): string[] {
-  const parts: string[] = [];
-  let current = '';
-  let quote: string | null = null;
-  for (let index = 0; index < command.length; index += 1) {
-    const character = command[index];
-    if (quote) {
-      if (character === quote) quote = null;
-      current += character;
-      continue;
+function allPrograms(command: string, depth = 0): string[] {
+  if (depth > 4) return [];
+  const parsed = parsePosixShellCommand(command);
+  if (!parsed.ok) return [];
+  const names: string[] = [];
+  for (const cmd of parsed.commands) {
+    const program = cmd.words[0] ? basename(cmd.words[0]) : null;
+    if (!program) continue;
+    const wrapped = extractWrappedShellScript(cmd);
+    if (wrapped !== null) {
+      const inner = allPrograms(wrapped, depth + 1);
+      if (inner.length > 0) {
+        names.push(...inner);
+        continue;
+      }
     }
-    if (character === '"' || character === "'") {
-      quote = character;
-      current += character;
-      continue;
-    }
-    const pair = command.slice(index, index + 2);
-    if (pair === '&&' || pair === '||') {
-      parts.push(current);
-      current = '';
-      index += 1;
-      continue;
-    }
-    if (character === ';' || character === '|' || character === '\n') {
-      parts.push(current);
-      current = '';
-      continue;
-    }
-    current += character;
+    names.push(program);
   }
-  parts.push(current);
-  return parts.map((part) => part.trim()).filter(Boolean);
-}
-
-function segmentPrograms(segment: string): string[] {
-  const all = tokens(segment);
-  let start = 0;
-  while (start < all.length && ENV_ASSIGNMENT.test(all[start])) start += 1;
-  const words = all.slice(start);
-  const program = words[0] ? basename(unquote(words[0])) : null;
-  if (!program) return [];
-  if (!SHELLS.has(program)) return [program];
-  const flag = words.findIndex((word) => /^-[a-z]*c$/.test(word));
-  const inner = flag >= 0 ? words.slice(flag + 1).join(' ') : '';
-  return inner ? allPrograms(unquote(inner)) : [program];
-}
-
-function allPrograms(command: string): string[] {
-  return segments(command).flatMap(segmentPrograms);
+  return names;
 }
 
 export function commandPrograms(command: string): string[] {
@@ -119,14 +175,81 @@ export function commandProgram(command: string): string | null {
   return programs.find((program) => !SETUP_PROGRAMS.has(program)) ?? programs[0] ?? null;
 }
 
+function exactCommandRule(command: string): AgentApprovalRule {
+  return { key: `command-exact:${command}`, label: 'this exact command' };
+}
+
+function collectReusableRuleScopes(command: string, depth = 0): string[] | null {
+  if (depth > 4) return null;
+  const parsed = parsePosixShellCommand(command);
+  if (
+    !parsed.ok ||
+    parsed.commands.length === 0 ||
+    parsed.hasCommandSubstitution ||
+    parsed.hasProcessSubstitution ||
+    parsed.hasSubshellOrGroup ||
+    parsed.hasBackground ||
+    parsed.hasOutputRedirection ||
+    parsed.hasHereDoc ||
+    parsed.hasEnvAssignments ||
+    parsed.hasParameterExpansionInCommand
+  ) {
+    return null;
+  }
+
+  const scopes: string[] = [];
+  for (const cmd of parsed.commands) {
+    if (cmd.assignments.length > 0 || cmd.words.length === 0) return null;
+    const rawProgram = basename(cmd.words[0]);
+    const normalizedProgram = rawProgram.toLowerCase();
+    if (SETUP_PROGRAMS.has(normalizedProgram)) {
+      if (normalizedProgram === 'source' || normalizedProgram === '.') return null;
+      continue;
+    }
+    const wrapped = extractWrappedShellScript(cmd);
+    if (wrapped !== null) {
+      const inner = collectReusableRuleScopes(wrapped, depth + 1);
+      if (!inner || inner.length === 0) return null;
+      scopes.push(...inner);
+      continue;
+    }
+    if (normalizedProgram === 'git') {
+      const subcommand = extractReadOnlyGitSubcommand(cmd.words);
+      if (!subcommand) return null;
+      scopes.push(`git:${subcommand}`);
+      continue;
+    }
+    if (
+      normalizedProgram === 'sort' &&
+      cmd.words
+        .slice(1)
+        .some(
+          (arg) =>
+            arg === '-o' ||
+            arg === '--output' ||
+            arg.startsWith('--output=') ||
+            (arg.startsWith('-') && !arg.startsWith('--') && arg.includes('o'))
+        )
+    ) {
+      return null;
+    }
+    if (NON_REUSABLE_APPROVAL_PROGRAMS.has(normalizedProgram)) return null;
+    scopes.push(rawProgram);
+  }
+  return scopes.length > 0 ? [...new Set(scopes)].sort() : null;
+}
+
 export function commandApprovalRule(command: string): AgentApprovalRule {
-  const programs = commandPrograms(command);
-  if (!programs.length) return { key: `command-exact:${command}`, label: 'this exact command' };
+  const scopes = collectReusableRuleScopes(command);
+  if (!scopes) return exactCommandRule(command);
+  const displayPrograms = scopes.map((scope) =>
+    scope.startsWith('git:') ? `git ${scope.slice(4)}` : scope
+  );
   const message = userMessagePayload('approval.commandScope', {
-    programs: userMessageValue(programs.join(' + ')),
+    programs: userMessageValue(displayPrograms.join(' + ')),
   });
   return {
-    key: `command:${programs.join('+')}`,
+    key: `command:${scopes.join('+')}`,
     label: renderUserMessagePayload(message),
     catalogMessage: message,
   };

@@ -195,6 +195,12 @@ DELEGATED_AGENT_AUTH_ROUTES = (
         "resolve_authenticated_agent_context",
     ),
     _delegated(
+        "GET",
+        "/mcp/jobs/{job_id}/events",
+        "get_mcp_job_events",
+        "resolve_authenticated_agent_context",
+    ),
+    _delegated(
         "DELETE",
         "/mcp/jobs/{job_id}",
         "cancel_mcp_job",

@@ -17,7 +17,7 @@ import {
   serializeEntityArtifact,
   type EntityArtifact,
   type EntityArtifactV2,
-} from '../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import {
   canonicalEntityArtifactValue,
   canonicalEntityArtifactProjection,
@@ -27,7 +27,7 @@ import {
   normalizePathForBoundary,
   pathRelativeToBoundary,
   isSafeWorkspaceRelativePath,
-} from '../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { MAX_WORKSPACE_BINARY_WRITE_BYTES } from '../shared/workspace-file-atomic';
 import type {
   LegacyRegistryArtifactUpgradeInput,

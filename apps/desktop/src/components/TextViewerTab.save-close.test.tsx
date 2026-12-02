@@ -4,7 +4,7 @@ import { createHash, webcrypto } from 'node:crypto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TextViewerTab } from './TextViewerTab';
-import { getFileDocumentClient } from '../features/workspace/public/file-document-client';
+import { getFileDocumentClient } from '../features/workspace/file-document-client';
 import { Panel } from '../features/canvas/components/Panel';
 import { CommandScopeProvider } from '../commands/CommandScopeProvider';
 import { useCanvasStore } from '../features/canvas/store';
@@ -17,7 +17,7 @@ type SaveResult = SaveDocumentTarget & {
   success: boolean;
 };
 const saveDocument = documentLifecycle.save.bind(documentLifecycle);
-import { deleteAllUnsavedDrafts } from '../shared/unsaved-draft-recovery';
+import { deleteAllUnsavedDrafts } from '../lib/unsaved-draft-recovery';
 import {
   NativeFileDocumentOwner,
   type NativeFileDocumentRecord,
@@ -25,7 +25,7 @@ import {
 import type { FileDocumentRequest, FileDocumentSnapshot } from '../shared/file-document';
 import { useToastStore } from '../stores/toast-store';
 import { useWorkspaceStore } from '../stores/workspaceStore';
-import { saveAllUnsavedWork } from '../shared/dirty-reporter';
+import { saveAllUnsavedWork } from '../lib/dirty-reporter';
 import type { TextFileAtomicWriteInput } from '../shared/text-file-atomic';
 
 const io = vi.hoisted(() => ({

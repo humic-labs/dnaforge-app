@@ -1,10 +1,10 @@
 import type { ComputeJobRecord } from '../../shared/compute-jobs-ipc';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { getStructureFileFormat } from '../../shared/scientific-file-types';
 import { MOLECULAR_DOCUMENT_SUFFIX } from '../../shared/molecular-document';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
-import { cancelComputeJob, type ComputeToolContext } from '../ai/public/tools/compute';
-import { openDocument } from '../document-opening/public/open-document';
+import { cancelComputeJob, type ComputeToolContext } from '../ai/tools/compute';
+import { openDocument } from '../document-opening/open-document';
 import { importCompletedJob } from './predict-structure';
 import { useComputeJobsStore } from './jobs-store';
 import { reopenInspectionPrediction } from '../structure-drawer/public/inspection-prediction';

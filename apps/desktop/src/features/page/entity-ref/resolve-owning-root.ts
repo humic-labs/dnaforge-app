@@ -1,5 +1,5 @@
 import { WORKSPACE_SCOPE_SEP } from '../../../shared/workspace-scoped-identity';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 import type { ReferenceContext } from './reference-context';
 

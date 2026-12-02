@@ -4,7 +4,7 @@ import {
   type ToolPartialEffect,
   type ToolStateChange,
   type ToolFailure,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 
                                                                              
 export class DesignToolEffects {

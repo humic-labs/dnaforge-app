@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { SourceObject } from '../../shared/benchling-migration';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../../shared/entity-schema';
-import { classifyLimsEntityFieldIssues, type LimsRegisterEntityInput } from '../../shared/lims';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
+import { classifyLimsEntityFieldIssues, type LimsRegisterEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 import { parseRegistrySchemaDefinition } from './registry-table-input';
 
 export function nativeRegistrySourceRevisionKey(metadata: Record<string, unknown>): string {

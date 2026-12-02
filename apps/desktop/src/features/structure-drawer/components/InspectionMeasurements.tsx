@@ -6,7 +6,7 @@ import {
   log2Enrichment,
   residueMeasurementSchema,
   type ResidueMeasurement,
-} from '../../page/public/embeds/structure3d/residueMeasurement';
+} from '../../page/embeds/structure3d/utils/residueMeasurement';
 import { sha256Hex } from '../api/protein-identity';
 import type { StructureInspection } from '../structure-inspection';
 import { MolecularVariationPicker } from '../../page/public/embeds/structure3d/components/MolecularVariationPicker';

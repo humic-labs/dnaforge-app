@@ -345,4 +345,55 @@ describe('InlineAgentConfirmation', () => {
       message: 'Agent request denied because its chat was closed.',
     });
   });
+
+  it('queues parallel approvals in FIFO order and advances cleanly without dropping concurrent prompts', () => {
+    useDestructiveConfirmStore.getState().present({
+      ...baseRequest,
+      requestId: 'parallel-1',
+      conversationId: 'conv-parallel',
+      resolvedPath: '/Users/me/workspace/first.gb',
+    });
+    useDestructiveConfirmStore.getState().present({
+      ...baseRequest,
+      requestId: 'parallel-2',
+      conversationId: 'conv-parallel',
+      resolvedPath: '/Users/me/workspace/second.gb',
+    });
+
+    render(<InlineAgentConfirmationHost conversationId="conv-parallel" scoped isActive />);
+
+    expect(screen.getByTestId('agent-confirm-path')).toHaveTextContent('/Users/me/workspace/first.gb');
+    fireEvent.click(screen.getByTestId('agent-confirm-allow'));
+    expect(mockRespond).toHaveBeenCalledWith('parallel-1', { allow: true, choice: 'once' });
+
+    expect(screen.getByTestId('agent-confirm-path')).toHaveTextContent('/Users/me/workspace/second.gb');
+    fireEvent.click(screen.getByTestId('agent-confirm-deny'));
+    expect(mockRespond).toHaveBeenCalledWith('parallel-2', { allow: false, choice: 'deny' });
+    expect(screen.queryByTestId('agent-confirm-inline')).toBeNull();
+  });
+
+  it('isolates concurrent prompts across separate conversation tabs', () => {
+    useDestructiveConfirmStore.getState().present({
+      ...baseRequest,
+      requestId: 'tab-a-req',
+      conversationId: 'conv-a',
+      resolvedPath: '/Users/me/workspace/a.gb',
+    });
+    useDestructiveConfirmStore.getState().present({
+      ...baseRequest,
+      requestId: 'tab-b-req',
+      conversationId: 'conv-b',
+      resolvedPath: '/Users/me/workspace/b.gb',
+    });
+
+    render(
+      <>
+        <InlineAgentConfirmationHost conversationId="conv-a" scoped isActive />
+        <InlineAgentConfirmationHost conversationId="conv-b" scoped isActive />
+      </>
+    );
+
+    const paths = screen.getAllByTestId('agent-confirm-path').map((node) => node.textContent);
+    expect(paths).toEqual(['/Users/me/workspace/a.gb', '/Users/me/workspace/b.gb']);
+  });
 });

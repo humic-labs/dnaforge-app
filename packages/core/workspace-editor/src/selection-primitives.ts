@@ -1,7 +1,7 @@
 import type { SequenceDrawingContext } from './rendering/drawing-context';
 
 import { getCanvasTheme } from './canvas-theme';
-import { sequenceSelectionFillCss } from '@waypoint/platform';
+import { sequenceSelectionFillCss } from '@waypoint/sequence-utils/rendering';
 
 export const SELECTION_FILL_LIGHT = sequenceSelectionFillCss('light');
 export const SELECTION_FILL_DARK = sequenceSelectionFillCss('dark');

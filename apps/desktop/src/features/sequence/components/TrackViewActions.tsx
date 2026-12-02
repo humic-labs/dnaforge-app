@@ -6,7 +6,7 @@ import { IconButton } from '../../../shared/components/IconButton';
 import { ActionMenu } from '../../../components/ActionMenu';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { COMMAND_IDS, COMMAND_SCOPES, useCommandHandler } from '../../../commands';
-import type { Tab } from '../../canvas/public/types';
+import type { Tab } from '../../canvas/types';
 import type { SaveTrackViewRequest } from '../../../shared/track-view';
 import type { TrackViewSession } from '../track-view-session';
 import { useLaneContractStore } from '../lane-contract-store';

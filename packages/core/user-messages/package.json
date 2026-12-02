@@ -8,5 +8,13 @@
   "exports": {
     ".": "./src/catalog.ts"
   },
-  "license": "GPL-3.0-only"
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "license": "GPL-3.0-only",
+  "devDependencies": {
+    "typescript": "~5.8.3",
+    "vitest": "^4.0.18"
+  }
 }

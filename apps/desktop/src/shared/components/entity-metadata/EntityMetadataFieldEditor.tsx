@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Button, TextArea, TextField } from '../../../components/ui';
-import type { EntitySchemaFieldSnapshot } from '../../entity-schema';
+import type { EntitySchemaFieldSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   parseRegistryFieldDraft,
   registryFieldDraftText,

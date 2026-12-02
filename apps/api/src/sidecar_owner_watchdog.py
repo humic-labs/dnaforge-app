@@ -16,10 +16,31 @@ _POLL_SECONDS = 0.5
 _GRACE_SECONDS = 5.0
 
 
+def _terminate_self_and_children() -> None:
+    my_pid = os.getpid()
+    try:
+        my_pgrp = os.getpgrp()
+    except OSError:
+        my_pgrp = 0
+    if my_pgrp == my_pid:
+        try:
+            os.killpg(my_pgrp, signal.SIGTERM)
+        except OSError:
+            os.kill(my_pid, signal.SIGTERM)
+        threading.Event().wait(_GRACE_SECONDS)
+        try:
+            os.killpg(my_pgrp, signal.SIGKILL)
+        except OSError:
+            pass
+        os._exit(1)
+    os.kill(my_pid, signal.SIGTERM)
+    threading.Event().wait(_GRACE_SECONDS)
+    os._exit(1)
+
+
 def _watch_owner(owner_pid: int) -> None:
     while True:
         if os.getppid() != owner_pid:
-            os.kill(os.getpid(), signal.SIGTERM)
             try:
                 print(
                     f"[Sidecar] Electron owner {owner_pid} exited; stopping orphaned sidecar",
@@ -28,8 +49,7 @@ def _watch_owner(owner_pid: int) -> None:
                 )
             except OSError:
                 pass
-            threading.Event().wait(_GRACE_SECONDS)
-            os._exit(1)
+            _terminate_self_and_children()
         threading.Event().wait(_POLL_SECONDS)
 
 
@@ -45,6 +65,10 @@ def start_owner_watchdog() -> None:
     owner_pid = int(raw_pid)
     if os.getppid() != owner_pid:
         raise RuntimeError("Electron sidecar owner is no longer the parent process")
+    try:
+        os.setpgid(0, 0)
+    except OSError:
+        pass
     threading.Thread(
         target=_watch_owner,
         args=(owner_pid,),

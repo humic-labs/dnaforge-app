@@ -3,7 +3,7 @@ import type { ColoredCutSite, ORF, RestrictionEnzyme } from '@waypoint/sequence-
 import type { PrimerDisplay } from '@waypoint/workspace-editor';
 
 import { projectVisibleOverlays, type ActiveOverlaySnapshot } from './active-overlays';
-import type { SelectionRange } from '../../../../../../packages/core/workspace-editor/src/selection-model';
+import type { SelectionRange } from '@waypoint/workspace-editor/shift-click-range';
 
 const SEQ_LEN = 200;
 

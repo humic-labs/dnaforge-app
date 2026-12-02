@@ -46,7 +46,7 @@ import {
   parseEntityArtifact,
   serializeEntityArtifact,
   type EntityArtifactV2,
-} from '../../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { reconcileEntityFile } from '../../db/entity-substrate/adapter';
 import { limsEntityArtifactAdapter } from '../../db/entity-substrate/lims-entity-adapter';
 import { workspaceScopeKey } from '../../shared/workspace-scoped-identity';

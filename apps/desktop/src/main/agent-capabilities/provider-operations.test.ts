@@ -130,6 +130,37 @@ describe('provider capability operations', () => {
     await installOrUpdateGrokPlugin(pluginId, '/workspace', install.deps);
     expect(install.runCli).toHaveBeenCalledWith(
       '/test/grok',
+      ['--no-auto-update', 'plugin', 'install', 'laboratory@xAI Official'],
+      '/workspace'
+    );
+
+    const declined = grokDependencies(availableCatalog);
+    await expect(
+      installOrUpdateGrokPlugin(pluginId, '/workspace', {
+        ...declined.deps,
+        confirmPluginTrust: async () => false,
+      })
+    ).rejects.toThrow(/cancelled/i);
+    expect(
+      declined.runCli.mock.calls.some(
+        ([, args]) => Array.isArray(args) && (args.includes('install') || args.includes('update'))
+      )
+    ).toBe(false);
+
+    const approved = grokDependencies(availableCatalog);
+    const confirmGrok = vi.fn(async () => true);
+    await installOrUpdateGrokPlugin(pluginId, '/workspace', {
+      ...approved.deps,
+      confirmPluginTrust: confirmGrok,
+    });
+    expect(confirmGrok).toHaveBeenCalledWith({
+      provider: 'grok-acp',
+      pluginId: 'laboratory',
+      marketplace: 'xAI Official',
+      action: 'install',
+    });
+    expect(approved.runCli).toHaveBeenCalledWith(
+      '/test/grok',
       ['--no-auto-update', 'plugin', 'install', 'laboratory@xAI Official', '--trust'],
       '/workspace'
     );
@@ -331,7 +362,7 @@ describe('provider capability operations', () => {
     await installOrUpdateClaudePlugin('feature@official', '/workspace', enabled.deps);
     expect(enabled.runCli).toHaveBeenLastCalledWith(
       '/test/claude',
-      ['plugin', 'update', 'feature@official', '--scope', 'local', '-y'],
+      ['plugin', 'update', 'feature@official', '--scope', 'local'],
       '/workspace'
     );
 
@@ -359,6 +390,43 @@ describe('provider capability operations', () => {
     });
     await installOrUpdateClaudePlugin('new-plugin@official', '/workspace', available.deps);
     expect(available.runCli).toHaveBeenLastCalledWith(
+      '/test/claude',
+      ['plugin', 'install', 'new-plugin@official', '--scope', 'local'],
+      '/workspace'
+    );
+
+    const declined = claudeDependencies({
+      installed: [],
+      available: [{ pluginId: 'new-plugin@official' }],
+    });
+    await expect(
+      installOrUpdateClaudePlugin('new-plugin@official', '/workspace', {
+        ...declined.deps,
+        confirmPluginTrust: async () => false,
+      })
+    ).rejects.toThrow(/cancelled/i);
+    expect(
+      declined.runCli.mock.calls.some(
+        ([, args]) => Array.isArray(args) && (args.includes('install') || args.includes('update'))
+      )
+    ).toBe(false);
+
+    const approved = claudeDependencies({
+      installed: [],
+      available: [{ pluginId: 'new-plugin@official' }],
+    });
+    const confirmClaude = vi.fn(async () => true);
+    await installOrUpdateClaudePlugin('new-plugin@official', '/workspace', {
+      ...approved.deps,
+      confirmPluginTrust: confirmClaude,
+    });
+    expect(confirmClaude).toHaveBeenCalledWith({
+      provider: 'claude-agent-sdk',
+      pluginId: 'new-plugin@official',
+      scope: 'local',
+      action: 'install',
+    });
+    expect(approved.runCli).toHaveBeenLastCalledWith(
       '/test/claude',
       ['plugin', 'install', 'new-plugin@official', '--scope', 'local', '-y'],
       '/workspace'

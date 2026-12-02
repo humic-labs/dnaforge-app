@@ -9,7 +9,7 @@ import type {
 } from '../../shared/indexed-genome';
 import { markGenomeSessionTrackError } from '../../shared/genome-session-shell';
 import { withoutSessionReadinessDemotion } from '../../shared/genome-session-readiness';
-import { isIndexedSourceUnavailable } from '../../shared/platform-indexed-genome-data-source';
+import { isIndexedSourceUnavailable } from '../../lib/platform-indexed-genome-data-source';
 import {
   beginIndexedGenomeOpen,
   claimIndexedGenomeOpen,

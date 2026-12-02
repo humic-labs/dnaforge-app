@@ -1,12 +1,12 @@
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import {
   AGENT_HIGHLIGHT_GROUP_ID_PREFIX,
   type ChainSelection,
   type HighlightGroup,
-} from '../../page/public/embeds/structure3d/types';
+} from '../../page/embeds/structure3d/types';
 
 const regionSchema = z
   .object({
@@ -133,7 +133,7 @@ export interface HighlightResiduesDependencies {
 
 const defaultDependencies: HighlightResiduesDependencies = {
   getStructureState: async (args) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolGetState(args),
+    (await import('../../agent-bridge/structure-tools/index')).handleMolGetState(args),
 };
 
 function normalizedSelections(

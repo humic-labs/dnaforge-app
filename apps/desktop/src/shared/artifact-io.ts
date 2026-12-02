@@ -15,7 +15,7 @@ import type {
   LimsEntityActionInput,
   LimsQueryEntitiesInput,
   LimsSchemaDefinitionView,
-} from './lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   WorkspaceBinaryFileAtomicWriteInput,
   WorkspaceTextFileAtomicWriteResult,

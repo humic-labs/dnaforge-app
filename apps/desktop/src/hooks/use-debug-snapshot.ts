@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { getServiceLogger } from '@/shared/utils/service-logger-instance';
+import { getServiceLogger } from '@/lib/service-logger-instance';
 import { createDebugSnapshot, type CaptureResult } from '@/shared/utils/debug-snapshot';
 import { platform } from '../platform';
 

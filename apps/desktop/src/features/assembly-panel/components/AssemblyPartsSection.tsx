@@ -10,19 +10,19 @@ import { toUserMessage, userMessageWithValues, userMessageValue } from '@waypoin
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { complementBase, canonicalGoldenGateEnzymeName } from '@waypoint/sequence-utils';
 import type { SequenceDesign, DesignRegion } from '../../design/public/types';
-import { emptyDesignRegion, schemaSlotForRegion } from '../../design/public/assembly-slots';
-import type { GoldenGateSchemaSlot } from '../../design/public/golden-gate-schema';
+import { emptyDesignRegion, schemaSlotForRegion } from '../../design/assembly-slots';
+import type { GoldenGateSchemaSlot } from '../../design/golden-gate-schema';
 import {
   mocloCatalogCandidateToRegion,
   type MocloCatalogCandidate,
-} from '../../design/public/moclo-part-catalog';
+} from '../../design/moclo-part-catalog';
 import { useDesignStore } from '../../design/public/store';
-import { useRichSequenceClipboardStore } from '../../sequence-clipboard/public/store';
-import type { RichSequenceFragment as CopiedRegion } from '../../sequence-clipboard/public/rich-sequence-clipboard';
+import { useRichSequenceClipboardStore } from '../../sequence-clipboard/store';
+import type { RichSequenceFragment as CopiedRegion } from '../../sequence-clipboard/rich-sequence-clipboard';
 import {
   isGoldenGateFixedRegionOrderCompatible,
   reorderGroupByInsertionSlot,
-} from '../../design/public/assembly-rail-reorder';
+} from '../../design/assembly-rail-reorder';
 import {
   designWithSelectedPendingSpacer,
   productLayoutSegmentId,
@@ -30,9 +30,9 @@ import {
   type ProductLayoutBoundaryItem,
   type ProductLayoutSegment,
   type ProductLayoutSpacerSegment,
-} from '../../design/public/assembly-boundaries';
-import { productHighlightsByRegionIndex } from '../../design/public/product-highlight';
-import { getFragmentHexForRegion } from '../../design/public/colors';
+} from '../../design/assembly-boundaries';
+import { productHighlightsByRegionIndex } from '../../design/product-highlight';
+import { getFragmentHexForRegion } from '../../design/colors';
 import { OpenExternalIcon, TargetIcon } from '../../../components/icons/glyphs';
 import { PortalMenu } from '../../../components/PortalMenu';
 import { RD_FRAGMENT_MIME_TYPE, type RDFragmentDragData } from './VirtualDigestPanel';
@@ -49,20 +49,20 @@ import {
   ProductSegmentCard,
   ProductSegmentDragHandle,
 } from './ProductSegmentCard';
-import { useAssemblyColorScheme } from '../../design/public/color-scheme-store';
-import { rdFragmentAssemblyBlockReason } from '../../design/public/rd-fragment-policy';
+import { useAssemblyColorScheme } from '../../design/color-scheme-store';
+import { rdFragmentAssemblyBlockReason } from '../../design/rd-fragment-policy';
 import {
   copiedRegionContext,
   copiedRegionKind,
   copiedRegionName,
-} from '../../design/public/copied-region-presentation';
+} from '../../design/copied-region-presentation';
 import {
   deriveAssemblyIssues,
   highestIssueSeverity,
   internalCutSiteBadgeLabel,
   type AssemblyIssue,
   type AssemblyIssueSeverity,
-} from '../../assembly/public/issues/assembly-issues';
+} from '../../assembly/issues/assembly-issues';
 import { MocloSchemaSelector } from './MocloSchemaSelector';
 import { MocloSlotPartPicker, useMocloPartCatalog } from './MocloSlotPartPicker';
 import {

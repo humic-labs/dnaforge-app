@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
-import { primerServices } from '../../primers/public/primer-services';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
+import { primerServices } from '../../primers/primer-services';
 import { reconcileWorkspaceAfterFilesChanged } from '../../../services/workspace-operations';
 import { workspaceRootForPrimer } from './primer-lifecycle';
-import { PrimerArtifactRevisionError } from '../../primers/public/primer-artifact-service';
+import { PrimerArtifactRevisionError } from '../../primers/primer-artifact-service';
 
 const primerRemovalShape = {
   primerId: z.string().min(1),

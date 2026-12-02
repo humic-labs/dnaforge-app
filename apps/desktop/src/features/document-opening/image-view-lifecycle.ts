@@ -1,5 +1,5 @@
-import { useCanvasStore } from '../canvas/public/store';
-import type { DocumentOpenResult } from '../canvas/public/document-presentation';
+import { useCanvasStore } from '../canvas/store';
+import type { DocumentOpenResult } from '../canvas/document-presentation';
 import {
   beginWorkflowAction,
   observeWorkflowAction,

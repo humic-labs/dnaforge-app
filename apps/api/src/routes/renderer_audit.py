@@ -12,7 +12,7 @@ from fastapi import APIRouter
 from starlette.responses import JSONResponse
 
 from ..capability_policy import has_required_capabilities
-from ..concurrency.job_manager import get_job_manager
+from ..concurrency.job_manager import get_job_manager, record_agent_grant
 from ..concurrency.renderer_bridge import (
     RENDERER_PROVIDER_TOOL_NAMES,
     load_renderer_tool_manifest,
@@ -138,6 +138,9 @@ async def record_renderer_audit(body: dict[str, Any]):
         }
 
     terminal_outcome = outcome is not None and action["completion_owner"] == "renderer"
+    registered = None
+    if terminal_outcome:
+        registered = agent_tool_registry.get(action["tool_name"])
     with store.transaction():
         if outcome is not None:
             for record in store.get_audit_records_for_action(parsed["action_id"]):
@@ -159,6 +162,22 @@ async def record_renderer_audit(body: dict[str, Any]):
         lifecycle_error = _validate_renderer_audit_lifecycle(store, parsed)
         if lifecycle_error is not None:
             return JSONResponse(status_code=400, content=lifecycle_error)
+        if registered is not None and current["job_pool"] is not None:
+            reason = "granted"
+            if not outcome["ok"]:
+                reason = (
+                    "canceled_after_grant"
+                    if outcome["error"].get("code") == "CANCELED"
+                    else "tool_error_after_grant"
+                )
+            record_agent_grant(
+                store,
+                parsed["action_id"],
+                registered.spec,
+                agent_identity_id=current["agent_identity_id"],
+                agent_capabilities=trusted_scope,
+                reason=reason,
+            )
         audit_id = store.insert_audit_record(
             action_id=parsed["action_id"],
             actor_kind="renderer",
@@ -182,7 +201,6 @@ async def record_renderer_audit(body: dict[str, Any]):
                     },
                 }
             )
-            registered = agent_tool_registry.get(action["tool_name"])
             persisted_result = (
                 registered.persisted_result(result)
                 if result is not None

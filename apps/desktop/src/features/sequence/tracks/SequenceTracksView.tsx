@@ -11,7 +11,7 @@ import { gcContentLane } from './lane-plugins';
 import { chromatogramLane } from './chromatogram-lane';
 import { useAttachedReadsStore } from './attached-reads-store';
 import { recordExtraLanes, recordSequence } from './trace-probe';
-import { useResidueLinkOverlays } from '../../structure-drawer/public/hooks/useResidueLinkOverlays';
+import { useResidueLinkOverlays } from '../../structure-drawer/hooks/useResidueLinkOverlays';
 
 const GC_WINDOW = 100;
 

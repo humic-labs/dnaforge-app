@@ -27,7 +27,7 @@ import {
   type IndexedFirstInteractionReadinessSignal,
 } from './indexed-first-interaction-readiness';
 import { alignedReadSourceGenerationKey } from '../../../shared/aligned-read-source-generation';
-import type { PileupSource } from '../pileup-source';
+import { alignmentRequestPath, type PileupSource } from '../pileup-source';
 
 type PileupRange = { start: number; end: number };
 
@@ -422,6 +422,7 @@ export function useIndexedPileupStreaming({
   );
   const tileEngineReplayContextKeyRef = useRef<string | null>(null);
   tileEngineReplayContextKeyRef.current = tileEngineReplayContextKey;
+  const tileEngineDebugFnRef = useRef<(() => unknown) | null>(null);
   const tileEngineOwnedTrackIds = useMemo(
     () =>
       activeStressDatasets
@@ -1186,7 +1187,7 @@ export function useIndexedPileupStreaming({
           const driver = new TileEngineDriver({
             assembly: asm,
             source: {
-              bamPath: ds.source.bamPath,
+              bamPath: alignmentRequestPath(ds.source),
               indexPath: ds.source.indexPath,
               referencePath: ds.source.referencePath,
               generation: ds.source.generation,
@@ -1408,12 +1409,12 @@ export function useIndexedPileupStreaming({
                       containerWidthRef.current
                     )
                   : null;
-              if (
+              const feedMatchesCurrentPlan =
                 progressEntry?.driver === driver &&
-                currentDataRange &&
+                currentDataRange !== null &&
                 pileupRangesEqual(currentDataRange, feedViewRange) &&
-                progressEntry.planKey === progressPlanKey
-              ) {
+                progressEntry.planKey === progressPlanKey;
+              if (feedMatchesCurrentPlan) {
                 const currentStatus = trackLifecycle.getSnapshot()[trackId];
                 const progressSignature = alignedReadFeedProgressSignature(feed);
                 if (
@@ -1499,9 +1500,11 @@ export function useIndexedPileupStreaming({
                 !terminalCoverageError &&
                 presentationKind !== 'reads' &&
                 presentationKind !== 'empty';
+              const presentsEmptyViewport = feedMatchesCurrentPlan && presentationKind === 'empty';
+              const feedRecords = presentsEmptyViewport ? [] : feed.records;
               const publishedRecords = retainsCommittedExactOwner
                 ? (previousPayload?.records ?? [])
-                : feed.records;
+                : feedRecords;
               const publishedReadSource = retainsCommittedExactOwner
                 ? previousPayload?.readSource
                 : feed.readSource
@@ -1536,7 +1539,7 @@ export function useIndexedPileupStreaming({
                     }
                   : {}),
                 records: publishedRecords,
-                alternateColumns: feed.alternateColumns ?? [],
+                alternateColumns: presentsEmptyViewport ? [] : (feed.alternateColumns ?? []),
                 referenceIntervals: feed.referenceIntervals ?? [],
                 ...(publishedReadSource ? { readSource: publishedReadSource } : {}),
               };
@@ -1618,7 +1621,7 @@ export function useIndexedPileupStreaming({
           });
           if (typeof window !== 'undefined') {
             const w = tileEngineWindow();
-            w.__tileEngineDebug = () => {
+            const debugFn = () => {
               const out: Record<string, unknown> = {};
               const currentRange = webglRef.current?.getViewportRange?.() ?? null;
               const currentDataRange = normalizeTileEngineDataRange(
@@ -1677,6 +1680,8 @@ export function useIndexedPileupStreaming({
               }
               return out;
             };
+            tileEngineDebugFnRef.current = debugFn;
+            w.__tileEngineDebug = debugFn;
             w.__tileEngineDriver = {
               built: (w.__tileEngineDriver?.built ?? 0) + 1,
               baseUrl,
@@ -2218,6 +2223,13 @@ export function useIndexedPileupStreaming({
       drivers.clear();
       detachPresentedFrameSubscription();
       trackLifecycle.clear();
+      if (typeof window !== 'undefined' && tileEngineDebugFnRef.current) {
+        const w = tileEngineWindow();
+        if (w.__tileEngineDebug === tileEngineDebugFnRef.current) {
+          delete w.__tileEngineDebug;
+        }
+        tileEngineDebugFnRef.current = null;
+      }
     };
   }, [
     clearAllTrackRecovery,

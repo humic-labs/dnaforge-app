@@ -5,10 +5,10 @@ import {
   attachSavedInspectionStructure,
   compareInspectionProteins,
 } from '../../structure-drawer/public/inspection-comparison';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { listInspectionPredictions, reuseInspectionPrediction } from '../../structure-drawer/public/inspection-prediction';
 import { discoverProteinPredictions } from '../../compute/public/prediction-library';
-import { openProteinPrediction } from '../../compute/public/prediction-result-view';
+import { openProteinPrediction } from '../../compute/prediction-result-view';
 
 export const proteinStructureComparisonSchema = z
   .object({

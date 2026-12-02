@@ -4,6 +4,63 @@ import { canonicalPrimerProjectionSql } from './primer-authority-sql';
 const guardedDatabases = new WeakSet<Database.Database>();
 const activeRendererStatements = new WeakSet<Database.Database>();
 
+const ENROLLED_PRIMER_REFUSAL =
+  'This primer is registered with an organization. Keep its saved file in place and use Archive or Restore.';
+
+const MAIN_ONLY_TABLES = [
+  'compute_jobs',
+  'agent_sessions',
+  'agent_trace_events',
+  'agent_output_artifacts',
+] as const;
+
+const PROTECTED_SETTINGS_EXACT_KEYS = [
+  'database_last_writer',
+  'terminal.profiles.v1',
+  'local_indexed_track_authority.v1',
+  'analytics_consent',
+  'analytics_consent_version',
+  'analytics_consent_basis',
+  'beta_updates',
+  'default_workspace_path',
+] as const;
+
+const PROTECTED_SETTINGS_GLOBS = [
+  'workspace_sync_*',
+  'download_open_*',
+  'registry_source_*',
+  'update_download_*',
+  'update_install_*',
+  'downloaded_update_*',
+  'scientific_cloud_*',
+  'scientific_missing_*',
+  'original_default_project*',
+] as const;
+
+function hasTable(db: Database.Database, name: string): boolean {
+  return Boolean(
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=? LIMIT 1").get(name)
+  );
+}
+
+function protectedSettingsKeyCondition(column: string): string {
+  const exact = PROTECTED_SETTINGS_EXACT_KEYS.map((key) => `'${key}'`).join(',');
+  const globs = PROTECTED_SETTINGS_GLOBS.map((pattern) => `${column} GLOB '${pattern}'`).join(' OR ');
+  return `(${column} IN (${exact}) OR ${globs})`;
+}
+
+function enrolledPrimerCondition(idExpr: string): string {
+  return `EXISTS(
+    SELECT 1 FROM org_registry_local_records r
+    LEFT JOIN lims_entity e ON e.id = r.entity_id
+    WHERE r.entity_id = ${idExpr}
+      AND (
+        r.authority_kind = 'primer_artifact'
+        OR (CASE WHEN json_valid(e.fields) THEN json_extract(e.fields, '$.artifact.schema') END) = 'dnaforge.primer'
+      )
+  )`;
+}
+
 export function installRendererEntitySqlGuard(db: Database.Database): void {
   if (guardedDatabases.has(db)) return;
   db.pragma('recursive_triggers = ON');
@@ -42,20 +99,56 @@ export function installRendererEntitySqlGuard(db: Database.Database): void {
   }
   const authorityTables = db
     .prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND (name GLOB 'lims_*' OR name GLOB 'scientific_*')"
+      `SELECT name FROM sqlite_master WHERE type='table' AND (
+        name GLOB 'lims_*'
+        OR name GLOB 'scientific_*'
+        OR name GLOB 'workspace_sync_*'
+        OR name GLOB 'org_registry_*'
+        OR name GLOB 'molecular_catalog_*'
+        OR name GLOB 'administration_*'
+      )`
     )
     .all() as Array<{ name: string }>;
   for (const { name } of authorityTables) {
-    if (!/^(?:lims|scientific)_[a-z0-9_]+$/u.test(name))
+    if (
+      !/^(?:lims|scientific|workspace_sync|org_registry|molecular_catalog|administration)_[a-z0-9_]+$/u.test(
+        name
+      )
+    )
       throw new Error('Invalid native authority table name.');
     const reason = name.startsWith('scientific_')
       ? 'SCIENTIFIC_AUTHORITY_REQUIRES_NATIVE_COMMAND'
-      : 'REGISTRY_AUTHORITY_REQUIRES_NATIVE_COMMAND';
+      : name.startsWith('lims_')
+        ? 'REGISTRY_AUTHORITY_REQUIRES_NATIVE_COMMAND'
+        : 'MAIN_AUTHORITY_REQUIRES_NATIVE_COMMAND';
     for (const operation of ['INSERT', 'UPDATE', 'DELETE'])
       db.exec(`CREATE TEMP TRIGGER dnaforge_renderer_${name}_${operation.toLowerCase()}
       BEFORE ${operation} ON main.${name} WHEN dnaforge_renderer_entity_sql()=1
       BEGIN SELECT RAISE(ABORT, '${reason}'); END;`);
   }
+  for (const table of MAIN_ONLY_TABLES) {
+    if (!hasTable(db, table)) continue;
+    for (const operation of ['INSERT', 'UPDATE', 'DELETE']) {
+      db.exec(`CREATE TEMP TRIGGER dnaforge_renderer_${table}_${operation.toLowerCase()}
+        BEFORE ${operation} ON main.${table} WHEN dnaforge_renderer_entity_sql()=1
+        BEGIN SELECT RAISE(ABORT, 'MAIN_AUTHORITY_REQUIRES_NATIVE_COMMAND'); END;`);
+    }
+  }
+  if (hasTable(db, 'settings')) {
+    db.exec(`CREATE TEMP TRIGGER dnaforge_renderer_settings_protected_insert
+      BEFORE INSERT ON main.settings WHEN dnaforge_renderer_entity_sql()=1
+        AND ${protectedSettingsKeyCondition('NEW.key')}
+      BEGIN SELECT RAISE(ABORT, 'PROTECTED_SETTING_REQUIRES_NATIVE_COMMAND'); END;
+      CREATE TEMP TRIGGER dnaforge_renderer_settings_protected_update
+      BEFORE UPDATE ON main.settings WHEN dnaforge_renderer_entity_sql()=1
+        AND (${protectedSettingsKeyCondition('OLD.key')} OR ${protectedSettingsKeyCondition('NEW.key')})
+      BEGIN SELECT RAISE(ABORT, 'PROTECTED_SETTING_REQUIRES_NATIVE_COMMAND'); END;
+      CREATE TEMP TRIGGER dnaforge_renderer_settings_protected_delete
+      BEFORE DELETE ON main.settings WHEN dnaforge_renderer_entity_sql()=1
+        AND ${protectedSettingsKeyCondition('OLD.key')}
+      BEGIN SELECT RAISE(ABORT, 'PROTECTED_SETTING_REQUIRES_NATIVE_COMMAND'); END;`);
+  }
+  const hasOrgRegistryRecords = hasTable(db, 'org_registry_local_records');
   db.exec(`CREATE TEMP TRIGGER dnaforge_renderer_legacy_primer_creation
     BEFORE INSERT ON main.primers WHEN dnaforge_renderer_entity_sql()=1
     BEGIN SELECT RAISE(ABORT, 'PRIMER_CREATION_REQUIRES_NATIVE_COMMAND'); END;
@@ -71,9 +164,12 @@ export function installRendererEntitySqlGuard(db: Database.Database): void {
     ['primers', 'OLD.id', 'OLD.origin_details', 'OLD.workspace_id'],
     ['primer_bindings', 'OLD.primer_id', bindingPrimer, bindingWorkspace],
   ]) {
+    const enrolledExclusion = hasOrgRegistryRecords
+      ? ` AND NOT ${enrolledPrimerCondition(primerId)}`
+      : '';
     db.exec(`CREATE TEMP TRIGGER dnaforge_renderer_legacy_${table}_deletion
       BEFORE DELETE ON main.${table} WHEN dnaforge_renderer_entity_sql()=1
-        AND ${writableLegacyOwner(owner)} AND NOT ${canonicalPrimerProjectionSql(primerId, details)}
+        AND ${writableLegacyOwner(owner)} AND NOT ${canonicalPrimerProjectionSql(primerId, details)}${enrolledExclusion}
       BEGIN SELECT RAISE(ABORT, 'PRIMER_DELETION_REQUIRES_NATIVE_COMMAND'); END;`);
   }
   for (const operation of ['UPDATE', 'DELETE'])
@@ -94,8 +190,12 @@ export function installRendererEntitySqlGuard(db: Database.Database): void {
       operation === 'DELETE'
         ? '0'
         : `(${canonicalPrimerProjectionSql('NEW.id', 'NEW.origin_details')} OR ${canonicalPrimerProjectionSql('NEW.id', '(SELECT origin_details FROM primers WHERE id=NEW.id)')})`;
+    const enrolledExclusion =
+      hasOrgRegistryRecords && operation !== 'INSERT'
+        ? ` AND NOT ${enrolledPrimerCondition('OLD.id')}`
+        : '';
     db.exec(`CREATE TEMP TRIGGER dnaforge_renderer_canonical_primers_${operation.toLowerCase()}
-      BEFORE ${operation} ON main.primers WHEN dnaforge_renderer_entity_sql()=1 AND (${old} OR ${next})
+      BEFORE ${operation} ON main.primers WHEN dnaforge_renderer_entity_sql()=1 AND (${old} OR ${next})${enrolledExclusion}
       BEGIN SELECT RAISE(ABORT, 'CANONICAL_PRIMER_REQUIRES_NATIVE_COMMAND'); END;`);
     const bindingOwner = (prefix: string) =>
       `(${canonicalPrimerProjectionSql(`${prefix}.primer_id`, `(SELECT origin_details FROM primers WHERE id=${prefix}.primer_id)`)} )`;
@@ -110,6 +210,21 @@ export function installRendererEntitySqlGuard(db: Database.Database): void {
         AND NOT ${writableLegacyOwner(`(SELECT workspace_id FROM primers WHERE id=${ownerPrefix}.primer_id)`)}
       BEGIN SELECT RAISE(ABORT, 'PRIMER_OWNER_REQUIRES_WRITABLE_WORKSPACE'); END;`);
   }
+  if (hasOrgRegistryRecords) {
+    for (const operation of ['UPDATE', 'DELETE']) {
+      db.exec(`CREATE TEMP TRIGGER dnaforge_renderer_enrolled_primers_${operation.toLowerCase()}
+        BEFORE ${operation} ON main.primers WHEN dnaforge_renderer_entity_sql()=1
+          AND ${enrolledPrimerCondition('OLD.id')}
+        BEGIN SELECT RAISE(ABORT, '${ENROLLED_PRIMER_REFUSAL}'); END;`);
+    }
+    for (const operation of ['INSERT', 'UPDATE', 'DELETE']) {
+      const targetId = operation === 'INSERT' ? 'NEW.primer_id' : 'OLD.primer_id';
+      db.exec(`CREATE TEMP TRIGGER dnaforge_renderer_enrolled_bindings_${operation.toLowerCase()}
+        BEFORE ${operation} ON main.primer_bindings WHEN dnaforge_renderer_entity_sql()=1
+          AND ${enrolledPrimerCondition(targetId)}
+        BEGIN SELECT RAISE(ABORT, '${ENROLLED_PRIMER_REFUSAL}'); END;`);
+    }
+  }
   guardedDatabases.add(db);
 }
 
@@ -120,7 +235,7 @@ export function withRendererEntitySql<T>(
 ): T {
   if (/\bsaved_entity_row_versions\b/iu.test(sql))
     throw new Error('Saved entity history requires its native recovery command.');
-  if (/\b(?:CREATE|DROP|ALTER|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX)\b/iu.test(sql))
+  if (/\b(?:CREATE|DROP|ALTER|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX|SAVEPOINT|RELEASE)\b/iu.test(sql))
     throw new Error('Renderer database statements cannot change database schema or authority.');
   installRendererEntitySqlGuard(db);
   activeRendererStatements.add(db);

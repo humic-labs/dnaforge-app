@@ -1,9 +1,9 @@
-import type { AskAiSelectionInput } from '../../../../ai/public/ask-ai-about-selection';
+import type { AskAiSelectionInput } from '../../../../ai/ask-ai-about-selection';
 import {
   resolvedStructureComponentId,
   STRUCTURE_RESIDUE_IDENTITY_CAP,
   structureSelectionsFromResidues,
-} from '../../../../ai/public/selection-descriptor/structure';
+} from '../../../../ai/selection-descriptor/structure';
 import type {
   ChainSequence,
   ResidueLocation,

@@ -300,8 +300,8 @@ def test_compiler_projects_only_real_actions_and_rejects_invalid_packages():
 
 
 def test_production_annotation_kind_remains_one_sealed_registration():
-    from src.annotation_operation_contract import AnnotationSubmission
-    from src.managed_operations import MANAGED_OPERATION_SYSTEM
+    from src.operation_kinds.annotation.contract import AnnotationSubmission
+    from src.operations.system import MANAGED_OPERATION_SYSTEM
 
     descriptor = next(
         item

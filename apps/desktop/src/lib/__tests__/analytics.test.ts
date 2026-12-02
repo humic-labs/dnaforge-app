@@ -1361,6 +1361,29 @@ describe('renderer analytics', () => {
     });
   });
 
+  it('bundles replay and SDK extensions so the renderer never downloads analytics scripts', async () => {
+    installBridge();
+    const { buildDesktopPostHogConfig } = await loadAnalyticsOwnerForTest();
+    const config = buildDesktopPostHogConfig('https://us.i.posthog.com', 'phc_0123456789abcdef');
+    const extensions = (
+      window as unknown as {
+        __PosthogExtensions__?: {
+          initSessionRecording?: unknown;
+          rrweb?: { record?: unknown };
+          errorWrappingFunctions?: unknown;
+          initDeadClicksAutocapture?: unknown;
+          postHogWebVitalsCallbacks?: unknown;
+        };
+      }
+    ).__PosthogExtensions__;
+    expect(config.disable_external_dependency_loading).toBe(true);
+    expect(typeof extensions?.initSessionRecording).toBe('function');
+    expect(typeof extensions?.rrweb?.record).toBe('function');
+    expect(extensions?.errorWrappingFunctions).toBeDefined();
+    expect(typeof extensions?.initDeadClicksAutocapture).toBe('function');
+    expect(extensions?.postHogWebVitalsCallbacks).toBeDefined();
+  });
+
   it('runs every event through the final fail-closed SDK sanitizer', async () => {
     installBridge();
     const { buildDesktopPostHogConfig } = await loadAnalyticsOwnerForTest();

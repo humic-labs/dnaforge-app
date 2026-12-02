@@ -8,7 +8,7 @@ import {
 } from './parse-biology-file';
 import { resolveMultiRootPath, type ResolvedMultiRootPath } from './path-utils';
 import { sidecarFetchSequenceBytes, sidecarFetchSequenceUrlBytes } from './sidecar-client';
-import { isAbsolutePathLike } from '../../../shared/path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export const sequenceImportSourceSchema = z.discriminatedUnion('kind', [
   z

@@ -31,13 +31,13 @@ vi.mock('../../../services/workspace-reconcile', () => ({ isManagedRepo: async (
 vi.mock('../../../services/workspace-operations', () => ({
   reconcileWorkspaceAfterFilesChanged: mocks.reconcile,
 }));
-vi.mock('../../document-opening/public/open-document', () => ({
+vi.mock('../../document-opening/open-document', () => ({
   openDocument: mocks.openDocument,
 }));
 vi.mock('../../../stores/toast-store', () => ({
   useToastStore: { getState: () => ({ addToast: mocks.addToast }) },
 }));
-vi.mock('../../canvas/public/store', () => ({
+vi.mock('../../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({
       panels: { main: { tabs: [{ id: 'tab-1' }] } },

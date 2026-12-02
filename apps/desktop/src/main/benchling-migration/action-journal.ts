@@ -23,7 +23,7 @@ import type {
 import {
   providerObjectClassForStableId,
   isExactProviderStableId,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import {
   NATIVE_WORKSPACE_MANIFEST_PATH,
   parseNativeWorkspaceManifest,

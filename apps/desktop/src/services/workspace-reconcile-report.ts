@@ -17,7 +17,7 @@ import {
   getLatestPrimerRecoveryInventory,
   refreshPrimerRecoveryInventory,
   type PrimerRecoveryInventory,
-} from '../features/primers/public/primer-recovery-report';
+} from '../features/primers/primer-recovery-report';
 
 const entityConflictToasts = new Map<string, string>();
 const entityMigrationToasts = new Map<string, string>();

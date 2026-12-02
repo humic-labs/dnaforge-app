@@ -576,12 +576,12 @@ describe('custom reference asset IPC bridge', () => {
       themeMode: 'dark',
     });
 
-    expect(() =>
+    await expect(
       registeredHandler(REFERENCE_ASSET_GET_HOSTED_PREPARATION_STATUS_CHANNEL)(
         {},
         { catalogId: '../grch38', themeMode: 'dark' }
       )
-    ).toThrow('Invalid hosted reference preparation status request');
+    ).rejects.toThrow('Invalid hosted reference preparation status request');
     expect(getHostedPreparationStatus).toHaveBeenCalledTimes(1);
   });
 

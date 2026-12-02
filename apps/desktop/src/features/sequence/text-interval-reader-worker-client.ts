@@ -20,6 +20,7 @@ type PendingResult =
 
 export class TextIntervalReaderWorkerClient {
   private nextId = 1;
+  private workerDetached = false;
   private lifetime: { phase: 'active' } | { phase: 'failed' | 'disposed'; error: Error } = {
     phase: 'active',
   };
@@ -75,15 +76,16 @@ export class TextIntervalReaderWorkerClient {
     await this.request({ id: this.allocId(), type: 'close', sourceKey });
   }
 
+  hasFailed(): boolean {
+    return this.lifetime.phase === 'failed';
+  }
+
   dispose(): void {
     if (this.lifetime.phase === 'disposed') return;
     const error = new Error('Text interval reader worker was disposed.');
     this.lifetime = { phase: 'disposed', error };
     this.rejectAll(error);
-    this.worker.removeEventListener('message', this.handleMessage);
-    this.worker.removeEventListener('error', this.handleWorkerError);
-    this.worker.removeEventListener('messageerror', this.handleWorkerMessageError);
-    this.worker.terminate?.();
+    this.detachAndTerminateWorker();
   }
 
   private request(
@@ -156,6 +158,16 @@ export class TextIntervalReaderWorkerClient {
     if (this.lifetime.phase !== 'active') return;
     this.lifetime = { phase: 'failed', error };
     this.rejectAll(error);
+    this.detachAndTerminateWorker();
+  }
+
+  private detachAndTerminateWorker(): void {
+    if (this.workerDetached) return;
+    this.workerDetached = true;
+    this.worker.removeEventListener('message', this.handleMessage);
+    this.worker.removeEventListener('error', this.handleWorkerError);
+    this.worker.removeEventListener('messageerror', this.handleWorkerMessageError);
+    this.worker.terminate?.();
   }
 
   private rejectAll(error: Error): void {

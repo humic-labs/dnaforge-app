@@ -7,14 +7,14 @@ import {
 } from '@waypoint/scientific-objects';
 import { resolveWorkspaceScope } from '../db/workspace-catalog';
 import { platform } from '../platform';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   classifyLimsEntityFieldIssues,
   type LimsEntity,
   type LimsUpdateEntityInput,
   type ScientificStrainEditAuthority,
-} from '../shared/lims';
-import { parseEntityArtifact } from '../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import { parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { resolveEntityArtifactSchemaFields } from './entity-artifact-schema';
 import { gitCommitPaths, gitStatus, isGitRepo } from '../features/workspace/public/git';
 import {

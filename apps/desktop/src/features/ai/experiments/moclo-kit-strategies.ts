@@ -3,11 +3,11 @@ import { asSchema } from 'ai';
 import {
   callRendererTool,
   createConsoleRendererAuditSink,
-} from '../../agent-bridge/public/renderer-bridge';
+} from '../../agent-bridge/renderer-bridge';
 import {
   ALLOWED_RENDERER_TOOLS,
   type RendererToolName,
-} from '../../agent-bridge/public/renderer-tools';
+} from '../../agent-bridge/renderer-tools';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import {
   resolveExplicitProjectRoot,
@@ -17,7 +17,7 @@ import {
   loadMocloSchemaDefinitions,
   saveMocloKit,
   type SaveMocloKitInput,
-} from '../../design/public/moclo-schema-catalog';
+} from '../../design/moclo-schema-catalog';
 import { saveMocloKitSchema, mocloKitAssemblySchema as templateSchema } from '../tools/moclo-kit';
 
 const directSchema = saveMocloKitSchema;

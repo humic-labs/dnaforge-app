@@ -13,7 +13,7 @@ import type {
   SequenceRestoreSelection,
 } from '../../../shared/sequence-package-revision';
 import type { SequencePackageRevision } from '../../../db/sequence-package';
-import type { ResolvedAcceptedAssemblyRecord } from '../../assembly/public/accepted-record-reader';
+import type { ResolvedAcceptedAssemblyRecord } from '../../assembly/accepted-record-reader';
 import type { SequencePackageHistoryView } from '../hooks/useSequencePackageHistory';
 import { SequenceAssemblyHistory } from './SequenceAssemblyHistory';
 import {

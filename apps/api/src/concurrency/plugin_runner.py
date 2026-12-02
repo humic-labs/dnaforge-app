@@ -55,6 +55,57 @@ def validate_cli_plugin_manifest(path: Path) -> list[PluginRegistrationError]:
     return []
 
 
+_SAFE_SUBPROCESS_ENV_KEYS = frozenset(
+    {
+        "COMSPEC",
+        "HOME",
+        "LANG",
+        "LOGNAME",
+        "PATH",
+        "PATHEXT",
+        "PYTHONHOME",
+        "PYTHONPATH",
+        "PYTHONUTF8",
+        "SHELL",
+        "SSL_CERT_DIR",
+        "SSL_CERT_FILE",
+        "SYSTEMROOT",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "TZ",
+        "USER",
+        "VIRTUAL_ENV",
+        "WINDIR",
+    }
+)
+
+
+def sanitize_plugin_env(
+    source_env: dict[str, str] | os._Environ[str] | None = None,
+    *,
+    job_id: str,
+    protocol_version: int,
+    tmpdir: str,
+) -> dict[str, str]:
+    base = os.environ if source_env is None else source_env
+    sanitized = {
+        key: value
+        for key, value in base.items()
+        if (key in _SAFE_SUBPROCESS_ENV_KEYS or key.startswith("LC_"))
+        and not key.startswith(("DNAFORGE_", "WAYPOINT_"))
+    }
+    sanitized.update(
+        {
+            "DNAFORGE_JOB_ID": job_id,
+            "DNAFORGE_PROGRESS_FD": "3",
+            "DNAFORGE_PROTOCOL_VERSION": str(protocol_version),
+            "DNAFORGE_TMPDIR": tmpdir,
+        }
+    )
+    return sanitized
+
+
 async def run_cli_plugin(
     manifest_path: Path,
     input_payload: dict[str, Any],
@@ -65,14 +116,12 @@ async def run_cli_plugin(
 ) -> dict[str, Any]:
     manifest = load_cli_plugin_manifest(manifest_path)
     command = _expand_command(manifest.command, manifest_path.parent)
-    env = {
-        **os.environ,
-        "DNAFORGE_JOB_ID": job_id,
-        "DNAFORGE_PROGRESS_FD": "3",
-        "DNAFORGE_PROTOCOL_VERSION": str(manifest.manifest_version),
-    }
     with tempfile.TemporaryDirectory(prefix=f"dnaforge-{job_id}-") as tmpdir:
-        env["DNAFORGE_TMPDIR"] = tmpdir
+        env = sanitize_plugin_env(
+            job_id=job_id,
+            protocol_version=manifest.manifest_version,
+            tmpdir=tmpdir,
+        )
         proc = await asyncio.create_subprocess_exec(
             *command,
             stdin=asyncio.subprocess.PIPE,

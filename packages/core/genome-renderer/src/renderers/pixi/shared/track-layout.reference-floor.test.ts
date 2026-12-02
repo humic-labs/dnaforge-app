@@ -1,4 +1,4 @@
-import { cdsZoomBandCenterOffset } from '@waypoint/platform';
+import { cdsZoomBandCenterOffset } from '@waypoint/sequence-utils/rendering';
 import { describe, it, expect } from 'vitest';
 import { computeUnifiedLayout, LANE_HEIGHT, type UnifiedLayoutInputs } from './track-layout';
 import { TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX } from '../../../track-stack-layout-contract';

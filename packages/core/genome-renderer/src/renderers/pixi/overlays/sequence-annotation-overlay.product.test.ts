@@ -36,7 +36,7 @@ const BANNED = [
   'setAnnotationFlatPresentationSnapshot',
   'setAnnotationPresentationSnapshot',
   'PREBUILT_ANNOTATION_RASTER_SOURCE_PLACEMENT_V1',
-  '__DNA708_FORCE_DOUBLE_DRAW',
+  '__DNAFORGE_FORCE_DOUBLE_DRAW',
   'activeResidentPublicationOwnsAnnotationBodyFallback',
 ];
 

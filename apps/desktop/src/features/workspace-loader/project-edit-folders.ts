@@ -4,7 +4,7 @@ import { isDesktopRuntime, isHostedBrowserRuntime } from '../../utils/environmen
 import {
   normalizePathForBoundary,
   resolveContainingPathBoundary,
-} from '../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
 
 export type ProjectEditFolder = Pick<WorkspaceFolder, 'path' | 'pinned'> &

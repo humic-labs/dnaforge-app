@@ -12,7 +12,7 @@ import {
   rebasePath,
   resolveContainingPathBoundary,
   stripTrailingSep,
-} from './path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 describe('path boundary helpers', () => {
   it('treats Windows backslash descendants as inside the selected root', () => {
@@ -110,10 +110,11 @@ describe('path boundary helpers', () => {
     ).toBe('sequences/pUC19.gb');
   });
 
-  it('recognizes both POSIX and Windows absolute paths', () => {
+  it('recognizes both POSIX and Windows absolute and drive-relative paths', () => {
     expect(isAbsolutePathLike('/Users/test/project')).toBe(true);
     expect(isAbsolutePathLike('C:\\Users\\test\\project')).toBe(true);
     expect(isAbsolutePathLike('C:/Users/test/project')).toBe(true);
+    expect(isAbsolutePathLike('C:foo.gb')).toBe(true);
     expect(isAbsolutePathLike('sequences/pUC19.gb')).toBe(false);
   });
 
@@ -122,9 +123,10 @@ describe('path boundary helpers', () => {
       expect(isSafeWorkspaceRelativePath('proteins/gfp-abc123.faa')).toBe(true);
     });
 
-    it('rejects an absolute path', () => {
+    it('rejects an absolute or drive-relative path', () => {
       expect(isSafeWorkspaceRelativePath('/etc/passwd')).toBe(false);
       expect(isSafeWorkspaceRelativePath('C:\\Windows\\system32')).toBe(false);
+      expect(isSafeWorkspaceRelativePath('C:foo.gb')).toBe(false);
     });
 
     it('rejects a path with a traversal segment', () => {
@@ -132,8 +134,13 @@ describe('path boundary helpers', () => {
       expect(isSafeWorkspaceRelativePath('proteins/../../outside.faa')).toBe(false);
     });
 
-    it('rejects an empty path', () => {
+    it('rejects control characters, Windows reserved names, trailing dots/spaces, and empty paths', () => {
       expect(isSafeWorkspaceRelativePath('')).toBe(false);
+      expect(isSafeWorkspaceRelativePath('a\x00b.gb')).toBe(false);
+      expect(isSafeWorkspaceRelativePath('a\nb.gb')).toBe(false);
+      expect(isSafeWorkspaceRelativePath('CON.gb')).toBe(false);
+      expect(isSafeWorkspaceRelativePath('notes./a.txt')).toBe(false);
+      expect(isSafeWorkspaceRelativePath(' leading.gb')).toBe(false);
     });
   });
 });
@@ -159,6 +166,11 @@ describe('rebasePath', () => {
 
   it('slices by oldRoot byte-length, preserving the descendant tail verbatim (incl. case)', () => {
     expect(rebasePath('/old/SUB/File.GB', '/old', '/new')).toBe('/new/SUB/File.GB');
+  });
+
+  it('rejects paths outside the old boundary before slicing', () => {
+    expect(() => rebasePath('/other/file.gb', '/old', '/new')).toThrow(RangeError);
+    expect(() => rebasePath('/older/file.gb', '/old', '/new')).toThrow(RangeError);
   });
 });
 

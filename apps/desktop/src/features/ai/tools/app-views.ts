@@ -1,12 +1,12 @@
-import { isTabDirty } from '../../canvas/public/artifact-document-lifecycle';
+import { isTabDirty } from '../../canvas/artifact-document-lifecycle';
 export { appViewsOutputSchema } from './workspace-edit-output-schemas';
 import { z } from 'zod';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
-import { useCanvasStore } from '../../canvas/public/store';
-import { useSequenceStore } from '../../sequence/public/store';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
+import { useCanvasStore } from '../../canvas/store';
+import { useSequenceStore } from '../../sequence/store';
 import { getMountedCommandRegistry } from '../../../commands/mounted-command-registry';
 import { COMMAND_IDS } from '../../../commands/types';
-import { getTrackViewControl } from '../../sequence/public/track-view-control';
+import { getTrackViewControl } from '../../sequence/track-view-control';
 import {
   inspectSequenceAnnotationTracks,
   updateSequenceAnnotationTracks,
@@ -15,9 +15,9 @@ import {
 import { contentFingerprint } from '../../../shared/content-fingerprint';
 import { sequenceTrackCommandSchema } from './sequence-track-command-schema';
 import type { AgentProjectScope } from '../../../shared/agent-project-scope';
-import { listSavedTrackViews } from '../../sequence/public/track-view-library';
+import { listSavedTrackViews } from '../../sequence/track-view-library';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { findContainingPathBoundary, pathIsAtOrUnder } from '../../../shared/path-boundary';
+import { findContainingPathBoundary, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveMultiRootPath } from './path-utils';
 import {
   resolveExplicitProjectRoot,

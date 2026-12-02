@@ -3,13 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type Database from 'better-sqlite3';
 import { canonicalEntityArtifactValue } from '../shared/entity-artifact-projection';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
-import { limsLinkFromRow, type LimsLink, type LimsLinkRow } from '../shared/lims';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { limsLinkFromRow, type LimsLink, type LimsLinkRow } from '@waypoint/scientific-artifacts/shared/lims';
 import type { PrimerLegacyProjectionInput } from '../shared/primer-projection-ipc';
 import {
   parsePrimerRegistryRelationships,
   type PrimerRegistryRelationship,
-} from '../shared/primer-registry-relationships';
+} from '@waypoint/scientific-artifacts/shared/primer-registry-relationships';
 import { canonicalWorkspacePath } from './primer-artifact-files';
 import {
   assertRelationshipTypeExists,

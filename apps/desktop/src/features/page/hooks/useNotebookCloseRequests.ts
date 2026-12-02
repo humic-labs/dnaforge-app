@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { canonicalNotebookJson } from '../../../db/notebook-markdown-codec';
-import { useDocumentLifecycle } from '../../../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import { usePageStore } from '../store';
 
 export function useNotebookCloseRequests({

@@ -9,7 +9,8 @@ import { Fragment, useRef, useEffect, useCallback, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { SearchMode } from './hooks/useSequenceSearch';
 import type { SearchMatch } from '@waypoint/sequence-utils';
-import { formatShortcut, matchesShortcut, JETBRAINS_MONO_FONT_NAME } from '@waypoint/platform';
+import { formatShortcut, matchesShortcut } from '@waypoint/platform/shortcuts';
+import { JETBRAINS_MONO_FONT_NAME } from '@waypoint/sequence-utils/rendering';
 
 const FIND_BAR_WIDTH = 560;
 const FIND_BAR_HEIGHT = 32;

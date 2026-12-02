@@ -7,7 +7,7 @@ import {
 import {
   residueMeasurementSchema,
   type ResidueMeasurement,
-} from '../page/public/embeds/structure3d/residueMeasurement';
+} from '../page/embeds/structure3d/utils/residueMeasurement';
 import { structureResiduesForLinkedResidueIndex } from './utils/residue-target-mapping';
 import type { StructureLinkEntry } from './state/use-structure-link-registry';
 

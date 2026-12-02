@@ -244,7 +244,10 @@ async function prepareReferenceAssets(): Promise<void> {
         .map((generationId) => ({ catalogId: definition.id, generationId }))
     ),
     sessionPaths: activeGenomeReferencePaths,
-    onCollected: (root) => portablePreparedReferenceViewAuthorityV1.releaseGeneration(root),
+    onCollected: (root) => {
+      portablePreparedReferenceViewAuthorityV1.releaseGeneration(root);
+      prepared?.hostedReferenceAssets.invalidateGeneration?.(root);
+    },
     acquireWriterLease: (root) => acquireReferenceAssetWriterLock(root, dnaIndexerBinary),
   });
   retention.start();

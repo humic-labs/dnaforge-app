@@ -5,7 +5,7 @@ import type { SessionMode, TrackStatus } from '../../features/alignment-manager/
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import type { SequenceViewStatePatch } from '../../features/sequence/view-state/sequence-view-state';
 import type { JSONContent } from '@tiptap/core';
-import type { LimsEntityKind } from '../../shared/lims';
+import type { LimsEntityKind } from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   AgentUserInputRequest,
   DestructiveFileConfirmRequest,

@@ -26,7 +26,7 @@ import {
   LIMS_ENTITY_STATE_EVENT_TYPES,
   type LimsAuditRow,
   type LimsEntity,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { insertAuditEvent } from '../lims-engine-core';
 import {
   assertLimsProjectionReplayParityFromAuditRowsInDb,

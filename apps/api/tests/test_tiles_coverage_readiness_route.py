@@ -134,7 +134,11 @@ def test_coverage_precompute_route_builds_resident_cache(monkeypatch, tmp_path):
         ],
     )
 
-    with TestClient(app) as client:
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "coverage-human-secret")
+    with TestClient(
+        app,
+        headers={"X-DNAForge-Operation-Authority": "coverage-human-secret"},
+    ) as client:
         resp = client.post(
             "/tiles/coverage/precompute",
             json={

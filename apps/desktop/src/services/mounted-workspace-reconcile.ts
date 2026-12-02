@@ -7,7 +7,7 @@ import { isWorkspaceMutationBusyError } from './workspace-mutation-transaction';
 import { platform } from '../platform';
 import { reportEntityMigrationIssues } from './workspace-reconcile-report';
 import { isHostedBrowserRuntime } from '../utils/environment';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   reconcileWorkspaceRoot,
   withManagedWorkspaceReconcileMutation,

@@ -39,9 +39,13 @@ import { CURRENT_SCHEMA_VERSION } from './schema-version';
 import { createAdministrationTables } from './administration-schema';
 import { createWorkReminderTables } from './work-reminder-schema';
 import { createScientificObjectTables } from './scientific-object-schema';
-import { createCatalogNameSearchIndex } from './catalog-name-search-index';
+import {
+  catalogNameSearchIndexState,
+  createCatalogNameSearchIndex,
+} from './catalog-name-search-index';
 import { createNotebookReferenceProjectionTables } from './notebook-reference-projection';
 import { installSavedEntityRowHistory } from './saved-entity-row-versions';
+import { SAVED_ENTITY_ROW_SOURCES } from '../shared/saved-entity-row-version';
 import { createSavedFileSourceTables } from './saved-file-sources-schema';
 import { createNotebookSavedReferenceRetention } from './notebook-saved-reference-retention';
 import {
@@ -289,7 +293,9 @@ export function ensureSchema(
   assertRetiredBenchlingUndoSettled(db);
 
   if (version >= CURRENT_SCHEMA_VERSION) {
-    repairCurrentSchemaWithLimsWriteGuards(db, false, false);
+    if (needsCurrentSchemaRepair(db)) {
+      repairCurrentSchemaWithLimsWriteGuards(db, false, false);
+    }
     return;
   }
 
@@ -441,18 +447,14 @@ export function ensureSchema(
       createGraphPersistenceTables(db);
     }
     if (version < 44) {
-      createOrgRegistryScopedSyncTables(db);
-      createOrgRegistryRecordSyncTables(db);
-      migrateToV42(db);
-      migrateScientificHistoryIdentity(db);
       createCatalogNameSearchIndex(db);
     }
 
     if (version < 45) {
-      migrateToV42(db);
-      migrateScientificHistoryIdentity(db);
       createOrgRegistryScopedSyncTables(db);
       createOrgRegistryRecordSyncTables(db);
+      migrateToV42(db);
+      migrateScientificHistoryIdentity(db);
       migrateToV45(db);
     }
 
@@ -592,6 +594,265 @@ function createChatComposerTables(db: Database.Database): void {
       draft_json TEXT NOT NULL
     )
   `);
+}
+
+const REQUIRED_REPAIRED_TABLES = [
+  'administration_actions',
+  'administration_preferences',
+  'hosted_contribution_local_declines',
+  'remote_endpoint_profiles',
+  'agent_state_capsules',
+  'catalog_provider_bindings',
+  'catalog_workspace_placements',
+  'native_catalog_publication_outbox',
+  'meaningful_activity_pending',
+  'analytics_event_outbox',
+  'agent_provider_session_bindings',
+  'conversation_lineage',
+  'agent_capability_invocations',
+  'message_attachments',
+  'agent_structured_outputs',
+  'entity_projection_sources',
+  'notebook_reference_projections',
+  'notebook_reference_occurrences',
+  'pages',
+  'entity_references',
+  'notebook_saved_reference_retention',
+  'graph_nodes',
+  'graph_edges',
+  'compute_jobs',
+  'scientific_work_commands',
+  'scientific_revision_records',
+  'scientific_revision_refs',
+  'scientific_revision_blobs',
+  'scientific_materialization_jobs',
+  'scientific_workspace_identities',
+  'molecular_catalog_molecules',
+  'molecular_catalog_coordinates',
+  'molecular_catalog_observations',
+  'molecular_catalog_prediction_requests',
+  'molecular_catalog_chains',
+  'molecular_catalog_mappings',
+  'lims_schema',
+  'lims_schema_revision',
+  'lims_entity',
+  'lims_id_scheme',
+  'lims_link',
+  'lims_event_sequence',
+  'lims_audit',
+  'workspace_sync_device',
+  'workspace_sync_bindings',
+  'workspace_sync_queue',
+  'workspace_sync_upload_snapshots',
+  'workspace_sync_versions',
+  'workspace_sync_restore_locks',
+  'workspace_sync_renderer_deliveries',
+  'workspace_sync_merge_conflicts',
+  'org_registry_sync_state',
+  'org_registry_cache',
+  'org_registry_snapshot_transfer',
+  'org_registry_snapshot_record',
+  'org_registry_outbox',
+  'org_registry_conflicts',
+  'org_registry_mutation_receipts',
+  'org_registry_local_records',
+  'org_registry_record_publications',
+  'org_registry_record_resolutions',
+  'org_registry_record_publication_supersessions',
+  'lims_safety_quarantine',
+  'lims_safety_legacy_scan_candidates',
+  'lims_safety_legacy_scan_state',
+  'scientific_work_dispatch',
+  'scientific_work_consent',
+  'scientific_work_rules',
+  'scientific_work_effects',
+  'scientific_work_reminder_receipts',
+  'retained_file_source_revisions',
+  'retained_file_publication_witnesses',
+  'saved_entity_row_versions',
+] as const;
+
+const REQUIRED_REPAIRED_COLUMNS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['conversations', ['title_locked']],
+  ['scientific_materialization_jobs', ['delivery_kind']],
+  ['workspace_sync_versions', ['excluded_summary_json', 'created_by_account_id', 'created_by_display']],
+  [
+    'workspace_sync_bindings',
+    ['remote_owner_account_id', 'access_role', 'access_source', 'shared_with_others', 'detached_reason'],
+  ],
+  ['workspace_sync_restore_locks', ['remote_workspace_id', 'owner_account_id', 'owner_org_id']],
+  ['org_registry_sync_state', ['access_generation']],
+  ['org_registry_snapshot_transfer', ['access_generation']],
+  ['org_registry_record_resolutions', ['publication_request_json']],
+  [
+    'agent_sessions',
+    ['provider_conversation_id', 'telemetry_had_workspace_context', 'telemetry_continuation'],
+  ],
+  ['entity_references', ['workspace_scope', 'workspace_root_path']],
+  ['catalog_entity_files', ['sequence_fingerprint']],
+  ['sequences', ['document_id']],
+  ['workspaces', ['access_mode']],
+  [
+    'lims_audit',
+    ['schema_version', 'idempotency_key', 'operation_id', 'actor_client_id', 'actor_user_id', 'prev_hash', 'hash'],
+  ],
+  [
+    'lims_safety_legacy_scan_state',
+    ['last_workspace_id', 'unresolved_reason', 'unresolved_evidence_json', 'unresolved_detected_at'],
+  ],
+];
+
+const REQUIRED_REPAIRED_INDEXES = [
+  'idx_catalog_workspace_placements_active_sibling',
+  'idx_remote_endpoint_profiles_recent',
+  'idx_org_registry_record_publications_ready',
+  'idx_workspace_sync_restore_locks_active_identity',
+  'idx_workspace_sync_restore_locks_active_org_identity',
+  'idx_workspace_sync_merge_conflicts_open',
+  'idx_workspace_sync_renderer_delivery_pending',
+  'idx_entity_refs_workspace_scope',
+  'idx_notebook_reference_target',
+  'idx_notebook_reference_uri',
+  'idx_saved_entity_row_identity',
+  'idx_saved_entity_row_source',
+  'idx_retained_file_source_owner',
+] as const;
+
+const REQUIRED_REPAIRED_TRIGGERS = [
+  'retain_saved_reference_for_notebook',
+  'scientific_work_dispatch_bound',
+  'scientific_work_suspended_deliveries',
+  'scientific_work_project_suspended',
+  'immutable_saved_entity_row_versions',
+  'preserve_saved_entity_row_versions',
+  'prevent_replacing_saved_entity_row_versions',
+  'keep_retained_file_publication_witness',
+  'freeze_retained_file_publication_witness',
+  'prevent_retained_file_source_replacement',
+  'prevent_retained_witness_replacement',
+  'immutable_retained_file_source',
+  'preserve_retained_file_source',
+] as const;
+
+function needsCurrentSchemaRepair(db: Database.Database): boolean {
+  const objects = db
+    .prepare(`SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'`)
+    .all() as Array<{ type: string; name: string; tbl_name: string; sql: string | null }>;
+  const tables = new Set<string>();
+  const indexes = new Set<string>();
+  const triggers = new Set<string>();
+  for (const obj of objects) {
+    if (obj.type === 'table') tables.add(obj.name);
+    else if (obj.type === 'index') indexes.add(obj.name);
+    else if (obj.type === 'trigger') triggers.add(obj.name);
+  }
+
+  for (const table of REQUIRED_REPAIRED_TABLES) {
+    if (!tables.has(table)) return true;
+  }
+
+  if (tables.has('conversations') && tables.has('messages')) {
+    if (
+      !tables.has('chat_message_queue') ||
+      !tables.has('chat_composer_drafts') ||
+      !indexes.has('chat_message_queue_conversation') ||
+      !triggers.has('consume_accepted_chat_message')
+    ) {
+      return true;
+    }
+  }
+
+  if (tables.has('catalog_entities')) {
+    if (
+      catalogNameSearchIndexState(objects) !== 'ready' ||
+      !indexes.has('idx_catalog_entities_active_name') ||
+      !indexes.has('idx_catalog_entities_active_updated')
+    ) {
+      return true;
+    }
+  }
+
+  for (const index of REQUIRED_REPAIRED_INDEXES) {
+    if (!indexes.has(index)) return true;
+  }
+
+  if (tables.has('catalog_entity_files')) {
+    if (
+      !indexes.has('idx_catalog_entity_files_sequence_fingerprint') ||
+      !indexes.has('idx_catalog_entity_files_one_current')
+    ) {
+      return true;
+    }
+  }
+
+  if (tables.has('sequences') && !indexes.has('idx_sequences_document_id')) {
+    return true;
+  }
+
+  for (const trigger of REQUIRED_REPAIRED_TRIGGERS) {
+    if (!triggers.has(trigger)) return true;
+  }
+
+  for (const table of LIMS_SAFETY_GUARDED_TABLES) {
+    if (!tables.has(table)) continue;
+    for (const operation of ['insert', 'update', 'delete'] as const) {
+      if (!triggers.has(`guard_lims_quarantine_${table}_${operation}`)) return true;
+    }
+  }
+
+  for (const table of SAVED_ENTITY_ROW_SOURCES) {
+    if (!tables.has(table)) continue;
+    if (!triggers.has(`retain_${table}_insert`) || !triggers.has(`retain_${table}_update`)) {
+      return true;
+    }
+  }
+
+  for (const [table, requiredColumns] of REQUIRED_REPAIRED_COLUMNS) {
+    if (!tables.has(table)) continue;
+    const cols = new Set(
+      (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
+        (col) => col.name
+      )
+    );
+    for (const column of requiredColumns) {
+      if (!cols.has(column)) return true;
+    }
+  }
+
+  if (
+    !db.prepare('SELECT 1 FROM lims_safety_legacy_scan_state WHERE id = 1').get() ||
+    !db.prepare('SELECT 1 FROM lims_event_sequence WHERE id = 1').get()
+  ) {
+    return true;
+  }
+
+  if (
+    tables.has('agent_sessions') &&
+    db.prepare("SELECT 1 FROM agent_sessions WHERE status = 'stop_requested' LIMIT 1").get()
+  ) {
+    return true;
+  }
+
+  if (
+    tables.has('sequences') &&
+    db
+      .prepare("SELECT 1 FROM sequences WHERE document_id IS NULL OR trim(document_id) = '' LIMIT 1")
+      .get()
+  ) {
+    return true;
+  }
+
+  if (
+    db
+      .prepare(
+        "SELECT 1 FROM workspace_sync_queue WHERE operation = 'refresh' AND error_code = 'RENDERER_REFRESH_PENDING' LIMIT 1"
+      )
+      .get()
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 function repairCurrentSchema(db: Database.Database): void {

@@ -4,10 +4,10 @@ import {
 } from '@waypoint/api-client';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import { managedOperations } from '../../services/managed-operations';
-import { sha256Hex } from '../structure-drawer/public/api/protein-identity';
+import { sha256Hex } from '../structure-drawer/api/protein-identity';
 import { ngsReadEvidenceSchema } from './ngs-read-evidence';
 import { callSchema, persistVariantAnalysis } from './variant-analysis';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 
 export async function startNgsReadAnalysis(input: NgsReadAnalysisRequest, referencePath?: string) {
   return managedOperations.startRegisteredOperation(

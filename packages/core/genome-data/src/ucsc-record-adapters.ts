@@ -86,23 +86,26 @@ function adaptTranscripts(
     const strand = strandValue(raw.strand, false);
     if (!transcriptId || !strand) continue;
 
+    const frames = coordinateList(raw.exonFrames ?? raw.exon_frames);
     const exons = exonIntervals(raw, bounds.localStart)
+      .map((exon, index) => ({ ...exon, frame: frames[index] }))
       .filter((exon) => exon.end > exon.start)
       .sort((left, right) => left.start - right.start);
     if (exons.length === 0) continue;
 
     const cdsStart = coordinate(raw.thickStart ?? raw.cdsStart ?? raw.cds_start);
     const cdsEnd = coordinate(raw.thickEnd ?? raw.cdsEnd ?? raw.cds_end);
-    const frames = coordinateList(raw.exonFrames ?? raw.exon_frames);
     const cds =
       cdsStart !== null && cdsEnd !== null && cdsEnd > cdsStart
-        ? exons.flatMap((exon, index) => {
+        ? exons.flatMap((exon) => {
             const start = Math.max(exon.start, cdsStart);
             const end = Math.min(exon.end, cdsEnd);
             if (end <= start) return [];
-            const frame = frames[index];
+            const frame = exon.frame;
             const phase: 0 | 1 | 2 | undefined =
-              frame === 0 || frame === 1 || frame === 2 ? frame : undefined;
+              frame === 0 || frame === 1 || frame === 2
+                ? (((3 - frame) % 3) as 0 | 1 | 2)
+                : undefined;
             return [
               {
                 start: coordinates.globalStart + start,

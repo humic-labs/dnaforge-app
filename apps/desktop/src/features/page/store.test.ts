@@ -829,4 +829,48 @@ describe('notebook startup isolation', () => {
     await usePageStore.getState().initialize();
     expect(usePageStore.getState()).toMatchObject({ initialized: true, listError: null });
   });
+
+  it('skips rows with malformed JSON content during initialize instead of blocking all notebooks', async () => {
+    const now = Date.now();
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockPlatform.db.select.mockResolvedValueOnce([
+      {
+        id: 'page_good',
+        title: 'Valid Notebook',
+        content: JSON.stringify({ type: 'doc', content: [] }),
+        date: null,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 'page_corrupt',
+        title: 'Corrupt Notebook',
+        content: '{not-valid-json',
+        date: null,
+        created_at: now,
+        updated_at: now,
+      },
+    ]);
+
+    try {
+      await usePageStore.getState().initialize();
+      const state = usePageStore.getState();
+      expect(state.initialized).toBe(true);
+      expect(state.listError).toBeNull();
+      expect(state.pages.page_good?.title).toBe('Valid Notebook');
+      expect(state.pages.page_corrupt).toBeUndefined();
+      expect(state.pageList.map((p) => p.id)).toEqual(['page_good']);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('clears loadingIds when fetchPage finds no matching row', async () => {
+    usePageStore.setState({ initialized: true });
+    mockPlatform.db.select.mockResolvedValueOnce([]);
+
+    const result = await usePageStore.getState().fetchPage('missing-page');
+    expect(result).toBeNull();
+    expect(usePageStore.getState().isPageLoading('missing-page')).toBe(false);
+  });
 });

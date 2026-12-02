@@ -271,45 +271,9 @@ class TestBuildScriptExists:
             )
         ]
 
-    def test_legacy_build_script_exists(self):
-        """Legacy build.py exists (kept for platform detection utilities)."""
-        build_script = Path(__file__).parent.parent / "build.py"
-        assert build_script.exists(), f"Legacy build script not found at {build_script}"
-
 
 class TestBuildConfiguration:
     """Tests for build configuration."""
-
-    def test_legacy_build_script_has_required_functions(self):
-        """Legacy build.py exports platform detection functions."""
-        build_script = Path(__file__).parent.parent / "build.py"
-
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location("build", build_script)
-        build_module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(build_module)
-
-        assert hasattr(
-            build_module, "get_platform_suffix"
-        ), "get_platform_suffix() required"
-
-    def test_platform_suffix_format(self):
-        """Platform suffix follows expected format."""
-        build_script = Path(__file__).parent.parent / "build.py"
-
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location("build", build_script)
-        build_module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(build_module)
-
-        suffix = build_module.get_platform_suffix()
-
-        parts = suffix.split("-")
-        assert len(parts) == 2, f"Expected format 'os-arch', got '{suffix}'"
-        assert parts[0] in ["macos", "windows", "linux"], f"Unknown OS: {parts[0]}"
-        assert parts[1] in ["arm64", "x64"], f"Unknown arch: {parts[1]}"
 
     def test_annotation_data_included_in_build(self):
         """Build includes the standalone package's canonical resource files."""

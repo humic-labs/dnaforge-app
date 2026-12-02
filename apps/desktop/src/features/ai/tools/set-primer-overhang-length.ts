@@ -29,16 +29,16 @@
                                                               
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import { useDesignStore } from '../../design/public/store';
-import { ASSEMBLY_WORKBENCH_CAPABILITIES } from '../../junction-workbench/public/AssemblyWorkbenchContract';
-import { ensureAssemblyWorkbenchIdentity } from '../../junction-workbench/public/AssemblyWorkbenchIdentity';
+import { ASSEMBLY_WORKBENCH_CAPABILITIES } from '../../junction-workbench/AssemblyWorkbenchContract';
+import { ensureAssemblyWorkbenchIdentity } from '../../junction-workbench/AssemblyWorkbenchIdentity';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../../junction-workbench/public/AssemblyWorkbenchReducer';
+} from '../../junction-workbench/AssemblyWorkbenchReducer';
 import type { AssemblyMethod, DesignPrimer, SequenceDesign } from '../../design/public/types';
 import { designResourceUri } from './agent-mutation';
 

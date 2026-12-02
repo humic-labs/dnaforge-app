@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { LIMS_REGISTRATION_STATUSES, limsEntityFromRow, type LimsEntity } from '../shared/lims';
+import { LIMS_REGISTRATION_STATUSES, limsEntityFromRow, type LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { parseLimsEntitySnapshot } from '../shared/lims-entity-snapshot';
 import {
   canonicalNativeMutationRequest,

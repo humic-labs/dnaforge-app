@@ -5,7 +5,7 @@ import {
 } from 'molstar/lib/extensions/mvs/tree/generic/params-schema';
 import { canonicalJson } from '../../../shared/canonical-json';
 import { coordinateDigest } from '../../../shared/molecular-view';
-import { assignStructureRefsInRoot } from '../../page/public/embeds/structure3d/molstar/molViewSpecStructureIdentity';
+import { assignStructureRefsInRoot } from '../../page/embeds/structure3d/molstar/molViewSpecStructureIdentity';
 
 type Codec = {
   name: string;

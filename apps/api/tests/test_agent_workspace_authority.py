@@ -1,7 +1,7 @@
 import json
 import sqlite3
 
-from src.agent_workspace_authority import artifact_workspace_roots
+from src.agent.workspace_authority import artifact_workspace_roots
 from src.control_plane import ControlPlaneStore
 
 

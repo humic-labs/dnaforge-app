@@ -1,5 +1,5 @@
 import { userMessage, type UserMessage } from '@waypoint/user-messages';
-import type { LimsEntity, LimsRegistrySummary } from './lims';
+import type { LimsEntity, LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 
 export const ORGANIZATION_REGISTRY_OPERATIONS = [
   'schema.create',

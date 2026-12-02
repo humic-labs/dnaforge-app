@@ -12,24 +12,24 @@ import {
   readMolecularBenchmarkCase,
   writeMolecularBenchmarkCase,
   type MolecularBenchmarkCaseId,
-} from '../../../ai/public/molecular-comparison-profiles';
+} from '../../../ai/molecular-comparison-profiles';
 import {
   readMolecularFixtureSelection,
   writeMolecularFixtureSelection,
-} from '../../../ai/public/molecular-prompt-trials';
+} from '../../../ai/molecular-prompt-trials';
 import {
   listMolecularPromptVariants,
   readSelectedMolecularPromptVariantIds,
   removeCustomMolecularPromptVariant,
   saveCustomMolecularPromptVariant,
   writeSelectedMolecularPromptVariantIds,
-} from '../../../ai/public/molecular-prompt-variants';
+} from '../../../ai/molecular-prompt-variants';
 import {
   runMolecularPromptBatch,
   prepareMolecularBatchRoundReview,
   molecularBatchAdmission,
   type MolecularBatchProgress,
-} from '../../../ai/public/molecular-prompt-batch';
+} from '../../../ai/molecular-prompt-batch';
 
 function sceneStructureSignature(scene: string): string {
   try {

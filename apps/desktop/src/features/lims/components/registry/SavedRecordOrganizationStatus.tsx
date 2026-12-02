@@ -1,5 +1,5 @@
 import { toUserMessage } from '@waypoint/user-messages';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../../../../shared/entity-schema';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import type { OrganizationRegistrySavedRecordResolutionRequest } from '../../../../shared/org-registry-sync';
 import { otherEntityMetadata } from '../../../../shared/entity-record';
 import { RegistryRecordFields, RegistryRecordValue } from './RegistryRecordFields';

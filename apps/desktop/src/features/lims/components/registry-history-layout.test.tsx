@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../../../shared/entity-schema';
-import type { LimsEntityHistoryEntry } from '../../../shared/lims';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
+import type { LimsEntityHistoryEntry } from '@waypoint/scientific-artifacts/shared/lims';
 import { RegistryHistoryTimeline } from './registry-presenters';
 
 afterEach(() => {

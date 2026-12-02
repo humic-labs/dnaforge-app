@@ -152,22 +152,46 @@ export function defineAction<TInputSchema extends z.ZodType, TOutput>(
 
       const parsedInput = safeParseSync(descriptor.inputSchema, rawInput);
       if (!parsedInput.success) {
-        const message = parsedInput.asyncSchema
-          ? `Input schema for "${descriptor.name}" requires async resolution; defineAction handlers must use synchronous schemas.`
-          : `Input failed schema validation for "${descriptor.name}".`;
+        if (parsedInput.kind === 'thrown') {
+          if (isActionError(parsedInput.error)) {
+            return { ok: false, error: parsedInput.error.toPayload() };
+          }
+          const errMessage =
+            parsedInput.error instanceof Error
+              ? parsedInput.error.message
+              : String(parsedInput.error);
+          return {
+            ok: false,
+            error: new ActionError(
+              'EXECUTION_FAILED',
+              `Input schema threw during validation for "${descriptor.name}": ${errMessage}`,
+              {
+                cause: parsedInput.error,
+                details: { reason: 'input-schema-error' },
+              }
+            ).toPayload(),
+          };
+        }
+        const message =
+          parsedInput.kind === 'async-schema'
+            ? `Input schema for "${descriptor.name}" requires async resolution; defineAction handlers must use synchronous schemas.`
+            : `Input failed schema validation for "${descriptor.name}".`;
         return {
           ok: false,
           error: new ActionError('BAD_INPUT', message, {
-            details: parsedInput.asyncSchema
-              ? { reason: 'async-schema-not-supported' }
-              : formatIssues(parsedInput.issues),
+            details:
+              parsedInput.kind === 'async-schema'
+                ? { reason: 'async-schema-not-supported' }
+                : formatIssues(parsedInput.issues),
           }).toPayload(),
         };
       }
 
       const timeoutController = timeoutMs !== undefined ? new AbortController() : undefined;
-      const handlerSignal = combineAbortSignals([ctx.abortSignal, timeoutController?.signal]);
+      const combinedAbort = combineAbortSignals([ctx.abortSignal, timeoutController?.signal]);
+      const handlerSignal = combinedAbort.signal;
       if (handlerSignal?.aborted) {
+        combinedAbort.cleanup();
         return {
           ok: false,
           error: new ActionError(
@@ -193,6 +217,7 @@ export function defineAction<TInputSchema extends z.ZodType, TOutput>(
       try {
         if (timeoutMs !== undefined && timeoutController) {
           const handlerPromise = (async () => handler(parsedInput.data, safeCtx))();
+          handlerPromise.catch(() => undefined);
           const timeoutPromise = new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
               timeoutFired = true;
@@ -233,15 +258,38 @@ export function defineAction<TInputSchema extends z.ZodType, TOutput>(
         };
       } finally {
         if (timer) clearTimeout(timer);
+        combinedAbort.cleanup();
       }
 
       if (descriptor.outputSchema) {
         const parsedOutput = safeParseSync(descriptor.outputSchema, output);
         if (!parsedOutput.success) {
-          const reason = parsedOutput.asyncSchema
-            ? 'output-schema-async-not-supported'
-            : 'output-schema-mismatch';
-          const issuesField = parsedOutput.asyncSchema ? {} : formatIssues(parsedOutput.issues);
+          if (parsedOutput.kind === 'thrown') {
+            if (isActionError(parsedOutput.error)) {
+              return { ok: false, error: parsedOutput.error.toPayload() };
+            }
+            const errMessage =
+              parsedOutput.error instanceof Error
+                ? parsedOutput.error.message
+                : String(parsedOutput.error);
+            return {
+              ok: false,
+              error: new ActionError(
+                'EXECUTION_FAILED',
+                `Output schema threw during validation for "${descriptor.name}": ${errMessage}`,
+                {
+                  cause: parsedOutput.error,
+                  details: { reason: 'output-schema-error' },
+                }
+              ).toPayload(),
+            };
+          }
+          const reason =
+            parsedOutput.kind === 'async-schema'
+              ? 'output-schema-async-not-supported'
+              : 'output-schema-mismatch';
+          const issuesField =
+            parsedOutput.kind === 'async-schema' ? {} : formatIssues(parsedOutput.issues);
           return {
             ok: false,
             error: new ActionError(
@@ -270,29 +318,36 @@ export function notImplementedHandler<TInput, TOutput>(
   };
 }
 
-function combineAbortSignals(
-  signals: readonly (AbortSignal | undefined)[]
-): AbortSignal | undefined {
+function combineAbortSignals(signals: readonly (AbortSignal | undefined)[]): {
+  signal: AbortSignal | undefined;
+  cleanup: () => void;
+} {
   const real = signals.filter((s): s is AbortSignal => s !== undefined);
-  if (real.length === 0) return undefined;
-  if (real.length === 1) return real[0];
+  if (real.length === 0) return { signal: undefined, cleanup: () => undefined };
+  if (real.length === 1) return { signal: real[0], cleanup: () => undefined };
   const controller = new AbortController();
   for (const sig of real) {
     if (sig.aborted) {
       controller.abort(sig.reason);
-      return controller.signal;
+      return { signal: controller.signal, cleanup: () => undefined };
     }
   }
+  const listeners: Array<{ sig: AbortSignal; handler: () => void }> = [];
+  const cleanup = () => {
+    for (const entry of listeners) {
+      entry.sig.removeEventListener('abort', entry.handler);
+    }
+    listeners.length = 0;
+  };
   for (const sig of real) {
-    sig.addEventListener(
-      'abort',
-      () => {
-        if (!controller.signal.aborted) controller.abort(sig.reason);
-      },
-      { once: true }
-    );
+    const handler = () => {
+      cleanup();
+      if (!controller.signal.aborted) controller.abort(sig.reason);
+    };
+    listeners.push({ sig, handler });
+    sig.addEventListener('abort', handler, { once: true });
   }
-  return controller.signal;
+  return { signal: controller.signal, cleanup };
 }
 
 function deepFreeze<T>(value: T): T {
@@ -389,17 +444,33 @@ function formatIssues(issues: readonly z.ZodIssue[]): Record<string, unknown> {
   };
 }
 
-function safeParseSync<T>(
-  schema: z.ZodType<T>,
-  value: unknown
-):
+function isAsyncZodParseError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return (
+    /^(?:Async|Asynchronous)\s+(?:refinement|transform)\s+encountered during synchronous parse/i.test(
+      err.message
+    ) || /Encountered Promise during synchronous parse/i.test(err.message)
+  );
+}
+
+type SafeParseSyncResult<T> =
   | { success: true; data: T }
-  | { success: false; issues: readonly z.ZodIssue[]; asyncSchema: boolean } {
+  | { success: false; kind: 'issues'; issues: readonly z.ZodIssue[] }
+  | { success: false; kind: 'async-schema' }
+  | { success: false; kind: 'thrown'; error: unknown };
+
+function safeParseSync<T>(schema: z.ZodType<T>, value: unknown): SafeParseSyncResult<T> {
   try {
     const parsed = schema.safeParse(value);
     if (parsed.success) return { success: true, data: parsed.data };
-    return { success: false, issues: parsed.error.issues, asyncSchema: false };
-  } catch {
-    return { success: false, issues: [], asyncSchema: true };
+    return { success: false, kind: 'issues', issues: parsed.error.issues };
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return { success: false, kind: 'issues', issues: err.issues };
+    }
+    if (isAsyncZodParseError(err)) {
+      return { success: false, kind: 'async-schema' };
+    }
+    return { success: false, kind: 'thrown', error: err };
   }
 }

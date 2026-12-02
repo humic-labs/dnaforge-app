@@ -14,7 +14,7 @@ import type { DeepSharePublishOk, DeepShareReview } from '../../shared/deep-shar
 import { useAuthStore } from '../../stores/auth-store';
 import { useSequenceEditModeStore } from '../../stores/sequence-edit-mode-store';
 import { useToastStore } from '../../stores/toast-store';
-import { CLOUD_BACKUP_SCOPE_DETAIL } from '../auth/public/workspace-sync-display';
+import { CLOUD_BACKUP_SCOPE_DETAIL } from '../auth/workspace-sync-display';
 import { copyPublishedShareLink } from '../../lib/copy-published-share-link';
 import { DeepShareManifestDialog } from './DeepShareManifestDialog';
 import { isDesktopRuntime } from '../../utils/environment';

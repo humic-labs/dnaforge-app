@@ -1,10 +1,14 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Writable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 
-import { prepareLocalBenchlingExportSource } from './local-export-source-preparation';
+import {
+  prepareLocalBenchlingExportSource,
+  sweepStalePreparedLocalBenchlingExportSources,
+} from './local-export-source-preparation';
 
 const temporaryRoots: string[] = [];
 
@@ -57,6 +61,74 @@ describe('prepareLocalBenchlingExportSource', () => {
     await expect(
       prepareLocalBenchlingExportSource({ sourcePath, stagingRootDir: join(root, 'staging') })
     ).rejects.toThrow('contains an alias');
+  });
+
+  it('handles mid-stream write errors under backpressure without unhandled rejections', async () => {
+    const root = await temporaryRoot();
+    const sourcePath = join(root, 'Benchling export');
+    const stagingRootDir = join(root, 'staging');
+    await mkdir(sourcePath);
+    await writeFile(join(sourcePath, 'entry.html'), 'x'.repeat(256 * 1024));
+
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    let createdPath = '';
+    try {
+      await expect(
+        prepareLocalBenchlingExportSource({
+          sourcePath,
+          stagingRootDir,
+          createOutputStream(archivePath) {
+            createdPath = archivePath;
+            let writes = 0;
+            const stream = new Writable({
+              highWaterMark: 16,
+              write(_chunk, _encoding, callback) {
+                writes += 1;
+                if (writes === 1) {
+                  setImmediate(() => {
+                    callback(Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }));
+                  });
+                  return;
+                }
+                callback();
+              },
+            });
+            return stream;
+          },
+        })
+      ).rejects.toThrow(/ENOSPC/);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+      expect(createdPath).not.toBe('');
+      await expect(access(createdPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  it('sweeps stale prepared ZIP archives while retaining active ones', async () => {
+    const root = await temporaryRoot();
+    const stagingRootDir = join(root, 'staging');
+    await mkdir(stagingRootDir, { recursive: true });
+    const staleZip = join(stagingRootDir, 'stale.zip');
+    const retainedZip = join(stagingRootDir, 'active.zip');
+    const otherFile = join(stagingRootDir, 'notes.txt');
+    await writeFile(staleZip, 'stale');
+    await writeFile(retainedZip, 'active');
+    await writeFile(otherFile, 'keep');
+
+    const removed = await sweepStalePreparedLocalBenchlingExportSources(stagingRootDir, {
+      retainPaths: new Set([retainedZip]),
+    });
+
+    expect(removed).toBe(1);
+    await expect(access(staleZip)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(access(retainedZip)).resolves.toBeUndefined();
+    await expect(access(otherFile)).resolves.toBeUndefined();
   });
 });
 

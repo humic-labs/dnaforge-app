@@ -2452,6 +2452,194 @@ describe('hosted reference asset authority', () => {
       })
     ).not.toThrow();
   });
+
+  it('evicts rejected installedOpenings and installedVersions promises so subsequent opens recover', async () => {
+    const cacheRoot = await temporaryRoot(temporaryRoots);
+    const definition = catalogEntryWithPreparedBundle();
+    const hydration = fullHydrationFixture(cacheRoot);
+    const inspectInstalledVersion = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('transient installed inspection failure'))
+      .mockResolvedValue({
+        definition,
+        entry: PREPARED_ENTRY,
+        expectedSource: {
+          fastaSha256: definition.sources.fasta.sha256,
+          gffSha256: definition.sources.annotations.sha256,
+        },
+        hydration,
+      });
+    const admitPreparedView = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('transient view admission failure'))
+      .mockResolvedValue({ trackTypes: ['mRNA'], searchReady: true });
+    const authority = createHostedReferenceAssetAuthority({
+      cacheRoot,
+      projectRoot: PROJECT_ROOT,
+      sourceBuildFingerprint: 'focused-test',
+      indexerBinary: '/unused/injected-indexer',
+      catalog: [definition],
+      inspectInstalledVersion,
+      admitPreparedView,
+      inspectSourcePublication: async () => ({
+        status: 'ready',
+        publicationId: hydration.bundle.bundleFingerprint,
+        sourceGenerationRoot: hydration.generationRoot,
+      }),
+      inspectPrepared: async () => ({ status: 'needs-refresh' }),
+      listPrepared: async () => [PREPARED_ENTRY],
+    });
+
+    await expect(
+      authority.openHosted({
+        catalogId: definition.id,
+        themeMode: 'light',
+        onProgress: () => undefined,
+      })
+    ).rejects.toThrow('transient installed inspection failure');
+
+    await expect(
+      authority.openHosted({
+        catalogId: definition.id,
+        themeMode: 'light',
+        onProgress: () => undefined,
+      })
+    ).rejects.toThrow('transient view admission failure');
+
+    await expect(
+      authority.openHosted({
+        catalogId: definition.id,
+        themeMode: 'light',
+        onProgress: () => undefined,
+      })
+    ).resolves.toMatchObject({
+      status: 'view-ready',
+      entry: expect.objectContaining({ id: definition.id }),
+    });
+    expect(inspectInstalledVersion).toHaveBeenCalledTimes(2);
+    expect(admitPreparedView).toHaveBeenCalledTimes(2);
+  });
+
+  it('invalidates cached ready status when listHosted detects missing cache and repairs via forceVerify', async () => {
+    const cacheRoot = await temporaryRoot(temporaryRoots);
+    let localAvailable = true;
+    let sourceHealthy = true;
+    const runPreparation = vi.fn<HostedReferencePreparationRunner>(async (input) => {
+      localAvailable = true;
+      sourceHealthy = true;
+      return preparationReceipt(input);
+    });
+    const authority = createHostedReferenceAssetAuthority({
+      cacheRoot,
+      projectRoot: PROJECT_ROOT,
+      sourceBuildFingerprint: 'focused-test',
+      indexerBinary: '/unused/injected-indexer',
+      catalog: [CATALOG_ENTRY],
+      listPrepared: async () => (localAvailable ? [PREPARED_ENTRY] : []),
+      inspectSourcePublication: async () =>
+        sourceHealthy
+          ? {
+              status: 'ready',
+              publicationId: 'pub-v1',
+              sourceGenerationRoot: join(cacheRoot, CATALOG_ENTRY.id, 'generations', 'g1'),
+            }
+          : {
+              status: 'stale',
+              reason: 'source-index-missing',
+              message: 'source files missing',
+            },
+      inspectPrepared: async () => ({ status: sourceHealthy ? 'ready' : 'needs-refresh' }),
+      runPreparation,
+    });
+
+    await expect(
+      authority.installHosted({
+        catalogId: CATALOG_ENTRY.id,
+        themeMode: 'light',
+        onProgress: () => undefined,
+      })
+    ).resolves.toMatchObject({ id: CATALOG_ENTRY.id });
+    expect(
+      await authority.getHostedPreparationStatus({
+        catalogId: CATALOG_ENTRY.id,
+        themeMode: 'light',
+      })
+    ).toMatchObject({ status: 'ready' });
+
+    localAvailable = false;
+    sourceHealthy = false;
+    await expect(authority.listHosted()).resolves.toEqual([
+      expect.objectContaining({ id: CATALOG_ENTRY.id, cacheStatus: 'not-cached' }),
+    ]);
+    expect(
+      await authority.getHostedPreparationStatus({
+        catalogId: CATALOG_ENTRY.id,
+        themeMode: 'light',
+      })
+    ).toBeNull();
+
+    localAvailable = true;
+    await expect(
+      authority.installHosted({
+        catalogId: CATALOG_ENTRY.id,
+        themeMode: 'light',
+        onProgress: () => undefined,
+        forceVerify: true,
+      })
+    ).rejects.toThrow();
+
+    localAvailable = true;
+    sourceHealthy = true;
+    await expect(
+      authority.installHosted({
+        catalogId: CATALOG_ENTRY.id,
+        themeMode: 'light',
+        onProgress: () => undefined,
+        forceVerify: true,
+      })
+    ).resolves.toMatchObject({ id: CATALOG_ENTRY.id });
+  });
+
+  it('invalidates cached ready status when a generation root is collected', async () => {
+    const cacheRoot = await temporaryRoot(temporaryRoots);
+    const generationRoot = join(cacheRoot, CATALOG_ENTRY.id, 'generations', 'gen-1');
+    let preparedReady = true;
+    const authority = createHostedReferenceAssetAuthority({
+      cacheRoot,
+      projectRoot: PROJECT_ROOT,
+      sourceBuildFingerprint: 'focused-test',
+      indexerBinary: '/unused/injected-indexer',
+      catalog: [CATALOG_ENTRY],
+      listPrepared: async () => (preparedReady ? [PREPARED_ENTRY] : []),
+      inspectSourcePublication: async () => ({
+        status: 'ready',
+        publicationId: 'pub-v1',
+        sourceGenerationRoot: generationRoot,
+      }),
+      inspectPrepared: async () => ({ status: preparedReady ? 'ready' : 'needs-refresh' }),
+    });
+
+    await authority.installHosted({
+      catalogId: CATALOG_ENTRY.id,
+      themeMode: 'light',
+      onProgress: () => undefined,
+    });
+    expect(
+      await authority.getHostedPreparationStatus({
+        catalogId: CATALOG_ENTRY.id,
+        themeMode: 'light',
+      })
+    ).toMatchObject({ status: 'ready' });
+
+    preparedReady = false;
+    authority.invalidateGeneration?.(generationRoot);
+    expect(
+      await authority.getHostedPreparationStatus({
+        catalogId: CATALOG_ENTRY.id,
+        themeMode: 'light',
+      })
+    ).toBeNull();
+  });
 });
 
 function preparationReceipt(

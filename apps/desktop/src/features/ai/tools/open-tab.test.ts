@@ -11,7 +11,8 @@ vi.mock('../../../platform', () => ({
 vi.mock('../../document-opening/compat', () => ({
   openSequenceDocument: mockOpenDocument,
 }));
-vi.mock('../../sequence/sequence-document-repository', () => ({
+vi.mock('../../sequence/sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../sequence/sequence-document-repository')>()),
   resolveSequenceDocumentById: mockResolveDocument,
 }));
 import { openTabOutputSchema, openTabTool, createOpenTabTool as uncheckedcreateOpenTabTool } from './open-tab';

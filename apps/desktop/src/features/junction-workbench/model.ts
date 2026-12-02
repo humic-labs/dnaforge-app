@@ -14,12 +14,12 @@ import {
   getEffectiveDesignRegions,
   getVisibleRestrictionDigestScarSegments,
   isRestrictionDigestRegion,
-} from '../design/public/restriction-digest';
+} from '../design/restriction-digest';
 import {
   calculateGcContent,
   isGoldenGateJunctionOffsetEditable,
-} from '../design/public/algorithms/draft-assembly';
-import { getFragmentHexForRegion } from '../design/public/colors';
+} from '../design/algorithms/draft-assembly';
+import { getFragmentHexForRegion } from '../design/colors';
 import {
   DEFAULT_JUNCTION_WINDOW_BP,
   MAX_JUNCTION_WINDOW_BP,

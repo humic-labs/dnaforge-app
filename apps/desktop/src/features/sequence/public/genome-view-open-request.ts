@@ -1,6 +1,6 @@
-import type { OpenStrategy } from '../../canvas/public/document-presentation';
-import { presentDocument } from '../../canvas/public/present-document';
-import { useCanvasStore } from '../../canvas/public/store';
+import type { OpenStrategy } from '../../canvas/document-presentation';
+import { presentDocument } from '../../canvas/present-document';
+import { useCanvasStore } from '../../canvas/store';
 import { stripDisplayExtension } from '../../../utils/fileTypes';
 
 export const GENOME_VIEW_OPEN_REQUESTED = 'dnaforge:genome-view-open-requested';

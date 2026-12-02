@@ -7,6 +7,7 @@ import {
   loadConfig,
   resetConfig,
   ensureApiPort,
+  reallocateEphemeralApiPort,
   getApiPort,
   getApiUrl,
   isExplicitE2eTestRuntime,
@@ -183,6 +184,30 @@ describe('ensureApiPort — no shared :8000 singleton (contention-class structur
       loadConfig(dir, { strict: false });
       await ensureApiPort();
       expect(getApiUrl()).toBe('http://127.0.0.1:8124');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reallocates ephemeral ports on request without overriding explicit API_PORT', async () => {
+    loadConfig('/nonexistent/path', { strict: false });
+    await ensureApiPort();
+    const initial = getApiPort();
+    await expect(reallocateEphemeralApiPort()).resolves.toBe(true);
+    expect(Number(getApiPort())).toBeGreaterThan(1024);
+    await ensureApiPort({ forceReallocate: true });
+    expect(Number(getApiPort())).toBeGreaterThan(1024);
+
+    resetConfig();
+    const dir = mkdtempSync(join(tmpdir(), 'wp-cfg-'));
+    try {
+      writeFileSync(join(dir, '.env.local'), 'API_PORT=8125\n');
+      loadConfig(dir, { strict: false });
+      await ensureApiPort();
+      await expect(reallocateEphemeralApiPort()).resolves.toBe(false);
+      await ensureApiPort({ forceReallocate: true });
+      expect(getApiPort()).toBe('8125');
+      expect(initial).toMatch(/^\d+$/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

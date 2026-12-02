@@ -99,4 +99,14 @@ describe('shared palette actual storage owner', () => {
     expect(owner.getActiveAssemblyColorScheme()).toBe('tailwind');
     expect(owner.useAssemblyColorSchemeStore.getState().phase).toBe('idle');
   });
+
+  it('defers storage hydration until first read rather than running side effects at module import time', async () => {
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem');
+    const owner = await import('./color-scheme-store');
+    expect(getItemSpy).not.toHaveBeenCalled();
+    expect(owner.useAssemblyColorSchemeStore.getState().hydrated).toBe(false);
+    expect(owner.getActiveAssemblyColorScheme()).toBe('tailwind');
+    expect(getItemSpy).toHaveBeenCalledWith(key);
+    expect(owner.useAssemblyColorSchemeStore.getState().hydrated).toBe(true);
+  });
 });

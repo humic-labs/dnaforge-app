@@ -7,7 +7,7 @@ import {
   resolveSequenceDocument,
   type ResolvedSequenceDocument,
 } from '../features/sequence/sequence-document-repository';
-import { sequenceDocumentKey } from '../shared/managed-sequence-document';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { managedSequenceRepository } from '../features/sequence/managed-sequence-repository';
 import { inferCatalogFileKind } from '../shared/catalog-file-kind';
 import { useWorkspaceStore } from '../stores/workspaceStore';

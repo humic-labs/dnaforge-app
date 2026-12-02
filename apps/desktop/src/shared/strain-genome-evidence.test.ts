@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LimsStrainGenomeSummary } from './lims';
+import type { LimsStrainGenomeSummary } from '@waypoint/scientific-artifacts/shared/lims';
 import { registryConfidenceLabel } from './strain-genome-evidence';
 
 describe('shared strain genome evidence labels', () => {

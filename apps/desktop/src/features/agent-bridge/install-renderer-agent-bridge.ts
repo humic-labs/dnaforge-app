@@ -67,13 +67,18 @@ export function installRendererAgentBridge(): () => void {
   const agentTools = desktopApi?.agentTools ?? null;
   if (!agentTools) return () => {};
 
-  let apiUrlPromise: Promise<string> | null = null;
+  let apiUrlInFlight: Promise<string> | null = null;
   const getApiUrl = () => {
     if (!desktopApi?.config) {
       return Promise.reject(new Error('Desktop API config bridge is unavailable.'));
     }
-    apiUrlPromise ??= desktopApi.config.getApiUrl();
-    return apiUrlPromise;
+    if (!apiUrlInFlight) {
+      const pending = desktopApi.config.getApiUrl().finally(() => {
+        if (apiUrlInFlight === pending) apiUrlInFlight = null;
+      });
+      apiUrlInFlight = pending;
+    }
+    return apiUrlInFlight;
   };
 
   const controllersByRequestId = new Map<

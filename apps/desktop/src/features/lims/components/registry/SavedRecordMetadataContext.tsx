@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../../shared/desktop-event-bus';
 import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
@@ -9,13 +10,13 @@ import { projectPathIsReadOnly } from '../../../workspace-loader/public/project-
 import {
   normalizePathForBoundary,
   resolveContainingPathBoundary,
-} from '../../../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   fingerprintText,
   useUnsavedDraftRecovery,
-} from '../../../../shared/unsaved-draft-recovery';
+} from '../../../../lib/unsaved-draft-recovery';
 import { registerWorkspaceDisplayParticipant } from '../../../../services/workspace-display-participants';
-import type { LimsUpdateEntityInput } from '../../../../shared/lims';
+import type { LimsUpdateEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 import type { OrganizationRegistrySavedRecordResolutionRequest } from '../../../../shared/org-registry-sync';
 import { getWorkspaceRootById } from '../../../../db/workspace-catalog';
 import { loadSavedEntityRecord } from '../../entity-record-document';
@@ -235,11 +236,7 @@ export function SavedRecordMetadataContext({
         throw new Error('The approved record changed before its view could be refreshed.');
       sync.finishResolution(result.request);
       void sync.synchronize();
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot: next.workspaceRoot, revealPath: next.path },
-        })
-      );
+      emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot: next.workspaceRoot, revealPath: next.path });
     } catch (cause) {
       if (isCurrent())
         setError(toUserMessage(cause, 'failure.the-approved-change-could-not-be-reopened'));

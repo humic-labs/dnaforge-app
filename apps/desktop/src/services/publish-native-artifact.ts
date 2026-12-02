@@ -11,7 +11,7 @@ import {
 
 import { resolveWorkspaceScope } from '../db/workspace-catalog';
 import { platform } from '../platform';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { findWorkspaceRootForPath } from '../db/workspace-catalog';
 import { readScientificText } from '../features/scientific-document/services/read-scientific-text';

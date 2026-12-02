@@ -1,7 +1,7 @@
 import {
   FinalizationPreconditionError,
   isFinalizationFilesystemError,
-} from '../../assembly/public/finalization-error';
+} from '../../assembly/finalization-error';
 import { useDesignStore } from '../../design/public/store';
 import type { ToolErrorReasonCode } from '../../../shared/tool-error-reasons';
 import { userMessage, toUserMessage, type UserMessage } from '@waypoint/user-messages';
@@ -11,19 +11,19 @@ import {
   acceptedAssemblyWriteTargetFromProductPath,
   defaultAcceptedAssemblyProductPath,
   workspaceFoldersToAcceptedAssemblyMap,
-} from '../../assembly/public/accepted-service';
+} from '../../assembly/accepted-service';
 import {
   resolveAcceptedAssemblyWritePaths,
   type AcceptedAssemblyResolvedWritePaths,
-} from '../../assembly/public/accepted-writer';
-import { useCanvasStore } from '../../canvas/public/store';
+} from '../../assembly/accepted-writer';
+import { useCanvasStore } from '../../canvas/store';
 import type { SequenceDesign } from '../../design/public/types';
-import { useSequenceStore } from '../../sequence/public/store';
+import { useSequenceStore } from '../../sequence/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import {
   deriveAssemblyIssues,
   issueBlocksGate,
-} from '../../assembly/public/issues/assembly-issues';
+} from '../../assembly/issues/assembly-issues';
 import { beginToolOperation } from '../../../lib/analytics-operation';
 import type { ToolUsageErrorClass } from '../../../lib/analytics-events';
 import { confirmDialog } from '../../../components/confirm-dialog-store';
@@ -31,12 +31,12 @@ import {
   prepareFinalizationCandidate,
   resolveBoundAcceptedPackageForDesign,
   type BoundAcceptedPackage,
-} from '../../assembly/public/accepted-finalization-preview';
-import { ReplaceProductConfirmationRequired } from '../../assembly/public/accepted-product-integrity';
+} from '../../assembly/accepted-finalization-preview';
+import { ReplaceProductConfirmationRequired } from '../../assembly/accepted-product-integrity';
 import {
   AcceptedAssemblyProjectionError,
   finalizeAcceptedAssemblyWorkflow,
-} from '../../assembly/public/accepted-finalization-workflow';
+} from '../../assembly/accepted-finalization-workflow';
 import {
   resolveExplicitProjectRoot,
   soleWritableProjectRoot,

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type {
   LimsRecordRelationshipTarget,
   LimsRecordRelationshipTargetPage,
-} from '../../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { queryLimsRecordRelationshipTargets } from '../../operations';
 import { RegistryRecordValue } from './RegistryRecordFields';
 

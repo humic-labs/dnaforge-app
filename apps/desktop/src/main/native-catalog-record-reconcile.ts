@@ -23,7 +23,7 @@ import {
   type LimsLink,
   type LimsLinkRow,
   type LimsAuditRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   allocateRegistryIdInsideTx,
   assertEntityValid,

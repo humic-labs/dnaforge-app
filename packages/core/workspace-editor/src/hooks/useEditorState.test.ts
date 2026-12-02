@@ -459,3 +459,62 @@ it('preserves a pasted binding identity through shifts and undo while assigning 
   expect(repeated.pendingPrimerBindings).toHaveLength(2);
   expect(repeated.pendingPrimerBindings[1]?.pendingId).not.toBe(originalId);
 });
+
+describe('substituted range disjointness and batched selection deletion', () => {
+  it('keeps substitutedRanges disjoint on soft-delete and preserves original base on retype', () => {
+    const initial = createInitialState('AAACCCGGG');
+    const sub1 = substituteAt(initial, 5, 'T');
+    expect(sub1.sequence).toBe('AAACCTGG' + 'G');
+    expect(sub1.substitutedRanges).toEqual([{ start: 5, end: 6, original: 'C' }]);
+
+    const softDeleted = editorReducer(
+      editorReducer(sub1, { type: 'SET_CURSOR', position: 5 }),
+      { type: 'DELETE_AFTER' }
+    );
+    expect(softDeleted.deletedRanges).toEqual([{ start: 5, end: 6 }]);
+    expect(softDeleted.substitutedRanges).toEqual([]);
+
+    const retypedDifferent = editorReducer(softDeleted, { type: 'INSERT', text: 'A' });
+    expect(retypedDifferent.sequence[5]).toBe('A');
+    expect(retypedDifferent.deletedRanges).toEqual([]);
+    expect(retypedDifferent.substitutedRanges).toEqual([{ start: 5, end: 6, original: 'C' }]);
+
+    const deletedAgain = editorReducer(
+      editorReducer(retypedDifferent, { type: 'SET_CURSOR', position: 6 }),
+      { type: 'DELETE_BEFORE' }
+    );
+    expect(deletedAgain.substitutedRanges).toEqual([]);
+    const restoredOriginal = editorReducer(deletedAgain, { type: 'INSERT', text: 'C' });
+    expect(restoredOriginal.sequence).toBe('AAACCCGGG');
+    expect(restoredOriginal.deletedRanges).toEqual([]);
+    expect(restoredOriginal.substitutedRanges).toEqual([]);
+  });
+
+  it('batches contiguous inserted-range deletion in DELETE_SELECTION', () => {
+    const base = createInitialState('AAAA' + 'TTTT', [
+      { name: 'downstream', type: 'misc_feature', start: 5, end: 8, direction: 1 },
+    ]);
+    const inserted = editorReducer(
+      editorReducer(base, { type: 'SET_CURSOR', position: 4 }),
+      { type: 'INSERT', text: 'G'.repeat(20_000) }
+    );
+    expect(inserted.sequence.length).toBe(20_008);
+    expect(inserted.annotations[0]).toMatchObject({ start: 20_005, end: 20_008 });
+
+    const selected = editorReducer(inserted, {
+      type: 'SET_SELECTION',
+      selection: { start: 2, end: 20_005 },
+    });
+    const startedAt = performance.now();
+    const afterDelete = editorReducer(selected, { type: 'DELETE_SELECTION' });
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(afterDelete.sequence).toBe('AAAATTTT');
+    expect(afterDelete.insertedRanges).toEqual([]);
+    expect(afterDelete.deletedRanges).toEqual([
+      { start: 2, end: 6 },
+    ]);
+    expect(afterDelete.annotations[0]).toMatchObject({ start: 5, end: 8 });
+    expect(elapsedMs).toBeLessThan(200);
+  });
+});

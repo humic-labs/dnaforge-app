@@ -5,11 +5,11 @@ import { NativeNotebookDocumentClient } from './notebook-document-client';
 import type { NotebookDocumentSnapshot } from '../../shared/notebook-document';
 
 vi.mock('../../platform', () => ({ platform: () => ({ notebook: {} }) }));
-vi.mock('../workspace/public/file-document-client', () => ({
+vi.mock('../workspace/file-document-client', () => ({
   registerNativeDocumentClientFlush() {},
   waitForNativeFileDocumentReadiness: async () => {},
 }));
-vi.mock('../../shared/unsaved-draft-recovery', () => ({
+vi.mock('../../lib/unsaved-draft-recovery', () => ({
   readAllUnsavedDrafts: async () => [],
   deleteUnsavedDraft: async () => {},
 }));

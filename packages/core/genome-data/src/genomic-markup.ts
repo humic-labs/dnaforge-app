@@ -1,4 +1,4 @@
-import { compileDataColors, dataColor, type DataColorScale } from '@waypoint/platform';
+import { compileDataColors, dataColor, type DataColorScale } from '@waypoint/sequence-utils/rendering';
 
 export interface GenomicMarkupReference {
   readonly id: string;

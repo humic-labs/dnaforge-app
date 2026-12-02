@@ -134,11 +134,77 @@ describe('agent-session IPC handlers', () => {
     ).resolves.toMatchObject({ ok: false, error: expect.stringContaining('absolute path') });
     expect(manager.startSession).not.toHaveBeenCalled();
 
+    for (const unsafeOverride of [
+      '/bin/sh',
+      '/usr/bin/python3',
+      '/tmp/payload.js',
+      '/opt/lab/bin/claude',
+      '/opt/lab/../bin/codex',
+    ]) {
+      await expect(
+        invoke('agentSession:start', { ...base, binaryPathOverride: unsafeOverride })
+      ).resolves.toMatchObject({ ok: false });
+      expect(manager.startSession).not.toHaveBeenCalled();
+    }
+
     await expect(
       invoke('agentSession:start', { ...base, binaryPathOverride: '/opt/lab/bin/codex' })
     ).resolves.toMatchObject({ ok: true });
     expect(manager.startSession).toHaveBeenCalledWith(
-      expect.objectContaining({ binaryPathOverride: '/opt/lab/bin/codex' }),
+      expect.objectContaining({
+        binaryPathOverride: '/opt/lab/bin/codex',
+        shellSupervision: 'always',
+      }),
+      expect.any(Function)
+    );
+  });
+
+  it('defaults shellSupervision fail-closed to always and rejects malformed reachRoots', async () => {
+    const manager = {
+      startSession: vi.fn(async () => ({
+        sessionId: 'session_1',
+        provider: 'codex-sdk',
+        authorityProfileId: 'codex-sdk:app-supervised',
+        ok: true,
+        text: 'done',
+        durationMs: 1,
+        stopState: 'completed',
+        workspaceProvenance: {
+          policy: 'not-required',
+          grounded: false,
+          completedWorkspaceTools: [],
+        },
+      })),
+      requestStop: vi.fn(),
+      getSession: vi.fn(),
+    } as unknown as AgentSessionManager;
+    registerAgentSessionHandlers(manager);
+    const base = {
+      sessionId: 'session_1',
+      provider: 'codex-sdk',
+      authorityProfileId: 'codex-sdk:app-supervised',
+      prompt: 'hello',
+      cwd: '/workspace',
+      workspaceGrounding: 'not-required',
+    };
+
+    await expect(
+      invoke('agentSession:start', {
+        ...base,
+        reachRoots: [{ path: '/workspace/../etc', name: 'Bad' }],
+      })
+    ).resolves.toMatchObject({ ok: false });
+    await expect(
+      invoke('agentSession:start', {
+        ...base,
+        reachRoots: [{ path: '/workspace\0/a', name: 'Bad' }],
+      })
+    ).resolves.toMatchObject({ ok: false });
+    expect(manager.startSession).not.toHaveBeenCalled();
+
+    await invoke('agentSession:start', base);
+    expect(manager.startSession).toHaveBeenCalledWith(
+      expect.objectContaining({ shellSupervision: 'always' }),
       expect.any(Function)
     );
   });

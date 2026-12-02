@@ -1,16 +1,17 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { platform } from '../../platform';
 import { findWorkspaceRootForPath, registerWorkspaceFile } from '../../db/workspace-catalog';
 import { inferCatalogFileKind } from '../../shared/catalog-file-kind';
 import { getStructureFileFormat } from '../../shared/scientific-file-types';
 import { submittedEncodedMolecules } from '../../shared/encoded-molecule';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
-import { openDocument } from '../document-opening/public/open-document';
+import { openDocument } from '../document-opening/open-document';
 import type {
   ComputeImportDetails,
   ComputeJobRecord,
   ProteinInspectionComputeTarget,
 } from '../../shared/compute-jobs-ipc';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 import { buildDefaultMolecularDocument } from '../../shared/default-molecular-view';
 import {
   MOLECULAR_DOCUMENT_SUFFIX,
@@ -202,11 +203,7 @@ const defaultDeps: ImportComputeResultDeps = {
   notifyFilesChanged: (workspaceRoot, revealPath) => {
     if (typeof window === 'undefined') return;
 
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: { path: revealPath, workspaceRoot, revealPath },
-      })
-    );
+    emitDesktopEvent("waypoint:workspace-files-changed", { path: revealPath, workspaceRoot, revealPath });
   },
 };
 

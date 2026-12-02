@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DesignPrimer, DesignPrimerPair } from '../design/public/assembly-contract';
+import type { DesignPrimer, DesignPrimerPair } from '../design/assembly-contract';
 import {
   acceptedAssemblyUsesOfOligo,
   type AcceptedAssemblyOligoUsesDeps,

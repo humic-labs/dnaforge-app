@@ -125,28 +125,37 @@ export function useKeyboardNavigation1D(props: UseKeyboardNavigation1DProps): vo
         const anchor = anchorRef.current;
 
         const wasWrapping = hasSelection && selection!.wraps === true;
+        const crossedOriginLeft =
+          isCircular && key === 'ArrowLeft' && cursor === 0 && extendTo === columnCount - 1;
+        const crossedOriginRight =
+          isCircular && key === 'ArrowRight' && cursor === columnCount - 1 && extendTo === 0;
         let newSelection: Selection | null;
-        if (wasWrapping) {
+        if (anchor === extendTo) {
+          newSelection = null;
+        } else if (wasWrapping) {
           const liveIsEnd = anchor === selection!.start;
-          const newStart = liveIsEnd ? anchor : extendTo;
-          const newEnd = liveIsEnd ? extendTo : anchor;
-          if (newStart === newEnd) {
-            newSelection = null;
-          } else {
-            newSelection = { start: newStart, end: newEnd, wraps: true };
-          }
-        } else {
-          if (anchor === extendTo) {
-            newSelection = null;
-          } else {
+          const unwrapped =
+            (liveIsEnd && crossedOriginLeft) || (!liveIsEnd && crossedOriginRight);
+          if (unwrapped) {
             newSelection = {
               start: Math.min(anchor, extendTo),
               end: Math.max(anchor, extendTo),
             };
+          } else {
+            const newStart = liveIsEnd ? anchor : extendTo;
+            const newEnd = liveIsEnd ? extendTo : anchor;
+            newSelection = { start: newStart, end: newEnd, wraps: true };
           }
+        } else if (crossedOriginLeft) {
+          newSelection = createDirectionalSelection(anchor, extendTo, 'backward', columnCount);
+        } else if (crossedOriginRight) {
+          newSelection = createDirectionalSelection(anchor, extendTo, 'forward', columnCount);
+        } else {
+          newSelection = {
+            start: Math.min(anchor, extendTo),
+            end: Math.max(anchor, extendTo),
+          };
         }
-
-        void createDirectionalSelection;
 
         onSelectionChange?.(newSelection);
         onViewCursorChange?.(extendTo);

@@ -13,12 +13,12 @@ import { useWorkspace } from '../../../hooks/useWorkspace';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { useToastStore } from '../../../stores/toast-store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useAgentUserInputStore } from '../agent-confirm/agent-user-input-store';
 import { useDestructiveConfirmStore } from '../agent-confirm/destructive-confirm-store';
 import { useChatStore } from '../hooks/useChat';
 import { orderConversationSummaries } from '../orchestration/chat-conversation-list';
-import { resolveChatWorkspacePath } from '../../canvas/public/components/chat-workspace';
+import { resolveChatWorkspacePath } from '../../canvas/components/chat-workspace';
 import { resumeAIConversation } from '../public/chat-navigation';
 
 export function AIConversationsSidebar() {
@@ -33,7 +33,9 @@ export function AIConversationsSidebar() {
     const tab = panel?.tabs.find((candidate) => candidate.id === panel.activeTabId);
     return tab?.type === 'chat' ? tab.entityId : null;
   });
+  const questionQueue = useAgentUserInputStore((state) => state.queue);
   const questionConversationId = useAgentUserInputStore((state) => state.request?.conversationId);
+  const approvalQueue = useDestructiveConfirmStore((state) => state.queue);
   const approvalConversationId = useDestructiveConfirmStore(
     (state) => state.request?.conversationId
   );
@@ -41,7 +43,21 @@ export function AIConversationsSidebar() {
   const mounted = useRef(false);
   const requestGeneration = useRef(0);
   const rows = useMemo(() => {
-    const waitingIds = new Set([questionConversationId, approvalConversationId].filter(Boolean));
+    const waitingIds = new Set<string>();
+    if (Array.isArray(questionQueue) && questionQueue.length > 0) {
+      for (const item of questionQueue) {
+        if (item.conversationId) waitingIds.add(item.conversationId);
+      }
+    } else if (questionConversationId) {
+      waitingIds.add(questionConversationId);
+    }
+    if (Array.isArray(approvalQueue) && approvalQueue.length > 0) {
+      for (const item of approvalQueue) {
+        if (item.conversationId) waitingIds.add(item.conversationId);
+      }
+    } else if (approvalConversationId) {
+      waitingIds.add(approvalConversationId);
+    }
     const ordered = orderConversationSummaries(conversations).map((conversation) => ({
       id: conversation.id,
       title: conversation.title.trim() || 'Untitled chat',
@@ -61,7 +77,7 @@ export function AIConversationsSidebar() {
       }
     }
     return ordered;
-  }, [approvalConversationId, conversations, questionConversationId]);
+  }, [approvalConversationId, approvalQueue, conversations, questionConversationId, questionQueue]);
 
   useEffect(() => {
     mounted.current = true;

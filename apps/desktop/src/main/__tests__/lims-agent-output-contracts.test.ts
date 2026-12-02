@@ -29,7 +29,10 @@ const operations = vi.hoisted(() => ({
   queryLimsRegistrySummaries: vi.fn(),
   getLimsRegistryPreview: vi.fn(),
 }));
-vi.mock('../../features/lims/operations', () => operations);
+vi.mock('../../features/lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../features/lims/operations')>()),
+  ...operations,
+}));
 vi.mock('../../features/lims/open-entity', () => ({ openLimsEntity: vi.fn() }));
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },

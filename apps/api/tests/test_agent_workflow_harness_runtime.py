@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from src.agent_workflow_harness.runtime import (
+from tests.agent_workflow_harness.runtime import (
     FAKE_BINARIES,
     MCP_GRANT_CONFIG_PATH,
     HarnessFailure,

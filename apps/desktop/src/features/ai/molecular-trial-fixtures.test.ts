@@ -3,7 +3,7 @@ import { MVSData } from 'molstar/lib/extensions/mvs/mvs-data';
 import {
   coordinateDigest,
   molecularViewSchema,
-} from '../page/public/embeds/structure3d/molecularView';
+} from '../page/embeds/structure3d/utils/molecularView';
 import {
   prepareMolecularTrialFixtures,
   molecularSceneResourceStructureSignature,

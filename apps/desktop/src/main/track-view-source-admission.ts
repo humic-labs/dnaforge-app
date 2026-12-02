@@ -12,7 +12,7 @@ import { issueLocalIndexedTrackAuthority } from './local-indexed-track-authority
 import { sidecarFetch } from './sidecar-session-runtime';
 import { getApiUrl } from './config';
 import { resolveCanonicalPath } from './ipc/path-allowlist';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { sha256Hex } from '../shared/sha256-sync';
 
 function isAdmissionBody(value: unknown): value is Record<string, unknown> {

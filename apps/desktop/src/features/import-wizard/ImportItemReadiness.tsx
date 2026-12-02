@@ -4,7 +4,7 @@ import {
   userMessageWithValues,
   type UserMessageKey,
 } from '@waypoint/user-messages';
-import type { ImportItem } from '../workspace-loader/public/import-wizard-state';
+import type { ImportItem } from '../workspace-loader/import-wizard-state';
 import { sequenceFileTypeForPath } from '@waypoint/sequence-utils/sequence-file-types';
 import { importReadiness, IMPORT_READINESS_LABELS } from './import-readiness';
 import type { SequenceImportBlockCode } from '../../shared/workspace-git-types';

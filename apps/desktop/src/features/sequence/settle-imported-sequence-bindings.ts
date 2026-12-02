@@ -4,8 +4,8 @@ import {
   registerCatalogEntity,
 } from '../../db/workspace-catalog';
 import { isSequencePackageFileKind } from '../../db/sequence-package';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
-import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '../../shared/managed-sequence-document';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { ResolvedManagedSequenceDocument } from './managed-sequence-repository-types';
 
 export async function settleImportedSequenceBindings(

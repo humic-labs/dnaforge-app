@@ -24,47 +24,37 @@ class ManagedPool:
     def __init__(self, config: PoolConfig):
         self.config = config
         self._semaphore = asyncio.Semaphore(config.size)
-        self._lock = asyncio.Lock()
         self._active = 0
         self._queued = 0
 
     @asynccontextmanager
     async def slot(self) -> AsyncIterator[None]:
         marked_queued = False
-        async with self._lock:
-            if self._semaphore.locked():
-                if self._queued >= self.config.max_queued_jobs:
-                    refusal_kind = (
-                        "saturated"
-                        if self._queued >= self.config.max_queued_jobs * 2
-                        else "transient"
-                    )
-                    raise QueueRefusal(
-                        pool=self.config.name,
-                        queue_depth=self._queued,
-                        pool_capacity=self.config.size,
-                        refusal_kind=refusal_kind,
-                    )
-                self._queued += 1
-                marked_queued = True
+        if self._semaphore.locked():
+            if self._queued >= self.config.max_queued_jobs:
+                raise QueueRefusal(
+                    pool=self.config.name,
+                    queue_depth=self._queued,
+                    pool_capacity=self.config.size,
+                    refusal_kind="saturated",
+                )
+            self._queued += 1
+            marked_queued = True
+        acquired = False
         try:
             await self._semaphore.acquire()
-            async with self._lock:
-                if marked_queued:
-                    self._queued -= 1
-                    marked_queued = False
-                self._active += 1
-            try:
-                yield
-            finally:
-                async with self._lock:
-                    self._active -= 1
-                self._semaphore.release()
-        except BaseException:
+            acquired = True
             if marked_queued:
-                async with self._lock:
-                    self._queued = max(0, self._queued - 1)
-            raise
+                self._queued -= 1
+                marked_queued = False
+            self._active += 1
+            yield
+        finally:
+            if acquired:
+                self._active -= 1
+                self._semaphore.release()
+            elif marked_queued:
+                self._queued = max(0, self._queued - 1)
 
     def stats(self) -> dict:
         return {
@@ -98,13 +88,13 @@ class PoolManager:
 def default_pool_configs() -> list[PoolConfig]:
     cpu_count = os.cpu_count() or 4
     return [
-        PoolConfig(PoolName.CPU_FAST.value, max(1, cpu_count), 32, "process"),
+        PoolConfig(PoolName.CPU_FAST.value, max(1, cpu_count), 32, "asyncio"),
         PoolConfig(
-            PoolName.CPU_SLOW.value, min(4, max(2, cpu_count // 2)), 16, "process"
+            PoolName.CPU_SLOW.value, min(4, max(2, cpu_count // 2)), 16, "asyncio"
         ),
-        PoolConfig(PoolName.WARM_MODEL.value, 1, 8, "process-warm"),
+        PoolConfig(PoolName.WARM_MODEL.value, 1, 8, "asyncio"),
         PoolConfig(PoolName.NETWORK_IO.value, 10, 64, "asyncio"),
-        PoolConfig(PoolName.GPU.value, 1, 4, "process-future"),
+        PoolConfig(PoolName.GPU.value, 1, 4, "asyncio"),
         PoolConfig(PoolName.TILE_IO.value, min(8, max(2, cpu_count)), 64, "asyncio"),
         PoolConfig(PoolName.ALIGNMENT_CONTROL.value, 2, 16, "asyncio"),
     ]

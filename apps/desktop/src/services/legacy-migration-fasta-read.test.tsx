@@ -36,9 +36,9 @@ import {
   ENTITY_REFERENCE_ROUTES,
   type ReferenceRouteContext,
 } from '../features/page/entity-ref/entity-reference-routes';
-import type { DocumentOpenResult } from '../features/canvas/public/document-presentation';
+import type { DocumentOpenResult } from '../features/canvas/document-presentation';
 import { resolveTabWorkspacePath } from '../features/canvas/tab-menu-presentation';
-import { useCanvasStore } from '../features/canvas/public/store';
+import { useCanvasStore } from '../features/canvas/store';
 import { LegacyMigrationFastaTab } from '../features/canvas/components/LegacyMigrationFastaTab';
 
 const state = vi.hoisted(() => ({ db: null as Database.Database | null, write: vi.fn() }));

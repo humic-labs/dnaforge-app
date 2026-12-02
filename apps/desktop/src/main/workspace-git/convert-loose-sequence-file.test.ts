@@ -3,7 +3,9 @@ import { promises as fs } from 'node:fs';
 import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolveLocalReferenceSelection } from '../reference-assets/local-reference-source-resolver';
 import {
   convertLooseSequenceFile,
   convertTreeToPlasmidPackages,
@@ -43,6 +45,37 @@ describe('convertLooseSequenceFile', () => {
     expect(await exists(source)).toBe(false);
     expect(await exists(join(root, 'data', 'clone-1-verified', 'clone-1-verified.gb'))).toBe(true);
   });
+
+  it.each(['individual', 'workspace'])(
+    'keeps FASTA and GFF3 sources through %s conversion',
+    async (entry) => {
+      const fixture = new URL('../../../../../test-fixtures/indexed/pUC19/', import.meta.url);
+      const fasta = await readFile(new URL('pUC19.fa', fixture), 'utf8');
+      const gff = gunzipSync(await readFile(new URL('pUC19.gff3.gz', fixture))).toString('utf8');
+      const fastaPath = await file('raw-reference-source/pUC19.fa', fasta);
+      const gffPath = await file('raw-reference-source/pUC19.gff3', gff);
+      const directory = await fs.realpath(join(root, 'raw-reference-source'));
+      const stagingRoot = join(root, 'prepare');
+
+      if (entry === 'individual') {
+        await convertLooseSequenceFile(root, fastaPath, { automatic: true });
+      } else {
+        await convertTreeToPlasmidPackages(root);
+      }
+
+      await expect(
+        resolveLocalReferenceSelection({ selection: { path: fastaPath }, stagingRoot })
+      ).resolves.toEqual({ kind: 'standalone-fasta', sourcePaths: [join(directory, 'pUC19.fa')] });
+      await expect(
+        resolveLocalReferenceSelection({ selection: { path: directory }, stagingRoot })
+      ).resolves.toEqual({
+        kind: 'generic-folder',
+        sourcePaths: [join(directory, 'pUC19.fa'), join(directory, 'pUC19.gff3')],
+      });
+      expect(await readFile(fastaPath, 'utf8')).toBe(fasta);
+      expect(await readFile(gffPath, 'utf8')).toBe(gff);
+    }
+  );
 
   it('a too-short generic .fasta the heal leaves loose converts once the user declares it DNA', async () => {
     const source = await file('data/probe.fasta', '>probe\nATGTCCGGTGAA\n');

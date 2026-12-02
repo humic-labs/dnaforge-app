@@ -7,14 +7,14 @@
                                           
    
 
-import { resultTool, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
-import { useCanvasStore } from '../../canvas/public/store';
-import { primerBindingToViewState } from '../../sequence/public/primer-binding-viewstate';
-import type { TabViewState } from '../../canvas/public/types';
+import { useCanvasStore } from '../../canvas/store';
+import { primerBindingToViewState } from '../../sequence/primer-binding-viewstate';
+import type { TabViewState } from '../../canvas/types';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { openSequenceDocument } from '../../document-opening/public/compat';
-import { resolveSequenceDocumentById } from '../../sequence/public/sequence-document-repository';
+import { openSequenceDocument } from '../../document-opening/compat';
+import { resolveSequenceDocumentById } from '../../sequence/sequence-document-repository';
 import { looksLikeWorkspacePath } from '../../../shared/resolve-entity-path';
 import {
   highlightRangeSchema,

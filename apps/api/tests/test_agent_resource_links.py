@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.agent_resource_links import (
+from src.agent.resource_links import (
     build_resource_link_resource,
     normalize_resource_link_args,
     register_agent_resource_link,

@@ -1,10 +1,10 @@
-import { rectangleContour, type OutlinePoint } from '@waypoint/platform';
+import { rectangleContour, type OutlinePoint } from '@waypoint/sequence-utils/rendering';
 import {
   cdsDetailProgress,
   cdsPresentationGeometry,
   cdsPresentationPhases,
 } from './cds-presentation';
-import { CDS_GLYPH_STYLE, indexedCodonLettersVisible } from '@waypoint/platform';
+import { CDS_GLYPH_STYLE, indexedCodonLettersVisible } from '@waypoint/sequence-utils/rendering';
 import {
   paintCdsGlyph,
   paintCdsGlyphLabels,

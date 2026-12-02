@@ -4,7 +4,7 @@ import {
   isExactProviderStableId,
   providerObjectClassForStableId,
   type ProviderObjectClass,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { benchlingRelationshipDisplayNames } from '../../shared/benchling-relationship-names';
 import { isBenchlingMissingSourceValue } from './benchling-source-value';
 

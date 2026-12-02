@@ -1,22 +1,30 @@
-import { existsSync, realpathSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
-
 import type Database from 'better-sqlite3';
+import {
+  canonicalWorkspacePath,
+  isWorkspacePathAtOrUnder,
+  workspaceLockKey,
+} from './workspace-path-canonicalizer';
 
 type Release = () => void;
 type Mode = 'shared' | 'exclusive';
 
+export interface WorkspaceMutationWaitOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
 interface Waiter {
   mode: Mode;
+  canonicalRoot: string;
   resolve: (release: Release) => void;
   reject: (error: Error) => void;
   signal?: AbortSignal;
   abortListener?: () => void;
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 interface WorkspaceMutationState {
-  readers: number;
-  writer: boolean;
+  holder: Mode | null;
   waiters: Waiter[];
 }
 
@@ -36,58 +44,75 @@ export function subscribeWorkspaceMutationReleased(
 
 export const MAX_WORKSPACE_MUTATION_WAITERS_PER_ROOT = 64;
 
-export function acquireWorkspaceMutationShared(workspaceRoot: string): Promise<Release> {
-  return acquire(workspaceRoot, 'shared');
+function canonicalRootPath(workspaceRoot: string): string {
+  return canonicalWorkspacePath(workspaceRoot, { allowDanglingSymlink: true });
+}
+
+function lockKeyFor(workspaceRoot: string): string {
+  return workspaceLockKey(workspaceRoot, { allowDanglingSymlink: true });
+}
+
+export function acquireWorkspaceMutationShared(
+  workspaceRoot: string,
+  options: WorkspaceMutationWaitOptions = {}
+): Promise<Release> {
+  return acquire(workspaceRoot, 'shared', options);
 }
 
 export function assertWorkspaceMutationLease(lease: Release, workspaceRoot: string): void {
-  if (heldMutationLeases.get(lease) !== canonicalizePotentialPath(workspaceRoot))
+  if (heldMutationLeases.get(lease) !== lockKeyFor(workspaceRoot))
     throw new Error('WORKSPACE_MUTATION_LEASE_INVALID');
 }
 
 export function tryAcquireWorkspaceMutationShared(workspaceRoot: string): Release | null {
-  const root = canonicalizePotentialPath(workspaceRoot);
-  const state = states.get(root);
-  if (state && (state.readers > 0 || state.writer || state.waiters.length > 0)) return null;
-  const available = state ?? stateFor(root);
-  available.readers += 1;
-  return releaseOnce(root, available, 'shared');
+  const canonicalRoot = canonicalRootPath(workspaceRoot);
+  const lockKey = lockKeyFor(canonicalRoot);
+  const state = states.get(lockKey);
+  if (state && (state.holder !== null || state.waiters.length > 0)) return null;
+  const available = state ?? stateFor(lockKey);
+  available.holder = 'shared';
+  return releaseOnce(lockKey, canonicalRoot, available);
 }
 
 export function waitForWorkspaceMutationShared(
   workspaceRoot: string,
-  options: { signal?: AbortSignal } = {}
+  options: WorkspaceMutationWaitOptions = {}
 ): Promise<Release> {
   if (options.signal?.aborted) {
     return Promise.reject(new Error('WORKSPACE_MUTATION_WAIT_ABORTED'));
   }
-  return acquire(workspaceRoot, 'shared', options.signal);
+  return acquire(workspaceRoot, 'shared', options);
 }
 
-export function acquireWorkspaceSyncMutationLease(workspaceRoot: string): Promise<Release> {
-  return acquire(workspaceRoot, 'exclusive');
+export function acquireWorkspaceSyncMutationLease(
+  workspaceRoot: string,
+  options: WorkspaceMutationWaitOptions = {}
+): Promise<Release> {
+  return acquire(workspaceRoot, 'exclusive', options);
 }
 
 export async function acquireWorkspaceSyncReplicaApplyLease(
-  workspaceRoot: string
+  workspaceRoot: string,
+  options: WorkspaceMutationWaitOptions = {}
 ): Promise<Release> {
-  const root = canonicalizePotentialPath(workspaceRoot);
-  const release = await acquireWorkspaceSyncMutationLease(root);
-  replicaApplications.add(root);
+  const canonicalRoot = canonicalRootPath(workspaceRoot);
+  const lockKey = lockKeyFor(canonicalRoot);
+  const release = await acquireWorkspaceSyncMutationLease(canonicalRoot, options);
+  replicaApplications.add(lockKey);
   let released = false;
   const releaseReplica = () => {
     if (released) return;
     released = true;
     heldMutationLeases.delete(releaseReplica);
-    replicaApplications.delete(root);
+    replicaApplications.delete(lockKey);
     release();
   };
-  heldMutationLeases.set(releaseReplica, root);
+  heldMutationLeases.set(releaseReplica, lockKey);
   return releaseReplica;
 }
 
 export function isWorkspaceSyncReplicaApplying(workspaceRoot: string): boolean {
-  return replicaApplications.has(canonicalizePotentialPath(workspaceRoot));
+  return replicaApplications.has(lockKeyFor(workspaceRoot));
 }
 
 export async function withWorkspaceMutation<T>(
@@ -107,14 +132,24 @@ export async function withWorkspaceMutation<T>(
   }
 }
 
+function deduplicateOrderedRoots(roots: readonly (string | null)[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const root of roots) {
+    if (root === null) continue;
+    const key = lockKeyFor(root);
+    if (!byKey.has(key)) byKey.set(key, root);
+  }
+  return [...byKey.entries()]
+    .sort(([leftKey], [rightKey]) => (leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0))
+    .map(([, root]) => root);
+}
+
 export async function withKnownWorkspacePathMutation<T>(
   db: Database.Database,
   paths: readonly string[],
   operation: () => Promise<T>
 ): Promise<T> {
-  const roots = [
-    ...new Set(paths.map((path) => findKnownWorkspaceRoot(db, path)).filter(isString)),
-  ].sort();
+  const roots = deduplicateOrderedRoots(findKnownWorkspaceRoots(db, paths));
   if (roots.length > 1) {
     throw new Error('WORKSPACE_MUTATION_CROSSES_KNOWN_WORKSPACES');
   }
@@ -132,9 +167,7 @@ export async function withKnownWorkspacePathsMutationAcrossWorkspaces<T>(
   paths: readonly string[],
   operation: (leases: ReadonlyMap<string, Release>) => Promise<T>
 ): Promise<T> {
-  const roots = [
-    ...new Set(paths.map((path) => findKnownWorkspaceRoot(db, path)).filter(isString)),
-  ].sort();
+  const roots = deduplicateOrderedRoots(findKnownWorkspaceRoots(db, paths));
   const releases: Release[] = [];
   try {
     for (const root of roots) releases.push(await acquireWorkspaceMutationShared(root));
@@ -150,19 +183,25 @@ export async function withDeclaredWorkspaceMutation<T>(
   mutationPaths: readonly string[],
   operation: (lease: Release) => Promise<T>
 ): Promise<T> {
-  const owningRoot = findKnownWorkspaceRoot(db, declaredWorkspaceRoot);
+  const [owningRoot, ...pathRoots] = findKnownWorkspaceRoots(db, [
+    declaredWorkspaceRoot,
+    ...mutationPaths,
+  ]);
   if (!owningRoot) throw new Error('WORKSPACE_MUTATION_UNKNOWN_WORKSPACE');
-  for (const path of mutationPaths) {
-    const pathRoot = findKnownWorkspaceRoot(db, path);
-    if (pathRoot !== owningRoot) {
+  const owningKey = lockKeyFor(owningRoot);
+  for (const pathRoot of pathRoots) {
+    if (!pathRoot || lockKeyFor(pathRoot) !== owningKey) {
       throw new Error('WORKSPACE_MUTATION_DECLARED_ROOT_MISMATCH');
     }
   }
   return withWorkspaceMutation(owningRoot, operation);
 }
 
-export function findKnownWorkspaceRoot(db: Database.Database, path: string): string | null {
-  const candidate = canonicalizePotentialPath(path);
+export function findKnownWorkspaceRoots(
+  db: Database.Database,
+  paths: readonly string[]
+): Array<string | null> {
+  if (paths.length === 0) return [];
   const rows = db
     .prepare(
       `SELECT path
@@ -172,60 +211,78 @@ export function findKnownWorkspaceRoot(db: Database.Database, path: string): str
          AND trashed_at IS NULL`
     )
     .all() as Array<{ path: string }>;
-  const matching = [
-    ...new Set(
-      rows
-        .map((row) => canonicalizePotentialPath(row.path))
-        .filter((root) => isAtOrUnder(candidate, root))
-    ),
-  ].sort((left, right) => right.length - left.length);
-  const deepest = matching[0];
-  if (!deepest) return null;
-  const deepestMatches = matching.filter((root) => root.length === deepest.length);
-  return deepestMatches.length === 1 ? deepest : null;
+  const uniqueRoots = new Map<string, { canonical: string; lockKey: string }>();
+  for (const row of rows) {
+    const canonical = canonicalRootPath(row.path);
+    const lockKey = lockKeyFor(canonical);
+    if (!uniqueRoots.has(lockKey)) uniqueRoots.set(lockKey, { canonical, lockKey });
+  }
+  const activeRoots = [...uniqueRoots.values()].sort(
+    (left, right) => right.lockKey.length - left.lockKey.length
+  );
+  return paths.map((path) => {
+    const candidateKey = lockKeyFor(path);
+    const matching = activeRoots.filter((root) => isWorkspacePathAtOrUnder(candidateKey, root.lockKey));
+    const deepest = matching[0];
+    if (!deepest) return null;
+    const deepestMatches = matching.filter(
+      (root) => root.lockKey.length === deepest.lockKey.length
+    );
+    return deepestMatches.length === 1 ? deepest.canonical : null;
+  });
+}
+
+export function findKnownWorkspaceRoot(db: Database.Database, path: string): string | null {
+  return findKnownWorkspaceRoots(db, [path])[0] ?? null;
 }
 
 export function hasWorkspaceSyncMutationLeaseForTest(workspaceRoot?: string): boolean {
-  if (workspaceRoot) return states.get(canonicalizePotentialPath(workspaceRoot))?.writer === true;
-  return [...states.values()].some((state) => state.writer);
+  if (workspaceRoot) return states.get(lockKeyFor(workspaceRoot))?.holder === 'exclusive';
+  return [...states.values()].some((state) => state.holder === 'exclusive');
 }
 
 export function workspaceMutationWaiterCountForTest(workspaceRoot: string): number {
-  return states.get(canonicalizePotentialPath(workspaceRoot))?.waiters.length ?? 0;
+  return states.get(lockKeyFor(workspaceRoot))?.waiters.length ?? 0;
 }
 
 export function workspaceMutationRootIdentity(workspaceRoot: string): string {
-  return canonicalizePotentialPath(workspaceRoot);
+  return canonicalRootPath(workspaceRoot);
 }
 
-function acquire(workspaceRoot: string, mode: Mode, signal?: AbortSignal): Promise<Release> {
-  const root = canonicalizePotentialPath(workspaceRoot);
-  const state = stateFor(root);
-  if (
-    mode === 'shared' &&
-    (state.readers > 0 ||
-      state.writer ||
-      state.waiters.some((waiter) => waiter.mode === 'exclusive'))
-  ) {
-    return enqueueWaiter(root, state, mode, signal);
+function acquire(
+  workspaceRoot: string,
+  mode: Mode,
+  options: WorkspaceMutationWaitOptions = {}
+): Promise<Release> {
+  const canonicalRoot = canonicalRootPath(workspaceRoot);
+  const lockKey = lockKeyFor(canonicalRoot);
+  const state = stateFor(lockKey);
+  if (state.holder === null && state.waiters.length === 0) {
+    state.holder = mode;
+    return Promise.resolve(releaseOnce(lockKey, canonicalRoot, state));
   }
-  if (mode === 'shared' && !state.writer && state.waiters.length === 0) {
-    state.readers += 1;
-    return Promise.resolve(releaseOnce(root, state, mode));
+  return enqueueWaiter(lockKey, canonicalRoot, state, mode, options);
+}
+
+function cleanupWaiter(waiter: Waiter): void {
+  if (waiter.signal && waiter.abortListener) {
+    waiter.signal.removeEventListener('abort', waiter.abortListener);
+    waiter.abortListener = undefined;
   }
-  if (mode === 'exclusive' && !state.writer && state.readers === 0 && state.waiters.length === 0) {
-    state.writer = true;
-    return Promise.resolve(releaseOnce(root, state, mode));
+  if (waiter.timer !== undefined) {
+    clearTimeout(waiter.timer);
+    waiter.timer = undefined;
   }
-  return enqueueWaiter(root, state, mode, signal);
 }
 
 function enqueueWaiter(
-  root: string,
+  lockKey: string,
+  canonicalRoot: string,
   state: WorkspaceMutationState,
   mode: Mode,
-  signal?: AbortSignal
+  options: WorkspaceMutationWaitOptions
 ): Promise<Release> {
+  const { signal, timeoutMs } = options;
   if (signal?.aborted) {
     return Promise.reject(new Error('WORKSPACE_MUTATION_WAIT_ABORTED'));
   }
@@ -233,89 +290,70 @@ function enqueueWaiter(
     return Promise.reject(new Error('WORKSPACE_MUTATION_WAIT_QUEUE_FULL'));
   }
   return new Promise((resolveWaiter, rejectWaiter) => {
-    const waiter: Waiter = { mode, resolve: resolveWaiter, reject: rejectWaiter, signal };
+    const waiter: Waiter = {
+      mode,
+      canonicalRoot,
+      resolve: resolveWaiter,
+      reject: rejectWaiter,
+      signal,
+    };
+    const cancelWaiter = (error: Error): void => {
+      const index = state.waiters.indexOf(waiter);
+      if (index < 0) return;
+      state.waiters.splice(index, 1);
+      cleanupWaiter(waiter);
+      rejectWaiter(error);
+      grantQueued(lockKey, state);
+    };
     if (signal) {
-      waiter.abortListener = () => {
-        const index = state.waiters.indexOf(waiter);
-        if (index < 0) return;
-        state.waiters.splice(index, 1);
-        rejectWaiter(new Error('WORKSPACE_MUTATION_WAIT_ABORTED'));
-        if (!state.writer && state.readers === 0 && state.waiters.length === 0) {
-          states.delete(root);
-        }
-      };
+      waiter.abortListener = () => cancelWaiter(new Error('WORKSPACE_MUTATION_WAIT_ABORTED'));
       signal.addEventListener('abort', waiter.abortListener, { once: true });
+    }
+    if (typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs >= 0) {
+      waiter.timer = setTimeout(() => {
+        cancelWaiter(new Error('WORKSPACE_MUTATION_WAIT_TIMEOUT'));
+      }, timeoutMs);
     }
     state.waiters.push(waiter);
   });
 }
 
-function stateFor(root: string): WorkspaceMutationState {
-  const existing = states.get(root);
+function stateFor(lockKey: string): WorkspaceMutationState {
+  const existing = states.get(lockKey);
   if (existing) return existing;
-  const created: WorkspaceMutationState = { readers: 0, writer: false, waiters: [] };
-  states.set(root, created);
+  const created: WorkspaceMutationState = { holder: null, waiters: [] };
+  states.set(lockKey, created);
   return created;
 }
 
-function releaseOnce(root: string, state: WorkspaceMutationState, mode: Mode): Release {
+function releaseOnce(lockKey: string, canonicalRoot: string, state: WorkspaceMutationState): Release {
   let released = false;
   const release = () => {
     if (released) return;
     released = true;
     heldMutationLeases.delete(release);
-    if (mode === 'shared') state.readers -= 1;
-    else state.writer = false;
-    grantQueued(root, state);
+    state.holder = null;
+    grantQueued(lockKey, state);
     for (const listener of [...releaseListeners]) {
       try {
-        listener(root);
+        listener(canonicalRoot);
       } catch (error) {
         console.warn('[WorkspaceMutation] Release notification failed:', error);
       }
     }
   };
-  heldMutationLeases.set(release, root);
+  heldMutationLeases.set(release, lockKey);
   return release;
 }
 
-function grantQueued(root: string, state: WorkspaceMutationState): void {
-  if (state.writer || state.readers > 0) return;
+function grantQueued(lockKey: string, state: WorkspaceMutationState): void {
+  if (state.holder !== null) return;
   const first = state.waiters.shift();
   if (!first) {
-    states.delete(root);
+    states.delete(lockKey);
     return;
   }
-  if (first.signal && first.abortListener) {
-    first.signal.removeEventListener('abort', first.abortListener);
-  }
-  if (first.mode === 'exclusive') {
-    state.writer = true;
-    first.resolve(releaseOnce(root, state, 'exclusive'));
-    return;
-  }
-  state.readers += 1;
-  first.resolve(releaseOnce(root, state, 'shared'));
-}
-
-function isAtOrUnder(candidate: string, root: string): boolean {
-  const fromRoot = relative(root, candidate);
-  return fromRoot === '' || (!fromRoot.startsWith('..') && !isAbsolute(fromRoot));
-}
-
-function isString(value: string | null): value is string {
-  return value !== null;
-}
-
-function canonicalizePotentialPath(path: string): string {
-  const absolute = resolve(path);
-  let existing = absolute;
-  const suffix: string[] = [];
-  while (!existsSync(existing)) {
-    const parent = resolve(existing, '..');
-    if (parent === existing) return absolute;
-    suffix.unshift(relative(parent, existing));
-    existing = parent;
-  }
-  return resolve(realpathSync(existing), ...suffix);
+  cleanupWaiter(first);
+  state.holder = first.mode;
+  first.resolve(releaseOnce(lockKey, first.canonicalRoot, state));
 }

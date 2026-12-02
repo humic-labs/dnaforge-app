@@ -30,7 +30,7 @@ import {
 } from '@waypoint/genome-renderer';
 import type { Annotation } from '@waypoint/sequence-utils';
 
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { readAnnotationCatalogWiring } from './annotation-catalog-wiring-status';
 import { useSequenceMapAnnotationCatalog } from './useSequenceMapAnnotationCatalog';
 

@@ -4,7 +4,7 @@ import {
   resolveExplicitProjectRoot,
   soleWritableProjectRoot,
 } from '../../../shared/project-root-selection';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   createAuthoredNotebook,
   updateAuthoredNotebook,

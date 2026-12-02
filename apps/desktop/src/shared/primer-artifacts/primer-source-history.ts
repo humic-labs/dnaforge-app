@@ -1,6 +1,6 @@
 import type { PrimerRecoveryDependencies } from './primer-recovery-port';
 import { readBoundPrimerArtifact, sha256Hex } from '../primers/primer-artifact';
-import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '../path-boundary';
+import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export const PRIMER_SAVED_SOURCE_EVENT = 'primer_saved_source';
 export const PRIMER_RELOCATION_SOURCE_EVENT = 'primer_relocation_source';

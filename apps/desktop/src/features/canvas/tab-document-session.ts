@@ -1,5 +1,5 @@
 import type { Tab, TabType } from './types';
-import type { SequenceDocumentRef } from '../../shared/managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export type TabDocumentSession =
   | { kind: 'sequence'; editor: 'sequence' | 'indexed'; document?: SequenceDocumentRef }

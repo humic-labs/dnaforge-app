@@ -1,4 +1,4 @@
-import type { CdsZoomPresentation } from '@waypoint/platform';
+import type { CdsZoomPresentation } from '@waypoint/sequence-utils/rendering';
 
 export interface Pos2 {
   x: number;

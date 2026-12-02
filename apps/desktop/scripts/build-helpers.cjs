@@ -19,9 +19,10 @@ function buildHelpers(cargoTargetDir) {
   const platform = os.platform();
   const arch = os.arch();
   const suffix = helperPlatformSuffix(platform, arch);
-  const knownHelpers = ['dna-indexer', 'dna-coverage', 'dna-process-guardian'];
+  const knownHelpers = ['dna-indexer', 'dna-coverage', 'dna-process-guardian', 'dna-assembly'];
+  const defaultHelpers = ['dna-indexer', 'dna-coverage', 'dna-process-guardian'];
   const requestedHelpers = process.argv.slice(2);
-  const helpers = requestedHelpers.length > 0 ? [...requestedHelpers] : [...knownHelpers];
+  const helpers = requestedHelpers.length > 0 ? [...requestedHelpers] : [...defaultHelpers];
   if (
     platform === 'win32' &&
     helpers.includes('dna-indexer') &&

@@ -10,11 +10,11 @@ export {
   type MolecularRoundDecisions,
   type MolecularRoundReview,
 } from '../../shared/molecular-round-review';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 import {
   buildProteinCorpusLedger,
   type ProteinCorpusInput,
-} from '../page/public/embeds/protein-prompt-history/corpus-ledger';
+} from '../page/embeds/protein-prompt-history/corpus-ledger';
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);

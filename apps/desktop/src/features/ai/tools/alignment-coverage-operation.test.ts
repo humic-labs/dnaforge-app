@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { useCanvasStore } from '../../canvas/public/store';
-import { useLaneContractStore } from '../../sequence/public/lane-contract-store';
+import { useCanvasStore } from '../../canvas/store';
+import { useLaneContractStore } from '../../sequence/lane-contract-store';
 import { execTool, resetCanvasStore } from './test-helpers';
 import {
   createPrepareManagedAlignmentCoverageTool as originalCreatePrepareManagedAlignmentCoverageTool,

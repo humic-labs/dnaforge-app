@@ -3,8 +3,8 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { useAssemblyJourneyTelemetry } from '../../assembly/public/hooks/useAssemblyJourneyTelemetry';
 import { useDesignStore } from '../../design/public/store';
-import { deriveAssemblyIssues } from '../../assembly/public/issues/assembly-issues';
-import { collectInternalCutSiteMarkers } from '../../design/public/internal-cut-sites';
+import { deriveAssemblyIssues } from '../../assembly/issues/assembly-issues';
+import { collectInternalCutSiteMarkers } from '../../design/internal-cut-sites';
 import { AssemblyPartsSection } from './AssemblyPartsSection';
 import { AssemblyMethodSection } from './AssemblyMethodSection';
 import { ExportSection } from './ExportSection';
@@ -16,9 +16,9 @@ import {
 import { AssemblyDrawerStep } from './AssemblyDrawerStep';
 import { ASSEMBLY_DRAWER_SECTIONS } from './assembly-drawer-sections';
 import type { AssemblySchemaPickerRequest } from '../schema-picker-request';
-import { selectPhysicalDesignPrimerPairs } from '../../design/public/restriction-digest';
-import { AssemblyMethodSelector } from '../../design/public/components/AssemblyMethodSelector';
-import { preferredGoldenGateEnzymeForDesign } from '../../design/public/assembly-method-drafts';
+import { selectPhysicalDesignPrimerPairs } from '../../design/restriction-digest';
+import { AssemblyMethodSelector } from '../../design/components/AssemblyMethodSelector';
+import { preferredGoldenGateEnzymeForDesign } from '../../design/assembly-method-drafts';
 
 interface AssemblyPanelContentProps {
   designId: string;

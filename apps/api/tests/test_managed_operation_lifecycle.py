@@ -7,8 +7,8 @@ from dnaforge_annotation.contract import AnnotationRequest, AnnotationResult
 from fastapi import FastAPI
 
 from src.control_plane import ControlPlaneStore
-from src.managed_operation_lifecycle import managed_operation_lifespan
 from src.operations import ManagedOperationService, OperationKind
+from src.operations.lifecycle import managed_operation_lifespan
 
 
 @pytest.mark.parametrize("failure", ["publication", "application", None])

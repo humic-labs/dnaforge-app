@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
+import { reloadNativePage } from './lib/native-journey-readiness.mjs';
 import { finalizeJourneyRecording } from './lib/native-journey-recording.mjs';
 
 const { values } = parseArgs({
@@ -25,6 +26,7 @@ const receipt = {
   sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   startedAt: new Date().toISOString(),
   steps: [],
+  reloadStartup: [],
   pageErrors: [],
   frames: [],
 };
@@ -115,7 +117,10 @@ try {
   assert.notEqual(copy.viewId, saved.viewId);
   assert.equal(JSON.parse(readFileSync(copy.path, 'utf8')).name, 'Independent copy');
   await step('agent-created-independent-copy', { copy });
-  await page.reload();
+  await reloadNativePage(page, {
+    timeoutMs: 30000,
+    observe: (observation) => receipt.reloadStartup.push(observation),
+  });
   await expect.poll(async () => (await inspect()).ok, { timeout: 60000 }).toBe(true);
   assert.equal((await inspect()).document.name, 'Agent rename');
   await step('reopened-with-persisted-baseline');

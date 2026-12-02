@@ -1,4 +1,4 @@
-import { useCanvasStore } from '../features/canvas/public/store';
+import { useCanvasStore } from '../features/canvas/store';
 import { getCatalogEntity, getCatalogEntityForFilePath } from '../db/workspace-catalog';
 import { useEntityViewHistory } from './recent-entity-views';
 

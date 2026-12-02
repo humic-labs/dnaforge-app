@@ -1,4 +1,4 @@
-import type { DnaSequenceRef, LimsEntity, LimsQueryRegistrySummariesInput } from './lims';
+import type { DnaSequenceRef, LimsEntity, LimsQueryRegistrySummariesInput } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   compareRegistrySummaries,
   endOfDayMs,

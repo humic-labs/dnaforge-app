@@ -36,8 +36,8 @@ vi.mock('../../../platform', async (importActual) => {
   };
 });
 
-vi.mock('../../sequence/public/sequence-document-repository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sequence/public/sequence-document-repository')>()),
+vi.mock('../../sequence/sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../sequence/sequence-document-repository')>()),
   resolveSequenceDocument: mockResolveSequenceDocument,
   resolveSequenceDocumentById: mockResolveSequenceDocument,
   resolveCanonicalSequenceDocumentById: mockResolveSequenceDocument,
@@ -53,8 +53,8 @@ import { initializeTestSchema } from '../../../test/initializeTestSchema';
 import { createEntityReference, getEntityReference } from '../../../db/entity-references';
 import * as referenceDb from '../../../db/entity-references';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { molViewSpecColorGroups } from '../../page/public/embeds/structure3d/molstar/molViewSpecLegend';
-import { coordinateDigest } from '../../page/public/embeds/structure3d/molecularView';
+import { molViewSpecColorGroups } from '../../page/embeds/structure3d/molstar/molViewSpecLegend';
+import { coordinateDigest } from '../../page/embeds/structure3d/utils/molecularView';
 import {
   molecularDocumentReferenceFor,
   molecularDocumentReferenceHref,

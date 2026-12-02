@@ -13,11 +13,11 @@ import { OpenExternalIcon } from '../../components/icons';
 import { UI_DISCLOSURE_SUMMARY_CLASS, UI_PROSE_WRAP_CLASS } from '../../components/ui/styles';
 import { Button } from '../../shared/components/Button';
 import { safeFocus } from '../../shared/utils/safeFocus';
-import { useSequenceStore } from '../sequence/public/store';
+import { useSequenceStore } from '../sequence/store';
 import { useDesignStore } from '../design/public/store';
-import { selectPhysicalDesignPrimerPairs } from '../design/public/restriction-digest';
-import { useCanvasStore } from '../canvas/public/store';
-import { useAssemblyColorScheme } from '../design/public/color-scheme-store';
+import { selectPhysicalDesignPrimerPairs } from '../design/restriction-digest';
+import { useCanvasStore } from '../canvas/store';
+import { useAssemblyColorScheme } from '../design/color-scheme-store';
 import type { DesignPrimerPair, SequenceDesign } from '../design/public/types';
 import { LinkedCameraGroup, type JunctionRowMetricsByRowId } from './LinkedCameraGroup';
 import { RegisteredAssemblyViewport, primerTemperaturePayload } from './RegisteredAssemblyViewport';
@@ -72,16 +72,16 @@ import {
 import {
   buildAssemblyOptimizationInput,
   type AssemblyOptimizationInput,
-} from '../assembly/public/assembly-optimization-input';
+} from '../design/assembly-engine/assembly-optimization-input';
 import {
   assemblyProductIdentityOf,
   freshAssemblyDerived,
   tagAssemblyDerived,
   type TaggedAssemblyDerived,
-} from '../assembly/public/assembly-product-freshness';
+} from '../assembly/assembly-product-freshness';
 import { assemblyOptimizeSurface, type AssemblyOptimizeSurface } from './assemblyOptimizeSurface';
-import { AssemblyPcrTmConfigurator } from '../design/public/components/AssemblyPcrTmConfigurator';
-import { AssemblyRecipeStrip } from '../assembly-panel/public/components/AssemblyRecipeStrip';
+import { AssemblyPcrTmConfigurator } from '../design/components/AssemblyPcrTmConfigurator';
+import { AssemblyRecipeStrip } from './components/AssemblyRecipeStrip';
 import {
   goldenGateOverhangLivePreviewForProductRow,
   goldenGateOverhangLivePrimersForRow,

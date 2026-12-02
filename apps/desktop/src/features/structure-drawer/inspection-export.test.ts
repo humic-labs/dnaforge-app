@@ -10,8 +10,8 @@ const exportBridge = vi.hoisted(() => ({
 vi.mock('../../platform', () => ({ platform: () => exportBridge }));
 
 import { inspectionFigureSvg, inspectionMeasurementsCsv } from './inspection-export';
-import type { MolecularView } from '../page/public/embeds/structure3d/molecularView';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import type { MolecularView } from '../page/embeds/structure3d/utils/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 
 async function fixture(): Promise<MolecularView> {
   return {

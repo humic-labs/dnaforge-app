@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { useCanvasStore, partializeCanvasState } from '../canvas/public/store';
+import { useCanvasStore, partializeCanvasState } from '../canvas/store';
 import {
   finishGenomeViewFileOpen,
   pendingGenomeViewFileOpen,

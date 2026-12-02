@@ -1,4 +1,4 @@
-import { pathIsAtOrUnder, stripTrailingSep } from './path-boundary';
+import { pathIsAtOrUnder, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { ActivityView } from './activity-view';
 
 const EXPANDED_PATHS_PREFIX = 'waypoint:file-tree-expanded:';

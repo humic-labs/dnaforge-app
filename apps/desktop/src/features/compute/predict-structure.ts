@@ -9,7 +9,7 @@ import {
   computeValidateTool,
   createComputeImportResultTool,
   type ComputeToolContext,
-} from '../ai/public/tools/compute';
+} from '../ai/tools/compute';
 import { resolveComputeWorkspaceRoot } from './import-result';
 import { inspectionPredictionWorkspaceRoot } from '../structure-drawer/public/inspection-prediction';
 
