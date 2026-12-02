@@ -161,6 +161,63 @@ describe('reconcileWorkspaceEntitiesInMain', () => {
     });
   });
 
+  it('keeps the scoped page and its package binding when reconciling an older notebook registration', async () => {
+    const marker = writeNotebookPackage('Experiment', 'nb-1', 'Experiment', 'Original notes');
+    const id = 'ws-reconcile-uuid::nb-1';
+    const request = { workspaceRoot, candidatePaths: [marker] };
+    const catalog = () =>
+      db
+        .prepare('SELECT id, locator, storage_type, metadata FROM catalog_entities WHERE id=?')
+        .get(id);
+    const page = () => db.prepare('SELECT * FROM pages WHERE id=?').get(id);
+    const binding = () =>
+      db
+        .prepare(
+          'SELECT id, entity_id, path, workspace_id FROM catalog_entity_files WHERE entity_id=?'
+        )
+        .get(id);
+    expect((await reconcileWorkspaceEntitiesInMain(db, request)).errors).toEqual([]);
+    expect(catalog()).toMatchObject({
+      id,
+      locator: `entity://page/${id}`,
+      storage_type: 'database',
+    });
+    const originalPage = page();
+    const originalBinding = binding();
+    expect(originalBinding).toMatchObject({
+      entity_id: id,
+      path: join(workspaceRoot, 'Experiment'),
+      workspace_id: 1,
+    });
+
+    const metadata = JSON.stringify({ schema: 'waypoint.notebook.v1', note: 'existing metadata' });
+    db.prepare(
+      "UPDATE catalog_entities SET locator=?, storage_type='file', metadata=? WHERE id=?"
+    ).run(`entity://notebook/${id}`, metadata, id);
+    expect((await reconcileWorkspaceEntitiesInMain(db, request)).errors).toEqual([]);
+    expect(catalog()).toEqual({
+      id,
+      locator: `entity://page/${id}`,
+      storage_type: 'database',
+      metadata,
+    });
+    expect(page()).toEqual(originalPage);
+    expect(binding()).toEqual(originalBinding);
+
+    db.prepare('DELETE FROM entity_projection_sources WHERE entity_id=?').run(id);
+    db.prepare("UPDATE catalog_entities SET locator=?, storage_type='file' WHERE id=?").run(
+      `entity://notebook/${id}`,
+      id
+    );
+    const unproven = catalog();
+    expect((await reconcileWorkspaceEntitiesInMain(db, request)).errors).toEqual([
+      { path: marker, message: expect.stringContaining('different locator') },
+    ]);
+    expect(catalog()).toEqual(unproven);
+    expect(page()).toEqual(originalPage);
+    expect(binding()).toEqual(originalBinding);
+  });
+
   it('records notebook LIMS registration errors into result.errors instead of swallowing them', async () => {
     const metaPath = writeNotebookPackage('Collision', 'nb-collision', 'Collision', 'Notes');
     const scopedId = 'ws-reconcile-uuid::nb-collision';
