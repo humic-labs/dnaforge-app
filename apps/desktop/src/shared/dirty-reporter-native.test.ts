@@ -6,13 +6,26 @@ const mocks = vi.hoisted(() => ({
   saveSequences: vi.fn(async () => ({ saved: 0, failed: [] as string[] })),
   tabs: [] as Array<Pick<Tab, 'id' | 'type' | 'entityId' | 'isDirty' | 'assemblyEditDesignId'>>,
   dirtyPaths: {} as Record<string, boolean>,
+  dirtyPageIds: new Set<string>(),
+  pages: {} as Record<string, { id: string; content: { type: string } }>,
+  savePage: vi.fn(async () => 'fp-saved'),
+  setDirty: vi.fn(),
+  unrecoverableDesignIds: [] as string[],
 }));
 vi.mock('../platform', () => ({
   platform: () => ({ fs: { settleDirtyDocuments: mocks.settle } }),
 }));
 vi.mock('../utils/environment', () => ({ isDesktopRuntime: () => true }));
 vi.mock('../features/page/store', () => ({
-  usePageStore: { getState: () => ({ dirtyIds: new Set() }), subscribe: () => () => {} },
+  usePageStore: {
+    getState: () => ({
+      dirtyIds: mocks.dirtyPageIds,
+      pages: mocks.pages,
+      savePage: mocks.savePage,
+      setDirty: mocks.setDirty,
+    }),
+    subscribe: () => () => {},
+  },
 }));
 vi.mock('../features/sequence/store', () => ({
   useSequenceStore: {
@@ -36,8 +49,14 @@ vi.mock('../features/canvas/store', () => ({
   },
 }));
 vi.mock('../features/design/design-recovery', () => ({
-  hasUnrecoverableDesignWork: () => [],
-  useDesignRecoveryStore: { subscribe: () => () => {} },
+  hasUnrecoverableDesignWork: () => mocks.unrecoverableDesignIds,
+  useDesignRecoveryStore: {
+    getState: () => ({ records: {} }),
+    subscribe: () => () => {},
+  },
+  beginDesignArtifactPublication: vi.fn(),
+  confirmDesignArtifactPublication: vi.fn(),
+  persistDesignRecovery: vi.fn(),
 }));
 import { saveAllUnsavedWork } from './dirty-reporter';
 
@@ -45,6 +64,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.tabs = [];
   mocks.dirtyPaths = {};
+  mocks.dirtyPageIds = new Set();
+  mocks.pages = {};
+  mocks.unrecoverableDesignIds = [];
   mocks.settle.mockResolvedValue({
     action: 'save',
     settled: ['closed-native-document'],
@@ -190,5 +212,47 @@ describe('Save All shares the native dirty owner', () => {
     } finally {
       registration.release();
     }
+  });
+
+  it('continues saving legacy sequences and dirty tabs when a single native file fails to save', async () => {
+    mocks.settle.mockResolvedValue({
+      action: 'save',
+      settled: [],
+      remaining: [],
+      failures: [
+        {
+          documentId: 'doc-readonly',
+          path: '/workspace/readonly.txt',
+          error: 'The text file is read-only.',
+        },
+      ],
+    });
+    mocks.dirtyPaths = { 'legacy-sequence': true };
+    mocks.tabs = [{ id: 'legacy-view', type: 'text', entityId: '/legacy.txt', isDirty: true }];
+    const saveTab = vi.fn(async () => true);
+    const registration = documentLifecycle.register({
+      readRevision: () => 1,
+      target: { kind: 'file', filePath: '/legacy.txt' },
+      tabId: 'legacy-view',
+      isDirty: () => true,
+      save: saveTab,
+    });
+    try {
+      await expect(saveAllUnsavedWork()).rejects.toThrow('The text file is read-only.');
+      expect(mocks.saveSequences).toHaveBeenCalledOnce();
+      expect(saveTab).toHaveBeenCalledOnce();
+    } finally {
+      registration.release();
+    }
+  });
+
+  it('saves non-tab dirty pages reported in usePageStore.dirtyIds', async () => {
+    mocks.dirtyPageIds = new Set(['closed-dirty-page']);
+    mocks.pages = {
+      'closed-dirty-page': { id: 'closed-dirty-page', content: { type: 'doc' } },
+    };
+    await saveAllUnsavedWork();
+    expect(mocks.savePage).toHaveBeenCalledWith('closed-dirty-page', { type: 'doc' });
+    expect(mocks.setDirty).toHaveBeenCalledWith('closed-dirty-page', false);
   });
 });

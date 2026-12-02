@@ -18,8 +18,10 @@ from __future__ import annotations
 import json
 import os
 import platform
+import queue
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,8 +68,8 @@ class DnaIndexerResult:
     fa_path: Path
     fai_path: Path
     gzi_path: Path
-    gff_gz_path: Path
-    tbi_path: Path
+    gff_gz_path: Optional[Path]
+    tbi_path: Optional[Path]
     annotation_rows: Optional[int] = None
 
 
@@ -90,7 +92,13 @@ def _host_suffix() -> str:
             pass
         return "x86_64-apple-darwin"
     if system == "linux":
-        return "x86_64-unknown-linux-musl"
+        if machine in ("arm64", "aarch64"):
+            return "aarch64-unknown-linux-musl"
+        if machine in ("x86_64", "amd64", "x64"):
+            return "x86_64-unknown-linux-musl"
+    if system == "windows":
+        if machine in ("x86_64", "amd64", "x64"):
+            return "x86_64-pc-windows-msvc"
     raise DnaIndexerError(
         "UNSUPPORTED_INPUT_FORMAT",
         f"dna-indexer not built for {system}/{machine}",
@@ -117,10 +125,11 @@ def find_dna_indexer_binary() -> Path:
         raise DnaIndexerNotFoundError([p])
 
     suffix = _host_suffix()
+    ext = ".exe" if suffix.endswith("-windows-msvc") else ""
     candidates: list[Path] = []
 
     if app_helpers := os.environ.get("DNAFORGE_HELPERS_DIR"):
-        candidates.append(Path(app_helpers) / f"dna-indexer-{suffix}")
+        candidates.append(Path(app_helpers) / f"dna-indexer-{suffix}{ext}")
 
     repo_root = _find_repo_root()
     if repo_root is not None:
@@ -130,13 +139,13 @@ def find_dna_indexer_binary() -> Path:
             / "desktop"
             / "resources"
             / "helpers"
-            / f"dna-indexer-{suffix}"
+            / f"dna-indexer-{suffix}{ext}"
         )
-        candidates.append(repo_root / "target" / "release" / "dna-indexer")
+        candidates.append(repo_root / "target" / "release" / f"dna-indexer{ext}")
 
     runtime_tools_dir = _runtime_tools_dir(suffix)
     if runtime_tools_dir is not None:
-        candidates.append(runtime_tools_dir / "dna-indexer")
+        candidates.append(runtime_tools_dir / f"dna-indexer{ext}")
 
     for c in candidates:
         if c.is_file() and os.access(c, os.X_OK):
@@ -347,43 +356,70 @@ def run_index(
             name,
         ]
     child = subprocess.Popen(
-        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
     )
-    deadline = time.monotonic() + timeout_sec
-    while True:
-        if cancel_check is not None and cancel_check():
-            child.terminate()
-            try:
-                stdout, stderr = child.communicate(timeout=2)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                stdout, stderr = child.communicate()
-            raise DnaIndexerError(
-                "CANCELLED",
-                "dna-indexer operation was cancelled",
-                {"stdout": stdout[-500:], "stderr": stderr[-500:]},
-            )
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            child.kill()
-            child.communicate()
-            raise subprocess.TimeoutExpired(cmd, timeout_sec)
-        try:
-            stdout, stderr = child.communicate(timeout=min(0.05, remaining))
-            break
-        except subprocess.TimeoutExpired:
-            continue
-    proc = subprocess.CompletedProcess(cmd, child.returncode, stdout, stderr)
+    stdout_queue: queue.Queue[Optional[str]] = queue.Queue()
+    stderr_chunks: list[str] = []
 
+    def _read_stdout() -> None:
+        assert child.stdout is not None
+        try:
+            for line in child.stdout:
+                stdout_queue.put(line)
+        finally:
+            child.stdout.close()
+            stdout_queue.put(None)
+
+    def _read_stderr() -> None:
+        assert child.stderr is not None
+        try:
+            while chunk := child.stderr.read(8192):
+                stderr_chunks.append(chunk)
+        finally:
+            child.stderr.close()
+
+    stdout_thread = threading.Thread(target=_read_stdout, daemon=True)
+    stderr_thread = threading.Thread(target=_read_stderr, daemon=True)
+    stdout_thread.start()
+    stderr_thread.start()
+
+    stdout_lines: list[str] = []
     terminal: Optional[dict] = None
-    for line in proc.stdout.splitlines():
-        line = line.strip()
+    stdout_eof = False
+
+    def _stop_child(*, graceful: bool) -> None:
+        if child.poll() is None:
+            if graceful:
+                child.terminate()
+                try:
+                    child.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+            else:
+                child.kill()
+                child.wait()
+        stdout_thread.join(timeout=2)
+        stderr_thread.join(timeout=2)
+
+    def _handle_stdout_line(raw_line: str) -> None:
+        nonlocal terminal
+        stdout_lines.append(raw_line)
+        line = raw_line.strip()
         if not line:
-            continue
+            return
         try:
             obj = json.loads(line)
         except json.JSONDecodeError:
-            continue
+            return
+        if not isinstance(obj, dict):
+            return
         if "ok" in obj:
             terminal = obj
         elif "progress" in obj and progress_cb is not None:
@@ -395,13 +431,67 @@ def run_index(
                 )
             )
 
-    if proc.returncode != 0:
-        raise _parse_error_from_stderr(proc.stderr, terminal, proc.returncode)
+    def _collect_queued_stdout() -> None:
+        nonlocal stdout_eof
+        while True:
+            try:
+                item = stdout_queue.get_nowait()
+            except queue.Empty:
+                return
+            if item is None:
+                stdout_eof = True
+            else:
+                stdout_lines.append(item)
+
+    deadline = time.monotonic() + timeout_sec
+    try:
+        while not stdout_eof or child.poll() is None:
+            if cancel_check is not None and cancel_check():
+                _stop_child(graceful=True)
+                _collect_queued_stdout()
+                stdout_text = "".join(stdout_lines)
+                stderr_text = "".join(stderr_chunks)
+                raise DnaIndexerError(
+                    "CANCELLED",
+                    "dna-indexer operation was cancelled",
+                    {"stdout": stdout_text[-500:], "stderr": stderr_text[-500:]},
+                )
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                _stop_child(graceful=False)
+                raise subprocess.TimeoutExpired(cmd, timeout_sec)
+            if not stdout_eof:
+                try:
+                    item = stdout_queue.get(timeout=min(0.05, remaining))
+                except queue.Empty:
+                    continue
+                if item is None:
+                    stdout_eof = True
+                else:
+                    _handle_stdout_line(item)
+            else:
+                try:
+                    child.wait(timeout=min(0.05, remaining))
+                except subprocess.TimeoutExpired:
+                    continue
+    except BaseException:
+        if child.poll() is None:
+            _stop_child(graceful=False)
+        raise
+
+    stdout_thread.join(timeout=2)
+    stderr_thread.join(timeout=2)
+    stdout = "".join(stdout_lines)
+    stderr = "".join(stderr_chunks)
+    returncode = child.returncode if child.returncode is not None else 0
+
+    if returncode != 0:
+        raise _parse_error_from_stderr(stderr, terminal, returncode)
 
     if terminal is None:
         raise DnaIndexerError(
             "GENBANK_PARSE_FAILED",
-            f"dna-indexer exited cleanly but produced no terminal status. stdout={proc.stdout!r}",
+            f"dna-indexer exited cleanly but produced no terminal status. stdout={stdout!r}",
         )
     if not terminal.get("ok"):
         raise DnaIndexerError(
@@ -410,7 +500,10 @@ def run_index(
             terminal,
         )
 
-    paths = terminal.get("paths", {})
+    raw_paths = terminal.get("paths")
+    paths = raw_paths if isinstance(raw_paths, dict) else {}
+    raw_gff = paths.get("gff3_gz")
+    raw_tbi = paths.get("tbi")
     return DnaIndexerResult(
         length=int(terminal["length"]),
         feature_count=int(terminal["feature_count"]),
@@ -418,8 +511,8 @@ def run_index(
         fa_path=Path(paths.get("fa", out_dir / f"{name}.fa.gz")),
         fai_path=Path(paths.get("fai", out_dir / f"{name}.fa.gz.fai")),
         gzi_path=Path(paths.get("gzi", out_dir / f"{name}.fa.gz.gzi")),
-        gff_gz_path=Path(paths.get("gff3_gz", out_dir / f"{name}.gff3.gz")),
-        tbi_path=Path(paths.get("tbi", out_dir / f"{name}.gff3.gz.tbi")),
+        gff_gz_path=Path(raw_gff) if raw_gff else None,
+        tbi_path=Path(raw_tbi) if raw_tbi else None,
         annotation_rows=(
             int(terminal["annotation_rows"])
             if terminal.get("annotation_rows") is not None

@@ -5,6 +5,7 @@ the validated domain contract and synchronous scientific execution.
 """
 
 import asyncio
+import logging
 import os
 import shutil
 import stat as stat_mod
@@ -234,7 +235,9 @@ class PlannotateService(ServiceDefinition):
 
                 db_downloaded = databases_exist()
             except Exception:
-                pass
+                logging.getLogger(__name__).warning(
+                    "Failed to check annotation database status", exc_info=True
+                )
 
         return {
             "downloaded": db_downloaded,

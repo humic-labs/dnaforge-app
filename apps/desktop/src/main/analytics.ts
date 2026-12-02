@@ -1,3 +1,4 @@
+import { DOWNLOAD_OPEN_PENDING, LOCAL_DOWNLOAD_OPEN_PENDING } from './download-open-settings';
 import {
   publishWorkspaceSyncRestoreTelemetry,
   purgeWorkspaceSyncRestoreTelemetry,
@@ -395,6 +396,9 @@ export function persistAnalyticsConsent(
     statement.run('analytics_consent_version', ANALYTICS_CONSENT_VERSION, updatedAt);
     statement.run('analytics_consent_basis', committedBasis, updatedAt);
     if (!enabled) {
+      database
+        .prepare('DELETE FROM settings WHERE key IN (?, ?)')
+        .run(DOWNLOAD_OPEN_PENDING, LOCAL_DOWNLOAD_OPEN_PENDING);
       statement.run(FEEDBACK_CONSENT_SCOPE, randomUUID(), updatedAt);
       database.prepare('DELETE FROM settings WHERE key = ?').run(OPTIONAL_CONTEXT_KEY);
 
@@ -1948,7 +1952,16 @@ function emitWithContext(
 ): void {
   if (!client || !analyticsEnabled) return;
   const capture = prepareSdkCapture(queued, context);
-  if (capture) client.capture(capture);
+  if (!capture) return;
+  if (
+    capture.event === 'desktop_main_error_captured' &&
+    capture.properties?.feature_area === 'reliability' &&
+    capture.properties?.fatal === true
+  ) {
+    void client.captureImmediate(capture);
+  } else {
+    client.capture(capture);
+  }
 }
 
 async function boundedShutdown(posthog: PostHog): Promise<void> {

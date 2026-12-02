@@ -178,14 +178,16 @@ async def _service_lifespan(app: FastAPI) -> AsyncGenerator:
     external_service.register(
         PaperSourceProvider(client=replay_client, resolver=replay_resolver)
     )
-    external_service.register(UcscProvider(client=replay_client))
+    external_service.register(
+        UcscProvider(client=replay_client, resolver=replay_resolver)
+    )
     external_routes.set_service(external_service)
     external_service.start_background_cache_maintenance()
 
+    compute_service: ComputeService | None = None
     try:
-        compute_routes.set_service(
-            ComputeService.from_manifest_dir(rest_client=replay_client)
-        )
+        compute_service = ComputeService.from_manifest_dir(rest_client=replay_client)
+        compute_routes.set_service(compute_service)
     except (
         Exception
     ) as exc:  # noqa: BLE001 - degrade to "no providers", keep the sidecar up
@@ -228,6 +230,8 @@ async def _service_lifespan(app: FastAPI) -> AsyncGenerator:
                     app.state.mcp_http_internal_port = mcp_http_internal_port
                     yield
     finally:
+        if compute_service is not None:
+            await compute_service.aclose()
         await external_service.aclose()
         if replay_client is not None:
             await replay_client.aclose()

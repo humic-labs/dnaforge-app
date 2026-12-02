@@ -283,7 +283,55 @@ describe('PixiLinearRenderer render-loop guards  frozen-frame)', () => {
     expect(renderer.screenToBoundaryBp?.(800, 0, state)).toBe(1000);
     expect(renderer.screenToBoundaryBp?.(160, 0, state)).toBe(200);
     expect(renderer.screenToBp(800, 0, state)).toBe(999);
+
+    const zoomed = { ...state, zoom: 10, viewOffset: 0 };
+    expect(renderer.screenToBp(6, 0, zoomed)).toBe(0);
+    expect(renderer.screenToBoundaryBp(6, 0, zoomed)).toBe(1);
     renderer.destroy();
+  });
+
+  it('translates an unspliced origin-wrapping circular CDS when viewing its head segment', async () => {
+    const seq = 'AAAGGTTAA' + 'C'.repeat(988) + 'ATG';
+    const genome: Genome = {
+      name: 'circular-origin-wrap',
+      length: seq.length,
+      circular: true,
+      sequence: seq,
+      features: [
+        {
+          id: 1,
+          type: 'CDS',
+          start: 997,
+          end: 9,
+          direction: 'forward',
+          displayName: 'originCDS',
+          color: 0x3399cc,
+          lane: 0,
+        },
+      ],
+    };
+    const state: RenderState = {
+      ...createState(),
+      zoom: 25,
+      viewOffset: 0,
+      viewportRange: [0, 40],
+    };
+    const renderer = new PixiLinearRenderer();
+    await renderer.init(
+      {
+        stage: new Container(),
+        canvas: document.createElement('canvas'),
+      } as unknown as Application,
+      genome,
+      () => state
+    );
+    try {
+      renderer.render(state);
+      const snapshot = codonDebugSnapshot(renderer);
+      expect(snapshot.letterSample).toEqual(expect.arrayContaining(['K', 'G', '*']));
+    } finally {
+      renderer.destroy();
+    }
   });
   it('prepares registered track programs at renderer init and immediately after init', async () => {
     const state = createState();
@@ -1694,7 +1742,7 @@ describe('PixiLinearRenderer viewport range', () => {
       expect(actualCenter).toBeCloseTo(center, 6);
       expect(actualCenter - actualSpan / 2).toBeCloseTo(start, 6);
       expect(actualCenter + actualSpan / 2).toBeCloseTo(start + span, 6);
-      expect(renderer.screenToBp(width / 2, 0, state)).toBe(Math.round(center));
+      expect(renderer.screenToBp(width / 2, 0, state)).toBe(Math.floor(center));
       expect(renderer.screenToBoundaryBp(width / 2, 0, state)).toBe(Math.round(center));
       renderer.destroy();
     }

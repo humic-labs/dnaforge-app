@@ -47,7 +47,14 @@ vi.mock('./molstar/renderPlanInvariant', () => ({
 }));
 
 import { MolstarViewer } from './MolstarViewer';
-import { clearViewerCache } from './viewerCache';
+import {
+  clearViewerCache,
+  deleteCachedViewer,
+  getViewerCacheKey,
+  pendingCreations,
+  recordCacheInsert,
+  type CachedViewer,
+} from './viewerCache';
 import {
   createStructureViewStateFromRecipe,
   createQueryInComplexSurfaceRecipe,
@@ -183,4 +190,57 @@ describe('MolstarViewer in-flight load stability', () => {
       expect(loadMocks.createViewerContainer).toHaveBeenCalledTimes(1);
     }
   );
+
+  it('clears pendingCreations and notifies onError when createViewerContainer rejects', async () => {
+    const cacheKey = getViewerCacheKey('structure:file:reject-case', 'tab:reject');
+    loadMocks.createViewerContainer.mockRejectedValueOnce(new Error('WebGL setup exploded'));
+    const onError = vi.fn();
+
+    render(
+      <MolstarViewer
+        structureData="data_REJECT"
+        structureDataFormat="mmcif"
+        structureKeyOverride="structure:file:reject-case"
+        viewerInstanceId="tab:reject"
+        height={400}
+        onError={onError}
+      />
+    );
+
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(pendingCreations.has(cacheKey)).toBe(false);
+  });
+
+  it('clears pendingCreations and retries a waiting viewer when its in-flight cache entry is evicted', async () => {
+    const cacheKey = getViewerCacheKey('structure:file:evict-case', 'tab:evict');
+    const container = document.createElement('div');
+    const loadingEntry: CachedViewer = {
+      container,
+      plugin: null,
+      isLoading: true,
+      error: null,
+      lastUsed: Date.now(),
+    };
+    loadMocks.createViewerContainer.mockImplementationOnce(async () => loadingEntry);
+
+    render(
+      <MolstarViewer
+        structureData="data_EVICT"
+        structureDataFormat="mmcif"
+        structureKeyOverride="structure:file:evict-case"
+        viewerInstanceId="tab:evict"
+        height={400}
+      />
+    );
+
+    await waitFor(() => expect(loadMocks.createViewerContainer).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(pendingCreations.has(cacheKey)).toBe(true));
+
+    act(() => {
+      recordCacheInsert(cacheKey, loadingEntry);
+      deleteCachedViewer(cacheKey, 'test-lru-eviction');
+    });
+
+    await waitFor(() => expect(loadMocks.createViewerContainer).toHaveBeenCalledTimes(2));
+  });
 });

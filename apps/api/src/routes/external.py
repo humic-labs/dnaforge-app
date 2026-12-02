@@ -75,9 +75,9 @@ from ..variant_source_operation_contract import (
     variant_assembly_revision,
 )
 from .mcp_auth import (
+    active_session_grant_capabilities,
     check_session,
     effective_capabilities_for_session_request,
-    session_grant_capabilities,
 )
 
 
@@ -119,11 +119,13 @@ def _require_requested_capabilities(
     _enforce_session_grant_capabilities(required)
 
 
-def _enforce_session_grant_capabilities(required: list[str]) -> None:
-    grant = session_grant_capabilities()
-    if grant is None or has_required_capabilities(grant, required):
-        return
-    raise _capability_denied_http(CapabilityDenied(required=required, granted=grant))
+def _enforce_session_grant_capabilities(required: list[str]) -> list[str]:
+    grant = active_session_grant_capabilities()
+    if grant is not None and has_required_capabilities(grant, required):
+        return grant
+    raise _capability_denied_http(
+        CapabilityDenied(required=required, granted=grant or [])
+    )
 
 
 router = APIRouter(prefix="/external", tags=["External Resources"])
@@ -2544,6 +2546,20 @@ def _remote_variant_query_http(exc: Exception) -> HTTPException:
     )
 
 
+LOCAL_PATH_AUTHORITY_SECRET_ENV = "DNAFORGE_LOCAL_PATH_AUTHORITY_SECRET"
+
+
+def _local_path_authority_secret() -> str | None:
+    session_token = os.environ.get("DNAFORGE_MCP_SESSION_TOKEN", "")
+    dedicated = os.environ.get(LOCAL_PATH_AUTHORITY_SECRET_ENV, "").strip()
+    if dedicated and dedicated != session_token:
+        return dedicated
+    human_token = os.environ.get("DNAFORGE_HUMAN_OPERATION_TOKEN", "").strip()
+    if human_token and human_token != session_token:
+        return human_token
+    return None
+
+
 def _enforce_local_indexed_source_authority(
     body: IndexedTrackAdmissionRequestModel,
 ) -> None:
@@ -2555,7 +2571,12 @@ def _enforce_local_indexed_source_authority(
             )
         return
 
-    session_token = os.environ.get("DNAFORGE_MCP_SESSION_TOKEN")
+    signing_secret = _local_path_authority_secret()
+    if signing_secret is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Local indexed source authority is not configured.",
+        )
     if body.source is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -2566,12 +2587,10 @@ def _enforce_local_indexed_source_authority(
         "utf-8"
     )
     expected = hmac.new(
-        (session_token or "").encode("utf-8"), payload, hashlib.sha256
+        signing_secret.encode("utf-8"), payload, hashlib.sha256
     ).hexdigest()
-    if (
-        not body.local_path_authority
-        or not session_token
-        or not hmac.compare_digest(body.local_path_authority, expected)
+    if not body.local_path_authority or not hmac.compare_digest(
+        body.local_path_authority, expected
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -2814,7 +2833,10 @@ def _parse_native_byte_range(
 
     if not value.startswith("bytes=") or "," in value:
         raise _native_range_not_satisfiable(byte_length)
-    start_text, end_text = value.removeprefix("bytes=").split("-", 1)
+    bounds = value.removeprefix("bytes=").split("-", 1)
+    if len(bounds) != 2:
+        raise _native_range_not_satisfiable(byte_length)
+    start_text, end_text = bounds
     if not start_text:
         if not end_text.isdigit() or int(end_text) < 1:
             raise _native_range_not_satisfiable(byte_length)
@@ -3887,13 +3909,14 @@ async def get_rcsb_structure_poster(
     x_dnaforge_session: str | None = Header(default=None, alias="X-DNAForge-Session"),
 ) -> Response:
     _enforce_session(x_dnaforge_session)
-    _enforce_session_grant_capabilities([Capability.EXTERNAL_FETCH_STRUCTURE.value])
+    required = [Capability.EXTERNAL_FETCH_STRUCTURE.value]
+    _enforce_session_grant_capabilities(required)
     service = _service_or_raise()
     try:
         result = await service.fetch_rcsb_poster(
             pdb_id=pdb_id,
             poster_kind=poster_kind,
-            granted_capabilities=[Capability.EXTERNAL_FETCH_STRUCTURE.value],
+            granted_capabilities=_effective_external_capabilities(required),
         )
     except CapabilityDenied as exc:
         raise _capability_denied_http(exc) from exc
@@ -3924,14 +3947,15 @@ async def get_alphafold_structure_poster(
     x_dnaforge_session: str | None = Header(default=None, alias="X-DNAForge-Session"),
 ) -> Response:
     _enforce_session(x_dnaforge_session)
-    _enforce_session_grant_capabilities([Capability.EXTERNAL_FETCH_STRUCTURE.value])
+    required = [Capability.EXTERNAL_FETCH_STRUCTURE.value]
+    _enforce_session_grant_capabilities(required)
     service = _service_or_raise()
     try:
         result = await service.fetch_alphafold_poster(
             accession=accession,
             fragment=fragment,
             version=version,
-            granted_capabilities=[Capability.EXTERNAL_FETCH_STRUCTURE.value],
+            granted_capabilities=_effective_external_capabilities(required),
         )
     except CapabilityDenied as exc:
         raise _capability_denied_http(exc) from exc

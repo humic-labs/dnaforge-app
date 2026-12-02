@@ -66,7 +66,7 @@ describe('single-allele protein products', () => {
     expect(
       derive({
         ...change,
-        position: 3,
+        position: 4,
         type: 'insertion',
         referenceBase: '',
         alternateBase: 'TCC',
@@ -76,6 +76,22 @@ describe('single-allele protein products', () => {
       status: 'complete',
       sequence: 'MSKG',
       alternateToReference: [0, null, 1, 2],
+    });
+  });
+  it('anchors pairwise-alignment insertions before the reported 1-based position', () => {
+    expect(
+      derive({
+        ...change,
+        position: 7,
+        type: 'insertion',
+        referenceBase: '',
+        alternateBase: 'CCC',
+        length: 3,
+      })
+    ).toMatchObject({
+      status: 'complete',
+      sequence: 'MKPG',
+      alternateToReference: [0, 1, null, 2],
     });
   });
   it('deletes an entire codon and preserves the downstream correspondence', () => {
@@ -176,7 +192,7 @@ describe('single-allele protein products', () => {
       derive(
         {
           ...change,
-          position: 9,
+          position: 10,
           type: 'insertion',
           referenceBase: '',
           alternateBase: 'GGA',

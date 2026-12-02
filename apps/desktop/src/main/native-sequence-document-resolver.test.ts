@@ -69,6 +69,25 @@ async function loose(path = join(root, 'ordinary.gb')) {
   return path;
 }
 
+it('resolves an active Sanger trace through the same native sequence document owner', async () => {
+  const path = await loose(join(root, 'read.ab1'));
+  db.prepare("UPDATE catalog_entities SET type='trace' WHERE id=?").run(target.targetDocumentId);
+  db.prepare("UPDATE catalog_entity_files SET file_kind='trace' WHERE entity_id=?").run(
+    target.targetDocumentId
+  );
+  await expect(resolve(target)).resolves.toMatchObject({
+    documentId: target.targetDocumentId,
+    sourcePath: path,
+    workspaceRoot: root,
+  });
+});
+
+it('refuses a trace identity attached to another file representation', async () => {
+  await loose();
+  db.prepare("UPDATE catalog_entities SET type='trace' WHERE id=?").run(target.targetDocumentId);
+  await expect(resolve(target)).rejects.toThrow(/trace.*binding/i);
+});
+
 function catalog(path: string, fileKind = 'genbank') {
   db.prepare(
     `INSERT INTO catalog_entities
@@ -721,7 +740,9 @@ describe('native sequence document lookup without a view', () => {
 
   it('refuses a replaced package with another identity', async () => {
     await managed('another-document');
-    await expect(resolve(target)).rejects.toThrow(/identity/i);
+    await expect(resolve(target)).rejects.toThrow(
+      'SEQUENCE_DOCUMENT_BINDING_CHANGED: The package on disk does not match the target document identity.'
+    );
   });
 
   it('requires package migration before native editing and leaves the old format untouched', async () => {

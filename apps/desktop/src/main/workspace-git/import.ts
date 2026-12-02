@@ -1,3 +1,13 @@
+import { SOURCE_DOCUMENT_MARKER_PATH } from '../../shared/source-document-package';
+import {
+  readSourcePackageAtRoot,
+  prepareSourceDocumentPackage,
+  sourceDocumentFamily,
+} from '../source-document-package-store';
+import { importSourceDocumentPackage } from './source-document-promotion';
+import { tmpdir } from 'node:os';
+import { MOLECULAR_DOCUMENT_SUFFIX, parseMolecularDocument } from '../../shared/molecular-document';
+import { MolecularDocumentLibrary } from '../molecular-document-library';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, createReadStream, existsSync, type Stats } from 'node:fs';
 import {
@@ -26,6 +36,7 @@ import {
   MANAGED_WORKSPACE_MARKER,
   type ImportContentRequest,
   type ImportFileRequest,
+  type ImportFileAsWorkspaceRequest,
   type ImportFileResult,
   type ImportSequenceContentRequest,
   type ImportSequenceContentResult,
@@ -39,13 +50,12 @@ import {
   beginQuickLookPromotionWrite,
   beginQuickLookRendererMutationBlock,
   commitAllIfDirty,
+  commitPathsIfDirty,
   initManagedRepo,
   QUICK_LOOK_PROMOTION_OWNER_FILE,
   type QuickLookPromotionWriteLease,
   withManagedWorkspaceMutationLock,
 } from './index';
-import { materializeCoordinatePackage } from './coordinate-package-import';
-import { packagedCoordinateFormat } from '../../shared/default-molecular-view';
 import {
   existingPlasmidPackageRootForProduct,
   inspectSequenceFileSha256,
@@ -60,6 +70,7 @@ import { convertTreeToPlasmidPackages, type ConvertTreeResult } from './convert-
 import {
   fromPackageRelative,
   parseSequencePackageDocument,
+  serializeSequencePackageDocument,
   sequencePackageMetaPaths,
   sequencePackagePaths,
   sequencePrimerArtifactLookupPaths,
@@ -79,6 +90,10 @@ import {
   rememberOriginalDefaultProject,
   resolveOriginalDefaultProject,
 } from '../original-default-project';
+import {
+  retainSequencePackagesInOrder,
+  stageNewProjectSequenceRevisions,
+} from '../retain-sequence-package';
 import { findKnownWorkspaceRoot } from './known-workspace-scope';
 import { benchlingProjectionLayoutPolicy } from './benchling-projection-layout';
 import { withKnownWorkspacePathMutation } from '../workspace-sync-mutation-lease';
@@ -254,11 +269,14 @@ interface QuickLookWorkspacePreparationRecord {
 }
 
 export interface QuickLookWorkspacePreparationDeps extends ImportFileIntoWorkspaceDeps {
+  readonly deferredPackageRoots?: string[];
   readonly preparationJournalRoot: string;
   readonly packagePromotionJournalRoot: string;
 }
 
 export interface QuickLookPackageImportDeps extends ImportFileIntoWorkspaceDeps {
+  readonly deferredPackageRoots?: string[];
+  readonly independentCopies?: boolean;
   readonly promotionJournalRoot: string;
 }
 
@@ -497,6 +515,13 @@ async function verifyPromotedPackage(
     );
     actualFiles.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
     if (JSON.stringify(actualFiles) !== JSON.stringify(expected)) return false;
+    if (expected.some((file) => file.relativePath === SOURCE_DOCUMENT_MARKER_PATH)) {
+      const { descriptor } = await readSourcePackageAtRoot(candidateRoot, true);
+      return (
+        relative(descriptor.packageRoot, descriptor.entryPath).split(sep).join('/') ===
+        productRelativePath
+      );
+    }
     const document = parseSequencePackageDocument(
       await readFile(fromPackageRelative('.forge/plasmid.json', candidateRoot), 'utf8')
     );
@@ -507,6 +532,21 @@ async function verifyPromotedPackage(
   } catch {
     return false;
   }
+}
+
+async function completedPublishedPackageMatches(
+  record: QuickLookPromotionRecord,
+  installedId?: string
+) {
+  if (!installedId)
+    return verifyPromotedPackage(record.candidateRoot, record.productRelativePath, record.files);
+  if (!identityMatches(record, await physicalDirectoryIdentity(record.candidateRoot))) return false;
+  const { descriptor } = await readSourcePackageAtRoot(record.candidateRoot, false);
+  return (
+    descriptor.packageId === installedId &&
+    relative(descriptor.packageRoot, descriptor.entryPath).split(sep).join('/') ===
+      record.productRelativePath
+  );
 }
 
 function isCanonicalPromotionCandidate(record: QuickLookPromotionRecord): boolean {
@@ -741,6 +781,7 @@ export interface ImportManagedWorkspaceDeps {
 export interface ImportFileIntoWorkspaceDeps {
   db: Database.Database;
   managedRootDir: string;
+  mutationLease?: () => void;
   sequenceImportFileOps?: {
     link?: (existingPath: string, newPath: string) => Promise<void>;
     mkdir?: (path: string) => Promise<void>;
@@ -773,6 +814,31 @@ async function assertKnownImportDestination(
     throw new Error('Refusing to import into an unknown project root.');
   }
   assertSharedProjectContentWritable(deps.db, workspaceRoot);
+}
+
+async function retainImportedPackages(
+  deps: Pick<QuickLookPackageImportDeps, 'db' | 'managedRootDir' | 'deferredPackageRoots'>,
+  targetRoot: string,
+  packageRoots: readonly string[]
+): Promise<void> {
+  if (packageRoots.length === 0) return;
+  if (deps.deferredPackageRoots) {
+    deps.deferredPackageRoots.push(...packageRoots);
+    return;
+  }
+  const workspaceRoot = await findKnownWorkspaceRoot(targetRoot, deps);
+  if (!workspaceRoot) throw new Error('The imported package has no owning project.');
+  const physicalWorkspace = await realpath(workspaceRoot);
+  await retainSequencePackagesInOrder(deps.db, {
+    workspaceRoot: physicalWorkspace,
+    packageRoots,
+  });
+}
+
+function sequenceRootsFromPackageFiles(paths: readonly string[]): string[] {
+  return paths.flatMap((path) =>
+    sequencePackageMetaPaths(dirname(dirname(path))).includes(path) ? [dirname(dirname(path))] : []
+  );
 }
 
 interface WorkspaceRow {
@@ -834,6 +900,11 @@ export async function importIntoManagedWorkspaceRepo(
             err
           );
         }
+        await retainImportedPackages(
+          deps,
+          existing.path,
+          sequenceRootsFromPackageFiles(requiredGitFiles)
+        );
         if (conversionCompleted) {
           const commitOid = await commitManagedChanges(
             existing.path,
@@ -939,6 +1010,7 @@ export async function importIntoManagedWorkspaceRepo(
        last_opened_at = excluded.last_opened_at`
   ).run(displayName, repoPath, workspaceUuid, originPath, createdAt, createdAt);
 
+  await retainImportedPackages(deps, repoPath, sequenceRootsFromPackageFiles(requiredGitFiles));
   return {
     workspaceUuid,
     repoPath,
@@ -982,7 +1054,12 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
   snapshot: VerifiedQuickLookPackageSnapshot,
   targetRoot: string,
   deps: QuickLookPackageImportDeps,
-  options: { readonly commit?: boolean; readonly recover?: boolean },
+  options: {
+    readonly commit?: boolean;
+    readonly recover?: boolean;
+    readonly packageName?: string;
+    readonly publicationKey?: string;
+  },
   lockManagedWorkspace: boolean
 ): Promise<ImportFileResult> {
   const realTarget = await realpath(targetRoot);
@@ -1001,12 +1078,21 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
   const expectedFiles = new Map(
     snapshot.files.map((file) => [file.relativePath, file.sha256] as const)
   );
-  if (
-    !expectedFiles.has('.forge/plasmid.json') ||
-    !expectedFiles.has(snapshot.productRelativePath)
-  ) {
+  const markerRelativePath = expectedFiles.has(SOURCE_DOCUMENT_MARKER_PATH)
+    ? SOURCE_DOCUMENT_MARKER_PATH
+    : '.forge/plasmid.json';
+  if (!expectedFiles.has(markerRelativePath) || !expectedFiles.has(snapshot.productRelativePath)) {
     throw new Error('Quick Look package manifest is incomplete.');
   }
+
+  const retainPublishedSequences = (packageRoot: string) =>
+    retainImportedPackages(
+      deps,
+      targetRoot,
+      sequenceRootsFromPackageFiles(
+        snapshot.files.map((file) => fromPackageRelative(file.relativePath, packageRoot))
+      )
+    );
 
   const productName = basename(snapshot.productRelativePath);
   const productExtension = extname(productName);
@@ -1014,14 +1100,19 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
     ? productName.slice(0, productName.length - productExtension.length)
     : productName;
   const packageStem =
-    rawStem
+    (options.packageName ?? rawStem)
       .trim()
       .replace(/[/\\:*?"<>|]+/gu, '-')
       .replace(/^[.\s]+|[.\s]+$/gu, '') || 'Imported sequence';
 
   const mutationRoot = findManagedRepoRoot(realTarget) ?? realTarget;
   const operation = async (): Promise<ImportFileResult> => {
-    const recordKey = promotionRecordKey(snapshot, realTarget);
+    const sourceKey = options.publicationKey ?? promotionRecordKey(snapshot, realTarget);
+    const recordKey = deps.independentCopies
+      ? createHash('sha256')
+          .update('independent:' + sourceKey)
+          .digest('hex')
+      : sourceKey;
     const recordPath = join(deps.promotionJournalRoot, `${recordKey}.json`);
     if (options.recover !== false && (await lstat(recordPath).catch(() => null))) {
       await recoverPromotionRecord(recordPath, deps);
@@ -1030,18 +1121,18 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
     if (
       priorRecord?.state === 'completed' &&
       priorRecord.recordKey === recordKey &&
-      promotionRecordMatchesSnapshot(priorRecord, snapshot, realTarget) &&
+      priorRecord.realTarget === realTarget &&
+      (deps.independentCopies ||
+        options.publicationKey ||
+        promotionRecordMatchesSnapshot(priorRecord, snapshot, realTarget)) &&
       isCanonicalPromotionCandidate(priorRecord) &&
-      (await verifyPromotedPackage(
-        priorRecord.candidateRoot,
-        priorRecord.productRelativePath,
-        priorRecord.files
-      ))
+      (await completedPublishedPackageMatches(priorRecord, options.publicationKey))
     ) {
       const destPath = fromPackageRelative(
         priorRecord.productRelativePath,
         join(targetRoot, priorRecord.candidateName)
       );
+      if (lockManagedWorkspace) await retainPublishedSequences(priorRecord.candidateRoot);
       return {
         destPath,
         relPath: relative(targetRoot, destPath),
@@ -1078,6 +1169,22 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         throw new Error(`Could not choose a collision-free package name for ${productName}.`);
       }
       const destinationIdentity = await physicalDirectoryIdentity(destinationPackageRoot);
+      let savedMarker: string | undefined;
+      let savedFiles = snapshot.files;
+      if (deps.independentCopies) {
+        const original = await readFile(join(sourceRoot, markerRelativePath));
+        if (
+          createHash('sha256').update(original).digest('hex') !==
+          expectedFiles.get(markerRelativePath)
+        )
+          throw new Error('The preview package metadata changed during import.');
+        const document = parseSequencePackageDocument(original.toString('utf8'));
+        savedMarker = serializeSequencePackageDocument({ ...document, id: randomUUID() });
+        const markerHash = createHash('sha256').update(savedMarker).digest('hex');
+        savedFiles = snapshot.files.map((file) =>
+          file.relativePath === markerRelativePath ? { ...file, sha256: markerHash } : file
+        );
+      }
       if (!destinationIdentity) {
         throw new Error('Quick Look promotion destination is not a physical directory.');
       }
@@ -1092,7 +1199,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         candidateDevice: destinationIdentity.device,
         candidateInode: destinationIdentity.inode,
         productRelativePath: snapshot.productRelativePath,
-        files: snapshot.files,
+        files: savedFiles,
         committed: false,
       };
       await writePromotionRecord(recordPath, promotionRecord);
@@ -1102,10 +1209,9 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         { flag: 'wx', mode: 0o600 }
       );
 
-      const markerRelativePath = '.forge/plasmid.json';
       const filesInPublicationOrder = [
-        ...snapshot.files.filter((file) => file.relativePath !== markerRelativePath),
-        ...snapshot.files.filter((file) => file.relativePath === markerRelativePath),
+        ...savedFiles.filter((file) => file.relativePath !== markerRelativePath),
+        ...savedFiles.filter((file) => file.relativePath === markerRelativePath),
       ];
       for (const file of filesInPublicationOrder) {
         const sourcePath = fromPackageRelative(file.relativePath, sourceRoot);
@@ -1115,7 +1221,9 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         }
         const destinationPath = fromPackageRelative(file.relativePath, destinationPackageRoot);
         await mkdir(dirname(destinationPath), { recursive: true });
-        await copyFile(sourcePath, destinationPath, fsConstants.COPYFILE_EXCL);
+        if (file.relativePath === markerRelativePath && savedMarker !== undefined)
+          await writeFile(destinationPath, savedMarker, { flag: 'wx' });
+        else await copyFile(sourcePath, destinationPath, fsConstants.COPYFILE_EXCL);
         if ((await sha256Stream(destinationPath)) !== file.sha256) {
           throw new Error(`Quick Look package changed while copying: ${file.relativePath}`);
         }
@@ -1125,7 +1233,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         !(await verifyPromotedPackage(
           destinationPackageRoot,
           snapshot.productRelativePath,
-          snapshot.files
+          savedFiles
         ))
       ) {
         throw new Error('Copied Quick Look package does not match its verified snapshot.');
@@ -1164,6 +1272,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
           error
         )
       );
+      if (lockManagedWorkspace) await retainPublishedSequences(lexicalPackageRoot);
       return {
         destPath,
         relPath,
@@ -1191,7 +1300,12 @@ export async function importQuickLookPackageIntoWorkspaceRoot(
   snapshot: VerifiedQuickLookPackageSnapshot,
   targetRoot: string,
   deps: QuickLookPackageImportDeps,
-  options: { readonly commit?: boolean; readonly recover?: boolean } = {}
+  options: {
+    readonly commit?: boolean;
+    readonly recover?: boolean;
+    readonly packageName?: string;
+    readonly publicationKey?: string;
+  } = {}
 ): Promise<ImportFileResult> {
   return importQuickLookPackageIntoWorkspaceRootInternal(snapshot, targetRoot, deps, options, true);
 }
@@ -1608,7 +1722,12 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
 
   const mutationRoot = findManagedRepoRoot(realTarget) ?? realTarget;
   return withQuickLookWorkspacePublicationLock(deps.db, mutationRoot, async () => {
-    const recordKey = quickLookSetRecordKey(snapshot, realTarget);
+    const sourceKey = quickLookSetRecordKey(snapshot, realTarget);
+    const recordKey = deps.independentCopies
+      ? createHash('sha256')
+          .update('independent:' + sourceKey)
+          .digest('hex')
+      : sourceKey;
     const recordPath = join(deps.promotionJournalRoot, `set-${recordKey}.json`);
     if (await lstat(recordPath).catch(() => null)) {
       await recoverQuickLookSetPromotionRecord(recordPath, deps);
@@ -1620,6 +1739,11 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
         isCanonicalQuickLookSetRecord(prior) &&
         (await verifyQuickLookSetAtRoot(prior, prior.finalRoot))
       ) {
+        await retainImportedPackages(
+          deps,
+          targetRoot,
+          prior.records.map((record) => join(prior.finalRoot, record.childName))
+        );
         return quickLookSetResult(prior, targetRoot);
       }
       throw new Error(
@@ -1712,7 +1836,20 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
           recordId: record.recordId,
           childName: basename(dirname(promoted.destPath)),
           productRelativePath: record.productRelativePath,
-          files: record.files,
+          files: deps.independentCopies
+            ? await Promise.all(
+                record.files.map(async (file) =>
+                  file.relativePath === '.forge/plasmid.json'
+                    ? {
+                        ...file,
+                        sha256: await sha256Stream(
+                          join(dirname(promoted.destPath), file.relativePath)
+                        ),
+                      }
+                    : file
+                )
+              )
+            : record.files,
         });
       }
       journal = { ...journal, records: recordEntries };
@@ -1745,6 +1882,12 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
       }
       journal = { ...journal, committed };
       await writeQuickLookSetRecord(recordPath, journal);
+      const completedGroupRoot = journal.finalRoot;
+      await retainImportedPackages(
+        deps,
+        targetRoot,
+        journal.records.map((record) => join(completedGroupRoot, record.childName))
+      );
       return quickLookSetResult(journal, targetRoot);
     } finally {
       if (!published && (await exactOwnedSetRoot(journal, stagingRoot))) {
@@ -1765,11 +1908,120 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
   });
 }
 
+function validateExactFileImport(request: ImportFileAsWorkspaceRequest): void {
+  if (request.preserveOriginal && !/^[a-f0-9]{64}$/.test(request.expectedSourceSha256 ?? '')) {
+    throw new Error('Reopen the file to import the same bytes shown in its preview.');
+  }
+}
+
+export function isSourceDocumentImport(
+  request: ImportFileRequest,
+  sourcePath = request.sourcePath
+) {
+  const family = sourceDocumentFamily(sourcePath);
+  const explicitDnaRegistration =
+    family === 'fasta' &&
+    !request.preserveOriginal &&
+    Boolean(request.expectedSourceSha256 || request.confirmedDnaSourceSha256);
+  return Boolean(family && !explicitDnaRegistration);
+}
+
+async function importTypedProjectFile(
+  request: ImportFileAsWorkspaceRequest,
+  targetRoot: string | null,
+  deps: ImportFileIntoWorkspaceDeps,
+  replacePath?: string
+) {
+  const sourcePath = await realpath(request.sourcePath);
+  const familyId = sourceDocumentFamily(sourcePath);
+  if (!familyId) throw new Error('This format has no source document package.');
+  const staging = await mkdtemp(join(tmpdir(), 'dnaforge-doc-import-'));
+  try {
+    const captured = await prepareSourceDocumentPackage(staging, { familyId, sourcePath });
+    if (request.expectedSourceSha256 && request.expectedSourceSha256 !== captured.sha256)
+      throw new Error('The selected file changed after preview. Reopen the original file.');
+    if (
+      replacePath &&
+      targetRoot &&
+      familyId === 'structure' &&
+      replacePath.endsWith(MOLECULAR_DOCUMENT_SUFFIX)
+    ) {
+      if (captured.presentation !== 'molecular-document')
+        throw new Error(
+          'These coordinates exceed the editable molecular document limit. Keep both to save the coordinate asset.'
+        );
+      const owner = await findKnownWorkspaceRoot(targetRoot, deps);
+      if (!owner) throw new Error('Choose a known project destination.');
+      const library = new MolecularDocumentLibrary({
+        db: () => deps.db,
+        mutationLease: deps.mutationLease,
+      });
+      const destination = { workspaceRoot: owner, path: replacePath };
+      const previous = await library.read(destination);
+      const next = parseMolecularDocument(await readFile(captured.entryPath, 'utf8'));
+      const entry = next.history[0];
+      await library.save({
+        destination,
+        expectedRevision: previous.revision,
+        document: {
+          ...previous.document,
+          currentReferenceId: entry.referenceId,
+          history: [
+            ...previous.document.history,
+            {
+              ...entry,
+              snapshot: {
+                ...entry.snapshot,
+                presentation: { ...entry.snapshot.presentation, id: previous.document.id },
+                source: { source: 'file', sourceId: 'sha256:' + captured.sha256 },
+              },
+            },
+          ],
+        },
+      });
+      const repoRoot = findManagedRepoRoot(owner);
+      const committed = repoRoot
+        ? (await commitPathsIfDirty(repoRoot, 'Update molecular coordinates', {
+            paths: [relative(repoRoot, replacePath).split(sep).join('/')],
+          })) !== null
+        : false;
+      return {
+        destPath: replacePath,
+        relPath: relative(targetRoot, replacePath),
+        committed,
+        replaced: true,
+        packageProductPaths: [replacePath],
+        workspaceRoot: owner,
+        createdWorkspaceName: null,
+        workspaceUuid: undefined,
+      };
+    }
+    if (replacePath)
+      throw new Error(
+        'This destination cannot be replaced by this document type. Keep both documents or choose a compatible project location.'
+      );
+    return await importSourceDocumentPackage(
+      staging,
+      captured.packageId,
+      targetRoot,
+      deps,
+      undefined,
+      true
+    );
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+
 export async function importFileIntoWorkspaceRoot(
   request: ImportFileRequest,
   deps: ImportFileIntoWorkspaceDeps
 ): Promise<ImportFileResult> {
   const { db, managedRootDir } = deps;
+
+  validateExactFileImport(request);
+  if (request.preserveOriginal && request.dedup && request.dedup.mode !== 'keep-both')
+    throw new Error('An original file import requires its own destination.');
 
   const realSource = await realpath(request.sourcePath);
   const sourceStat = await stat(realSource);
@@ -1805,6 +2057,22 @@ export async function importFileIntoWorkspaceRoot(
     };
   }
 
+  const family = sourceDocumentFamily(realSource);
+  if (isSourceDocumentImport(request, realSource)) {
+    const replacement =
+      dedupMode === 'replace' ? join(request.targetRoot, expectedRelPath ?? base) : undefined;
+    if (
+      !(
+        family === 'fasta' &&
+        replacement &&
+        (await existingPlasmidPackageRootForProduct(replacement))
+      )
+    ) {
+      const imported = await importTypedProjectFile(request, request.targetRoot, deps, replacement);
+      return { ...imported, relPath: relative(request.targetRoot, imported.destPath) };
+    }
+  }
+
   if (isWorkImportCandidate(realSource))
     assertIndependentWorkImport(realSource, await readFile(realSource, 'utf8'));
 
@@ -1820,6 +2088,7 @@ export async function importFileIntoWorkspaceRoot(
     await assertPhysicalWriteDestination(request.targetRoot, destPath);
     const overwritePackageRoot = await existingPlasmidPackageRootForProduct(destPath);
     if (overwritePackageRoot) {
+      await retainImportedPackages(deps, request.targetRoot, [overwritePackageRoot]);
       const looseImport = join(request.targetRoot, `.${stem}.import-${randomUUID()}${ext}`);
       let looseImportIdentity: PhysicalFileIdentity | undefined;
       try {
@@ -1897,7 +2166,7 @@ export async function importFileIntoWorkspaceRoot(
     }
   }
 
-  if (!materializedDuringReplace) {
+  if (!materializedDuringReplace && !request.preserveOriginal) {
     const copiedIdentity = await physicalFileIdentity(destPath);
     try {
       const materialized = await materializeImportedSequencePackages(destPath, undefined, {
@@ -1925,23 +2194,6 @@ export async function importFileIntoWorkspaceRoot(
     }
   }
 
-  if (!replaced && !packageProductPaths && packagedCoordinateFormat(relPath)) {
-    try {
-      const copiedIdentity = await physicalFileIdentity(destPath);
-      const packaged = await materializeCoordinatePackage(destPath, {
-        removeSource: (path) => unlinkIfIdentityMatches(path, copiedIdentity),
-      });
-      if (packaged.converted) {
-        destPath = packaged.productPath;
-        relPath = relative(request.targetRoot, packaged.productPath);
-      } else if (packaged.skippedReason) {
-        console.warn(`[importFile] kept ${relPath} as a coordinate file:`, packaged.skippedReason);
-      }
-    } catch (err) {
-      console.warn(`[importFile] imported ${relPath} but could not make a molecular view:`, err);
-    }
-  }
-
   let committed = false;
   const repoRoot = findManagedRepoRoot(request.targetRoot);
   if (repoRoot) {
@@ -1955,6 +2207,11 @@ export async function importFileIntoWorkspaceRoot(
     }
   }
 
+  await retainImportedPackages(
+    deps,
+    request.targetRoot,
+    (packageProductPaths ?? []).map((path) => dirname(path))
+  );
   return {
     destPath,
     relPath,
@@ -2002,14 +2259,7 @@ interface NativeSequenceImportOptions {
   requireConverted: boolean;
   reportCommitFailure: boolean;
   replacementRelPath?: string;
-}
-
-let sequenceImportBeforeClaimForTest: ((logicalPath: string) => Promise<void>) | undefined;
-
-export function setSequenceImportBeforeClaimForTest(
-  observer: ((logicalPath: string) => Promise<void>) | undefined
-): void {
-  sequenceImportBeforeClaimForTest = observer;
+  beforeClaim?: (logicalPath: string) => Promise<void>;
 }
 
 function importSequenceRefused(
@@ -2445,10 +2695,13 @@ class NativeSequenceImportTransaction {
   async run(): Promise<ImportSequenceContentResult> {
     try {
       await this.stageSource();
-      await sequenceImportBeforeClaimForTest?.(this.plan.logicalPath);
+      await this.options.beforeClaim?.(this.plan.logicalPath);
       await this.claimDestination();
+      if (this.plan.kind === 'replace-package')
+        await retainImportedPackages(this.deps, this.request.targetRoot, [this.plan.packageRoot]);
       const materialized = await this.materializeSource();
       await this.acceptMaterialization(materialized);
+      await retainImportedPackages(this.deps, this.request.targetRoot, this.packageRoots);
       const settlementFailure = await this.settleImport();
       return settlementFailure ?? (await this.commitAndBuildResult());
     } catch (error) {
@@ -3156,6 +3409,7 @@ export async function importContentIntoWorkspaceRoot(
     await assertPhysicalWriteDestination(request.targetRoot, destPath);
     const overwritePackageRoot = await existingPlasmidPackageRootForProduct(destPath);
     if (overwritePackageRoot) {
+      await retainImportedPackages(deps, request.targetRoot, [overwritePackageRoot]);
       const looseImport = join(request.targetRoot, `.${stem}.import-${randomUUID()}${ext}`);
       try {
         if (request.contentBytes) {
@@ -3243,6 +3497,11 @@ export async function importContentIntoWorkspaceRoot(
     }
   }
 
+  await retainImportedPackages(
+    deps,
+    request.targetRoot,
+    (packageProductPaths ?? []).map((path) => dirname(path))
+  );
   return {
     destPath,
     relPath,
@@ -3320,18 +3579,47 @@ export async function importFolderIntoWorkspaceRoot(
     }
   }
 
+  await retainImportedPackages(
+    deps,
+    request.targetRoot,
+    sequenceRootsFromPackageFiles(requiredGitFiles)
+  );
   return { destPath: destDir, relPath, committed };
 }
 
 export async function importFileAsNewManagedWorkspace(
-  sourceFile: string,
+  input: string | ImportFileAsWorkspaceRequest,
   deps: ImportFileIntoWorkspaceDeps
 ): Promise<ImportManagedWorkspaceResult> {
   const { db, managedRootDir } = deps;
+  const request = typeof input === 'string' ? { sourcePath: input } : input;
+  validateExactFileImport(request);
+  const sourceFile = request.sourcePath;
   const realSource = await realpath(sourceFile);
   const sourceStat = await stat(realSource);
   if (!sourceStat.isFile()) {
     throw new Error(`Cannot create a workspace from a non-file: ${sourceFile}`);
+  }
+
+  if (sourceDocumentFamily(realSource)) {
+    const promoted = await importTypedProjectFile(request, null, deps);
+    if (!promoted.workspaceUuid || !promoted.createdWorkspaceName)
+      throw new Error('The new source document project has no saved identity.');
+    const project = db
+      .prepare('SELECT created_at FROM workspaces WHERE path=?')
+      .get(promoted.workspaceRoot) as { created_at: number };
+    return {
+      workspaceUuid: promoted.workspaceUuid,
+      repoPath: promoted.workspaceRoot,
+      entryPath: promoted.destPath,
+      displayName: promoted.createdWorkspaceName,
+      originPath: realSource,
+      createdAt: project.created_at,
+      reused: false,
+      largeFilePolicy: 'copy',
+      largeFiles: [],
+      symlinkedLargeFiles: [],
+    };
   }
 
   if (isWorkImportCandidate(realSource))
@@ -3345,38 +3633,59 @@ export async function importFileAsNewManagedWorkspace(
   const createdAt = Date.now();
   const destName = base === MANAGED_WORKSPACE_MARKER ? `imported-${base}` : base;
 
-  await mkdir(repoPath, { recursive: true });
-  await copyFile(realSource, join(repoPath, destName));
+  await mkdir(managedRootDir, { recursive: true });
+  const containerPath = dirname(repoPath);
+  await mkdir(containerPath);
   let packageProductPaths: string[] | undefined;
+  let entryPath = join(repoPath, destName);
   try {
-    const materialized = await materializeImportedSequencePackages(join(repoPath, destName));
-    packageProductPaths = materialized.packages.map((pkg) => pkg.productPath);
-  } catch (err) {
-    console.warn(`[importFileAsNewWorkspace] copied ${destName} but could not package it:`, err);
-  }
-  await writeFile(
-    join(repoPath, MANAGED_WORKSPACE_MARKER),
-    `${JSON.stringify({ schema: 1, workspaceUuid, originPath: realSource, importedAt: createdAt }, null, 2)}\n`,
-    'utf8'
-  );
-  await initManagedRepo(repoPath);
-  await commitAllIfDirty(repoPath, 'Initial import', {
-    forceInclude: requiredGitFilesForProducts(packageProductPaths),
-  });
+    await mkdir(repoPath);
+    await copyFile(realSource, join(repoPath, destName));
+    await assertExpectedSourceDigest(join(repoPath, destName), request.expectedSourceSha256);
+    if (!request.preserveOriginal) {
+      try {
+        const materialized = await materializeImportedSequencePackages(join(repoPath, destName));
+        packageProductPaths = materialized.packages.map((pkg) => pkg.productPath);
+      } catch (err) {
+        console.warn(
+          `[importFileAsNewWorkspace] copied ${destName} but could not package it:`,
+          err
+        );
+      }
+    }
+    entryPath = packageProductPaths?.[0] ?? entryPath;
+    await writeFile(
+      join(repoPath, MANAGED_WORKSPACE_MARKER),
+      `${JSON.stringify({ schema: 1, workspaceUuid, originPath: realSource, importedAt: createdAt }, null, 2)}\n`,
+      'utf8'
+    );
+    await initManagedRepo(repoPath);
+    await commitAllIfDirty(repoPath, 'Initial import', {
+      forceInclude: requiredGitFilesForProducts(packageProductPaths),
+    });
 
-  db.prepare(
-    `INSERT INTO workspaces (name, path, repo_uuid, origin_path, created_at, last_opened_at)
+    db.prepare(
+      `INSERT INTO workspaces (name, path, repo_uuid, origin_path, created_at, last_opened_at)
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(path) DO UPDATE SET
        repo_uuid = excluded.repo_uuid,
        origin_path = excluded.origin_path,
        last_opened_at = excluded.last_opened_at`
-  ).run(displayName, repoPath, workspaceUuid, realSource, createdAt, createdAt);
+    ).run(displayName, repoPath, workspaceUuid, realSource, createdAt, createdAt);
+  } catch (error) {
+    await rm(containerPath, { recursive: true, force: true });
+    throw error;
+  }
 
+  await retainImportedPackages(
+    deps,
+    repoPath,
+    (packageProductPaths ?? []).map((path) => dirname(path))
+  );
   return {
     workspaceUuid,
     repoPath,
-    entryPath: packageProductPaths?.[0] ?? join(repoPath, destName),
+    entryPath,
     displayName,
     originPath: realSource,
     createdAt,
@@ -3698,19 +4007,29 @@ export async function activatePreparedQuickLookDestinationWorkspace(
     throw new Error('Prepared Quick Look destination journal no longer matches its workspace.');
   }
 
+  const publishRevisions = await stageNewProjectSequenceRevisions(
+    deps.db,
+    workspace.repoPath,
+    deps.deferredPackageRoots ?? []
+  );
   deps.db
-    .prepare(
-      `INSERT INTO workspaces
+    .transaction(() => {
+      const inserted = deps.db
+        .prepare(
+          `INSERT INTO workspaces
          (name, path, repo_uuid, origin_path, created_at, last_opened_at)
        VALUES (?, ?, ?, NULL, ?, ?)`
-    )
-    .run(
-      workspace.displayName,
-      workspace.repoPath,
-      workspace.workspaceUuid,
-      journal.createdAt,
-      Date.now()
-    );
+        )
+        .run(
+          workspace.displayName,
+          workspace.repoPath,
+          workspace.workspaceUuid,
+          journal.createdAt,
+          Date.now()
+        );
+      publishRevisions(Number(inserted.lastInsertRowid));
+    })
+    .immediate();
 
   await Promise.all([
     rm(join(workspace.workspaceContainerPath, QUICK_LOOK_WORKSPACE_OWNER_FILE), { force: true }),

@@ -46,7 +46,7 @@ export async function materializeCoordinatePackage(
   }
 }
 
-async function materializeCoordinatePackageWithJournal(
+export async function materializeCoordinatePackageWithJournal(
   coordinatePath: string,
   options: MolecularMigrationOptions & {
     removeSource: (path: string) => Promise<unknown>;
@@ -70,7 +70,10 @@ async function materializeCoordinatePackageWithJournal(
         await buildDefaultMolecularDocument({
           name: stem,
           format,
-          text: format === 'bcif' ? binaryCoordinateText(bytes) : bytes.toString('utf8'),
+          text:
+            format === 'bcif'
+              ? binaryCoordinateText(bytes)
+              : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
           createdAt: (options.now ?? Date.now)(),
           documentId: randomUUID(),
           referenceId: randomUUID(),
@@ -198,7 +201,7 @@ export async function convertTreeToMolecularPackages(
   return result;
 }
 
-const EXTENSION_NAMED_VIEW = /\.(pdb|ent|cif|mmcif|bcif)(\.dnaforge-molecular\.json)$/i;
+const EXTENSION_NAMED_VIEW = /\.(pdb|ent|cif|mmcif|mcif|bcif)(\.dnaforge-molecular\.json)$/i;
 
 export function extensionFreeMolecularViewPath(path: string): string | null {
   return EXTENSION_NAMED_VIEW.test(path) ? path.replace(EXTENSION_NAMED_VIEW, '$2') : null;

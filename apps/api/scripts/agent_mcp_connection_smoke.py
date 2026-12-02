@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.agent_workflow_harness.mcp_calls import (
+from tests.agent_workflow_harness.mcp_calls import (
     mcp_tool_job_metadata,
     require_mcp_tool_success,
 )

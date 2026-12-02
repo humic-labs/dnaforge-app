@@ -32,7 +32,17 @@ export interface ConversationLedgerWriterOptions {
   rootDir: string;
   now?: () => number;
   eventIdGenerator?: (nowMs: number) => string;
+  manifestFlushIntervalMs?: number;
 }
+
+const DEFAULT_MANIFEST_FLUSH_INTERVAL_MS = 500;
+
+const STREAMING_DELTA_EVENT_TYPES = new Set([
+  'text-delta',
+  'reasoning-delta',
+  'tool-input-delta',
+  'session/update',
+]);
 
 function conversationFileName(conversationId: string): string {
   return `${createHash('sha256').update(conversationId).digest('hex')}.jsonl`;
@@ -41,12 +51,26 @@ function conversationFileName(conversationId: string): string {
 function parseCompleteLines(content: string): string[] {
   if (!content) return [];
   const lines = content.split('\n');
-  if (content.endsWith('\n')) {
-    lines.pop();
-  } else {
-    lines.pop();
-  }
+  lines.pop();
   return lines.filter((line) => line.trim().length > 0);
+}
+
+function parseLedgerEvents(content: string): ConversationLedgerEvent[] {
+  const events: ConversationLedgerEvent[] = [];
+  for (const line of parseCompleteLines(content)) {
+    try {
+      events.push(JSON.parse(line) as ConversationLedgerEvent);
+    } catch {}
+  }
+  return events;
+}
+
+function maxEventSeq(events: readonly ConversationLedgerEvent[]): number {
+  let max = 0;
+  for (const event of events) {
+    if (event.event_seq > max) max = event.event_seq;
+  }
+  return max;
 }
 
 function toIso(ms: number): string {
@@ -61,11 +85,16 @@ export class ConversationLedgerWriter {
   private readonly manifestPath: string;
   private readonly now: () => number;
   private readonly eventIdGenerator: (nowMs: number) => string;
+  private readonly manifestFlushIntervalMs: number;
   private readonly queues = new Map<string, Promise<void>>();
   private readonly nextSeq = new Map<string, number>();
   private manifestQueue: Promise<unknown> = Promise.resolve();
   private manifestWriteCounter = 0;
   private manifest: ConversationLedgerManifest | null = null;
+  private manifestPersisted = false;
+  private manifestDirty = false;
+  private lastManifestWriteMs = -Infinity;
+  private manifestFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: ConversationLedgerWriterOptions) {
     this.rootDir = options.rootDir;
@@ -73,6 +102,8 @@ export class ConversationLedgerWriter {
     this.manifestPath = join(this.rootDir, CONVERSATION_LEDGER_MANIFEST_FILENAME);
     this.now = options.now ?? Date.now;
     this.eventIdGenerator = options.eventIdGenerator ?? createConversationLedgerEventId;
+    this.manifestFlushIntervalMs =
+      options.manifestFlushIntervalMs ?? DEFAULT_MANIFEST_FLUSH_INTERVAL_MS;
   }
 
   static defaultRoot(userDataPath: string): string {
@@ -96,7 +127,7 @@ export class ConversationLedgerWriter {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw error;
     }
-    return parseCompleteLines(content).map((line) => JSON.parse(line) as ConversationLedgerEvent);
+    return parseLedgerEvents(content);
   }
 
   async rebuildManifest(): Promise<ConversationLedgerManifest> {
@@ -106,6 +137,14 @@ export class ConversationLedgerWriter {
   async readManifest(): Promise<ConversationLedgerManifest> {
     if (this.manifest) return this.manifest;
     return this.enqueueManifest(() => this.readManifestUnlocked());
+  }
+
+  async flushManifest(): Promise<void> {
+    this.clearManifestFlushTimer();
+    await this.enqueueManifest(async () => {
+      if (!this.manifestDirty || !this.manifest) return;
+      await this.writeManifestUnlocked();
+    });
   }
 
   async unlinkConversation(conversationId: string): Promise<void> {
@@ -119,6 +158,7 @@ export class ConversationLedgerWriter {
         );
         manifest.generated_at = toIso(this.now());
         this.nextSeq.delete(conversationId);
+        this.clearManifestFlushTimer();
         await this.writeManifestUnlocked();
       });
     });
@@ -126,6 +166,7 @@ export class ConversationLedgerWriter {
 
   private async rebuildManifestUnlocked(): Promise<ConversationLedgerManifest> {
     await this.ensureDirs();
+    this.clearManifestFlushTimer();
     const entries = await readdir(this.eventsDir, { withFileTypes: true });
     const conversations: ConversationLedgerManifestEntry[] = [];
     this.nextSeq.clear();
@@ -134,19 +175,11 @@ export class ConversationLedgerWriter {
       if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
       const path = join(this.eventsDir, entry.name);
       const content = await readFile(path, 'utf8').catch(() => '');
-      const events = parseCompleteLines(content)
-        .map((line) => {
-          try {
-            return JSON.parse(line) as ConversationLedgerEvent;
-          } catch {
-            return null;
-          }
-        })
-        .filter((event): event is ConversationLedgerEvent => event !== null);
+      const events = parseLedgerEvents(content);
       if (events.length === 0) continue;
 
       const conversationId = events[0].conversation_id;
-      const lastSeq = Math.max(...events.map((event) => event.event_seq));
+      const lastSeq = maxEventSeq(events);
       this.rememberNextSeq(conversationId, lastSeq + 1);
       conversations.push({
         conversation_id: conversationId,
@@ -179,6 +212,7 @@ export class ConversationLedgerWriter {
         Array.isArray(parsed.conversations)
       ) {
         this.manifest = parsed;
+        this.manifestPersisted = true;
         return parsed;
       }
     } catch {}
@@ -216,7 +250,7 @@ export class ConversationLedgerWriter {
       return existing;
     }
     const events = await this.readEvents(conversationId);
-    const next = events.length === 0 ? 1 : Math.max(...events.map((event) => event.event_seq)) + 1;
+    const next = events.length === 0 ? 1 : maxEventSeq(events) + 1;
     this.rememberNextSeq(conversationId, next + 1);
     return next;
   }
@@ -252,9 +286,42 @@ export class ConversationLedgerWriter {
         manifest.conversations.push(next);
         manifest.conversations.sort((a, b) => a.conversation_id.localeCompare(b.conversation_id));
       }
-      manifest.generated_at = toIso(this.now());
-      await this.writeManifestUnlocked();
+      const nowMs = this.now();
+      manifest.generated_at = toIso(nowMs);
+      this.manifestDirty = true;
+
+      const isStreamingDelta = STREAMING_DELTA_EVENT_TYPES.has(event.stream_event_type);
+      const shouldFlushImmediately =
+        this.manifestFlushIntervalMs <= 0 ||
+        !this.manifestPersisted ||
+        (!isStreamingDelta &&
+          (index < 0 || nowMs - this.lastManifestWriteMs >= this.manifestFlushIntervalMs));
+
+      if (shouldFlushImmediately) {
+        this.clearManifestFlushTimer();
+        await this.writeManifestUnlocked();
+      } else {
+        this.scheduleManifestFlush();
+      }
     });
+  }
+
+  private scheduleManifestFlush(): void {
+    if (this.manifestFlushTimer !== null) return;
+    this.manifestFlushTimer = setTimeout(() => {
+      this.manifestFlushTimer = null;
+      void this.enqueueManifest(async () => {
+        if (!this.manifestDirty || !this.manifest) return;
+        await this.writeManifestUnlocked();
+      }).catch(() => undefined);
+    }, this.manifestFlushIntervalMs);
+    this.manifestFlushTimer.unref?.();
+  }
+
+  private clearManifestFlushTimer(): void {
+    if (this.manifestFlushTimer === null) return;
+    clearTimeout(this.manifestFlushTimer);
+    this.manifestFlushTimer = null;
   }
 
   private async enqueue<T>(conversationId: string, work: () => Promise<T>): Promise<T> {
@@ -294,18 +361,27 @@ export class ConversationLedgerWriter {
       mode: 0o600,
     });
     await rename(tempPath, this.manifestPath);
+    this.manifestPersisted = true;
+    this.manifestDirty = false;
+    this.lastManifestWriteMs = this.now();
   }
 }
 
-let defaultWriter: ConversationLedgerWriter | null = null;
+let defaultWriterPromise: Promise<ConversationLedgerWriter> | null = null;
 
-export async function getDefaultConversationLedgerWriter(): Promise<ConversationLedgerWriter> {
-  if (defaultWriter) return defaultWriter;
-  const { app } = await import('electron');
-  defaultWriter = new ConversationLedgerWriter({
-    rootDir: ConversationLedgerWriter.defaultRoot(app.getPath('userData')),
-  });
-  return defaultWriter;
+export function getDefaultConversationLedgerWriter(): Promise<ConversationLedgerWriter> {
+  if (!defaultWriterPromise) {
+    defaultWriterPromise = (async () => {
+      const { app } = await import('electron');
+      return new ConversationLedgerWriter({
+        rootDir: ConversationLedgerWriter.defaultRoot(app.getPath('userData')),
+      });
+    })().catch((error) => {
+      defaultWriterPromise = null;
+      throw error;
+    });
+  }
+  return defaultWriterPromise;
 }
 
 export async function appendConversationLedgerShadowEvent(

@@ -28,6 +28,7 @@ import {
   useReducer,
   useSyncExternalStore,
 } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import type { BenchlingMigrationRunView } from './shared/benchling-migration-ipc';
 import { useAISettingsStore } from './features/ai/settings';
 import { useChatStore } from './features/ai/hooks/useChat';
@@ -125,7 +126,6 @@ import { GoToFileDialog } from './keyboard/GoToFileDialog';
 import { useAppShortcutActions } from './keyboard/useAppShortcutActions';
 import { startReferenceInvalidationListeners } from './features/page/entity-ref/reference-generation';
 import { useUpdateToasts } from './hooks/useUpdateToasts';
-import { useFileAssociationOpportunities } from './hooks/use-file-association-opportunities';
 import { SetupBanner } from './components/SetupBanner';
 import {
   BenchlingMigrationWizard,
@@ -151,16 +151,19 @@ import {
   stopWebGLTrace,
 } from '@waypoint/genome-renderer';
 import { useFileDrag } from './hooks/useFileDrag';
-import { useJobsSidebar } from './hooks/useJobsSidebar';
+import { useJobsBadgeCounts, useJobsRuntimeBridge, useJobsSidebar } from './hooks/useJobsSidebar';
 import { useWorkspaceLibrary } from './hooks/useWorkspaceLibrary';
 import { useWorkspaceProjectActions } from './hooks/useWorkspaceProjectActions';
-import { useAppStartup } from './hooks/useAppStartup';
+import {
+  createInitialAppStartupState,
+  reduceAppStartupState,
+  useAppStartup,
+} from './hooks/useAppStartup';
 import { useAppTestBridges } from './hooks/useAppTestBridges';
 import { useAppRuntimeCommands } from './hooks/useAppRuntimeCommands';
 import { useImportWizard } from './features/import-wizard/useImportWizard';
 import { useWorkspaceFileRelocatedRetarget } from './features/workspace/useWorkspaceFileRelocatedRetarget';
 import { ImportWizardHost } from './features/import-wizard/ImportWizardHost';
-import { TabularImportWizardHost } from './features/import-wizard/TabularImportWizardHost';
 import { QuickLookImportHost } from './components/QuickLookImportHost';
 import { EntityCreationHost } from './features/entity-creation/EntityCreationHost';
 import { openEntityCreation } from './features/entity-creation/entity-creation-store';
@@ -190,6 +193,7 @@ import {
   reconcileWorkspaceAfterFilesChanged,
   reconcileWorkspaceOnMount,
 } from './services/workspace-operations';
+import { waitForWorkspaceReconcileIdle } from './services/workspace-reconcile-lifecycle';
 import {
   installWorkspaceFilesChangedAdapter,
   WORKSPACE_FILES_CHANGED_EVENT,
@@ -341,10 +345,10 @@ if (
     };
 
     void import('./test/cold-start-reload-bridge').then(
-      ({ installDna708bColdStartReloadBridge }) => {
+      ({ installColdStartReloadBridge }) => {
         const liveWindow = getDevTestWindow();
         if (!liveWindow) return;
-        installDna708bColdStartReloadBridge({
+        installColdStartReloadBridge({
           target: liveWindow,
           resetColdCaches: async () => {
             const [scene, cache] = await Promise.all([
@@ -413,6 +417,45 @@ function getE2EParams(): { workspace?: string; openFile?: string; e2e?: boolean 
   };
 }
 
+function JobsSidebarContainer({ hostedWorkspaceId }: { readonly hostedWorkspaceId: string | null }) {
+  const managedOperationsSnapshot = useSyncExternalStore(
+    managedOperations.subscribe,
+    managedOperations.getSnapshot,
+    managedOperations.getSnapshot
+  );
+  const {
+    jobsSnapshot,
+    importingRecordedRun,
+    canImportRecordedRun,
+    handleStopWorkflow,
+    handleImportWorkflowResult,
+    handleOpenWorkflowResult,
+    handleReleaseWorkflowResult,
+    handleReconnectWorkflowOwners,
+    handleLoadWorkflowActions,
+    handleImportRecordedRun,
+  } = useJobsSidebar({
+    activeView: 'jobs',
+    hostedWorkspaceId,
+    managedOperationsSnapshot,
+    attachRuntime: false,
+  });
+
+  return (
+    <JobsSidebar
+      snapshot={jobsSnapshot}
+      onStop={handleStopWorkflow}
+      onImportResult={handleImportWorkflowResult}
+      onOpenResult={handleOpenWorkflowResult}
+      onReleaseResult={handleReleaseWorkflowResult}
+      onLoadActions={handleLoadWorkflowActions}
+      onImportRecordedRun={canImportRecordedRun ? handleImportRecordedRun : undefined}
+      importingRecordedRun={importingRecordedRun}
+      onReconnect={handleReconnectWorkflowOwners}
+    />
+  );
+}
+
 function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
   const { dispatchCommand } = useCommandRegistry();
   useEffect(() => {
@@ -424,9 +467,19 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     };
   }, []);
 
-  const [shellPrepared, setShellPrepared] = useState(() => isHostedBrowserRuntime());
-  const [workspaceRestored, setWorkspaceRestored] = useState(() => isHostedBrowserRuntime());
-  const [shellError, setShellError] = useState<string | null>(null);
+  const [startupState, dispatchStartup] = useReducer(reduceAppStartupState, undefined, () =>
+    createInitialAppStartupState(isHostedBrowserRuntime())
+  );
+  const shellPrepared = startupState.phase !== 'booting';
+  const workspaceRestored =
+    startupState.phase === 'ready' ||
+    (startupState.phase === 'error' && startupState.stage === 'shell');
+  const projectCollectionRestored =
+    startupState.phase === 'ready' ||
+    (startupState.phase !== 'error' && startupState.projectCollectionRestored);
+  const onProjectCollectionRestored = useCallback(() => {
+    dispatchStartup({ type: 'project-collection-restored' });
+  }, []);
   const [isDevPanelOpen, setIsDevPanelOpen] = useState(false);
   const hostedFileInputRef = useRef<HTMLInputElement>(null);
   const [hostedHistoryOpen, setHostedHistoryOpen] = useState(false);
@@ -468,7 +521,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
       ),
     [benchlingMigrationDialogOpen, benchlingMigrationPlatform]
   );
-  const projectCollectionRestoredRef = useRef(false);
   const {
     snapshot: benchlingMigrationStatus,
     completedRun: completedBenchlingMigrationRun,
@@ -518,6 +570,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     toggleSidebar,
     commitSidebarWidth,
     handleOpenSettings,
+    revealWorkspace,
   } = useSidebar({ toolboxBadge });
   const activeViewRef = useRef(activeView);
   const activeViewGenerationRef = useRef(0);
@@ -533,11 +586,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
       handleViewChange(view);
     },
     [handleViewChange]
-  );
-  const managedOperationsSnapshot = useSyncExternalStore(
-    managedOperations.subscribe,
-    managedOperations.getSnapshot,
-    managedOperations.getSnapshot
   );
   const electronWorkspaceSession = useSyncExternalStore(
     electronWorkspaceSessionController.subscribe,
@@ -577,23 +625,10 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
   useEffect(() => {
     setHostedBrowserReadOpen(false);
   }, [electronWorkspaceSession.activeWorkspaceId]);
-  const {
-    jobsSnapshot,
-    jobsProjection,
-    importingRecordedRun,
-    canImportRecordedRun,
-    handleStopWorkflow,
-    handleImportWorkflowResult,
-    handleOpenWorkflowResult,
-    handleReleaseWorkflowResult,
-    handleReconnectWorkflowOwners,
-    handleLoadWorkflowActions,
-    handleImportRecordedRun,
-  } = useJobsSidebar({
-    activeView,
+  useJobsRuntimeBridge({
     hostedWorkspaceId: electronWorkspaceSession.activeWorkspaceId,
-    managedOperationsSnapshot,
   });
+  const jobsBadge = useJobsBadgeCounts();
   const unconnectedRegistry = useActionablePendingRefs();
 
   const openMigrationSettings = useCallback(() => {
@@ -618,7 +653,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
   ]);
 
   useUpdateToasts();
-  useFileAssociationOpportunities();
 
   useDevLimsSeedPrompt();
 
@@ -674,7 +708,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     settingsViewActive,
     homeViewActive,
     referencesViewActive,
-    terminalViewActive,
     featureViewActive,
     emptyFilesHomeActive,
     homeWorkbenchActive,
@@ -683,7 +716,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
   } = useWorkspaceMainMode(activeView, sidebarVisible);
 
   const workspaceExplorerInsetRef = useRef(sidebarVisible ? sidebarWidth + 2 : 0);
-  if (!workspaceTakeoverActive && !terminalViewActive) {
+  if (!workspaceTakeoverActive) {
     workspaceExplorerInsetRef.current = sidebarVisible ? sidebarWidth + 2 : 0;
   }
 
@@ -715,7 +748,16 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
   const workspace = useWorkspace();
   const { path: workspacePath, loading: workspaceLoading, setWorkspacePath } = workspace;
   const { folders, addFolder, removeFolder, renameFolder, selectedPath, fileTreeRefreshToken } =
-    useWorkspaceStore();
+    useWorkspaceStore(
+      useShallow((state) => ({
+        folders: state.folders,
+        addFolder: state.addFolder,
+        removeFolder: state.removeFolder,
+        renameFolder: state.renameFolder,
+        selectedPath: state.selectedPath,
+        fileTreeRefreshToken: state.fileTreeRefreshToken,
+      }))
+    );
   const electronWorkspaceRootsKey = folders
     .map((folder) => `${folder.path}\0${folder.name}`)
     .join('\0');
@@ -725,8 +767,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     y: number;
   } | null>(null);
 
-  const { library, libraryLoaded, libraryLoadError, mountedProjects, projectHomeProject } =
-    useWorkspaceLibrary({
+  const { library, libraryLoadError, mountedProjects, projectHomeProject } = useWorkspaceLibrary({
       shellPrepared,
       workspacePath,
       folders,
@@ -734,6 +775,11 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
       projectHomePath,
       renameFolder,
     });
+
+  const revealTerminalTab = useCallback(() => {
+    if (workspaceTakeoverActive || workspaceOccludedByLimsOverlay) revealWorkspace();
+    setProjectHomePath(null);
+  }, [workspaceTakeoverActive, workspaceOccludedByLimsOverlay, revealWorkspace]);
 
   const [devFixturesMounted] = useDevFixturesMounted();
   const openInFocusedPanel = useCanvasStore((s) => s.openInFocusedPanel);
@@ -819,7 +865,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         });
       }
     } catch {}
-  }, [setWorkspacePath, workspacePath]);
+  }, []);
 
   useEffect(() => {
     if (import.meta.env.DEV !== true) return;
@@ -1468,6 +1514,11 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           reconcileControllersRef.current.delete(path);
       });
   }, []);
+  const waitForStartupProjectMounts = useCallback(async () => {
+    const roots = useWorkspaceStore.getState().folders.map((folder) => folder.path);
+    for (const path of roots) startProjectIndex(path);
+    await Promise.all(roots.map(waitForWorkspaceReconcileIdle));
+  }, [startProjectIndex]);
   const handleRetryProjectIndex = useCallback(
     (path: string) => {
       if (
@@ -1601,6 +1652,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     handleCreateAssembly,
     handleFindInFolder,
   } = useWorkspaceProjectActions({
+    waitForStartupProjectMounts,
     shellPrepared,
     workspaceLoading,
     workspacePath,
@@ -1617,7 +1669,8 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     setHostedStatus,
     setHostedBrowserReadOpen,
     hostedFileInputRef,
-    projectCollectionRestoredRef,
+    projectCollectionRestored,
+    onProjectCollectionRestored,
     handleFileSelect,
     reconcileChangedWorkspace,
     handleCreateEntity,
@@ -1636,16 +1689,10 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     artifactTitleFromCreationContext,
   });
   useAppStartup({
-    shellPrepared,
-    setShellPrepared,
-    shellError,
-    setShellError,
-    workspaceRestored,
-    setWorkspaceRestored,
+    startupState,
+    dispatchStartup,
     workspaceLoading,
     workspaceError: workspace.error,
-    libraryLoaded,
-    projectCollectionRestoredRef,
     onShellReady,
     optionalSetupStarted,
     devScenarioRuntimeEnabled: DEV_SCENARIO_RUNTIME_ENABLED,
@@ -1761,11 +1808,15 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     [openAssistantSettings, configureAssistantHost]
   );
 
-  if (shellError || !shellPrepared || !workspaceRestored) {
+  if (startupState.phase !== 'ready') {
     return (
       <StartupSurface
-        stage={!workspaceRestored ? 'workspace' : 'shell'}
-        error={shellError ?? (!workspaceRestored ? (workspace.error ?? libraryLoadError) : null)}
+        stage={startupState.phase === 'error' ? startupState.stage : 'workspace'}
+        error={
+          startupState.phase === 'error'
+            ? startupState.error
+            : (workspace.error ?? libraryLoadError)
+        }
       />
     );
   }
@@ -1822,14 +1873,14 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           onViewChange={handleActivityViewChange}
           onToggleSidebar={toggleSidebar}
           onOpenReferenceGenome={openReferenceLibrary}
-          onOpenTerminal={
+          onNewTerminalTab={
             isDesktopRuntime()
-              ? () => dispatchCommand(COMMAND_IDS.terminalToggle, { source: 'ui' })
+              ? () => dispatchCommand(COMMAND_IDS.terminalNew, { source: 'ui' })
               : undefined
           }
           toolboxBadge={toolboxBadge}
-          jobsActiveCount={jobsProjection.activeCount}
-          jobsAttentionCount={jobsProjection.attentionCount}
+          jobsActiveCount={jobsBadge.activeCount}
+          jobsAttentionCount={jobsBadge.attentionCount}
           limsAttentionCount={unconnectedRegistry.entityIds.length}
           devActions={
             ActivityBarDevButtons && DEV_SURFACES.devScenarios ? (
@@ -1867,17 +1918,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
             ) : activeView === 'search' ? (
               <SearchPanel onClose={() => handleViewChange('files')} />
             ) : activeView === 'jobs' ? (
-              <JobsSidebar
-                snapshot={jobsSnapshot}
-                onStop={handleStopWorkflow}
-                onImportResult={handleImportWorkflowResult}
-                onOpenResult={handleOpenWorkflowResult}
-                onReleaseResult={handleReleaseWorkflowResult}
-                onLoadActions={handleLoadWorkflowActions}
-                onImportRecordedRun={canImportRecordedRun ? handleImportRecordedRun : undefined}
-                importingRecordedRun={importingRecordedRun}
-                onReconnect={handleReconnectWorkflowOwners}
-              />
+              <JobsSidebarContainer hostedWorkspaceId={electronWorkspaceSession.activeWorkspaceId} />
             ) : activeView === 'source-control' ? (
               <SourceControlPanel />
             ) : (
@@ -1887,8 +1928,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           files={fileBrowserContent}
         />
 
-        {terminalViewActive ? rendererFeatureSidebarView('terminal') : null}
-        <div className="dnaforge-terminal-parent flex-1 flex flex-col overflow-hidden">
+        <div className="flex-1 flex flex-col overflow-hidden">
           <RendererFeatureActivations openView={handleViewChange} />
           <WorkspaceMain
             occluded={workspaceOccludedByLimsOverlay || Boolean(projectHomeProject)}
@@ -1938,9 +1978,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           {isDesktopRuntime() ? (
             <TerminalDock
               defaultCwd={workspacePath ?? undefined}
-              workspaceActive={terminalViewActive}
-              onOpenWorkspace={() => handleViewChange('terminal')}
-              onCloseWorkspace={() => handleViewChange('files')}
+              onRevealWorkspace={revealTerminalTab}
             />
           ) : null}
         </div>
@@ -2048,9 +2086,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         <ImportWizardHost />
 
         <QuickLookImportHost onDestinationCommit={handleQuickLookDestinationCommit} />
-
-        {}
-        <TabularImportWizardHost />
 
         {}
         <EntityCreationHost

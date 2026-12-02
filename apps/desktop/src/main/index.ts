@@ -1,10 +1,16 @@
 import { installAssociationPathRouter, installProtocolUrlRouter } from './early-file-association';
 import './background-launch-cwd';
+import { mayBufferProtocolUrl } from './download-open-url';
+import { rememberSelectedPreviewFile } from './selected-preview-files';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { getShellReadiness, installShellReadiness } from './ipc/shell-readiness';
 import { installSequenceWheelMetadata } from './sequence-wheel-ownership';
 import { installFrameTabNavigation } from './frame-tab-navigation';
-import { mainIpc, sendRendererIpc } from '../shared/ipc-contract';
+import {
+  mainIpc,
+  sendRendererIpc,
+  setTrustedIpcSenderValidator,
+} from '../shared/ipc-contract';
 import {
   app,
   BrowserWindow,
@@ -36,7 +42,7 @@ import { ProfileAlreadyOwnedError } from './profile-already-owned';
 import { RELEASE_BUILD_IDENTITY } from './release-stamp';
 import { isQualificationEphemeralAuthEnabled } from './qualification-auth-state';
 import { migrateClonedDevProfileWorkspacePaths } from './dev-profile-workspace-path-migration';
-import { registerAllIpcHandlers } from './ipc';
+import { registerAllIpcHandlers, stopComputeJobs } from './ipc';
 import { shutdownHostedAiGatewayHandlers } from './ipc/hosted-ai-gateway';
 import { remoteGenomicsRuntime } from './remote-genomics-runtime';
 import { remoteEndpointExplorer } from './remote-endpoint-explorer';
@@ -125,7 +131,6 @@ import {
   requestSaveAll,
   startSchemaUpdateRecovery,
   openInstallerDownloadPage,
-  _setUpdateDownloadedForTest,
 } from './auto-updater';
 import { shouldAutomaticallyRecoverNewerSchema } from './schema-update-recovery';
 import {
@@ -170,7 +175,11 @@ import {
   startDiagnosticsPhoneHome,
 } from './diagnostics-upload';
 import { reportPriorNativeCrashes } from './native-crash-reporter';
-import { isSafeExternalProtocol, isTrustedRendererUrl } from './security';
+import {
+  buildRendererCspHeader,
+  isSafeExternalProtocol,
+  isTrustedRendererUrl,
+} from './security';
 import {
   assemblyAnnotationSceneResourceRegistry,
   installAssemblyAnnotationSceneProtocol,
@@ -389,6 +398,8 @@ if (scenarioProfileAdmissionDiagnostic) {
 nativeDocuments.bindProfile(app.getPath('userData'));
 
 fileAssociations.configure({
+  allowDefaultChanges:
+    app.isPackaged && startupProfile.kind === 'release-shared' && app.getName() === 'DNAForge',
   userDataPath: app.getPath('userData'),
   helperSourcePath: join(__dirname, '../../resources/helpers-src/dnaforge-file-association.m'),
   openExternal: (url) => shell.openExternal(url),
@@ -399,6 +410,7 @@ function focusMainWindow(): void {
 }
 
 function routeAssociationPaths(paths: readonly string[]): void {
+  for (const path of paths) rememberSelectedPreviewFile(path);
   const deliveries = fileAssociations.activationQueue.enqueue(paths);
   if (deliveries.length > 0 && mainWindowRef && !mainWindowRef.isDestroyed()) {
     sendRendererIpc(mainWindowRef.webContents, 'file-association:open-files', deliveries);
@@ -413,7 +425,7 @@ let protocolReady = false;
 const bufferedProtocolUrls: string[] = [];
 function routeProtocolUrl(url: string): void {
   if (!protocolReady) {
-    bufferedProtocolUrls.push(url);
+    if (mayBufferProtocolUrl(bufferedProtocolUrls, url)) bufferedProtocolUrls.push(url);
     return;
   }
   if (routeMainFeatureProtocolUrl(url, { window: mainWindowRef, activate: focusMainWindow }))
@@ -784,6 +796,53 @@ async function recoverNewerSchemaWithoutUserChoice(error: unknown): Promise<bool
   return true;
 }
 
+async function refuseStartupSchema(error: unknown): Promise<void> {
+  appendBootLog('schema_init_failed');
+  reportBootOrCrashFailure('schema_init_failed', 'boot_failure');
+  const isolatedProfile =
+    startupProfile.kind === 'scenario-disposable' ||
+    startupProfile.kind === 'explicit' ||
+    startupProfile.kind === 'worktree-dev' ||
+    startupProfile.kind === 'unstamped-isolated';
+  const databaseDialog = buildDatabaseErrorDialog(error, {
+    context: 'schema',
+    isPackaged: app.isPackaged,
+    dbPath: getDbPath(),
+    isolatedProfile,
+  });
+  const selectedAction = showStartupDatabaseError(databaseDialog);
+  try {
+    await flushAnalyticsForFatalStartup();
+  } catch (analyticsError) {
+    console.warn('[main] Failed to flush fatal-startup analytics:', analyticsError);
+  }
+
+  try {
+    if (selectedAction === 'install-current-release') {
+      safeOpenExternal('https://dnaforge.com/download');
+    } else if (selectedAction === 'reset-isolated-profile' && isolatedProfile) {
+      closeDatabase();
+      resetIsolatedDatabase(getDbPath());
+      console.log('[main] Reset isolated development database after explicit user confirmation');
+      relaunchAfterStartupDatabaseRecovery();
+      return;
+    }
+  } catch (recoveryActionError) {
+    console.error('[main] Startup database recovery action failed:', recoveryActionError);
+    showStartupDatabaseError({
+      title: 'Database recovery action failed',
+      detail: [
+        'DNAForge could not complete the selected recovery action.',
+        'The existing database and any recovery files have not been intentionally deleted.',
+        '',
+        `Error: ${String(recoveryActionError)}`,
+      ].join('\n'),
+    });
+  }
+
+  app.exit(1);
+}
+
 async function init(): Promise<void> {
   try {
     startDiagnosticsPhoneHome();
@@ -923,6 +982,8 @@ async function init(): Promise<void> {
       appVersion: app.getVersion(),
     });
     if (await recoverNewerSchemaWithoutUserChoice(newerSchemaError)) return;
+    await refuseStartupSchema(newerSchemaError);
+    return;
   }
 
   preflightSidecarRuntime();
@@ -960,50 +1021,7 @@ async function init(): Promise<void> {
   } catch (err) {
     console.error('[main] Schema initialization failed:', err);
     if (await recoverNewerSchemaWithoutUserChoice(err)) return;
-    appendBootLog('schema_init_failed');
-    reportBootOrCrashFailure('schema_init_failed', 'boot_failure');
-    const isolatedProfile =
-      startupProfile.kind === 'scenario-disposable' ||
-      startupProfile.kind === 'explicit' ||
-      startupProfile.kind === 'worktree-dev' ||
-      startupProfile.kind === 'unstamped-isolated';
-    const databaseDialog = buildDatabaseErrorDialog(err, {
-      context: 'schema',
-      isPackaged: app.isPackaged,
-      dbPath: getDbPath(),
-      isolatedProfile,
-    });
-    const selectedAction = showStartupDatabaseError(databaseDialog);
-    try {
-      await flushAnalyticsForFatalStartup();
-    } catch (analyticsError) {
-      console.warn('[main] Failed to flush fatal-startup analytics:', analyticsError);
-    }
-
-    try {
-      if (selectedAction === 'install-current-release') {
-        safeOpenExternal('https://dnaforge.com/download');
-      } else if (selectedAction === 'reset-isolated-profile' && isolatedProfile) {
-        closeDatabase();
-        resetIsolatedDatabase(getDbPath());
-        console.log('[main] Reset isolated development database after explicit user confirmation');
-        relaunchAfterStartupDatabaseRecovery();
-        return;
-      }
-    } catch (recoveryActionError) {
-      console.error('[main] Startup database recovery action failed:', recoveryActionError);
-      showStartupDatabaseError({
-        title: 'Database recovery action failed',
-        detail: [
-          'DNAForge could not complete the selected recovery action.',
-          'The existing database and any recovery files have not been intentionally deleted.',
-          '',
-          `Error: ${String(recoveryActionError)}`,
-        ].join('\n'),
-      });
-    }
-
-    app.exit(1);
+    await refuseStartupSchema(err);
     return;
   }
 
@@ -1106,8 +1124,7 @@ async function init(): Promise<void> {
         ...details.responseHeaders,
         'Cross-Origin-Opener-Policy': ['same-origin'],
         'Cross-Origin-Embedder-Policy': ['require-corp'],
-
-        'Content-Security-Policy': ["frame-src 'self'"],
+        'Content-Security-Policy': [buildRendererCspHeader({ isDev: is.dev })],
       },
     });
   });
@@ -1134,6 +1151,8 @@ async function init(): Promise<void> {
   workspaceSync.createRuntime(() => mainWindowRef);
 
   const replicaRecovery = await workspaceSync.recoverReplicaPullsBeforeRenderer();
+  const { scheduleSavedSourceMigration } = await import('./backfill-saved-file-sources');
+  scheduleSavedSourceMigration(getDb(),null);
   const { recoverNativeCatalogRecordsWithDatabaseFence } =
     await import('./native-catalog-record-mutations');
   const { withWorkspaceMutation } = await import('./workspace-sync-mutation-lease');
@@ -1174,6 +1193,12 @@ async function init(): Promise<void> {
   await prepareMainFeatures(mainFeatureContext);
   workspaceSync.createActions((url) => shell.openExternal(url), mainFeatureContext.getMainWindow);
   workspaceSync.createOrganizationRegistry();
+  setTrustedIpcSenderValidator((event) => {
+    if (!trustedRendererUrlRef) return false;
+    if (!event.sender || event.sender.isDestroyed()) return false;
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) return false;
+    return isTrustedRendererUrl(event.senderFrame.url, trustedRendererUrlRef);
+  });
   registerAllIpcHandlers({
     googleSheetsTrustedRendererUrl: () => trustedRendererUrlRef,
     terminalTrustedRendererUrl: () => trustedRendererUrlRef,
@@ -1198,16 +1223,11 @@ async function init(): Promise<void> {
   startMainFeaturesWithWindow(mainWindow, mainFeatureContext);
   appendBootLog('main_window_created');
 
-  if (!isQualificationEphemeralAuthEnabled()) {
-    if (!isExplicitE2eTestRuntime(process.argv, process.env.WAYPOINT_TEST)) {
-      registerProtocolScheme();
-    }
-  } else {
-    (
-      globalThis as typeof globalThis & {
-        __dnaforgeQualificationProtocolRegistrationSkipped?: boolean;
-      }
-    ).__dnaforgeQualificationProtocolRegistrationSkipped = true;
+  if (
+    !isQualificationEphemeralAuthEnabled() &&
+    !isExplicitE2eTestRuntime(process.argv, process.env.WAYPOINT_TEST)
+  ) {
+    registerProtocolScheme();
   }
   void hydrateOnLaunch();
   protocolReady = true;
@@ -1271,6 +1291,7 @@ export const productStartup = app
   });
 
 app.once('will-quit', () => {
+  stopComputeJobs();
   stopTerminalSessions();
   mainFeaturesWillQuit();
   assemblyAnnotationSceneResourceRegistry.dispose();
@@ -1314,12 +1335,15 @@ productQuit = createQuitPromptBinding({
       freezeRenderer: controls.freezeRenderer,
       restoreRenderer: controls.restoreRenderer,
       concealRenderer: controls.concealRenderer,
+      authorizeQuit: controls.authorizeQuit,
       showUpdateStatus: showMacUpdateStatus,
       killSidecar: async () => {
+        stopComputeJobs();
         await killSidecar();
       },
       closeDatabase: async () => {
         await runShutdownSteps([
+          { name: 'compute job poller', run: stopComputeJobs },
           {
             name: 'native terminal sessions',
             run: async () => {

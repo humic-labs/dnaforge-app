@@ -612,12 +612,15 @@ async def test_canceling_the_legacy_http_wait_detaches_without_canceling_the_wor
     )
     monkeypatch.setenv("DNAFORGE_OPERATION_SCOPE", "workspace-a")
     monkeypatch.setenv("DNAFORGE_OPERATION_OWNER_ID", "local-human")
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "human-operation-secret")
     request = Request(
         {
             "type": "http",
             "method": "POST",
             "path": "/tiles/coverage/precompute",
-            "headers": [],
+            "headers": [
+                (b"x-dnaforge-operation-authority", b"human-operation-secret")
+            ],
             "app": type(
                 "App",
                 (),

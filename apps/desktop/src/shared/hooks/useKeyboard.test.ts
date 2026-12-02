@@ -102,6 +102,24 @@ describe('useKeyboard', () => {
       );
       expect(handler).toHaveBeenCalled();
     });
+
+    it('rejects unexpected extra modifiers such as Alt or Shift on cmd shortcuts', () => {
+      const handler = vi.fn();
+      renderHook(() => useKeyboard([{ key: 'r', cmd: true, handler }]));
+
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', metaKey: true, altKey: true })
+      );
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', metaKey: true, shiftKey: true })
+      );
+      expect(handler).not.toHaveBeenCalled();
+
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', metaKey: true })
+      );
+      expect(handler).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('input focus behavior', () => {

@@ -45,6 +45,7 @@ vi.mock('../file-associations/native-default-handler', () => ({
 }));
 vi.mock('../file-associations/quick-look-package-store', () => ({
   createQuickLookPackageStore: mocks.createStore,
+  QUICK_LOOK_STORE_MAX_BYTES: 2 * 1024 ** 3,
 }));
 vi.mock('../file-associations/quick-look-destination-promotion', () => ({
   promoteQuickLookToDestination: mocks.promote,
@@ -67,6 +68,7 @@ const USER_DATA = '/user-data';
 const PROMOTIONS = join(USER_DATA, QUICK_LOOK_PACKAGE_STORE_DIRECTORY, '.promotions');
 const PREPARATIONS = join(PROMOTIONS, 'workspace-preparations');
 const CONFIGURATION = {
+  allowDefaultChanges: false,
   userDataPath: USER_DATA,
   helperSourcePath: '/helpers/association.m',
   openExternal: mocks.openExternal,
@@ -182,8 +184,11 @@ describe('file associations main feature', () => {
     deps.prepareQuickLookPackage({ packageRoot: '/pkg' });
     expect(mocks.store.preparePackage).toHaveBeenCalledWith('/pkg');
 
-    deps.promoteQuickLookPackage({ request: 'promote' });
-    expect(mocks.promote).toHaveBeenCalledWith({ request: 'promote' }, expect.any(Object));
+    deps.promoteQuickLookPackage({ destination: { kind: 'new-workspace', name: 'Imported' } });
+    expect(mocks.promote).toHaveBeenCalledWith(
+      { destination: { kind: 'new-workspace', name: 'Imported' } },
+      expect.any(Object)
+    );
     const steps = mocks.promote.mock.calls[0]?.[1] as PromotionSteps;
     const workspaceOptions = {
       db: mocks.db,
@@ -194,7 +199,10 @@ describe('file associations main feature', () => {
     steps.prepareWorkspace('Imported');
     expect(mocks.prepareWorkspace).toHaveBeenCalledWith('Imported', workspaceOptions);
     steps.activateWorkspace({ id: 'w' });
-    expect(mocks.activateWorkspace).toHaveBeenCalledWith({ id: 'w' }, workspaceOptions);
+    expect(mocks.activateWorkspace).toHaveBeenCalledWith(
+      { id: 'w' },
+      { ...workspaceOptions, deferredPackageRoots: [] }
+    );
     steps.discardWorkspace({ id: 'w' });
     expect(mocks.discardWorkspace).toHaveBeenCalledWith({ id: 'w' }, workspaceOptions);
 
@@ -209,6 +217,8 @@ describe('file associations main feature', () => {
     ) => unknown;
     importer({ snapshot: 's' }, '/physical');
     expect(mocks.importGeneration).toHaveBeenCalledWith({ snapshot: 's' }, '/physical', {
+      deferredPackageRoots: [],
+      independentCopies: true,
       db: mocks.db,
       managedRootDir: '/managed',
       promotionJournalRoot: PROMOTIONS,

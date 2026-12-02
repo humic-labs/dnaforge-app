@@ -1,17 +1,9 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
-import type {
-  BenchlingSourceRef,
-  DirectFolderExportAuthority,
-  ExportJob,
-  FolderTreeExportAuthority,
-  SourceObject,
-  SourceRelationship,
-} from '../../shared/benchling-migration';
+import type { SourceObject, SourceRelationship } from '../../shared/benchling-migration';
 import { isExactProviderStableId } from '../../shared/provider-object-reference';
 import { canonicalExportSuffixSourceId } from './benchling-canonical-filename';
-import type { NativeExportDownload } from './migration-capture-contracts';
 import {
   inspectNativeExportArchive,
   readNativeExportArchiveEntries,
@@ -31,11 +23,6 @@ import { traceNativeExportStage } from './native-export-stage-trace';
 import { extractOligoClassificationEvidence } from './oligo-classification-evidence';
 import { buildProtocolRunProjection, type ProtocolRunDocument } from './protocol-run-projection';
 import { EMBEDDED_ENTRY_REFERENCE_RELATION_TYPE } from './relationship-resolver';
-import { restrictScopedNotebookArchiveSourceObjects } from './scoped-notebook-archive';
-import {
-  isUrlWithinBenchlingOrganization,
-  parseExactlyOneBenchlingObjectUrl,
-} from './source-identity';
 
 export const BENCHLING_NATIVE_EXPORT_DECODER_VERSION = 'benchling-native-export-decoder.v3';
 const MANIFEST_SCHEMA = 'benchling.native-export-manifest.v1';
@@ -122,53 +109,16 @@ export async function verifiedStrainCompanionKeys(
   return verifiedKeys;
 }
 
-export type NativeExportDecodeJob = Pick<
-  ExportJob,
-  | 'id'
-  | 'contentFamily'
-  | 'sourceRoots'
-  | 'matchSignature'
-  | 'receiptId'
-  | 'receiptSource'
-  | 'receiptConfirmationId'
-  | 'downloadUrlHash'
-  | 'directFolderAuthority'
-  | 'folderTreeAuthority'
->;
-
-export type NativeExportDirectFolderItemAuthority = {
-  authority: DirectFolderExportAuthority;
-  itemSourceUrl: string;
-  membershipAuthorityUrl: string;
-};
-
-export type NativeExportFolderTreeItemAuthority = {
-  authority: FolderTreeExportAuthority;
-  itemSourceUrl: string;
-  rootAuthorityUrl: string;
-};
-
-type NativeExportDecodeContextBase = {
-  snapshotId: string;
-  capturedAt: string;
-  archivePartId: string;
-};
-
-export type NativeExportDecodeContext = NativeExportDecodeContextBase & {
-  sourceUrlPrefix: string;
-  defaultMemberships?: readonly string[];
-  selectedFileRoot?: BenchlingSourceRef;
-  directFolderItemAuthority?: NativeExportDirectFolderItemAuthority;
-  folderTreeItemAuthority?: NativeExportFolderTreeItemAuthority;
-};
-
 export type LocalNativeExportBundleAuthority = Readonly<{
   schema: 'dnaforge.benchling.local-native-export-authority.v1';
   logicalFilename: string;
   sha256: `sha256:${string}`;
 }>;
 
-export type LocalNativeExportDecodeContext = NativeExportDecodeContextBase & {
+export type LocalNativeExportDecodeContext = {
+  snapshotId: string;
+  capturedAt: string;
+  archivePartId: string;
   sourceUrlPrefix: null;
   localBundleAuthority: LocalNativeExportBundleAuthority;
   selectedEntryPaths?: readonly string[];
@@ -178,8 +128,6 @@ export type LocalNativeExportDecodeContext = NativeExportDecodeContextBase & {
   directFolderItemAuthority?: never;
   folderTreeItemAuthority?: never;
 };
-
-type AnyNativeExportDecodeContext = NativeExportDecodeContext | LocalNativeExportDecodeContext;
 
 export type NativeExportAttachmentEvidence = {
   sourceObjectId: string;
@@ -201,7 +149,15 @@ export type NativeExportControlMetadata =
   | { source: 'none' }
   | { source: 'archive'; trust: 'synthetic_replay_fixture' };
 
-type DecodedNativeExportEvidenceBase = Omit<NativeExportDownload, 'rawParts' | 'result'> & {
+export type DecodedLocalNativeExportEvidence = {
+  snapshotId: string;
+  capturedAt: string;
+  sourceObjects: SourceObject[];
+  manifest: {
+    sourceObjectIds: string[];
+    attachmentReferences: Array<{ sourceObjectId: string; sha256: string }>;
+    membershipReferences: Array<{ sourceObjectId: string; collectionId: string }>;
+  };
   archive: {
     logicalFilename: string;
     sha256: string;
@@ -213,22 +169,7 @@ type DecodedNativeExportEvidenceBase = Omit<NativeExportDownload, 'rawParts' | '
   attachments: NativeExportAttachmentEvidence[];
   unsupported: NativeExportUnsupportedEvidence[];
   decoderVersion: typeof BENCHLING_NATIVE_EXPORT_DECODER_VERSION;
-};
-
-export type DecodedProviderExportEvidence = DecodedNativeExportEvidenceBase & {
-  result: NativeExportDownload['result'];
-};
-
-export type DecodedLocalNativeExportEvidence = DecodedNativeExportEvidenceBase & {
   localBundleAuthority: LocalNativeExportBundleAuthority;
-};
-
-export type DecodeBenchlingNativeExportInput = {
-  source: NativeExportArchiveSource;
-  job: NativeExportDecodeJob;
-  context: NativeExportDecodeContext;
-  controlMetadata: NativeExportControlMetadata;
-  archiveLimits?: Partial<NativeExportArchiveLimits>;
 };
 
 export type DecodeLocalBenchlingNativeExportInput = {
@@ -245,10 +186,6 @@ export type NativeExportDecodeProgress = Readonly<{
 }>;
 
 export type NativeExportDecodeProgressListener = (progress: NativeExportDecodeProgress) => void;
-
-type AnyDecodeBenchlingNativeExportInput =
-  | DecodeBenchlingNativeExportInput
-  | DecodeLocalBenchlingNativeExportInput;
 
 type NativeExportPackageLinkEvidence = {
   archiveEntryPaths: ReadonlySet<string>;
@@ -306,43 +243,22 @@ export class NativeExportDecodeError extends Error {
   }
 }
 
-export function decodeBenchlingNativeExport(
+export async function decodeBenchlingNativeExport(
   input: DecodeLocalBenchlingNativeExportInput,
   onProgress?: NativeExportDecodeProgressListener
-): Promise<DecodedLocalNativeExportEvidence>;
-export function decodeBenchlingNativeExport(
-  input: DecodeBenchlingNativeExportInput,
-  onProgress?: NativeExportDecodeProgressListener
-): Promise<DecodedProviderExportEvidence>;
-export async function decodeBenchlingNativeExport(
-  input: AnyDecodeBenchlingNativeExportInput,
-  onProgress?: NativeExportDecodeProgressListener
-): Promise<DecodedProviderExportEvidence | DecodedLocalNativeExportEvidence> {
-  const context: AnyNativeExportDecodeContext =
-    input.context.sourceUrlPrefix === null
-      ? validateContext(input.context)
-      : validateContext(input.context);
-  const localBundleAuthority = isLocalDecodeContext(context) ? context.localBundleAuthority : null;
-  const job = 'job' in input ? validateJob(input.job) : null;
+): Promise<DecodedLocalNativeExportEvidence> {
+  const context = validateContext(input.context);
+  const localBundleAuthority = context.localBundleAuthority;
   const controlMetadata = validateControlMetadata(input.controlMetadata);
-  if (job && isLocalDecodeContext(context)) {
-    throw new NativeExportDecodeError(
-      'native_export_local_bundle_authority_invalid',
-      'Local export decode cannot carry provider job evidence.'
-    );
-  }
-  if (job && !isLocalDecodeContext(context)) assertSelectedAuthorityMatchesJob(job, context);
-  const contentFamily = job?.contentFamily ?? 'notebook';
+  const contentFamily = 'notebook';
   traceNativeExportStage('decode_first_inspect_start');
-  const archive =
-    'inspectedArchive' in input && input.inspectedArchive
-      ? matchingInspectedLocalArchive(input.source, input.inspectedArchive, input.archiveLimits)
-      : await inspectNativeExportArchive(input.source, input.archiveLimits);
+  const archive = input.inspectedArchive
+    ? matchingInspectedLocalArchive(input.source, input.inspectedArchive, input.archiveLimits)
+    : await inspectNativeExportArchive(input.source, input.archiveLimits);
   traceNativeExportStage('decode_first_inspect_complete', { count: archive.entries.length });
   if (
-    localBundleAuthority &&
-    (archive.logicalFilename !== localBundleAuthority.logicalFilename ||
-      archive.sha256 !== localBundleAuthority.sha256)
+    archive.logicalFilename !== localBundleAuthority.logicalFilename ||
+    archive.sha256 !== localBundleAuthority.sha256
   ) {
     throw new NativeExportDecodeError(
       'native_export_local_bundle_authority_invalid',
@@ -374,17 +290,14 @@ export async function decodeBenchlingNativeExport(
   const registrySchemas = parseRegistrySchemas(controlBytes, catalogByPath);
   const schemaByRecordPath = indexRegistrySchemas(registrySchemas);
   const attachmentOwners = planAttachmentOwners(archive.entries, manifest, manifestByPath);
-  const selectedLocalEntryPaths =
-    localBundleAuthority && isLocalDecodeContext(context) && context.selectedEntryPaths
-      ? new Set(context.selectedEntryPaths)
-      : null;
-  const fallbackEntryPaths =
-    isLocalDecodeContext(context) && context.fallbackEntryPaths
-      ? new Set(context.fallbackEntryPaths)
-      : new Set<string>();
+  const selectedLocalEntryPaths = context.selectedEntryPaths
+    ? new Set(context.selectedEntryPaths)
+    : null;
+  const fallbackEntryPaths = context.fallbackEntryPaths
+    ? new Set(context.fallbackEntryPaths)
+    : new Set<string>();
   if (
-    fallbackEntryPaths.size !==
-      (isLocalDecodeContext(context) ? (context.fallbackEntryPaths?.length ?? 0) : 0) ||
+    fallbackEntryPaths.size !== (context.fallbackEntryPaths?.length ?? 0) ||
     [...fallbackEntryPaths].some(
       (entryPath) =>
         !selectedLocalEntryPaths?.has(entryPath) ||
@@ -403,14 +316,6 @@ export async function decodeBenchlingNativeExport(
   if (progressTotal > 0) onProgress?.({ completed: 0, total: progressTotal });
   if (selectedLocalEntryPaths) {
     planLocalFlatSiblingAttachments(archive.entries, selectedLocalEntryPaths, attachmentOwners);
-  }
-  if (!isLocalDecodeContext(context)) {
-    planSelectedNotebookOrphanHtmlAttachments(
-      archive.entries,
-      manifestByPath,
-      attachmentOwners,
-      context
-    );
   }
   const attachmentPaths = new Set(
     [...attachmentOwners]
@@ -506,7 +411,6 @@ export async function decodeBenchlingNativeExport(
           decoded = decodeEntry(decodeInput);
         } catch (error) {
           if (
-            !isLocalDecodeContext(context) ||
             !(error instanceof NativeExportDecodeError) ||
             error.entryPath !== evidence.path ||
             !FILE_LOCAL_DECODE_FAILURES.has(error.code)
@@ -526,26 +430,8 @@ export async function decodeBenchlingNativeExport(
     onProgress?.({ completed: progressCompleted, total: progressTotal });
   }
 
-  const selectedIdentity =
-    job && !isLocalDecodeContext(context)
-      ? (bindSelectedNotebookIdentity(sourceObjects, job, context) ??
-        bindSelectedSequenceIdentity(sourceObjects, job, context))
-      : null;
-  if (selectedIdentity) {
-    const weakCollisionIdByPath = new Map(
-      selectedIdentity.weakCollisionRemaps.map((entry) => [entry.entryPath, entry.nextId])
-    );
-    for (const evidence of unsupported) {
-      const reboundWeakCollisionId = weakCollisionIdByPath.get(evidence.entryPath);
-      if (reboundWeakCollisionId) {
-        evidence.preservedSourceObjectId = reboundWeakCollisionId;
-      } else if (evidence.preservedSourceObjectId === selectedIdentity.previousId) {
-        evidence.preservedSourceObjectId = selectedIdentity.selectedId;
-      }
-    }
-  }
   if (!selectedLocalEntryPaths) assertUniqueSourceObjects(sourceObjects);
-  const scopedSourceObjects = restrictDecodedScopedNotebookArchive(sourceObjects, context);
+  const scopedSourceObjects = [...sourceObjects];
   const scopedObjectIds = new Set(scopedSourceObjects.map((sourceObject) => sourceObject.id));
   const scopedSourceObjectByEntry = selectedLocalEntryPaths
     ? new Map(
@@ -570,7 +456,7 @@ export async function decodeBenchlingNativeExport(
     }))
     .sort(compareAttachments);
   const sourceObjectIds = sortedObjects.map((object) => object.id);
-  const evidence: DecodedNativeExportEvidenceBase = {
+  return {
     snapshotId: context.snapshotId,
     capturedAt: context.capturedAt,
     sourceObjects: sortedObjects,
@@ -600,25 +486,7 @@ export async function decodeBenchlingNativeExport(
       left.entryPath.localeCompare(right.entryPath)
     ),
     decoderVersion: BENCHLING_NATIVE_EXPORT_DECODER_VERSION,
-  };
-  if (localBundleAuthority) {
-    return { ...evidence, localBundleAuthority };
-  }
-  if (!job) {
-    throw new NativeExportDecodeError(
-      'native_export_job_invalid',
-      'Provider native export decode is missing its export job.'
-    );
-  }
-  return {
-    ...evidence,
-    result: {
-      jobId: job.id,
-      matchSignature: job.matchSignature,
-      receiptId: job.receiptId,
-      downloadUrlHash: job.downloadUrlHash,
-      rawPartId: context.archivePartId,
-    },
+    localBundleAuthority,
   };
 }
 
@@ -688,7 +556,7 @@ function decodeEntry(input: {
   spec?: ManifestObject;
   schema?: RegistrySchemaSidecar;
   family: string;
-  context: AnyNativeExportDecodeContext;
+  context: LocalNativeExportDecodeContext;
   archiveSha256: string;
   packageLinkEvidence: NativeExportPackageLinkEvidence;
 }): { objects: SourceObject[]; unsupported: NativeExportUnsupportedEvidence[] } {
@@ -1183,12 +1051,8 @@ function sourceObjectBase(
 ): SourceObject {
   const spec = input.spec;
   const stableId = stableIdFrom(spec?.id, input.evidence.path, input.evidence.sha256);
-  const memberships = sortedUnique(
-    spec?.memberships?.length ? spec.memberships : (input.context.defaultMemberships ?? [])
-  );
-  const localBundleAuthority = isLocalDecodeContext(input.context)
-    ? input.context.localBundleAuthority
-    : null;
+  const memberships = sortedUnique(spec?.memberships ?? []);
+  const localBundleAuthority = input.context.localBundleAuthority;
   return {
     id: stableId,
     stableId,
@@ -1213,635 +1077,17 @@ function sourceObjectBase(
         entrySha256: input.evidence.sha256,
         entrySizeBytes: input.evidence.actualSize,
         identityMethod: spec ? 'manifest' : 'entry_evidence',
-        sourceUrlMethod: spec?.sourceUrl
-          ? 'manifest'
-          : localBundleAuthority
-            ? 'local_export_provenance_urn'
-            : 'generated',
-        ...(localBundleAuthority
-          ? {
-              localBundleProvenance: {
-                schema: localBundleAuthority.schema,
-                logicalFilename: localBundleAuthority.logicalFilename,
-                sha256: localBundleAuthority.sha256,
-              },
-            }
-          : {}),
+        sourceUrlMethod: spec?.sourceUrl ? 'manifest' : 'local_export_provenance_urn',
+        localBundleProvenance: {
+          schema: localBundleAuthority.schema,
+          logicalFilename: localBundleAuthority.logicalFilename,
+          sha256: localBundleAuthority.sha256,
+        },
       },
     },
     content: null,
     relationships: spec?.relationships ?? [],
   };
-}
-
-type SelectedNotebookAuthority =
-  | { kind: 'file'; root: BenchlingSourceRef }
-  | {
-      kind: 'direct_folder';
-      root: BenchlingSourceRef;
-      directFolder: NativeExportDirectFolderItemAuthority;
-    }
-  | {
-      kind: 'folder_tree';
-      root: BenchlingSourceRef;
-      folderTree: NativeExportFolderTreeItemAuthority;
-    };
-
-function selectedNotebookAuthority(
-  context: NativeExportDecodeContext
-): SelectedNotebookAuthority | null {
-  if (context.selectedFileRoot) return { kind: 'file', root: context.selectedFileRoot };
-  if (context.directFolderItemAuthority?.authority.sourceItemType === 'entry') {
-    return {
-      kind: 'direct_folder',
-      root: {
-        id: context.directFolderItemAuthority.authority.sourceItemId,
-        url: context.directFolderItemAuthority.itemSourceUrl,
-        objectType: 'notebook_entry',
-      },
-      directFolder: context.directFolderItemAuthority,
-    };
-  }
-  if (!context.folderTreeItemAuthority) return null;
-  return {
-    kind: 'folder_tree',
-    root: {
-      id: context.folderTreeItemAuthority.authority.sourceItemId,
-      url: context.folderTreeItemAuthority.itemSourceUrl,
-      objectType: 'notebook_entry',
-    },
-    folderTree: context.folderTreeItemAuthority,
-  };
-}
-
-type SelectedSequenceAuthority =
-  | {
-      kind: 'direct_folder';
-      root: BenchlingSourceRef;
-      directFolder: NativeExportDirectFolderItemAuthority;
-    }
-  | {
-      kind: 'folder_tree';
-      root: BenchlingSourceRef;
-      folderTree: NativeExportFolderTreeItemAuthority;
-    };
-
-function selectedSequenceAuthority(
-  context: NativeExportDecodeContext
-): SelectedSequenceAuthority | null {
-  const directFolder = context.directFolderItemAuthority;
-  if (directFolder?.authority.sourceItemType === 'sequence') {
-    return {
-      kind: 'direct_folder',
-      root: {
-        id: directFolder.authority.sourceItemId,
-        url: directFolder.itemSourceUrl,
-        objectType: 'sequence',
-      },
-      directFolder,
-    };
-  }
-  const folderTree = context.folderTreeItemAuthority;
-  if (folderTree?.authority.sourceItemType !== 'sequence') return null;
-  return {
-    kind: 'folder_tree',
-    root: {
-      id: folderTree.authority.sourceItemId,
-      url: folderTree.itemSourceUrl,
-      objectType: 'sequence',
-    },
-    folderTree,
-  };
-}
-
-function restrictDecodedScopedNotebookArchive(
-  sourceObjects: readonly SourceObject[],
-  context: AnyNativeExportDecodeContext
-): SourceObject[] {
-  if (isLocalDecodeContext(context)) return [...sourceObjects];
-  if (context.directFolderItemAuthority) {
-    return restrictScopedNotebookArchiveSourceObjects({
-      sourceObjects,
-      authority: {
-        scopeKind: 'folder',
-        sourceItemId: context.directFolderItemAuthority.authority.sourceItemId,
-        sourceItemUrl: context.directFolderItemAuthority.itemSourceUrl,
-        sourceFolderIds: context.directFolderItemAuthority.authority.sourceFolderIds,
-        organizationBaseUrl: context.sourceUrlPrefix,
-      },
-    });
-  }
-  if (context.folderTreeItemAuthority) {
-    return restrictScopedNotebookArchiveSourceObjects({
-      sourceObjects,
-      authority: {
-        scopeKind: 'folder_tree',
-        sourceItemId: context.folderTreeItemAuthority.authority.sourceItemId,
-        sourceItemUrl: context.folderTreeItemAuthority.itemSourceUrl,
-        sourceFolderIds: context.folderTreeItemAuthority.authority.sourceFolderIds,
-        organizationBaseUrl: context.sourceUrlPrefix,
-      },
-    });
-  }
-  return [...sourceObjects];
-}
-
-function bindSelectedNotebookIdentity(
-  sourceObjects: SourceObject[],
-  job: NativeExportDecodeJob,
-  context: NativeExportDecodeContext
-): {
-  previousId: string;
-  selectedId: string;
-  weakCollisionRemaps: Array<{ entryPath: string; nextId: string }>;
-} | null {
-  const selection = selectedNotebookAuthority(context);
-  if (!selection) return null;
-  const selected = selection.root;
-
-  const explicitArchiveIdentityMatches = sourceObjects.filter(
-    (sourceObject) =>
-      nativeExportMetadata(sourceObject).identityMethod === 'manifest' &&
-      (sourceObject.id === selected.id || sourceObject.stableId === selected.id)
-  );
-  if (explicitArchiveIdentityMatches.length > 1) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_file_identity_ambiguous',
-      `Selected File identity ${selected.id} appears on more than one decoded source object.`
-    );
-  }
-  if (
-    explicitArchiveIdentityMatches[0] &&
-    !isDecodedNotebookHtmlPrimary(explicitArchiveIdentityMatches[0])
-  ) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_notebook_html_missing',
-      `Selected notebook identity ${selected.id} has no decoded HTML primary.`
-    );
-  }
-
-  const sourceObjectsByExtension = new Map<string, SourceObject[]>();
-  for (const sourceObject of sourceObjects) {
-    const extension = path.posix.extname(sourceObject.sourcePath ?? '').toLowerCase();
-    const matches = sourceObjectsByExtension.get(extension) ?? [];
-    matches.push(sourceObject);
-    sourceObjectsByExtension.set(extension, matches);
-  }
-  const notebookHtmlCandidates = [
-    ...(sourceObjectsByExtension.get('.html') ?? []),
-    ...(sourceObjectsByExtension.get('.htm') ?? []),
-  ].filter((sourceObject) => sourceObject.sourceType === 'notebook_entry');
-  const attachmentLikeNotebookHtmlCandidates = notebookHtmlCandidates.filter((sourceObject) =>
-    hasAttachmentPathSegment(sourceObject.sourcePath ?? '')
-  );
-  const fixedCategoryCount =
-    notebookHtmlCandidates.length +
-    (sourceObjectsByExtension.get('.pdf')?.length ?? 0) +
-    (sourceObjectsByExtension.get('.docx')?.length ?? 0) +
-    (sourceObjectsByExtension.get('.txt')?.length ?? 0) +
-    (sourceObjectsByExtension.get('.md')?.length ?? 0) +
-    (sourceObjectsByExtension.get('.markdown')?.length ?? 0);
-  traceNativeExportStage('selected_source_object_candidates', { count: sourceObjects.length });
-  traceNativeExportStage('selected_notebook_html_candidates', {
-    count: notebookHtmlCandidates.length,
-  });
-  traceNativeExportStage('selected_notebook_attachment_like_html_candidates', {
-    count: attachmentLikeNotebookHtmlCandidates.length,
-  });
-  traceNativeExportStage('selected_notebook_pdf_candidates', {
-    count: sourceObjectsByExtension.get('.pdf')?.length ?? 0,
-  });
-  traceNativeExportStage('selected_notebook_docx_candidates', {
-    count: sourceObjectsByExtension.get('.docx')?.length ?? 0,
-  });
-  traceNativeExportStage('selected_notebook_text_candidates', {
-    count:
-      (sourceObjectsByExtension.get('.txt')?.length ?? 0) +
-      (sourceObjectsByExtension.get('.md')?.length ?? 0) +
-      (sourceObjectsByExtension.get('.markdown')?.length ?? 0),
-  });
-  traceNativeExportStage('selected_notebook_other_candidates', {
-    count: sourceObjects.length - fixedCategoryCount,
-  });
-
-  const notebookPrimaries = notebookHtmlCandidates.filter(isDecodedNotebookHtmlPrimary);
-  traceNativeExportStage('selected_notebook_primary_candidates', {
-    count: notebookPrimaries.length,
-  });
-  if (notebookPrimaries.length > 1) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_file_identity_ambiguous',
-      `The single-entry notebook export must contain exactly one decoded notebook HTML primary; found ${notebookPrimaries.length}.`
-    );
-  }
-  if (notebookPrimaries.length === 0) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_notebook_html_missing',
-      'The notebook export must contain one decoded HTML notebook primary.'
-    );
-  }
-  const sourceObject = notebookPrimaries[0];
-  const nativeExport = nativeExportMetadata(sourceObject);
-  const exactArchiveIdentity =
-    nativeExport.identityMethod === 'manifest' &&
-    sourceObject.id === selected.id &&
-    sourceObject.stableId === selected.id;
-  const weakPathIdentity =
-    sourceObject.id === sourceObject.stableId && nativeExport.identityMethod === 'entry_evidence';
-  if (nativeExport.identityMethod === 'manifest' && !exactArchiveIdentity) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_file_identity_conflict',
-      `Selected File identity ${selected.id} conflicts with the explicit archive manifest identity ${sourceObject.id}.`
-    );
-  }
-  if (!exactArchiveIdentity && !weakPathIdentity) {
-    traceNativeExportStage('selected_notebook_weak_identity_missing');
-    throw new NativeExportDecodeError(
-      'native_export_selected_file_identity_missing',
-      `Selected File identity ${selected.id} is absent from the decoded notebook export.`
-    );
-  }
-  if (weakPathIdentity && !hasSelectedItemReceiptAuthority(job)) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_file_authority_missing',
-      `Manifestless selected identity ${selected.id} requires a successful provider task or an explicitly confirmed Gmail receipt.`
-    );
-  }
-
-  const archiveSourceUrl = sanitizeSourceObjectUrl(sourceObject.sourceUrl);
-  if (!isUrlWithinBenchlingOrganization(archiveSourceUrl, context.sourceUrlPrefix)) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_file_identity_conflict',
-      `Selected File identity ${selected.id} has a source URL outside the confirmed tenant.`
-    );
-  }
-  if (
-    nativeExport.sourceUrlMethod === 'manifest' &&
-    archiveSourceUrl !== sanitizeSourceObjectUrl(selected.url)
-  ) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_file_identity_conflict',
-      `Selected notebook identity ${selected.id} has a conflicting explicit archive URL.`
-    );
-  }
-
-  const weakCollisionRemaps = rekeyWeakSelectedIdentityCollisions(
-    sourceObjects,
-    sourceObject,
-    selected.id,
-    context.sourceUrlPrefix
-  );
-  const previousId = sourceObject.id;
-  const previousStableId = sourceObject.stableId;
-  const resolvedSourceUrl = selected.url;
-  sourceObject.id = selected.id;
-  sourceObject.stableId = selected.id;
-  sourceObject.sourceUrl = resolvedSourceUrl;
-  const commonEvidence = {
-    version: 1,
-    sourceId: selected.id,
-    sourceUrl: resolvedSourceUrl,
-    objectType: 'notebook_entry',
-    jobId: job.id,
-    matchSignature: job.matchSignature,
-    receiptSource: job.receiptSource ?? null,
-    evidence: exactArchiveIdentity
-      ? ('archive_identity' as const)
-      : ('provider_single_entry_primary_mapping' as const),
-    previousId,
-    previousStableId,
-    archiveIdentityMethod:
-      typeof nativeExport.identityMethod === 'string' ? nativeExport.identityMethod : 'unknown',
-  };
-  sourceObject.metadata = {
-    ...sourceObject.metadata,
-    nativeExport: {
-      ...nativeExport,
-      ...(selection.kind === 'file'
-        ? {
-            identityMethod: 'selected_file_export_root',
-            selectedFileRootEvidence: commonEvidence,
-          }
-        : selection.kind === 'direct_folder'
-          ? {
-              identityMethod: 'direct_folder_export_item',
-              directFolderItemEvidence: {
-                ...commonEvidence,
-                selectedRootId: selection.directFolder.authority.selectedRootId,
-                sourceItemType: selection.directFolder.authority.sourceItemType,
-                sourceFolderIds: [...selection.directFolder.authority.sourceFolderIds],
-                membershipAuthorityUrl: selection.directFolder.membershipAuthorityUrl,
-                capturePlanDigest: selection.directFolder.authority.capturePlanDigest,
-                traversalJournalDigest: selection.directFolder.authority.traversalJournalDigest,
-                requestCapabilityId: selection.directFolder.authority.requestCapabilityId,
-                sourceUrlMethod:
-                  nativeExport.sourceUrlMethod === 'manifest'
-                    ? 'explicit_manifest_exact_item_route'
-                    : 'inherited_observed_item_authority',
-              },
-            }
-          : {
-              identityMethod: 'folder_tree_export_item',
-              folderTreeItemEvidence: {
-                ...commonEvidence,
-                selectedRootId: selection.folderTree.authority.selectedRootId,
-                sourceItemType: selection.folderTree.authority.sourceItemType,
-                sourceFolderIds: [...selection.folderTree.authority.sourceFolderIds],
-                rootAuthorityUrl: selection.folderTree.rootAuthorityUrl,
-                capturePlanDigest: selection.folderTree.authority.capturePlanDigest,
-                traversalJournalDigest: selection.folderTree.authority.traversalJournalDigest,
-                maximumFolderDepth: selection.folderTree.authority.maximumFolderDepth,
-                requestCapabilityId: selection.folderTree.authority.requestCapabilityId,
-                sourceUrlMethod:
-                  nativeExport.sourceUrlMethod === 'manifest'
-                    ? 'explicit_manifest_exact_item_route'
-                    : 'inherited_observed_item_authority',
-              },
-            }),
-    },
-  };
-
-  for (const candidate of sourceObjects) {
-    candidate.relationships = candidate.relationships.map((relationship) => {
-      const sourceObjectId =
-        relationship.sourceObjectId === previousId ? selected.id : relationship.sourceObjectId;
-      const targetSourceId =
-        relationship.targetSourceId === previousId ? selected.id : relationship.targetSourceId;
-      if (
-        sourceObjectId === relationship.sourceObjectId &&
-        targetSourceId === relationship.targetSourceId
-      ) {
-        return relationship;
-      }
-      const rebound = {
-        ...relationship,
-        sourceObjectId,
-        ...(targetSourceId === undefined ? {} : { targetSourceId }),
-      };
-      return { ...rebound, id: reboundRelationshipId(rebound) };
-    });
-  }
-  return { previousId, selectedId: selected.id, weakCollisionRemaps };
-}
-
-function bindSelectedSequenceIdentity(
-  sourceObjects: SourceObject[],
-  job: NativeExportDecodeJob,
-  context: NativeExportDecodeContext
-): {
-  previousId: string;
-  selectedId: string;
-  weakCollisionRemaps: Array<{ entryPath: string; nextId: string }>;
-} | null {
-  const selection = selectedSequenceAuthority(context);
-  if (!selection) return null;
-  const selected = selection.root;
-  const sequenceCandidates = sourceObjects.filter((sourceObject) =>
-    ['dna_sequence', 'rna_sequence'].includes(sourceObject.sourceType)
-  );
-  const dnaSequenceCandidates = sequenceCandidates.filter(
-    (sourceObject) => sourceObject.sourceType === 'dna_sequence'
-  );
-  const explicitMatches = sequenceCandidates.filter(
-    (sourceObject) =>
-      nativeExportMetadata(sourceObject).identityMethod === 'manifest' &&
-      (sourceObject.id === selected.id || sourceObject.stableId === selected.id)
-  );
-  if (explicitMatches.length > 1) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_sequence_identity_ambiguous',
-      `Selected sequence identity ${selected.id} appears on more than one decoded source object.`
-    );
-  }
-
-  let sourceObject: SourceObject;
-  let exactArchiveIdentity = false;
-  if (explicitMatches.length === 1) {
-    sourceObject = explicitMatches[0];
-    if (sourceObject.sourceType !== 'dna_sequence') {
-      throw new NativeExportDecodeError(
-        'native_export_selected_sequence_identity_conflict',
-        `Selected canonical DNA sequence ${selected.id} resolved to an RNA archive primary.`
-      );
-    }
-    exactArchiveIdentity = sourceObject.id === selected.id && sourceObject.stableId === selected.id;
-    if (!exactArchiveIdentity) {
-      throw new NativeExportDecodeError(
-        'native_export_selected_sequence_identity_conflict',
-        `Selected sequence identity ${selected.id} conflicts with its explicit archive identity.`
-      );
-    }
-  } else {
-    const weakCandidates = dnaSequenceCandidates.filter((candidate) => {
-      const metadata = nativeExportMetadata(candidate);
-      return metadata.identityMethod === 'entry_evidence' && candidate.id === candidate.stableId;
-    });
-    if (sequenceCandidates.length === 1 && sequenceCandidates[0]?.sourceType === 'rna_sequence') {
-      throw new NativeExportDecodeError(
-        'native_export_selected_sequence_identity_conflict',
-        `Selected canonical DNA sequence ${selected.id} resolved to an RNA archive primary.`
-      );
-    }
-    if (sequenceCandidates.length !== 1 || weakCandidates.length !== 1) {
-      throw new NativeExportDecodeError(
-        sequenceCandidates.length > 1
-          ? 'native_export_selected_sequence_identity_ambiguous'
-          : 'native_export_selected_sequence_identity_missing',
-        `The single-sequence export must contain exactly one deterministic DNA or RNA primary; found ${sequenceCandidates.length}.`
-      );
-    }
-    sourceObject = weakCandidates[0];
-    if (!hasSelectedItemReceiptAuthority(job)) {
-      throw new NativeExportDecodeError(
-        'native_export_selected_sequence_authority_missing',
-        `Manifestless selected sequence ${selected.id} requires a successful provider task or an explicitly confirmed Gmail receipt.`
-      );
-    }
-  }
-
-  const nativeExport = nativeExportMetadata(sourceObject);
-  const archiveSourceUrl = sanitizeSourceObjectUrl(sourceObject.sourceUrl);
-  if (!isUrlWithinBenchlingOrganization(archiveSourceUrl, context.sourceUrlPrefix)) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_sequence_identity_conflict',
-      `Selected sequence identity ${selected.id} has a source URL outside the confirmed tenant.`
-    );
-  }
-  if (
-    nativeExport.sourceUrlMethod === 'manifest' &&
-    archiveSourceUrl !== sanitizeSourceObjectUrl(selected.url)
-  ) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_sequence_identity_conflict',
-      `Selected sequence identity ${selected.id} has a conflicting explicit archive URL.`
-    );
-  }
-
-  const weakCollisionRemaps = rekeyWeakSelectedIdentityCollisions(
-    sourceObjects,
-    sourceObject,
-    selected.id,
-    context.sourceUrlPrefix
-  );
-  const previousId = sourceObject.id;
-  const previousStableId = sourceObject.stableId;
-  const resolvedSourceUrl = selected.url;
-  sourceObject.id = selected.id;
-  sourceObject.stableId = selected.id;
-  sourceObject.sourceUrl = resolvedSourceUrl;
-  sourceObject.metadata = {
-    ...sourceObject.metadata,
-    nativeExport: {
-      ...nativeExport,
-      ...(selection.kind === 'direct_folder'
-        ? {
-            identityMethod: 'direct_folder_export_item',
-            directFolderItemEvidence: {
-              version: 1,
-              sourceId: selected.id,
-              sourceUrl: resolvedSourceUrl,
-              objectType: sourceObject.sourceType,
-              jobId: job.id,
-              matchSignature: job.matchSignature,
-              receiptSource: job.receiptSource ?? null,
-              evidence: exactArchiveIdentity
-                ? 'archive_identity'
-                : 'provider_single_sequence_primary_mapping',
-              previousId,
-              previousStableId,
-              archiveIdentityMethod:
-                typeof nativeExport.identityMethod === 'string'
-                  ? nativeExport.identityMethod
-                  : 'unknown',
-              selectedRootId: selection.directFolder.authority.selectedRootId,
-              sourceItemType: selection.directFolder.authority.sourceItemType,
-              sourceFolderIds: [...selection.directFolder.authority.sourceFolderIds],
-              membershipAuthorityUrl: selection.directFolder.membershipAuthorityUrl,
-              capturePlanDigest: selection.directFolder.authority.capturePlanDigest,
-              traversalJournalDigest: selection.directFolder.authority.traversalJournalDigest,
-              requestCapabilityId: selection.directFolder.authority.requestCapabilityId,
-              sourceUrlMethod:
-                nativeExport.sourceUrlMethod === 'manifest'
-                  ? 'explicit_manifest_exact_item_route'
-                  : 'inherited_observed_item_authority',
-            },
-          }
-        : {
-            identityMethod: 'folder_tree_export_item',
-            folderTreeItemEvidence: {
-              version: 1,
-              sourceId: selected.id,
-              sourceUrl: resolvedSourceUrl,
-              objectType: sourceObject.sourceType,
-              jobId: job.id,
-              matchSignature: job.matchSignature,
-              receiptSource: job.receiptSource ?? null,
-              evidence: exactArchiveIdentity
-                ? 'archive_identity'
-                : 'provider_single_sequence_primary_mapping',
-              previousId,
-              previousStableId,
-              archiveIdentityMethod:
-                typeof nativeExport.identityMethod === 'string'
-                  ? nativeExport.identityMethod
-                  : 'unknown',
-              selectedRootId: selection.folderTree.authority.selectedRootId,
-              sourceItemType: selection.folderTree.authority.sourceItemType,
-              sourceFolderIds: [...selection.folderTree.authority.sourceFolderIds],
-              rootAuthorityUrl: selection.folderTree.rootAuthorityUrl,
-              capturePlanDigest: selection.folderTree.authority.capturePlanDigest,
-              traversalJournalDigest: selection.folderTree.authority.traversalJournalDigest,
-              maximumFolderDepth: selection.folderTree.authority.maximumFolderDepth,
-              requestCapabilityId: selection.folderTree.authority.requestCapabilityId,
-              sourceUrlMethod:
-                nativeExport.sourceUrlMethod === 'manifest'
-                  ? 'explicit_manifest_exact_item_route'
-                  : 'inherited_observed_item_authority',
-            },
-          }),
-    },
-  };
-
-  for (const candidate of sourceObjects) {
-    candidate.relationships = candidate.relationships.map((relationship) => {
-      const sourceObjectId =
-        relationship.sourceObjectId === previousId ? selected.id : relationship.sourceObjectId;
-      const targetSourceId =
-        relationship.targetSourceId === previousId ? selected.id : relationship.targetSourceId;
-      if (
-        sourceObjectId === relationship.sourceObjectId &&
-        targetSourceId === relationship.targetSourceId
-      ) {
-        return relationship;
-      }
-      const rebound = {
-        ...relationship,
-        sourceObjectId,
-        ...(targetSourceId === undefined ? {} : { targetSourceId }),
-      };
-      return { ...rebound, id: reboundRelationshipId(rebound) };
-    });
-  }
-  return { previousId, selectedId: selected.id, weakCollisionRemaps };
-}
-
-function rekeyWeakSelectedIdentityCollisions(
-  sourceObjects: SourceObject[],
-  primary: SourceObject,
-  selectedId: string,
-  sourceUrlPrefix: string
-): Array<{ entryPath: string; nextId: string }> {
-  const remaps: Array<{ entryPath: string; nextId: string }> = [];
-  for (const candidate of sourceObjects) {
-    if (
-      candidate === primary ||
-      nativeExportMetadata(candidate).identityMethod !== 'entry_evidence' ||
-      (candidate.id !== selectedId && candidate.stableId !== selectedId)
-    ) {
-      continue;
-    }
-    const entryPath = requiredText(candidate.sourcePath, 'weak identity collision entry path');
-    const entrySha256 = requiredSha256(
-      String(nativeExportMetadata(candidate).entrySha256 ?? ''),
-      'weak identity collision entry hash'
-    );
-    const previousId = candidate.id;
-    const nextId = artifactIdentity(entryPath, entrySha256);
-    candidate.id = nextId;
-    candidate.stableId = nextId;
-    candidate.sourceUrl = sourceUrl(sourceUrlPrefix, nextId);
-    candidate.metadata = {
-      ...candidate.metadata,
-      nativeExport: {
-        ...nativeExportMetadata(candidate),
-        weakIdentityCollision: {
-          version: 1,
-          selectedSourceId: selectedId,
-          previousId,
-          reboundId: nextId,
-        },
-      },
-    };
-    candidate.relationships = candidate.relationships.map((relationship) => {
-      if (relationship.sourceObjectId !== previousId) return relationship;
-      const rebound = { ...relationship, sourceObjectId: nextId };
-      return { ...rebound, id: reboundRelationshipId(rebound) };
-    });
-    remaps.push({ entryPath, nextId });
-  }
-  return remaps.sort((left, right) => left.entryPath.localeCompare(right.entryPath));
-}
-
-function isDecodedNotebookHtmlPrimary(sourceObject: SourceObject): boolean {
-  const extension = path.posix.extname(sourceObject.sourcePath ?? '').toLowerCase();
-  if (sourceObject.sourceType !== 'notebook_entry' || !['.html', '.htm'].includes(extension)) {
-    return false;
-  }
-  const nativeExport = nativeExportMetadata(sourceObject);
-  return !(
-    nativeExport.identityMethod === 'entry_evidence' &&
-    hasAttachmentPathSegment(sourceObject.sourcePath ?? '')
-  );
 }
 
 function hasAttachmentPathSegment(sourcePath: string): boolean {
@@ -1850,27 +1096,6 @@ function hasAttachmentPathSegment(sourcePath: string): boolean {
     .split('/')
     .slice(0, -1)
     .some((segment) => attachmentSegments.has(segment.toLowerCase()));
-}
-
-function nativeExportMetadata(sourceObject: SourceObject): Record<string, unknown> {
-  return isRecord(sourceObject.metadata.nativeExport) ? sourceObject.metadata.nativeExport : {};
-}
-
-function reboundRelationshipId(relationship: SourceRelationship): string {
-  const evidence = [...relationship.evidence]
-    .map((entry) => `${entry.kind}\0${entry.value}`)
-    .sort();
-  return `rel_${sha256(
-    JSON.stringify({
-      sourceObjectId: relationship.sourceObjectId,
-      targetSourceId: relationship.targetSourceId ?? null,
-      targetUrl: relationship.targetUrl ?? null,
-      relationType: relationship.relationType ?? null,
-      direction: relationship.direction,
-      sourceBroken: relationship.sourceBroken ?? false,
-      evidence,
-    })
-  ).slice(0, 20)}`;
 }
 
 function bindAttachments(
@@ -2166,62 +1391,6 @@ function planLocalFlatSiblingAttachments(
 
 function isInlineNotebookImagePath(entryPath: string): boolean {
   return /\.(?:png|jpe?g|gif|webp)$/iu.test(entryPath);
-}
-
-function planSelectedNotebookOrphanHtmlAttachments(
-  entries: NativeExportArchiveEntry[],
-  manifestByPath: ReadonlyMap<string, ManifestObject>,
-  attachmentOwners: Map<string, AttachmentOwner[]>,
-  context: NativeExportDecodeContext
-): void {
-  const selected = selectedNotebookAuthority(context)?.root;
-  if (!selected) return;
-
-  const orphanAttachmentHtml = entries.filter(
-    (entry) =>
-      !entry.isDirectory &&
-      /\.html?$/iu.test(entry.path) &&
-      !manifestByPath.has(entry.path) &&
-      !attachmentOwners.has(entry.path) &&
-      hasAttachmentPathSegment(entry.path)
-  );
-  if (orphanAttachmentHtml.length === 0) return;
-
-  const primaryPaths = entries
-    .filter((entry) => {
-      if (entry.isDirectory || !/\.html?$/iu.test(entry.path) || attachmentOwners.has(entry.path)) {
-        return false;
-      }
-      const spec = manifestByPath.get(entry.path);
-      if (spec) {
-        return spec.id === selected.id && normalizeType(spec.type) === 'notebook_entry';
-      }
-      return !hasAttachmentPathSegment(entry.path);
-    })
-    .map((entry) => entry.path)
-    .sort();
-  if (primaryPaths.length !== 1) {
-    throw new NativeExportDecodeError(
-      'native_export_selected_file_attachment_owner_ambiguous',
-      `Manifestless attachment-like HTML requires exactly one deterministic notebook primary; found ${primaryPaths.length}.`
-    );
-  }
-
-  const ownerPath = primaryPaths[0];
-  for (const attachment of orphanAttachmentHtml.sort((left, right) =>
-    left.path.localeCompare(right.path)
-  )) {
-    for (const owners of attachmentOwners.values()) {
-      for (const owner of owners) {
-        if (owner.ownerPath === attachment.path) owner.ownerPath = ownerPath;
-      }
-    }
-    addAttachmentOwner(attachmentOwners, attachment.path, {
-      ownerPath,
-      sourceRef: attachment.path,
-      mediaType: 'text/html',
-    });
-  }
 }
 
 function addAttachmentOwner(
@@ -2569,9 +1738,7 @@ function classifyHtmlAnchorTarget(
 
   let parsed: URL;
   try {
-    parsed = context.sourceUrlPrefix
-      ? new URL(targetUrl, context.sourceUrlPrefix)
-      : new URL(targetUrl);
+    parsed = new URL(targetUrl);
   } catch {
     return null;
   }
@@ -2587,37 +1754,16 @@ function classifyHtmlAnchorTarget(
   parsed.hash = '';
   const durableTargetUrl = parsed.toString();
 
-  if (
-    context.sourceUrlPrefix &&
-    !isUrlWithinBenchlingOrganization(targetUrl, context.sourceUrlPrefix)
-  ) {
-    return {
-      targetUrl: durableTargetUrl,
-      relationType: 'external_reference',
-      withinBenchlingAuthority: false,
-    };
-  }
-  if (!context.sourceUrlPrefix) {
-    const targetSourceId = exactBenchlingIdFromPath(parsed.pathname);
-    const withinBenchlingAuthority = isBenchlingWebHost(parsed.hostname);
-    if (targetSourceId && withinBenchlingAuthority) {
-      return { targetUrl: durableTargetUrl, targetSourceId, relationType: 'references' };
-    }
-    return {
-      targetUrl: durableTargetUrl,
-      relationType: 'external_reference',
-      withinBenchlingAuthority,
-    };
-  }
-
-  if (
-    matchesPackageLocalPath(parsed.pathname, context.entryPath, context.packageLinkEvidence, false)
-  ) {
-    return null;
-  }
   const targetSourceId = exactBenchlingIdFromPath(parsed.pathname);
-  if (!targetSourceId) return null;
-  return { targetUrl: durableTargetUrl, targetSourceId, relationType: 'references' };
+  const withinBenchlingAuthority = isBenchlingWebHost(parsed.hostname);
+  if (targetSourceId && withinBenchlingAuthority) {
+    return { targetUrl: durableTargetUrl, targetSourceId, relationType: 'references' };
+  }
+  return {
+    targetUrl: durableTargetUrl,
+    relationType: 'external_reference',
+    withinBenchlingAuthority,
+  };
 }
 
 function matchesPackageLocalPath(
@@ -2936,105 +2082,41 @@ function validateControlMetadata(value: unknown): NativeExportControlMetadata {
   );
 }
 
-function validateJob(
-  job: NativeExportDecodeJob
-): NativeExportDecodeJob & { receiptId: string; downloadUrlHash: string } {
-  if (
-    !job ||
-    !requiredText(job.id, 'export job ID') ||
-    !requiredText(job.contentFamily, 'content family')
-  )
-    throw new NativeExportDecodeError('native_export_job_invalid', 'Export job is invalid.');
-  if (!job.receiptId || !job.downloadUrlHash)
-    throw new NativeExportDecodeError(
-      'native_export_receipt_missing',
-      'Matched receipt evidence is required before decode.'
-    );
-  return {
-    ...job,
-    receiptId: requiredText(job.receiptId, 'receipt ID'),
-    downloadUrlHash: requiredSha256(job.downloadUrlHash, 'download URL hash'),
-  };
-}
-
-function validateContext(context: NativeExportDecodeContext): NativeExportDecodeContext;
-function validateContext(context: LocalNativeExportDecodeContext): LocalNativeExportDecodeContext;
-function validateContext(context: AnyNativeExportDecodeContext): AnyNativeExportDecodeContext {
+function validateContext(context: LocalNativeExportDecodeContext): LocalNativeExportDecodeContext {
   requiredText(context.snapshotId, 'snapshot ID');
   requiredText(context.archivePartId, 'archive part ID');
   requiredTimestamp(context.capturedAt, 'capture time');
-  if (isLocalDecodeContext(context)) {
-    if (context.sourceUrlPrefix !== null) {
-      throw new NativeExportDecodeError(
-        'native_export_local_bundle_authority_invalid',
-        'Local export decode cannot carry a provider source URL prefix.'
-      );
-    }
-    const authority = context.localBundleAuthority;
-    if (
-      authority?.schema !== 'dnaforge.benchling.local-native-export-authority.v1' ||
-      !requiredText(authority.logicalFilename, 'local export filename') ||
-      !/^sha256:[a-f0-9]{64}$/u.test(authority.sha256)
-    ) {
-      throw new NativeExportDecodeError(
-        'native_export_local_bundle_authority_invalid',
-        'Local export authority is invalid.'
-      );
-    }
-    const selectedEntryPaths = validateLocalSelectedEntryPaths(context.selectedEntryPaths);
-    const fallbackEntryPaths = validateLocalSelectedEntryPaths(context.fallbackEntryPaths);
-    return {
-      snapshotId: context.snapshotId,
-      capturedAt: context.capturedAt,
-      archivePartId: context.archivePartId,
-      sourceUrlPrefix: null,
-      localBundleAuthority: {
-        schema: authority.schema,
-        logicalFilename: authority.logicalFilename,
-        sha256: authority.sha256,
-      },
-      ...(selectedEntryPaths ? { selectedEntryPaths } : {}),
-      ...(fallbackEntryPaths ? { fallbackEntryPaths } : {}),
-    };
-  }
-  sourceUrl(context.sourceUrlPrefix, 'probe');
-  const selectedFileRoot = context.selectedFileRoot
-    ? {
-        id: requiredText(context.selectedFileRoot.id, 'selected File source ID'),
-        url: sanitizeSourceObjectUrl(context.selectedFileRoot.url),
-        ...(context.selectedFileRoot.objectType
-          ? {
-              objectType: requiredText(
-                context.selectedFileRoot.objectType,
-                'selected File object type'
-              ),
-            }
-          : {}),
-      }
-    : undefined;
-  const selectedAuthorityCount = [
-    selectedFileRoot,
-    context.directFolderItemAuthority,
-    context.folderTreeItemAuthority,
-  ].filter(Boolean).length;
-  if (selectedAuthorityCount > 1) {
+  if (context.sourceUrlPrefix !== null) {
     throw new NativeExportDecodeError(
-      'native_export_selected_authority_ambiguous',
-      'Native export decode cannot carry more than one selected-scope item authority.'
+      'native_export_local_bundle_authority_invalid',
+      'Local export decode cannot carry a provider source URL prefix.'
     );
   }
-  const directFolderItemAuthority = context.directFolderItemAuthority
-    ? validateDirectFolderDecodeAuthority(context.directFolderItemAuthority)
-    : undefined;
-  const folderTreeItemAuthority = context.folderTreeItemAuthority
-    ? validateFolderTreeDecodeAuthority(context.folderTreeItemAuthority)
-    : undefined;
+  const authority = context.localBundleAuthority;
+  if (
+    authority?.schema !== 'dnaforge.benchling.local-native-export-authority.v1' ||
+    !requiredText(authority.logicalFilename, 'local export filename') ||
+    !/^sha256:[a-f0-9]{64}$/u.test(authority.sha256)
+  ) {
+    throw new NativeExportDecodeError(
+      'native_export_local_bundle_authority_invalid',
+      'Local export authority is invalid.'
+    );
+  }
+  const selectedEntryPaths = validateLocalSelectedEntryPaths(context.selectedEntryPaths);
+  const fallbackEntryPaths = validateLocalSelectedEntryPaths(context.fallbackEntryPaths);
   return {
-    ...context,
-    defaultMemberships: sortedUnique(context.defaultMemberships ?? []),
-    ...(selectedFileRoot ? { selectedFileRoot } : {}),
-    ...(directFolderItemAuthority ? { directFolderItemAuthority } : {}),
-    ...(folderTreeItemAuthority ? { folderTreeItemAuthority } : {}),
+    snapshotId: context.snapshotId,
+    capturedAt: context.capturedAt,
+    archivePartId: context.archivePartId,
+    sourceUrlPrefix: null,
+    localBundleAuthority: {
+      schema: authority.schema,
+      logicalFilename: authority.logicalFilename,
+      sha256: authority.sha256,
+    },
+    ...(selectedEntryPaths ? { selectedEntryPaths } : {}),
+    ...(fallbackEntryPaths ? { fallbackEntryPaths } : {}),
   };
 }
 
@@ -3067,414 +2149,6 @@ function validateLocalSelectedEntryPaths(value: readonly string[] | undefined): 
     );
   }
   return paths.sort();
-}
-
-function isLocalDecodeContext(
-  context: AnyNativeExportDecodeContext
-): context is LocalNativeExportDecodeContext {
-  return context.sourceUrlPrefix === null && 'localBundleAuthority' in context;
-}
-
-function assertSelectedAuthorityMatchesJob(
-  job: NativeExportDecodeJob,
-  context: NativeExportDecodeContext
-): void {
-  const selectedFileRoot = context.selectedFileRoot;
-  if (selectedFileRoot) {
-    if (
-      job.contentFamily !== 'notebook' ||
-      job.sourceRoots.length !== 1 ||
-      job.directFolderAuthority !== undefined ||
-      job.folderTreeAuthority !== undefined ||
-      !/^(?:etr|entry)_[A-Za-z0-9]+$/u.test(selectedFileRoot.id) ||
-      (selectedFileRoot.objectType !== undefined &&
-        normalizeType(selectedFileRoot.objectType) !== 'notebook_entry')
-    ) {
-      throw new NativeExportDecodeError(
-        'native_export_selected_file_job_mismatch',
-        'Selected File native decode is restricted to one documented notebook-entry export job.'
-      );
-    }
-    const jobRoot = job.sourceRoots[0];
-    const jobRootUrl = sanitizeSourceObjectUrl(jobRoot.url);
-    const objectTypesConflict =
-      selectedFileRoot.objectType !== undefined &&
-      jobRoot.objectType !== undefined &&
-      normalizeType(selectedFileRoot.objectType) !== normalizeType(jobRoot.objectType);
-    if (
-      requiredText(jobRoot.id, 'export job source root ID') !== selectedFileRoot.id ||
-      jobRootUrl !== selectedFileRoot.url ||
-      !isUrlWithinBenchlingOrganization(selectedFileRoot.url, context.sourceUrlPrefix) ||
-      !isUrlWithinBenchlingOrganization(jobRootUrl, context.sourceUrlPrefix) ||
-      objectTypesConflict
-    ) {
-      throw new NativeExportDecodeError(
-        'native_export_selected_file_job_mismatch',
-        `Selected File identity ${selectedFileRoot.id} does not match the persisted export-job root.`
-      );
-    }
-    return;
-  }
-
-  const direct = context.directFolderItemAuthority;
-  const tree = context.folderTreeItemAuthority;
-  if (!direct && !tree) return;
-  if (tree) {
-    const authority = tree.authority;
-    const jobRoot = job.sourceRoots[0];
-    const mismatches = [
-      ...(job.contentFamily === folderTreeContentFamily(authority) ? [] : ['family']),
-      ...(job.sourceRoots.length === 1 ? [] : ['root_count']),
-      ...(hasSelectedItemReceiptAuthority(job) ? [] : ['receipt_source']),
-      ...(sameFolderTreeAuthority(job.folderTreeAuthority, authority) ? [] : ['authority']),
-      ...(job.directFolderAuthority === undefined ? [] : ['wrong_authority']),
-      ...(jobRoot?.id === authority.sourceItemId ? [] : ['item_id']),
-      ...(jobRoot?.objectType === authority.sourceItemType ? [] : ['item_type']),
-      ...(sanitizeSourceObjectUrl(jobRoot.url) === authority.sourceItemUrl ? [] : ['item_url']),
-      ...(tree.itemSourceUrl === authority.sourceItemUrl ? [] : ['decode_item_url']),
-      ...(JSON.stringify(context.defaultMemberships) === JSON.stringify(authority.sourceFolderIds)
-        ? []
-        : ['memberships']),
-      ...(isUrlWithinBenchlingOrganization(tree.itemSourceUrl, context.sourceUrlPrefix)
-        ? []
-        : ['item_route']),
-      ...(urlPathContainsStableId(tree.itemSourceUrl, authority.sourceItemId)
-        ? []
-        : ['item_route_id']),
-      ...(urlPathContainsStableId(tree.rootAuthorityUrl, authority.selectedRootId)
-        ? []
-        : ['root_route_id']),
-    ];
-    if (mismatches.length > 0) {
-      throw new NativeExportDecodeError(
-        'native_export_folder_tree_job_mismatch',
-        `Folder Tree item ${authority.sourceItemId} conflicts with its immutable plan authority (${mismatches.join(',')}).`
-      );
-    }
-    return;
-  }
-  if (!direct) return;
-  const authority = direct.authority;
-  const jobRoot = job.sourceRoots[0];
-  const mismatches = [
-    ...(job.contentFamily === directFolderContentFamily(authority) ? [] : ['family']),
-    ...(job.sourceRoots.length === 1 ? [] : ['root_count']),
-    ...(hasSelectedItemReceiptAuthority(job) ? [] : ['receipt_source']),
-    ...(sameDirectFolderAuthority(job.directFolderAuthority, authority) ? [] : ['authority']),
-    ...(job.folderTreeAuthority === undefined ? [] : ['wrong_authority']),
-    ...(jobRoot?.id === authority.sourceItemId ? [] : ['item_id']),
-    ...(jobRoot?.objectType === authority.sourceItemType ? [] : ['item_type']),
-    ...(sanitizeSourceObjectUrl(jobRoot.url) === authority.sourceItemUrl ? [] : ['item_url']),
-    ...(direct.itemSourceUrl === authority.sourceItemUrl ? [] : ['decode_item_url']),
-    ...(context.defaultMemberships?.length === 1 ? [] : ['membership_count']),
-    ...(context.defaultMemberships?.[0] === authority.selectedRootId ? [] : ['membership_root']),
-    ...(isUrlWithinBenchlingOrganization(direct.itemSourceUrl, context.sourceUrlPrefix)
-      ? []
-      : ['item_route']),
-    ...(isUrlWithinBenchlingOrganization(direct.membershipAuthorityUrl, context.sourceUrlPrefix)
-      ? []
-      : ['membership_route']),
-    ...(urlPathContainsStableId(direct.itemSourceUrl, authority.sourceItemId)
-      ? []
-      : ['item_route_id']),
-    ...(urlPathContainsStableId(direct.membershipAuthorityUrl, authority.selectedRootId)
-      ? []
-      : ['membership_route_id']),
-  ];
-  if (mismatches.length > 0) {
-    throw new NativeExportDecodeError(
-      'native_export_direct_folder_job_mismatch',
-      `Direct Folder item ${authority.sourceItemId} does not match its persisted one-item export authority (${mismatches.join(',')}).`
-    );
-  }
-}
-
-function hasSelectedItemReceiptAuthority(job: NativeExportDecodeJob): boolean {
-  return (
-    job.receiptSource === 'provider_task' ||
-    (job.receiptSource === 'gmail' &&
-      typeof job.receiptConfirmationId === 'string' &&
-      job.receiptConfirmationId.trim().length > 0)
-  );
-}
-
-function validateDirectFolderDecodeAuthority(
-  input: NativeExportDirectFolderItemAuthority
-): NativeExportDirectFolderItemAuthority {
-  const record = requireRecord(input, 'Direct Folder decode authority');
-  const keys = Object.keys(record).sort();
-  if (
-    keys.join('\0') !== ['authority', 'itemSourceUrl', 'membershipAuthorityUrl'].sort().join('\0')
-  ) {
-    throw new NativeExportDecodeError(
-      'native_export_direct_folder_authority_invalid',
-      'Direct Folder decode authority fields are invalid.'
-    );
-  }
-  const authorityRecord = requireRecord(record.authority, 'Direct Folder export authority');
-  const authorityKeys = [
-    'schema',
-    'capturePlanDigest',
-    'traversalJournalDigest',
-    'selectedRootId',
-    'sourceItemId',
-    'sourceItemUrl',
-    'sourceItemType',
-    'sourceFolderIds',
-    'requestCapabilityId',
-  ].sort();
-  if (Object.keys(authorityRecord).sort().join('\0') !== authorityKeys.join('\0')) {
-    throw new NativeExportDecodeError(
-      'native_export_direct_folder_authority_invalid',
-      'Direct Folder export authority fields are invalid.'
-    );
-  }
-  const sourceItemId = requiredText(authorityRecord.sourceItemId, 'Direct Folder source item ID');
-  const sourceItemUrl = sanitizeSourceObjectUrl(
-    requiredText(authorityRecord.sourceItemUrl, 'Direct Folder source item URL')
-  );
-  const selectedRootId = requiredText(
-    authorityRecord.selectedRootId,
-    'Direct Folder selected root ID'
-  );
-  if (
-    authorityRecord.schema !== 'dnaforge.benchling.direct-folder-export-authority.v1' ||
-    !isExactDirectFolderDecodeTarget(authorityRecord, sourceItemId) ||
-    !Array.isArray(authorityRecord.sourceFolderIds) ||
-    authorityRecord.sourceFolderIds.length !== 1 ||
-    Object.keys(authorityRecord.sourceFolderIds).length !== 1 ||
-    authorityRecord.sourceFolderIds[0] !== selectedRootId
-  ) {
-    throw new NativeExportDecodeError(
-      'native_export_direct_folder_authority_invalid',
-      'Direct Folder export authority is not an exact supported item authority.'
-    );
-  }
-  const commonAuthority = {
-    schema: 'dnaforge.benchling.direct-folder-export-authority.v1',
-    capturePlanDigest: requiredSha256(
-      authorityRecord.capturePlanDigest,
-      'Direct Folder capture-plan digest'
-    ),
-    traversalJournalDigest: requiredSha256(
-      authorityRecord.traversalJournalDigest,
-      'Direct Folder traversal-journal digest'
-    ),
-    selectedRootId,
-    sourceItemId,
-    sourceItemUrl,
-    sourceFolderIds: [selectedRootId] as [string],
-  } as const;
-  const authority: DirectFolderExportAuthority =
-    authorityRecord.sourceItemType === 'entry'
-      ? {
-          ...commonAuthority,
-          sourceItemType: 'entry',
-          requestCapabilityId: 'benchling.notebook-entry-html-export.v1',
-        }
-      : {
-          ...commonAuthority,
-          sourceItemType: 'sequence',
-          requestCapabilityId: 'benchling.sequence-single-file-export.v1',
-        };
-  const itemSourceUrl = sanitizeSourceObjectUrl(
-    requiredText(record.itemSourceUrl, 'Direct Folder item source URL')
-  );
-  if (itemSourceUrl !== sourceItemUrl || !urlPathContainsStableId(sourceItemUrl, sourceItemId)) {
-    throw new NativeExportDecodeError(
-      'native_export_direct_folder_authority_invalid',
-      'Direct Folder item URL does not match its observed export authority.'
-    );
-  }
-  return {
-    authority,
-    itemSourceUrl,
-    membershipAuthorityUrl: sanitizeSourceObjectUrl(
-      requiredText(record.membershipAuthorityUrl, 'Direct Folder membership authority URL')
-    ),
-  };
-}
-
-function isExactDirectFolderDecodeTarget(
-  authority: Record<string, unknown>,
-  sourceItemId: string
-): boolean {
-  return (
-    (authority.sourceItemType === 'entry' &&
-      /^(?:etr|entry)_[A-Za-z0-9]+$/u.test(sourceItemId) &&
-      authority.requestCapabilityId === 'benchling.notebook-entry-html-export.v1') ||
-    (authority.sourceItemType === 'sequence' &&
-      /^seq_[A-Za-z0-9]+$/u.test(sourceItemId) &&
-      authority.requestCapabilityId === 'benchling.sequence-single-file-export.v1')
-  );
-}
-
-function directFolderContentFamily(authority: DirectFolderExportAuthority): 'notebook' | 'dna_rna' {
-  return authority.sourceItemType === 'entry' ? 'notebook' : 'dna_rna';
-}
-
-function folderTreeContentFamily(authority: FolderTreeExportAuthority): 'notebook' | 'dna_rna' {
-  return authority.sourceItemType === 'entry' ? 'notebook' : 'dna_rna';
-}
-
-function validateFolderTreeDecodeAuthority(
-  input: NativeExportFolderTreeItemAuthority
-): NativeExportFolderTreeItemAuthority {
-  const record = requireRecord(input, 'Folder Tree decode authority');
-  if (
-    Object.keys(record).sort().join('\0') !==
-    ['authority', 'itemSourceUrl', 'rootAuthorityUrl'].sort().join('\0')
-  ) {
-    throw new NativeExportDecodeError(
-      'native_export_folder_tree_authority_invalid',
-      'Folder Tree decode authority fields are invalid.'
-    );
-  }
-  const authorityRecord = requireRecord(record.authority, 'Folder Tree export authority');
-  const exactKeys = [
-    'schema',
-    'capturePlanDigest',
-    'traversalJournalDigest',
-    'selectedRootId',
-    'sourceItemId',
-    'sourceItemUrl',
-    'sourceItemType',
-    'sourceFolderIds',
-    'maximumFolderDepth',
-    'requestCapabilityId',
-  ];
-  if (Object.keys(authorityRecord).sort().join('\0') !== exactKeys.sort().join('\0')) {
-    throw new NativeExportDecodeError(
-      'native_export_folder_tree_authority_invalid',
-      'Folder Tree export authority fields are invalid.'
-    );
-  }
-  const sourceItemId = requiredText(authorityRecord.sourceItemId, 'Tree source item ID');
-  const sourceItemUrl = sanitizeSourceObjectUrl(
-    requiredText(authorityRecord.sourceItemUrl, 'Tree source item URL')
-  );
-  const selectedRootId = requiredText(authorityRecord.selectedRootId, 'Tree selected root ID');
-  const maximumFolderDepth = authorityRecord.maximumFolderDepth;
-  if (
-    authorityRecord.schema !== 'dnaforge.benchling.folder-tree-export-authority.v1' ||
-    !isExactFolderTreeDecodeTarget(authorityRecord, sourceItemId) ||
-    !Array.isArray(authorityRecord.sourceFolderIds) ||
-    authorityRecord.sourceFolderIds.length === 0 ||
-    authorityRecord.sourceFolderIds.some(
-      (id) => typeof id !== 'string' || !/^(?:fld|lib|src)_[A-Za-z0-9]+$/u.test(id)
-    ) ||
-    new Set(authorityRecord.sourceFolderIds).size !== authorityRecord.sourceFolderIds.length ||
-    JSON.stringify(authorityRecord.sourceFolderIds) !==
-      JSON.stringify([...authorityRecord.sourceFolderIds].sort()) ||
-    typeof maximumFolderDepth !== 'number' ||
-    !Number.isSafeInteger(maximumFolderDepth) ||
-    maximumFolderDepth < 0 ||
-    maximumFolderDepth > 100_000
-  ) {
-    throw new NativeExportDecodeError(
-      'native_export_folder_tree_authority_invalid',
-      'Folder Tree authority is not an exact terminal-plan export item.'
-    );
-  }
-  const commonAuthority = {
-    schema: 'dnaforge.benchling.folder-tree-export-authority.v1',
-    capturePlanDigest: requiredSha256(authorityRecord.capturePlanDigest, 'Tree plan digest'),
-    traversalJournalDigest: requiredSha256(
-      authorityRecord.traversalJournalDigest,
-      'Tree journal digest'
-    ),
-    selectedRootId,
-    sourceItemId,
-    sourceItemUrl,
-    sourceFolderIds: [...authorityRecord.sourceFolderIds] as string[],
-    maximumFolderDepth,
-  } as const;
-  const authority: FolderTreeExportAuthority =
-    authorityRecord.sourceItemType === 'sequence'
-      ? {
-          ...commonAuthority,
-          sourceItemType: 'sequence',
-          requestCapabilityId: 'benchling.sequence-single-file-export.v1',
-        }
-      : {
-          ...commonAuthority,
-          sourceItemType: 'entry',
-          requestCapabilityId: 'benchling.notebook-entry-html-export.v1',
-        };
-  const itemSourceUrl = sanitizeSourceObjectUrl(
-    requiredText(record.itemSourceUrl, 'Folder Tree item source URL')
-  );
-  if (itemSourceUrl !== sourceItemUrl || !urlPathContainsStableId(sourceItemUrl, sourceItemId)) {
-    throw new NativeExportDecodeError(
-      'native_export_folder_tree_authority_invalid',
-      'Folder Tree item URL does not match its observed export authority.'
-    );
-  }
-  return {
-    authority,
-    itemSourceUrl,
-    rootAuthorityUrl: sanitizeSourceObjectUrl(
-      requiredText(record.rootAuthorityUrl, 'Folder Tree root authority URL')
-    ),
-  };
-}
-
-function isExactFolderTreeDecodeTarget(
-  authority: Record<string, unknown>,
-  sourceItemId: string
-): boolean {
-  return (
-    (authority.sourceItemType === 'entry' &&
-      /^(?:etr|entry)_[A-Za-z0-9]+$/u.test(sourceItemId) &&
-      authority.requestCapabilityId === 'benchling.notebook-entry-html-export.v1') ||
-    (authority.sourceItemType === 'sequence' &&
-      /^seq_[A-Za-z0-9]+$/u.test(sourceItemId) &&
-      authority.requestCapabilityId === 'benchling.sequence-single-file-export.v1')
-  );
-}
-
-function sameDirectFolderAuthority(
-  left: DirectFolderExportAuthority | undefined,
-  right: DirectFolderExportAuthority
-): boolean {
-  return Boolean(
-    left &&
-    left.schema === right.schema &&
-    left.capturePlanDigest === right.capturePlanDigest &&
-    left.traversalJournalDigest === right.traversalJournalDigest &&
-    left.selectedRootId === right.selectedRootId &&
-    left.sourceItemId === right.sourceItemId &&
-    left.sourceItemType === right.sourceItemType &&
-    left.sourceFolderIds.length === 1 &&
-    left.sourceFolderIds[0] === right.sourceFolderIds[0] &&
-    left.requestCapabilityId === right.requestCapabilityId
-  );
-}
-
-function sameFolderTreeAuthority(
-  left: FolderTreeExportAuthority | undefined,
-  right: FolderTreeExportAuthority
-): boolean {
-  return Boolean(
-    left &&
-    left.schema === right.schema &&
-    left.capturePlanDigest === right.capturePlanDigest &&
-    left.traversalJournalDigest === right.traversalJournalDigest &&
-    left.selectedRootId === right.selectedRootId &&
-    left.sourceItemId === right.sourceItemId &&
-    left.sourceItemType === right.sourceItemType &&
-    JSON.stringify(left.sourceFolderIds) === JSON.stringify(right.sourceFolderIds) &&
-    left.maximumFolderDepth === right.maximumFolderDepth &&
-    left.requestCapabilityId === right.requestCapabilityId
-  );
-}
-
-function urlPathContainsStableId(value: string, stableId: string): boolean {
-  try {
-    return parseExactlyOneBenchlingObjectUrl(value).objectId === stableId;
-  } catch {
-    return false;
-  }
 }
 
 function isControlPath(entryPath: string): boolean {
@@ -3516,42 +2190,18 @@ function artifactIdentity(entryPath: string, entryHash: string): string {
 }
 
 function decodedSourceUrl(
-  context: AnyNativeExportDecodeContext,
+  context: LocalNativeExportDecodeContext,
   stableId: string,
   explicitSourceUrl: string | undefined
 ): string {
   if (explicitSourceUrl) return sanitizeSourceObjectUrl(explicitSourceUrl);
-  if (isLocalDecodeContext(context)) {
-    return localBundleProvenanceUrn(context.localBundleAuthority.sha256, stableId);
-  }
-  return sourceUrl(context.sourceUrlPrefix, stableId);
+  return localBundleProvenanceUrn(context.localBundleAuthority.sha256, stableId);
 }
 
 export function localBundleProvenanceUrn(sha256: string, sourceObjectId: string): string {
   const digest = requiredSha256(sha256, 'local export SHA-256').slice('sha256:'.length);
   const objectId = requiredText(sourceObjectId, 'local source object ID');
   return `urn:dnaforge:benchling-local-export:sha256:${digest}#${encodeURIComponent(objectId)}`;
-}
-
-function sourceUrl(prefix: string, stableId: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(prefix);
-  } catch {
-    throw new NativeExportDecodeError(
-      'native_export_source_url_invalid',
-      'Source URL prefix is invalid.'
-    );
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password)
-    throw new NativeExportDecodeError(
-      'native_export_source_url_invalid',
-      'Source URL prefix must use credential-free HTTPS.'
-    );
-  parsed.search = '';
-  parsed.hash = '';
-  parsed.pathname = `${parsed.pathname.replace(/\/$/, '')}/${encodeURIComponent(stableId)}`;
-  return parsed.toString();
 }
 
 function sanitizeSourceObjectUrl(value: string): string {

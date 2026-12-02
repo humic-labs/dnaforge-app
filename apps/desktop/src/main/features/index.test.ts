@@ -19,6 +19,7 @@ vi.mock('./credential-storage', () => ({
   credentialStorageFeature: { id: 'credential-storage' },
 }));
 vi.mock('./memory-pressure', () => ({ memoryPressureFeature: { id: 'memory-pressure' } }));
+vi.mock('./download-open', () => ({ downloadOpenFeature: { id: 'download-open' } }));
 vi.mock('./beta-attribution', () => ({ betaAttributionFeature: { id: 'beta-attribution' } }));
 vi.mock('./share-links', () => ({ shareLinksFeature: { id: 'share-links' } }));
 vi.mock('./native-documents', () => ({ nativeDocuments: {} }));
@@ -121,6 +122,7 @@ describe('main feature lifecycle', () => {
       'auth',
       'memory-pressure',
       'beta-attribution',
+      'download-open',
       'share-links',
       'file-associations',
       'app-health',

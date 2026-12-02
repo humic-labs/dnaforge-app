@@ -36,7 +36,7 @@ from src.agent_workflows import (
 from src.agent_workflows import (
     dict_entries as _dict_entries,
 )
-from src.agent_workflow_harness.mcp_calls import call_renderer_tool_with_evidence
+from tests.agent_workflow_harness.mcp_calls import call_renderer_tool_with_evidence
 
 try:
     from scripts.agent_mcp_harness import (

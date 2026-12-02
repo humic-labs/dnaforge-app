@@ -42,6 +42,7 @@ from ..contract import (
     ProviderTimeoutError,
     Xref,
 )
+from ..public_http import PublicHttpBoundary, Resolver
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _TRACK_REFERENCE_RE = re.compile(r"[A-Za-z0-9_.:+-]{1,200}")
@@ -293,9 +294,11 @@ class UcscProvider:
         client: httpx.AsyncClient | None = None,
         *,
         base_url: str | None = None,
+        resolver: Resolver | None = None,
     ) -> None:
         self._client = client
         self._base_url = (base_url or self.DEFAULT_BASE_URL).rstrip("/")
+        self._resolver = resolver
         self.rate_limit_per_s = 1.0
         self.rate_limit_burst = 1.0
         self._catalog_cache: OrderedDict[
@@ -822,21 +825,28 @@ class UcscProvider:
             raise RuntimeError(
                 "UcscProvider used without an httpx.AsyncClient; the service layer must inject one"
             )
+        boundary = PublicHttpBoundary(
+            self._client,
+            resolver=self._resolver,
+            error_factory=lambda message: ProviderContractError(
+                message, status_code=422
+            ),
+        )
         chunks: list[bytes] = []
         total = 0
         try:
-            async with self._client.stream(
-                "GET",
+            response, _ = await boundary.open_get(
                 url,
+                accept="text/plain",
+                user_agent=opts.user_agent,
                 timeout=httpx.Timeout(
                     timeout=min(
                         opts.total_timeout_s or _HUB_FILE_TIMEOUT_S, _HUB_FILE_TIMEOUT_S
                     ),
                     connect=opts.connect_timeout_s,
                 ),
-                headers={"User-Agent": opts.user_agent, "Accept": "text/plain"},
-                follow_redirects=True,
-            ) as response:
+            )
+            try:
                 if response.status_code >= 400:
                     raise ProviderHttpError(
                         f"The track hub returned HTTP {response.status_code}",
@@ -849,6 +859,8 @@ class UcscProvider:
                             "This track hub's description is too large to read"
                         )
                     chunks.append(chunk)
+            finally:
+                await response.aclose()
         except httpx.TimeoutException as exc:
             raise ProviderTimeoutError("The track hub did not answer in time") from exc
         except httpx.HTTPError as exc:

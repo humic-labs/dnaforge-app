@@ -37,13 +37,14 @@ export function buildMutationProteinContext({
   const deletion = mutation.type === 'deletion';
   const start = mutation.position - 1;
   const length = referenceBase.length;
+  const intervalStart = insertion ? start - 1 : start;
   const intervalLength = insertion ? 2 : length;
   if (
     !Number.isInteger(start) ||
-    start < 0 ||
+    intervalStart < 0 ||
     (insertion ? length !== 0 || !alternateBase.length : !length) ||
     (deletion ? !!alternateBase.length : !insertion && alternateBase.length !== length) ||
-    start + intervalLength > sequence.sequence.length
+    intervalStart + intervalLength > sequence.sequence.length
   ) {
     return { ok: false, reason: userMessage('alignment.invalidInterval') };
   }
@@ -61,8 +62,8 @@ export function buildMutationProteinContext({
     .map((cds) => {
       const codons = getCodonsForSingleCDS(
         cds,
-        start,
-        start + intervalLength,
+        intervalStart,
+        intervalStart + intervalLength,
         sequence.sequence,
         geneticCode.code,
         geneticCode.basis
@@ -110,7 +111,7 @@ export function buildMutationProteinContext({
       for (let position = codon.startPos; position <= end; position++)
         codingBases.add(position % sequence.sequence.length);
     }
-    for (let position = start; position < start + intervalLength; position++)
+    for (let position = intervalStart; position < intervalStart + intervalLength; position++)
       if (!codingBases.has(position))
         return {
           ok: false,
@@ -190,7 +191,7 @@ export function buildMutationProteinContext({
         ? 'in-frame-insertion'
         : 'in-frame-deletion';
     if (frameShift) {
-      const downstream = cds.direction === 1 ? mutation.position : mutation.position - 1;
+      const downstream = cds.direction === 1 ? start : start - 1;
       const tailStart = insertion
         ? getCodonsForSingleCDS(
             cds,

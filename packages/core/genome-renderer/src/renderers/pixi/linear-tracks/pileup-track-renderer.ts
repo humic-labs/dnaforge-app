@@ -111,6 +111,7 @@ import {
 } from './pileup-read-glyph-layer';
 import {
   advanceReadRowHeightFieldJob,
+  READ_ROW_HEIGHT_TARGET_BIN_BP,
   beginReadRowHeightFieldJob,
   finishReadRowHeightFieldJob,
   isReadRowHeightFieldJobComplete,
@@ -251,6 +252,8 @@ const READ_ROWS_ASSIGN_WORK_BUDGET_MS = 0.75;
 const READ_ROWS_URGENT_ASSIGN_WORK_BUDGET_MS = 2;
 const READ_ROWS_RETAIN_RECORDS_PER_FRAME = 512;
 const READ_ROWS_BUILD_RECORDS_PER_FRAME = 512;
+const FIRST_STATIC_MESH_BATCH_SIZE = 4;
+const FIRST_STATIC_MAX_FIELD_ITEMS = 512;
 const READ_ROWS_URGENT_RECORDS_PER_FRAME = 4_096;
 const READ_ROWS_URGENT_BUILD_RECORDS_PER_FRAME = 8_192;
 const READ_ROWS_HANDOFF_RUNWAY_VIEWPORTS = 1;
@@ -362,6 +365,51 @@ interface ReadRowsAssignmentBuildJob {
 interface ReadRowsPreparationAllowance {
   startedAt: number;
   workBudgetMs: number;
+}
+
+function isFirstStaticBatch(
+  state: ContainerState,
+  input: ExactReadCommitInput,
+  records: ReadonlyArray<PileupRecord>,
+  maxRecords: number
+): boolean {
+  const limit = Math.min(FIRST_STATIC_MESH_BATCH_SIZE, maxRecords);
+  if (
+    state.rows !== null ||
+    state.rowsBack.bufferCapacity !== 0 ||
+    input.tileEngineAuthority ||
+    records !== state.incomingReadInput?.records ||
+    records.length > limit
+  ) {
+    return false;
+  }
+  let hasMarks = false;
+  let bodyAndDifferenceItems = records.length;
+  for (const record of records) {
+    const markCount = record.mismatches?.length ?? 0;
+    if (markCount > 0) hasMarks = true;
+    bodyAndDifferenceItems += Math.max(1, markCount);
+  }
+  return !hasMarks || bodyAndDifferenceItems <= limit;
+}
+
+function firstStaticFieldsFit(
+  input: ExactReadCommitInput,
+  records: ReadonlyArray<PileupRecord>,
+  maxRows: number
+): boolean {
+  const start = Math.min(...records.map((record) => record.start));
+  const end = Math.max(...records.map((record) => record.end));
+  const heightBins = Math.ceil((end - start) / READ_ROW_HEIGHT_TARGET_BIN_BP);
+  const aggregateSpan = (input.sourceWindowEndBp ?? end) - (input.sourceWindowStartBp ?? start);
+  if (end < start || aggregateSpan < 0) return false;
+  const aggregateBinSize = input.experimentalHybridHeightMorph ? 1 : COLLAPSED_FIELD_TARGET_BIN_BP;
+  const aggregateBins = input.needsExactCollapsedAggregate
+    ? Math.ceil(aggregateSpan / aggregateBinSize)
+    : 0;
+  const heightItems = records.length * (heightBins + 1);
+  const aggregateItems = aggregateBins * (maxRows + 1) * records.length;
+  return maxRows + heightItems + aggregateItems <= FIRST_STATIC_MAX_FIELD_ITEMS;
 }
 
 function remainingReadRowsWorkMs(allowance: ReadRowsPreparationAllowance): number {
@@ -519,6 +567,7 @@ interface ContainerState {
   rowsMeshCollapsedPileupField: CollapsedPileupField | null;
   rowsMeshBuildJob: ReadRowsMeshBuildJob | null;
   rowsAssignmentBuildJob: ReadRowsAssignmentBuildJob | null;
+  rowsPreparationIdleHandle: number | null;
   rowsAssignmentBuildChunkCount: number;
   rowsAssignmentBuildRecordsLastFrame: number;
   rowsRetainBuildJob: ReadRowsRetainBuildJob | null;
@@ -610,8 +659,7 @@ interface ContainerState {
   readSourceWindowStartBp: number | null;
   readSourceWindowEndBp: number | null;
   readOccupancy: ReadOccupancy | null;
-  cachedReadRows: Int32Array | null;
-  cachedReadHitIndex: PileupReadHitIndex | null;
+  cachedReadAssignment: PileupRowAssignment | null;
   readSourceGenerationKey: string;
   readPresentationOwnerKey: string;
   readRowHeightField: ReadRowHeightField | null;
@@ -1250,8 +1298,8 @@ interface PileupProbeOptions {
 }
 
 function pileupProbeOptions(): PileupProbeOptions {
-  const g = globalThis as { __dna119PileupProbe?: PileupProbeOptions };
-  return g.__dna119PileupProbe ?? {};
+  const g = globalThis as { __dnaforgePileupProbe?: PileupProbeOptions };
+  return g.__dnaforgePileupProbe ?? {};
 }
 
 function clamp01(x: number): number {
@@ -1452,7 +1500,7 @@ function buildVisibleReadSamples(
   pairedColor: number,
   themeMode?: WebGLThemeMode
 ): PileupVisibleReadSample[] | null {
-  const expose = (globalThis as { __dna119ExposePileupRows?: boolean }).__dna119ExposePileupRows;
+  const expose = (globalThis as { __dnaforgeExposePileupRows?: boolean }).__dnaforgeExposePileupRows;
   if (!expose || !records || !rows || rows.length !== records.length) return null;
   const samples: PileupVisibleReadSample[] = [];
   const y0 = args.containerTopPx + readRowsTopPx;
@@ -1876,6 +1924,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       rowsMeshCollapsedPileupField: null,
       rowsMeshBuildJob: null,
       rowsAssignmentBuildJob: null,
+      rowsPreparationIdleHandle: null,
       rowsAssignmentBuildChunkCount: 0,
       rowsAssignmentBuildRecordsLastFrame: 0,
       rowsRetainBuildJob: null,
@@ -1985,8 +2034,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       readSourceGenerationKey: '',
       readPresentationOwnerKey: '',
       readOccupancy: null,
-      cachedReadRows: null,
-      cachedReadHitIndex: null,
+      cachedReadAssignment: null,
       readRowHeightField: null,
       cachedReadRowHeightField: null,
       cachedReadVisibleAdmission: null,
@@ -2050,6 +2098,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   paint(args: TrackPaintArgs<PileupTrackData>): void {
     const state = this.containerState.get(args.container);
     if (!state) return;
+    this.cancelIdleReadWork(state);
     const paintStartedAt = nowMs();
     const data = args.data;
     this.lastRowsAssignmentBuildRecordsThisFrame = 0;
@@ -2384,8 +2433,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       state.rowsRetainBuildJob = null;
       state.rowsRetainBuildRecordsLastFrame = 0;
       state.lastRowAssignment = null;
-      state.cachedReadRows = null;
-      state.cachedReadHitIndex = null;
+      state.cachedReadAssignment = null;
       state.readRowHeightField = null;
       state.cachedReadRowHeightField = null;
       state.cachedReadVisibleAdmission = null;
@@ -2422,12 +2470,16 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const sourceWindowEndBp = data?.readSource?.windowEndBp ?? null;
     const sourceGenerationKey = data?.readSource?.sourceGenerationKey ?? '';
     const presentationOwnerKey = data?.readSource?.presentationOwnerKey ?? sourceGenerationKey;
+    const readAuthorityChanged =
+      state.incomingReadInput !== null &&
+      state.incomingReadInput.tileEngineAuthority !== tileEngineAuthority;
     if (
-      (tileEngineAuthority || data?.readSource?.presentationOwnerKey !== undefined) &&
-      (presentationOwnerKey !== state.readPresentationOwnerKey ||
-        sourceGenerationKey !== state.readSourceGenerationKey ||
-        ((state.rows !== null || state.rowsMeshRecordsRef !== null) &&
-          sourceGenerationKey !== state.rowsMeshSourceGenerationKey))
+      readAuthorityChanged ||
+      ((tileEngineAuthority || data?.readSource?.presentationOwnerKey !== undefined) &&
+        (presentationOwnerKey !== state.readPresentationOwnerKey ||
+          sourceGenerationKey !== state.readSourceGenerationKey ||
+          ((state.rows !== null || state.rowsMeshRecordsRef !== null) &&
+            sourceGenerationKey !== state.rowsMeshSourceGenerationKey)))
     ) {
       this.clearExactReadRecords(state);
       state.layout.reset();
@@ -2461,9 +2513,9 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       (!tileEngineAuthority && (!coverage || coverage.bins.length === 0));
     const exactDebugProbeNeeded =
       exactRowsMayRender &&
-      (((globalThis as { __dna119MeasurePileupCoverage?: boolean }).__dna119MeasurePileupCoverage ??
+      (((globalThis as { __dnaforgeMeasurePileupCoverage?: boolean }).__dnaforgeMeasurePileupCoverage ??
         false) ||
-        ((globalThis as { __dna119ExposePileupRows?: boolean }).__dna119ExposePileupRows ?? false));
+        ((globalThis as { __dnaforgeExposePileupRows?: boolean }).__dnaforgeExposePileupRows ?? false));
     const shouldBuildExactDerivedRecords =
       records !== null &&
       records.length > 0 &&
@@ -2894,8 +2946,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       state.rowsRetainBuildJob = null;
       state.rowsRetainBuildRecordsLastFrame = 0;
       if (disjointReadWindow) {
-        state.cachedReadRows = null;
-        state.cachedReadHitIndex = null;
+        state.cachedReadAssignment = null;
         state.lastRowAssignment = null;
       }
       const workingLayout = disjointReadWindow
@@ -2918,17 +2969,33 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     }
     const assignStartedAt = nowMs();
     const assignmentJob = state.rowsAssignmentBuildJob;
+    const assignmentLimit = urgentReadRowsWork
+      ? this.readRowsUrgentAssignRecordsPerFrame
+      : this.readRowsAssignRecordsPerFrame;
+    const finishFirstAssignment =
+      state.rowsAssignmentBuildChunkCount === 0 &&
+      allowance.workBudgetMs >= READ_ROWS_URGENT_ASSIGN_WORK_BUDGET_MS &&
+      input.exactRowsMayRender &&
+      isFirstStaticBatch(
+        state,
+        input,
+        records,
+        Math.min(assignmentLimit, this.readRowsUrgentBuildRecordsPerFrame)
+      ) &&
+      firstStaticFieldsFit(input, records, effectiveMaxRows);
     const assignmentBudgetMs = remainingReadRowsWorkMs(allowance);
-    work.assignRecordsProcessed =
-      assignmentJob && assignmentBudgetMs > 0
-        ? assignmentJob.layout.advanceAssignmentWithinBudget(
-            assignmentJob.job,
-            urgentReadRowsWork
-              ? this.readRowsUrgentAssignRecordsPerFrame
-              : this.readRowsAssignRecordsPerFrame,
-            assignmentBudgetMs
-          )
-        : 0;
+    if (assignmentJob && finishFirstAssignment) {
+      work.assignRecordsProcessed = assignmentJob.layout.advanceAssignment(
+        assignmentJob.job,
+        assignmentLimit
+      );
+    } else if (assignmentJob && assignmentBudgetMs > 0) {
+      work.assignRecordsProcessed = assignmentJob.layout.advanceAssignmentWithinBudget(
+        assignmentJob.job,
+        assignmentLimit,
+        assignmentBudgetMs
+      );
+    }
     work.assignMs = nowMs() - assignStartedAt;
     this.lastRowsAssignmentBuildRecordsThisFrame = work.assignRecordsProcessed;
     state.rowsAssignmentBuildRecordsLastFrame = work.assignRecordsProcessed;
@@ -2936,26 +3003,44 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       this.rowsAssignmentBuildChunkCount += 1;
       state.rowsAssignmentBuildChunkCount += 1;
     }
+    if (
+      assignmentJob &&
+      !assignmentJob.job.complete &&
+      tileEngineAuthority &&
+      urgentReadRowsWork &&
+      state.incomingReadInput?.records === assignmentJob.records &&
+      this.incomingReadBandCoversViewport(state)
+    ) {
+      this.scheduleIdleReadAssignment(
+        state,
+        assignmentJob,
+        this.readRowsUrgentAssignRecordsPerFrame - work.assignRecordsProcessed
+      );
+    }
     if (assignmentJob?.job.complete) {
       if (assignmentJob.assignment === null) {
         const finishStartedAt = nowMs();
         assignmentJob.assignment = assignmentJob.layout.finishAssignment(assignmentJob.job);
         work.finishAssignmentMs = nowMs() - finishStartedAt;
-        if (input.exactRowsMayRender) {
-          assignmentJob.heightJob = beginReadRowHeightFieldJob(
-            records,
-            assignmentJob.assignment.rows,
-            assignmentJob.job.recordStats.startBp,
-            assignmentJob.job.recordStats.endBp
-          );
-        }
+      }
+      if (state.incomingReadInput?.tileEngineCoverageOwnsDensity) {
+        assignmentJob.heightJob = null;
+      } else if (input.exactRowsMayRender && assignmentJob.heightJob === null) {
+        assignmentJob.heightJob = beginReadRowHeightFieldJob(
+          records,
+          assignmentJob.assignment.rows,
+          assignmentJob.job.recordStats.startBp,
+          assignmentJob.job.recordStats.endBp
+        );
       }
       const heightBudgetMs = remainingReadRowsWorkMs(allowance);
-      if (assignmentJob.heightJob !== null && heightBudgetMs > 0) {
+      if (assignmentJob.heightJob !== null && (finishFirstAssignment || heightBudgetMs > 0)) {
         const heightStartedAt = nowMs();
-        advanceReadRowHeightFieldJob(assignmentJob.heightJob, Number.POSITIVE_INFINITY, {
-          workBudgetMs: heightBudgetMs,
-        });
+        advanceReadRowHeightFieldJob(
+          assignmentJob.heightJob,
+          Number.POSITIVE_INFINITY,
+          finishFirstAssignment ? undefined : { workBudgetMs: heightBudgetMs }
+        );
         work.rowHeightFieldMs = nowMs() - heightStartedAt;
       }
     }
@@ -2987,6 +3072,51 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     this.finishExactReadDerivedAssignment(state, records, input, rowBudget, work);
   }
 
+  private scheduleIdleReadAssignment(
+    state: ContainerState,
+    assignment: ReadRowsAssignmentBuildJob,
+    remainingRecords: number
+  ): void {
+    if (remainingRecords <= 0) return;
+    this.scheduleIdleReadWork(state, (availableMs) => {
+      if (state.rowsAssignmentBuildJob !== assignment) return;
+      const processed = assignment.layout.advanceAssignmentWithinBudget(
+        assignment.job,
+        remainingRecords,
+        availableMs
+      );
+      if (processed > 0) {
+        this.rowsAssignmentBuildChunkCount++;
+        state.rowsAssignmentBuildChunkCount++;
+      }
+    });
+  }
+
+  private scheduleIdleReadWork(
+    state: ContainerState,
+    advance: (availableMs: number) => void
+  ): void {
+    if (
+      state.rowsPreparationIdleHandle !== null ||
+      typeof globalThis.requestIdleCallback !== 'function'
+    ) {
+      return;
+    }
+    const handle = globalThis.requestIdleCallback((deadline) => {
+      if (state.rowsPreparationIdleHandle !== handle) return;
+      state.rowsPreparationIdleHandle = null;
+      const availableMs = Math.min(deadline.timeRemaining(), this.readRowsUrgentAssignWorkBudgetMs);
+      if (availableMs > 0) advance(availableMs);
+    });
+    state.rowsPreparationIdleHandle = handle;
+  }
+
+  private cancelIdleReadWork(state: ContainerState): void {
+    if (state.rowsPreparationIdleHandle === null) return;
+    globalThis.cancelIdleCallback?.(state.rowsPreparationIdleHandle);
+    state.rowsPreparationIdleHandle = null;
+  }
+
   private finishExactReadDerivedAssignment(
     state: ContainerState,
     records: ReadonlyArray<PileupRecord>,
@@ -3012,9 +3142,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.rowsRetainBuildRecordsLastFrame = 0;
     state.rowsAssignmentBuildJob = null;
     state.cachedReadVisibleAdmission = finishedAssignmentJob.visibleAdmission;
-    state.cachedReadRows = assignment.rows;
-    state.cachedReadHitIndex = assignment.readHitIndex;
-    const { recordStats } = finishedAssignmentJob.job;
+    state.cachedReadAssignment = assignment;
+    const { recordStats } = assignment;
     const loadedLo = recordStats.startBp;
     const loadedHi = recordStats.endBp;
     state.reverseReadCount = recordStats.reverseReadCount;
@@ -3023,8 +3152,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.loadedStartBp = loadedLo;
     state.loadedEndBp = loadedHi;
     const occupancyStartedAt = nowMs();
-    state.readOccupancy = (globalThis as { __dna119MeasurePileupCoverage?: boolean })
-      .__dna119MeasurePileupCoverage
+    state.readOccupancy = (globalThis as { __dnaforgeMeasurePileupCoverage?: boolean })
+      .__dnaforgeMeasurePileupCoverage
       ? buildReadOccupancy(records, loadedLo, loadedHi)
       : null;
     work.occupancyMs = nowMs() - occupancyStartedAt;
@@ -3055,8 +3184,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.rowCount = assignment.rowCount;
     state.hiddenReadCount = assignment.hiddenReadCount;
     const rowAssignmentMapStartedAt = nowMs();
-    state.lastRowAssignment = (globalThis as { __dna119ExposePileupRows?: boolean })
-      .__dna119ExposePileupRows
+    state.lastRowAssignment = (globalThis as { __dnaforgeExposePileupRows?: boolean })
+      .__dnaforgeExposePileupRows
       ? buildRowAssignmentMap(records, assignment.rows)
       : null;
     work.rowAssignmentMapMs = nowMs() - rowAssignmentMapStartedAt;
@@ -3093,8 +3222,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.collapsedPileupField = null;
     this.resetCollapsedPileupStats(state);
     state.lastRowAssignment = null;
-    state.cachedReadRows = null;
-    state.cachedReadHitIndex = null;
+    state.cachedReadAssignment = null;
   }
 
   private clearExactReadRecords(state: ContainerState): void {
@@ -3114,8 +3242,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     this.resetCollapsedPileupStats(state);
     this.disposeBar(state, 'rows');
     state.lastRowAssignment = null;
-    state.cachedReadRows = null;
-    state.cachedReadHitIndex = null;
+    state.cachedReadAssignment = null;
   }
 
   private advanceReadRowsRetain(state: ContainerState): void {
@@ -3152,8 +3279,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       this.ensureReadRowsMesh(
         state,
         state.cachedRecordsRef,
-        state.cachedReadRows,
-        state.cachedReadHitIndex,
+        state.cachedReadAssignment,
         recordsKey,
         args,
         readRowsTopPx,
@@ -3187,8 +3313,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       themeMode
     );
 
-    state.visibleReadColumnCoverage = (globalThis as { __dna119MeasurePileupCoverage?: boolean })
-      .__dna119MeasurePileupCoverage
+    state.visibleReadColumnCoverage = (globalThis as { __dnaforgeMeasurePileupCoverage?: boolean })
+      .__dnaforgeMeasurePileupCoverage
       ? computeVisibleReadColumnCoverage(
           state.readOccupancy,
           args.viewportBpRange.start,
@@ -4233,6 +4359,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   unmount(container: Container): void {
     const state = this.containerState.get(container);
     if (state) {
+      this.cancelIdleReadWork(state);
       this.disposeBar(state, 'rows');
       this.disposeDensityRows(state);
       this.disposeOverflowRows(state);
@@ -4291,8 +4418,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.rowsRetainBuildRecordsLastFrame = 0;
     state.rowsMeshBuildJob = null;
     state.layout.reset();
-    state.cachedReadRows = null;
-    state.cachedReadHitIndex = null;
+    state.cachedReadAssignment = null;
     state.cachedRecordsExactDerived = false;
     state.lastRowAssignment = null;
     state.readOccupancy = null;
@@ -4334,14 +4460,14 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   private ensureReadRowsMesh(
     state: ContainerState,
     records: ReadonlyArray<PileupRecord> | null,
-    rows: Int32Array | null,
-    readHitIndex: PileupReadHitIndex | null,
+    assignment: PileupRowAssignment | null,
     recordsKey: string,
     args: TrackPaintArgs<PileupTrackData>,
     readRowsTopPx: number,
     allowance: ReadRowsPreparationAllowance,
     input: ExactReadCommitInput
   ): void {
+    const rows = assignment?.rows ?? null;
     const viewStart = args.viewportBpRange.start;
     const viewEnd = args.viewportBpRange.end;
     const viewSpan = viewEnd - viewStart;
@@ -4380,7 +4506,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       ) ||
       records === null ||
       rows === null ||
-      readHitIndex === null
+      assignment === null
     ) {
       this.disposeBar(state, 'rows');
       return;
@@ -4465,6 +4591,10 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     }
 
     if (job === null || targetChanged) {
+      const allRecordsOverlap =
+        assignment.recordStats.earliestEndBp > meshStart &&
+        assignment.recordStats.latestStartBp < meshEnd;
+      const countedRecords = allRecordsOverlap ? records.length : 0;
       state.rowsMeshBuildJob = {
         input,
         visibleAdmission: state.cachedReadVisibleAdmission,
@@ -4473,16 +4603,16 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
         meshStart,
         meshEnd,
         colorKey: rowsMeshColorKey,
-        recordCount: 0,
-        countCursor: 0,
-        visibleRecordCount: 0,
+        recordCount: countedRecords,
+        countCursor: countedRecords,
+        visibleRecordCount: allRecordsOverlap ? countedRecords - assignment.hiddenReadCount : 0,
         rowHeightField: state.cachedReadRowHeightField,
         recordsKey,
         records,
         rows,
         hiddenReadCount: state.hiddenReadCount,
         collapsedPileupField: state.collapsedPileupField,
-        readHitIndex,
+        readHitIndex: assignment.readHitIndex,
         sourceGenerationKey: state.readSourceGenerationKey,
         difference: state.readDifferenceLayer.beginPreparation({
           records,
@@ -4532,7 +4662,16 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
         if (state.rows) this.applyCamera(state.rows, args, rowsY);
         return;
       }
-      if (active.job === null && remainingReadRowsWorkMs(allowance) > 0) {
+      const finishFirstStaticMesh = isFirstStaticBatch(
+        state,
+        active.input,
+        active.records,
+        maxRecords
+      );
+      if (
+        active.job === null &&
+        (finishFirstStaticMesh || remainingReadRowsWorkMs(allowance) > 0)
+      ) {
         const pool = state.rowsBack.pool;
         if (ensureVerticesPoolCapacity(pool, active.visibleRecordCount * 6)) {
           this.rowsMeshBufferAllocCount += 1;
@@ -4553,18 +4692,18 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       const bodyBudgetMs = remainingReadRowsWorkMs(allowance);
       if (
         active.job !== null &&
-        bodyBudgetMs > 0 &&
+        (finishFirstStaticMesh || bodyBudgetMs > 0) &&
         !isAnnotationRecordVerticesJobComplete(active.job)
       ) {
         this.lastRowsMeshBuildRecordsThisFrame = advanceAnnotationRecordVerticesJob(
           active.job,
           maxRecords,
-          { workBudgetMs: bodyBudgetMs }
+          finishFirstStaticMesh ? undefined : { workBudgetMs: bodyBudgetMs }
         );
       }
       const differenceBudgetMs = remainingReadRowsWorkMs(allowance);
       if (
-        differenceBudgetMs > 0 &&
+        (finishFirstStaticMesh || differenceBudgetMs > 0) &&
         !state.readDifferenceLayer.isPreparationComplete(active.difference)
       ) {
         state.readDifferenceLayer.advancePreparation(
@@ -4572,7 +4711,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
           urgentReadRowsBuild
             ? READ_ROWS_URGENT_BUILD_RECORDS_PER_FRAME
             : READ_ROWS_BUILD_RECORDS_PER_FRAME,
-          { workBudgetMs: differenceBudgetMs }
+          finishFirstStaticMesh ? undefined : { workBudgetMs: differenceBudgetMs }
         );
       }
       if (
@@ -4586,6 +4725,24 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
         state.rowsMeshBuildJob = null;
         this.rowsMeshBuildChunkCount += 1;
         return;
+      }
+
+      const build = active.job;
+      if (
+        urgentReadRowsBuild &&
+        active.input.tileEngineAuthority &&
+        build !== null &&
+        !isAnnotationRecordVerticesJobComplete(build) &&
+        active.records === state.incomingReadInput?.records &&
+        this.incomingReadBandCoversViewport(state)
+      ) {
+        this.scheduleIdleReadWork(state, (availableMs) => {
+          if (state.rowsMeshBuildJob !== active) return;
+          const processed = advanceAnnotationRecordVerticesJob(build, maxRecords, {
+            workBudgetMs: availableMs,
+          });
+          if (processed > 0) this.rowsMeshBuildChunkCount += 1;
+        });
       }
       this.rowsMeshBuildChunkCount += 1;
     }
@@ -4623,8 +4780,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       return;
     }
 
-    this.degenerateVertexTail(pool, v.activeVertexCount);
-
     const needRebind = back.mesh === null || back.bufferCapacity < pool.capacityVertices;
     if (needRebind) {
       if (back.mesh) this.destroyBarMesh(back.mesh);
@@ -4633,7 +4788,10 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       this.rowsMeshBufferAllocCount += 1;
       bumpReadRowsBufferAlloc();
     } else {
-      for (const buf of back.mesh!.buffers) buf.update();
+      for (const buffer of back.mesh!.buffers) {
+        const bytesPerVertex = buffer.data.byteLength / pool.capacityVertices;
+        buffer.update(bytesPerVertex * v.activeVertexCount);
+      }
     }
     back.mesh!.vertexCount = v.activeVertexCount;
 
@@ -4676,16 +4834,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       back.mesh.mesh.visible = false;
     }
     this.applyCamera(state.rows, args, rowsY);
-  }
-
-  private degenerateVertexTail(
-    pool: AnnotationRecordVerticesPool,
-    activeVertexCount: number
-  ): void {
-    const cap = pool.capacityVertices;
-    if (activeVertexCount >= cap) return;
-    pool.halfH.fill(0, activeVertexCount, cap);
-    for (let vtx = activeVertexCount; vtx < cap; vtx++) pool.color[vtx * 4 + 3] = 0;
   }
 
   private retireFrontToBack(state: ContainerState): void {
@@ -4967,7 +5115,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const coverageStatistic = experimentalHybrid.active ? 'mean' : readCoverageStatistic();
     const forcedPresentationBinSize = forcedCoveragePresentationBinSize(
       (import.meta as ImportMeta & { readonly env: { readonly DEV: boolean } }).env.DEV,
-      (globalThis as { __dna708ForceCoverageLevel?: unknown }).__dna708ForceCoverageLevel
+      (globalThis as { __dnaforgeForceCoverageLevel?: unknown }).__dnaforgeForceCoverageLevel
     );
     const depthPct = coverage.depthPercentiles;
     const pctKey = depthPct ? `${depthPct.p95}-${depthPct.p99}-${depthPct.max}` : 'nopct';
@@ -6036,9 +6184,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     mesh.visible = false;
     state.container.addChildAt(mesh, 0);
 
-    const vertexCount = v.offsetCenter.length;
-
-    return {
+    const bar: BarMesh = {
       mesh,
       geometry,
       shader,
@@ -6054,9 +6200,11 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
         colorBuf,
       ],
       viewportUniform,
-      vertexCount,
+      vertexCount: v.offsetCenter.length,
       surfaceKind,
     };
+    geometry.getSize = () => bar.vertexCount;
+    return bar;
   }
 
   private buildBarMeshFromPool(

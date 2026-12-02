@@ -151,6 +151,7 @@ def operation_owner_id() -> str:
 
 
 def human_principal(request: Request) -> OperationPrincipal:
+    require_human_operation_authority(request)
     channel = request.headers.get("X-DNAForge-Operation-Channel", "desktop_ui")
     if channel not in {ClientChannel.DESKTOP_UI.value, ClientChannel.MANAGED_CLI.value}:
         raise HTTPException(

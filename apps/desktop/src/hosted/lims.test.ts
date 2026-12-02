@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { HostedCapabilityError } from './errors';
 import { createHostedLims } from './lims';
+import { createHostedMemoryDb } from './memory-db';
 
 describe('hosted LIMS', () => {
   it('starts empty and persists real registrations', async () => {
@@ -61,5 +62,52 @@ describe('hosted LIMS', () => {
     const counts = await lims.countEntitiesByKind();
     expect(counts.custom_specimen).toBe(1);
     expect(counts.oligo).toBe(0);
+  });
+
+  it('clears LIMS entities and mirrored database rows on account switch and sign-out', async () => {
+    const db = createHostedMemoryDb();
+    let accountId: string | null = 'alice';
+    const listeners = new Set<(nextAccountId: string | null) => void>();
+    const lims = createHostedLims({
+      db,
+      getAccountId: () => accountId,
+      subscribeAccountChange: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+
+    await lims.registerEntity({
+      id: 'alice-strain',
+      kind: 'strain',
+      name: 'Alice private strain',
+      fields: {},
+    });
+    expect(await lims.queryEntities()).toHaveLength(1);
+    expect(await db.select('SELECT id, kind FROM lims_entity')).toEqual([
+      { id: 'alice-strain', kind: 'strain' },
+    ]);
+
+    accountId = null;
+    for (const listener of listeners) listener(null);
+
+    expect(await lims.queryEntities()).toEqual([]);
+    expect(await db.select('SELECT id FROM lims_entity')).toEqual([]);
+
+    accountId = 'bob';
+    for (const listener of listeners) listener('bob');
+    await lims.registerEntity({
+      id: 'bob-plasmid',
+      kind: 'plasmid',
+      name: 'Bob plasmid',
+      fields: {},
+    });
+    expect(await db.select('SELECT id, kind FROM lims_entity')).toEqual([
+      { id: 'bob-plasmid', kind: 'plasmid' },
+    ]);
+
+    accountId = 'charlie';
+    expect(await lims.queryEntities()).toEqual([]);
+    expect(await db.select('SELECT id FROM lims_entity')).toEqual([]);
   });
 });

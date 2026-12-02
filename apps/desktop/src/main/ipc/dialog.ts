@@ -1,5 +1,10 @@
-import { handleGroup } from '../../shared/ipc-contract';
+import { rememberSelectedPreviewFile } from '../selected-preview-files';
+import { handleGroup, mainIpc } from '../../shared/ipc-contract';
 import { dialog, BrowserWindow } from 'electron';
+import {
+  registerDialogGrantedPath,
+  registerDialogWritablePath,
+} from '../admitted-project-roots';
 import {
   issueLocalIndexedTrackAuthority,
   registerSelectedLocalIndexedTrackPaths,
@@ -7,8 +12,14 @@ import {
 import { sidecarSessionAuthority } from '../sidecar-session-runtime';
 import { withSequencePackageSavePicker } from '../sequence-package-save-picker';
 import { dialogContract } from '../../shared/ipc/dialog.contract';
+import { resolveCanonicalPath } from './path-allowlist';
+import { stat } from 'node:fs/promises';
 
 export function registerDialogHandlers(): void {
+  mainIpc.on('file-association:native-drop', (event, path) => {
+    if (event.senderFrame === event.sender.mainFrame && BrowserWindow.fromWebContents(event.sender))
+      rememberSelectedPreviewFile(path);
+  });
   handleGroup(dialogContract, {
     open: async (event, options) => {
       const win = BrowserWindow.fromWebContents(event.sender);
@@ -28,6 +39,20 @@ export function registerDialogHandlers(): void {
 
       if (result.canceled) return null;
       registerSelectedLocalIndexedTrackPaths(result.filePaths);
+      for (const path of result.filePaths) {
+        rememberSelectedPreviewFile(path);
+        try {
+          const canonical = await resolveCanonicalPath(path);
+          if (options.directory || options.fileOrDirectory) {
+            const info = await stat(canonical).catch(() => null);
+            if (info?.isDirectory()) {
+              registerDialogWritablePath(canonical);
+              continue;
+            }
+          }
+          registerDialogGrantedPath(canonical);
+        } catch {}
+      }
       return options.multiple ? result.filePaths : (result.filePaths[0] ?? null);
     },
     authorizeLocalIndexedTrack: async (_event, request) => {
@@ -47,7 +72,11 @@ export function registerDialogHandlers(): void {
       const result = packagePicker
         ? await withSequencePackageSavePicker(event.sender, show)
         : await show();
-      return result.canceled ? null : (result.filePath ?? null);
+      if (result.canceled || !result.filePath) return null;
+      try {
+        registerDialogWritablePath(await resolveCanonicalPath(result.filePath));
+      } catch {}
+      return result.filePath;
     },
   });
 }

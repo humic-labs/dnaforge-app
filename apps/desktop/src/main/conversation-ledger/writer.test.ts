@@ -26,7 +26,9 @@ describe('conversation ledger shadow contract', () => {
     expect(CONVERSATION_LEDGER_SHADOW).toContain('TEMPORARY SHADOW PHASE');
     expect(CONVERSATION_LEDGER_SHADOW).toContain('FUTURE source of truth');
     expect(CONVERSATION_LEDGER_SHADOW).toContain('LEGACY');
-    expect(CONVERSATION_LEDGER_SHADOW).toContain('Read-cutover requires offline projection parity.');
+    expect(CONVERSATION_LEDGER_SHADOW).toContain(
+      'Read-cutover requires offline projection parity.'
+    );
   });
 });
 
@@ -199,5 +201,77 @@ describe('ConversationLedgerWriter', () => {
       conversations: unknown[];
     };
     expect(manifest.conversations).toEqual([]);
+  });
+
+  it('batches manifest disk writes across streaming deltas and flushes on demand', async () => {
+    const root = tempRoot();
+    let now = 5_000;
+    const writer = new ConversationLedgerWriter({
+      rootDir: root,
+      now: () => now++,
+      eventIdGenerator: (ms) => `event-${ms}`,
+      manifestFlushIntervalMs: 60_000,
+    });
+
+    for (let i = 0; i < 40; i++) {
+      await writer.append({
+        conversation_id: 'conv-stream',
+        source: 'provider:vercel',
+        provider: 'anthropic',
+        model: 'claude-sonnet',
+        stream_event_type: 'text-delta',
+        payload: { text: `tok-${i}` },
+      });
+    }
+
+    expect(Reflect.get(writer, 'manifestWriteCounter')).toBe(1);
+    const inMemory = await writer.readManifest();
+    expect(inMemory.conversations[0]).toMatchObject({
+      conversation_id: 'conv-stream',
+      event_count: 40,
+      last_event_seq: 40,
+    });
+
+    await writer.flushManifest();
+    expect(Reflect.get(writer, 'manifestWriteCounter')).toBe(2);
+    const onDisk = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8')) as {
+      conversations: Array<{
+        conversation_id: string;
+        event_count: number;
+        last_event_seq: number;
+      }>;
+    };
+    expect(onDisk.conversations[0]).toMatchObject({
+      conversation_id: 'conv-stream',
+      event_count: 40,
+      last_event_seq: 40,
+    });
+  });
+
+  it('skips corrupt JSONL lines on readEvents instead of failing', async () => {
+    const writer = new ConversationLedgerWriter({
+      rootDir: tempRoot(),
+      now: () => 20_000,
+      eventIdGenerator: (ms) => `event-${ms}`,
+    });
+    const first = await writer.append({
+      conversation_id: 'conv-corrupt',
+      source: 'provider:vercel',
+      provider: 'anthropic',
+      model: 'claude-sonnet',
+      stream_event_type: 'text-delta',
+      payload: { text: 'first' },
+    });
+    writeFileSync(writer.getConversationPath('conv-corrupt'), '{not-valid-json\n', { flag: 'a' });
+    const second = await writer.append({
+      conversation_id: 'conv-corrupt',
+      source: 'provider:vercel',
+      provider: 'anthropic',
+      model: 'claude-sonnet',
+      stream_event_type: 'text-delta',
+      payload: { text: 'second' },
+    });
+
+    await expect(writer.readEvents('conv-corrupt')).resolves.toEqual([first, second]);
   });
 });

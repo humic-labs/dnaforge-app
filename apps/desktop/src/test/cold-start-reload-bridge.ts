@@ -1,4 +1,4 @@
-const BRIDGE_GLOBAL = '__dna708ColdStartReloadBridge';
+const BRIDGE_GLOBAL = '__dnaforgeColdStartReloadBridge';
 const FULL_ASSEMBLY_BP = 3_088_269_832;
 const FULL_ASSEMBLY_PRESET = 'assembly-grch38-local-hg002-80x';
 const TRACK_ID = 'pileup-genomewide-grch38';
@@ -100,9 +100,9 @@ type BridgeWindow = Window & {
   __tileEngineDebug?: () => Record<string, UnknownRecord>;
   __tileEngineFeed?: UnknownRecord;
   __tileEnginePublishedFeedSnapshot?: (trackId: string) => TileEnginePublishedFeedReceiptV1 | null;
-  __dna708PrepackedSceneReadiness?: UnknownRecord;
-  __dna708FullAssemblyInteractionReadiness?: UnknownRecord;
-  __dna708ColdStartReloadBridge?: Dna708bColdStartReloadBridge;
+  __dnaforgePrepackedSceneReadiness?: UnknownRecord;
+  __dnaforgeFullAssemblyInteractionReadiness?: UnknownRecord;
+  __dnaforgeColdStartReloadBridge?: ColdStartReloadBridge;
 };
 
 type PresentedGenomeSessionAdmission = {
@@ -229,7 +229,7 @@ export type ColdStartReloadLifecycle = {
   initialLegacyCoverageBufferUploadCount: number;
 };
 
-export type Dna708bColdStartReloadBridge = {
+export type ColdStartReloadBridge = {
   readonly schemaVersion: 1;
   readonly recordsReloadGeneration: true;
   readonly recordsRendererGeneration: true;
@@ -868,8 +868,8 @@ function qualifiedLegacyActiveOwnerReadiness(
     return null;
   }
 
-  const readiness = target.__dna708PrepackedSceneReadiness;
-  const interactionReadiness = target.__dna708FullAssemblyInteractionReadiness;
+  const readiness = target.__dnaforgePrepackedSceneReadiness;
+  const interactionReadiness = target.__dnaforgeFullAssemblyInteractionReadiness;
   const readinessStatus = readiness?.status;
   const readinessLoadedAt = Number(readiness?.loadedAt);
   const readinessOrigin = readiness?.origin;
@@ -1124,9 +1124,9 @@ function qualifyFirstFrame(
   };
 }
 
-export function createDna708bColdStartReloadBridge(
+export function createColdStartReloadBridge(
   runtime: ColdStartReloadBridgeRuntime
-): Dna708bColdStartReloadBridge {
+): ColdStartReloadBridge {
   const target = runtime.target;
   const now = runtime.now ?? (() => performance.now());
   const requestFrame =
@@ -1145,7 +1145,7 @@ export function createDna708bColdStartReloadBridge(
   let rendererGeneration = 0;
   let activeRun = false;
 
-  const bridge: Dna708bColdStartReloadBridge = {
+  const bridge: ColdStartReloadBridge = {
     schemaVersion: 1,
     recordsReloadGeneration: true,
     recordsRendererGeneration: true,
@@ -1156,13 +1156,13 @@ export function createDna708bColdStartReloadBridge(
     recordsQualifiedCoverageBaselines: true,
     recordsO1Qualification: true,
     async beginColdReload(options) {
-      if (activeRun) throw new Error('dna708b-cold-start-reload-already-running');
+      if (activeRun) throw new Error('cold-start-reload-already-running');
       if (
         options?.genomeLength !== FULL_ASSEMBLY_BP ||
         options?.requireInitialFullGenomeFrame !== true ||
         options?.coherenceWarmupMs !== 0
       ) {
-        throw new Error('dna708b-cold-start-reload-contract-invalid');
+        throw new Error('cold-start-reload-contract-invalid');
       }
       activeRun = true;
       const reloadRequestedAt = now();
@@ -1178,7 +1178,7 @@ export function createDna708bColdStartReloadBridge(
         !nonnegativeSafeInteger(initialSnapshot.registeredInstanceCount) ||
         initialSnapshot.registeredInstanceCount > 1
       ) {
-        throw new Error('dna708b-cold-start-initial-registry-ambiguous');
+        throw new Error('cold-start-initial-registry-ambiguous');
       }
       const oldInstanceIds = new Set<string>();
       if (typeof initialSnapshot.instanceId === 'string') {
@@ -1219,12 +1219,12 @@ export function createDna708bColdStartReloadBridge(
               runtime.getAppliedPresetId &&
               runtime.getAppliedPresetId() !== FULL_ASSEMBLY_PRESET
             ) {
-              throw new Error('dna708b-cold-start-preset-not-applied');
+              throw new Error('cold-start-preset-not-applied');
             }
           })(),
           new Promise<never>((_resolve, reject) => {
             failureTimer = setFailureTimeout(
-              () => reject(new Error('dna708b-cold-start-reset-timeout')),
+              () => reject(new Error('cold-start-reset-timeout')),
               timeoutMs
             );
           }),
@@ -1294,7 +1294,7 @@ export function createDna708bColdStartReloadBridge(
             } else if (mainIpcHeartbeatSessionPresentationReady && !admission.presentationReady) {
               fail(
                 new Error(
-                  `dna708b-main-ipc-heartbeat-presentation-readiness-regressed:${admission.sessionId}`
+                  `main-ipc-heartbeat-presentation-readiness-regressed:${admission.sessionId}`
                 )
               );
               return;
@@ -1321,7 +1321,7 @@ export function createDna708bColdStartReloadBridge(
               mainIpcHeartbeatTimer = null;
               fail(
                 new Error(
-                  `dna708b-main-ipc-heartbeat-timeout:session=${sessionId}:timeoutMs=${MAIN_IPC_HEARTBEAT_TIMEOUT_MS}`
+                  `main-ipc-heartbeat-timeout:session=${sessionId}:timeoutMs=${MAIN_IPC_HEARTBEAT_TIMEOUT_MS}`
                 )
               );
             }, MAIN_IPC_HEARTBEAT_TIMEOUT_MS);
@@ -1347,7 +1347,7 @@ export function createDna708bColdStartReloadBridge(
                 mainIpcHeartbeatInFlight = false;
                 fail(
                   new Error(
-                    `dna708b-main-ipc-heartbeat-rejected:session=${sessionId}:cause=${
+                    `main-ipc-heartbeat-rejected:session=${sessionId}:cause=${
                       cause instanceof Error ? cause.message : String(cause)
                     }`
                   )
@@ -1359,7 +1359,7 @@ export function createDna708bColdStartReloadBridge(
             () =>
               fail(
                 new Error(
-                  `dna708b-cold-start-readiness-timeout:${timeoutRejectionContext(
+                  `cold-start-readiness-timeout:${timeoutRejectionContext(
                     target,
                     lastQualificationRejection
                   )}`
@@ -1574,20 +1574,20 @@ export function createDna708bColdStartReloadBridge(
   return bridge;
 }
 
-export function installDna708bColdStartReloadBridge(
+export function installColdStartReloadBridge(
   runtime: Omit<ColdStartReloadBridgeRuntime, 'target'> & { target?: BridgeWindow }
-): Dna708bColdStartReloadBridge {
+): ColdStartReloadBridge {
   const target = runtime.target ?? (window as BridgeWindow);
   if (
-    target.__dna708ColdStartReloadBridge?.schemaVersion === 1 &&
-    target.__dna708ColdStartReloadBridge.recordsMainIpcResponsiveness === true &&
-    target.__dna708ColdStartReloadBridge.recordsCoverageAtlasResourceSubmission === true &&
-    target.__dna708ColdStartReloadBridge.recordsQualifiedCoverageBaselines === true &&
-    target.__dna708ColdStartReloadBridge.recordsO1Qualification === true
+    target.__dnaforgeColdStartReloadBridge?.schemaVersion === 1 &&
+    target.__dnaforgeColdStartReloadBridge.recordsMainIpcResponsiveness === true &&
+    target.__dnaforgeColdStartReloadBridge.recordsCoverageAtlasResourceSubmission === true &&
+    target.__dnaforgeColdStartReloadBridge.recordsQualifiedCoverageBaselines === true &&
+    target.__dnaforgeColdStartReloadBridge.recordsO1Qualification === true
   ) {
-    return target.__dna708ColdStartReloadBridge;
+    return target.__dnaforgeColdStartReloadBridge;
   }
-  const bridge = createDna708bColdStartReloadBridge({ ...runtime, target });
-  target[BRIDGE_GLOBAL as '__dna708ColdStartReloadBridge'] = bridge;
+  const bridge = createColdStartReloadBridge({ ...runtime, target });
+  target[BRIDGE_GLOBAL as '__dnaforgeColdStartReloadBridge'] = bridge;
   return bridge;
 }

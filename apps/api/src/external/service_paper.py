@@ -32,15 +32,13 @@ class PaperServiceMixin:
         traces: list[PaperReferenceTrace],
         source_metadata: dict[str, object],
     ) -> PaperReferenceRecordResult:
-        """Persist a validated local trace batch under the shared DAO lock."""
-        async with self._dao_lock:
-            return record_paper_reference_trace(
-                self._store,
-                workspace_id=workspace_id,
-                source_sha256=source_sha256,
-                traces=traces,
-                source_metadata=source_metadata,
-            )
+        return record_paper_reference_trace(
+            self._store,
+            workspace_id=workspace_id,
+            source_sha256=source_sha256,
+            traces=traces,
+            source_metadata=source_metadata,
+        )
 
     def query_paper_reference_graph(
         self,

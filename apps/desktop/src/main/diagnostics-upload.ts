@@ -1,5 +1,6 @@
 import { app } from 'electron';
 import { isCommunityBuild } from './distribution';
+import { RELEASE_BUILD_IDENTITY } from './release-stamp';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -944,7 +945,7 @@ export function reportRendererErrorSignal(errorClass: string, summary: string): 
 }
 
 export async function maybeForceBootFailureAndExit(): Promise<boolean> {
-  if (!app.isPackaged) return false;
+  if (!app.isPackaged || RELEASE_BUILD_IDENTITY.isReleaseBuild) return false;
   if (process.env.DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE !== '1') return false;
   appendBootLog('forced_boot_failure_inject');
   await persistStartupFailure('forced_boot_failure');

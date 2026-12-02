@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from src.agent_workflow_harness.stdio_client import (
+from tests.agent_workflow_harness.stdio_client import (
     MCPClientFailure,
     MCPStdioClient,
     read_stdio_message,

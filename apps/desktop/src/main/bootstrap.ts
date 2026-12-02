@@ -48,16 +48,7 @@ const qualificationEphemeralAuthLaunch = qualifyEphemeralAuthLaunch({
   appName: app.getName(),
 });
 configureQualificationEphemeralAuth(qualificationEphemeralAuthLaunch?.sourceCommit ?? null);
-const qualificationSafeStorageAudit = installQualificationSafeStorageGuard(
-  qualificationEphemeralAuthLaunch !== null
-);
-if (qualificationSafeStorageAudit) {
-  (
-    globalThis as typeof globalThis & {
-      __dnaforgeQualificationSafeStorageAudit?: typeof qualificationSafeStorageAudit;
-    }
-  ).__dnaforgeQualificationSafeStorageAudit = qualificationSafeStorageAudit;
-}
+installQualificationSafeStorageGuard(qualificationEphemeralAuthLaunch !== null);
 
 disableKeychainInteraction({
   enabled:
@@ -123,10 +114,14 @@ async function bootstrap(): Promise<void> {
   if (app.isPackaged && (!hasValidPackagedSourceIdentity() || !hasCoherentPackagedPolicy())) {
     throw new Error('PackagedBuildIdentityError');
   }
-  if (app.isPackaged && process.env.DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE === 'before-ready') {
+  const allowDiagnosticsFaultInjection = app.isPackaged && !RELEASE_BUILD_IDENTITY.isReleaseBuild;
+  if (
+    allowDiagnosticsFaultInjection &&
+    process.env.DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE === 'before-ready'
+  ) {
     throw new Error('ForcedBootstrapFailure');
   }
-  if (app.isPackaged && process.env.DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE === '1') {
+  if (allowDiagnosticsFaultInjection && process.env.DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE === '1') {
     const { maybeForceBootFailureAndExit } = await import('./diagnostics-upload');
     if (await maybeForceBootFailureAndExit()) return;
   }
@@ -145,7 +140,11 @@ void bootstrap().catch(async (error) => {
   } catch {
     void 0;
   }
-  if (app.isPackaged && process.env.DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE === 'before-ready') {
+  if (
+    app.isPackaged &&
+    !RELEASE_BUILD_IDENTITY.isReleaseBuild &&
+    process.env.DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE === 'before-ready'
+  ) {
     app.exit(42);
     return;
   }

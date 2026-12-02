@@ -24,11 +24,6 @@ vi.mock('../../features/ai/hooks/useChat', () => ({
   },
 }));
 
-const mockPrepareHostedContribution = vi.fn();
-vi.mock('../../features/ai/hosted-gateway', () => ({
-  prepareHostedContribution: (...args: unknown[]) => mockPrepareHostedContribution(...args),
-}));
-
 const { buildIdentity } = vi.hoisted(() => ({
   buildIdentity: { kind: 'release', version: '1.0.0', sourceCommit: null, sourceModified: false },
 }));
@@ -191,7 +186,6 @@ describe('HomePanel', () => {
       );
     buildIdentity.kind = 'release';
     mockGetReleaseNote.mockReset().mockReturnValue(null);
-    mockPrepareHostedContribution.mockReset().mockResolvedValue({ started: true, error: null });
     mockRouteControls.activeAssistantRoute = {
       kind: 'provider',
       provider: 'openai',
@@ -749,7 +743,6 @@ describe('HomePanel', () => {
           onNotStarted: expect.any(Function),
         })
       );
-      expect(mockPrepareHostedContribution).not.toHaveBeenCalled();
       expect(mockNewConversation).not.toHaveBeenCalled();
       expect(onAskAI).not.toHaveBeenCalled();
       expect(screen.getByTestId('ai-input')).toHaveValue('Read this workspace');
@@ -775,7 +768,6 @@ describe('HomePanel', () => {
           'DNAForge AI could not load the current contribution policy.'
         );
       });
-      expect(mockPrepareHostedContribution).not.toHaveBeenCalled();
       expect(mockNewConversation).not.toHaveBeenCalled();
       expect(mockSendMessage).toHaveBeenCalledWith(
         'Explain this construct',
@@ -802,7 +794,6 @@ describe('HomePanel', () => {
       fireEvent.click(screen.getByTestId('chat-send-button'));
 
       await waitFor(() => expect(onAskAI).toHaveBeenCalledWith('conv-1'));
-      expect(mockPrepareHostedContribution).not.toHaveBeenCalled();
       expect(mockSendMessage).toHaveBeenCalledWith(
         'Use the actual hosted model',
         null,

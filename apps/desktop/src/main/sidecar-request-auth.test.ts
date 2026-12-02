@@ -140,6 +140,12 @@ describe('injectReadySidecarSessionHeader', () => {
     for (const path of [
       '/operations',
       '/operations/one/result',
+      '/agent-grants',
+      '/agent-grants/api-keys',
+      '/tiles/coverage/precompute',
+      '/tiles/variants/prepare',
+      '/tiles/alignment/index',
+      '/tiles/coverage',
       '/toolbox/retry/annotation',
       '/toolbox/retry/alignment',
       '/mcp/call',
@@ -156,6 +162,11 @@ describe('injectReadySidecarSessionHeader', () => {
         'X-DNAForge-Session': 'session',
         ...(path === '/operations' ||
         path.startsWith('/operations/') ||
+        path === '/agent-grants' ||
+        path.startsWith('/agent-grants/') ||
+        path === '/tiles/coverage/precompute' ||
+        path === '/tiles/variants/prepare' ||
+        path === '/tiles/alignment/index' ||
         path === '/toolbox/retry/annotation'
           ? { 'X-DNAForge-Operation-Authority': 'human' }
           : {}),

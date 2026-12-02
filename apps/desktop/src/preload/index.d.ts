@@ -1,3 +1,4 @@
+import { entityDiscoveryContract } from '../shared/ipc/entity-discovery.contract';
 import { primerArtifactContract } from '../shared/ipc/primer-artifact.contract';
 import { sequenceAlignmentHistoryContract } from '../shared/ipc/sequence-alignment-history.contract';
 import { originalProjectContract } from '../shared/ipc/original-project.contract';
@@ -108,31 +109,10 @@ import type {
   SerializablePublishNotebookPackageInput,
 } from '../shared/notebook-package-ipc';
 import type {
-  HostedAiToolObservationRequest,
-  HostedAiToolObservationResult,
-  HostedAiToolClaimRequest,
-  HostedAiToolClaimCompleteRequest,
-  HostedAiToolClaimCancelRequest,
-  HostedAiToolClaimResult,
-  HostedAiWorkflowTerminalRequest,
-  HostedAiWorkflowTerminalResult,
-  HostedAiGenerationRequest,
-  HostedAiGenerationResult,
   HostedAiRawTraceDeletionResult,
   HostedAiRouteAvailabilityResult,
-  HostedAiWorkflowAuthorityResult,
-  HostedAiStreamStartRequest,
-  HostedAiStreamStartResult,
-  HostedAiStreamCancelResult,
-  HostedAiStreamEventEnvelope,
   HostedAiContributionGateRequest,
   HostedAiContributionGateResult,
-  HostedAiTurnBindingRequest,
-  HostedAiTurnBindingResult,
-  HostedAiTurnBindingReleaseResult,
-  HostedAiNativeToolRequest,
-  HostedAiNativeToolResult,
-  HostedAiNativeToolCancelResult,
 } from '../shared/hosted-ai-gateway-ipc';
 import type {
   WorkspaceSyncHistoryOptions,
@@ -150,7 +130,7 @@ import type {
 } from '../shared/benchling-migration-render-validation';
 import type { TrackStoreBridge } from '../shared/track-store';
 import type { TrackViewsBridge } from '../shared/track-view';
-import type { MolecularDocumentsBridge } from '../shared/molecular-document';
+import type { molecularDocumentsContract } from '../shared/ipc/molecular-documents.contract';
 import type { ReferenceAssetsBridge } from './reference-assets';
 import type {
   LimsApplyImportBatchInput,
@@ -554,6 +534,7 @@ export interface GenomeDebugSnapshot {
 export interface ElectronAPI {
   administration: ClientOf<typeof administrationContract>;
   importReview: ClientOf<typeof importReviewContract>;
+  entityDiscovery: ClientOf<typeof entityDiscoveryContract>;
   notebook: ClientOf<typeof notebookContract>;
   terminal: import('../shared/terminal-port').TerminalPort;
   startup: ClientOf<typeof startupContract>;
@@ -655,7 +636,7 @@ export interface ElectronAPI {
   sequenceDataLayers: ClientOf<
     typeof import('../shared/ipc/sequence-data-layers.contract').sequenceDataLayersContract
   >;
-  molecularDocuments: MolecularDocumentsBridge;
+  molecularDocuments: ClientOf<typeof molecularDocumentsContract>;
   trackStore: TrackStoreBridge;
   referenceAssets: ReferenceAssetsBridge;
 
@@ -824,25 +805,6 @@ export interface ElectronAPI {
     prepareContribution(
       request: HostedAiContributionGateRequest
     ): Promise<HostedAiContributionGateResult>;
-    validateTurnBinding(request: HostedAiTurnBindingRequest): Promise<HostedAiTurnBindingResult>;
-    releaseTurnBinding(
-      request: HostedAiTurnBindingRequest
-    ): Promise<HostedAiTurnBindingReleaseResult>;
-    startStream(request: HostedAiStreamStartRequest): Promise<HostedAiStreamStartResult>;
-    cancelStream(clientRequestId: string): Promise<HostedAiStreamCancelResult>;
-    onStreamEvent(callback: (envelope: HostedAiStreamEventEnvelope) => void): () => void;
-    recordToolObservation(
-      request: HostedAiToolObservationRequest
-    ): Promise<HostedAiToolObservationResult>;
-    claimTool(request: HostedAiToolClaimRequest): Promise<HostedAiToolClaimResult>;
-    completeToolClaim(request: HostedAiToolClaimCompleteRequest): Promise<HostedAiToolClaimResult>;
-    cancelToolClaim(request: HostedAiToolClaimCancelRequest): Promise<HostedAiToolClaimResult>;
-    cancelWorkflow(
-      request: HostedAiWorkflowTerminalRequest
-    ): Promise<HostedAiWorkflowTerminalResult>;
-    executeNativeTool(request: HostedAiNativeToolRequest): Promise<HostedAiNativeToolResult>;
-    cancelNativeTool(operationId: string): Promise<HostedAiNativeToolCancelResult>;
-    getWorkflowAuthority(): Promise<HostedAiWorkflowAuthorityResult>;
     getRouteAvailability(): Promise<HostedAiRouteAvailabilityResult>;
     requestRawTraceDeletion(): Promise<HostedAiRawTraceDeletionResult>;
   };

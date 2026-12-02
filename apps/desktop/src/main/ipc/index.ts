@@ -1,3 +1,4 @@
+import { registerEntityDiscoveryHandlers } from './entity-discovery';
 import { recoverComputeResult } from '../workspace-git/compute-result-recovery';
 import { configContract } from '../../shared/ipc/config.contract';
 import { registerGoogleSheetsHandlers } from './google-sheets';
@@ -109,6 +110,13 @@ export interface RegisterAllIpcHandlersDeps {
   sendComputeJobTerminal?: (event: ComputeJobTerminalEvent) => void;
 }
 
+let activeComputeJobs: ComputeJobRegistry | null = null;
+
+export function stopComputeJobs(): void {
+  activeComputeJobs?.stop();
+  activeComputeJobs = null;
+}
+
 export function registerAllIpcHandlers(deps: RegisterAllIpcHandlersDeps = {}): void {
   handleGroup(pathContract, {
     appDataDir: () => app.getPath('userData'),
@@ -179,6 +187,7 @@ export function registerAllIpcHandlers(deps: RegisterAllIpcHandlersDeps = {}): v
   });
 
   registerDatabaseHandlers();
+  registerEntityDiscoveryHandlers();
   registerFilesystemHandlers();
   registerScientificDocumentHandlers();
   registerScientificObjectHandlers();
@@ -240,6 +249,8 @@ export function registerAllIpcHandlers(deps: RegisterAllIpcHandlersDeps = {}): v
     observeLifecycle: trackComputeJobObserved,
     recoverLegacyResult: recoverLegacyComputeResult,
   });
+  activeComputeJobs?.stop();
+  activeComputeJobs = computeJobs;
   registerComputeHandlers({
     sidecarFetch: async (pathOrUrl, init) => {
       await sidecarSessionAuthority.waitForReadySnapshot(30_000);

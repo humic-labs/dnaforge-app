@@ -70,12 +70,6 @@ const RESTART_BACKOFF_MS = [1000, 2000, 5000, 10000, 30000] as const;
 let sidecarStderrTail = '';
 const restartTerminatedLaunches = new Set<number>();
 let restartPromise: Promise<void> | null = null;
-let testHealthProbeLatchConsumed = false;
-let testHealthProbeLatchBlocked = false;
-let releaseTestHealthProbeLatch: (() => void) | null = null;
-let testRefreshResultLatchConsumed = false;
-let testRefreshResultLatchBlocked = false;
-let releaseTestRefreshResultLatch: (() => void) | null = null;
 
 export function getSidecarProcessPid(): number | null {
   const pid = sidecarProcess?.pid;
@@ -262,7 +256,6 @@ export async function refreshSidecarStatus(): Promise<SidecarStatus> {
     await ensureApiPort();
     const snapshot = sidecarSessionAuthority.snapshot();
     const result = await probeSidecarHealth(snapshot);
-    await waitForTestRefreshResultLatch();
     if (!sidecarSessionAuthority.isCurrent(snapshot)) {
       return sidecarSessionAuthority.snapshot().state;
     }
@@ -769,9 +762,6 @@ async function startSidecarBootstrap(
   await ensureApiPort();
   if (sidecarSessionAuthority.snapshot().state === 'stopped') return;
   if (crashLoopBreaker.isSafeMode()) return;
-  await waitForTestPreSpawnDelay();
-  if (sidecarSessionAuthority.snapshot().state === 'stopped') return;
-  if (crashLoopBreaker.isSafeMode()) return;
 
   const existingSession = sidecarSessionAuthority.snapshot();
   const existingProbe = await probeAlreadyRunning(existingSession);
@@ -974,14 +964,6 @@ async function pollHealthCheck(
       console.log('[Sidecar] Process exited or launch was superseded, aborting health check');
       return;
     }
-    await waitForTestHealthProbeLatch();
-    if (
-      sidecarProcess !== launchedChild ||
-      launchId !== supervisorState.launchId ||
-      sidecarSessionAuthority.snapshot().state === 'stopped'
-    ) {
-      return;
-    }
     const result = await probeSidecarHealth(launchSession, 2000);
     if (
       sidecarProcess !== launchedChild ||
@@ -1148,7 +1130,6 @@ async function performRestartSidecar(): Promise<void> {
   supervisorState.restartAttempts = 0;
   recordSidecarLifecycle('manual_restart_requested', { manual: true, success: true });
   sidecarSessionAuthority.markRestarting();
-  await waitForTestManualRestartDelay();
   if (sidecarProcess) {
     const oldLaunchId = supervisorState.launchId;
     restartTerminatedLaunches.add(oldLaunchId);
@@ -1156,7 +1137,6 @@ async function performRestartSidecar(): Promise<void> {
     sidecarProcess = null;
     await stopOwnedSidecarProcess(child);
   }
-  failManualRestartForTest();
   const currentSession = sidecarSessionAuthority.snapshot();
   if (currentSession.owner === 'external' && !sidecarProcess) {
     const existingProbe = await probeAlreadyRunning(currentSession);
@@ -1198,107 +1178,6 @@ export async function killSidecar(): Promise<void> {
   if (inFlight.length > 0) await Promise.allSettled(inFlight);
   await stopCurrentChild();
   sidecarSessionAuthority.markStopped();
-}
-
-async function waitForTestPreSpawnDelay(): Promise<void> {
-  if (!isSidecarTestHarness()) return;
-  const delayMs = Number(process.env.DNAFORGE_TEST_SIDECAR_PRE_SPAWN_DELAY_MS ?? 0);
-  if (!Number.isFinite(delayMs) || delayMs <= 0) return;
-  await new Promise((resolve) => setTimeout(resolve, Math.min(delayMs, 30_000)));
-}
-
-async function waitForTestHealthProbeLatch(): Promise<void> {
-  if (
-    !isSidecarTestHarness() ||
-    process.env.DNAFORGE_TEST_SIDECAR_HEALTH_PROBE_LATCH !== '1' ||
-    testHealthProbeLatchConsumed
-  ) {
-    return;
-  }
-  testHealthProbeLatchConsumed = true;
-  testHealthProbeLatchBlocked = true;
-  await new Promise<void>((resolve) => {
-    releaseTestHealthProbeLatch = resolve;
-  });
-  releaseTestHealthProbeLatch = null;
-  testHealthProbeLatchBlocked = false;
-}
-
-async function waitForTestRefreshResultLatch(): Promise<void> {
-  const requiredStatus = process.env.DNAFORGE_TEST_SIDECAR_REFRESH_RESULT_LATCH_STATUS;
-  if (
-    !isSidecarTestHarness() ||
-    process.env.DNAFORGE_TEST_SIDECAR_REFRESH_RESULT_LATCH !== '1' ||
-    (requiredStatus && sidecarSessionAuthority.snapshot().state !== requiredStatus) ||
-    testRefreshResultLatchConsumed
-  ) {
-    return;
-  }
-  testRefreshResultLatchConsumed = true;
-  testRefreshResultLatchBlocked = true;
-  await new Promise<void>((resolve) => {
-    releaseTestRefreshResultLatch = resolve;
-  });
-  releaseTestRefreshResultLatch = null;
-  testRefreshResultLatchBlocked = false;
-}
-
-async function waitForTestManualRestartDelay(): Promise<void> {
-  if (!isSidecarTestHarness()) return;
-  const delayMs = Number(process.env.DNAFORGE_TEST_SIDECAR_MANUAL_RESTART_DELAY_MS ?? 0);
-  if (!Number.isFinite(delayMs) || delayMs <= 0) return;
-  await new Promise((resolve) => setTimeout(resolve, Math.min(delayMs, 30_000)));
-}
-
-function failManualRestartForTest(): void {
-  if (isSidecarTestHarness() && process.env.DNAFORGE_TEST_SIDECAR_MANUAL_RESTART_FAILURE === '1') {
-    throw new Error('[Sidecar] Injected manual restart failure');
-  }
-}
-
-export function getTestHealthProbeLatchState(): { blocked: boolean; consumed: boolean } {
-  return {
-    blocked: testHealthProbeLatchBlocked,
-    consumed: testHealthProbeLatchConsumed,
-  };
-}
-
-export function releaseTestHealthProbe(): void {
-  releaseTestHealthProbeLatch?.();
-}
-
-export function getTestRefreshResultLatchState(): { blocked: boolean; consumed: boolean } {
-  return {
-    blocked: testRefreshResultLatchBlocked,
-    consumed: testRefreshResultLatchConsumed,
-  };
-}
-
-export function releaseTestRefreshResult(): void {
-  releaseTestRefreshResultLatch?.();
-}
-
-export function setTestSidecarStatus(status: SidecarStatus): void {
-  if (!isSidecarTestHarness()) {
-    throw new Error('[Sidecar] Test status override is unavailable outside the test harness');
-  }
-  switch (status) {
-    case 'ready':
-      sidecarSessionAuthority.markReady(sidecarSessionAuthority.snapshot().generation);
-      break;
-    case 'starting':
-      prepareSidecarSpawn('initial');
-      break;
-    case 'restarting':
-      sidecarSessionAuthority.markRestarting();
-      break;
-    case 'stopped':
-      sidecarSessionAuthority.markStopped();
-      break;
-    case 'error':
-    case 'timeout':
-      sidecarSessionAuthority.markFailed(sidecarSessionAuthority.snapshot().generation, status);
-  }
 }
 
 onCrashLoop(() => {

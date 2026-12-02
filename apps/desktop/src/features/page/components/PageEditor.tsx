@@ -9,6 +9,7 @@ import {
 } from '../notebook-document-client';
 import { isElectron } from '../../../utils/environment';
 import { useEffect, useState, useMemo, useCallback, useRef, useSyncExternalStore } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useEditor, EditorContent } from '@tiptap/react';
 import type { JSONContent, Editor } from '@tiptap/core';
 
@@ -195,9 +196,16 @@ function PageEditorInner({
     () => nativeNotebook?.statusKey ?? 'browser'
   );
   void nativeStatus;
-  const { pages, dirtyIds, fetchPage, savePage, setDirty, ensureReferencesRepaired } =
-    usePageStore();
-  const { panels, updateTab } = useCanvasStore();
+  const page = usePageStore((state) => state.pages[pageId]);
+  const isPageDirty = usePageStore((state) => state.dirtyIds.has(pageId));
+  const { fetchPage, savePage, setDirty, ensureReferencesRepaired } = usePageStore(
+    useShallow((state) => ({
+      fetchPage: state.fetchPage,
+      savePage: state.savePage,
+      setDirty: state.setDirty,
+      ensureReferencesRepaired: state.ensureReferencesRepaired,
+    }))
+  );
   const { startFlow, setEditor } = useFlowManager();
 
   const referenceContext = useOptionalReferenceContext();
@@ -209,13 +217,10 @@ function PageEditorInner({
     getReferenceGeneration
   );
 
-  const page = pages[pageId];
   const [isLoading, setIsLoading] = useState(!page);
   const sourceDetails = useNotebookSourceDetails(pageId);
 
   const setDirtyRef = useStableRef(setDirty);
-  const panelsRef = useStableRef(panels);
-  const updateTabRef = useStableRef(updateTab);
   const startFlowRef = useStableRef(startFlow);
 
   const contentRef = useRef<JSONContent | null>(page?.content ?? null);
@@ -274,10 +279,11 @@ function PageEditorInner({
 
   const handleSaved = useCallback((id: string) => {
     setDirtyRef.current(id, false);
-    const tabInfo = findTabForPage(panelsRef.current, id);
+    const { panels, updateTab } = useCanvasStore.getState();
+    const tabInfo = findTabForPage(panels, id);
     if (tabInfo) {
       const title = usePageStore.getState().pages[id]?.title;
-      updateTabRef.current(tabInfo.panelId, tabInfo.tabId, {
+      updateTab(tabInfo.panelId, tabInfo.tabId, {
         ...(title ? { label: title } : {}),
       });
     }
@@ -289,25 +295,9 @@ function PageEditorInner({
   const notebookWatcher = useNotebookFileWatcher({
     pageId,
     workspaceRoot: referenceContext?.owningRoot ?? null,
-    isDirty: dirtyIds.has(pageId),
-    onKeepLocal: nativeNotebook
-      ? async (expectedCanonicalFingerprint) => {
-          await nativeNotebook.command({ kind: 'keep-local', expectedCanonicalFingerprint });
-        }
-      : undefined,
+    isDirty: isPageDirty,
+    enabled: !nativeNotebook,
     onReload: (content) => {
-      if (nativeNotebookRef.current) {
-        const client = nativeNotebookRef.current;
-        void (client.dirty ? client.discard() : client.command({ kind: 'inspect-copy' })).catch(
-          (error) =>
-            useToastStore
-              .getState()
-              .addToast(toUserMessage(error, 'failure.the-notebook-could-not-reload'), {
-                definition: 'native-notebook-reload-failed',
-              })
-        );
-        return;
-      }
       retireTableNotebookSource(tableSourceOwnerRef.current);
       retireNotebookDocumentSource(tableSourceOwnerRef.current, 'discarded');
       contentRef.current = content;
@@ -342,11 +332,13 @@ function PageEditorInner({
           if (nativeNotebookRef.current) {
             const client = nativeNotebookRef.current;
             await client.flush();
-            if (!(await client.save()))
+            if (!(await client.save())) {
+              if (client.lastSaveSuperseded && !client.lastCommandError) return 'superseded';
               throw (
                 client.lastCommandError ??
                 new Error('The native notebook owner did not confirm the save.')
               );
+            }
             recordOwnSave(client.snapshot?.canonicalFingerprint);
             return;
           }
@@ -375,6 +367,16 @@ function PageEditorInner({
       onSaved: handleSaved,
       debounceMs: 1000,
       nativeOwner: Boolean(nativeNotebook),
+      shouldRetry: (error) => {
+        if (isExternalConflictError(error)) return false;
+        const client = nativeNotebookRef.current;
+        if (!client) return true;
+        return (
+          !client.error &&
+          !client.snapshot?.readOnly &&
+          client.snapshot?.publication?.status !== 'conflict'
+        );
+      },
     });
   discardPendingChangesRef.current = discardPendingChanges;
   const isSaving = nativeNotebook ? nativeNotebook.saving : saveStatus === 'saving';
@@ -490,7 +492,14 @@ function PageEditorInner({
       if (nativeNotebook.saving) return;
       if (nativeNotebook.dirty) {
         if (!usePageStore.getState().dirtyIds.has(pageId)) handleDirtyTransition(pageId);
-        if (!snapshot.recovery && !nativeNotebook.lastCommandError) markDirty();
+        if (
+          !snapshot.recovery &&
+          !snapshot.readOnly &&
+          snapshot.publication?.status !== 'conflict' &&
+          !nativeNotebook.error &&
+          !nativeNotebook.lastCommandError
+        )
+          markDirty();
       } else {
         acceptOwnerClean();
         handleSaved(pageId);
@@ -638,12 +647,14 @@ function PageEditorInner({
             </Button>
           </div>
         )}
-        <NotebookSyncStatus
-          state={notebookWatcher.state}
-          onReload={notebookWatcher.acceptExternalChange}
-          onRetry={notebookWatcher.retryExternalReload}
-          onKeepLocal={notebookWatcher.dismissExternalChange}
-        />
+        {!nativeNotebook && (
+          <NotebookSyncStatus
+            state={notebookWatcher.state}
+            onReload={notebookWatcher.acceptExternalChange}
+            onRetry={notebookWatcher.retryExternalReload}
+            onKeepLocal={notebookWatcher.dismissExternalChange}
+          />
+        )}
       </div>
 
       {}

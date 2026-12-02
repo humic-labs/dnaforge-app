@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import Database from 'better-sqlite3';
 
 const userDataRoot = vi.hoisted(() => ({ value: '' }));
 const appIdentityName = vi.hoisted(() => ({ value: 'DNAForge' }));
@@ -82,43 +81,6 @@ describe('auto-updater', () => {
 
   afterEach(() => {
     if (userDataRoot.value) rmSync(userDataRoot.value, { recursive: true, force: true });
-  });
-
-  it('delivers the synthetic download after the active SQLite query returns', async () => {
-    const { _emitUpdateDownloadedForTest } = await import('../auto-updater');
-    const database = new Database(':memory:');
-    try {
-      database.exec('CREATE TABLE receipts (version TEXT NOT NULL)');
-      const info = {
-        version: '2.0.0',
-        releaseDate: '2026-01-01T00:00:00.000Z',
-        path: 'fixture.AppImage',
-        sha512: 'fixture',
-        files: [{ url: 'fixture.AppImage', sha512: 'fixture' }],
-        downloadedFile: 'fixture.AppImage',
-      };
-      mockAutoUpdater.emit.mockImplementationOnce((_event, received: typeof info) => {
-        database.prepare('INSERT INTO receipts VALUES (?)').run(received.version);
-        return true;
-      });
-      let completion: ReturnType<typeof _emitUpdateDownloadedForTest> | undefined;
-      database.function('complete_download', () => {
-        completion = _emitUpdateDownloadedForTest(info);
-        return 1;
-      });
-
-      expect(database.prepare('SELECT complete_download() AS queued').get()).toEqual({
-        queued: 1,
-      });
-      expect(mockAutoUpdater.emit).not.toHaveBeenCalled();
-      await completion;
-      expect(mockAutoUpdater.emit).toHaveBeenCalledExactlyOnceWith('update-downloaded', info);
-      expect(database.prepare('SELECT version FROM receipts').all()).toEqual([
-        { version: '2.0.0' },
-      ]);
-    } finally {
-      database.close();
-    }
   });
 
   it('should register event handlers and schedule delayed update check', async () => {
@@ -514,15 +476,15 @@ describe('auto-updater', () => {
 
   it('installUpdate should request ordinary quit before native installation when no dirty work', async () => {
     const { autoUpdater } = await import('electron-updater');
-    const { installUpdate, _setUpdateDownloadedForTest, _setMainWindowForTest } =
+    const { initAutoUpdater, installUpdate, _setUpdateDownloadedForTest } =
       await import('../auto-updater');
     const { setDirtyState } = await import('../dirty-state-cache');
     setDirtyState({ hasDirtyWork: false, details: '' });
-    _setUpdateDownloadedForTest(true);
-    _setMainWindowForTest({
+    initAutoUpdater({
       webContents: { send: vi.fn() },
       isDestroyed: () => false,
     } as any);
+    _setUpdateDownloadedForTest(true);
 
     await installUpdate();
 

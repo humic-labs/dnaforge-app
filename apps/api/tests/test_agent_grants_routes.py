@@ -13,6 +13,12 @@ from src.routes.agent_grants import ALLOWED_API_KEY_SCOPES, DEFAULT_LOCAL_MCP_SC
 from src.routes.mcp_auth import get_identity_for_api_key, hash_api_key
 
 MCP_TOKEN = "test-mcp-token"
+HUMAN_TOKEN = "test-human-operation-token"
+
+
+@pytest.fixture(autouse=True)
+def _human_operation_authority(monkeypatch):
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", HUMAN_TOKEN)
 
 
 def test_committed_grant_lifecycle_observations_do_not_export_keys_or_binding_identity(
@@ -121,8 +127,13 @@ def test_optional_observation_failure_cannot_replace_one_time_key_or_revocation(
     assert get_identity_for_api_key(created["apiKey"])[0] is None
 
 
-def _auth_headers(token: str = MCP_TOKEN) -> dict[str, str]:
-    return {"X-DNAForge-Session": token}
+def _auth_headers(
+    token: str = MCP_TOKEN, *, human_token: str | None = HUMAN_TOKEN
+) -> dict[str, str]:
+    headers = {"X-DNAForge-Session": token}
+    if human_token is not None:
+        headers["X-DNAForge-Operation-Authority"] = human_token
+    return headers
 
 
 def _timestamp(seconds: int) -> str:
@@ -405,6 +416,21 @@ def test_agent_grants_rejects_bad_session(tmp_path, monkeypatch):
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "BAD_SESSION"
+
+
+def test_agent_grants_rejects_session_without_human_authority(tmp_path, monkeypatch):
+    initialize_control_plane(tmp_path / "control.sqlite3")
+    monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
+    client = TestClient(app)
+
+    response = client.post(
+        "/agent-grants/api-keys",
+        headers=_auth_headers(human_token=None),
+        json={"label": "Escalated Key"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "OPERATION_AUTHORITY_REQUIRED"
 
 
 @pytest.mark.parametrize("expiry", ["", "not-a-timestamp"])

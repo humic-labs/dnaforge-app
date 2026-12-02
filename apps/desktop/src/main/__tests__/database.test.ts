@@ -30,7 +30,11 @@ import type {
   CommitChatTurnTerminalStateRequest,
   CreateChatTurnWithUserMessageRequest,
 } from '../../shared/chat-turn-ipc';
-import { notifyRendererDatabaseStatementSettled } from '../workspace-sync-database-fence';
+import {
+  acquireWorkspaceSyncDatabaseFence,
+  notifyRendererDatabaseStatementSettled,
+  setRendererTransactionTimeoutMsForTest,
+} from '../workspace-sync-database-fence';
 import type { RendererDatabaseLifecycleSender } from '../workspace-sync-database-fence';
 
 type TestRendererSender = RendererDatabaseLifecycleSender & {
@@ -115,7 +119,7 @@ describe('database IPC helpers', () => {
     return { input, workspaceRoot, path };
   }
 
-  it('refuses the actual retirement SQL for a registered primer while retaining unregistered retirement', async () => {
+  it('refuses raw retirement SQL for both registered and unregistered primers', async () => {
     const { input } = await retainedPrimerProjection();
     registerDatabaseHandlers(() => db);
     const execute = new Map(vi.mocked(ipcMain.handle).mock.calls).get('db:execute');
@@ -140,10 +144,11 @@ describe('database IPC helpers', () => {
     db.prepare(
       `INSERT INTO primers (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`
     ).run(...columns.map((column) => other[column as keyof typeof other]));
-    expect(await Reflect.apply(execute, undefined, [event, sql, [other.id, 7]])).toMatchObject({
-      changes: 1,
-    });
-    expect(db.prepare('SELECT * FROM primers ORDER BY id').all()).toEqual(before);
+    await expect(async () =>
+      Reflect.apply(execute, undefined, [event, sql, [other.id, 7]])
+    ).rejects.toThrow('PRIMER_DELETION_REQUIRES_NATIVE_COMMAND');
+    expect(db.prepare('SELECT * FROM primers WHERE id = ?').get(other.id)).toEqual(other);
+    expect(db.prepare('SELECT * FROM primers WHERE id = ?').get(input.id)).toEqual(before[0]);
   });
 
   it('refuses renderer projection replacement for a registered primer before changing any legacy state', async () => {
@@ -505,6 +510,156 @@ describe('database IPC helpers', () => {
     expect(db.prepare('SELECT updated_at FROM conversations WHERE id = ?').get('conv-1')).toEqual({
       updated_at: 99,
     });
+  });
+
+  it('blocks SQL variations attempting to update or delete an organization-enrolled primer', async () => {
+    db.prepare(
+      `INSERT INTO workspaces (id, name, path, access_mode, created_at)
+       VALUES (11, 'Lab', '/tmp/lab-primers', 'writable', 1)`
+    ).run();
+    db.prepare(
+      `INSERT INTO primers (id, name, sequence, length, workspace_id, created_at, updated_at)
+       VALUES ('enrolled-primer-1', 'P1', 'ATGCGTACGT', 10, 11, 1, 1)`
+    ).run();
+    db.prepare(
+      `INSERT INTO org_registry_local_records (
+        org_id, account_id, entity_id, client_id, workspace_id, workspace_uuid,
+        home_workspace_id, kind, local_schema_revision_id, authority_kind,
+        schema_id, schema_revision_id, claim_mutation_id, claim_source_revision,
+        claim_local_event_seq, created_at, updated_at
+      ) VALUES ('org-1', 'acct-1', 'enrolled-primer-1', 'client-1', 11, 'ws-uuid', 'ws-uuid', 'oligo', 'rev-1', 'primer_artifact', 'schema-1', 'srev-1', 'mut-1', 'src-1', 1, 1, 1)`
+    ).run();
+
+    vi.mocked(ipcMain.handle).mockClear();
+    registerDatabaseHandlers(() => db);
+    const execute = new Map(vi.mocked(ipcMain.handle).mock.calls).get('db:execute')!;
+    const event = { sender: createTestRendererSender(61) };
+
+    for (const [sql, params] of [
+      ['DELETE FROM "primers" WHERE workspace_id = ? AND id = ?', [11, 'enrolled-primer-1']],
+      ['DELETE FROM primers WHERE id IN (?)', ['enrolled-primer-1']],
+      ['UPDATE primers SET sequence = ? WHERE id = ?', ['TTTTTTTTTT', 'enrolled-primer-1']],
+    ] as const) {
+      await expect(async () => Reflect.apply(execute, undefined, [event, sql, params])).rejects.toThrow(
+        /registered with an organization/i
+      );
+    }
+
+    expect(db.prepare('SELECT sequence FROM primers WHERE id = ?').get('enrolled-primer-1')).toEqual({
+      sequence: 'ATGCGTACGT',
+    });
+  });
+
+  it('protects main-owned tables and internal settings keys from renderer db:execute mutations', async () => {
+    vi.mocked(ipcMain.handle).mockClear();
+    registerDatabaseHandlers(() => db);
+    const execute = new Map(vi.mocked(ipcMain.handle).mock.calls).get('db:execute')!;
+    const event = { sender: createTestRendererSender(62) };
+
+    for (const [sql, params] of [
+      [
+        `INSERT INTO compute_jobs (id, provider, tool, status, input_json, created_at, updated_at)
+         VALUES ('job-1', 'tamarind', 'boltz', 'completed', '{}', 1, 1)`,
+        [],
+      ],
+      [
+        `INSERT INTO agent_sessions (
+          id, provider, authority_profile_id, authority_class, release_mode,
+          status, cwd, provider_versions_json, authority_json, started_at, updated_at
+        ) VALUES ('sess-1', 'codex', 'prof', 'native', 'prod', 'running', '/tmp', '{}', '{}', 1, 1)`,
+        [],
+      ],
+      [
+        `INSERT INTO workspace_sync_bindings (
+          workspace_id, remote_workspace_id, remote_account_id, access_role,
+          sync_state, created_at, updated_at
+        ) VALUES (1, 'rem-1', 'acct-1', 'owner', 'idle', 1, 1)`,
+        [],
+      ],
+      [
+        `INSERT INTO org_registry_local_records (
+          org_id, account_id, entity_id, client_id, workspace_id, workspace_uuid,
+          home_workspace_id, kind, local_schema_revision_id, authority_kind,
+          schema_id, schema_revision_id, claim_mutation_id, claim_source_revision,
+          claim_local_event_seq, created_at, updated_at
+        ) VALUES ('org-1', 'acct-1', 'e-1', 'c-1', 1, 'w', 'w', 'oligo', 'r', 'primer_artifact', 's', 'sr', 'm', 'cs', 1, 1, 1)`,
+        [],
+      ],
+      [
+        `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, 1)`,
+        ['database_last_writer', 'spoofed'],
+      ],
+      [
+        `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, 1)`,
+        ['terminal.profiles.v1', '{"profiles":[]}'],
+      ],
+      [
+        `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, 1)`,
+        ['local_indexed_track_authority.v1', '{}'],
+      ],
+      ['SAVEPOINT renderer_sp', []],
+    ] as const) {
+      await expect(
+        async () => Reflect.apply(execute, undefined, [event, sql, params]),
+        sql
+      ).rejects.toThrow();
+    }
+
+    await expect(
+      Reflect.apply(execute, undefined, [
+        event,
+        `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, 1)`,
+        ['ai_model', 'gpt-4o'],
+      ])
+    ).resolves.toMatchObject({ changes: 1 });
+  });
+
+  it('auto-rolls back abandoned renderer transactions so database fences never deadlock', async () => {
+    setRendererTransactionTimeoutMsForTest(25);
+    try {
+      vi.mocked(ipcMain.handle).mockClear();
+      registerDatabaseHandlers(() => db);
+      const execute = new Map(vi.mocked(ipcMain.handle).mock.calls).get('db:execute')!;
+      const event = { sender: createTestRendererSender(63) };
+
+      await Reflect.apply(execute, undefined, [event, 'BEGIN']);
+      expect(db.inTransaction).toBe(true);
+
+      const release = await acquireWorkspaceSyncDatabaseFence(db);
+      try {
+        expect(db.inTransaction).toBe(false);
+      } finally {
+        release();
+      }
+    } finally {
+      setRendererTransactionTimeoutMsForTest(null);
+    }
+  });
+
+  it('arms renderer transaction crash cleanup per database handle after a reopen', () => {
+    const sender = createTestRendererSender(64);
+    const secondDb = createTestDb();
+    ensureSchema(secondDb, ':memory:');
+    try {
+      const wasInFirst = db.inTransaction;
+      db.exec('BEGIN');
+      notifyRendererDatabaseStatementSettled(db, { senderId: sender.id, wasInTransaction: wasInFirst });
+      armRendererTransactionCrashCleanup(db, sender);
+      db.close();
+
+      const wasInSecond = secondDb.inTransaction;
+      secondDb.exec('BEGIN');
+      notifyRendererDatabaseStatementSettled(secondDb, {
+        senderId: sender.id,
+        wasInTransaction: wasInSecond,
+      });
+      armRendererTransactionCrashCleanup(secondDb, sender);
+
+      sender.emit('render-process-gone');
+      expect(secondDb.inTransaction).toBe(false);
+    } finally {
+      if (secondDb.open) secondDb.close();
+    }
   });
 
   function insertReference(id: string): void {

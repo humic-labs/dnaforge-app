@@ -20,13 +20,44 @@ interface FenceState {
   requested: boolean;
   fenced: boolean;
   transactionSettledWaiters: Array<() => void>;
+  rendererWorkspaceMutations: Set<Promise<void>>;
   rendererTransactionOwnerId: number | null;
+  rendererTransactionTimer: ReturnType<typeof setTimeout> | null;
+}
+
+const DEFAULT_RENDERER_TRANSACTION_TIMEOUT_MS = 5_000;
+let rendererTransactionTimeoutMsOverride: number | null = null;
+
+export function setRendererTransactionTimeoutMsForTest(timeoutMs: number | null): void {
+  rendererTransactionTimeoutMsOverride = timeoutMs;
+}
+
+function getRendererTransactionTimeoutMs(): number {
+  return rendererTransactionTimeoutMsOverride ?? DEFAULT_RENDERER_TRANSACTION_TIMEOUT_MS;
 }
 
 const states = new WeakMap<Database.Database, FenceState>();
 const heldFences = new WeakMap<Release, Database.Database>();
-const rendererTransactionCleanupSenders = new Set<number>();
+const rendererTransactionCleanupSenders = new WeakMap<Database.Database, Set<number>>();
 const heldFenceScope = new AsyncLocalStorage<Release>();
+
+export function trackRendererWorkspaceMutation(db: Database.Database): Release {
+  const active = stateFor(db).rendererWorkspaceMutations;
+  let finish!: () => void;
+  const settled = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  active.add(settled);
+  return () => {
+    active.delete(settled);
+    finish();
+  };
+}
+
+export async function waitForRendererWorkspaceMutations(db: Database.Database): Promise<void> {
+  const active = stateFor(db).rendererWorkspaceMutations;
+  while (active.size) await Promise.all(active);
+}
 
 export function assertWorkspaceSyncDatabaseFence(db: Database.Database, release: Release): void {
   if (heldFences.get(release) !== db) throw new Error('WORKSPACE_DATABASE_FENCE_INVALID');
@@ -103,15 +134,41 @@ function heldWorkspaceSyncDatabaseFence(db: Database.Database): Release | undefi
   return release && heldFences.get(release) === db ? release : undefined;
 }
 
+function clearRendererTransactionTimer(state: FenceState): void {
+  if (state.rendererTransactionTimer !== null) {
+    clearTimeout(state.rendererTransactionTimer);
+    state.rendererTransactionTimer = null;
+  }
+}
+
+function armRendererTransactionTimeout(db: Database.Database, senderId: number): void {
+  const state = stateFor(db);
+  clearRendererTransactionTimer(state);
+  const timeoutMs = getRendererTransactionTimeoutMs();
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return;
+  const timer = setTimeout(() => {
+    state.rendererTransactionTimer = null;
+    rollbackRendererDatabaseTransactionForOwner(db, senderId);
+  }, timeoutMs);
+  timer.unref?.();
+  state.rendererTransactionTimer = timer;
+}
+
 export function notifyRendererDatabaseStatementSettled(
   db: Database.Database,
   input?: { senderId: number; wasInTransaction: boolean }
 ): void {
   const state = stateFor(db);
-  if (input && !input.wasInTransaction && db.inTransaction) {
+  if (input && !input.wasInTransaction && db.open && db.inTransaction) {
     state.rendererTransactionOwnerId = input.senderId;
   }
-  if (db.inTransaction) return;
+  if (db.open && db.inTransaction) {
+    if (state.rendererTransactionOwnerId !== null) {
+      armRendererTransactionTimeout(db, state.rendererTransactionOwnerId);
+    }
+    return;
+  }
+  clearRendererTransactionTimer(state);
   state.rendererTransactionOwnerId = null;
   const waiters = state.transactionSettledWaiters.splice(0);
   for (const resolve of waiters) resolve();
@@ -122,7 +179,15 @@ export function rollbackRendererDatabaseTransactionForOwner(
   senderId: number
 ): boolean {
   const state = states.get(db);
-  if (!db.inTransaction || state?.rendererTransactionOwnerId !== senderId) return false;
+  if (!db.open || !db.inTransaction || state?.rendererTransactionOwnerId !== senderId) {
+    if (state && (!db.open || !db.inTransaction)) {
+      clearRendererTransactionTimer(state);
+      if (state.rendererTransactionOwnerId === senderId) {
+        state.rendererTransactionOwnerId = null;
+      }
+    }
+    return false;
+  }
   db.exec('ROLLBACK');
   notifyRendererDatabaseStatementSettled(db);
   return true;
@@ -150,12 +215,12 @@ export async function withRendererDatabaseStatementWhenReady<T>(
   db: Database.Database,
   sender: RendererDatabaseLifecycleSender,
   operation: () => T
-): Promise<T> {
+): Promise<Awaited<T>> {
   for (;;) {
     const state = states.get(db);
 
     if (db.inTransaction || !(state?.requested || state?.fenced))
-      return withRendererDatabaseStatement(db, sender, operation);
+      return await withRendererDatabaseStatement(db, sender, operation);
     await state.tail;
   }
 }
@@ -167,14 +232,19 @@ export function armRendererTransactionCrashCleanup(
   sender: RendererDatabaseLifecycleSender
 ): void {
   const senderId = sender.id;
-  if (rendererTransactionCleanupSenders.has(senderId)) return;
-  rendererTransactionCleanupSenders.add(senderId);
+  let sendersForDb = rendererTransactionCleanupSenders.get(db);
+  if (!sendersForDb) {
+    sendersForDb = new Set<number>();
+    rendererTransactionCleanupSenders.set(db, sendersForDb);
+  }
+  if (sendersForDb.has(senderId)) return;
+  sendersForDb.add(senderId);
 
   const cleanup = (): void => {
     sender.removeListener('destroyed', onDestroyed);
     sender.removeListener('render-process-gone', onRenderProcessGone);
     sender.removeListener('did-start-navigation', onMainFrameNavigation);
-    rendererTransactionCleanupSenders.delete(senderId);
+    rendererTransactionCleanupSenders.get(db)?.delete(senderId);
     rollbackRendererDatabaseTransactionForOwner(db, senderId);
   };
   const onDestroyed = (): void => cleanup();
@@ -201,7 +271,9 @@ function stateFor(db: Database.Database): FenceState {
     requested: false,
     fenced: false,
     transactionSettledWaiters: [],
+    rendererWorkspaceMutations: new Set(),
     rendererTransactionOwnerId: null,
+    rendererTransactionTimer: null,
   };
   states.set(db, created);
   return created;

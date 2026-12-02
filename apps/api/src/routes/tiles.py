@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, Literal, Mapping, NoReturn
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
@@ -52,11 +52,16 @@ from ..external.htsget import HtsgetSourceError
 from ..external.runtime_registry import get_external_runtime
 from ..operations import OperationState
 from ..routes.operations import human_principal, operation_errors, operation_owner
+from ..security.operation_authority import require_human_operation_authority
 from ..sequence_variant_contract import (
     SequenceVariantCallsRequest,
     SequenceVariantCallsResult,
 )
 from ..services import tile_geometry as tg
+from ..services.alignment_locator import (
+    has_remote_url_scheme,
+    is_admitted_loopback_range_proxy_url,
+)
 from ..variant_source_operation_contract import (
     VariantPageRequest,
     VariantRegionRequest,
@@ -185,6 +190,26 @@ class _AlignedReadSourceBody(BaseModel):
             raise ValueError(
                 "htsget aligned-read request contains incompatible file fields"
             )
+        if (
+            self.bam_path is not None
+            and has_remote_url_scheme(self.bam_path)
+            and not is_admitted_loopback_range_proxy_url(self.bam_path)
+        ):
+            raise ValueError(
+                "Remote alignment sources must be admitted through /external/range-proxy"
+            )
+        if (
+            self.index_path is not None
+            and has_remote_url_scheme(self.index_path)
+            and not is_admitted_loopback_range_proxy_url(self.index_path)
+        ):
+            raise ValueError(
+                "Remote alignment index sources must be admitted through /external/range-proxy"
+            )
+        if self.reference_path is not None and has_remote_url_scheme(
+            self.reference_path
+        ):
+            raise ValueError("Reference FASTA must be a local file path")
         return self
 
 
@@ -640,7 +665,10 @@ async def coverage_readiness_route(body: CoverageReadinessBody) -> JSONResponse:
     return JSONResponse(content={"chroms": result})
 
 
-@router.post("/coverage/precompute")
+@router.post(
+    "/coverage/precompute",
+    dependencies=[Depends(require_human_operation_authority)],
+)
 async def coverage_precompute_route(
     request: Request,
     body: CoveragePrecomputeBody,
@@ -1292,7 +1320,11 @@ async def coverage_resident_baselayer_route() -> Response:
     return Response(content=payload, media_type="application/octet-stream")
 
 
-@router.post("/variants/prepare", response_model=VariantSourceResult)
+@router.post(
+    "/variants/prepare",
+    response_model=VariantSourceResult,
+    dependencies=[Depends(require_human_operation_authority)],
+)
 async def variant_prepare_route(
     request: Request, body: VariantPrepareBody
 ) -> JSONResponse:
@@ -1722,7 +1754,10 @@ class _AlignmentHeaderBody(_AlignedReadSourceBody):
     pass
 
 
-@router.post("/alignment/index")
+@router.post(
+    "/alignment/index",
+    dependencies=[Depends(require_human_operation_authority)],
+)
 async def alignment_index_route(
     request: Request, body: AlignmentIndexRequest
 ) -> JSONResponse:

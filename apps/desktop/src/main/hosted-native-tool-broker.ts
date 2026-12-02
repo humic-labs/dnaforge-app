@@ -514,7 +514,8 @@ export class HostedNativeToolBroker {
 
   async execute(
     ownerId: number,
-    request: HostedAiNativeToolRequest
+    request: HostedAiNativeToolRequest,
+    executionOptions?: { readonly preapprovedByWorkflow?: boolean }
   ): Promise<{ readonly output: unknown; readonly effectReceiptRef: string }> {
     if (
       this.shuttingDown ||
@@ -578,9 +579,11 @@ export class HostedNativeToolBroker {
         cwd,
         userRoots: scope.workspacePath ? [cwd] : [],
         scratchRoot: canonicalScratchRoot,
-        shellSupervision: request.shellSupervision,
+        shellSupervision: supervision?.shellSupervision ?? request.shellSupervision,
+        askBeforeWrites: supervision?.askBeforeWrites ?? false,
       });
       if (
+        !executionOptions?.preapprovedByWorkflow &&
         !supervision?.skipConfirmations &&
         (classification === 'confirm-destructive-user-file' ||
           classification === 'confirm-shell-command')

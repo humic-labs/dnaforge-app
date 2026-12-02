@@ -4,6 +4,9 @@ const CHAT_TABLES = new Set([
   'conversations',
   'messages',
   'chat_turns',
+  'chat_composer_drafts',
+  'chat_message_queue',
+  'agent_structured_outputs',
   'entity_references',
   'entity_reference_revisions',
   'message_references',
@@ -11,9 +14,10 @@ const CHAT_TABLES = new Set([
 ]);
 
 export function isHostedChatSql(sql: string): boolean {
-  const table = /\b(?:FROM|INTO|UPDATE|TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+["`]?([a-z_]+)/iu.exec(
-    sql
-  );
+  const table =
+    /\b(?:FROM|INTO|UPDATE|TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+(?:["`[]?[a-z_]+["`\]]?\s*\.\s*)?["`[]?([a-z_]+)/iu.exec(
+      sql
+    );
   return Boolean(table && CHAT_TABLES.has(table[1].toLowerCase()));
 }
 
@@ -38,6 +42,98 @@ interface StoredChat {
   state: HostedMemoryDbSnapshot;
 }
 
+const factoryLocks = new WeakMap<IDBFactory, Map<string, Promise<void>>>();
+
+function abortTransaction(transaction: IDBTransaction): void {
+  try {
+    transaction.abort();
+  } catch {}
+}
+
+function withInProcessChatLock<T>(
+  factory: IDBFactory,
+  key: string,
+  operation: () => Promise<T>
+): Promise<T> {
+  let queues = factoryLocks.get(factory);
+  if (!queues) {
+    queues = new Map();
+    factoryLocks.set(factory, queues);
+  }
+  const previous = queues.get(key) ?? Promise.resolve();
+  const result = previous.then(operation, operation);
+  const nextTail = result.then(
+    () => undefined,
+    () => undefined
+  );
+  queues.set(key, nextTail);
+  void nextTail.finally(() => {
+    if (queues?.get(key) === nextTail) queues.delete(key);
+  });
+  return result;
+}
+
+function withChatAccountLock<T>(
+  factory: IDBFactory,
+  dbName: string,
+  accountId: string,
+  operation: () => Promise<T>
+): Promise<T> {
+  const key = JSON.stringify([dbName, accountId]);
+  return withInProcessChatLock(factory, key, () => {
+    if (globalThis.navigator?.locks?.request) {
+      return globalThis.navigator.locks.request(`dnaforge-chat:${dbName}:${accountId}`, operation);
+    }
+    return operation();
+  });
+}
+
+function readStoredChat(db: IDBDatabase, accountId: string): Promise<StoredChat | undefined> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('accounts', 'readonly');
+    const request = transaction.objectStore('accounts').get(accountId);
+    let result: StoredChat | undefined;
+    request.onsuccess = () => {
+      result = request.result as StoredChat | undefined;
+    };
+    request.onerror = () => reject(request.error);
+    transaction.oncomplete = () => resolve(result);
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('Browser chat read was interrupted.'));
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
+function writeStoredChat(
+  db: IDBDatabase,
+  accountId: string,
+  value: StoredChat,
+  assertAccount: () => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('accounts', 'readwrite', { durability: 'strict' });
+    let failure: unknown;
+    try {
+      assertAccount();
+      transaction.objectStore('accounts').put(value, accountId);
+    } catch (error) {
+      failure = error;
+      abortTransaction(transaction);
+    }
+    transaction.oncomplete = () => {
+      try {
+        assertAccount();
+        resolve();
+      } catch (error) {
+        reject(error);
+      }
+    };
+    transaction.onabort = () =>
+      reject(failure ?? transaction.error ?? new Error('Browser chat save was interrupted.'));
+    transaction.onerror = () => reject(failure ?? transaction.error);
+  });
+}
+
 function assertConversationOwners(snapshot: HostedMemoryDbSnapshot): void {
   const tables = new Map(snapshot.tables);
   const conversations = new Set<unknown>((tables.get('conversations') ?? []).map((row) => row.id));
@@ -56,29 +152,51 @@ export function createHostedDurableChatDb(options: {
   name?: string;
 }): ChatDb {
   const factory = options.factory === undefined ? globalThis.indexedDB : options.factory;
+  const dbName = options.name ?? 'dnaforge-hosted-chat-v1';
   let opened: Promise<IDBDatabase> | null = null;
 
   function open(): Promise<IDBDatabase> {
     if (!factory) return Promise.reject(new Error('Durable browser chat storage is unavailable.'));
-    opened ??= new Promise((resolve, reject) => {
-      const request = factory.open(options.name ?? 'dnaforge-hosted-chat-v1', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('accounts');
+    if (opened) return opened;
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
+      let settled = false;
+      const fail = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        if (opened === opening) opened = null;
+        reject(error);
+      };
+      const request = factory.open(dbName, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains('accounts')) {
+          request.result.createObjectStore('accounts');
+        }
+      };
       request.onsuccess = () => {
         const db = request.result;
+        if (settled) {
+          db.close();
+          return;
+        }
+        settled = true;
         db.onversionchange = () => {
           db.close();
-          opened = null;
+          if (opened === opening) opened = null;
+        };
+        db.onclose = () => {
+          if (opened === opening) opened = null;
         };
         resolve(db);
       };
       request.onerror = () => {
-        opened = null;
-        reject(request.error);
+        fail(request.error ?? new Error('Browser chat storage could not be opened.'));
       };
-      request.onblocked = () =>
-        reject(new Error('Browser chat storage is blocked by another tab.'));
+      request.onblocked = () => {
+        fail(new Error('Browser chat storage is blocked by another tab.'));
+      };
     });
-    return opened;
+    opened = opening;
+    return opening;
   }
 
   async function run<T>(write: boolean, work: (db: MemoryDb) => Promise<T>): Promise<T> {
@@ -91,52 +209,29 @@ export function createHostedDurableChatDb(options: {
       if (options.getAccountId() !== accountId)
         throw new Error('The account changed while accessing browser chat storage.');
     };
-    const db = await open();
-    assertAccount();
-    return new Promise<T>((resolve, reject) => {
-      const transaction = db.transaction('accounts', write ? 'readwrite' : 'readonly', {
-        durability: 'strict',
-      });
-      const store = transaction.objectStore('accounts');
-      const request = store.get(accountId);
-      let result: T;
-      let failure: unknown;
-      request.onsuccess = () => {
-        void (async () => {
-          assertAccount();
-          const saved = request.result as StoredChat | undefined;
-          if (
-            saved &&
-            (saved.version !== 1 ||
-              !Array.isArray(saved.state?.tables) ||
-              !Array.isArray(saved.state.autoincrement))
-          ) {
-            throw new Error('Saved browser chat storage has an unsupported format.');
-          }
-          const memory = createHostedMemoryDb(saved?.state);
-          result = await work(memory);
-          assertAccount();
-          if (write) {
-            const snapshot = memory.snapshot();
-            assertConversationOwners(snapshot);
-            store.put({ version: 1, state: snapshot } satisfies StoredChat, accountId);
-          }
-        })().catch((error: unknown) => {
-          failure = error;
-          transaction.abort();
-        });
-      };
-      transaction.oncomplete = () => {
-        try {
-          assertAccount();
-          resolve(result!);
-        } catch (error) {
-          reject(error);
-        }
-      };
-      transaction.onabort = () =>
-        reject(failure ?? transaction.error ?? new Error('Browser chat save was interrupted.'));
-      transaction.onerror = () => reject(transaction.error);
+    if (!factory) throw new Error('Durable browser chat storage is unavailable.');
+    return withChatAccountLock(factory, dbName, accountId, async () => {
+      const db = await open();
+      assertAccount();
+      const saved = await readStoredChat(db, accountId);
+      assertAccount();
+      if (
+        saved &&
+        (saved.version !== 1 ||
+          !Array.isArray(saved.state?.tables) ||
+          !Array.isArray(saved.state.autoincrement))
+      ) {
+        throw new Error('Saved browser chat storage has an unsupported format.');
+      }
+      const memory = createHostedMemoryDb(saved?.state);
+      const result = await work(memory);
+      assertAccount();
+      if (write) {
+        const snapshot = memory.snapshot();
+        assertConversationOwners(snapshot);
+        await writeStoredChat(db, accountId, { version: 1, state: snapshot }, assertAccount);
+      }
+      return result;
     });
   }
 
@@ -174,6 +269,15 @@ export function createHostedDurableChatDb(options: {
           await db.execute('DELETE FROM message_references WHERE message_id = ?', [message.id]);
           await db.execute('DELETE FROM message_attachments WHERE message_id = ?', [message.id]);
         }
+        const turns = await db.select<Array<{ id: string }>>(
+          'SELECT id FROM chat_turns WHERE conversation_id = ?',
+          [id]
+        );
+        for (const turn of turns) {
+          await db.execute('DELETE FROM agent_structured_outputs WHERE turn_id = ?', [turn.id]);
+        }
+        await db.execute('DELETE FROM chat_composer_drafts WHERE conversation_id = ?', [id]);
+        await db.execute('DELETE FROM chat_message_queue WHERE conversation_id = ?', [id]);
         await db.execute('DELETE FROM messages WHERE conversation_id = ?', [id]);
         await db.execute('DELETE FROM chat_turns WHERE conversation_id = ?', [id]);
         await db.execute('DELETE FROM conversations WHERE id = ?', [id]);

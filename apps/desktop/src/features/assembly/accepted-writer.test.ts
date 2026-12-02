@@ -261,7 +261,7 @@ describe('accepted assembly writer', () => {
       },
     });
 
-    expect(files.productGenBankContent).toContain('complement(join(1..6,13..15))');
+    expect(files.productGenBankContent).toContain('complement(join(13..15,1..6))');
     expect(files.productGenBankContent).not.toContain('_locationString');
 
     const parsedProduct = parseGenBankFull(files.productGenBankContent);

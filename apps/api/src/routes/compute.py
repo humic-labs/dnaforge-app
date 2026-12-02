@@ -47,9 +47,9 @@ from ..compute.service import (
     UnknownComputeProvider,
 )
 from .mcp_auth import (
+    active_session_grant_capabilities,
     check_session,
     effective_capabilities_for_session_request,
-    session_grant_capabilities,
 )
 
 logger = logging.getLogger(__name__)
@@ -101,14 +101,14 @@ def _require_capability(requested: list[str], operation: ComputeOperation) -> No
                 "granted": effective,
             },
         )
-    grant = session_grant_capabilities()
-    if grant is not None and not has_required_capabilities(grant, required):
+    grant = active_session_grant_capabilities()
+    if grant is None or not has_required_capabilities(grant, required):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
                 "error": "capability_denied",
                 "required": required,
-                "granted": grant,
+                "granted": grant or [],
             },
         )
 

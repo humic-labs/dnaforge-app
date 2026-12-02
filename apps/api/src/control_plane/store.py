@@ -18,8 +18,9 @@ import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
-from typing import Any, Iterator, Literal, overload
+from typing import Any, Iterator, Literal, TypeVar, overload
 
 from ..action_completion import ActionCompletionOwner
 from ..agent_manifest_paths import agent_tool_manifest_path
@@ -706,13 +707,40 @@ classified AS (
 """
 
 
+_StoreType = TypeVar("_StoreType")
+_UNSERIALIZED_STORE_METHODS = frozenset({"transaction", "durable_transaction"})
+
+
+def _serialize_store_methods(cls: type[_StoreType]) -> type[_StoreType]:
+    for attr_name, attr_value in list(cls.__dict__.items()):
+        if attr_name.startswith("__") or attr_name in _UNSERIALIZED_STORE_METHODS:
+            continue
+        if not callable(attr_value) or isinstance(
+            attr_value, (staticmethod, classmethod, property)
+        ):
+            continue
+
+        @wraps(attr_value)
+        def _locked(
+            self: Any, *args: Any, __fn: Any = attr_value, **kwargs: Any
+        ) -> Any:
+            with self._tx_lock:
+                return __fn(self, *args, **kwargs)
+
+        setattr(cls, attr_name, _locked)
+    return cls
+
+
+@_serialize_store_methods
 class ControlPlaneStore:
     """Tiny SQLite DAO for 's Phase 1 audit/job tables."""
 
     def __init__(self, db_path: Path | str | None = None):
         self.db_path = Path(db_path) if db_path is not None else default_db_path()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._conn = sqlite3.connect(
+            self.db_path, check_same_thread=False, isolation_level=None
+        )
         self._conn.row_factory = sqlite3.Row
 
         self._conn.execute("PRAGMA journal_mode = WAL")
@@ -726,12 +754,10 @@ class ControlPlaneStore:
         self._tx_depth = 0
 
     def _commit(self) -> None:
-        """DAO-internal commit. No-op while an explicit transaction is open
-        on ANY thread (the lock guarantees only one outer tx at a time, and
-        the depth counter survives nested re-entry on the same thread)."""
         if self._tx_depth > 0:
             return
-        self._conn.commit()
+        if self._conn.in_transaction:
+            self._conn.commit()
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
@@ -1284,23 +1310,22 @@ class ControlPlaneStore:
         The SQLite row is diagnostic state, not the liveness proof. Callers must
         hold ``RuntimeScopeLease`` before replacing it.
         """
-
-        previous = self._conn.execute(
-            "SELECT owner_instance_id FROM managed_operation_owner WHERE runtime_scope = ?",
-            (runtime_scope,),
-        ).fetchone()
-        self._conn.execute(
-            """
-            INSERT INTO managed_operation_owner (runtime_scope, owner_instance_id, acquired_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(runtime_scope) DO UPDATE SET
-              owner_instance_id = excluded.owner_instance_id,
-              acquired_at = excluded.acquired_at
-            """,
-            (runtime_scope, owner_instance_id, time.time() if now is None else now),
-        )
-        self._commit()
-        return previous["owner_instance_id"] if previous is not None else None
+        with self.transaction():
+            previous = self._conn.execute(
+                "SELECT owner_instance_id FROM managed_operation_owner WHERE runtime_scope = ?",
+                (runtime_scope,),
+            ).fetchone()
+            self._conn.execute(
+                """
+                INSERT INTO managed_operation_owner (runtime_scope, owner_instance_id, acquired_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(runtime_scope) DO UPDATE SET
+                  owner_instance_id = excluded.owner_instance_id,
+                  acquired_at = excluded.acquired_at
+                """,
+                (runtime_scope, owner_instance_id, time.time() if now is None else now),
+            )
+            return previous["owner_instance_id"] if previous is not None else None
 
     def release_managed_operation_owner(
         self, runtime_scope: str, owner_instance_id: str
@@ -1901,54 +1926,54 @@ class ControlPlaneStore:
         new_owner_instance_id: str,
         now: float,
     ) -> list[dict[str, Any]]:
-        rows = self._conn.execute(
-            """
-            SELECT id FROM managed_operation
-            WHERE runtime_scope = ? AND owner_instance_id = ?
-              AND state IN ('queued','running','stopping')
-            """,
-            (runtime_scope, previous_owner_instance_id),
-        ).fetchall()
-        recovered: list[dict[str, Any]] = []
-        error = {
-            "code": "OWNER_INTERRUPTED",
-            "message": "The managed runtime stopped before this operation settled.",
-        }
-        for row in rows:
-            operation_id = row["id"]
-            updated = self._conn.execute(
+        with self.transaction():
+            rows = self._conn.execute(
                 """
-                UPDATE managed_operation
-                SET state = 'interrupted', owner_instance_id = ?,
-                    version = version + 1, updated_at = ?, settled_at = ?,
-                    result_reservation_bytes = 0, error_json = ?
-                WHERE id = ? AND owner_instance_id = ?
+                SELECT id FROM managed_operation
+                WHERE runtime_scope = ? AND owner_instance_id = ?
                   AND state IN ('queued','running','stopping')
                 """,
-                (
-                    new_owner_instance_id,
-                    now,
-                    now,
-                    json.dumps(error, sort_keys=True),
-                    operation_id,
-                    previous_owner_instance_id,
-                ),
-            )
-            if updated.rowcount:
-                self.insert_managed_operation_action(
-                    operation_id=operation_id,
-                    action="owner_reconciled",
-                    actor_kind="system",
-                    actor_id=new_owner_instance_id,
-                    channel="runtime",
-                    outcome="interrupted",
-                    recorded_at=now,
+                (runtime_scope, previous_owner_instance_id),
+            ).fetchall()
+            recovered: list[dict[str, Any]] = []
+            error = {
+                "code": "OWNER_INTERRUPTED",
+                "message": "The managed runtime stopped before this operation settled.",
+            }
+            for row in rows:
+                operation_id = row["id"]
+                updated = self._conn.execute(
+                    """
+                    UPDATE managed_operation
+                    SET state = 'interrupted', owner_instance_id = ?,
+                        version = version + 1, updated_at = ?, settled_at = ?,
+                        result_reservation_bytes = 0, error_json = ?
+                    WHERE id = ? AND owner_instance_id = ?
+                      AND state IN ('queued','running','stopping')
+                    """,
+                    (
+                        new_owner_instance_id,
+                        now,
+                        now,
+                        json.dumps(error, sort_keys=True),
+                        operation_id,
+                        previous_owner_instance_id,
+                    ),
                 )
-                value = self.get_managed_operation(operation_id)
-                if value is not None:
-                    recovered.append(value)
-        self._commit()
-        return recovered
+                if updated.rowcount:
+                    self.insert_managed_operation_action(
+                        operation_id=operation_id,
+                        action="owner_reconciled",
+                        actor_kind="system",
+                        actor_id=new_owner_instance_id,
+                        channel="runtime",
+                        outcome="interrupted",
+                        recorded_at=now,
+                    )
+                    value = self.get_managed_operation(operation_id)
+                    if value is not None:
+                        recovered.append(value)
+            return recovered
 
     def put_managed_operation_result(
         self,
@@ -2444,45 +2469,45 @@ class ControlPlaneStore:
         catalog grows over time; user-created external grants remain exactly as
         narrow as the user requested.
         """
-        row = self._conn.execute(
-            """
-            SELECT scope_json
-            FROM agent_identity
-            WHERE id = ?
-              AND revoked = 0
-              AND api_key_hash IS NULL
-              AND (kind IS NULL OR kind = 'in-app')
-              AND (origin IS NULL OR origin = 'app')
-            """,
-            (identity_id,),
-        ).fetchone()
-        if row is None:
-            return False
+        with self.transaction():
+            row = self._conn.execute(
+                """
+                SELECT scope_json
+                FROM agent_identity
+                WHERE id = ?
+                  AND revoked = 0
+                  AND api_key_hash IS NULL
+                  AND (kind IS NULL OR kind = 'in-app')
+                  AND (origin IS NULL OR origin = 'app')
+                """,
+                (identity_id,),
+            ).fetchone()
+            if row is None:
+                return False
 
-        existing_scope = json.loads(row["scope_json"] or "[]")
-        widened_scope = sorted({*existing_scope, *capabilities})
-        self._conn.execute(
-            """
-            UPDATE agent_identity
-            SET scope_json = ?,
-                label = COALESCE(label, 'In-app Strider'),
-                kind = 'in-app',
-                origin = 'app',
-                environment_id = COALESCE(environment_id, ?)
-            WHERE id = ?
-              AND revoked = 0
-              AND api_key_hash IS NULL
-              AND (kind IS NULL OR kind = 'in-app')
-              AND (origin IS NULL OR origin = 'app')
-            """,
-            (
-                json.dumps(widened_scope, sort_keys=True),
-                environment_id,
-                identity_id,
-            ),
-        )
-        self._commit()
-        return True
+            existing_scope = json.loads(row["scope_json"] or "[]")
+            widened_scope = sorted({*existing_scope, *capabilities})
+            self._conn.execute(
+                """
+                UPDATE agent_identity
+                SET scope_json = ?,
+                    label = COALESCE(label, 'In-app Strider'),
+                    kind = 'in-app',
+                    origin = 'app',
+                    environment_id = COALESCE(environment_id, ?)
+                WHERE id = ?
+                  AND revoked = 0
+                  AND api_key_hash IS NULL
+                  AND (kind IS NULL OR kind = 'in-app')
+                  AND (origin IS NULL OR origin = 'app')
+                """,
+                (
+                    json.dumps(widened_scope, sort_keys=True),
+                    environment_id,
+                    identity_id,
+                ),
+            )
+            return True
 
     def authorize_local_mcp_discovery(
         self, identity_id: str, *, environment_id: str
@@ -2704,21 +2729,21 @@ class ControlPlaneStore:
         return int(row["grant_count"] if row is not None else 0)
 
     def revoke_agent_identity(self, identity_id: str) -> bool:
-        row = self._conn.execute(
-            "SELECT id FROM agent_identity WHERE id = ?", (identity_id,)
-        ).fetchone()
-        if row is None:
-            return False
-        self._conn.execute(
-            """
-            UPDATE agent_identity
-            SET revoked = 1, revoked_at = COALESCE(revoked_at, ?)
-            WHERE id = ?
-            """,
-            (utc_now(), identity_id),
-        )
-        self._commit()
-        return True
+        with self.transaction():
+            row = self._conn.execute(
+                "SELECT id FROM agent_identity WHERE id = ?", (identity_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            self._conn.execute(
+                """
+                UPDATE agent_identity
+                SET revoked = 1, revoked_at = COALESCE(revoked_at, ?)
+                WHERE id = ?
+                """,
+                (utc_now(), identity_id),
+            )
+            return True
 
     def insert_agent_action(
         self,
@@ -2826,30 +2851,30 @@ class ControlPlaneStore:
             return True
 
     def agent_design_owner(self, design_id: str) -> str | None:
-        row = self._conn.execute(
-            "SELECT agent_identity_id FROM agent_design_authority WHERE design_id = ?",
-            (design_id,),
-        ).fetchone()
-        if row:
-            return str(row["agent_identity_id"])
-        rows = self._conn.execute(
-            """SELECT agent_identity_id, MIN(id) AS create_action_id FROM agent_action
-               WHERE tool_name = 'create_design' AND completed_at IS NOT NULL
-                 AND error_json IS NULL AND authorization_state IN ('granted', 'approved')
-                 AND json_extract(result_json, '$.ok') = 1
-                 AND json_extract(result_json, '$.result.designId') = ?
-               GROUP BY agent_identity_id LIMIT 2""",
-            (design_id,),
-        ).fetchall()
-        if len(rows) != 1:
-            return None
-        owner = str(rows[0]["agent_identity_id"])
-        self._conn.execute(
-            "INSERT OR IGNORE INTO agent_design_authority VALUES (?, ?, ?)",
-            (design_id, owner, rows[0]["create_action_id"]),
-        )
-        self._commit()
-        return owner
+        with self.transaction():
+            row = self._conn.execute(
+                "SELECT agent_identity_id FROM agent_design_authority WHERE design_id = ?",
+                (design_id,),
+            ).fetchone()
+            if row:
+                return str(row["agent_identity_id"])
+            rows = self._conn.execute(
+                """SELECT agent_identity_id, MIN(id) AS create_action_id FROM agent_action
+                   WHERE tool_name = 'create_design' AND completed_at IS NOT NULL
+                     AND error_json IS NULL AND authorization_state IN ('granted', 'approved')
+                     AND json_extract(result_json, '$.ok') = 1
+                     AND json_extract(result_json, '$.result.designId') = ?
+                   GROUP BY agent_identity_id LIMIT 2""",
+                (design_id,),
+            ).fetchall()
+            if len(rows) != 1:
+                return None
+            owner = str(rows[0]["agent_identity_id"])
+            self._conn.execute(
+                "INSERT OR IGNORE INTO agent_design_authority VALUES (?, ?, ?)",
+                (design_id, owner, rows[0]["create_action_id"]),
+            )
+            return owner
 
     def agent_has_new_design_preview(
         self, agent_identity_id: str, design_id: str, version: int, fingerprint: str

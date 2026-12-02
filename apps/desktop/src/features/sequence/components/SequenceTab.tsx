@@ -191,10 +191,8 @@ import {
 import type { QuickLookPackageReceipt } from '../../../shared/file-association-ipc';
 
 import { managedSequenceRepository } from '../managed-sequence-repository';
-import { retargetOpenSequenceTab } from '../openSequenceFile';
 import {
   sequenceDisplayName,
-  quickLookSequenceDisplayName,
   type SequencePresentation,
 } from '../../../shared/sequence-presentation';
 import { requestQuickLookImport } from '../../../stores/quick-look-import-store';
@@ -276,10 +274,27 @@ export function SequenceTab({
               });
             return;
           }
-          retargetOpenSequenceTab(documentRef, resolved.ref, {
-            label: resolved.document.name || record.displayName,
-            presentation: { kind: 'quick-look', receipt: quickLookSource },
-          });
+          const canvas = useCanvasStore.getState();
+          const panel = Object.values(canvas.panels).find((p) =>
+            p.tabs.some(
+              (t) =>
+                t.id === tabId &&
+                t.quickLookSource === quickLookSource &&
+                t.entityId === sequenceDocumentId
+            )
+          );
+          if (panel)
+            canvas.retargetTab(
+              panel.id,
+              tabId,
+              { type: 'sequence', sequenceDocument: resolved.ref },
+              {
+                label: resolved.document.name || record.displayName,
+                readOnly: true,
+                quickLookSource,
+                sourceFileName: quickLookSource.sourceFileName,
+              }
+            );
         } catch (error) {
           console.error('[SequenceTab] Could not open Quick Look record:', error);
           useToastStore
@@ -290,7 +305,7 @@ export function SequenceTab({
         }
       })();
     },
-    [documentRef, quickLookSource, selectedQuickLookRecord?.recordId]
+    [sequenceDocumentId, quickLookSource, selectedQuickLookRecord?.recordId, tabId]
   );
 
   useExternalResourceInvalidationListener();
@@ -628,8 +643,10 @@ export function SequenceTab({
     isDirty: () => useSequenceStore.getState().isDirty(sequenceDocumentId) || hasMetadataEdits(),
     save: async () => {
       const session = sequenceMetadataSession(sequenceDocumentId);
+      const hadMetadataEdits = hasMetadataEdits();
       if (session ? !(await session.saveForClose()) : metadataDirty) return false;
-      if (!useSequenceStore.getState().isDirty(sequenceDocumentId)) return !hasMetadataEdits();
+      if (hadMetadataEdits && !useSequenceStore.getState().isDirty(sequenceDocumentId))
+        return !hasMetadataEdits();
       const metadataRevision = session?.readRevision() ?? 0;
       const result = await saveWithReceipt();
       if (
@@ -2388,12 +2405,7 @@ export function SequenceTab({
                 quickLook={
                   quickLookSource && selectedQuickLookRecord
                     ? {
-                        label: quickLookSequenceDisplayName(
-                          quickLookSource.sourceFileName,
-                          quickLookSource.records.length > 1
-                            ? selectedQuickLookRecord.displayName
-                            : undefined
-                        ),
+                        sourceFileName: quickLookSource.sourceFileName,
                         records: quickLookSource.records.map((record) => ({
                           recordId: record.recordId,
                           displayName: sequenceDisplayName(record.displayName),
@@ -2401,7 +2413,7 @@ export function SequenceTab({
                         })),
                         selectedRecordId: selectedQuickLookRecord.recordId,
                         onSelect: selectQuickLookRecord,
-                        onImportToEdit: () => requestQuickLookImport(quickLookSource),
+                        onImportToEdit: () => requestQuickLookImport(quickLookSource, tabId),
                       }
                     : undefined
                 }

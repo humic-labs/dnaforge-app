@@ -73,7 +73,7 @@ const LABEL_TYPE_WORD =
 
 const COMPOSITE_LABEL = new RegExp(`^(\\S+)\\s+${LABEL_TYPE_WORD}\\b\\s*(?:\\((.+)\\))?\\s*$`, 'i');
 
-const SEMICOLON_LABEL = /^([^;]+);\s*(.+)$/;
+const SEMICOLON_LABEL = /^([^;]+);\s*(\S.*)$/;
 
 function firstQualifier(
   qualifiers: Record<string, string[]> | undefined,

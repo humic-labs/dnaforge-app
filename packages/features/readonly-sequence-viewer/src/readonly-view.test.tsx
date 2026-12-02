@@ -180,4 +180,40 @@ describe('ReadonlyPlasmidViewer', () => {
     expect(Number(linearFeature?.getAttribute('x'))).toBeGreaterThanOrEqual(0);
     expect(Number(linearFeature?.getAttribute('width'))).toBeGreaterThan(2);
   });
+
+  it('splits a full-length origin-wrapping circular feature into two linear segments and separates overlapping lanes', () => {
+    const plasmid = loadFixture(PUC19_PATH);
+    const fullWrap: typeof plasmid.features[number] = {
+      displayName: 'full_wrap',
+      type: 'misc_feature',
+      start: 501,
+      end: 500,
+      direction: 'forward',
+      color: '#336699',
+      qualifiers: {},
+    };
+    const earlyFeature: typeof plasmid.features[number] = {
+      displayName: 'early_overlap',
+      type: 'promoter',
+      start: 100,
+      end: 300,
+      direction: 'forward',
+      color: '#993366',
+      qualifiers: {},
+    };
+
+    renderViewer({ ...plasmid, features: [earlyFeature, fullWrap], primers: [] }, 'linear');
+
+    const wrapSegments = renderedFeatures().filter((el) => el.dataset.featureName === 'full_wrap');
+    const earlySegments = renderedFeatures().filter(
+      (el) => el.dataset.featureName === 'early_overlap'
+    );
+    expect(wrapSegments).toHaveLength(2);
+    expect(earlySegments).toHaveLength(1);
+    const wrapY = Number(wrapSegments[0].querySelector('rect')?.getAttribute('y'));
+    const earlyY = Number(earlySegments[0].querySelector('rect')?.getAttribute('y'));
+    expect(wrapY).toBeGreaterThan(0);
+    expect(earlyY).toBeGreaterThan(0);
+    expect(wrapY).not.toBe(earlyY);
+  });
 });

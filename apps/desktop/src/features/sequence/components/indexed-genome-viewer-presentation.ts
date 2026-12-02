@@ -1,7 +1,4 @@
-import {
-  COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2,
-  resolveAnnotationTrackIdentity,
-} from '@waypoint/genome-renderer';
+import { resolveAnnotationTrackIdentity } from '@waypoint/genome-renderer';
 import { compiledBroadSurfaceOwnsViewportV2 } from '@waypoint/genome-renderer/pure';
 
 import {
@@ -28,14 +25,6 @@ export type RetainedAssemblyAnnotationSourceIdentity = {
   sourceScopeKey: string;
   sourceIdentity: string | null;
 };
-
-export function firstPresent<T>(
-  primary: T | null | undefined,
-  secondary: T | null | undefined,
-  fallback: T
-): T {
-  return primary ?? secondary ?? fallback;
-}
 
 export function admittedAnnotationSceneSourceIdentity(
   request: object | null | undefined
@@ -90,42 +79,6 @@ export function nextRetainedAnnotationSourceIdentity(
   };
 }
 
-export function isCompiledBroadOwnedAssembly(
-  rendererAssembly: object | null | undefined,
-  compiledBroadSurfaceRequirement: object | null | undefined
-): boolean {
-  return Boolean(rendererAssembly && compiledBroadSurfaceRequirement);
-}
-
-export function isIndexedGenomeAssemblyRoutingEnabled(
-  rendererAssembly: object | null | undefined,
-  assemblySessionConfigs: ReadonlyArray<unknown> | undefined
-): boolean {
-  return Boolean(rendererAssembly && assemblySessionConfigs && assemblySessionConfigs.length > 0);
-}
-
-export function suppliedOrLocalAnnotationMapperPolicy<T>(
-  controlled: T | undefined,
-  uncontrolled: T
-): T {
-  return controlled ?? uncontrolled;
-}
-
-export function compiledBroadMaxSupportedFiniteLaneLimit(
-  compiledBroadSurfaceRequirement: object | null | undefined
-): number | null {
-  return compiledBroadSurfaceRequirement ? COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2 : null;
-}
-
-export function pendingAnnotationTargetCache<TPolicy, TCache>(
-  pendingAnnotationMapperPolicy: { policy: TPolicy } | null,
-  cacheForAnnotationPolicy: (policy: TPolicy) => TCache
-): TCache | null {
-  return pendingAnnotationMapperPolicy
-    ? cacheForAnnotationPolicy(pendingAnnotationMapperPolicy.policy)
-    : null;
-}
-
 export function isExactMrnaLayerContract(
   compiledBroadSurfaceRequirement: object | null | undefined,
   rendererEffectiveVisibleLayerTypes: readonly string[]
@@ -167,13 +120,6 @@ export function compiledBroadSelectedTargetRosterKey(
         .map(({ trackType, receipt }) => `${trackType}:${receipt!.targetIdentityKey}`)
         .join('\n')
     : null;
-}
-
-export function overviewAnnotationAuthorityComplete(
-  overviewFeaturesComplete: boolean,
-  assemblyColdInteractionReady: boolean
-): boolean {
-  return overviewFeaturesComplete || assemblyColdInteractionReady;
 }
 
 export function viewerDevicePixelRatio(
@@ -237,30 +183,6 @@ export function createIndexedGenomeViewerInstanceId(
   return cryptoObj && 'randomUUID' in cryptoObj
     ? cryptoObj.randomUUID()
     : `indexed-genome-${Math.random().toString(36).slice(2)}`;
-}
-
-export function stickyTrue(previous: boolean, next: boolean): boolean {
-  return next ? true : previous;
-}
-
-export function stickyActivatedTick(hasBeenActive: boolean): number {
-  return hasBeenActive ? 1 : 0;
-}
-
-export function laneAssemblyId(
-  trackAssemblyId: string | undefined,
-  rendererAssemblyId: string | undefined,
-  manifestChrom: string
-): string {
-  return trackAssemblyId ?? rendererAssemblyId ?? manifestChrom;
-}
-
-export function assemblyDisplayName(
-  assemblyDefinitionDisplayName: string | undefined,
-  rendererAssemblyDisplayName: string | undefined,
-  fallback: string
-): string {
-  return assemblyDefinitionDisplayName ?? rendererAssemblyDisplayName ?? fallback;
 }
 
 export function isPendingAnnotationRasterReady(input: {
@@ -681,10 +603,6 @@ export function indexedGenomeMapSequenceWindow<T>(
   return (assemblyRoutingEnabled ? assemblySequenceWindow : sequenceWindow) ?? undefined;
 }
 
-export function indexedGenomeMapCanvasWidth(containerWidth: number): number {
-  return containerWidth || 800;
-}
-
 export function annotationSummarySourceRecordCount(state: {
   sourceRecordCount?: number;
   tileFeatures: ReadonlyArray<unknown>;
@@ -729,12 +647,4 @@ export function compiledBroadBootstrapTrackType(
   if (!candidate) return null;
   if (!admittedTrackTypes) return candidate;
   return admittedTrackTypes.some((admitted) => admitted.trim() === candidate) ? candidate : null;
-}
-
-export function optionalRequirement<T>(value: T | null | undefined): T | undefined {
-  return value ?? undefined;
-}
-
-export function optionalFiniteLaneLimit(value: number | null): number | undefined {
-  return value ?? undefined;
 }

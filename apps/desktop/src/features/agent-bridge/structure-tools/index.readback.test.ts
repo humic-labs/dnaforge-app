@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../../canvas/public/store';
+import * as viewerHosts from '../../page/public/embeds/structure3d/molstar/cache';
 import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
 import {
   ActiveMolstarViewerError,
@@ -16,8 +17,10 @@ import { molecularDocumentOwner } from '../../../shared/molecular-document-owner
 import { molecularDocumentReferenceFor } from '../../../shared/molecular-document-reference';
 import {
   molecularDocumentSchema,
+  molecularDocumentStorageStatus,
   MOLECULAR_DOCUMENT_SCHEMA,
 } from '../../../shared/molecular-document';
+import { MOLECULAR_COORDINATE_MAX_BYTES } from '../../../shared/molecular-storage';
 import { coordinateDigest, type MolecularView } from '../../../shared/molecular-view';
 import type { MolstarSelectedResidueReadbackEntry } from '../../page/public/embeds/structure3d/utils/molstarSelectionReadback';
 import {
@@ -28,6 +31,7 @@ import {
   handleMolCaptureScreenshot,
   handleMolSelectStoryStep,
 } from './index';
+import * as documentTargets from './document-targets';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import { pageMolecularConnections } from '../../page/public/embeds/structure3d/molstar/molecularConnectionReadback';
 import {
@@ -92,6 +96,7 @@ const readback = vi.hoisted(() => {
     inspectionReady: false,
     withPlugin: vi.fn(),
     scene: vi.fn(),
+    coordinateAssets: vi.fn(),
     capture: vi.fn(),
     ready: vi.fn(),
     validateGeometry: vi.fn(),
@@ -204,6 +209,7 @@ vi.mock('../../page/public/embeds/structure3d/molstar/molViewSpec', async (impor
   sameLoadedMolViewSpecScene: () => true,
   hasMolViewSpecController: () => true,
   getMolViewSpecScene: () => readback.scene(),
+  activeMolViewSpecCoordinateAssets: readback.coordinateAssets,
   getMolViewSpecSceneDocument: () => readback.sceneResult,
   captureMolViewSpecView: readback.capture,
   waitForMolViewSpecViewReady: readback.ready,
@@ -218,9 +224,10 @@ vi.mock('../../../db/entity-references', async (importOriginal) => ({
 }));
 vi.mock('../../molecular-documents/public/services', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../molecular-documents/public/services')>()),
-  inspectMolecularDocumentBinding: vi.fn(async (attrs) => ({
+  inspectMolecularDocumentBinding: vi.fn(async (attrs, assets) => ({
     documentOwner: molecularDocumentOwner(attrs),
     documentReference: attrs.molecularDocumentReference,
+    ...(assets ? { documentStorage: molecularDocumentStorageStatus(assets) } : {}),
   })),
   saveMolecularDocumentSnapshot: (...args: unknown[]) => savedReferences.create(...args),
 }));
@@ -327,6 +334,10 @@ describe('molecular MCP readback integration', () => {
     );
     savedReferences.create.mockImplementation(savedDocumentResult);
     readback.scene.mockReturnValue(readback.sceneResult);
+    readback.coordinateAssets.mockReturnValue({
+      coordinates: { format: 'pdb', text: 'ATOM' },
+      pinnedAssets: [],
+    });
     readback.capture.mockImplementation(() => {
       throw Object.assign(new Error('Capture boundary reached'), { code: 'TEST_CAPTURE_BOUNDARY' });
     });
@@ -437,6 +448,29 @@ describe('molecular MCP readback integration', () => {
     expect(readback.scene).not.toHaveBeenCalled();
   });
 
+  it('reports an oversized coordinate source before scene authoring or save capture', async () => {
+    readback.coordinateAssets.mockReturnValue({
+      coordinates: { format: 'cif', text: 'x'.repeat(MOLECULAR_COORDINATE_MAX_BYTES + 1) },
+      pinnedAssets: [],
+    });
+    const scene = await handleMolGetScene({ structureViewId: 'view-a' });
+    assertMcpOutput(molGetSceneOutputSchema, scene);
+    expect(scene).toMatchObject({
+      ok: true,
+      documentStorage: { status: 'over-limit', code: 'MVS_VIEW_TOO_LARGE' },
+    });
+    expect(readback.scene).not.toHaveBeenCalled();
+    const save = await handleMolSaveView({
+      structureViewId: 'view-a',
+      title: 'Large structure',
+      caption: '',
+      evidence: [],
+    });
+    expect(save).toMatchObject({ ok: false, code: 'MVS_VIEW_TOO_LARGE', stateChanged: false });
+    expect(readback.capture).not.toHaveBeenCalled();
+    expect(savedReferences.create).not.toHaveBeenCalled();
+  });
+
   it('declares the native ligand source and instance fields in state output', () => {
     const ligand = {
       name: 'MG',
@@ -509,6 +543,48 @@ describe('molecular MCP readback integration', () => {
     expect(savedReferences.create).not.toHaveBeenCalled();
   });
 
+  it('saves a reference from an embedded drawer while keeping its mounted source', async () => {
+    allowSuccessfulCapture();
+    readback.acceptSaved.mockReturnValue(true);
+    const canvas = useCanvasStore.getState();
+    const initialTab = canvas.panels.main.activeTabId!;
+    canvas.openTab('main', {
+      type: 'sequence',
+      entityId: 'source-document',
+      label: 'Source',
+      sequenceDocument: { kind: 'catalog-sequence', entityId: 'source-document' },
+    });
+    canvas.closeTab('main', initialTab);
+    const initial = useStructure3dStore.getState().expandedStructures['view-a'].data;
+    useStructure3dStore.getState().updateStructureData('view-a', {
+      ...initial,
+      structureLinkOwnerId: 'source-document-drawer',
+    });
+    const mountedSource = viewerHosts.getStructureKey(initial.pdbId);
+    const mounted = vi
+      .spyOn(viewerHosts, 'hasActiveMolstarViewerHost')
+      .mockImplementation(
+        (key, registration) => key === mountedSource && registration === 'view-a'
+      );
+    try {
+      const result = await handleMolSaveView({
+        structureViewId: 'view-a',
+        title: 'Selected view',
+        caption: '',
+        evidence: [],
+      });
+      expect(result).toMatchObject({ ok: true, revisionId: savedRevisionId });
+      expect(useStructure3dStore.getState().expandedStructures['view-a'].data).toMatchObject({
+        source: initial.source,
+        sourceId: initial.sourceId,
+        structureViewIdentity: initial.structureViewIdentity,
+        molecularDocumentSavedReferenceId: savedRevisionId,
+      });
+    } finally {
+      mounted.mockRestore();
+    }
+  });
+
   it('retains the inspection logical identity when adopting its saved document coordinates', async () => {
     allowSuccessfulCapture();
     readback.acceptSaved.mockReturnValue(true);
@@ -536,7 +612,7 @@ describe('molecular MCP readback integration', () => {
     });
   });
 
-  it.each(['reattached', 'deactivated'] as const)(
+  it.each(['reattached', 'deactivated', 'timed out'] as const)(
     'waits for the adopted document viewer and reports its actual outcome: %s',
     async (destination) => {
       allowSuccessfulCapture();
@@ -605,6 +681,7 @@ describe('molecular MCP readback integration', () => {
         return nativeAccess(...args);
       });
       let settled = false;
+      const clock = destination === 'timed out' ? vi.spyOn(Date, 'now') : undefined;
       const saving = handleMolSaveView({
         structureViewId: 'view-a',
         title: 'Saved view',
@@ -622,8 +699,19 @@ describe('molecular MCP readback integration', () => {
           const panel = useCanvasStore.getState().panels.main;
           useCanvasStore.setState({ panels: { main: { ...panel, activeTabId: null } } });
         }
-        nativeReady = true;
+        if (clock) clock.mockReturnValue(Date.now() + 31_000);
+        else nativeReady = true;
         const saved = await saving;
+        if (destination === 'timed out') {
+          assertMcpOutput(molSaveViewOutputSchema, saved);
+          expect(saved).toMatchObject({
+            ok: true,
+            documentReference: { kind: 'molecular-document', revisionId: savedRevisionId },
+            warning: expect.stringMatching(/viewer is still loading/i),
+          });
+          expect(savedReferences.create).toHaveBeenCalledOnce();
+          return;
+        }
         if (destination === 'deactivated') {
           expect(saved).toMatchObject({
             ok: false,
@@ -663,11 +751,52 @@ describe('molecular MCP readback integration', () => {
         ).toMatchObject({ ok: true });
         expect(readback.catalogLoad).toHaveBeenCalledTimes(1);
       } finally {
+        clock?.mockRestore();
         nativeReady = true;
         await saving;
       }
     }
   );
+
+  it('returns the next revision when saving an open document by its pinned reference', async () => {
+    allowSuccessfulCapture();
+    const previous = {
+      kind: 'molecular-document' as const,
+      version: 1 as const,
+      projectId: 'readback-workspace',
+      documentId: savedDocumentId,
+      revisionId: '4654c460-fba8-4f5d-b1b5-8b724967abda',
+      revisionSha256: 'b'.repeat(64),
+    };
+    const entityId = `molecular-document:${previous.projectId}::${previous.documentId}`;
+    const tabId = registerView(entityId);
+    const store = useStructure3dStore.getState();
+    const attrs = {
+      ...store.expandedStructures[entityId].data,
+      molecularDocumentId: previous.documentId,
+      molecularDocumentProjectId: previous.projectId,
+      molecularDocumentReference: previous,
+      molecularDocumentPath: '/readback-workspace/Saved view.molview.json',
+      molecularDocumentRevision: 'a'.repeat(64),
+      molecularDocumentSavedReferenceId: previous.revisionId,
+    };
+    store.updateStructureData(entityId, attrs);
+    useCanvasStore.getState().updateTab('main', tabId, { initialStructureAttrs: attrs });
+    const resolution = vi.spyOn(documentTargets, 'requireMolecularDocumentTarget');
+    try {
+      resolution.mockResolvedValueOnce(previous);
+      const result = await handleMolSaveView({
+        documentReference: previous,
+        title: 'Saved view',
+        caption: '',
+        evidence: [],
+      });
+      expect(savedReferences.create).toHaveBeenCalledOnce();
+      expect(result).toMatchObject({ ok: true, revisionId: savedRevisionId });
+    } finally {
+      resolution.mockRestore();
+    }
+  });
 
   it('reports the durable saved reference when the view changes after persistence', async () => {
     allowSuccessfulCapture();

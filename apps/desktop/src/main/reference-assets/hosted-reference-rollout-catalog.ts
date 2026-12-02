@@ -1,5 +1,9 @@
 import type { HostedReferencePreparedCatalogDefinitionV1 } from './hosted-reference-catalog-types';
-import type { HostedReferencePreparedBundleAssetV1 } from './hosted-reference-prepared-bundle-contract';
+import {
+  loadHostedReferencePreparedPublicationsV1,
+  loadHostedReferenceRolloutSourcesV1,
+  requireHostedReferencePreparedBundleV1,
+} from './hosted-reference-catalog-data';
 import {
   AGIS1_PRIMARY_CONTIGS,
   DM6_PRIMARY_CONTIGS,
@@ -16,239 +20,9 @@ import {
   TAIR10_PRIMARY_CONTIGS,
   XENTRO10_PRIMARY_CONTIGS,
 } from './hosted-reference-primary-contigs';
-import {
-  AGIS1_PREPARED_BUNDLE_V1,
-  DM6_PREPARED_BUNDLE_V1,
-  GRCZ12TU_PREPARED_BUNDLE_V1,
-  MM39_PREPARED_BUNDLE_V1,
-  XENTRO10_PREPARED_BUNDLE_V1,
-  ZMB73V5_PREPARED_BUNDLE_V1,
-} from './hosted-reference-prepared-publications';
-import {
-  EQU_CAB_TB_T2T_PREPARED_BUNDLE_V1,
-  M_GOR_GOR1V21_PREPARED_BUNDLE_V1,
-  M_ORY_CUN11_PREPARED_BUNDLE_V1,
-  M_PAN_TRO3V21_PREPARED_BUNDLE_V1,
-  OAR_RAMBOUILLET_V3_PREPARED_BUNDLE_V1,
-  RHE_MAC10_PREPARED_BUNDLE_V1,
-  T2T_MMU8V2_PREPARED_BUNDLE_V1,
-} from './hosted-reference-prepared-publications-wave04';
-import {
-  CAN_FAM4_PREPARED_BUNDLE_V1,
-  DAN_RER11_PREPARED_BUNDLE_V1,
-  GRCG7B_PREPARED_BUNDLE_V1,
-  HS1_PREPARED_BUNDLE_V1,
-  POMBE_ASM294V3_PREPARED_BUNDLE_V1,
-  RN7_PREPARED_BUNDLE_V1,
-  RN8_PREPARED_BUNDLE_V1,
-  XEN_LAE10_PREPARED_BUNDLE_V1,
-} from './hosted-reference-prepared-publications-wave05';
-import {
-  ARS_UCD2_PREPARED_BUNDLE_V1,
-  CRI_GRI_PICRH1_PREPARED_BUNDLE_V1,
-  GRCZ12AB_PREPARED_BUNDLE_V1,
-  HG19_PREPARED_BUNDLE_V1,
-  MEDAKA_HD_RR31_PREPARED_BUNDLE_V1,
-  MM10_PREPARED_BUNDLE_V1,
-  PAN_TRO6_PREPARED_BUNDLE_V1,
-  SUS_SCR_HXYL_V2_PREPARED_BUNDLE_V1,
-} from './hosted-reference-prepared-publications-public-data-wave01';
-import {
-  BOS_TAU9_PREPARED_BUNDLE_V1,
-  CAN_FAM3_PREPARED_BUNDLE_V1,
-  CAN_FAM6_PREPARED_BUNDLE_V1,
-  GAL_GAL6_PREPARED_BUNDLE_V1,
-  POM_BASE_PREPARED_BUNDLE_V1,
-  SUS_SCR11_PREPARED_BUNDLE_V1,
-  TOMATO_SLM_R21_PREPARED_BUNDLE_V1,
-} from './hosted-reference-prepared-publications-public-data-wave02';
-import {
-  AGAMBIAE_F1_PREPARED_BUNDLE_V1,
-  ANIDULANS_FGSC_A4_PREPARED_BUNDLE_V1,
-  CANDIDA_SC5314_PREPARED_BUNDLE_V1,
-  IRGSP1_PREPARED_BUNDLE_V1,
-  KPHAFFII_CBS7435_PREPARED_BUNDLE_V1,
-  KPHAFFII_GS115_PREPARED_BUNDLE_V1,
-  NT_K326_PREPARED_BUNDLE_V1,
-  PFALCIPARUM3D7_PREPARED_BUNDLE_V1,
-  SOYBEAN_V4_PREPARED_BUNDLE_V1,
-} from './hosted-reference-prepared-publications-public-data-wave03';
-import {
-  SBICOLOR_NCBIV3_PREPARED_BUNDLE_V1,
-  T2T_MFA8V11_PREPARED_BUNDLE_V1,
-} from './hosted-reference-prepared-publications-public-data-extra-demand';
-import { WHEAT_REFSEQ_V21_PREPARED_BUNDLE_V1 } from './hosted-reference-prepared-publications-public-data-wheat';
-import { SARS_COV2_WUHAN_HU1_PREPARED_BUNDLE_V1 } from './hosted-reference-prepared-publications-public-data-sars';
-import { NIBEN_KLAB_PREPARED_BUNDLE_V1 } from './hosted-reference-prepared-publications-public-data-niben';
-import {
-  BACILLUS168_PREPARED_BUNDLE_V1,
-  CGLUTAMICUM_ATCC13032_PREPARED_BUNDLE_V1,
-  ECOLI_BL21_DE3_PREPARED_BUNDLE_V1,
-  ECOLI_K12_MG1655_PREPARED_BUNDLE_V1,
-  MTB_H37_RV_PREPARED_BUNDLE_V1,
-  PAERUGINOSA_PAO1_PREPARED_BUNDLE_V1,
-  PPUTIDA_KT2440_PREPARED_BUNDLE_V1,
-  SALMONELLA_LT2_PREPARED_BUNDLE_V1,
-  SAUREUS_NCTC8325_PREPARED_BUNDLE_V1,
-  SAUREUS_USA300_FPR3757_PREPARED_BUNDLE_V1,
-  SCOELICOLOR_A32_PREPARED_BUNDLE_V1,
-} from './hosted-reference-prepared-publications-public-data-bacteria';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_WAVE05_V1 } from './hosted-reference-rollout-source-catalog-wave05';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE01_V1 } from './hosted-reference-rollout-source-catalog-public-data-wave01';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE02_V1 } from './hosted-reference-rollout-source-catalog-public-data-wave02';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE03_V1 } from './hosted-reference-rollout-source-catalog-public-data-wave03';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_EXTRA_DEMAND_V1 } from './hosted-reference-rollout-source-catalog-public-data-extra-demand';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WHEAT_V1 } from './hosted-reference-rollout-source-catalog-public-data-wheat';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_SARS_V1 } from './hosted-reference-rollout-source-catalog-public-data-sars';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_BACTERIA_V1 } from './hosted-reference-rollout-source-catalog-public-data-bacteria';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_NIBEN_V1 } from './hosted-reference-rollout-source-catalog-public-data-niben';
 
-const HOSTED_REFERENCE_ROLLOUT_PREPARED_BUNDLES_V1: Readonly<
-  Record<
-    (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_WAVE05_V1)[number]['id'],
-    HostedReferencePreparedBundleAssetV1
-  >
-> = Object.freeze({
-  hs1: HS1_PREPARED_BUNDLE_V1,
-  rn8: RN8_PREPARED_BUNDLE_V1,
-  rn7: RN7_PREPARED_BUNDLE_V1,
-  danRer11: DAN_RER11_PREPARED_BUNDLE_V1,
-  pombeAsm294v3: POMBE_ASM294V3_PREPARED_BUNDLE_V1,
-  xenLae10: XEN_LAE10_PREPARED_BUNDLE_V1,
-  grcg7b: GRCG7B_PREPARED_BUNDLE_V1,
-  canFam4: CAN_FAM4_PREPARED_BUNDLE_V1,
-});
-
-const HOSTED_REFERENCE_DNA2817_WAVE01_PREPARED_BUNDLES_V1: Readonly<
-  Record<
-    (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE01_V1)[number]['id'],
-    HostedReferencePreparedBundleAssetV1
-  >
-> = Object.freeze({
-  hg19: HG19_PREPARED_BUNDLE_V1,
-  mm10: MM10_PREPARED_BUNDLE_V1,
-  susScrHxylV2: SUS_SCR_HXYL_V2_PREPARED_BUNDLE_V1,
-  arsUcd2: ARS_UCD2_PREPARED_BUNDLE_V1,
-  criGriPicrh1: CRI_GRI_PICRH1_PREPARED_BUNDLE_V1,
-  panTro6: PAN_TRO6_PREPARED_BUNDLE_V1,
-  medakaHdRr31: MEDAKA_HD_RR31_PREPARED_BUNDLE_V1,
-  grcz12ab: GRCZ12AB_PREPARED_BUNDLE_V1,
-});
-
-const HOSTED_REFERENCE_DNA2817_WAVE02_PREPARED_BUNDLES_V1: Readonly<
-  Record<
-    (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE02_V1)[number]['id'],
-    HostedReferencePreparedBundleAssetV1
-  >
-> = Object.freeze({
-  galGal6: GAL_GAL6_PREPARED_BUNDLE_V1,
-  canFam6: CAN_FAM6_PREPARED_BUNDLE_V1,
-  canFam3: CAN_FAM3_PREPARED_BUNDLE_V1,
-  susScr11: SUS_SCR11_PREPARED_BUNDLE_V1,
-  bosTau9: BOS_TAU9_PREPARED_BUNDLE_V1,
-  pomBase: POM_BASE_PREPARED_BUNDLE_V1,
-  tomatoSlmR21: TOMATO_SLM_R21_PREPARED_BUNDLE_V1,
-});
-
-const HOSTED_REFERENCE_DNA2817_WAVE03_PREPARED_BUNDLES_V1: Readonly<
-  Record<
-    (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE03_V1)[number]['id'],
-    HostedReferencePreparedBundleAssetV1
-  >
-> = Object.freeze({
-  irgsp1: IRGSP1_PREPARED_BUNDLE_V1,
-  soybeanV4: SOYBEAN_V4_PREPARED_BUNDLE_V1,
-  ntK326: NT_K326_PREPARED_BUNDLE_V1,
-  kphaffiiGs115: KPHAFFII_GS115_PREPARED_BUNDLE_V1,
-  kphaffiiCbs7435: KPHAFFII_CBS7435_PREPARED_BUNDLE_V1,
-  candidaSC5314: CANDIDA_SC5314_PREPARED_BUNDLE_V1,
-  anidulansFgscA4: ANIDULANS_FGSC_A4_PREPARED_BUNDLE_V1,
-  pfalciparum3d7: PFALCIPARUM3D7_PREPARED_BUNDLE_V1,
-  agambiaeF1: AGAMBIAE_F1_PREPARED_BUNDLE_V1,
-});
-
-const HOSTED_REFERENCE_DNA2817_EXTRA_DEMAND_PREPARED_BUNDLES_V1: Readonly<
-  Record<
-    (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_EXTRA_DEMAND_V1)[number]['id'],
-    HostedReferencePreparedBundleAssetV1
-  >
-> = Object.freeze({
-  t2tMfa8v11: T2T_MFA8V11_PREPARED_BUNDLE_V1,
-  sbicolorNcbiv3: SBICOLOR_NCBIV3_PREPARED_BUNDLE_V1,
-});
-
-const HOSTED_REFERENCE_DNA2817_WHEAT_PREPARED_BUNDLES_V1: Readonly<
-  Record<
-    (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WHEAT_V1)[number]['id'],
-    HostedReferencePreparedBundleAssetV1
-  >
-> = Object.freeze({
-  wheatRefseqV21: WHEAT_REFSEQ_V21_PREPARED_BUNDLE_V1,
-});
-
-const HOSTED_REFERENCE_DNA2817_SARS_PREPARED_BUNDLES_V1: Readonly<
-  Record<
-    (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_SARS_V1)[number]['id'],
-    HostedReferencePreparedBundleAssetV1
-  >
-> = Object.freeze({
-  sarsCov2WuhanHu1: SARS_COV2_WUHAN_HU1_PREPARED_BUNDLE_V1,
-});
-
-const HOSTED_REFERENCE_DNA2817_BACTERIA_PREPARED_BUNDLES_V1: Readonly<
-  Record<
-    (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_BACTERIA_V1)[number]['id'],
-    HostedReferencePreparedBundleAssetV1
-  >
-> = Object.freeze({
-  ecoliK12Mg1655: ECOLI_K12_MG1655_PREPARED_BUNDLE_V1,
-  ecoliBl21De3: ECOLI_BL21_DE3_PREPARED_BUNDLE_V1,
-  bacillus168: BACILLUS168_PREPARED_BUNDLE_V1,
-  pputidaKt2440: PPUTIDA_KT2440_PREPARED_BUNDLE_V1,
-  cglutamicumAtcc13032: CGLUTAMICUM_ATCC13032_PREPARED_BUNDLE_V1,
-  scoelicolorA32: SCOELICOLOR_A32_PREPARED_BUNDLE_V1,
-  mtbH37Rv: MTB_H37_RV_PREPARED_BUNDLE_V1,
-  paeruginosaPao1: PAERUGINOSA_PAO1_PREPARED_BUNDLE_V1,
-  saureusNctc8325: SAUREUS_NCTC8325_PREPARED_BUNDLE_V1,
-  salmonellaLt2: SALMONELLA_LT2_PREPARED_BUNDLE_V1,
-  saureusUsa300Fpr3757: SAUREUS_USA300_FPR3757_PREPARED_BUNDLE_V1,
-});
-
-const HOSTED_REFERENCE_DNA2817_NIBEN_PREPARED_BUNDLES_V1: Readonly<
-  Record<
-    (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_NIBEN_V1)[number]['id'],
-    HostedReferencePreparedBundleAssetV1
-  >
-> = Object.freeze({
-  nibenKlab: NIBEN_KLAB_PREPARED_BUNDLE_V1,
-});
-
-const HOSTED_REFERENCE_PREPARED_BUNDLE_BY_ID_V1: Readonly<
-  Record<string, HostedReferencePreparedBundleAssetV1>
-> = Object.freeze({
-  ...HOSTED_REFERENCE_ROLLOUT_PREPARED_BUNDLES_V1,
-  ...HOSTED_REFERENCE_DNA2817_WAVE01_PREPARED_BUNDLES_V1,
-  ...HOSTED_REFERENCE_DNA2817_WAVE02_PREPARED_BUNDLES_V1,
-  ...HOSTED_REFERENCE_DNA2817_WAVE03_PREPARED_BUNDLES_V1,
-  ...HOSTED_REFERENCE_DNA2817_SARS_PREPARED_BUNDLES_V1,
-  ...HOSTED_REFERENCE_DNA2817_EXTRA_DEMAND_PREPARED_BUNDLES_V1,
-  ...HOSTED_REFERENCE_DNA2817_WHEAT_PREPARED_BUNDLES_V1,
-  ...HOSTED_REFERENCE_DNA2817_BACTERIA_PREPARED_BUNDLES_V1,
-  ...HOSTED_REFERENCE_DNA2817_NIBEN_PREPARED_BUNDLES_V1,
-});
-
-const HOSTED_REFERENCE_PREPARED_SOURCE_CATALOGS_V1 = [
-  ...HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_WAVE05_V1,
-  ...HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE01_V1,
-  ...HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE02_V1,
-  ...HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE03_V1,
-  ...HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_SARS_V1,
-  ...HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_EXTRA_DEMAND_V1,
-  ...HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WHEAT_V1,
-  ...HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_BACTERIA_V1,
-  ...HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_NIBEN_V1,
-] as const;
-
+const HOSTED_REFERENCE_PREPARED_BUNDLE_BY_ID_V1 = loadHostedReferencePreparedPublicationsV1();
+const HOSTED_REFERENCE_PREPARED_SOURCE_CATALOGS_V1 = loadHostedReferenceRolloutSourcesV1();
 const HOSTED_REFERENCE_SOURCE_BY_ID_V1 = new Map(
   HOSTED_REFERENCE_PREPARED_SOURCE_CATALOGS_V1.map(
     (definition) => [definition.id, definition] as const
@@ -296,7 +70,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 43_644_682,
         }),
       }),
-      preparedBundle: MM39_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('mm39'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_000001635.27',
@@ -329,7 +103,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 38_881_633,
         }),
       }),
-      preparedBundle: GRCZ12TU_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('grcz12tu'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_049306965.2',
@@ -360,7 +134,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 8_600_288,
         }),
       }),
-      preparedBundle: DM6_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('dm6'),
       provenance: Object.freeze({
         provider: 'FlyBase',
         datasetId: 'GCF_000001215.4',
@@ -393,7 +167,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 17_445_280,
         }),
       }),
-      preparedBundle: XENTRO10_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('xenTro10'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_000004195.4',
@@ -600,7 +374,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 11_336_814,
         }),
       }),
-      preparedBundle: AGIS1_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('agis1'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_034140825.1',
@@ -633,7 +407,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 15_816_410,
         }),
       }),
-      preparedBundle: ZMB73V5_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('zmB73v5'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_902167145.1',
@@ -664,7 +438,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 1_079_579_154,
         }),
       }),
-      preparedBundle: T2T_MMU8V2_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('t2tMmu8v2'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_049350105.2',
@@ -695,7 +469,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 559_605_255,
         }),
       }),
-      preparedBundle: RHE_MAC10_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('rheMac10'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_003339765.1',
@@ -726,7 +500,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 1_049_847_869,
         }),
       }),
-      preparedBundle: M_PAN_TRO3V21_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('mPanTro3v21'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_028858775.2',
@@ -757,7 +531,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 692_638_627,
         }),
       }),
-      preparedBundle: M_GOR_GOR1V21_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('mGorGor1v21'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_029281585.2',
@@ -788,7 +562,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 694_963_984,
         }),
       }),
-      preparedBundle: M_ORY_CUN11_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('mOryCun11'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_964237555.1',
@@ -821,7 +595,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 732_658_886,
         }),
       }),
-      preparedBundle: OAR_RAMBOUILLET_V3_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('oarRambouilletV3'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_016772045.2',
@@ -852,7 +626,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 963_797_859,
         }),
       }),
-      preparedBundle: EQU_CAB_TB_T2T_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('equCabTbT2t'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_041296265.1',

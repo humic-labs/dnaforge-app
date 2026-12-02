@@ -1,6 +1,5 @@
 import { chatInterruptionReason } from './chat-runtime';
 import { isReferenceCreationTool } from '../references/constants';
-import type { LanguageModelV3 } from '@ai-sdk/provider';
 import { stepCountIs, streamText, type LanguageModel, type ModelMessage } from 'ai';
 import { getEntityReferencesByIds } from '../../../db/entity-references';
 import { platform } from '../../../platform';
@@ -30,13 +29,11 @@ import {
   createHostedPolicyTools,
   toCanonicalHostedToolName,
   toHostedProviderToolName,
-  type HostedNativeToolExecutor,
 } from './hosted-policy-tools';
 import {
   isHostedToolExecutionDenied,
   isHostedToolExecutionFailure,
 } from './hosted-tool-execution-results';
-import type { HostedToolApprovalAuthority } from '../hosted/tool-approval-authority';
 import type {
   FinishChatTurn,
   QueueMaterializedEntityReference,
@@ -113,16 +110,6 @@ function completedNonMolecularReferenceStep({
   );
 }
 
-export function prepareHostedAgentStep(
-  stepNumber: number,
-  initialToolStep: HostedInitialToolStep | undefined
-) {
-  if (stepNumber >= MAX_TOOL_STEPS - 1) {
-    return { activeTools: [], toolChoice: 'none' as const };
-  }
-  return stepNumber === 0 ? initialToolStep : undefined;
-}
-
 export interface ExecuteHostedTurnOptions {
   set: ChatStoreSet;
   get: ChatStoreGet;
@@ -131,9 +118,6 @@ export interface ExecuteHostedTurnOptions {
   provider?: ProviderName;
   modelName?: string;
   apiKey?: string;
-  modelInjection?: HostedTurnModelInjection;
-  serverToolApprovalAuthority?: HostedToolApprovalAuthority;
-  nativeToolExecutor?: HostedNativeToolExecutor;
   folders: WorkspaceFolder[];
   modelMessages: ModelMessage[];
   content: string;
@@ -157,56 +141,22 @@ export interface HostedTurnLedgerIdentity {
   readonly model: string;
 }
 
-export interface HostedTurnModelInjection {
-  readonly model: LanguageModelV3;
-  readonly ledgerIdentity: {
-    readonly source: 'hosted:router';
-    readonly provider: 'dnaforge-hosted';
-    readonly model: `hosted:${string}`;
-  };
-}
-
 export interface ResolveHostedTurnModelOptions {
   readonly provider?: ProviderName;
   readonly modelName?: string;
   readonly apiKey?: string;
-  readonly modelInjection?: HostedTurnModelInjection;
 }
 
 export async function resolveHostedTurnModel({
   provider,
   modelName,
   apiKey,
-  modelInjection,
 }: ResolveHostedTurnModelOptions): Promise<{
   readonly model: LanguageModel;
   readonly ledgerIdentity: HostedTurnLedgerIdentity;
 }> {
-  if (modelInjection) {
-    const { model, ledgerIdentity } = modelInjection;
-    if (
-      model.specificationVersion !== 'v3' ||
-      model.provider !== 'dnaforge-hosted' ||
-      !model.modelId.startsWith('hosted:') ||
-      ledgerIdentity.source !== 'hosted:router' ||
-      ledgerIdentity.provider !== model.provider ||
-      ledgerIdentity.model !== model.modelId
-    ) {
-      throw new Error('The Hosted ledger identity does not match the injected model.');
-    }
-    return {
-      model,
-      ledgerIdentity: {
-        source: 'hosted:router',
-        provider: 'dnaforge-hosted',
-        model: model.modelId,
-      },
-    };
-  }
   if (!provider || !modelName || !apiKey) {
-    throw new Error(
-      'A provider, model, and API key are required without a Hosted model injection.'
-    );
+    throw new Error('A provider, model, and API key are required.');
   }
   return {
     model: await createModel(provider, apiKey, modelName),
@@ -236,9 +186,6 @@ export async function executeHostedTurn({
   provider,
   modelName,
   apiKey,
-  modelInjection,
-  serverToolApprovalAuthority,
-  nativeToolExecutor,
   folders,
   modelMessages,
   content,
@@ -256,23 +203,10 @@ export async function executeHostedTurn({
   onStopped,
 }: ExecuteHostedTurnOptions): Promise<HostedTurnDisposition> {
   registerMolecularHydrogenRequest(turnId, content);
-  if (modelInjection && !serverToolApprovalAuthority) {
-    throw new Error('A Hosted model injection requires its server tool approval authority.');
-  }
-  if (modelInjection && !nativeToolExecutor) {
-    throw new Error('A Hosted model injection requires its native tool executor.');
-  }
-  if (!modelInjection && serverToolApprovalAuthority) {
-    throw new Error('Server tool approval authority is only valid for a Hosted model injection.');
-  }
-  if (!modelInjection && nativeToolExecutor) {
-    throw new Error('A native tool executor is only valid for a Hosted model injection.');
-  }
   const { model, ledgerIdentity } = await resolveHostedTurnModel({
     provider,
     modelName,
     apiKey,
-    modelInjection,
   });
   chatProviderPhase(set, conversationId, controller, 'streaming');
   setConversationState(set, conversationId, () => ({
@@ -281,40 +215,32 @@ export async function executeHostedTurn({
 
   const tools = createHostedPolicyTools(folders, {
     turnId,
-    toolNameFormat: modelInjection ? 'canonical' : 'provider-safe',
-    ...(serverToolApprovalAuthority
-      ? { serverApprovalAuthority: serverToolApprovalAuthority }
-      : {}),
-    ...(nativeToolExecutor ? { nativeToolExecutor } : {}),
+    toolNameFormat: 'provider-safe',
   });
   const canonicalInitialToolStep = inferInitialDirectToolStep(
     content,
     Object.keys(tools).map(toCanonicalHostedToolName) as DirectToolName[],
     workspacePath != null
   );
-  const initialToolStep = canonicalInitialToolStep
+  const initialToolStep: HostedInitialToolStep | undefined = canonicalInitialToolStep
     ? {
         toolChoice:
           canonicalInitialToolStep.toolChoice === 'required'
             ? canonicalInitialToolStep.toolChoice
             : {
                 ...canonicalInitialToolStep.toolChoice,
-                toolName: modelInjection
-                  ? canonicalInitialToolStep.toolChoice.toolName
-                  : toHostedProviderToolName(canonicalInitialToolStep.toolChoice.toolName),
+                toolName: toHostedProviderToolName(canonicalInitialToolStep.toolChoice.toolName),
               },
         ...(canonicalInitialToolStep.activeTools
           ? {
               activeTools: canonicalInitialToolStep.activeTools.map((toolName) =>
-                modelInjection ? toolName : toHostedProviderToolName(toolName)
+                toHostedProviderToolName(toolName)
               ),
             }
           : {}),
       }
     : undefined;
-  const routeCapabilities = modelInjection
-    ? ASSISTANT_ROUTE_CAPABILITIES.hosted
-    : ASSISTANT_ROUTE_CAPABILITIES.provider;
+  const routeCapabilities = ASSISTANT_ROUTE_CAPABILITIES.provider;
 
   let textBuffer = '';
   let textBlockIndex = 0;
@@ -476,17 +402,12 @@ export async function executeHostedTurn({
     system: systemPrompt,
     messages: modelMessages,
     tools,
-    ...(modelInjection
+    ...(initialToolStep
       ? {
           prepareStep: ({ stepNumber }: { stepNumber: number }) =>
-            prepareHostedAgentStep(stepNumber, initialToolStep),
+            stepNumber === 0 ? initialToolStep : undefined,
         }
-      : initialToolStep
-        ? {
-            prepareStep: ({ stepNumber }: { stepNumber: number }) =>
-              stepNumber === 0 ? initialToolStep : undefined,
-          }
-        : {}),
+      : {}),
     stopWhen: routeCapabilities.terminalReferenceFallbackSupported
       ? [stepCountIs(MAX_TOOL_STEPS), completedNonMolecularReferenceStep]
       : stepCountIs(MAX_TOOL_STEPS),

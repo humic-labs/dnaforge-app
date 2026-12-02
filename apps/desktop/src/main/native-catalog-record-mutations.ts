@@ -1,3 +1,4 @@
+import { recoverPrimerFileMoves } from './primer-file-move-intent';
 import { createHash } from 'node:crypto';
 import { assertRegistryEntityWriteAllowed } from './registry-write-admission';
 import { isDeepStrictEqual } from 'node:util';
@@ -118,14 +119,18 @@ export function assertNativeCatalogRecordPublicationsSettled(
 
 export async function recoverNativeCatalogRecordsWithDatabaseFence(
   db: Database.Database,
-  workspacePath: string
+  workspacePath: string,
+  assertCurrent?: () => void
 ): Promise<void> {
   const release = await acquireWorkspaceSyncDatabaseFence(db);
   try {
     await recoverNativeCatalogRecordPublications({
       db,
       workspacePath,
-      runDatabase: (operation) => operation(),
+      runDatabase: (operation) => {
+        assertCurrent?.();
+        return operation();
+      },
     });
   } finally {
     release();
@@ -365,6 +370,7 @@ async function mutateNativeCatalogRecord(
 export async function recoverNativeCatalogRecordPublications(
   input: Context & { workspacePath: string }
 ): Promise<void> {
+  await recoverPrimerFileMoves(input);
   await recoverEntityArtifactPublications(input);
   const pending = input.runDatabase(() => pendingOperations(input.db, input.workspacePath));
   for (const { operation_id: operationId } of pending) {

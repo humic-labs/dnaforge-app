@@ -8,6 +8,15 @@ import { KEYRING_SERVICE, LEGACY_KEYRING_SERVICE } from '../../shared/keyring-se
 import { isQualificationEphemeralAuthEnabled } from '../qualification-auth-state';
 
 const SAFE_NAME = /^[a-zA-Z0-9_-]+$/;
+const RENDERER_ALLOWED_KEYRING_SERVICES = new Set<string>([KEYRING_SERVICE]);
+const RENDERER_ALLOWED_KEYRING_ACCOUNTS = new Set<string>([
+  'anthropic_api_key',
+  'openai_api_key',
+  'google_api_key',
+  'xai_api_key',
+  'deepseek_api_key',
+]);
+const RENDERER_CUSTOM_PROVIDER_KEYRING_ACCOUNT = /^custom_provider_[a-zA-Z0-9_-]+_api_key$/;
 
 let sharedUserDataPath: string | null = null;
 
@@ -15,9 +24,28 @@ export function configureSharedCredentialStorage(userDataPath: string | null): v
   sharedUserDataPath = userDataPath;
 }
 
+export function getProtectedCredentialRoots(): string[] {
+  const roots = new Set<string>([join(app.getPath('userData'), 'credentials')]);
+  if (sharedUserDataPath) {
+    roots.add(join(sharedUserDataPath, 'credentials'));
+  }
+  return [...roots];
+}
+
 function validateCredentialArgs(service: string, name: string): void {
   if (!SAFE_NAME.test(service) || !SAFE_NAME.test(name)) {
     throw new Error('Invalid credential service or name');
+  }
+}
+
+export function assertRendererKeyringScope(service: string, name: string): void {
+  validateCredentialArgs(service, name);
+  if (
+    !RENDERER_ALLOWED_KEYRING_SERVICES.has(service) ||
+    (!RENDERER_ALLOWED_KEYRING_ACCOUNTS.has(name) &&
+      !RENDERER_CUSTOM_PROVIDER_KEYRING_ACCOUNT.test(name))
+  ) {
+    throw new Error('Credential access denied for renderer IPC');
   }
 }
 
@@ -175,10 +203,21 @@ export async function deleteCredential(service: string, name: string): Promise<v
 
 export function registerKeyringHandlers(): void {
   handleGroup(keyringContract, {
-    hasPassword: (_event, service: string, name: string) => hasCredential(service, name),
-    getPassword: (_event, service: string, name: string) => readCredential(service, name),
-    setPassword: (_event, service: string, name: string, password: string) =>
-      writeCredential(service, name, password),
-    deletePassword: (_event, service: string, name: string) => deleteCredential(service, name),
+    hasPassword: (_event, service: string, name: string) => {
+      assertRendererKeyringScope(service, name);
+      return hasCredential(service, name);
+    },
+    getPassword: (_event, service: string, name: string) => {
+      assertRendererKeyringScope(service, name);
+      return readCredential(service, name);
+    },
+    setPassword: (_event, service: string, name: string, password: string) => {
+      assertRendererKeyringScope(service, name);
+      return writeCredential(service, name, password);
+    },
+    deletePassword: (_event, service: string, name: string) => {
+      assertRendererKeyringScope(service, name);
+      return deleteCredential(service, name);
+    },
   });
 }

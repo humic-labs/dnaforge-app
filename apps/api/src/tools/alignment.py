@@ -39,8 +39,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tools/alignment", tags=["Sequence Alignment"])
 
 
-CACHE_DIR = Path("/tmp/waypoint_alignment_cache")
-CACHE_DIR.mkdir(parents=True, exist_ok=True)
+def _default_alignment_cache_dir() -> Path:
+    override = os.environ.get("DNAFORGE_ALIGNMENT_CACHE_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".dnaforge" / "alignment_cache"
+
+
+CACHE_DIR = _default_alignment_cache_dir()
 
 _MAX_CONCURRENT_MAFFT = 2
 _mafft_capacity = threading.BoundedSemaphore(_MAX_CONCURRENT_MAFFT)
@@ -340,8 +346,9 @@ def get_cached_alignment(cache_key: str) -> Optional[dict]:
 
 def save_to_cache(cache_key: str, result: dict) -> None:
     """Save alignment result to cache."""
-    cache_file = CACHE_DIR / f"{cache_key}.json"
     try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+        cache_file = CACHE_DIR / f"{cache_key}.json"
         with open(cache_file, "w") as f:
             json.dump(result, f)
     except IOError:
@@ -1148,6 +1155,33 @@ class CacheDeleteRequest(BaseModel):
     is_circular: bool = Field(default=False)
 
 
+def _delete_cache_entry_sync(cache_key: str) -> dict:
+    cache_file = CACHE_DIR / f"{cache_key}.json"
+    if cache_file.exists():
+        try:
+            cache_file.unlink()
+            return {"deleted": True, "cache_key": cache_key}
+        except IOError as e:
+            return {"deleted": False, "error": str(e), "cache_key": cache_key}
+    return {"deleted": False, "reason": "not_found", "cache_key": cache_key}
+
+
+def _clear_all_cache_sync() -> dict:
+    deleted_count = 0
+    errors = []
+    if CACHE_DIR.exists():
+        for cache_file in CACHE_DIR.glob("*.json"):
+            try:
+                cache_file.unlink()
+                deleted_count += 1
+            except IOError as e:
+                errors.append(str(e))
+    return {
+        "deleted_count": deleted_count,
+        "errors": errors if errors else None,
+    }
+
+
 @router.delete("/cache")
 async def delete_cache_entry(request: CacheDeleteRequest) -> dict:
     """
@@ -1164,16 +1198,7 @@ async def delete_cache_entry(request: CacheDeleteRequest) -> dict:
     cache_key = compute_checksum(
         request.query, reference, request.algorithm.value, str(request.is_circular)
     )
-    cache_file = CACHE_DIR / f"{cache_key}.json"
-
-    if cache_file.exists():
-        try:
-            cache_file.unlink()
-            return {"deleted": True, "cache_key": cache_key}
-        except IOError as e:
-            return {"deleted": False, "error": str(e), "cache_key": cache_key}
-    else:
-        return {"deleted": False, "reason": "not_found", "cache_key": cache_key}
+    return await asyncio.to_thread(_delete_cache_entry_sync, cache_key)
 
 
 @router.delete("/cache/all")
@@ -1183,20 +1208,7 @@ async def clear_all_cache() -> dict:
 
     Use sparingly - this removes all cached alignments for all users.
     """
-    deleted_count = 0
-    errors = []
-
-    for cache_file in CACHE_DIR.glob("*.json"):
-        try:
-            cache_file.unlink()
-            deleted_count += 1
-        except IOError as e:
-            errors.append(str(e))
-
-    return {
-        "deleted_count": deleted_count,
-        "errors": errors if errors else None,
-    }
+    return await asyncio.to_thread(_clear_all_cache_sync)
 
 
 @router.get("/health", operation_id="alignmentHealth")

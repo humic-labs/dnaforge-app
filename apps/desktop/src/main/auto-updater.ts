@@ -29,7 +29,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { setImmediate as nextMainTurn } from 'node:timers/promises';
 import { trackEvent } from './analytics';
 import { readCurrentDirtyState } from './dirty-state-cache';
 import { getInstallId } from './ipc/feedback';
@@ -1818,17 +1817,6 @@ export function checkForVersionUpgrade(db: Database.Database): void {
   } catch {}
 }
 
-export async function _emitUpdateDownloadedForTest(
-  info: import('electron-updater').UpdateDownloadedEvent
-): Promise<void> {
-  await nextMainTurn();
-  autoUpdater.emit('update-downloaded', info);
-}
-export async function _cancelUpdateInstallIntentForTest(): Promise<void> {
-  await nextMainTurn();
-  restoreDownloadedUpdateAfterQuitCancellation();
-}
-
 export function _setUpdateDownloadedForTest(value: boolean, version?: string): void {
   updateDownloaded = value;
   if (value) downloadedVersion = version ?? (downloadedVersion || app.getVersion());
@@ -1837,7 +1825,4 @@ export function _setUpdateDownloadedForTest(value: boolean, version?: string): v
     downloadedCandidateFingerprint = '';
     installCandidate = null;
   }
-}
-export function _setMainWindowForTest(win: BrowserWindow | null): void {
-  mainWindowRef = win;
 }

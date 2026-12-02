@@ -32,7 +32,6 @@ import {
   unlockMigrationWorkspace,
 } from './staging-workspace';
 import {
-  activeExportLeafJobIds,
   MIGRATION_DATA_DIR,
   migrationDatabasePath,
   openWorkspaceMigrationStore,
@@ -2228,10 +2227,10 @@ export function deriveMigrationProgressFacts(
     run.resumeState
       ? run.resumeState
       : run.state;
-  const warnings = scopedSkipWarnings(run, store);
+  const warnings: string[] = [];
 
   if (CAPTURE_PROGRESS_STATES.has(phase)) {
-    return { ...captureProgress(run.id, store), warnings };
+    return { completedItems: null, totalItems: null, warnings };
   }
   if (RELATIONSHIP_PROGRESS_STATES.has(phase)) {
     return { ...relationshipProgress(run.id, store), warnings };
@@ -2247,49 +2246,6 @@ export function deriveMigrationProgressFacts(
     };
   }
   return { completedItems: null, totalItems: null, warnings };
-}
-
-function captureProgress(
-  runId: string,
-  store: MigrationStore
-): Pick<MigrationProgressFacts, 'completedItems' | 'totalItems'> {
-  const jobs = store.listExportJobs(runId);
-  if (jobs.length === 0) return { completedItems: null, totalItems: null };
-  const activeJobIds = activeExportLeafJobIds(
-    jobs.map((job) => job.id),
-    store.listExportJobReplacements(runId)
-  );
-  const activeStatesBySourceItem = new Map<string, Array<(typeof jobs)[number]['state']>>();
-  const allSourceItems = new Set<string>();
-
-  for (const job of jobs) {
-    const sourceItemIds = exportJobSourceItemIds(job);
-    for (const sourceItemId of sourceItemIds) allSourceItems.add(sourceItemId);
-    if (!activeJobIds.has(job.id)) continue;
-    for (const sourceItemId of sourceItemIds) {
-      const states = activeStatesBySourceItem.get(sourceItemId) ?? [];
-      states.push(job.state);
-      activeStatesBySourceItem.set(sourceItemId, states);
-    }
-  }
-
-  const completedItems = [...allSourceItems].filter((sourceItemId) => {
-    const states = activeStatesBySourceItem.get(sourceItemId);
-    return (
-      states !== undefined && states.length > 0 && states.every((state) => state === 'captured')
-    );
-  }).length;
-  return { completedItems, totalItems: allSourceItems.size };
-}
-
-function exportJobSourceItemIds(
-  job: ReturnType<MigrationStore['listExportJobs']>[number]
-): string[] {
-  const authorizedSourceItemId =
-    job.directFolderAuthority?.sourceItemId ?? job.folderTreeAuthority?.sourceItemId;
-  return authorizedSourceItemId
-    ? [authorizedSourceItemId]
-    : [...new Set(job.sourceRoots.map((sourceRoot) => sourceRoot.id))];
 }
 
 function relationshipProgress(
@@ -2324,20 +2280,6 @@ function projectionProgress(
       .filter((sourceObjectId) => sourceObjectIds.has(sourceObjectId))
   ).size;
   return { completedItems, totalItems: sourceObjectIds.size };
-}
-
-function scopedSkipWarnings(run: MigrationRun, store: MigrationStore): string[] {
-  if (run.scope.kind === 'file') return [];
-  const plan =
-    run.scope.kind === 'folder'
-      ? store.getDirectFolderCapturePlan(run.id)
-      : store.getFolderTreeCapturePlan(run.id);
-  if (!plan) return [];
-  const skippedItemCount = plan.blockers.length;
-  if (skippedItemCount === 0) return [];
-  return [
-    `${skippedItemCount} unsupported source item${skippedItemCount === 1 ? '' : 's'} will be skipped and listed in the migration report.`,
-  ];
 }
 
 function isAutomaticRestartResume(run: MigrationRun): boolean {

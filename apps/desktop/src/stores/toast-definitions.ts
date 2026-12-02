@@ -116,6 +116,12 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
     message: userMessage('document.openFailed'),
   }),
+  'terminal-action-failed': defineToast({
+    category: 'Terminal',
+    source: 'features/terminal/TerminalDock.tsx',
+    type: 'error',
+    message: userMessage('operation.failed'),
+  }),
   'terminal-shell-exited': defineToast({
     category: 'Terminal',
     source: 'features/terminal/TerminalDock.tsx',
@@ -216,68 +222,6 @@ export const TOAST_DEFINITIONS = {
     timing: 'notice',
     group: 'update-error',
     requiresVariant: true,
-  }),
-  'use-file-association-opportunities-dnaforge-is-now-the-default-app-for-these-files': defineToast(
-    {
-      category: 'use file association opportunities',
-      source: 'hooks/use-file-association-opportunities.ts',
-      type: 'success',
-      message: userMessage('notice.dnaforge-is-now-the-default-app-for-these-files'),
-    }
-  ),
-  'use-file-association-opportunities-choose-dnaforge-in-windows-default-apps-then-return-here':
-    defineToast({
-      category: 'use file association opportunities',
-      source: 'hooks/use-file-association-opportunities.ts',
-      type: 'info',
-      message: userMessage('notice.choose-dnaforge-in-windows-default-apps-then-return-here'),
-      timing: 'notice',
-    }),
-  'use-file-association-opportunities-change-the-default-app-in-system-settings': defineToast({
-    category: 'use file association opportunities',
-    source: 'hooks/use-file-association-opportunities.ts',
-    type: 'info',
-    message: userMessage('notice.change-the-default-app-in-system-settings'),
-    timing: 'notice',
-  }),
-  'use-file-association-opportunities-the-request-completed-but-the-system-did-not-report-dnaforge-as-default':
-    defineToast({
-      category: 'use file association opportunities',
-      source: 'hooks/use-file-association-opportunities.ts',
-      type: 'warning',
-      message: userMessage(
-        'notice.the-request-completed-but-the-system-did-not-report-dnaforge-as-defaul'
-      ),
-    }),
-  'use-file-association-opportunities-default-app-controls-are-unavailable': defineToast({
-    category: 'use file association opportunities',
-    source: 'hooks/use-file-association-opportunities.ts',
-    type: 'error',
-    message: userMessage('failure.default-app-controls-are-unavailable'),
-  }),
-  'use-file-association-opportunities-could-not-save-the-default-app-prompt-preference':
-    defineToast({
-      category: 'use file association opportunities',
-      source: 'hooks/use-file-association-opportunities.ts',
-      type: 'error',
-      message: userMessage('notice.could-not-save-the-default-app-prompt-preference'),
-    }),
-  'use-file-association-opportunities-make-dnaforge-the-default-app-for-example-files': defineToast(
-    {
-      category: 'use file association opportunities',
-      source: 'hooks/use-file-association-opportunities.ts',
-      type: 'info',
-      message: userMessage('notice.make-dnaforge-the-default-app-for-example-files'),
-      timing: 'persistent',
-      dismissOn: 'control',
-      actionLabels: ['Make DNAForge default', 'Not now', "Don't ask again"],
-    }
-  ),
-  'use-file-association-opportunities-could-not-change-the-default-app-example-error': defineToast({
-    category: 'use file association opportunities',
-    source: 'hooks/use-file-association-opportunities.ts',
-    type: 'error',
-    message: userMessage('notice.could-not-change-the-default-app-example-error'),
   }),
   'post-update': defineToast({
     category: 'use Post Update Toast',
@@ -424,6 +368,8 @@ export const TOAST_DEFINITIONS = {
     message: userMessage('primer.libraryFileRecoveryComplete'),
   }),
   'primer-recovery-failed': defineToast({
+    actionDismisses: false,
+    actionLabels: ['Restore saved copies'],
     category: 'workspace reconcile report',
     source: 'services/workspace-reconcile-report.ts',
     type: 'error',
@@ -542,6 +488,12 @@ export const TOAST_DEFINITIONS = {
     source: 'features/import-wizard/useImportWizard.ts',
     type: 'info',
     message: userMessage('notice.project-import-is-available-in-the-desktop-app'),
+  }),
+  'import-chat-attach-failed': defineToast({
+    category: 'Import Wizard',
+    source: 'features/import-wizard/chat-attachment-handoff.ts',
+    type: 'error',
+    message: userMessage('import.chatAttachFailed'),
   }),
   'genetic-code-question': defineToast({
     category: 'use genetic code prompt',
@@ -673,12 +625,6 @@ export const TOAST_DEFINITIONS = {
     source: 'components/QuickLookImportHost.tsx',
     type: 'error',
     message: userMessage('notice.the-quick-look-import-could-not-be-completed'),
-  }),
-  'open-quick-look-source-could-not-open-example-example-error': defineToast({
-    category: 'open quick look source',
-    source: 'lib/open-quick-look-source.ts',
-    type: 'error',
-    message: userMessage('notice.could-not-open-example-example-error'),
   }),
   'app-hosted-compute-job-stopped': defineToast({
     category: 'App',
@@ -2158,12 +2104,6 @@ export const TOAST_DEFINITIONS = {
     source: 'features/sequence/sequence-document-client.ts',
     type: 'error',
     message: userMessage('notice.the-sequence-could-not-be-saved'),
-  }),
-  'native-notebook-reload-failed': defineToast({
-    category: 'Notebook',
-    source: 'features/page/components/PageEditor.tsx',
-    type: 'error',
-    message: userMessage('failure.the-notebook-could-not-reload'),
   }),
   'native-notebook-load-failed': defineToast({
     category: 'Notebook',

@@ -1544,8 +1544,8 @@ export class RetainedLinearPresenter
   updateRetainedLinearCamera(camera: RetainedOverlayCameraState): boolean {
     const handled = this.updateRetainedLinearCameraInner(camera);
     if (
-      (globalThis as unknown as { __DNA708_FORCE_DOUBLE_DRAW?: boolean })
-        .__DNA708_FORCE_DOUBLE_DRAW === true
+      (globalThis as unknown as { __DNAFORGE_FORCE_DOUBLE_DRAW?: boolean })
+        .__DNAFORGE_FORCE_DOUBLE_DRAW === true
     ) {
       this.ensureRetainedLinearTranscriptLayer().forcePresentForTest();
     }

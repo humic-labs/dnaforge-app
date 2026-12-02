@@ -55,6 +55,7 @@ def _parse_tblout_rows(lines):
                 "score": parts[16],
                 "E-value": parts[17],
                 "inc": parts[18],
+                "mdl len": parts[26],
                 "description of target": parts[28],
             }
         )
@@ -86,6 +87,7 @@ def parse_infernal(file_loc):
         "score",
         "E-value",
         "inc",
+        "mdl len",
         "description of target",
     ]
     infernal = infernal[columns]
@@ -132,9 +134,13 @@ def parse_infernal(file_loc):
     infernal[["qstart", "qend"]] = infernal[["qstart", "qend"]].apply(pd.to_numeric)
     infernal["sframe"] = infernal["sframe"].replace(["-", "+"], [-1, 1])
     infernal["length"] = abs(infernal["qend"] - infernal["qstart"]) + 1
-    infernal["slen"] = abs(infernal["send"] - infernal["sstart"]) + 1
+    max_model_coord = infernal[["sstart", "send"]].max(axis=1)
+    parsed_mdl_len = pd.to_numeric(infernal["mdl len"], errors="coerce")
+    infernal["slen"] = (
+        parsed_mdl_len.fillna(max_model_coord).astype("int64").clip(lower=max_model_coord)
+    )
     infernal["pident"] = 100
 
-    infernal = infernal.drop(columns=["accession", "clan name", "inc"])
+    infernal = infernal.drop(columns=["accession", "clan name", "inc", "mdl len"])
 
     return infernal

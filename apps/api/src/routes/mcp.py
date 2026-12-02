@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Annotated, Any
@@ -99,7 +100,10 @@ async def call_mcp_tool(
                 if receipt is not None:
                     background_tasks.add_task(emit_external_access_observation, receipt)
             except Exception:
-                pass
+                logging.getLogger(__name__).warning(
+                    "Failed to record MCP transport refusal observation",
+                    exc_info=True,
+                )
         return JSONResponse(status_code=401, content=auth_error)
     assert agent_context is not None
 
@@ -148,7 +152,11 @@ async def call_mcp_tool(
                 if receipt is not None:
                     background_tasks.add_task(emit_external_access_observation, receipt)
             except Exception:
-                pass
+                logging.getLogger(__name__).warning(
+                    "Failed to record MCP rejection action observation for %s",
+                    action_id,
+                    exc_info=True,
+                )
         return JSONResponse(
             status_code=403,
             content=error_response(

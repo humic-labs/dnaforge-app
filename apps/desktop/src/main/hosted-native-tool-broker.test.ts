@@ -767,7 +767,7 @@ describe('HostedNativeToolBroker', () => {
     );
   });
 
-  it('overwrites without asking under Full Access, and asks only before overwrites under Read Only', async () => {
+  it('overwrites without asking under Full Access, asks on overwrites under Workspace Write, and asks on all writes under Read Only', async () => {
     const existing = join(workspace, 'full.txt');
     await writeFile(existing, 'before');
     await broker.execute(7, {
@@ -779,7 +779,7 @@ describe('HostedNativeToolBroker', () => {
 
     await broker.execute(7, {
       ...request('Write', { file_path: join(workspace, 'new.txt'), content: 'x' }),
-      permissions: { ...BUILT_IN_AGENT_PERMISSIONS, codex: ':read-only' },
+      permissions: { ...BUILT_IN_AGENT_PERMISSIONS, codex: ':workspace-write' },
     });
     expect(confirmation).not.toHaveBeenCalled();
     await expect(readFile(join(workspace, 'new.txt'), 'utf8')).resolves.toBe('x');
@@ -981,5 +981,37 @@ describe('HostedNativeToolBroker', () => {
     expect(hostedNativeScratchSegment('other-binding-token')).not.toBe(
       hostedNativeScratchSegment('binding-token')
     );
+  });
+
+  it('enforces :read-only supervision (askBeforeWrites and shellSupervision=always) and avoids double prompting when preapproved by workflow', async () => {
+    const readOnlyPermissions = { codex: ':read-only' };
+    await broker.execute(7, {
+      ...request(
+        'Write',
+        { file_path: 'brand-new.txt', content: 'hello' },
+        undefined,
+        'destructive-only'
+      ),
+      permissions: readOnlyPermissions,
+    });
+    expect(confirmation).toHaveBeenCalledTimes(1);
+
+    confirmation.mockClear();
+    await broker.execute(7, {
+      ...request('Bash', { command: 'ls -la' }, undefined, 'destructive-only'),
+      permissions: readOnlyPermissions,
+    });
+    expect(confirmation).toHaveBeenCalledTimes(1);
+
+    confirmation.mockClear();
+    await broker.execute(
+      7,
+      {
+        ...request('Delete', { path: 'brand-new.txt' }, undefined, 'always'),
+        permissions: readOnlyPermissions,
+      },
+      { preapprovedByWorkflow: true }
+    );
+    expect(confirmation).not.toHaveBeenCalled();
   });
 });
