@@ -55,6 +55,8 @@ async function driveProducer(mode, directory) {
     },
     runPileupPerformanceJourney: async () => ({}),
     classifyPileupPerformance: () => ({ status: mode === 'failure' ? 'fail' : 'pass' }),
+    pileupTimingWaivedForTree: () => false,
+    sourceCheckPileupBlockers: () => [],
   };
   globalThis.fetch = async (url) => {
     if (url === 'http://127.0.0.1:9222/json/list')
@@ -84,7 +86,7 @@ async function driveProducer(mode, directory) {
     './lib/pileup-performance-journey.mjs':
       'export const { runPileupPerformanceJourney } = globalThis.fixtureModules;',
     './lib/pileup-performance.mjs':
-      'export const { classifyPileupPerformance } = globalThis.fixtureModules;',
+      'export const { classifyPileupPerformance, pileupTimingWaivedForTree, sourceCheckPileupBlockers } = globalThis.fixtureModules;',
     './lib/pileup-native-trace.mjs': 'export const createPileupNativeTrace = null;',
     './dev-single-instance-guard.cjs': 'export default {};',
   };
