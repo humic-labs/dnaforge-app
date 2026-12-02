@@ -51,7 +51,9 @@ it('shows import beside the external record selector and removes it in a project
   const row = within(screen.getByRole('group', { name: 'Read-only preview · Not imported' }));
   expect(row.getByText('Preview')).toBeVisible();
   expect(row.getByRole('combobox', { name: 'FASTA record' })).toBeVisible();
-  fireEvent.click(row.getByRole('button', { name: 'Import to Project…' }));
+  const importButton = row.getByRole('button', { name: 'Import to Project…' });
+  await waitFor(() => expect(importButton).toBeEnabled());
+  fireEvent.click(importButton);
   const picker = within(screen.getByRole('region', { name: 'Import destination' }));
   fireEvent.click(picker.getByRole('button', { name: 'Import' }));
   expect(await picker.findByRole('alert')).toBeVisible();
