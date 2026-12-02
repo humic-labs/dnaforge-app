@@ -163,18 +163,20 @@ try {
     await page.locator(`[data-menu-item-id="${id}"]`).click();
   };
   let extensionLighting;
-  for (const [id, primary] of [
-    ['cartoon', 'cartoon'],
-    ['surface', 'molecular-surface'],
-    ['ball-and-stick', 'ball-and-stick'],
-    ['spacefill', 'spacefill'],
-    ['illustrative', 'spacefill'],
-    ['hybrid', 'cartoon'],
+  const standardLight = ['off', 'off', 0.4];
+  for (const [id, primary, lighting] of [
+    ['cartoon', 'cartoon', standardLight],
+    ['surface', 'molecular-surface', ['on', 'on', 0.5]],
+    ['ball-and-stick', 'ball-and-stick', standardLight],
+    ['spacefill', 'spacefill', standardLight],
+    ['illustrative', 'spacefill', ['on', 'on', 1]],
+    ['hybrid', 'cartoon', standardLight],
   ]) {
     await selectView(id);
     await expect.poll(ribbon).toMatchObject({
       extensionDrawing: false,
       busy: false,
+      lighting,
       nativeDrawing: expect.arrayContaining([[primary, expect.any(String)]]),
     });
     const native = await ribbon();
