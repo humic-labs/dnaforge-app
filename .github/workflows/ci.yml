@@ -264,7 +264,7 @@ jobs:
     name: Run the app from source on macOS
     env:
       DNAFORGE_TEMPORARY_HELPER_BUILD: '1'
-      DNAFORGE_PILEUP_TIMING_WAIVED_TREE: ${{ vars.DNAFORGE_PILEUP_TIMING_WAIVED_TREE }}
+      DNAFORGE_PILEUP_TIMING_WAIVED_TREE: ${{ ((github.event_name == 'pull_request' && (github.base_ref == 'staging' || github.base_ref == 'prod')) || (github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/prod'))) && vars.DNAFORGE_PILEUP_TIMING_WAIVED_TREE || '' }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
