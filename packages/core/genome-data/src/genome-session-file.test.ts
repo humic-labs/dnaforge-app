@@ -147,6 +147,15 @@ describe('genome session files', () => {
     expect(() => decodeUcscCustomTracks('just text\n')).toThrow('no browser or track lines');
   });
 
+  it('reads later attributes after an unused name and preserves quoted values', () => {
+    const session = decodeIgvSession(
+      '<Session><Resources><Resource unused path = "reads.bam" name = "reads" /></Resources></Session>'
+    );
+    expect(session.resources[0]?.source).toEqual({ kind: 'path', path: 'reads.bam', relative: true });
+    const custom = decodeUcscCustomTracks('track unused Name="sample one" bigDataUrl=reads.bam');
+    expect(custom.resources[0]?.label).toBe('sample one');
+  });
+
   it('parses loci the way browsers write them', () => {
     expect(parseLocus('chr1:1,000-2,000')).toEqual({ chrom: 'chr1', start0: 999, end0: 2000 });
     expect(parseLocus('chrM')).toEqual({ chrom: 'chrM' });

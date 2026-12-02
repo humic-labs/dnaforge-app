@@ -315,8 +315,7 @@ describe('coverage corridor floor client', () => {
     expect((driver as any).corridorFloorState).toBe('ready');
     expect((driver as any).verifiedCorridorFloor.sourceIdentity).toBe('a'.repeat(64));
     expect((driver as any).verifiedCorridorFloor.layers.size).toBe(2);
-    expect((driver as any).residentBaseLayerVerified).toBe(false);
-    expect((driver as any).residentBaseLayer.size).toBe(0);
+    expect('residentBaseLayer' in driver).toBe(false);
     driver.dispose();
   });
 });

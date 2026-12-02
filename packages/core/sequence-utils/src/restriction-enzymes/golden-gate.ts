@@ -2,6 +2,23 @@ import { hexToEnzymeColorInt } from './enzyme-color-authority';
 
 export type CanonicalGoldenGateEnzyme = 'BsaI' | 'BbsI' | 'BsmBI' | 'SapI';
 
+export interface GoldenGateEnzymeSpec {
+  readonly site: string;
+  readonly cutOffset: number;
+  readonly overhangLength: number;
+  readonly spacer: string;
+  readonly padding5prime: string;
+}
+
+export const GOLDEN_GATE_ENZYME_SPECS: Readonly<
+  Record<CanonicalGoldenGateEnzyme, GoldenGateEnzymeSpec>
+> = {
+  BsaI: { site: 'GGTCTC', cutOffset: 1, overhangLength: 4, spacer: 'A', padding5prime: 'GCGC' },
+  BbsI: { site: 'GAAGAC', cutOffset: 2, overhangLength: 4, spacer: 'AA', padding5prime: 'GCGC' },
+  BsmBI: { site: 'CGTCTC', cutOffset: 1, overhangLength: 4, spacer: 'A', padding5prime: 'GCGC' },
+  SapI: { site: 'GCTCTTC', cutOffset: 1, overhangLength: 3, spacer: 'A', padding5prime: 'GCGC' },
+};
+
 export interface GoldenGateEnzymeCapability {
   name: string;
   canonical: CanonicalGoldenGateEnzyme;
@@ -130,7 +147,9 @@ export function resolveGoldenGateJunctionVisual(
 
   const rawScarStart = source.scarAbsolutePosition ?? source.start + source.cutPositionInOverhang;
   const scarStart = positiveModulo(rawScarStart, sequenceLength);
-  const scarLengthBp = GOLDEN_GATE_JUNCTION_VISUAL.scarLengthBp;
+  const scarLengthBp =
+    goldenGateOverhangLengthForEnzymeName(source.enzymeName) ??
+    GOLDEN_GATE_JUNCTION_VISUAL.scarLengthBp;
   const scarEndUnwrapped = scarStart + scarLengthBp;
   const junctionSuffix = source.junctionIndex === undefined ? '' : ` J${source.junctionIndex + 1}`;
 
@@ -151,12 +170,12 @@ export function primersForSequenceDisplay<T extends { isScarMarkerOnly?: boolean
 }
 
 export const GOLDEN_GATE_ENZYME_CAPABILITIES = [
-  { name: 'BsaI', canonical: 'BsaI', overhangLength: 4 },
-  { name: 'BbsI', canonical: 'BbsI', overhangLength: 4 },
-  { name: 'BpiI', canonical: 'BbsI', overhangLength: 4 },
-  { name: 'BsmBI', canonical: 'BsmBI', overhangLength: 4 },
-  { name: 'Esp3I', canonical: 'BsmBI', overhangLength: 4 },
-  { name: 'SapI', canonical: 'SapI', overhangLength: 3 },
+  { name: 'BsaI', canonical: 'BsaI', overhangLength: GOLDEN_GATE_ENZYME_SPECS.BsaI.overhangLength },
+  { name: 'BbsI', canonical: 'BbsI', overhangLength: GOLDEN_GATE_ENZYME_SPECS.BbsI.overhangLength },
+  { name: 'BpiI', canonical: 'BbsI', overhangLength: GOLDEN_GATE_ENZYME_SPECS.BbsI.overhangLength },
+  { name: 'BsmBI', canonical: 'BsmBI', overhangLength: GOLDEN_GATE_ENZYME_SPECS.BsmBI.overhangLength },
+  { name: 'Esp3I', canonical: 'BsmBI', overhangLength: GOLDEN_GATE_ENZYME_SPECS.BsmBI.overhangLength },
+  { name: 'SapI', canonical: 'SapI', overhangLength: GOLDEN_GATE_ENZYME_SPECS.SapI.overhangLength },
 ] as const satisfies readonly GoldenGateEnzymeCapability[];
 
 const GOLDEN_GATE_CAPABILITY_BY_NAME = new Map<string, GoldenGateEnzymeCapability>(

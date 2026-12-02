@@ -8,20 +8,16 @@ import type {
 } from '../../shared/benchling-migration';
 import { ContentArchive, type ContentBlobReceipt } from './content-archive';
 import type { VerifiedLocalBenchlingZipExport } from './local-export-bundle';
-import {
-  decodeBenchlingNativeExport,
-  type NativeExportAttachmentEvidence,
+import type {
+  DecodedLocalNativeExportEvidence,
+  DecodeLocalBenchlingNativeExportInput,
+  NativeExportAttachmentEvidence,
 } from './native-export-decoder';
-import {
-  inspectNativeExportArchive,
-  persistNativeExportArchiveEntries,
-} from './native-export-archive';
-import {
-  canonicalExportSuffixIdentity,
-  filenameNamesExactlyOneCanonicalId,
-} from './benchling-canonical-filename';
+import { persistNativeExportArchiveEntries } from './native-export-archive';
+import { filenameNamesExactlyOneCanonicalId } from './benchling-canonical-filename';
 import { nativeRecordSourcePersistenceRequests } from './native-sequence-source-evidence';
 import { dnaScientificFingerprint } from './native-exact-match';
+import { decodeBenchlingZipArchive } from './zip-archive-decoder';
 
 export type LinkedItemRecoveryDecodedAttachment =
   | Readonly<{
@@ -65,21 +61,34 @@ export async function decodeLinkedItemRecoveryExport(input: {
   archive: ContentArchive;
   capturedAt: string;
   requiredTargets: readonly ValidationLinkedItemRecoveryTargetEvidence[];
+  decodeNativeExport?: (
+    input: DecodeLocalBenchlingNativeExportInput,
+    onProgress?: (progress: Readonly<{ completed: number; total: number }>) => void
+  ) => Promise<DecodedLocalNativeExportEvidence>;
+  onProgress?: (progress: Readonly<{ completed: number; total: number }>) => void;
 }): Promise<LinkedItemRecoveryDecodeResult> {
   const requiredById = new Map(input.requiredTargets.map((target) => [target.sourceId, target]));
-  const inspected = await inspectNativeExportArchive(input.artifact.nativeExportDecoderSource);
-  const canonical = inspected.entries
-    .filter((entry) => !entry.isDirectory)
-    .flatMap((entry) => {
-      const identity = canonicalExportSuffixIdentity(entry.path);
-      return identity ? [{ path: entry.path, ...identity }] : [];
-    })
-    .sort((left, right) => left.path.localeCompare(right.path));
-  const selected = canonical.filter((entry) => requiredById.has(entry.sourceId));
-  for (const entry of selected) {
-    assertUnambiguousSupplementaryIdentity(entry.path, entry.sourceId);
-  }
-  if (selected.length === 0) {
+  const archiveResult = await decodeBenchlingZipArchive({
+    artifact: input.artifact,
+    snapshotId: `linked-item-recovery:${plainSha256(input.artifact.sha256)}`,
+    archivePartId: `supplemental-local-export:${plainSha256(input.artifact.sha256)}`,
+    capturedAt: normalizedTimestamp(input.capturedAt),
+    selection: { mode: 'target_ids', targetIds: new Set(requiredById.keys()) },
+    includeRegistryTables: true,
+    validateSelected(entries) {
+      for (const entry of entries) {
+        if (entry.source.kind === 'canonical-file') {
+          assertUnambiguousSupplementaryIdentity(entry.path, entry.sourceId);
+        }
+      }
+    },
+    decodeNativeExport: input.decodeNativeExport,
+    onProgress: input.onProgress,
+  });
+
+  const canonical = archiveResult.allCanonicalEntries;
+  const selected = archiveResult.selectedEntries;
+  if (selected.length === 0 || !archiveResult.decoded) {
     return {
       artifact: input.artifact,
       matched: [],
@@ -87,39 +96,58 @@ export async function decodeLinkedItemRecoveryExport(input: {
     };
   }
 
-  const decoded = await decodeBenchlingNativeExport({
-    source: input.artifact.nativeExportDecoderSource,
-    controlMetadata: { source: 'none' },
-    context: {
-      snapshotId: `linked-item-recovery:${plainSha256(input.artifact.sha256)}`,
-      capturedAt: normalizedTimestamp(input.capturedAt),
-      archivePartId: `supplemental-local-export:${plainSha256(input.artifact.sha256)}`,
-      sourceUrlPrefix: null,
-      localBundleAuthority: {
-        schema: 'dnaforge.benchling.local-native-export-authority.v1',
-        logicalFilename: input.artifact.logicalFilename,
-        sha256: input.artifact.sha256,
-      },
-      selectedEntryPaths: selected.map((entry) => entry.path),
-    },
-  });
-
-  const selectedByPath = new Map(selected.map((entry) => [entry.path, entry]));
+  const decoded = archiveResult.decoded;
+  const inspected = archiveResult.inspected;
+  const selectedFileByPath = new Map(
+    selected
+      .filter((entry) => entry.source.kind === 'canonical-file')
+      .map((entry) => [entry.path, entry])
+  );
   const entryEvidenceByPath = new Map(decoded.entries.map((entry) => [entry.path, entry]));
   const decodedById = new Map<string, SourceObject[]>();
+
+  for (const entry of selected) {
+    if (entry.source.kind !== 'registry-row') continue;
+    const target = requiredById.get(entry.sourceId);
+    if (!target || !sourceTypeMatchesRecoveryType(entry.source.object.sourceType, target.objectType)) {
+      throw new LinkedItemRecoveryDecodeError(
+        'linked_item_recovery_type_mismatch',
+        `Supplementary object ${entry.sourceId} does not match the type captured in the original export.`,
+        entry.sourceId
+      );
+    }
+    const list = decodedById.get(entry.sourceId) ?? [];
+    list.push(entry.source.object);
+    decodedById.set(entry.sourceId, list);
+  }
+
   for (const sourceObject of decoded.sourceObjects) {
     const selectedEntry = sourceObject.sourcePath
-      ? selectedByPath.get(sourceObject.sourcePath)
+      ? selectedFileByPath.get(sourceObject.sourcePath)
       : undefined;
+    if (!selectedEntry) {
+      if (
+        sourceObject.sourcePath &&
+        selected.some(
+          (entry) => entry.source.kind === 'registry-row' && entry.path === sourceObject.sourcePath
+        )
+      ) {
+        continue;
+      }
+      throw new LinkedItemRecoveryDecodeError(
+        'linked_item_recovery_identity_mismatch',
+        'A supplementary export object does not match its exact requested stable ID.',
+        undefined
+      );
+    }
     if (
-      !selectedEntry ||
       sourceObject.id !== selectedEntry.sourceId ||
       sourceObject.stableId !== selectedEntry.sourceId
     ) {
       throw new LinkedItemRecoveryDecodeError(
         'linked_item_recovery_identity_mismatch',
         'A supplementary export object does not match its exact requested stable ID.',
-        selectedEntry?.sourceId
+        selectedEntry.sourceId
       );
     }
     const target = requiredById.get(selectedEntry.sourceId);

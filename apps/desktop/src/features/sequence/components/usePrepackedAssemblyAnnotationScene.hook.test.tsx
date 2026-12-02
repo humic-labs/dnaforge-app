@@ -305,9 +305,9 @@ describe('usePrepackedAssemblyAnnotationScene renderer ordering', () => {
 
     const readiness = (
       window as unknown as {
-        __dna708PrepackedSceneReadiness?: Record<string, unknown>;
+        __dnaforgePrepackedSceneReadiness?: Record<string, unknown>;
       }
-    ).__dna708PrepackedSceneReadiness;
+    ).__dnaforgePrepackedSceneReadiness;
     expect(readiness).toMatchObject({
       status: 'loaded-built',
       origin: 'built',

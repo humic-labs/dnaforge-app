@@ -1,59 +1,40 @@
 import { randomUUID } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
-import { mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
-import type { BrowserWindow, IpcMainEvent } from 'electron';
+import type { Worker } from 'node:worker_threads';
+import type { BrowserWindow } from 'electron';
 import {
   BENCHLING_MIGRATION_RENDER_VALIDATION_MAX_ITEMS,
-  BENCHLING_MIGRATION_RENDER_VALIDATION_REQUEST_CHANNEL,
   BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
   isSafeMigrationDestinationPath,
-  migrationRenderValidationResponseChannel,
   parseMigrationRenderValidationRequest,
-  parseMigrationRenderValidationResponse,
   type MigrationRenderSurface,
   type MigrationRenderValidationRequest,
   type MigrationRenderValidationResponse,
 } from '../../shared/benchling-migration-render-validation';
 import type { ProjectionReceipt } from '../../shared/benchling-migration';
 import type { LocalBundleRenderValidationInput } from './local-bundle-executor';
+import { validateMigrationRenderRequestInDedicatedWorker } from './main-render-validation-worker-client';
 import { BENCHLING_REGISTRY_CONVERTER_ID } from './registry-projection';
 import type { MigrationRenderCheck } from './validation';
 import { buildNativeMigrationMaterializationPlan } from './native-materialization';
-import { createMigrationRendererReadiness } from './renderer-readiness';
-import { BENCHLING_MIGRATION_RENDER_VALIDATION_READY_CHANNEL } from '../../shared/benchling-migration-render-validation';
 
 const DEFAULT_RENDER_VALIDATION_TIMEOUT_MS = 30_000;
 const RENDER_REQUEST_PATH_CONCURRENCY = 16;
 
 export type RendererMigrationRenderValidatorOptions = {
   timeoutMs?: number;
+  createWorker?: () => Worker;
 };
 
 export function createRendererMigrationRenderValidator(
-  getMainWindow: () => BrowserWindow | null,
+  _getMainWindow: () => BrowserWindow | null = () => null,
   options: RendererMigrationRenderValidatorOptions = {}
 ): (input: LocalBundleRenderValidationInput) => Promise<MigrationRenderCheck[]> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_RENDER_VALIDATION_TIMEOUT_MS;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 120_000) {
     throw new Error('Migration renderer-validation timeout must be between 1 and 120000 ms.');
   }
-  const readiness = createMigrationRendererReadiness(() => {
-    const window = getMainWindow();
-    return window && !window.isDestroyed() && !window.webContents.isDestroyed()
-      ? window.webContents
-      : null;
-  });
-  const observed = new WeakSet<BrowserWindow['webContents']>();
-  mainIpc.on(BENCHLING_MIGRATION_RENDER_VALIDATION_READY_CHANNEL, (event, ready) => {
-    if (typeof ready !== 'boolean' || event.sender !== getMainWindow()?.webContents) return;
-    if (!observed.has(event.sender)) {
-      observed.add(event.sender);
-      event.sender.on('did-navigate', () => readiness.setReady(event.sender, false));
-      event.sender.once('destroyed', () => readiness.setReady(event.sender, false));
-    }
-    readiness.setReady(event.sender, ready);
-  });
 
   return async (input) => {
     if (input.selectedSourceObjectIds.length === 0) return [];
@@ -83,8 +64,10 @@ export function createRendererMigrationRenderValidator(
             (sourceObjectId) => receiptGroups.get(sourceObjectId) ?? []
           ),
         });
-        await readiness.wait(timeoutMs);
-        const response = await requestRendererValidation(getMainWindow(), request, timeoutMs);
+        const response = await validateMigrationRenderRequestInDedicatedWorker(request, {
+          timeoutMs,
+          createWorker: options.createWorker,
+        });
         checks.push(...validateCorrelatedResponse(request, response));
         reportRenderProgress(input, checks.length);
       }
@@ -259,73 +242,6 @@ function assertUniqueRenderSourceObjectIds(sourceObjectIds: readonly string[]): 
   if (new Set(sourceObjectIds).size !== sourceObjectIds.length) {
     throw new Error('Deterministic render sample contains duplicate source object IDs.');
   }
-}
-
-async function requestRendererValidation(
-  mainWindow: BrowserWindow | null,
-  request: MigrationRenderValidationRequest,
-  timeoutMs: number
-): Promise<MigrationRenderValidationResponse> {
-  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
-    throw new Error('The product renderer is unavailable.');
-  }
-  const expectedSender = mainWindow.webContents;
-  const responseChannel = migrationRenderValidationResponseChannel(request.requestId);
-
-  return new Promise<MigrationRenderValidationResponse>((resolvePromise, rejectPromise) => {
-    let settled = false;
-    let timer: NodeJS.Timeout | null = null;
-    const cleanup = (): void => {
-      if (timer) clearTimeout(timer);
-      mainIpc.removeListener(responseChannel, listener);
-    };
-    const settle = (
-      result:
-        | { kind: 'success'; response: MigrationRenderValidationResponse }
-        | { kind: 'error'; error: Error }
-    ): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (result.kind === 'success') resolvePromise(result.response);
-      else rejectPromise(result.error);
-    };
-    const listener = (event: IpcMainEvent, payload: unknown): void => {
-      if (event.sender !== expectedSender) return;
-      try {
-        settle({ kind: 'success', response: parseMigrationRenderValidationResponse(payload) });
-      } catch (error) {
-        settle({
-          kind: 'error',
-          error:
-            error instanceof Error
-              ? error
-              : new Error('The renderer returned malformed validation evidence.'),
-        });
-      }
-    };
-
-    timer = setTimeout(
-      () => settle({ kind: 'error', error: new Error('The product renderer timed out.') }),
-      timeoutMs
-    );
-    mainIpc.on(responseChannel, listener);
-    try {
-      sendRendererIpc(
-        expectedSender,
-        BENCHLING_MIGRATION_RENDER_VALIDATION_REQUEST_CHANNEL,
-        request
-      );
-    } catch (error) {
-      settle({
-        kind: 'error',
-        error:
-          error instanceof Error
-            ? error
-            : new Error('The render-validation request could not be delivered.'),
-      });
-    }
-  });
 }
 
 function validateCorrelatedResponse(

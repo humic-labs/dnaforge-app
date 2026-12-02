@@ -341,4 +341,253 @@ describe('IndexedGenomeCameraTileDispatcher', () => {
     expect(dispatcher.pendingCameraChangeRef.current).toBeNull();
     expect(dispatcher.cameraChangeDispatchTimerRef.current).toBeNull();
   });
+
+  it('coalesces rapid deferred viewport requests within deferMs without deadlocking the semaphore', async () => {
+    const dispatcher = new IndexedGenomeCameraTileDispatcher();
+    const tileHost = host();
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 8_000,
+        reason: 'scroll',
+        viewportRange: { start: 0, end: 16_000 },
+        deferMs: 48,
+      },
+      tileHost
+    );
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+
+    vi.advanceTimersByTime(20);
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 400_000,
+        reason: 'scroll',
+        viewportRange: { start: 392_000, end: 408_000 },
+        deferMs: 48,
+      },
+      tileHost
+    );
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+    expect(dispatcher.annotationTileSemaphoreRef.current.queued).toBeNull();
+
+    vi.advanceTimersByTime(48);
+    await flushMicrotasks();
+    expect(tileHost.fetches).toBe(1);
+    expect(tileHost.committed).toHaveLength(1);
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+    expect(dispatcher.annotationTileSemaphoreRef.current.queued).toBeNull();
+  });
+
+  it('resets semaphore state when skip-wide or loaded-coverage cancels an active or deferred tile request', async () => {
+    const dispatcher = new IndexedGenomeCameraTileDispatcher();
+    let resolveFirst: ((value: GenomeTrackTile) => void) | undefined;
+    let calls = 0;
+    const tileHost = host({
+      fetchTile: (request, requestId) => {
+        calls += 1;
+        if (calls === 1) {
+          return new Promise((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return Promise.resolve(
+          tile({
+            requestId,
+            generation: request.generation,
+            start: request.start,
+            end: request.end,
+          })
+        );
+      },
+    });
+
+    dispatcher.requestAnnotationViewportTile(
+      { reportedCenterBp: 8_000, reason: 'scroll', viewportRange: { start: 0, end: 16_000 } },
+      tileHost
+    );
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 400_000,
+        reason: 'scroll',
+        viewportRange: { start: 392_000, end: 408_000 },
+      },
+      tileHost
+    );
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).not.toBeNull();
+    expect(dispatcher.annotationTileSemaphoreRef.current.queued).not.toBeNull();
+
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 500_000,
+        reason: 'zoom',
+        viewportRange: { start: 0, end: 2_000_000 },
+      },
+      tileHost
+    );
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+    expect(dispatcher.annotationTileSemaphoreRef.current.queued).toBeNull();
+    expect(dispatcher.annotationTilePendingDispatchRef.current).toBeNull();
+
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 600_000,
+        reason: 'scroll',
+        viewportRange: { start: 592_000, end: 608_000 },
+      },
+      tileHost
+    );
+    await flushMicrotasks();
+    expect(calls).toBe(2);
+    expect(tileHost.committed).toHaveLength(1);
+
+    resolveFirst?.(tile({ requestId: 'annotation-viewport-1', generation: 1 }));
+    await flushMicrotasks();
+    expect(tileHost.committed).toHaveLength(1);
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 200_000,
+        reason: 'scroll',
+        viewportRange: { start: 192_000, end: 208_000 },
+        deferMs: 48,
+      },
+      tileHost
+    );
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 600_000,
+        reason: 'scroll',
+        viewportRange: { start: 592_000, end: 608_000 },
+      },
+      tileHost
+    );
+    expect(dispatcher.annotationTileDispatchTimerRef.current).toBeNull();
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+    expect(dispatcher.annotationTileSemaphoreRef.current.queued).toBeNull();
+  });
+
+  it('clears active and queued semaphore slots on reset so post-switch fetches never deadlock', async () => {
+    const dispatcher = new IndexedGenomeCameraTileDispatcher();
+    let resolveFirst: ((value: GenomeTrackTile) => void) | undefined;
+    let calls = 0;
+    const tileHost = host({
+      fetchTile: (request, requestId) => {
+        calls += 1;
+        if (calls === 1) {
+          return new Promise((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return Promise.resolve(
+          tile({
+            requestId,
+            generation: request.generation,
+            start: request.start,
+            end: request.end,
+          })
+        );
+      },
+    });
+
+    dispatcher.requestAnnotationViewportTile(
+      { reportedCenterBp: 8_000, reason: 'scroll', viewportRange: { start: 0, end: 16_000 } },
+      tileHost
+    );
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 400_000,
+        reason: 'scroll',
+        viewportRange: { start: 392_000, end: 408_000 },
+      },
+      tileHost
+    );
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).not.toBeNull();
+    expect(dispatcher.annotationTileSemaphoreRef.current.queued).not.toBeNull();
+
+    dispatcher.reset();
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+    expect(dispatcher.annotationTileSemaphoreRef.current.queued).toBeNull();
+    expect(dispatcher.annotationTilePendingDispatchRef.current).toBeNull();
+
+    resolveFirst?.(tile({ requestId: 'annotation-viewport-1', generation: 1 }));
+    await flushMicrotasks();
+
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 700_000,
+        reason: 'scroll',
+        viewportRange: { start: 692_000, end: 708_000 },
+      },
+      tileHost
+    );
+    await flushMicrotasks();
+    expect(calls).toBe(2);
+    expect(tileHost.committed).toHaveLength(1);
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+  });
+
+  it('releases the semaphore and drains a queued fetch when the active fetch rejects or throws synchronously', async () => {
+    const dispatcher = new IndexedGenomeCameraTileDispatcher();
+    let rejectFirst: ((err: unknown) => void) | undefined;
+    let calls = 0;
+    const onTrackError = vi.fn();
+    const tileHost = host({
+      onTrackError,
+      fetchTile: (request, requestId) => {
+        calls += 1;
+        if (calls === 1) {
+          return new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          });
+        }
+        if (calls === 2) {
+          throw new Error('sync fetch failure');
+        }
+        return Promise.resolve(
+          tile({
+            requestId,
+            generation: request.generation,
+            start: request.start,
+            end: request.end,
+          })
+        );
+      },
+    });
+
+    dispatcher.requestAnnotationViewportTile(
+      { reportedCenterBp: 8_000, reason: 'scroll', viewportRange: { start: 0, end: 16_000 } },
+      tileHost
+    );
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 400_000,
+        reason: 'scroll',
+        viewportRange: { start: 392_000, end: 408_000 },
+      },
+      tileHost
+    );
+
+    const abortErr = new Error('aborted');
+    abortErr.name = 'AbortError';
+    rejectFirst?.(abortErr);
+    await flushMicrotasks(8);
+
+    expect(calls).toBe(2);
+    expect(onTrackError).toHaveBeenCalledWith('annotation', 'sync fetch failure');
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+    expect(dispatcher.annotationTileSemaphoreRef.current.queued).toBeNull();
+
+    dispatcher.requestAnnotationViewportTile(
+      {
+        reportedCenterBp: 800_000,
+        reason: 'scroll',
+        viewportRange: { start: 792_000, end: 808_000 },
+      },
+      tileHost
+    );
+    await flushMicrotasks(8);
+    expect(calls).toBe(3);
+    expect(tileHost.committed).toHaveLength(1);
+    expect(dispatcher.annotationTileSemaphoreRef.current.active).toBeNull();
+  });
 });

@@ -11,21 +11,21 @@
                                                               
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { runDesignTool } from './design-tool-result';
 import { z } from 'zod';
-import type { TmModel } from '../../design/public/algorithms/tm-model';
+import type { TmModel } from '../../../shared/primer-thermodynamics/tm-model';
 import {
   NEB_TM_OPTIONS,
   LOCAL_SELECT_VALUE,
   OWCZARZY_SELECT_VALUE,
   tmModelSelectValue,
   tmModelFromSelectValue,
-} from '../../design/public/algorithms/tm-model';
+} from '../../../shared/primer-thermodynamics/tm-model';
 import {
   resolveStoredPrimerTmModel,
   useSettingsStore,
-} from '../../junction-workbench/public/settings';
+} from '../../junction-workbench/settings';
 
                                                                                         
 const VALID_MODEL_IDS = new Set<string>([

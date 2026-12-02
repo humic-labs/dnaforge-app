@@ -21,7 +21,7 @@
                                                                             
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
@@ -32,7 +32,7 @@ import {
   VirtualDigestLimitError,
   type VirtualDigestFragment,
   type VirtualDigestResult,
-} from '../../assembly-panel/public/hooks/useVirtualDigest';
+} from '../../assembly-panel/hooks/useVirtualDigest';
 import { canonicalGoldenGateEnzymeName, loadAllEnzymes } from '@waypoint/sequence-utils';
 import type { RestrictionEnzyme } from '@waypoint/sequence-utils';
 import { loadSequenceDocumentBiologyFile } from './path-utils';

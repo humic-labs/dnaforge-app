@@ -5,7 +5,7 @@ import { indexedViewToolFailure } from './genome-tool-results';
                                                                        
    
 
-import { resultTool, toolSuccess, type ToolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, type ToolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import {
   createTrackAdmissionRequestId,
@@ -13,13 +13,13 @@ import {
   trackAdmissionRequestLabel,
 } from '@waypoint/genome-data';
 
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   assemblyIdFromIndexedGenome,
   assemblyReferencesFromIndexedGenome,
-} from '../../sequence/public/attach-indexed-bigwig';
-import { attachTrackAdmissionRequest } from '../../sequence/public/attach-track-source';
-import { useLaneContractStore } from '../../sequence/public/lane-contract-store';
+} from '../../sequence/attach-indexed-bigwig';
+import { attachTrackAdmissionRequest } from '../../sequence/attach-track-source';
+import { useLaneContractStore } from '../../sequence/lane-contract-store';
 import { findOpenIndexedTab } from './indexed-current-view';
 
 export const addIndexedBigWigUrlSchema = z

@@ -249,7 +249,7 @@ describe('assistant route persistence ', () => {
     expect(useAISettingsStore.getState().assistantRoute).toBeNull();
   });
 
-  it('never leaves the authoritative key behind a legacy mirror when two switches race', async () => {
+  it('persists only the authoritative key atomically when two switches race', async () => {
     await act(async () => {
       const first = useAISettingsStore
         .getState()
@@ -265,9 +265,8 @@ describe('assistant route persistence ', () => {
       transport: string;
       permissionMode: string;
     };
-    const persistedTransport = lastWrite('ai_agent_transport');
 
-    expect(persistedRoute.transport).toBe(persistedTransport);
+    expect(lastWrite('ai_agent_transport')).toBeUndefined();
     expect(useAISettingsStore.getState().assistantRoute).toEqual(persistedRoute);
   });
 
@@ -313,7 +312,7 @@ describe('assistant route persistence ', () => {
     });
   });
 
-  it('keeps the authoritative key in step with the mirrors when switching to Direct API', async () => {
+  it('persists Direct API switches under the single authoritative key without legacy mirrors', async () => {
     await act(async () => {
       const first = useAISettingsStore
         .getState()
@@ -326,10 +325,8 @@ describe('assistant route persistence ', () => {
 
     const persistedRoute = lastRememberedSelection() as AssistantRouteSelection;
     expect(persistedRoute).toEqual(useAISettingsStore.getState().assistantRoute);
-    if (persistedRoute.kind === 'provider') {
-      expect(lastWrite('ai_agent_transport')).toBe('');
-      expect(lastWrite('ai_provider')).toBe(persistedRoute.provider);
-    }
+    expect(lastWrite('ai_agent_transport')).toBeUndefined();
+    expect(lastWrite('ai_provider')).toBeUndefined();
   });
 
   it('remembers a Hosted tier chosen before sign-in and restores it next launch', async () => {

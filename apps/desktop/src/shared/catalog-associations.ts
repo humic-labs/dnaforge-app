@@ -2,7 +2,7 @@ import {
   isCatalogRecordPresentationKind,
   type CatalogRecordPresentationKind,
 } from './catalog-entity';
-import { isSafeWorkspaceRelativePath } from './path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export type CatalogConfidence = 'suggested' | 'confirmed' | 'rejected';
 export interface CatalogEntityLinkInput {

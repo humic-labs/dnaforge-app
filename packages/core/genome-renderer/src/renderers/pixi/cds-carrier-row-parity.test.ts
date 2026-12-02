@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Application, Container } from 'pixi.js';
-import { CDS_GLYPH_STYLE } from '@waypoint/platform';
+import { CDS_GLYPH_STYLE } from '@waypoint/sequence-utils/rendering';
 import { PixiLinearRenderer } from './linear-renderer';
 import { IndexedPixiLinearRenderer } from './indexed-linear-renderer';
 import { PixiStadiumRenderer } from './stadium-renderer';

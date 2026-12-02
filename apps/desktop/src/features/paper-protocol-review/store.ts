@@ -3,7 +3,7 @@ import type {
   ScientificPdfAnchor,
   ScientificPdfSource,
   ScientificProtocolDocument,
-} from '../scientific-document/public/model';
+} from '../scientific-document/model';
 
 export type ResolvedPdfSource = ScientificPdfSource & { absolutePath: string };
 

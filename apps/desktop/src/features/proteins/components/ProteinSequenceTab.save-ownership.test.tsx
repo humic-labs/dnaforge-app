@@ -13,7 +13,7 @@ vi.mock('../../../db/workspace-catalog', () => ({ getCatalogEntityForFilePath: a
 vi.mock('../../../services/native-catalog-destination', () => ({
   resolveNativeFastaSourceAuthority: () => null,
 }));
-vi.mock('../../lims/public/operations', () => ({
+vi.mock('../../lims/operations', () => ({
   queryLimsEntities: async ({ id }: { id: string }) => [
     {
       id,
@@ -32,11 +32,11 @@ vi.mock('../../lims/public/operations', () => ({
     },
   ],
 }));
-vi.mock('../../lims/public/protein-sequence', () => ({
+vi.mock('../../lims/protein-sequence', () => ({
   resolveAminoAcidSequence: async () => ({ status: 'loaded', bases: 'MKS', length: 3 }),
 }));
-vi.mock('../../lims/public/events', () => ({ subscribeLimsRegistrationChanged: () => () => {} }));
-vi.mock('../../sequence/public/hooks/useDrawerState', () => ({
+vi.mock('../../lims/events', () => ({ subscribeLimsRegistrationChanged: () => () => {} }));
+vi.mock('../../sequence/hooks/useDrawerState', () => ({
   useDrawerState: () => ({
     activeDrawer: null,
     drawerWidth: 300,
@@ -45,11 +45,11 @@ vi.mock('../../sequence/public/hooks/useDrawerState', () => ({
     setDrawerWidth: () => {},
   }),
 }));
-vi.mock('../../sequence/public/components/SequenceDrawer', () => ({ SequenceDrawer: () => null }));
-vi.mock('../../structure-drawer/public/components/StructureDrawerContent', () => ({
+vi.mock('../../sequence/components/SequenceDrawer', () => ({ SequenceDrawer: () => null }));
+vi.mock('../../structure-drawer/components/StructureDrawerContent', () => ({
   StructureDrawerContent: () => null,
 }));
-vi.mock('../../structure-drawer/public/api/build-structure-request', () => ({
+vi.mock('../../structure-drawer/api/build-structure-request', () => ({
   buildStructureDrawerRequestFromProteinEntity: () => null,
 }));
 vi.mock('../../structure-drawer/public', () => ({

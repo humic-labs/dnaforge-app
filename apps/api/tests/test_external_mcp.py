@@ -16,7 +16,7 @@ from src.external_mcp import (
     resolve_mcp_connection,
     workspace_binding_from_result,
 )
-from src.operation_connection import operation_runtime_directory
+from src.operations.connection import operation_runtime_directory
 
 
 def _register(directory: Path, name: str, *, mcp_stdio: bool, scope: str) -> None:

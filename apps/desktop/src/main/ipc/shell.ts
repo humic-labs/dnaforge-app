@@ -172,6 +172,10 @@ export function registerShellHandlers(): void {
       shell.showItemInFolder(path);
     },
     trashItem: async (event, path: string, mutationToken?: string) => {
+      const inspectedPath = await assertSafePath(path);
+      if (!findKnownWorkspaceRoot(getDb(), inspectedPath)) {
+        await assertSystemTrashAllowed(getDb(), inspectedPath);
+      }
       return withSafeWritablePath(path, async (safePath) => {
         return nativeDocuments.fileDocuments.withCleanPaths([safePath], async () => {
           await nativeDocuments.fileDocuments.assertClean(safePath);
@@ -330,7 +334,6 @@ export function registerShellHandlers(): void {
     },
     cancelGitRead: async (event, requestId: string, closeGestureToken?: string): Promise<boolean> =>
       gitReadRequestOwner.cancel(event.sender.id, requestId, closeGestureToken),
+    getGitReadLifecycleSnapshot: async () => gitReadRequestOwner.snapshot(),
   });
-
-  mainIpc.handle('shell:getGitReadLifecycleSnapshot', async () => gitReadRequestOwner.snapshot());
 }

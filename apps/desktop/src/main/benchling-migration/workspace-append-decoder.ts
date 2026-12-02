@@ -1,22 +1,14 @@
 import path from 'node:path';
 
 import type { ExternalZipEntryEvidence, SourceObject } from '../../shared/benchling-migration';
-import {
-  canonicalExportSuffixIdentity,
-  filenameNamesExactlyOneCanonicalId,
-} from './benchling-canonical-filename';
+import { filenameNamesExactlyOneCanonicalId } from './benchling-canonical-filename';
 import type { ContentArchive } from './content-archive';
 import type { VerifiedLocalBenchlingZipExport } from './local-export-bundle';
-import {
-  inspectNativeExportArchive,
-  persistNativeExportArchiveEntries,
-} from './native-export-archive';
-import {
-  verifiedStrainCompanionKeys,
-  type DecodedLocalNativeExportEvidence,
-  type DecodeLocalBenchlingNativeExportInput,
+import { persistNativeExportArchiveEntries } from './native-export-archive';
+import type {
+  DecodedLocalNativeExportEvidence,
+  DecodeLocalBenchlingNativeExportInput,
 } from './native-export-decoder';
-import { decodeLocalNativeExportInDedicatedWorker } from './native-export-decoder-worker-client';
 import {
   scientificSourceObjectSha256,
   type LinkedItemRecoveryDecodedObject,
@@ -32,9 +24,11 @@ import type { WorkspaceAppendHierarchyCapture } from './store';
 import { nativeRecordSourcePersistenceRequests } from './native-sequence-source-evidence';
 import { attachStrainRelationships } from './strain-relationship-resolver';
 import { captureNativeSourceFolderMemberships } from './native-source-memberships';
-import { readLocalRegistryTableRows } from './registry-table-input';
-import { readReviewedRegistryTableRows } from './registry-table-review';
 import type { RegistryTableMappingDecision } from '../../shared/benchling-registry-table-review';
+import {
+  decodeBenchlingZipArchive,
+  inspectBenchlingZipCanonicalEntries,
+} from './zip-archive-decoder';
 
 export type WorkspaceAppendDecodeResult = Readonly<{
   snapshotId: string;
@@ -97,52 +91,27 @@ export async function decodeWorkspaceAppendExport(input: {
   ) => Promise<DecodedLocalNativeExportEvidence>;
   onProgress?: (progress: Readonly<{ completed: number; total: number }>) => void;
 }): Promise<WorkspaceAppendDecodeResult> {
-  const decodeNativeExport =
-    input.decodeNativeExport ??
-    ((decoderInput, onProgress) =>
-      decodeLocalNativeExportInDedicatedWorker(decoderInput, undefined, onProgress));
-  const inspected = await inspectNativeExportArchive(input.artifact.nativeExportDecoderSource);
   const excludedEntryPaths = new Set(input.excludedEntryPaths ?? []);
   const snapshotId = `workspace-append:${plainSha256(input.artifact.sha256)}`;
   const archivePartId = `supplemental-local-export:${plainSha256(input.artifact.sha256)}`;
-  const canonicalCandidates: CanonicalAppendEntry[] = inspected.entries
-    .filter((entry) => !entry.isDirectory)
-    .flatMap((entry) => {
-      const identity = canonicalExportSuffixIdentity(entry.path);
-      return identity
-        ? [
-            {
-              path: entry.path,
-              sourceId: identity.sourceId,
-              sourceKind: hierarchySourceKind(identity.sourceId),
-              source: { kind: 'canonical-file' as const },
-            },
-          ]
-        : [];
-    })
-    .sort((left, right) => compareText(left.path, right.path));
-  const registryRows = [
-    ...(await readLocalRegistryTableRows(inspected)),
-    ...(await readReviewedRegistryTableRows({
-      archive: inspected,
+  const preinspected = await inspectBenchlingZipCanonicalEntries({
+    artifact: input.artifact,
+    includeRegistryTables: true,
+    reviewedTables: {
       decisions: input.reviewedTables ?? [],
       actionId: input.attemptId,
-    })),
-  ];
-  const canonical: CanonicalAppendEntry[] = [
-    ...preferStructuredBenchlingFileRepresentations(
-      canonicalCandidates,
-      await verifiedStrainCompanionKeys(inspected)
-    ),
-    ...registryRows.map(
-      (row): CanonicalAppendEntry => ({
-        path: row.entryPath,
-        sourceId: row.sourceObject.stableId,
-        sourceKind: 'registry_record',
-        source: { kind: 'registry-row', object: row.sourceObject },
-      })
-    ),
-  ].filter((entry) => !excludedEntryPaths.has(entry.path));
+    },
+  });
+  const { inspected, canonicalEntries, registryRows } = preinspected;
+  const canonical: CanonicalAppendEntry[] = canonicalEntries
+    .filter((entry) => !excludedEntryPaths.has(entry.path))
+    .map((entry) => ({
+      ...entry,
+      sourceKind:
+        entry.source.kind === 'registry-row'
+          ? ('registry_record' as const)
+          : hierarchySourceKind(entry.sourceId),
+    }));
   if (excludedEntryPaths.size > 0) {
     const sourcePaths = new Set(
       inspected.entries.filter((entry) => !entry.isDirectory).map((entry) => entry.path)
@@ -234,27 +203,28 @@ export async function decodeWorkspaceAppendExport(input: {
       })
     : null;
 
-  const decoded = await decodeNativeExport(
-    {
-      source: input.artifact.nativeExportDecoderSource,
-      inspectedArchive: inspected,
-      controlMetadata: { source: 'none' },
-      context: {
-        snapshotId,
-        capturedAt: input.capturedAt,
-        archivePartId,
-        sourceUrlPrefix: null,
-        localBundleAuthority: {
-          schema: 'dnaforge.benchling.local-native-export-authority.v1',
-          logicalFilename: input.artifact.logicalFilename,
-          sha256: input.artifact.sha256,
-        },
-        selectedEntryPaths: [...new Set(canonical.map((entry) => entry.path))],
-        ...(input.fallbackEntryPaths ? { fallbackEntryPaths: input.fallbackEntryPaths } : {}),
-      },
-    },
-    input.onProgress
-  );
+  const archiveDecoded = await decodeBenchlingZipArchive({
+    artifact: input.artifact,
+    snapshotId,
+    archivePartId,
+    capturedAt: input.capturedAt,
+    selection: { mode: 'append', excludedEntryPaths },
+    preinspected,
+    fallbackEntryPaths: input.fallbackEntryPaths,
+    decodeNativeExport: input.decodeNativeExport,
+    onProgress: input.onProgress,
+  });
+  const decoded = archiveDecoded.decoded;
+  if (!decoded) {
+    return {
+      snapshotId,
+      archivePartId,
+      artifact: input.artifact,
+      matched: [],
+      hierarchyCapture: null,
+      ignoredCanonicalObjectCount: 0,
+    };
+  }
   input.onProgress?.({ completed: canonical.length, total: canonical.length });
 
   const selectedByPath = new Map(
@@ -494,29 +464,6 @@ function hierarchySourceKind(sourceId: string): LocalBenchlingExportCanonicalIte
     `The appended export identity ${sourceId} is not supported.`,
     sourceId
   );
-}
-
-function preferStructuredBenchlingFileRepresentations(
-  entries: readonly CanonicalAppendEntry[],
-  verifiedStrainKeys: ReadonlySet<string>
-): CanonicalAppendEntry[] {
-  const htmlKeys = new Set(
-    entries
-      .filter(
-        (entry) =>
-          entry.sourceId.startsWith('bfi_') &&
-          ['.html', '.htm'].includes(path.posix.extname(entry.path).toLowerCase())
-      )
-      .map((entry) => `${entry.sourceId}\0${path.posix.dirname(entry.path)}`)
-  );
-  return entries.filter((entry) => {
-    if (!entry.sourceId.startsWith('bfi_')) return true;
-    const key = `${entry.sourceId}\0${path.posix.dirname(entry.path)}`;
-    const extension = path.posix.extname(entry.path).toLowerCase();
-    return verifiedStrainKeys.has(key)
-      ? !['.html', '.htm'].includes(extension)
-      : extension !== '.txt' || !htmlKeys.has(key);
-  });
 }
 
 function compareText(left: string, right: string): number {

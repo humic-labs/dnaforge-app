@@ -7,7 +7,7 @@ import {
 import { jsonObjectSchema, jsonValueSchema } from '../../../shared/json-value';
 import { molecularScientificReviewScreenshotSchema } from '../../../shared/molecular-scientific-review';
 import { z } from 'zod';
-import { molecularConnectionQuerySchema } from '../../page/public/embeds/structure3d/molstar/molecularConnectionReadback';
+import { molecularConnectionQuerySchema } from '../../page/embeds/structure3d/molstar/molecularConnectionReadback';
 import {
   molecularRenderProfileSchema,
   molecularRenderProfileSelectionSchema,
@@ -17,13 +17,13 @@ import {
   molecularDatasetSchema,
   molecularDataMappingSchema,
   molecularDataLayerSchema,
-} from '../../page/public/embeds/structure3d/molecularData';
-import { residueMeasurementSchema } from '../../page/public/embeds/structure3d/residueMeasurement';
+} from '../../page/embeds/structure3d/utils/molecularData';
+import { residueMeasurementSchema } from '../../page/embeds/structure3d/utils/residueMeasurement';
 import {
   molecularAlleleSchema,
   molecularComparisonSchema,
   molecularViewEvidenceSchema,
-} from '../../page/public/embeds/structure3d/molecularView';
+} from '../../page/embeds/structure3d/utils/molecularView';
 import {
   molSetColorSchema,
   molSetRepresentationSchema,

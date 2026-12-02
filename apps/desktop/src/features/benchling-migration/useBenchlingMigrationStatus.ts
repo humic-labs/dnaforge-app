@@ -1,14 +1,20 @@
 import { toUserMessage, type UserMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlatformBridge } from '../../platform';
+import {
+  classifyMigrationPhase,
+  isLocalImportFailureRun,
+} from '../../shared/benchling-migration';
 import type {
   BenchlingMigrationProgressEvent,
   BenchlingMigrationRunView,
 } from '../../shared/benchling-migration-ipc';
 
-const HIDDEN_STATES = new Set<BenchlingMigrationRunView['state']>(['unlocked', 'discarded']);
 const SUBSCRIPTION_UNAVAILABLE_MESSAGE =
   'Live migration status is temporarily unavailable. Retrying automatically.';
+const SUBSCRIPTION_EXHAUSTED_MESSAGE =
+  'Live migration status could not reconnect. Focus the window to refresh.';
+const MAX_SUBSCRIPTION_RETRIES = 5;
 const MAX_SUBSCRIPTION_RETRY_DELAY_MS = 10_000;
 
 type BenchlingMigrationStatusBridge = Pick<
@@ -35,13 +41,10 @@ const EMPTY_SNAPSHOT: BenchlingMigrationStatusSnapshot = {
 };
 
 function activeRun(run: BenchlingMigrationRunView | null): BenchlingMigrationRunView | null {
-  if (!run || HIDDEN_STATES.has(run.state)) return null;
-  if (
-    run.scope.acquisition === 'local_bundle' &&
-    (run.state === 'failed' ||
-      (run.state === 'action_required' && run.lastError?.blocking === true))
-  )
-    return null;
+  if (!run) return null;
+  const phase = classifyMigrationPhase(run.state);
+  if (phase === 'unlocked' || phase === 'discarded') return null;
+  if (isLocalImportFailureRun(run)) return null;
   return run;
 }
 
@@ -83,8 +86,15 @@ export function useBenchlingMigrationStatus(
   const observedWizardRunId = useRef<string | null>(null);
   const subscribedRunId = useRef<string | null>(null);
   const subscriptionUnavailable = useRef(false);
+  const subscriptionExhausted = useRef(false);
   const subscriptionFailures = useRef(0);
   const [subscriptionGeneration, setSubscriptionGeneration] = useState(0);
+
+  const currentSubscriptionError = (): string | null => {
+    if (subscriptionExhausted.current) return SUBSCRIPTION_EXHAUSTED_MESSAGE;
+    if (subscriptionUnavailable.current) return SUBSCRIPTION_UNAVAILABLE_MESSAGE;
+    return null;
+  };
 
   const reconcile = useCallback(async () => {
     if (!enabled) return;
@@ -106,7 +116,7 @@ export function useBenchlingMigrationStatus(
           warnings: samePhase
             ? mergeWarnings(current.warnings, warningsForRun(run))
             : warningsForRun(run),
-          error: subscriptionUnavailable.current ? SUBSCRIPTION_UNAVAILABLE_MESSAGE : null,
+          error: currentSubscriptionError(),
         };
         if (
           current.run?.id === nextSnapshot.run?.id &&
@@ -134,6 +144,7 @@ export function useBenchlingMigrationStatus(
     if (!enabled) {
       subscribedRunId.current = null;
       subscriptionUnavailable.current = false;
+      subscriptionExhausted.current = false;
       subscriptionFailures.current = 0;
       setSnapshot(EMPTY_SNAPSHOT);
       setCompletedRun(null);
@@ -146,8 +157,11 @@ export function useBenchlingMigrationStatus(
   const runId = snapshot.run?.id ?? null;
   useEffect(() => {
     if (!enabled || runId === null) return;
-    if (subscribedRunId.current !== runId) {
+    const isNewSubscriptionRun = subscribedRunId.current !== runId;
+    if (isNewSubscriptionRun) {
       subscribedRunId.current = runId;
+      subscriptionUnavailable.current = false;
+      subscriptionExhausted.current = false;
       subscriptionFailures.current = 0;
     }
     let disposed = false;
@@ -157,6 +171,7 @@ export function useBenchlingMigrationStatus(
       (event: BenchlingMigrationProgressEvent) => {
         if (event.runId !== runId) return;
         subscriptionUnavailable.current = false;
+        subscriptionExhausted.current = false;
         subscriptionFailures.current = 0;
         lastAppliedRequest.current = ++nextRequest.current;
         recordCompletion(event.run);
@@ -179,9 +194,11 @@ export function useBenchlingMigrationStatus(
         if (disposed) return;
         if (status === 'ready') {
           subscriptionUnavailable.current = false;
+          subscriptionExhausted.current = false;
           subscriptionFailures.current = 0;
           setSnapshot((current) =>
-            current.error === SUBSCRIPTION_UNAVAILABLE_MESSAGE
+            current.error === SUBSCRIPTION_UNAVAILABLE_MESSAGE ||
+            current.error === SUBSCRIPTION_EXHAUSTED_MESSAGE
               ? { ...current, error: null }
               : current
           );
@@ -190,6 +207,15 @@ export function useBenchlingMigrationStatus(
         }
         subscriptionUnavailable.current = true;
         subscriptionFailures.current += 1;
+        if (subscriptionFailures.current > MAX_SUBSCRIPTION_RETRIES) {
+          subscriptionExhausted.current = true;
+          setSnapshot((current) => ({
+            ...current,
+            error: SUBSCRIPTION_EXHAUSTED_MESSAGE,
+          }));
+          void reconcile();
+          return;
+        }
         setSnapshot((current) => ({
           ...current,
           error: SUBSCRIPTION_UNAVAILABLE_MESSAGE,
@@ -200,11 +226,14 @@ export function useBenchlingMigrationStatus(
           MAX_SUBSCRIPTION_RETRY_DELAY_MS
         );
         retryTimer = setTimeout(() => {
+          if (disposed) return;
           setSubscriptionGeneration((generation) => generation + 1);
         }, retryDelay);
       }
     );
-    if (observedWizardRunId.current !== runId) void reconcile();
+    if (isNewSubscriptionRun && observedWizardRunId.current !== runId) {
+      void reconcile();
+    }
     return () => {
       disposed = true;
       if (retryTimer !== null) clearTimeout(retryTimer);
@@ -214,7 +243,14 @@ export function useBenchlingMigrationStatus(
 
   useEffect(() => {
     if (!enabled) return;
-    const onFocus = () => void reconcile();
+    const onFocus = () => {
+      if (subscriptionExhausted.current) {
+        subscriptionExhausted.current = false;
+        subscriptionFailures.current = 0;
+        setSubscriptionGeneration((generation) => generation + 1);
+      }
+      void reconcile();
+    };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [enabled, reconcile]);
@@ -230,9 +266,7 @@ export function useBenchlingMigrationStatus(
         return;
       }
       setSnapshot((current) => {
-        const statusError = subscriptionUnavailable.current
-          ? SUBSCRIPTION_UNAVAILABLE_MESSAGE
-          : null;
+        const statusError = currentSubscriptionError();
         if (current.run?.id === run.id && run.updatedAt < current.run.updatedAt) {
           return current.error === statusError ? current : { ...current, error: statusError };
         }
@@ -256,6 +290,7 @@ export function useBenchlingMigrationStatus(
     observedWizardRunId.current = null;
     subscribedRunId.current = null;
     subscriptionUnavailable.current = false;
+    subscriptionExhausted.current = false;
     subscriptionFailures.current = 0;
     lastAppliedRequest.current = ++nextRequest.current;
     setSnapshot(EMPTY_SNAPSHOT);

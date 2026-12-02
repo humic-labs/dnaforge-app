@@ -5,9 +5,9 @@ import {
   beginWorkspaceEditorWrite,
   registerWorkspaceEditorBlocker,
 } from '../../services/workspace-editor-mutation-state';
-import type { LimsEntityHistoryEntry } from '../../shared/lims';
+import type { LimsEntityHistoryEntry } from '@waypoint/scientific-artifacts/shared/lims';
 import { metadataValuesEqual, metadataFieldDraftValue } from '../../shared/metadata-values';
-import { resolvedEntitySchemaFields } from '../../shared/sequence-entity-schema';
+import { resolvedEntitySchemaFields } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import type { StoredMetadataFieldDraft } from '../../shared/components/entity-metadata/EntityMetadataFieldEditor';
 import { createMetadataEditingCoordinator } from '../../shared/components/entity-metadata/metadata-editing-coordinator';
 import type {

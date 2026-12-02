@@ -1,16 +1,19 @@
 import { trackRendererEvent } from '../../lib/analytics';
 import { observeWorkflowAction } from '../../lib/workflow-telemetry';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useSequenceStore } from './store';
 import { observeSequenceSavedReopen } from './sequence-activity';
 import { cancelUnclaimedIndexedGenomeOpens } from './indexed-genome-lifecycle-telemetry';
+import {
+  reconcileSangerDocumentOpens,
+  resetSangerDocumentOpens,
+} from './sanger-read-lifecycle-telemetry';
 import type {
   SafeFileSizeBucket,
   SafeFileTypeCategory,
   SafeOperationErrorClass,
   SafeSourceSurface,
 } from '@waypoint/analytics-policy';
-import type { FileAssociationFamilyId } from '../../shared/file-associations';
 
 export type FileOpenSourceSurface = SafeSourceSurface;
 export type FileTypeCategory = SafeFileTypeCategory;
@@ -24,7 +27,6 @@ interface PendingFileOpenInput {
   sourceSurface: FileOpenSourceSurface;
   sizeBucket: FileSizeBucket;
   fileSizeBytes: number;
-  associationFamilyId?: FileAssociationFamilyId;
   importOperationId?: string;
   importOperationIds?: Iterable<string>;
 }
@@ -38,14 +40,8 @@ interface PendingFileOpen extends Omit<
 
 const pendingByDocument = new Map<string, PendingFileOpen>();
 
-export interface VisibleFileOpen {
-  readonly filePath: string;
-  readonly associationFamilyId?: FileAssociationFamilyId;
-}
-
-const visibleFileOpenListeners = new Set<(event: VisibleFileOpen) => void>();
-
 useCanvasStore.subscribe((state) => {
+  reconcileSangerDocumentOpens(state);
   const tabExists = (tabId: string) =>
     Object.values(state.panels).some((panel) => panel.tabs.some((tab) => tab.id === tabId));
   cancelUnclaimedIndexedGenomeOpens(tabExists);
@@ -76,7 +72,6 @@ export function registerPendingFileOpen(input: PendingFileOpenInput): void {
     sourceSurface: input.sourceSurface,
     sizeBucket: input.sizeBucket,
     fileSizeBytes: input.fileSizeBytes,
-    associationFamilyId: input.associationFamilyId,
     importOperationIds,
   });
 }
@@ -116,18 +111,7 @@ function commitPendingFileOpen(documentId: string): boolean {
   safeObserveVisibleContentOpen();
   const loaded = useSequenceStore.getState().sequences[documentId];
   if (loaded) void observeSequenceSavedReopen(documentId, pending.filePath, loaded);
-  for (const listener of visibleFileOpenListeners) {
-    listener({
-      filePath: pending.filePath,
-      associationFamilyId: pending.associationFamilyId,
-    });
-  }
   return true;
-}
-
-export function subscribeVisibleFileOpen(listener: (event: VisibleFileOpen) => void): () => void {
-  visibleFileOpenListeners.add(listener);
-  return () => visibleFileOpenListeners.delete(listener);
 }
 
 export function commitVisibleFileOpen(documentId: string): boolean {
@@ -221,7 +205,7 @@ export function fileSizeBucket(sizeBytes: number): FileSizeBucket {
 
 export function __resetFileOpenTelemetryForTests(): void {
   pendingByDocument.clear();
-  visibleFileOpenListeners.clear();
+  resetSangerDocumentOpens();
 }
 
 export function __pendingFileOpenCountForTests(): number {

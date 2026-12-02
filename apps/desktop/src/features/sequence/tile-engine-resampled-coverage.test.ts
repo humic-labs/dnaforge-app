@@ -160,6 +160,26 @@ describe('applyReadsDerivedCoverage', () => {
     expect(Array.from(covered)).toEqual([1, 1, 0, 0]);
     expect(bins).toEqual([1, 2, 0, 0]);
   });
+
+  it('preserves reads contained within a single coarse bin and trailing partial bins', () => {
+    const bins = [0, 0, 0, 0];
+    const covered = new Uint8Array(4);
+    applyReadsDerivedCoverage({
+      records: [
+        { start: 2, end: 8 },
+        { start: 5, end: 15 },
+      ],
+      signalStart: 0,
+      outBin: 10,
+      totalBins: 4,
+      windowStartBp: 0,
+      windowEndBp: 40,
+      bins,
+      covered,
+    });
+    expect(Array.from(covered)).toEqual([1, 1, 0, 0]);
+    expect(bins).toEqual([2, 1, 0, 0]);
+  });
 });
 
 describe('applyRankedCoverageContributors', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignPrimer, SequenceDesign } from '../design/public/types';
-import type { SavedOligoSnapshot, SavedPrimerLink } from '../design/public/saved-primer-links';
+import type { SavedOligoSnapshot, SavedPrimerLink } from '../design/saved-primer-links';
 import { createSavedPrimerOligoCommands } from './saved-primer-oligos';
 
 const FORWARD_BINDING = 'ATGAGTTTATGGAAAAAAATCAGCCTCGG';

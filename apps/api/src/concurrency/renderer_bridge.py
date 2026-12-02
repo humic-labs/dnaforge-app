@@ -13,8 +13,8 @@ from typing import Any
 
 import httpx
 
-from ..agent_manifest_paths import agent_tool_manifest_path
-from ..agent_workspace_authority import agent_project_scope
+from ..agent.manifest_paths import agent_tool_manifest_path
+from ..agent.workspace_authority import agent_project_scope
 from ..control_plane import get_control_plane_store
 from .schema import (
     DNAForgeTool,

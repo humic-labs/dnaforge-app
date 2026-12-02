@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openSqliteConnection } from './sqlite-connection';
 import {
   constants,
   copyFileSync,
@@ -71,7 +72,7 @@ export function readOriginalProjectBackupEvidence(
         journalsBefore !== journalState(source)
       )
         throw new Error('The retained backup changed while it was being read.');
-      backup = (deps.openDatabase ?? ((path, options) => new Database(path, options)))(copy, {
+      backup = (deps.openDatabase ?? ((path, options) => openSqliteConnection(path, options)))(copy, {
         readonly: true,
         fileMustExist: true,
       });

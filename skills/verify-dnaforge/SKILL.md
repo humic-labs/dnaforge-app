@@ -8,6 +8,11 @@ description:
 
 # Verify DNAForge desktop workflows
 
+For the Ask Agent button on a local coordinate file, follow the [structure chat check](features/structure-chat.md).
+
+For native document delivery, preview and import, follow the
+[external files workflow](features/external-files.md).
+
 Notebook repair claims also use the focused
 [notebook verification skill](../verify-notebook-authoring/SKILL.md), which separates
 component results from real app acceptance and lists the reported regressions.

@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openSqliteConnection } from './sqlite-connection';
 import {
   chmodSync,
   constants,
@@ -24,7 +25,7 @@ import {
 import { adoptLegacyRowsInRecoveryCopy, sqliteIdentifier } from './saved-entity-row-versions';
 
 type Open = (path: string, options?: Database.Options) => Database.Database;
-const openDatabase: Open = (path, options) => new Database(path, options);
+const openDatabase: Open = (path, options) => openSqliteConnection(path, options);
 const resetSuffix = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
 
 export function savedRowRecoveryGenerations(db: Database.Database): string[] {

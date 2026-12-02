@@ -88,7 +88,7 @@ export function createNativeCatalogDatabase(
       return withCatalogFileSource(
         db,
         input,
-        () => registerWorkspaceFileInDb(db, input, fingerprint, witness),
+        (contentHash) => registerWorkspaceFileInDb(db, { ...input, contentHash }, fingerprint, witness),
         (row) => row.id,
         options.assertCurrent
       );

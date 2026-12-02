@@ -25,12 +25,12 @@ from .managed_operation_agent_tools import (
     managed_operation_audit_result,
 )
 from .operation_kinds import PRIMER_LIBRARY_SEARCH_OPERATION_KIND
-from .operations import ManagedOperationError
-from .primer_library_search_operation_contract import (
+from .operation_kinds.primer_library_search.contract import (
     PrimerLibrarySearchRequest,
     PrimerLibrarySearchSubmission,
     prepare_primer_library_search_submission,
 )
+from .operations import ManagedOperationError
 
 
 class _PreparedTarget(BaseModel):

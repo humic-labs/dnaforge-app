@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openSelectedDocument } from './open-selected-document';
 import { openFileBrowserFile } from '../../components/open-file-browser-file';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import {
   finishGenomeViewFileOpen,
   startPendingGenomeViewFileOpen,
@@ -89,7 +89,7 @@ describe('Files Track View presentation while native admission is pending', () =
       expect(loadingTab()).toBe(tabId);
       finishGenomeViewFileOpen(tabId);
       await expect(pending.opening).resolves.toMatchObject({ status: 'presented', tabId });
-      expect(state.bind).toHaveBeenCalledWith(tabId, sessionPath);
+      expect(state.bind).toHaveBeenCalledWith(tabId, sessionPath, path);
       expect(state.close).not.toHaveBeenCalled();
     } finally {
       await pending.cleanup();
@@ -126,7 +126,7 @@ describe('Files Track View presentation while native admission is pending', () =
       await expect(pending.opening).resolves.toMatchObject({ status: 'cancelled' });
       expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
       expect(startPendingGenomeViewFileOpen()).toBeNull();
-      expect(state.close).toHaveBeenCalledWith(sessionPath);
+      expect(state.close).toHaveBeenCalledWith(sessionPath, path);
       expect(state.bind).not.toHaveBeenCalled();
       expect(state.stat).not.toHaveBeenCalled();
       expect(state.toast).not.toHaveBeenCalled();

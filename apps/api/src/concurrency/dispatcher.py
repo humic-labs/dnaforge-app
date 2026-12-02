@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ..agent_design_authority import design_authoring_scope
+from ..agent.design_authority import design_authoring_scope
 from .job_manager import get_job_manager
 from .tool_registry import ToolReplayPolicy, agent_tool_registry
 from .tool_validation import schema_validator, validate_tool_value

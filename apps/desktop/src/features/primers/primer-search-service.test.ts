@@ -16,7 +16,7 @@ vi.mock('../../platform', () => ({
 vi.mock('./auto-numbering', () => ({
   generateCatalogNumber: vi.fn().mockResolvedValue('P001'),
 }));
-vi.mock('../../shared/primer-thermodynamics/tm-calculator', () => ({
+vi.mock('@waypoint/scientific-artifacts/shared/primers/tm/tm-calculator', () => ({
   calculateTmNN: vi.fn().mockReturnValue(58.4),
   calculateGcContent: vi.fn().mockReturnValue(50),
 }));

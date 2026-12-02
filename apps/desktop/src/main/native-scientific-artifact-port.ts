@@ -10,7 +10,7 @@ import {
 import type { ArtifactFiles } from '../shared/artifact-io';
 import type { SqliteIpcValue } from '../shared/sqlite-ipc';
 import { readPrimerById } from '../shared/primer-artifacts/primer-repository';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { createScientificRelationshipGitReader } from '../shared/scientific-relationship-git';
 import { ScientificObjectStore } from './scientific-object-store';

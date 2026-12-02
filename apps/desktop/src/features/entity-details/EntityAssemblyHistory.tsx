@@ -3,11 +3,11 @@ import { type UserMessage, toUserMessage, renderUserMessage } from '@waypoint/us
 import { Notice } from '../../components/ui';
 import { useMemo } from 'react';
 import type { BackboneSegment } from '@waypoint/plasmid-viewer';
-import { parseAcceptedAssemblyPayload } from '../assembly/public/accepted-reopen';
-import { useReopenAcceptedAssembly } from '../assembly/public/hooks/useReopenAcceptedAssembly';
+import { parseAcceptedAssemblyPayload } from '../assembly/accepted-reopen';
+import { useReopenAcceptedAssembly } from '../assembly/hooks/useReopenAcceptedAssembly';
 import { SequenceAssemblyHistory } from '../sequence/public/components/SequenceAssemblyHistory';
 import type { EntityDetailsRecord } from './types';
-import type { AcceptedAssemblySidecarPayload } from '../assembly/public/accepted-types';
+import type { AcceptedAssemblySidecarPayload } from '../assembly/accepted-types';
 
 export function EntityAssemblyHistory({
   record,

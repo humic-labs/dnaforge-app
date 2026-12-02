@@ -445,17 +445,17 @@ vi.mock('./chat/ReferenceChip', () => ({
   ),
 }));
 
+export const { FullChatView } = await import('./FullChatView');
 export const {
   beginResolvedReferenceRootActivation,
   completeResolvedReferenceRootActivation,
-  FullChatView,
   getFullChatViewReferenceRootCacheDiagnostics,
   holdNextFullChatViewReferenceTargetResolutionForTest,
   rememberResolvedReferenceRoot,
   registerResolvedReferenceRootCacheOwner,
   releaseResolvedReferenceRootCacheOwner,
   resetFullChatViewReferenceRootCacheDiagnosticsForTest,
-} = await import('./FullChatView');
+} = await import('./chat/chat-reference-resolution');
 export const { encodeAgentActivityMessage } = await import('../features/ai/agent-activity-message');
 export const { navigateToReference } = await import('../features/ai/references/navigate');
 export const { useToastStore } = await import('../stores/toast-store');

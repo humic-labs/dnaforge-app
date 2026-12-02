@@ -10,19 +10,19 @@ import {
   toolSuccess,
   toolFailure,
   type ToolFailure,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import { z } from 'zod';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   hasIndexedLiveViewportReader,
   readIndexedLiveViewport,
-} from '../../sequence/public/indexed-live-viewport';
+} from '../../sequence/indexed-live-viewport';
 import {
   findOpenIndexedTab,
   projectIndexedCurrentView,
   type IndexedCurrentViewSnapshot,
 } from './indexed-current-view';
-import { useLaneContractStore } from '../../sequence/public/lane-contract-store';
+import { useLaneContractStore } from '../../sequence/lane-contract-store';
 import { indexedTrackSnapshot, type IndexedTrackSnapshot } from './configure-indexed-track';
 
 export const inspectIndexedCurrentViewSchema = z.object({}).strict();

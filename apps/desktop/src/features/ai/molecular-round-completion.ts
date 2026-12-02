@@ -9,7 +9,7 @@ import {
   molecularViewFromReferenceData,
   molecularViewSourceDigests,
   validateMolecularViewCoordinates,
-} from '../page/public/embeds/structure3d/molecularView';
+} from '../page/embeds/structure3d/utils/molecularView';
 import type { MolecularRoundSlot } from './molecular-prompt-trials';
 
 export const molecularRoundSlotKey = (slot: MolecularRoundSlot): string =>

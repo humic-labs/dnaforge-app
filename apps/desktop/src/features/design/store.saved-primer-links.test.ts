@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../junction-workbench/public/AssemblyWorkbenchReducer';
-import type { AssemblyWorkbenchCommand } from '../junction-workbench/public/AssemblyWorkbenchContract';
+} from '../junction-workbench/AssemblyWorkbenchReducer';
+import type { AssemblyWorkbenchCommand } from '../junction-workbench/AssemblyWorkbenchContract';
 import { assemblyPrimerUses, type SavedPrimerLink } from './saved-primer-links';
 import { hydrateDesign, partializeDesigns, useDesignStore } from './store';
 import type { DesignRegion, SequenceDesign } from './types';

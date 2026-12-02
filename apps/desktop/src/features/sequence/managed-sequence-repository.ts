@@ -1,5 +1,5 @@
 import { decodeGenBankLocusName } from '@waypoint/sequence-utils';
-import type { ManagedSequenceDocumentRef } from '../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   GENBANK_LOCUS_ENCODING_COMMENT,
   isCustomGeneticCodeSpec,
@@ -31,7 +31,7 @@ import {
   locateSequencePackageMetaPath,
 } from '../../db/sequence-package-io';
 import { platform } from '../../platform';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   getCurrentSequenceFileForDocumentId,
   findWorkspaceRootForPath,

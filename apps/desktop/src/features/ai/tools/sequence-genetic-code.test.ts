@@ -45,7 +45,7 @@ const createSetSequenceGeneticCodeTool = checkedSequenceToolFactory(
 );
 
 import { loadSequenceDocumentBiologyFile } from './path-utils';
-import { setSequenceGeneticCodeOnDocument } from '../../sequence/public/set-sequence-genetic-code';
+import { setSequenceGeneticCodeOnDocument } from '../../sequence/set-sequence-genetic-code';
 import { execTool } from './test-helpers';
 
 function cds(overrides: Partial<Annotation> = {}): Annotation {

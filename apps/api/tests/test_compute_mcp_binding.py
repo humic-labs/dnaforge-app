@@ -10,6 +10,7 @@ disguised as provider failures.
 from __future__ import annotations
 
 import logging
+import socket
 from pathlib import Path
 
 import pytest
@@ -114,6 +115,12 @@ async def test_discovery_schema_validate_estimate_round_trip():
         assert all("authorization" not in h for h in gate.seen_headers)
 
 
+async def _public_resolver(
+    _host: str, port: int, *, type: socket.SocketKind
+) -> list[tuple]:
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+
+
 async def test_submit_status_result_cancel_lifecycle():
     state = FakeState()
     async with fake_tamarind_transport(state) as (transport, _gate):
@@ -122,6 +129,7 @@ async def test_submit_status_result_cancel_lifecycle():
             _tamarind_manifest(),
             http_client_factory=http_client_factory_for(transport),
             download_client_factory=download_client_factory_for(downloads),
+            resolver=_public_resolver,
         )
         ref = await binding.submit(
             _cred(),
@@ -186,6 +194,7 @@ async def test_expired_result_link_is_reported_without_the_link():
             _tamarind_manifest(),
             http_client_factory=http_client_factory_for(transport),
             download_client_factory=download_client_factory_for(downloads, status=403),
+            resolver=_public_resolver,
         )
         ref = await binding.submit(
             _cred(),
@@ -473,6 +482,7 @@ async def test_result_numbers_come_from_the_bundle_when_the_reply_has_none():
             download_client_factory=download_client_factory_for(
                 downloads, body=live_metrics_bundle_zip()
             ),
+            resolver=_public_resolver,
         )
         ref = await binding.submit(
             _cred(),

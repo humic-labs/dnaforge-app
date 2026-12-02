@@ -7,8 +7,8 @@ import { closeHistory, history, undo, redo, undoDepth, redoDepth } from '@tiptap
 import { getNotebookBaseExtensions } from './extensions/notebook-model-extensions';
 import { NotebookEmbedNode } from './extensions/notebook-embed-model';
 import { NotebookMentionNode } from './extensions/notebook-mention-model';
-import { canonicalNotebookJson } from '../../db/notebook-markdown-codec';
-import { resolveNotebookRichBlockNode } from '../../db/notebook-content-extensions';
+import { canonicalNotebookJson } from '../notebook-markdown-codec';
+import { resolveNotebookRichBlockNode } from '../notebook-content-extensions';
 import { createConfiguredTableBlock } from './table/configuration';
 import { createTableDataMemory, tableDataModel } from './table/table-data-model';
 import { executeTableModelCommand } from './table/table-model-commands';

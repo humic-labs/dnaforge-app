@@ -1,9 +1,9 @@
 import { reportSaveFailure } from '../../../lib/report-save-failure';
-import { useSequenceStore } from '../../sequence/public/store';
-import { useDocumentLifecycle } from '../../../shared/use-document-lifecycle';
+import { useSequenceStore } from '../../sequence/store';
+import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import { toUserMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef } from 'react';
-import type { Tab } from '../../canvas/public/types';
+import type { Tab } from '../../canvas/types';
 import {
   captureDesignRecovery,
   designContentIdentity,

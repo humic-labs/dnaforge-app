@@ -998,7 +998,7 @@ function coverageMaxInRange(
 
 describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('enables the coverage fault control in sealed test builds but never production', () => {
-    const scope = { __dna708ForceCoverageLevel: 16.4 };
+    const scope = { __dnaforgeForceCoverageLevel: 16.4 };
     expect(readForcedCoverageLevelForTestBridge({ DEV: true }, scope)).toBe(16);
     expect(readForcedCoverageLevelForTestBridge({ DEV: false, MODE: 'test' }, scope)).toBe(16);
     expect(
@@ -1530,6 +1530,47 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       driver.dispose();
       for (const result of started) result.resolve({ ok: true, status: 200, body: {} });
       await flushMicrotasks();
+    }
+  });
+
+  it('keeps a pending read tile when successive pan plans request the same tile ahead', async () => {
+    const decode = deferred<void>();
+    const requests: AbortSignal[] = [];
+    const fetchImpl: typeof fetch = async (url, init) => {
+      const pathname = new URL(String(url)).pathname;
+      const data = pathname.includes('/alignment/')
+        ? { reads: [], count: 0, truncated: false }
+        : { bins: [], count: 0 };
+      const response = Response.json(data);
+      if (pathname === '/tiles/alignment/2/50') {
+        requests.push(init!.signal!);
+        const json = response.json.bind(response);
+        response.json = async () => {
+          await decode.promise;
+          return json();
+        };
+      }
+      return response;
+    };
+    const driver = new TileEngineDriver({
+      assembly: twoChromAssembly(),
+      source: { bamPath: '/local/reads.bam' },
+      baseUrl: 'http://sidecar',
+      onFeed: () => undefined,
+      corridorFloorLoader: async () => null,
+      fetchImpl,
+    });
+    try {
+      for (const start of [145_000, 146_100, 147_200]) {
+        driver.setViewport({ start, end: start + 44_000 }, 1416, 1416);
+        await flushFeedCycle();
+      }
+      expect(requests).toHaveLength(1);
+      expect(requests[0].aborted).toBe(false);
+    } finally {
+      decode.resolve();
+      await flushFeedCycle();
+      driver.dispose();
     }
   });
 
@@ -2099,7 +2140,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     driver.dispose();
   });
 
-  it('publishes finer exact coverage over conflicting resident base-layer values', () => {
+  it('publishes finer exact coverage over conflicting coarser coverage values', () => {
     const feeds: TileEngineFeed[] = [];
     const driver = new TileEngineDriver({
       assembly: twoChromAssembly(),
@@ -2109,12 +2150,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       transport: fakeTransport(),
     } as never);
     const internals = driver as unknown as {
-      residentBaseLayer: Map<string, { globalStart: number; binSize: number; bins: Float32Array }>;
-      residentBaseLayerState: 'idle' | 'loading' | 'ready' | 'error';
-      residentBaseLayerVerified: boolean;
-      residentPyramid: Array<
-        Map<string, { globalStart: number; binSize: number; bins: Float32Array }>
-      >;
       exactCoverageTiles: Map<
         string,
         {
@@ -2134,14 +2169,22 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       >;
     };
 
-    internals.residentBaseLayer.set('chrA', {
-      globalStart: 0,
-      binSize: 64,
-      bins: new Float32Array([3, 3]),
+    internals.exactCoverageTiles.set('covasm:test:6:0', {
+      key: { sourceId: 'covasm:test', level: 6, index: 0 },
+      slices: [
+        {
+          globalStart: 0,
+          globalEnd: 128,
+          binSize: 64,
+          payload: {
+            bins: [3, 3],
+            binSize: 64,
+            provenance: { exact: true, method: 'deterministic-coarse' },
+          },
+        },
+      ],
+      order: 1,
     });
-    internals.residentBaseLayerState = 'ready';
-    internals.residentBaseLayerVerified = true;
-    internals.residentPyramid.push(internals.residentBaseLayer);
     internals.exactCoverageTiles.set('covasm:test:0:0', {
       key: { sourceId: 'covasm:test', level: 0, index: 0 },
       slices: [
@@ -2156,7 +2199,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       ],
-      order: 1,
+      order: 2,
     });
 
     driver.presentViewport({ start: 0, end: 128 }, 128);
@@ -2170,11 +2213,11 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     ).toBe(1);
     expect(
       coverageMaxInRange(published!, { start: 64, end: 65 }),
-      'the finer exact value must refine the resident 64bp value at the same locus'
+      'the finer exact value must refine the 64bp value at the same locus'
     ).toBe(97);
   });
 
-  it('does not let a globally-ready resident set claim a viewport whose chromosome is absent', () => {
+  it('does not let a finer tile on another chromosome force a finer grid on the current viewport', () => {
     const feeds: TileEngineFeed[] = [];
     const driver = new TileEngineDriver({
       assembly: twoChromAssembly(),
@@ -2184,12 +2227,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       transport: fakeTransport(),
     } as never);
     const internals = driver as unknown as {
-      residentBaseLayer: Map<string, { globalStart: number; binSize: number; bins: Float32Array }>;
-      residentBaseLayerState: 'idle' | 'loading' | 'ready' | 'error';
-      residentBaseLayerVerified: boolean;
-      residentPyramid: Array<
-        Map<string, { globalStart: number; binSize: number; bins: Float32Array }>
-      >;
       exactCoverageTiles: Map<
         string,
         {
@@ -2209,14 +2246,22 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       >;
     };
 
-    internals.residentBaseLayer.set('chrB', {
-      globalStart: 5_000_000,
-      binSize: 64,
-      bins: new Float32Array([11, 11, 11, 11, 11, 11, 11, 11]),
+    internals.exactCoverageTiles.set('covasm:test:6:chrB', {
+      key: { sourceId: 'covasm:test', level: 6, index: 1 },
+      slices: [
+        {
+          globalStart: 5_000_000,
+          globalEnd: 5_000_512,
+          binSize: 64,
+          payload: {
+            bins: [11, 11, 11, 11, 11, 11, 11, 11],
+            binSize: 64,
+            provenance: { exact: true, method: 'deterministic-other-chrom' },
+          },
+        },
+      ],
+      order: 1,
     });
-    internals.residentBaseLayerState = 'ready';
-    internals.residentBaseLayerVerified = true;
-    internals.residentPyramid.push(internals.residentBaseLayer);
     internals.exactCoverageTiles.set('covasm:test:9:0', {
       key: { sourceId: 'covasm:test', level: 9, index: 0 },
       slices: [
@@ -2231,7 +2276,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       ],
-      order: 1,
+      order: 2,
     });
 
     driver.presentViewport({ start: 0, end: 512 }, 1);
@@ -2239,13 +2284,11 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const published = feeds.at(-1)?.coverage;
     driver.dispose();
     expect(published, 'the exact current-chromosome tile must remain publishable').toBeTruthy();
-    expect(published?.binSize, 'an absent resident chromosome must not force a 64bp grid').toBe(
-      512
-    );
+    expect(published?.binSize, 'an absent chromosome must not force a 64bp grid').toBe(512);
     expect(coverageMaxInRange(published!, { start: 0, end: 512 })).toBe(73);
   });
 
-  it('keeps a finer resident value over a conflicting coarser exact tile', () => {
+  it('keeps a finer exact tile over a conflicting coarser exact tile', () => {
     const feeds: TileEngineFeed[] = [];
     const driver = new TileEngineDriver({
       assembly: twoChromAssembly(),
@@ -2255,22 +2298,24 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       transport: fakeTransport(),
     } as never);
     const internals = driver as unknown as {
-      residentBaseLayer: Map<string, { globalStart: number; binSize: number; bins: Float32Array }>;
-      residentBaseLayerState: 'idle' | 'loading' | 'ready' | 'error';
-      residentBaseLayerVerified: boolean;
-      residentPyramid: Array<
-        Map<string, { globalStart: number; binSize: number; bins: Float32Array }>
-      >;
       exactCoverageTiles: Map<string, { key: never; slices: never[]; order: number }>;
     };
-    internals.residentBaseLayer.set('chrA', {
-      globalStart: 0,
-      binSize: 64,
-      bins: new Float32Array([3, 3, 3, 3, 3, 3, 3, 3]),
-    });
-    internals.residentBaseLayerState = 'ready';
-    internals.residentBaseLayerVerified = true;
-    internals.residentPyramid.push(internals.residentBaseLayer);
+    internals.exactCoverageTiles.set('covasm:test:6:0', {
+      key: { sourceId: 'covasm:test', level: 6, index: 0 },
+      slices: [
+        {
+          globalStart: 0,
+          globalEnd: 512,
+          binSize: 64,
+          payload: {
+            bins: [3, 3, 3, 3, 3, 3, 3, 3],
+            binSize: 64,
+            provenance: { exact: true, method: 'deterministic-fine' },
+          },
+        },
+      ],
+      order: 1,
+    } as never);
     internals.exactCoverageTiles.set('covasm:test:9:0', {
       key: { sourceId: 'covasm:test', level: 9, index: 0 },
       slices: [
@@ -2285,7 +2330,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       ],
-      order: 1,
+      order: 2,
     } as never);
 
     driver.presentViewport({ start: 0, end: 512 }, 8);
@@ -2297,7 +2342,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(coverageMaxInRange(published!, { start: 0, end: 512 })).toBe(3);
   });
 
-  it('treats an exact zero as data when it is finer than resident coverage', () => {
+  it('treats an exact zero as data when it is finer than coarser coverage', () => {
     const feeds: TileEngineFeed[] = [];
     const driver = new TileEngineDriver({
       assembly: twoChromAssembly(),
@@ -2307,22 +2352,24 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       transport: fakeTransport(),
     } as never);
     const internals = driver as unknown as {
-      residentBaseLayer: Map<string, { globalStart: number; binSize: number; bins: Float32Array }>;
-      residentBaseLayerState: 'idle' | 'loading' | 'ready' | 'error';
-      residentBaseLayerVerified: boolean;
-      residentPyramid: Array<
-        Map<string, { globalStart: number; binSize: number; bins: Float32Array }>
-      >;
       exactCoverageTiles: Map<string, { key: never; slices: never[]; order: number }>;
     };
-    internals.residentBaseLayer.set('chrA', {
-      globalStart: 0,
-      binSize: 64,
-      bins: new Float32Array([3, 3]),
-    });
-    internals.residentBaseLayerState = 'ready';
-    internals.residentBaseLayerVerified = true;
-    internals.residentPyramid.push(internals.residentBaseLayer);
+    internals.exactCoverageTiles.set('covasm:test:6:0', {
+      key: { sourceId: 'covasm:test', level: 6, index: 0 },
+      slices: [
+        {
+          globalStart: 0,
+          globalEnd: 128,
+          binSize: 64,
+          payload: {
+            bins: [3, 3],
+            binSize: 64,
+            provenance: { exact: true, method: 'deterministic-coarse' },
+          },
+        },
+      ],
+      order: 1,
+    } as never);
     internals.exactCoverageTiles.set('covasm:test:0:0', {
       key: { sourceId: 'covasm:test', level: 0, index: 0 },
       slices: [
@@ -2337,7 +2384,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       ],
-      order: 1,
+      order: 2,
     } as never);
 
     driver.presentViewport({ start: 64, end: 65 }, 1);
@@ -2349,7 +2396,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(published?.bins).toEqual([0]);
   });
 
-  it('quarantines anonymous resident coverage even when it is physically finer', () => {
+  it('does not retain an unverified resident base layer on the driver', () => {
     const feeds: TileEngineFeed[] = [];
     const driver = new TileEngineDriver({
       assembly: twoChromAssembly(),
@@ -2359,22 +2406,10 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       transport: fakeTransport(),
     } as never);
     const internals = driver as unknown as {
-      residentBaseLayer: Map<string, { globalStart: number; binSize: number; bins: Float32Array }>;
-      residentBaseLayerState: 'idle' | 'loading' | 'ready' | 'error';
-      residentBaseLayerVerified: boolean;
-      residentPyramid: Array<
-        Map<string, { globalStart: number; binSize: number; bins: Float32Array }>
-      >;
       exactCoverageTiles: Map<string, { key: never; slices: never[]; order: number }>;
     };
-    internals.residentBaseLayer.set('chrA', {
-      globalStart: 0,
-      binSize: 64,
-      bins: new Float32Array(8),
-    });
-    internals.residentBaseLayerState = 'ready';
-    internals.residentBaseLayerVerified = false;
-    internals.residentPyramid.push(internals.residentBaseLayer);
+    expect('residentBaseLayer' in driver).toBe(false);
+    expect('residentPyramid' in driver).toBe(false);
     internals.exactCoverageTiles.set('covasm:active:9:0', {
       key: { sourceId: 'covasm:/active.bam', level: 9, index: 0 },
       slices: [
@@ -2400,7 +2435,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(published?.bins).toEqual([73]);
   });
 
-  it('keeps verified resident zero over a coarser exact value', () => {
+  it('keeps finer exact zero over a coarser exact value', () => {
     const feeds: TileEngineFeed[] = [];
     const driver = new TileEngineDriver({
       assembly: twoChromAssembly(),
@@ -2410,22 +2445,24 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       transport: fakeTransport(),
     } as never);
     const internals = driver as unknown as {
-      residentBaseLayer: Map<string, { globalStart: number; binSize: number; bins: Float32Array }>;
-      residentBaseLayerState: 'idle' | 'loading' | 'ready' | 'error';
-      residentBaseLayerVerified: boolean;
-      residentPyramid: Array<
-        Map<string, { globalStart: number; binSize: number; bins: Float32Array }>
-      >;
       exactCoverageTiles: Map<string, { key: never; slices: never[]; order: number }>;
     };
-    internals.residentBaseLayer.set('chrA', {
-      globalStart: 0,
-      binSize: 64,
-      bins: new Float32Array(8),
-    });
-    internals.residentBaseLayerState = 'ready';
-    internals.residentBaseLayerVerified = true;
-    internals.residentPyramid.push(internals.residentBaseLayer);
+    internals.exactCoverageTiles.set('covasm:active:6:0', {
+      key: { sourceId: 'covasm:/active.bam', level: 6, index: 0 },
+      slices: [
+        {
+          globalStart: 0,
+          globalEnd: 512,
+          binSize: 64,
+          payload: {
+            bins: new Array(8).fill(0),
+            binSize: 64,
+            provenance: { exact: true, method: 'deterministic-fine-zero' },
+          },
+        },
+      ],
+      order: 1,
+    } as never);
     internals.exactCoverageTiles.set('covasm:active:9:0', {
       key: { sourceId: 'covasm:/active.bam', level: 9, index: 0 },
       slices: [
@@ -2440,7 +2477,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       ],
-      order: 1,
+      order: 2,
     } as never);
 
     driver.presentViewport({ start: 0, end: 512 }, 8);
@@ -2461,22 +2498,24 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       transport: fakeTransport(),
     } as never);
     const internals = driver as unknown as {
-      residentBaseLayer: Map<string, { globalStart: number; binSize: number; bins: Float32Array }>;
-      residentBaseLayerState: 'idle' | 'loading' | 'ready' | 'error';
-      residentBaseLayerVerified: boolean;
-      residentPyramid: Array<
-        Map<string, { globalStart: number; binSize: number; bins: Float32Array }>
-      >;
       exactCoverageTiles: Map<string, { key: never; slices: never[]; order: number }>;
     };
-    internals.residentBaseLayer.set('chrA', {
-      globalStart: 0,
-      binSize: 64,
-      bins: new Float32Array(256).fill(3),
-    });
-    internals.residentBaseLayerState = 'ready';
-    internals.residentBaseLayerVerified = true;
-    internals.residentPyramid.push(internals.residentBaseLayer);
+    internals.exactCoverageTiles.set('covasm:active:6:0', {
+      key: { sourceId: 'covasm:/active.bam', level: 6, index: 0 },
+      slices: [
+        {
+          globalStart: 0,
+          globalEnd: 16_384,
+          binSize: 64,
+          payload: {
+            bins: new Array(256).fill(3),
+            binSize: 64,
+            provenance: { exact: true, method: 'deterministic-complete-64' },
+          },
+        },
+      ],
+      order: 1,
+    } as never);
     internals.exactCoverageTiles.set('covasm:active:0:0', {
       key: { sourceId: 'covasm:/active.bam', level: 0, index: 0 },
       slices: [
@@ -2491,7 +2530,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       ],
-      order: 1,
+      order: 2,
     } as never);
 
     driver.presentViewport({ start: 0, end: 16_384 }, 1);
@@ -2505,7 +2544,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(published?.bins[0]).toBe(3);
   });
 
-  it('unions complementary verified resident and exact spans without a false gap', () => {
+  it('unions complementary exact spans without a false gap', () => {
     const feeds: TileEngineFeed[] = [];
     const driver = new TileEngineDriver({
       assembly: twoChromAssembly(),
@@ -2515,24 +2554,26 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       transport: fakeTransport(),
     } as never);
     const internals = driver as unknown as {
-      residentBaseLayer: Map<string, { globalStart: number; binSize: number; bins: Float32Array }>;
-      residentBaseLayerState: 'idle' | 'loading' | 'ready' | 'error';
-      residentBaseLayerVerified: boolean;
-      residentPyramid: Array<
-        Map<string, { globalStart: number; binSize: number; bins: Float32Array }>
-      >;
       exactCoverageTiles: Map<string, { key: never; slices: never[]; order: number }>;
     };
-    internals.residentBaseLayer.set('left', {
-      globalStart: 0,
-      binSize: 64,
-      bins: new Float32Array([3]),
-    });
-    internals.residentBaseLayerState = 'ready';
-    internals.residentBaseLayerVerified = true;
-    internals.residentPyramid.push(internals.residentBaseLayer);
-    internals.exactCoverageTiles.set('covasm:active:6:0', {
+    internals.exactCoverageTiles.set('covasm:active:6:left', {
       key: { sourceId: 'covasm:/active.bam', level: 6, index: 0 },
+      slices: [
+        {
+          globalStart: 0,
+          globalEnd: 64,
+          binSize: 64,
+          payload: {
+            bins: [3],
+            binSize: 64,
+            provenance: { exact: true, method: 'deterministic-left' },
+          },
+        },
+      ],
+      order: 1,
+    } as never);
+    internals.exactCoverageTiles.set('covasm:active:6:right', {
+      key: { sourceId: 'covasm:/active.bam', level: 6, index: 1 },
       slices: [
         {
           globalStart: 64,
@@ -2545,7 +2586,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       ],
-      order: 1,
+      order: 2,
     } as never);
 
     driver.presentViewport({ start: 0, end: 128 }, 2);
@@ -6472,6 +6513,36 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     driver.dispose();
   });
 
+  it('pans at the exact read level without fetching intermediate guide-only tiles', async () => {
+    const feeds: TileEngineFeed[] = [];
+    const alignmentLevels = new Set<number>();
+    const transport = alternateColumnTransport();
+    const driver = new TileEngineDriver({
+      assembly: twoChromAssembly(),
+      source: { bamPath: '/reads.bam', indexPath: '/reads.bam.bai' },
+      baseUrl: 'http://sidecar',
+      onFeed: (feed) => feeds.push(feed),
+      transport: (request, signal) => {
+        if (request.kind === 'alignment') alignmentLevels.add(request.level);
+        return transport(request, signal);
+      },
+    });
+
+    try {
+      await feedFor(driver, feeds, { start: 60_000, end: 104_000 }, 1416);
+      alignmentLevels.clear();
+      const feed = await feedFor(driver, feeds, { start: 192_000, end: 236_000 }, 1416);
+
+      expect(driver.debugSnapshot().level).toBe(5);
+      expect(feed?.ownerPresentation).toEqual({ kind: 'reads' });
+      expect(feed?.records.length).toBeGreaterThan(0);
+      expect(feed?.alternateColumns.length).toBeGreaterThan(0);
+      expect([...alignmentLevels]).toEqual([2]);
+    } finally {
+      driver.dispose();
+    }
+  });
+
   it('publishes late first-histogram mutation columns after coverage is already reusable', async () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdAlternateColumnAlignmentTransport();
@@ -6939,6 +7010,150 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(
       feeds.at(-1)?.records.some((r) => r.start >= 5_000_000),
       'the latest emitted read feed should belong to chrB'
+    ).toBe(true);
+    driver.dispose();
+  });
+
+  it('evicts retained tiles and clears corridor and memo references on dispose', () => {
+    const driver = new TileEngineDriver({
+      assembly: twoChromAssembly(),
+      source: { bamPath: '/fake.bam' },
+      baseUrl: 'http://sidecar',
+      onFeed: () => {},
+      transport: seamDuplicateTransport(),
+    } as never);
+    const internals = driver as unknown as {
+      cache: {
+        set: (entry: unknown) => void;
+        setRetained: (keys: Iterable<unknown>) => void;
+        bytes: number;
+        size: number;
+        entries: () => unknown[];
+      };
+      loaderState: {
+        corridorFloor: unknown;
+        retryGate: unknown;
+        presentation: unknown;
+      };
+      verifiedCorridorFloorGpuAtlas: unknown;
+      verifiedCorridorFloor: unknown;
+      lastCoverageMemo: unknown;
+      coverageBandMemo: unknown;
+    };
+    const key = { sourceId: 'cov-asm:/fake.bam', level: 8, index: 0 };
+    internals.cache.set({
+      key,
+      state: 'ready',
+      epoch: 1,
+      byteSize: 1_048_576,
+      data: { key, state: 'ready', byteSize: 1_048_576, count: 1, payload: new Float32Array(256) },
+    });
+    internals.cache.setRetained([key]);
+    internals.loaderState = {
+      ...internals.loaderState,
+      corridorFloor: {
+        phase: 'ready',
+        floor: { levels: [] },
+        gpuAtlas: { depthBins: new Float32Array(64) },
+        contractGeneration: 1,
+        reloadController: null,
+      },
+    };
+    internals.lastCoverageMemo = { semanticKey: 'k' };
+    internals.coverageBandMemo = { authorityKey: 'a' };
+
+    driver.dispose();
+
+    expect(internals.cache.size).toBe(0);
+    expect(internals.cache.bytes).toBe(0);
+    expect(internals.cache.entries()).toHaveLength(0);
+    expect(internals.verifiedCorridorFloorGpuAtlas).toBeNull();
+    expect(internals.verifiedCorridorFloor).toBeNull();
+    expect(internals.lastCoverageMemo).toBeNull();
+    expect(internals.coverageBandMemo).toBeNull();
+  });
+
+  it('does not mutate lastViewport or cancel pending reads when setViewport hits the retry gate', async () => {
+    let failNext = true;
+    const transport: TileTransport = async (request, signal) => {
+      if (request.kind === 'alignment' && failNext) {
+        return { ok: false, status: 429, body: { detail: 'queue-full' } };
+      }
+      return fakeTransport()(request, signal);
+    };
+    const driver = new TileEngineDriver({
+      assembly: twoChromAssembly(),
+      source: { bamPath: '/reads.bam', indexPath: '/reads.bam.bai' },
+      baseUrl: 'http://sidecar',
+      onFeed: () => undefined,
+      transport,
+    });
+    const internals = driver as unknown as {
+      lastViewport: { globalStart: number; globalEnd: number; viewportPx: number } | null;
+      cache: {
+        set: (entry: unknown) => void;
+        has: (key: TileKey) => boolean;
+      };
+    };
+
+    driver.setViewport({ start: 1_000, end: 2_000 }, 1_024);
+    await flushFeedCycle();
+    const failedViewport = { ...internals.lastViewport! };
+
+    const pendingKey: TileKey = { sourceId: 'aln:/reads.bam:chrA', level: 0, index: 99 };
+    internals.cache.set({
+      key: pendingKey,
+      state: 'pending',
+      epoch: 1,
+      byteSize: 0,
+      abort: new AbortController(),
+    });
+
+    driver.setViewport({ start: 1_001, end: 2_001 }, 1_024);
+    expect(internals.lastViewport).toEqual(failedViewport);
+    expect(internals.cache.has(pendingKey)).toBe(true);
+
+    failNext = false;
+    driver.dispose();
+  });
+
+  it('computes exactReadPreparationIsEligible against the passed viewport span', () => {
+    const driver = new TileEngineDriver({
+      assembly: twoChromAssembly(),
+      source: { bamPath: '/fake.bam' },
+      baseUrl: 'http://sidecar',
+      onFeed: () => undefined,
+      transport: seamDuplicateTransport(),
+    } as never);
+    const internals = driver as unknown as {
+      exactReadPreparationIsEligible: (view: {
+        globalStart: number;
+        globalEnd: number;
+        viewportPx: number;
+      }) => boolean;
+    };
+
+    driver.setViewport({ start: 0, end: 120_000 }, 2_308, 1_154);
+    expect(
+      internals.exactReadPreparationIsEligible({
+        globalStart: 0,
+        globalEnd: 120_000,
+        viewportPx: 2_308,
+      })
+    ).toBe(false);
+    expect(
+      internals.exactReadPreparationIsEligible({
+        globalStart: 0,
+        globalEnd: 100_000,
+        viewportPx: 2_308,
+      })
+    ).toBe(true);
+    expect(
+      internals.exactReadPreparationIsEligible({
+        globalStart: 0,
+        globalEnd: 10_000,
+        viewportPx: 1_000,
+      })
     ).toBe(true);
     driver.dispose();
   });

@@ -1,9 +1,9 @@
 import { organizationRegistryUnavailableMessage } from '../../../../shared/org-registry-sync';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import type { OrganizationRegistryRecordDetails } from '../../../../shared/org-registry-sync';
-import { isPortableEntitySchemaRevisionSnapshot } from '../../../../shared/entity-schema';
+import { isPortableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { otherEntityMetadata } from '../../../../shared/entity-record';
-import { formatLimsRelationshipType } from '../../../../shared/lims';
+import { formatLimsRelationshipType } from '@waypoint/scientific-artifacts/shared/lims';
 import { RegistryRecordFields, RegistryRecordValue } from './RegistryRecordFields';
 import type { RegistryProjectBinding } from './RegistryScopeSurface';
 

@@ -8,7 +8,7 @@ import {
   type SidebarSearchableCatalogEntityType,
 } from './workspace-search-catalog';
 import { contentFingerprint } from './content-fingerprint';
-import { stripTrailingSep } from './path-boundary';
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveExplicitProjectRoot } from './project-root-selection';
 
 const entityType = z.enum(

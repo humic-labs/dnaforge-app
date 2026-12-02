@@ -4,12 +4,12 @@ import type {
   StructureDrawerRequest,
   StructureRef,
 } from '../types/structure-drawer';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
 import {
   structureViewStateForScene,
   type StructureViewRenderIntent,
-} from '../../page/public/embeds/structure3d/utils/structureRenderModel';
-import { getStructureKey } from '../../page/public/embeds/structure3d/molstar/cache';
+} from '../../page/embeds/structure3d/utils/structureRenderModel';
+import { getStructureKey } from '../../page/embeds/structure3d/molstar/cache';
 import { buildSingleQueryStructureScene } from './structure-scene';
 import { createStructureBinding, createStructureViewIdentity } from './structure-view-identity';
 

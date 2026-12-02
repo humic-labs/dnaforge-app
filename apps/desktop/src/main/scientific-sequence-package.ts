@@ -27,7 +27,7 @@ import {
 } from '../db/sequence-package';
 import { prepareSequencePackageRevision } from '../db/sequence-package-versioning';
 import { SEQUENCE_PACKAGE_FORMAT_VERSION } from '../db/sequence-package-contract';
-import { parseNativeJson } from './scientific-native-json';
+import { parseNativeJson } from '@waypoint/scientific-artifacts/native-json';
 import type { ScientificObjectStore } from './scientific-object-store';
 
 const packageKind = `dnaforge.sequence-package.v${SEQUENCE_PACKAGE_FORMAT_VERSION}`;

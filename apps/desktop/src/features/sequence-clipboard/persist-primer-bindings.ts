@@ -1,4 +1,4 @@
-import { primerServices } from '../primers/public/primer-services';
+import { primerServices } from '../primers/primer-services';
 import {
   primerBindingOwnership,
   type PrimerBindingOwnershipStore,

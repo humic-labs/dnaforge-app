@@ -49,12 +49,12 @@ vi.mock('./RunVersionSwitcher', async (importOriginal) => ({
 vi.mock('../../../ai/public/navigate-to-reference', () => ({
   navigateToReference: mocks.navigate,
 }));
-vi.mock('../../../ai/public/molecular-prompt-notebook', () => ({
+vi.mock('../../../ai/molecular-prompt-notebook', () => ({
   MOLECULAR_PROMPT_NOTEBOOK_ID: 'page-protein-prompt-trials-v1',
   ensureMolecularPromptNotebookCurrent: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./BatchControls', () => ({ MolecularPromptBatchControls: () => null }));
-vi.mock('../../../canvas/public/store', () => ({
+vi.mock('../../../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({
       layout: {

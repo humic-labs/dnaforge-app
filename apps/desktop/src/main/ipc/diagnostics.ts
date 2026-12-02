@@ -1,4 +1,5 @@
-import { mainIpc } from '../../shared/ipc-contract';
+import { handleGroup } from '../../shared/ipc-contract';
+import { diagnosticsContract } from '../../shared/ipc/diagnostics.contract';
 import { app } from 'electron';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -46,16 +47,17 @@ export function registerDiagnosticsHandlers(): void {
   rendererErrorCount = 0;
   previousSnapshots.clear();
 
-  mainIpc.on('diagnostics:renderer-error', (_event, payload: unknown) => {
-    if (rendererErrorCount >= MAX_RENDERER_ERROR_REPORTS) return;
-    rendererErrorCount += 1;
-    const report = (payload ?? {}) as { errorClass?: unknown; source?: unknown };
-    const rawClass = typeof report.errorClass === 'string' ? report.errorClass : 'error';
-    const source = report.source === 'unhandledrejection' ? 'unhandledrejection' : 'error';
-    reportRendererErrorSignal(`renderer_${rawClass}`, `renderer_${source}`);
-  });
-
-  mainIpc.on('diagnostics:breadcrumbs', (event, lines: unknown) => {
-    writeRendererBreadcrumbs(lines, event.sender?.id);
+  handleGroup(diagnosticsContract, {
+    reportRendererError: (_event, payload: unknown) => {
+      if (rendererErrorCount >= MAX_RENDERER_ERROR_REPORTS) return;
+      rendererErrorCount += 1;
+      const report = (payload ?? {}) as { errorClass?: unknown; source?: unknown };
+      const rawClass = typeof report.errorClass === 'string' ? report.errorClass : 'error';
+      const source = report.source === 'unhandledrejection' ? 'unhandledrejection' : 'error';
+      reportRendererErrorSignal(`renderer_${rawClass}`, `renderer_${source}`);
+    },
+    sendBreadcrumbs: (event, lines: unknown) => {
+      writeRendererBreadcrumbs(lines, event.sender?.id);
+    },
   });
 }

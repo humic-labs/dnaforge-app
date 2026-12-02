@@ -43,6 +43,19 @@ describe('structureSourceIdentityKey', () => {
     );
   });
 
+  it('keeps the same renderer for verified document coordinates after saving the first authored view', () => {
+    const sha256 = 'a'.repeat(64);
+    const opened: Structure3dAttrs = {
+      source: 'file',
+      sourceId: 'original coordinates',
+      molecularDocumentId: '3ae84aea-aea5-4366-b717-fedc5d1ff5e2',
+      coordinateSource: { sha256, source: { source: 'file' } },
+    };
+    const saved = { ...opened, coordinateSha256: sha256 };
+    expect(structureKeyOverrideForAttrs(opened)).toBe(structureKeyOverrideForAttrs(saved));
+    expect(structureSourceIdentityKey(opened)).toBe(structureSourceIdentityKey(saved));
+  });
+
   it('uses a verified saved-coordinate digest as a bounded identity', () => {
     const data: Structure3dAttrs = {
       source: 'file',

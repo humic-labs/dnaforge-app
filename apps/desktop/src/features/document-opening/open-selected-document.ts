@@ -1,3 +1,4 @@
+import { isFastaSource } from '../../shared/preserved-fasta';
 import {
   toUserMessage,
   userMessage,
@@ -6,13 +7,13 @@ import {
 } from '@waypoint/user-messages';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../../utils/environment';
 import { useToastStore } from '../../stores/toast-store';
-import type { TabType } from '../canvas/public/types';
-import { useCanvasStore } from '../canvas/public/store';
+import type { TabType } from '../canvas/types';
+import { useCanvasStore } from '../canvas/store';
 import {
   cancelledDocumentOpen,
   type DocumentOpenResult,
   type OpenStrategy,
-} from '../canvas/public/document-presentation';
+} from '../canvas/document-presentation';
 import {
   bindElectronWorkspaceSessionTab,
   closeElectronWorkspaceSessionFile,
@@ -23,7 +24,6 @@ import {
   openDocument,
   resolveFileDocumentKindFromSource,
 } from './open-document';
-import { inferCatalogFileKind } from '../../shared/catalog-file-kind';
 import { TRACK_VIEW_SUFFIX } from '../../shared/track-view';
 import {
   admitGenomeViewFileOpen,
@@ -47,9 +47,10 @@ export async function openSelectedDocument(
   let legacyFasta = false;
   const name = userMessageValue(label || path.split(/[\\/]/).at(-1) || 'This file');
   try {
-    if (inferCatalogFileKind(path) === 'fasta') {
+    if (isFastaSource(path)) {
       const sourceKind = await resolveFileDocumentKindFromSource({ kind: 'file', path, tabType });
       if (sourceKind === 'protein' || sourceKind === 'sequence') acceptedTabType = sourceKind;
+      if (sourceKind === 'fasta-collection') acceptedTabType = 'file';
       legacyFasta = sourceKind === 'legacy-fasta';
     }
     if (signal?.aborted) return cancelledDocumentOpen();
@@ -88,7 +89,7 @@ export async function openSelectedDocument(
     return { status: 'blocked', message };
   }
   if (signal?.aborted || (pendingTrackView && !admitGenomeViewFileOpen(pendingTrackView))) {
-    if (sessionPath) closeElectronWorkspaceSessionFile(sessionPath);
+    if (sessionPath) closeElectronWorkspaceSessionFile(sessionPath, path);
     return cancelledDocumentOpen();
   }
   const result = trackViewOpening
@@ -106,10 +107,10 @@ export async function openSelectedDocument(
       pendingTrackView.id
     );
   if (result.status === 'presented') {
-    if (sessionPath) bindElectronWorkspaceSessionTab(result.tabId, sessionPath);
+    if (sessionPath) bindElectronWorkspaceSessionTab(result.tabId, sessionPath, path);
     return result;
   }
-  if (sessionPath) closeElectronWorkspaceSessionFile(sessionPath);
+  if (sessionPath) closeElectronWorkspaceSessionFile(sessionPath, path);
   if ('message' in result) {
     console.error('[openSelectedDocument] Document opening failed:', {
       path,

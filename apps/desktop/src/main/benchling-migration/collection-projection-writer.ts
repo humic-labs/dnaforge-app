@@ -4,24 +4,13 @@ import { dirname, join, resolve, sep } from 'node:path';
 import type { NativeWorkspacePlacement } from '../../shared/native-workspace-manifest';
 import { isSafeWorkspaceRelativePath } from './safe-workspace-path';
 import { isProtectedImportReplacementPath } from '../../shared/benchling-import-decision';
-import type {
-  MigrationScope,
-  ValidationScopedBoundarySourceIdMode,
-} from '../../shared/benchling-migration';
+import type { MigrationScope } from '../../shared/benchling-migration';
 import {
   serializeCollectionProjection,
   type CollectionProjection,
   type NativeCollectionDocument,
   type ScopedFolderMetadata,
 } from './collection-projection';
-import {
-  SCOPED_BOUNDARY_EVIDENCE_PATH,
-  parseScopedBoundaryEvidenceV1,
-  serializeScopedBoundaryEvidenceV1,
-  type ScopedBoundaryEvidenceV1,
-} from './scoped-boundary-evidence';
-
-export { SCOPED_BOUNDARY_EVIDENCE_PATH } from './scoped-boundary-evidence';
 
 export const COLLECTION_PROJECTION_MANIFEST_PATH = '.dnaforge/migration/collection-projection.json';
 export const SCOPED_FOLDER_BOUNDARY_PATH = '.dnaforge/migration/scoped-folder-boundary.json';
@@ -208,48 +197,6 @@ export async function readScopedFolderBoundary(input: {
     throw new Error('Persisted scoped folder boundary does not match this migration run.');
   }
   return boundary.folders;
-}
-
-export async function persistScopedBoundaryEvidence(input: {
-  workspacePath: string;
-  evidence: ScopedBoundaryEvidenceV1;
-  sourceIdMode?: ValidationScopedBoundarySourceIdMode;
-}): Promise<void> {
-  const workspacePath = resolve(input.workspacePath);
-  const serialized = serializeScopedBoundaryEvidenceV1(input.evidence, {
-    sourceIdMode: input.sourceIdMode,
-  });
-  try {
-    const existing = await readFile(join(workspacePath, SCOPED_BOUNDARY_EVIDENCE_PATH), 'utf8');
-    if (existing !== serialized) {
-      throw new Error('The persisted scoped boundary evidence is immutable.');
-    }
-    return;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-  await atomicWriteContained(workspacePath, SCOPED_BOUNDARY_EVIDENCE_PATH, serialized);
-}
-
-export async function readScopedBoundaryEvidence(input: {
-  workspacePath: string;
-  runId: string;
-  scope: Exclude<MigrationScope, { kind: 'file' }>;
-  sourceAccountHash: string;
-  sourceIdMode?: ValidationScopedBoundarySourceIdMode;
-}): Promise<ScopedBoundaryEvidenceV1> {
-  const evidence = parseScopedBoundaryEvidenceV1(
-    await readFile(join(resolve(input.workspacePath), SCOPED_BOUNDARY_EVIDENCE_PATH), 'utf8'),
-    { sourceIdMode: input.sourceIdMode }
-  );
-  if (
-    evidence.runId !== input.runId ||
-    JSON.stringify(evidence.scope) !== JSON.stringify(input.scope) ||
-    evidence.sourceAccountHash !== input.sourceAccountHash
-  ) {
-    throw new Error('Persisted scoped boundary evidence does not match this migration run.');
-  }
-  return evidence;
 }
 
 export function nativeCollectionDocumentPath(

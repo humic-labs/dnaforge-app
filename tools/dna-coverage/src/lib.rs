@@ -3,9 +3,12 @@ use std::collections::BinaryHeap;
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rust_htslib::bam::{self, record::Cigar, IndexedReader, Read};
 use serde::Serialize;
+
+static TEMP_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -46,13 +49,14 @@ pub struct MaxPoolBuilder {
     end: i64,
     bins: usize,
     bin_size: usize,
-    delta: Vec<i32>,
+    intervals: Vec<(i64, i64)>,
 }
 
 struct StreamingPeakBins {
-    chrom_length: i64,
+    start: i64,
+    end: i64,
     base_bin_bp: i64,
-    values: Vec<f32>,
+    values: Vec<u32>,
     active_ends: BinaryHeap<Reverse<i64>>,
     cursor: i64,
 }
@@ -61,28 +65,37 @@ impl StreamingPeakBins {
     fn new(chrom_length: i64, base_bins: usize) -> anyhow::Result<Self> {
         anyhow::ensure!(chrom_length > 0, "chromosome length must be positive");
         anyhow::ensure!(base_bins > 0, "base-bins must be positive");
+        let base_bin_bp = ceil_div_i64(chrom_length, i64::try_from(base_bins)?)?.max(1);
+        Self::new_window(0, chrom_length, base_bins, base_bin_bp)
+    }
+
+    fn new_window(start: i64, end: i64, bins: usize, bin_bp: i64) -> anyhow::Result<Self> {
+        anyhow::ensure!(end > start, "end must be greater than start");
+        anyhow::ensure!(bins > 0, "bins must be positive");
+        anyhow::ensure!(bin_bp > 0, "bin-size must be positive");
         Ok(Self {
-            chrom_length,
-            base_bin_bp: ceil_div_i64(chrom_length, i64::try_from(base_bins)?).max(1),
-            values: vec![0_f32; base_bins],
+            start,
+            end,
+            base_bin_bp: bin_bp,
+            values: vec![0_u32; bins],
             active_ends: BinaryHeap::new(),
-            cursor: 0,
+            cursor: start,
         })
     }
 
-    fn record_segment(&mut self, end: i64) -> anyhow::Result<()> {
-        if end <= self.cursor || self.active_ends.is_empty() {
-            self.cursor = end.max(self.cursor);
+    fn record_segment(&mut self, seg_end: i64) -> anyhow::Result<()> {
+        if seg_end <= self.cursor || self.active_ends.is_empty() {
+            self.cursor = seg_end.max(self.cursor);
             return Ok(());
         }
-        let first = usize::try_from(self.cursor / self.base_bin_bp)?;
-        let last =
-            usize::try_from((end - 1) / self.base_bin_bp)?.min(self.values.len().saturating_sub(1));
-        let depth = self.active_ends.len() as f32;
+        let max_bin = self.values.len().saturating_sub(1);
+        let first = usize::try_from((self.cursor - self.start) / self.base_bin_bp)?.min(max_bin);
+        let last = usize::try_from((seg_end - 1 - self.start) / self.base_bin_bp)?.min(max_bin);
+        let depth = u32::try_from(self.active_ends.len()).unwrap_or(u32::MAX);
         for value in &mut self.values[first..=last] {
-            *value = value.max(depth);
+            *value = (*value).max(depth);
         }
-        self.cursor = end;
+        self.cursor = seg_end;
         Ok(())
     }
 
@@ -93,7 +106,7 @@ impl StreamingPeakBins {
             position,
             self.cursor
         );
-        let target = position.min(self.chrom_length);
+        let target = position.min(self.end);
         while let Some(&Reverse(next_end)) = self.active_ends.peek() {
             if next_end > target {
                 break;
@@ -107,8 +120,8 @@ impl StreamingPeakBins {
     }
 
     fn add_interval(&mut self, raw_start: i64, raw_end: i64) -> anyhow::Result<()> {
-        let start = raw_start.max(0).min(self.chrom_length);
-        let end = raw_end.max(0).min(self.chrom_length);
+        let start = raw_start.max(self.start).min(self.end);
+        let end = raw_end.max(self.start).min(self.end);
         anyhow::ensure!(
             start >= self.cursor,
             "alignment records are not coordinate-sorted: {} followed {}",
@@ -123,8 +136,13 @@ impl StreamingPeakBins {
     }
 
     fn finish(mut self) -> anyhow::Result<Vec<f32>> {
-        self.advance_to(self.chrom_length)?;
-        Ok(self.values)
+        self.advance_to(self.end)?;
+        Ok(self.values.into_iter().map(|v| v as f32).collect())
+    }
+
+    fn finish_f64(mut self) -> anyhow::Result<Vec<f64>> {
+        self.advance_to(self.end)?;
+        Ok(self.values.into_iter().map(f64::from).collect())
     }
 }
 
@@ -139,7 +157,7 @@ impl MaxPoolBuilder {
             end,
             bins,
             bin_size: coverage_bin_size(span, bins),
-            delta: vec![0_i32; span + 1],
+            intervals: Vec::new(),
         })
     }
 
@@ -153,7 +171,7 @@ impl MaxPoolBuilder {
             end,
             bins: ceil_div_usize(span, bin_size).max(1),
             bin_size,
-            delta: vec![0_i32; span + 1],
+            intervals: Vec::new(),
         })
     }
 
@@ -163,26 +181,20 @@ impl MaxPoolBuilder {
         if clipped_end <= clipped_start {
             return Ok(());
         }
-        let lo = usize::try_from(clipped_start - self.start)?;
-        let hi = usize::try_from(clipped_end - self.start)?;
-        self.delta[lo] += 1;
-        self.delta[hi] -= 1;
+        self.intervals.push((clipped_start, clipped_end));
         Ok(())
     }
 
-    pub fn finish(self) -> Vec<f64> {
-        let span = usize::try_from(self.end - self.start).expect("validated span");
-        let mut out = vec![0_f64; self.bins];
-        let mut depth = 0_i32;
-        for (offset, change) in self.delta.iter().take(span).enumerate() {
-            depth += *change;
-            if depth <= 0 {
-                continue;
-            }
-            let bin = (offset / self.bin_size).min(self.bins - 1);
-            out[bin] = out[bin].max(f64::from(depth));
+    pub fn finish(mut self) -> Vec<f64> {
+        self.intervals.sort_unstable();
+        let bin_bp = i64::try_from(self.bin_size).expect("validated bin_size");
+        let mut sweep =
+            StreamingPeakBins::new_window(self.start, self.end, self.bins, bin_bp)
+                .expect("validated window");
+        for (start, end) in self.intervals {
+            sweep.add_interval(start, end).expect("sorted intervals");
         }
-        out
+        sweep.finish_f64().expect("validated finish")
     }
 
     pub fn bin_size(&self) -> usize {
@@ -315,24 +327,48 @@ fn coverage_tile_from_bam_with_optional_bin_size(
     bins: usize,
     bin_size: Option<usize>,
 ) -> anyhow::Result<CoverageTile> {
+    anyhow::ensure!(end > start, "end must be greater than start");
+    let span = usize::try_from(end - start)?;
+    let (actual_bins, resolved_bin_size) = match bin_size {
+        Some(size) => {
+            anyhow::ensure!(size > 0, "bin-size must be positive");
+            (ceil_div_usize(span, size).max(1), size)
+        }
+        None => {
+            anyhow::ensure!(bins > 0, "bins must be positive");
+            (bins, coverage_bin_size(span, bins))
+        }
+    };
+
     let mut reader = open_indexed_reader(bam_path, index_path, reference_fasta, 1)?;
     reader.fetch((chrom, start, end))?;
 
-    let mut builder = match bin_size {
-        Some(size) => MaxPoolBuilder::new_with_bin_size(start, end, size)?,
-        None => MaxPoolBuilder::new(start, end, bins)?,
-    };
+    let mut sweep = StreamingPeakBins::new_window(
+        start,
+        end,
+        actual_bins,
+        i64::try_from(resolved_bin_size)?,
+    )?;
+    let mut pending_blocks = BinaryHeap::new();
     let mut record = bam::Record::new();
     while let Some(result) = reader.read(&mut record) {
         result?;
         if record.is_unmapped() || record.is_secondary() || record.is_supplementary() {
             continue;
         }
-        for_each_aligned_block(&record, |start, end| builder.add_interval(start, end))?;
+        drain_pending_blocks(&mut pending_blocks, &mut sweep, record.pos().max(start))?;
+        for_each_aligned_block(&record, |blk_start, blk_end| {
+            let clipped_start = blk_start.max(start);
+            let clipped_end = blk_end.min(end);
+            if clipped_end > clipped_start {
+                pending_blocks.push(Reverse((clipped_start, clipped_end)));
+            }
+            Ok(())
+        })?;
     }
+    drain_pending_blocks(&mut pending_blocks, &mut sweep, i64::MAX)?;
 
-    let bin_size = builder.bin_size();
-    let values = builder.finish();
+    let values = sweep.finish_f64()?;
     let max_depth = values.iter().copied().fold(0_f64, f64::max);
 
     Ok(CoverageTile {
@@ -340,7 +376,7 @@ fn coverage_tile_from_bam_with_optional_bin_size(
         start,
         end,
         bins: values,
-        bin_size,
+        bin_size: resolved_bin_size,
         max_depth,
         provenance: CoverageProvenance {
             method: "rust-htslib-window-peak".to_string(),
@@ -355,12 +391,10 @@ pub fn build_base_layer_from_bam(
     reference_fasta: Option<&Path>,
     chrom: &str,
     base_bins: usize,
-    window_bp: i64,
     threads: usize,
     out_path: &Path,
 ) -> anyhow::Result<BaseLayerSummary> {
     anyhow::ensure!(base_bins > 0, "base-bins must be positive");
-    anyhow::ensure!(window_bp > 0, "window-bp must be positive");
     anyhow::ensure!(threads > 0, "threads must be positive");
 
     let mut reader = open_indexed_reader(bam_path, index_path, reference_fasta, threads)?;
@@ -429,10 +463,16 @@ pub fn atomic_write_npy_f32(path: &Path, values: &[f32]) -> anyhow::Result<()> {
         .file_name()
         .ok_or_else(|| anyhow::anyhow!("output path has no file name"))?
         .to_string_lossy();
-    let tmp_path = path.with_file_name(format!("{file_name}.tmp"));
-    write_npy_f32(&tmp_path, values)?;
-    fs::rename(&tmp_path, path)?;
-    Ok(())
+    let seq = TEMP_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = path.with_file_name(format!(".{file_name}.{}.{seq}.tmp", std::process::id()));
+    let write_result = write_npy_f32(&tmp_path, values).and_then(|()| {
+        fs::rename(&tmp_path, path)?;
+        Ok(())
+    });
+    if write_result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    write_result
 }
 
 fn write_npy_f32(path: &Path, values: &[f32]) -> anyhow::Result<()> {
@@ -466,8 +506,11 @@ pub fn ceil_div_usize(value: usize, divisor: usize) -> usize {
     value.div_ceil(divisor)
 }
 
-fn ceil_div_i64(value: i64, divisor: i64) -> i64 {
-    (value + divisor - 1) / divisor
+fn ceil_div_i64(value: i64, divisor: i64) -> anyhow::Result<i64> {
+    anyhow::ensure!(value >= 0, "ceil_div_i64 value must be non-negative");
+    anyhow::ensure!(divisor > 0, "ceil_div_i64 divisor must be positive");
+    let quotient = u64::try_from(value)?.div_ceil(u64::try_from(divisor)?);
+    Ok(i64::try_from(quotient)?)
 }
 
 #[cfg(test)]
@@ -658,12 +701,12 @@ mod tests {
         assert_eq!(clipped.bins, expected[3..13]);
         let output = directory.join("base.npy");
         let summary =
-            build_base_layer_from_bam(&path, None, None, "chrT", 32, 32, 1, &output).unwrap();
+            build_base_layer_from_bam(&path, None, None, "chrT", 32, 1, &output).unwrap();
         assert_eq!(summary.aligned_base_count, 35);
         assert_eq!(summary.mean_depth, 35.0 / 32.0);
         let coarse_output = directory.join("coarse.npy");
         let coarse_summary =
-            build_base_layer_from_bam(&path, None, None, "chrT", 4, 32, 1, &coarse_output).unwrap();
+            build_base_layer_from_bam(&path, None, None, "chrT", 4, 1, &coarse_output).unwrap();
         assert_eq!(
             coarse_summary.aligned_base_count,
             summary.aligned_base_count
@@ -682,5 +725,51 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn max_pool_handles_huge_chromosome_span_without_per_base_allocation() {
+        let bins = max_pool_intervals(
+            0,
+            250_000_000,
+            1_000,
+            &[
+                (125_000_010, 125_000_110),
+                (100, 200),
+                (125_000_050, 125_000_150),
+            ],
+        );
+        assert_eq!(bins.len(), 1_000);
+        assert_eq!(bins[0], 1.0);
+        assert_eq!(bins[500], 2.0);
+        assert_eq!(bins[999], 0.0);
+    }
+
+    #[test]
+    fn ceil_div_i64_does_not_overflow_near_i64_max() {
+        assert_eq!(ceil_div_i64(i64::MAX, 2).unwrap(), (i64::MAX / 2) + 1);
+        assert_eq!(ceil_div_i64(i64::MAX, i64::MAX).unwrap(), 1);
+        assert!(ceil_div_i64(-1, 2).is_err());
+        assert!(ceil_div_i64(10, 0).is_err());
+    }
+
+    #[test]
+    fn atomic_write_cleans_up_temp_file_on_rename_failure() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("dna-coverage-cleanup-{suffix}"));
+        let target_is_dir = dir.join("dest.npy");
+        fs::create_dir_all(&target_is_dir).unwrap();
+
+        assert!(atomic_write_npy_f32(&target_is_dir, &[1.0, 2.0]).is_err());
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover tmp files: {leftovers:?}");
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -14,7 +14,7 @@ import {
   isAbsolutePathLike,
   isPathInsideBoundary,
   pathRelativeToBoundary,
-} from '../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { AGENT_CHAT_FILES_LABEL } from '../../shared/agent-chat-files';
 
 let agentChatFilesRoot: string | null = null;

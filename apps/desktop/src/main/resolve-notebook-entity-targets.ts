@@ -10,7 +10,7 @@ import type {
   EntityDiscoveryResolution,
   EntityDiscoveryResolveRequest,
 } from '../shared/entity-discovery';
-import { limsEntityFromRow, type LimsEntityRow } from '../shared/lims';
+import { limsEntityFromRow, type LimsEntityRow } from '@waypoint/scientific-artifacts/shared/lims';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
 import { readBoundPrimerArtifact } from '../shared/primers/primer-artifact';
 import { registryRepresentationForEntity } from '../shared/registry-entity-opening';

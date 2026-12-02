@@ -11,6 +11,10 @@ from dnaforge_annotation.contract import AnnotationRequest, AnnotationResult
 from dnaforge_annotation.identity import annotation_input_revision
 
 from src.control_plane import ControlPlaneStore
+from src.operation_kinds.annotation.recorded import (
+    RecordedAnnotationImport,
+    prepare_recorded_annotation_import,
+)
 from src.operations import (
     ActorKind,
     ClientChannel,
@@ -23,10 +27,6 @@ from src.operations import (
     OperationResultStorageFull,
     OperationState,
     SubmissionConflict,
-)
-from src.recorded_annotation_operations import (
-    RecordedAnnotationImport,
-    prepare_recorded_annotation_import,
 )
 
 

@@ -7,7 +7,7 @@ import type {
   StructureBinding,
   StructureCoordinateRevisionPin,
   StructureViewIdentity,
-} from '../../page/public/embeds/structure3d/types';
+} from '../../page/embeds/structure3d/types';
 import type { StructureLinkResidueTarget } from '../state/use-structure-link-registry';
 import type { StructureDrawerRequest } from '../types/structure-drawer';
 import { canonicalJsonWithArrays, sha256Hex } from '../api/protein-identity';

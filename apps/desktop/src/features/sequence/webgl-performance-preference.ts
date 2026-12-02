@@ -1,4 +1,3 @@
-import { subscribeAdministrationSettings } from '../../lib/administration-client';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import {
@@ -11,11 +10,16 @@ import {
   beginAppearanceObservation,
   observeAppearanceDecision,
 } from '../../lib/appearance-observation';
+import {
+  createAsyncPreferenceQueueRunner,
+  createNativeAdministrationSubscription,
+} from '../../lib/create-administration-preference-store';
 import { isDesktopRuntime } from '../../utils/environment';
 
 export const WEBGL_PERFORMANCE_SETTING_KEY = 'sequence_webgl_performance_preference';
 export const WEBGL_PERFORMANCE_SETTING_EVENT = 'dnaforge:webgl-performance-preference';
 export const DEFAULT_WEBGL_PERFORMANCE_PREFERENCE: SequenceWebGLPerformancePreference = 'auto';
+
 export function normalizeWebGLPerformancePreference(
   value: unknown
 ): SequenceWebGLPerformancePreference | null {
@@ -24,48 +28,20 @@ export function normalizeWebGLPerformancePreference(
     ? (value as SequenceWebGLPerformancePreference)
     : null;
 }
+
 interface WebGLPreferenceState extends AppearanceResult {
   value: SequenceWebGLPerformancePreference;
   hydrated: boolean;
 }
+
 export const useWebGLPreferenceStore = create<WebGLPreferenceState>(() => ({
   value: DEFAULT_WEBGL_PERFORMANCE_PREFERENCE,
   revision: 0,
   phase: 'idle',
   hydrated: false,
 }));
-let writes: Promise<void> = Promise.resolve();
-let hydration: Promise<void> | null = null;
-let nativeWebGLSubscribed = false;
-function subscribeNativeWebGL(): void {
-  if (nativeWebGLSubscribed) return;
-  subscribeAdministrationSettings((snapshot) => {
-    if (!snapshot.adopted.includes('webglPerformance')) return;
-    const state = useWebGLPreferenceStore.getState();
-    if (
-      (state.phase === 'applying' || state.phase === 'saving') &&
-      state.value !== snapshot.values.webglPerformance
-    )
-      return;
-    const revision =
-      state.phase === 'applying' || state.phase === 'saving' || state.phase === 'loading'
-        ? state.revision
-        : state.revision + 1;
-    useWebGLPreferenceStore.setState({
-      revision,
-      hydrated: true,
-      phase: !snapshot.unsavedKeys.includes('webglPerformance') ? 'saved' : 'unsaved',
-    });
-    if (state.value !== snapshot.values.webglPerformance) {
-      try {
-        publish(snapshot.values.webglPerformance, revision);
-      } catch {
-        useWebGLPreferenceStore.setState({ phase: 'apply_failed' });
-      }
-    }
-  });
-  nativeWebGLSubscribed = true;
-}
+
+const queue = createAsyncPreferenceQueueRunner();
 
 function publish(value: SequenceWebGLPerformancePreference, revision: number): boolean {
   if (useWebGLPreferenceStore.getState().revision !== revision) return false;
@@ -76,8 +52,39 @@ function publish(value: SequenceWebGLPerformancePreference, revision: number): b
   );
   return useWebGLPreferenceStore.getState().revision === revision;
 }
+
+const nativeSubscription = createNativeAdministrationSubscription((snapshot) => {
+  if (!snapshot.adopted.includes('webglPerformance')) return;
+  const state = useWebGLPreferenceStore.getState();
+  if (
+    (state.phase === 'applying' || state.phase === 'saving') &&
+    state.value !== snapshot.values.webglPerformance
+  )
+    return;
+  const revision =
+    state.phase === 'applying' || state.phase === 'saving' || state.phase === 'loading'
+      ? state.revision
+      : state.revision + 1;
+  useWebGLPreferenceStore.setState({
+    revision,
+    hydrated: true,
+    phase: !snapshot.unsavedKeys.includes('webglPerformance') ? 'saved' : 'unsaved',
+  });
+  if (state.value !== snapshot.values.webglPerformance) {
+    try {
+      publish(snapshot.values.webglPerformance, revision);
+    } catch {
+      useWebGLPreferenceStore.setState({ phase: 'apply_failed' });
+    }
+  }
+});
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => nativeSubscription.dispose());
+}
+
 function save(value: SequenceWebGLPerformancePreference, retry: boolean): Promise<void> {
-  if (isDesktopRuntime()) subscribeNativeWebGL();
+  if (isDesktopRuntime()) nativeSubscription.ensureSubscribed();
   const previous = useWebGLPreferenceStore.getState();
   const revision = previous.revision + 1;
   const apply = !retry || previous.phase === 'apply_failed';
@@ -98,7 +105,7 @@ function save(value: SequenceWebGLPerformancePreference, retry: boolean): Promis
     } else observation.end('preference_superseded');
     return Promise.resolve();
   }
-  const perform = async () => {
+  return queue.enqueue(async () => {
     if (!current()) {
       observation.end('preference_superseded');
       return;
@@ -123,10 +130,9 @@ function save(value: SequenceWebGLPerformancePreference, retry: boolean): Promis
       useWebGLPreferenceStore.setState({ phase: 'unsaved' });
       observation.end('preference_unsaved', true);
     }
-  };
-  writes = writes.then(perform, perform);
-  return writes;
+  });
 }
+
 export function setWebGLPerformancePreference(value: unknown): Promise<void> {
   const next = normalizeWebGLPerformancePreference(value);
   if (!next) {
@@ -139,14 +145,16 @@ export function setWebGLPerformancePreference(value: unknown): Promise<void> {
   }
   return save(next, false);
 }
+
 export function retryWebGLPerformancePreference(): Promise<void> {
   const state = useWebGLPreferenceStore.getState();
   if (state.phase === 'read_failed') return hydrateWebGLPerformancePreference(true);
   if (state.phase !== 'unsaved' && state.phase !== 'apply_failed') return Promise.resolve();
   return save(state.value, true);
 }
+
 export function hydrateWebGLPerformancePreference(refresh = false): Promise<void> {
-  if (isDesktopRuntime()) subscribeNativeWebGL();
+  if (isDesktopRuntime()) nativeSubscription.ensureSubscribed();
   const state = useWebGLPreferenceStore.getState();
   if (
     state.phase === 'unsaved' ||
@@ -154,60 +162,54 @@ export function hydrateWebGLPerformancePreference(refresh = false): Promise<void
     state.phase === 'apply_failed' ||
     state.phase === 'temporary'
   )
-    return writes;
-  if (hydration) return hydration;
-  if (state.hydrated && !refresh) return Promise.resolve();
+    return queue.getWrites();
   const revision = state.revision;
-  const observation = beginAppearanceObservation('appearance_webgl', 'restore');
-  if (useWebGLPreferenceStore.getState().revision !== revision) {
-    observation.end('preference_superseded');
-    return Promise.resolve();
-  }
-  useWebGLPreferenceStore.setState({ phase: 'loading' });
-  const work = async () => {
-    try {
-      const stored = await getSetting(WEBGL_PERFORMANCE_SETTING_KEY);
-      if (useWebGLPreferenceStore.getState().revision !== revision) {
-        observation.end('preference_superseded');
-        return;
+  return queue.runHydration(
+    async (observation) => {
+      try {
+        const stored = await getSetting(WEBGL_PERFORMANCE_SETTING_KEY);
+        if (useWebGLPreferenceStore.getState().revision !== revision) {
+          observation.end('preference_superseded');
+          return;
+        }
+        const durable = normalizeWebGLPerformancePreference(stored);
+        if (!publish(durable ?? DEFAULT_WEBGL_PERFORMANCE_PREFERENCE, revision)) {
+          observation.end('preference_superseded');
+          return;
+        }
+        const persisted = durable !== null && isDesktopRuntime();
+        useWebGLPreferenceStore.setState({
+          hydrated: true,
+          phase: durable === null ? 'idle' : persisted ? 'saved' : 'temporary',
+        });
+        observation.end(
+          durable === null
+            ? 'preference_system_applied'
+            : persisted
+              ? 'preference_restored'
+              : 'preference_temporary'
+        );
+      } catch {
+        if (useWebGLPreferenceStore.getState().revision !== revision) {
+          observation.end('preference_superseded');
+          return;
+        }
+        useWebGLPreferenceStore.setState({ phase: 'read_failed' });
+        observation.end('preference_read_failed', true);
       }
-      const durable = normalizeWebGLPerformancePreference(stored);
-      if (!publish(durable ?? DEFAULT_WEBGL_PERFORMANCE_PREFERENCE, revision)) {
-        observation.end('preference_superseded');
-        return;
-      }
-      const persisted = durable !== null && isDesktopRuntime();
-      useWebGLPreferenceStore.setState({
-        hydrated: true,
-        phase: durable === null ? 'idle' : persisted ? 'saved' : 'temporary',
-      });
-      observation.end(
-        durable === null
-          ? 'preference_system_applied'
-          : persisted
-            ? 'preference_restored'
-            : 'preference_temporary'
-      );
-    } catch {
-      if (useWebGLPreferenceStore.getState().revision !== revision) {
-        observation.end('preference_superseded');
-        return;
-      }
-      useWebGLPreferenceStore.setState({ phase: 'read_failed' });
-      observation.end('preference_read_failed', true);
-    }
-  };
-  const pending = work();
-  hydration = pending;
-  void pending.finally(() => {
-    if (hydration === pending) hydration = null;
-  });
-  return pending;
+    },
+    'appearance_webgl',
+    () => !state.hydrated || refresh,
+    () => useWebGLPreferenceStore.setState({ phase: 'loading' }),
+    () => useWebGLPreferenceStore.getState().revision === revision
+  );
 }
+
 export async function readStoredWebGLPerformancePreference(): Promise<SequenceWebGLPerformancePreference> {
   await hydrateWebGLPerformancePreference();
   return useWebGLPreferenceStore.getState().value;
 }
+
 export function useWebGLPerformancePreference(): SequenceWebGLPerformancePreference {
   const value = useWebGLPreferenceStore((state) => state.value);
   useEffect(() => {
@@ -217,7 +219,7 @@ export function useWebGLPerformancePreference(): SequenceWebGLPerformancePrefere
       void setWebGLPerformancePreference(detail?.value);
     };
     window.addEventListener(WEBGL_PERFORMANCE_SETTING_EVENT, onPreference);
-    void hydrateWebGLPerformancePreference(true);
+    void hydrateWebGLPerformancePreference(false);
     return () => window.removeEventListener(WEBGL_PERFORMANCE_SETTING_EVENT, onPreference);
   }, []);
   return value;

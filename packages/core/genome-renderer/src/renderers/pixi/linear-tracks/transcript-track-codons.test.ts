@@ -156,7 +156,7 @@ describe('imported transcript codon rendering', () => {
     const record = {
       ...codingRecord,
       cds: [
-        { start: 99, end: 130, phase: 1 as const },
+        { start: 99, end: 130, phase: 2 as const },
         { start: 150, end: 176 },
       ],
       extra: { exonFrames: '1,0,', transl_table: '2' },
@@ -172,14 +172,27 @@ describe('imported transcript codon rendering', () => {
           strand: '-',
           cds: [
             { start: 99, end: 130, phase: 0 },
-            { start: 150, end: 176, phase: 1 },
+            { start: 150, end: 176, phase: 2 },
           ],
         },
         3,
         0
       ).qualifiers?.codon_start
     ).toBe('3');
-    expect(adapt({ ...record, extra: {} }, 3, 0).qualifiers?.codon_start).toBe('2');
+    expect(
+      adapt(
+        {
+          ...record,
+          cds: [
+            { start: 99, end: 130, phase: 1 },
+            { start: 150, end: 176 },
+          ],
+          extra: {},
+        },
+        3,
+        0
+      ).qualifiers?.codon_start
+    ).toBe('2');
   });
 
   it('refreshes amino acids when the indexed reference window is replaced', () => {

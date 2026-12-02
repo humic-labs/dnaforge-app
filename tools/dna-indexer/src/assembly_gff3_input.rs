@@ -83,9 +83,10 @@ pub fn ingest_assembly_gff3(
     let result = thread::scope(|scope| {
         let split = scope.spawn(|| {
             let _t = crate::timing::span("split_gff3");
-            let semantic_candidates = split_gff3_once(gff3_path, &plan.contigs, &split_root);
-            split_done.open(semantic_candidates.is_ok());
-            semantic_candidates
+            let mut guard = SplitGateGuard::new(&split_done);
+            let split_result = split_gff3_once(gff3_path, &plan.contigs, &split_root);
+            guard.complete(split_result.is_ok());
+            split_result
         });
         let fasta = {
             let _t = crate::timing::span("fasta_and_finalize");
@@ -99,10 +100,8 @@ pub fn ingest_assembly_gff3(
                 &split_done,
             )
         };
-        let semantic_candidates = split.join().map_err(|_| anyhow!("GFF3 split panicked"))??;
-        let mut outcome = fasta?;
-        outcome.semantic_candidates = semantic_candidates;
-        Ok(outcome)
+        split.join().map_err(|_| anyhow!("GFF3 split panicked"))??;
+        fasta
     });
 
     let split_cleanup = fs::remove_dir_all(&split_root);
@@ -128,7 +127,7 @@ fn split_gff3_once(
     gff3_path: &Path,
     contigs: &[AssemblyContigMapping],
     split_root: &Path,
-) -> Result<Vec<AssemblySemanticCandidate>> {
+) -> Result<()> {
     let by_source: HashMap<&str, &AssemblyContigMapping> = contigs
         .iter()
         .map(|contig| (contig.source_seq_id.as_str(), contig))
@@ -137,10 +136,12 @@ fn split_gff3_once(
     let mut line = String::new();
     let mut line_number = 0usize;
     let mut saw_version = false;
+    let mut globally_circular = false;
+    let mut circular_seqids = HashSet::new();
     let mut seen_seqids = HashSet::new();
     let mut sequence_regions = HashSet::new();
     let mut writers = SpoolWriterPool::new(MAX_OPEN_SPOOL_FILES);
-    let mut semantic_candidates = Vec::new();
+    let mut semantic_candidate_rows = 0usize;
     let mut spool_paths: HashMap<&str, std::path::PathBuf> = HashMap::new();
 
     loop {
@@ -168,6 +169,10 @@ fn split_gff3_once(
                 "{}:{line_number}: embedded FASTA is ambiguous when an external manifest FASTA is supplied",
                 gff3_path.display()
             ));
+        }
+        if raw == "##dna-indexer-topology circular" {
+            globally_circular = true;
+            continue;
         }
         if let Some(region) = raw.strip_prefix("##sequence-region ") {
             let fields: Vec<&str> = region.split_ascii_whitespace().collect();
@@ -231,13 +236,17 @@ fn split_gff3_once(
             Err(error) => {
                 let seqid = raw.split('\t').next().unwrap_or("");
                 repaired_line = by_source.get(seqid).and_then(|mapping| {
+                    let topology = match mapping.circular {
+                        Some(true) => Topology::Circular,
+                        Some(false) => Topology::Linear,
+                        None if globally_circular || circular_seqids.contains(seqid) => {
+                            Topology::Circular
+                        }
+                        None => Topology::Linear,
+                    };
                     repair_reversed_circular_virtual_interval(
                         raw,
-                        if mapping.circular == Some(true) {
-                            Topology::Circular
-                        } else {
-                            Topology::Linear
-                        },
+                        topology,
                         Some(&mapping.expected_length_bp),
                     )
                 });
@@ -257,19 +266,17 @@ fn split_gff3_once(
                 row.seqid
             )
         })?;
+        if row.is_circular_region {
+            circular_seqids.insert(row.seqid.to_string());
+        }
         if is_semantic_candidate_type(row.feature_type) {
-            if semantic_candidates.len() >= MAX_SEMANTIC_CANDIDATES {
+            if semantic_candidate_rows >= MAX_SEMANTIC_CANDIDATES {
                 return Err(anyhow!(
                     "{}:{line_number}: semantic candidate count exceeds bounded limit {MAX_SEMANTIC_CANDIDATES}",
                     gff3_path.display()
                 ));
             }
-            semantic_candidates.push(AssemblySemanticCandidate {
-                source_seq_id: row.seqid.to_string(),
-                feature_type: row.feature_type.to_string(),
-                start: row.start,
-                end: row.end,
-            });
+            semantic_candidate_rows += 1;
         }
         if !seen_seqids.contains(row.seqid) {
             seen_seqids.insert(row.seqid.to_string());
@@ -277,7 +284,7 @@ fn split_gff3_once(
         let spool_path = spool_paths
             .entry(mapping.name.as_str())
             .or_insert_with(|| split_root.join(format!("{}.gff3", mapping.name)));
-        writers.write_line(&mapping.name, spool_path, raw)?;
+        writers.write_line(&mapping.name, spool_path, raw, globally_circular)?;
     }
     writers.finish()?;
     if !saw_version {
@@ -292,7 +299,7 @@ fn split_gff3_once(
             ));
         }
     }
-    Ok(semantic_candidates)
+    Ok(())
 }
 
 fn is_semantic_candidate_type(feature_type: &str) -> bool {
@@ -318,6 +325,14 @@ impl SplitGate {
         self.opened.notify_all();
     }
 
+    fn failed(&self) -> bool {
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *state == Some(false)
+    }
+
     fn wait(&self) -> bool {
         let mut state = self
             .state
@@ -335,6 +350,33 @@ impl SplitGate {
     }
 }
 
+struct SplitGateGuard<'a> {
+    gate: &'a SplitGate,
+    completed: bool,
+}
+
+impl<'a> SplitGateGuard<'a> {
+    fn new(gate: &'a SplitGate) -> Self {
+        Self {
+            gate,
+            completed: false,
+        }
+    }
+
+    fn complete(&mut self, succeeded: bool) {
+        self.completed = true;
+        self.gate.open(succeeded);
+    }
+}
+
+impl Drop for SplitGateGuard<'_> {
+    fn drop(&mut self) {
+        if !self.completed {
+            self.gate.open(false);
+        }
+    }
+}
+
 fn ingest_fasta_once(
     fasta_path: &Path,
     gff3_path: &Path,
@@ -345,19 +387,23 @@ fn ingest_fasta_once(
     split_done: &SplitGate,
 ) -> Result<AssemblyIngestOutcome> {
     thread::scope(|scope| {
+        let configured_workers = std::env::var("DNA_INDEXER_FINALIZE_WORKERS")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(MAX_CONTIG_FINALIZE_WORKERS)
+            .max(1);
         let worker_count = thread::available_parallelism()
             .map(|parallelism| parallelism.get())
             .unwrap_or(1)
-            .min(
-                std::env::var("DNA_INDEXER_FINALIZE_WORKERS")
-                    .ok()
-                    .and_then(|value| value.parse().ok())
-                    .unwrap_or(MAX_CONTIG_FINALIZE_WORKERS),
-            )
-            .min(contigs.len());
+            .min(configured_workers)
+            .min(contigs.len().max(1))
+            .max(1);
         let (job_sender, job_receiver) = sync_channel::<ContigFinalizeJob>(0);
         let job_receiver = Arc::new(Mutex::new(job_receiver));
-        let (result_sender, result_receiver) = channel::<(String, Result<AssemblyBundleOutcome>)>();
+        let (result_sender, result_receiver) = channel::<(
+            String,
+            Result<(AssemblyBundleOutcome, Vec<AssemblySemanticCandidate>)>,
+        )>();
         let mut workers = Vec::with_capacity(worker_count);
         for _ in 0..worker_count {
             let job_receiver = Arc::clone(&job_receiver);
@@ -392,12 +438,16 @@ fn ingest_fasta_once(
                 Ok(())
             }));
         }
+        drop(job_receiver);
         drop(result_sender);
 
         let fasta_timer = crate::timing::span("fasta_read_including_waits");
         let mut waiting = std::time::Duration::ZERO;
         let parse_result =
             for_each_assembly_fasta_record(fasta_path, contigs, |mapping, sequence| {
+                if split_done.failed() {
+                    return Err(anyhow!("GFF3 split failed"));
+                }
                 let started = std::time::Instant::now();
                 let sent = job_sender
                     .send(ContigFinalizeJob {
@@ -434,7 +484,10 @@ fn ingest_fasta_once(
             return Err(error);
         }
 
-        let mut outcomes: BTreeMap<String, AssemblyBundleOutcome> = BTreeMap::new();
+        let mut outcomes: BTreeMap<
+            String,
+            (AssemblyBundleOutcome, Vec<AssemblySemanticCandidate>),
+        > = BTreeMap::new();
         for _ in 0..submitted {
             let (source_id, outcome) = result_receiver
                 .recv()
@@ -443,12 +496,19 @@ fn ingest_fasta_once(
         }
 
         let mut bundles = Vec::with_capacity(contigs.len());
+        let mut semantic_candidates = Vec::new();
         for contig in contigs {
-            bundles.push(
-                outcomes
-                    .remove(contig.source_seq_id.as_str())
-                    .expect("every manifest contig produced one outcome"),
-            );
+            let (bundle, contig_candidates) = outcomes
+                .remove(contig.source_seq_id.as_str())
+                .expect("every manifest contig produced one outcome");
+            if semantic_candidates.len() + contig_candidates.len() > MAX_SEMANTIC_CANDIDATES {
+                return Err(anyhow!(
+                    "{}: semantic candidate count exceeds bounded limit {MAX_SEMANTIC_CANDIDATES}",
+                    gff3_path.display()
+                ));
+            }
+            semantic_candidates.extend(contig_candidates);
+            bundles.push(bundle);
         }
         let total_length = bundles.iter().map(|bundle| bundle.length).sum();
         let total_features = bundles.iter().map(|bundle| bundle.feature_count).sum();
@@ -456,7 +516,7 @@ fn ingest_fasta_once(
             bundles,
             total_length,
             total_features,
-            semantic_candidates: Vec::new(),
+            semantic_candidates,
         })
     })
 }
@@ -468,7 +528,7 @@ fn finalize_contig(
     split_root: &Path,
     out_dir: &Path,
     indexer_version: &str,
-) -> Result<AssemblyBundleOutcome> {
+) -> Result<(AssemblyBundleOutcome, Vec<AssemblySemanticCandidate>)> {
     let actual_length = sequence.len() as u64;
     if actual_length != mapping.expected_length_bp {
         return Err(anyhow!(
@@ -510,6 +570,25 @@ fn finalize_contig(
     } = parsed;
     record.length = actual_length;
     record.sequence = sequence;
+    let mut semantic_candidates = Vec::new();
+    for feature in &record.features {
+        if is_semantic_candidate_type(&feature.feature_type) {
+            for interval in &feature.intervals {
+                if semantic_candidates.len() >= MAX_SEMANTIC_CANDIDATES {
+                    return Err(anyhow!(
+                        "{}: semantic candidate count exceeds bounded limit {MAX_SEMANTIC_CANDIDATES}",
+                        source_gff3_path.display()
+                    ));
+                }
+                semantic_candidates.push(AssemblySemanticCandidate {
+                    source_seq_id: mapping.source_seq_id.clone(),
+                    feature_type: feature.feature_type.clone(),
+                    start: interval.start,
+                    end: interval.end,
+                });
+            }
+        }
+    }
     let feature_count = record.features.len() as u64;
     let emit_opts = EmitOpts {
         source_ids: Some(source_ids),
@@ -524,13 +603,16 @@ fn finalize_contig(
     let paths =
         write_bundle_with_opts(&record, out_dir, &mapping.name, indexer_version, &emit_opts)
             .with_context(|| format!("while writing bundle for {}", mapping.source_seq_id))?;
-    Ok(AssemblyBundleOutcome {
-        source_seq_id: mapping.source_seq_id.clone(),
-        name: mapping.name.clone(),
-        length: actual_length,
-        feature_count,
-        paths,
-    })
+    Ok((
+        AssemblyBundleOutcome {
+            source_seq_id: mapping.source_seq_id.clone(),
+            name: mapping.name.clone(),
+            length: actual_length,
+            feature_count,
+            paths,
+        },
+        semantic_candidates,
+    ))
 }
 
 fn ensure_output_targets_absent(out_dir: &Path, contigs: &[AssemblyContigMapping]) -> Result<()> {
@@ -592,7 +674,13 @@ impl SpoolWriterPool {
         }
     }
 
-    fn write_line(&mut self, key: &str, path: &Path, line: &str) -> Result<()> {
+    fn write_line(
+        &mut self,
+        key: &str,
+        path: &Path,
+        line: &str,
+        globally_circular: bool,
+    ) -> Result<()> {
         self.tick += 1;
         if !self.open.contains_key(key) {
             if self.open.len() >= self.max_open {
@@ -614,6 +702,9 @@ impl SpoolWriterPool {
             let mut writer = BufWriter::new(file);
             if is_new {
                 writer.write_all(b"##gff-version 3\n")?;
+                if globally_circular {
+                    writer.write_all(b"##dna-indexer-topology circular\n")?;
+                }
             }
             self.open.insert(
                 key.to_string(),

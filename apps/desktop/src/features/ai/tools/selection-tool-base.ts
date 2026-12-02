@@ -3,16 +3,16 @@ import { z } from 'zod';
 import { nucleicAcidOf, nucleicAcidOfBases, type NucleicAcid } from '@waypoint/sequence-utils';
 import { getEntityReference, updateEntityReference } from '../../../db/entity-references';
 import { getCatalogEntityForFilePath } from '../../../db/workspace-catalog';
-import { useSequenceStore } from '../../sequence/public/store';
+import { useSequenceStore } from '../../sequence/store';
 import { useWorkspaceStore, type WorkspaceFolder } from '../../../stores/workspaceStore';
 import { parseLocatorPath } from '../references/resolver';
 import { resolveMultiRootPath } from './path-utils';
 import { resolveFilePathWithFallback } from '../../../hooks/resolveFilePath';
 import { parseBiologyContent } from './parse-biology-file';
 import { platform } from '../../../platform';
-import { primerBindingToViewState } from '../../sequence/public/primer-binding-viewstate';
+import { primerBindingToViewState } from '../../sequence/primer-binding-viewstate';
 import { looksLikeWorkspacePath } from '../../../shared/resolve-entity-path';
-import { resolveSequenceDocumentById } from '../../sequence/public/sequence-document-repository';
+import { resolveSequenceDocumentById } from '../../sequence/sequence-document-repository';
 
 export type SelectionErrorCode =
   | 'REFERENCE_NOT_FOUND'

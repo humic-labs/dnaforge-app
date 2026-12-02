@@ -33,7 +33,7 @@ import {
   type LimsImportColumnMappingOverride,
   type LimsImportPlan,
   type LimsSchemaDefinitionView,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { registryImportKindNoun } from '../../../shared/registry-artifacts/open-sequence-kind';
 import { isRegisterableOpenSequenceKind } from '../register-open-sequence';
 import type { WorkbookSheetPreview } from '../ingress';

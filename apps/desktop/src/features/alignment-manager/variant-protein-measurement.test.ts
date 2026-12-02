@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import type { SequenceVariantCall } from '@waypoint/api-client';
-import { buildStructureDrawerRequestFromCds } from '../structure-drawer/public/api/build-structure-request';
-import { sha256Hex } from '../structure-drawer/public/api/protein-identity';
-import { residueMeasurementSchema } from '../page/public/embeds/structure3d/residueMeasurement';
+import { buildStructureDrawerRequestFromCds } from '../structure-drawer/api/build-structure-request';
+import { sha256Hex } from '../structure-drawer/api/protein-identity';
+import { residueMeasurementSchema } from '../page/embeds/structure3d/utils/residueMeasurement';
 import { buildVariantProteinMeasurement } from './variant-protein-measurement';
 import type { VariantAnalysis } from './variant-analysis';
 

@@ -8,7 +8,7 @@ import uuid
 import httpx
 import pytest
 
-from src import external_access_observation as observations
+from src.agent import external_access_observation as observations
 from src.control_plane import initialize_control_plane
 from src.routes.mcp_auth import write_rejection_audit
 

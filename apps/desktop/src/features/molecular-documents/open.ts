@@ -1,21 +1,21 @@
-import { isTabDirty } from '../canvas/public/artifact-document-lifecycle';
-import { useCanvasStore } from '../canvas/public/store';
-import { presentDocument } from '../canvas/public/present-document';
+import { isTabDirty } from '../canvas/artifact-document-lifecycle';
+import { useCanvasStore } from '../canvas/store';
+import { presentDocument } from '../canvas/present-document';
 import {
   cancelledDocumentOpen,
   type DocumentOpenResult,
   type OpenStrategy,
-} from '../canvas/public/document-presentation';
+} from '../canvas/document-presentation';
 import {
   molecularViewAttrs,
   sameMolecularViewData,
-} from '../page/public/embeds/structure3d/molecularView';
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
+} from '../page/embeds/structure3d/utils/molecularView';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
 import type { MolecularView } from '../../shared/molecular-view';
-import { samePresentationAppearance } from '../page/public/embeds/structure3d/molecularPresentation';
-import { viewerCache } from '../page/public/embeds/structure3d/molstar/cache';
+import { samePresentationAppearance } from '../page/embeds/structure3d/utils/molecularPresentation';
+import { viewerCache } from '../page/embeds/structure3d/molstar/cache';
 import { captureMolViewSpecView } from '../page/public/embeds/structure3d/molstar/molViewSpec';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
 import { readMolecularDocument } from './services';
 import {
   molecularDocumentRevision,
@@ -121,6 +121,7 @@ export async function openMolecularDocument(
     viewId?: string;
     snapshotIndex?: number;
     reference?: MolecularDocumentReference;
+    replaceProjectSource?: { tabId: string; sourcePath: string };
   }
 ): Promise<DocumentOpenResult> {
   if (request.signal?.aborted) return cancelledDocumentOpen();
@@ -250,6 +251,39 @@ export async function openMolecularDocument(
     updateOpenDocument(entityId, attrs, true);
   } else {
     updateOpenDocument(entityId, attrs, true);
+  }
+  if (request.replaceProjectSource) {
+    const { tabId, sourcePath } = request.replaceProjectSource;
+    const state = useCanvasStore.getState();
+    const panel = Object.values(state.panels).find((candidate) =>
+      candidate.tabs.some(
+        (tab) =>
+          tab.id === tabId &&
+          tab.type === 'file' &&
+          tab.sourceFileView?.format === 'structure' &&
+          tab.sourceFileView.location === 'project' &&
+          tab.sourceFileView.path === sourcePath
+      )
+    );
+    if (!panel || request.signal?.aborted) return cancelledDocumentOpen();
+    state.retargetTab(
+      panel.id,
+      tabId,
+      { type: 'structure', entityId },
+      {
+        initialStructureAttrs: attrs,
+        label: saved.document.name,
+        readOnly: false,
+      }
+    );
+    return {
+      status: 'presented',
+      panelId: panel.id,
+      tabId,
+      tabType: 'structure',
+      disposition: 'reused',
+      content: 'loading',
+    };
   }
   return presentDocument(
     {

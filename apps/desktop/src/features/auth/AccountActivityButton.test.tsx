@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   addFolder: vi.fn(),
   revealPath: vi.fn(),
   addToast: vi.fn(),
+  confirmDialog: vi.fn(async () => true),
   db: {
     select: vi.fn(),
   },
@@ -81,7 +82,7 @@ vi.mock('./useWorkspaceCloudSyncEnabled', () => ({
   useWorkspaceCloudSyncEnabled: () => h.cloudSyncEnabled,
 }));
 vi.mock('../../components/confirm-dialog-store', () => ({
-  confirmDialog: vi.fn(async () => true),
+  confirmDialog: (...args: unknown[]) => h.confirmDialog(...args),
 }));
 vi.mock('../../stores/auth-store', () => ({
   useAuthStore: (selector: (s: unknown) => unknown) =>
@@ -113,6 +114,7 @@ vi.mock('../../platform', () => ({
 }));
 
 import { AccountActivityButton } from './AccountActivityButton';
+import { useCloudWorkspaceCommandStore } from './cloud-workspace-command-store';
 import {
   openProjectSharing,
   subscribeOrganizationsSettings,
@@ -139,6 +141,8 @@ const SIGNED_IN: DesktopAuthState = {
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
+  useCloudWorkspaceCommandStore.getState().resetForTests();
+  h.confirmDialog.mockResolvedValue(true);
   h.enabled = true;
   h.cloudSyncEnabled = true;
   h.state = { status: 'signed-out' };
@@ -401,7 +405,7 @@ describe('AccountActivityButton (bottom-left auth entry)', () => {
 
   it('signed-in → Remove cloud copy uses the managed repo UUID after confirmation', async () => {
     h.state = SIGNED_IN;
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    h.confirmDialog.mockResolvedValueOnce(true);
 
     render(<AccountActivityButton />);
     await openCloudBackup();
@@ -411,15 +415,13 @@ describe('AccountActivityButton (bottom-left auth entry)', () => {
 
     await waitFor(() => expect(h.cloudSync.deleteCloudCopy).toHaveBeenCalledWith('repo-uuid-a'));
     expect(h.cloudSync.deleteCloudCopy).not.toHaveBeenCalledWith('/workspace/project');
-    expect(confirmSpy).toHaveBeenCalled();
+    expect(h.confirmDialog).toHaveBeenCalled();
     expectToastCall(h.addToast, 'Cloud copy removed. This project is now local only.', 'success');
-
-    confirmSpy.mockRestore();
   });
 
   it('signed-in → canceling Remove cloud copy does not call IPC', async () => {
     h.state = SIGNED_IN;
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    h.confirmDialog.mockResolvedValueOnce(false);
 
     render(<AccountActivityButton />);
     await openCloudBackup();
@@ -427,8 +429,8 @@ describe('AccountActivityButton (bottom-left auth entry)', () => {
     await screen.findByText('Up to date');
     fireEvent.click(screen.getByTestId('account-delete-cloud-copy'));
 
+    await waitFor(() => expect(h.confirmDialog).toHaveBeenCalled());
     expect(h.cloudSync.deleteCloudCopy).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
   });
 
   it('signed-in → non-managed workspaces render local-only backup state', async () => {
@@ -456,7 +458,7 @@ describe('AccountActivityButton (bottom-left auth entry)', () => {
       terminalErrorCode: null,
       terminalErrorMessage: null,
     });
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    h.confirmDialog.mockResolvedValueOnce(true);
 
     render(<AccountActivityButton />);
     await openCloudBackup();
@@ -471,10 +473,8 @@ describe('AccountActivityButton (bottom-left auth entry)', () => {
       '/workspace/project',
       'keep_local'
     );
-    expect(confirmSpy).toHaveBeenCalled();
+    expect(h.confirmDialog).toHaveBeenCalled();
     expectToastCall(h.addToast, 'Local changes queued for backup.', 'success');
-
-    confirmSpy.mockRestore();
   });
 
   it('signed-in → canceling conflict replacement does not call IPC', async () => {
@@ -490,7 +490,7 @@ describe('AccountActivityButton (bottom-left auth entry)', () => {
       terminalErrorCode: null,
       terminalErrorMessage: null,
     });
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    h.confirmDialog.mockResolvedValueOnce(false);
 
     render(<AccountActivityButton />);
     await openCloudBackup();
@@ -498,8 +498,8 @@ describe('AccountActivityButton (bottom-left auth entry)', () => {
     await screen.findByText('Backup conflict');
     fireEvent.click(screen.getByTestId('account-resolve-keep-local'));
 
+    await waitFor(() => expect(h.confirmDialog).toHaveBeenCalled());
     expect(h.cloudSync.resolveConflict).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
   });
 
   it('signed-in → lists cloud projects and opens one by remote workspace id', async () => {

@@ -3,7 +3,7 @@ import {
   subscribeAnalyticsCaptureReady,
   trackRendererEvent,
 } from '../../lib/analytics';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 
 import { setPendingPdfRead, takePendingPdfRead, type PdfReadOperation } from './pending-read';
 export type { PdfReadOperation, PdfReason, PdfStage } from './pending-read';

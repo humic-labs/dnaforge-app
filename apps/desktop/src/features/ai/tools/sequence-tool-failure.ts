@@ -1,4 +1,4 @@
-import { toolFailure } from '../../agent-bridge/public/tool-result';
+import { toolFailure } from '../../agent-bridge/tool-result';
 
                                                                                          
 export function selectionToolFailure<T extends { error: string; message: string }>(failure: T) {

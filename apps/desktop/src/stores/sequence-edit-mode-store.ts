@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { useSequenceStore } from '../features/sequence/public/store';
+import { useSequenceStore } from '../features/sequence/store';
 
 interface SequenceEditModeStore {
   active: boolean;

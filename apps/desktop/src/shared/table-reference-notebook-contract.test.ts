@@ -1,8 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { notebookContentExtensions } from '../db/notebook-content-extensions';
-import { parseNotebookMarkdown, serializeNotebookMarkdown } from '../db/notebook-markdown-codec';
+import { notebookContentExtensions } from './notebook-content-extensions';
+import { parseNotebookMarkdown, serializeNotebookMarkdown } from './notebook-markdown-codec';
 import { richTableReference } from './table-document-reference';
 
 const projectId = '01d10437-737f-4254-aa79-f982ee53c0ce';

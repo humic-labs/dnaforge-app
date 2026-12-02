@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { LimsRegistryPreview } from '../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import type { EntityDetailsDefinition } from './types';
 import { createEntityDetailsFactory } from './adapter-factory';
 

@@ -1,4 +1,4 @@
-import { roundedRectangleContour, unionOuterContours, type OutlinePoint } from '@waypoint/platform';
+import { roundedRectangleContour, unionOuterContours, type OutlinePoint } from '@waypoint/sequence-utils/rendering';
 import type { OutlineCommand } from './annotation-feature-geometry';
 
 export function compoundCdsOutlineCommands(

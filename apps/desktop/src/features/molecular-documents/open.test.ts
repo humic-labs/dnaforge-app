@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
 import type { MolecularView } from '../../shared/molecular-view';
+import type { SourceFileView } from '../../shared/external-preview';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
         entityId: string;
         label: string;
         initialStructureAttrs?: Structure3dAttrs;
+        sourceFileView?: SourceFileView;
         isDirty?: boolean;
       }>;
     }
@@ -25,18 +27,20 @@ const mocks = vi.hoisted(() => ({
   cache: new Map<string, { container: HTMLDivElement; plugin: object | null }>(),
   updateStructure: vi.fn(),
   updateTab: vi.fn(),
+  retargetTab: vi.fn(),
 }));
 vi.mock('./services', () => ({ readMolecularDocument: mocks.read }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({
       panels: mocks.panels,
       updateTab: mocks.updateTab,
+      retargetTab: mocks.retargetTab,
     }),
   },
 }));
-vi.mock('../canvas/public/present-document', () => ({ presentDocument: mocks.present }));
-vi.mock('../page/public/embeds/structure3d/store', () => ({
+vi.mock('../canvas/present-document', () => ({ presentDocument: mocks.present }));
+vi.mock('../page/embeds/structure3d/store', () => ({
   useStructure3dStore: {
     getState: () => ({
       expandedStructures: mocks.structures,
@@ -45,19 +49,19 @@ vi.mock('../page/public/embeds/structure3d/store', () => ({
   },
 }));
 vi.mock('../../db/entity-references', () => ({ getEntityReference: mocks.getReference }));
-vi.mock('../page/public/embeds/structure3d/molstar/cache', () => ({ viewerCache: mocks.cache }));
+vi.mock('../page/embeds/structure3d/molstar/cache', () => ({ viewerCache: mocks.cache }));
 vi.mock('../page/public/embeds/structure3d/molstar/molViewSpec', () => ({
   captureMolViewSpecView: mocks.capture,
 }));
 
 import { openMolecularDocument } from './open';
-import { molecularViewAttrs } from '../page/public/embeds/structure3d/molecularView';
+import { molecularViewAttrs } from '../page/embeds/structure3d/utils/molecularView';
 import { molecularDocumentRevisionDigest } from '../../shared/molecular-document-reference';
-import { prepareMolecularDataPublication } from '../page/public/embeds/structure3d/molecularData';
+import { prepareMolecularDataPublication } from '../page/embeds/structure3d/utils/molecularData';
 import {
   structureKeyOverrideForAttrs,
   structureSourceIdentityKey,
-} from '../page/public/embeds/structure3d/utils/structureSourceIdentity';
+} from '../page/embeds/structure3d/utils/structureSourceIdentity';
 
 const firstId = '09d6eb0d-a5d8-4ae6-a8c5-681f93d217e1';
 const secondId = '09d6eb0d-a5d8-4ae6-a8c5-681f93d217e2';
@@ -158,6 +162,48 @@ beforeEach(() => {
 });
 
 describe('reopening current native molecular documents', () => {
+  it('promotes the same project source tab to the editable saved identity and current view', async () => {
+    const sourcePath = '/project/old.pdb';
+    const replacement = { tabId: 'source', sourcePath };
+    const product = saved(newPath);
+    mocks.read.mockResolvedValue(product);
+    mocks.panels.panel = {
+      id: 'panel',
+      tabs: [
+        {
+          id: 'source',
+          type: 'file',
+          label: 'old.pdb',
+          entityId: `source-view:project:${sourcePath}`,
+          sourceFileView: { path: sourcePath, format: 'structure', location: 'project' },
+        },
+      ],
+    };
+    const result = await openMolecularDocument(newPath, { replaceProjectSource: replacement });
+    expect(result).toMatchObject({ status: 'presented', disposition: 'reused', tabId: 'source' });
+    expect(mocks.retargetTab).toHaveBeenCalledWith(
+      'panel',
+      'source',
+      { type: 'structure', entityId },
+      expect.objectContaining({
+        label: product.document.name,
+        readOnly: false,
+        initialStructureAttrs: expect.objectContaining({
+          molecularDocumentPath: newPath,
+          molecularDocumentId: documentId,
+          molecularDocumentReference: product.documentReference,
+          molViewSpec: changedScene,
+        }),
+      })
+    );
+    mocks.panels.panel.tabs[0].sourceFileView!.path = '/project/another.pdb';
+    expect(
+      (await openMolecularDocument(newPath, { replaceProjectSource: replacement })).status
+    ).toBe('cancelled');
+    expect(mocks.retargetTab).toHaveBeenCalledTimes(1);
+    expect(mocks.present).not.toHaveBeenCalled();
+  });
+
   it('preserves published records that have not changed the native scene when the file changes', async () => {
     const attrs = setupTab();
     const publication = await prepareMolecularDataPublication({

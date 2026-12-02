@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import hashlib
 
+from ..operation_kinds.variant_source_preparation.contract import (
+    VariantReferenceIdentity,
+    variant_assembly_revision,
+)
 from ..sequence_variant_contract import (
     SequenceVariantCall,
     SequenceVariantCallsRequest,
     SequenceVariantCallsResult,
-)
-from ..variant_source_operation_contract import (
-    VariantReferenceIdentity,
-    variant_assembly_revision,
 )
 from .variant_queries import query_variant_region
 

@@ -9,8 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
 from src.operations.registration import ExecutableOperationKind
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 
 MANAGED_OPERATION_KINDS = frozenset(
     {

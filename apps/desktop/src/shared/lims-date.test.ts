@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { classifyLimsEntityFieldIssues, type LimsFieldDefinition } from './lims';
+import { classifyLimsEntityFieldIssues, type LimsFieldDefinition } from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('LIMS date field compatibility', () => {
   it('preserves legacy date strings when the field has no date bounds', () => {

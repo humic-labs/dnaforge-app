@@ -14,6 +14,7 @@ import { appHealthFeature } from './app-health';
 import { authFeature } from './auth';
 import { credentialStorageFeature } from './credential-storage';
 import { benchlingMigrationFeature } from './benchling-migration';
+import { downloadOpenFeature } from './download-open';
 import { betaAttributionFeature } from './beta-attribution';
 import { memoryPressureFeature } from './memory-pressure';
 import { referenceAssetsFeature } from './reference-assets';
@@ -72,6 +73,7 @@ export const MAIN_FEATURES: readonly MainFeature[] = [
   authFeature,
   memoryPressureFeature,
   betaAttributionFeature,
+  downloadOpenFeature,
   shareLinksFeature,
   fileAssociationsFeature,
   appHealthFeature,
@@ -126,6 +128,14 @@ export function startMainFeaturesWithWindow(
     markStartupPhase('main-window-ready');
     appendBootLog(formatStartupPhases());
   }
+}
+
+export function rebindMainFeaturesWithWindow(
+  window: BrowserWindow,
+  context: MainFeatureContext,
+  features: readonly MainFeature[] = MAIN_FEATURES
+): void {
+  for (const feature of features) feature.onMainWindowRecreated?.(window, context);
 }
 
 export function openMainFeatureProtocolUrl(

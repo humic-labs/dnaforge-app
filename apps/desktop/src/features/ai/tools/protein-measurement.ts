@@ -1,13 +1,13 @@
 import { z } from 'zod';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   residueMeasurementSchema,
   log2Enrichment,
   MEASUREMENT_CORRESPONDENCE_DESCRIPTION,
-} from '../../page/public/embeds/structure3d/residueMeasurement';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
-import { useCanvasStore } from '../../canvas/public/store';
-import { applyInspectionMeasurement } from '../../structure-drawer/public/apply-inspection-measurement';
+} from '../../page/embeds/structure3d/utils/residueMeasurement';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
+import { useCanvasStore } from '../../canvas/store';
+import { applyInspectionMeasurement } from '../../structure-drawer/apply-inspection-measurement';
 
 export const proteinMeasurementSchema = z
   .object({

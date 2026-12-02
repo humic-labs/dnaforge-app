@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, readdir, realpath, unlink, chmod, link, rename } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   captureWorkspaceSyncBlob,
   hashWorkspaceSyncFileOnDisk,
@@ -197,10 +197,23 @@ export async function captureSavedFileMembers(
 }
 
 export async function stageSavedFileMembers(db: Database.Database, input: SourceWithMembers) {
-  const manifest = await captureMembers(db, input);
-  return () => append(db, input, manifest, 'committed');
+  const publish = await stageProjectFileMembers(db, input);
+  return () => publish(input.workspaceId);
 }
-async function captureMembers(db: Database.Database, input: SourceWithMembers): Promise<Manifest> {
+
+export async function stageProjectFileMembers(
+  db: Database.Database,
+  input: Omit<SourceWithMembers, 'workspaceId'>
+) {
+  const manifest = await captureMembers(db, input);
+  return (workspaceId: number | null) =>
+    append(db, { ...input, workspaceId }, manifest, 'committed');
+}
+
+async function captureMembers(
+  db: Database.Database,
+  input: Omit<SourceWithMembers, 'workspaceId'>
+): Promise<Manifest> {
   const root = blobRoot(db, input.blobRoot),
     members: Member[] = [];
   const directories = new Set<string>();
@@ -241,7 +254,8 @@ export async function stageExistingFileSource(
   db: Database.Database,
   path: string,
   expectedSha256?: string,
-  directory?: string
+  directory?: string,
+  onFileDigest?: (digest: string) => void
 ): Promise<(owner: Owner) => SavedFileSourceReceipt> {
   const root = blobRoot(db, directory),
     members: Member[] = [];
@@ -260,6 +274,8 @@ export async function stageExistingFileSource(
       });
   }
   const manifest = validateMembers(members);
+  const first = manifest.members[0];
+  if (first.kind === 'file') onFileDigest?.(first.sha256);
   if (tree[0].directory && !(await matchesWorkingSource(path, manifest)))
     throw new Error('Package members changed while retaining the saved source.');
   return (owner) => append(db, { ...owner, path }, manifest, 'committed');

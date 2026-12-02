@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSettingsStore } from '../../junction-workbench/public/settings';
-import type { TmResult, TmSource } from '../../design/public/algorithms/compute-tm';
+import { useSettingsStore } from '../../../shared/cloning/pcr-settings';
+import type { TmResult, TmSource } from '@waypoint/scientific-artifacts/shared/primers/tm/compute-tm';
 import { trackToolError } from '../../../lib/analytics';
 import { primerServices } from '../primer-services';
 

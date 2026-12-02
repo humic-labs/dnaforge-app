@@ -1,8 +1,8 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerNotebookEditorControl } from '../../page/public/notebook-editor-control';
-import { MentionExtension } from '../../page/public/editor/extensions';
+import { registerNotebookEditorControl } from '../../page/notebook-editor-control';
+import { MentionExtension } from '../../page/editor/extensions/index';
 import { execTool } from './test-helpers';
 import { checkedToolFactory } from '../../../test-utils/mcp-output-test-helper';
 
@@ -17,7 +17,7 @@ vi.mock('../../page/public/store', () => ({
   usePageStore: { getState: mocks.getState },
 }));
 
-vi.mock('../../page/public/resolve-owning-root-for-page', () => ({
+vi.mock('../../page/entity-ref/resolve-owning-root-for-page', () => ({
   resolveOwningRootForPage: mocks.resolveOwner,
 }));
 vi.mock('../../../db/entity-references', async (importOriginal) => ({

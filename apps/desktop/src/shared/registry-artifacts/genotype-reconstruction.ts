@@ -1,5 +1,5 @@
 import type { Annotation, AnnotatedSequence } from '@waypoint/sequence-utils';
-import type { LimsGenotypeEdit, LimsParsedGenotype } from '../lims';
+import type { LimsGenotypeEdit, LimsParsedGenotype } from '@waypoint/scientific-artifacts/shared/lims';
 
 type GenotypeTarget = Extract<LimsGenotypeEdit, { target: unknown }>['target'];
 

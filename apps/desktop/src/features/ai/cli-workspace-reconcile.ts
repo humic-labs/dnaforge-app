@@ -1,9 +1,10 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { platform } from '../../platform';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { getExtension, getFilename, getTabTypeForFile } from '../../utils/fileTypes';
-import type { TabType } from '../canvas/public/types';
-import { openDocument } from '../document-opening/public/open-document';
-import { presentedTabId } from '../canvas/public/document-presentation';
+import type { TabType } from '../canvas/types';
+import { openDocument } from '../document-opening/open-document';
+import { presentedTabId } from '../canvas/document-presentation';
 
 export interface WorkspaceFileRecord {
   path: string;
@@ -284,14 +285,10 @@ async function openCliOutput(path: string): Promise<string | null> {
 
 function dispatchWorkspaceFilesChanged(workspaceRoot: string, path: string | null): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-files-changed', {
-      detail: {
+  emitDesktopEvent("waypoint:workspace-files-changed", {
         workspaceRoot,
         ...(path ? { path } : {}),
-      },
-    })
-  );
+      });
 }
 
 export async function reconcileCliWorkspaceChanges({

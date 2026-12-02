@@ -1,5 +1,5 @@
 import { platform } from '../platform';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { readScientificNamespace } from './read-scientific-namespace';
 
 export async function copyAcceptedScientificPath(input: {

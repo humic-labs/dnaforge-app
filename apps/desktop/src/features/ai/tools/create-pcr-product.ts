@@ -6,7 +6,7 @@ import { resolveExplicitProjectRoot } from '../../../shared/project-root-selecti
 import { createPcrProductSchema, predictPcrProducts } from '../../../shared/pcr-product';
 import { composeSequenceProduct, type SequenceProductCreation } from '../../../shared/sequence-product';
 import { createDnaSequencePackage, normalizeEmptyDnaSequenceName, SequenceCreationPendingError } from '../../sequence/public/create-empty-dna-sequence';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { readAcceptedDnaSources } from './sequence-product-sources';
 import { getUserFolders, normalizeSequenceDocumentId, resolveWorkspacePath } from './path-utils';
 

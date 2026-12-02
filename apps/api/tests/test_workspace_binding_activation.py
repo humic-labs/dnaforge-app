@@ -48,7 +48,11 @@ def test_app_activates_after_binding_is_committed(tmp_path, monkeypatch):
 
     store = initialize_control_plane(tmp_path / "activation.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", "activation-session")
-    headers = {"X-DNAForge-Session": "activation-session"}
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "activation-human")
+    headers = {
+        "X-DNAForge-Session": "activation-session",
+        "X-DNAForge-Operation-Authority": "activation-human",
+    }
     client = TestClient(app)
     grant_id = client.post(
         "/agent-grants/local-mcp", headers=headers, json={"label": "Local MCP"}

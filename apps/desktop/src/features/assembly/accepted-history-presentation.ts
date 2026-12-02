@@ -6,7 +6,7 @@ import {
   getAssemblyBackboneProvenanceStyleForRegion,
   getAssemblySpacerProvenanceStyle,
   type AssemblyColorSchemeId,
-} from '../design/public/colors';
+} from '../design/colors';
 
 export function acceptedHistoryBackboneSegments(
   entry: AcceptedAssemblySidecarPayload,

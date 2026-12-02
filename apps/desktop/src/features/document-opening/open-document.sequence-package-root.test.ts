@@ -10,8 +10,8 @@ vi.mock('../../platform', () => ({
     },
   }),
 }));
-vi.mock('../sequence/public/openSequenceFile', () => ({ openSequencePackageResult: ports.open }));
-vi.mock('../canvas/public/present-document', () => ({ presentDocument: ports.present }));
+vi.mock('../sequence/openSequenceFile', () => ({ openSequencePackageResult: ports.open }));
+vi.mock('../canvas/present-document', () => ({ presentDocument: ports.present }));
 
 import { openDocument } from './open-document';
 

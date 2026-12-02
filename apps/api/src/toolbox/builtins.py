@@ -3,6 +3,7 @@
 These are always available -- either Python built-in or system binaries.
 """
 
+import logging
 import shutil
 
 from .registry import Capability, Component, toolbox_registry
@@ -36,7 +37,9 @@ def _find_mafft() -> str | None:
                 if p.exists():
                     return str(p)
     except Exception:
-        pass
+        logging.getLogger(__name__).warning(
+            "Failed to probe managed MAFFT binary installation", exc_info=True
+        )
 
     return shutil.which("mafft")
 

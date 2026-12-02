@@ -3,8 +3,8 @@ import {
   REGISTRY_FILE_TYPES,
   TREE_HIDDEN_COMPOUND_SUFFIXES,
   registryFileType,
-} from './registry-file-types';
-import { PRIMER_ARTIFACT_EXTENSION } from './primer-artifacts/primer-artifact';
+} from '@waypoint/scientific-artifacts/shared/registry-file-types';
+import { PRIMER_ARTIFACT_EXTENSION } from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
 import { stripDisplayExtension } from '../utils/fileTypes';
 
 describe('registry-file-types SSOT', () => {

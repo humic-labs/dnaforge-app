@@ -1,4 +1,4 @@
-import { isAbsolutePathLike, isPathInsideBoundary } from './path-boundary';
+import { isAbsolutePathLike, isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isProtectedImportReplacementPath } from './benchling-import-decision';
 import { parseUniqueJson } from './unique-json';
 

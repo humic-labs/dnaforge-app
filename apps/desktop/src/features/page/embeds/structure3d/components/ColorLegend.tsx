@@ -129,6 +129,7 @@ export function ColorLegend({
       {colorKeys.map((key) => (
         <div key={key.title} data-testid="structure-color-key">
           <div className="mb-1 font-medium text-fg">{key.title}</div>
+          {key.note && <div className="text-fg-muted">{key.note}</div>}
           {key.legend.kind === 'table-legend' ? (
             <div className="space-y-1">
               {key.legend.table.map(([label, color]) => (

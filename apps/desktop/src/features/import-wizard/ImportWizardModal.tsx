@@ -11,13 +11,14 @@ import {
 } from '@waypoint/user-messages';
 import type { NucleicAcid } from '@waypoint/sequence-utils';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { onDesktopEvent } from '../../shared/desktop-event-bus';
 import { safeFocus } from '../../shared/utils/safeFocus';
-import type { ImportWizardState, ImportItem } from '../workspace-loader/public/import-wizard-state';
+import type { ImportWizardState, ImportItem } from '../workspace-loader/import-wizard-state';
 import {
   importItemSourcePath,
   isImportableItem,
-} from '../workspace-loader/public/import-wizard-state';
-import type { ImportDestination } from '../workspace-loader/public/resolve-import-destination';
+} from '../workspace-loader/import-wizard-state';
+import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 import { wizardReducer, confirmButton, type WizardAction } from './wizard-reducer';
 import { allImportablePlaced } from './import-placement';
 import { WorkspaceFolderPicker } from '../../components/WorkspaceFolderPicker';
@@ -188,25 +189,25 @@ export function ImportWizardModal({
     setConfirmingDnaSources((current) => new Set([...current, sourcePath]));
     try {
       const preview = await previewSequenceImport({
-        sourcePath,
+        sourcePath: item.packageInputPath ?? sourcePath,
         confirmedDnaSourceSha256,
         confirmedNucleicAcid,
       });
       const replacement = sequenceItemsFromPreview(
         item,
-        preview,
+        { ...preview, sourcePath },
         confirmedDnaSourceSha256,
         confirmedNucleicAcid
       );
-      dispatch({ type: 'replace-source-preview', sourcePath, items: replacement });
-      if (preview.kind === 'ready') {
+      const readyWithItems = preview.kind === 'ready' && replacement.length > 0;
+      dispatch({
+        type: 'replace-source-preview',
+        sourcePath,
+        items: replacement,
+        applyDefaultDestination: readyWithItems,
+      });
+      if (readyWithItems) {
         setSelected((current) => new Set([...current, sourcePath]));
-        if (!item.target && state.destinationChosen)
-          dispatch({
-            type: 'set-item-target',
-            path: replacement[0].path,
-            target: targetFor(state.destination),
-          });
       }
     } catch (error) {
       dispatch({
@@ -253,10 +254,9 @@ export function ImportWizardModal({
   }, []);
 
   useEffect(() => {
-    const onAdd = (event: Event) => {
-      const detail = (event as CustomEvent<{ requestId: string; items: ImportItem[] }>).detail;
+    return onDesktopEvent('waypoint:import-wizard-add-items', (detail) => {
       if (!requestId || detail?.requestId !== requestId) return;
-      const items = detail.items;
+      const items = detail.items as ImportItem[];
       if (!Array.isArray(items) || items.length === 0) return;
       dispatch({ type: 'add-items', items });
       setSelected(
@@ -269,9 +269,7 @@ export function ImportWizardModal({
           paths: items.map((item) => item.path),
           target: targetFor(state.destination),
         });
-    };
-    window.addEventListener('waypoint:import-wizard-add-items', onAdd);
-    return () => window.removeEventListener('waypoint:import-wizard-add-items', onAdd);
+    });
   }, [requestId, state.destination, state.destinationChosen]);
 
   const confirm = () => {

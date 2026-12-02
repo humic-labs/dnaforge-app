@@ -1,4 +1,4 @@
-import type { LimsImportColumnMappingOverride, LimsImportPlan } from '../lims';
+import type { LimsImportColumnMappingOverride, LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
 import { NativeDocumentCommandError } from '../native-document-error';
 
 import type {

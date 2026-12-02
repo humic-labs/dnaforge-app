@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const native = vi.hoisted(() => ({
   ready: false,
   readyDuringReporterImport: true,
+  isReleaseBuild: false,
   persist: vi.fn().mockResolvedValue(true),
   product: vi.fn().mockResolvedValue(undefined),
   exit: vi.fn(),
@@ -25,7 +26,9 @@ vi.mock('./electron-pre-ready', () => ({ configureElectronBeforeReady: vi.fn() }
 vi.mock('./managed-runtime-launch', () => ({ requestsManagedRuntime: () => false }));
 vi.mock('./release-stamp', () => ({
   PACKAGED_SOURCE_COMMIT: 'a'.repeat(40),
-  RELEASE_BUILD_IDENTITY: {},
+  get RELEASE_BUILD_IDENTITY() {
+    return { isReleaseBuild: native.isReleaseBuild };
+  },
   classifyReleaseBHostedAuthority: () => null,
 }));
 vi.mock('./qualification-ephemeral-auth', () => ({
@@ -48,6 +51,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   native.ready = false;
   native.readyDuringReporterImport = true;
+  native.isReleaseBuild = false;
   native.product.mockResolvedValue(undefined);
   vi.doMock('./diagnostics-upload', () => {
     native.ready = native.readyDuringReporterImport;
@@ -101,6 +105,15 @@ it('forces a durable before-ready failure without loading product main', async (
   expect(native.persist).toHaveBeenCalledWith('bootstrap_error');
   expect(native.product).not.toHaveBeenCalled();
   expect(native.quit).not.toHaveBeenCalled();
+});
+
+it('ignores DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE on release builds', async () => {
+  native.isReleaseBuild = true;
+  vi.stubEnv('DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE', 'before-ready');
+  await import('./bootstrap');
+  await vi.waitFor(() => expect(native.product).toHaveBeenCalledOnce());
+  expect(native.persist).not.toHaveBeenCalled();
+  expect(native.exit).not.toHaveBeenCalled();
 });
 
 it('preserves an ordinary successful product launch', async () => {

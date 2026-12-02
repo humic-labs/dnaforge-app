@@ -12,9 +12,9 @@ export type {
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
-import { limsEntityFromRow, type LimsEntity, type LimsEntityActionInput } from '../shared/lims';
+import { limsEntityFromRow, type LimsEntity, type LimsEntityActionInput } from '@waypoint/scientific-artifacts/shared/lims';
 import { parseLimsEntitySnapshot } from '../shared/lims-entity-snapshot';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   addPrimerArtifactBinding,
   removePrimerArtifactBinding,
@@ -30,7 +30,7 @@ import {
   primerArtifactRegistryProjection,
   primerArtifactLegacyProjection,
 } from '../shared/primers/primer-artifact-projection';
-import type { Primer } from '../shared/primers/types';
+import type { Primer } from '@waypoint/scientific-artifacts/shared/primers/types';
 import { getEntityRowById, insertAuditEvent, updateLimsEntityInsideTx } from './lims-engine-core';
 import {
   archiveLimsEntityInsideTx,

@@ -1,5 +1,5 @@
 import type { DesignRegion } from '../../design/public/types';
-import { isRestrictionDigestRegion } from '../../design/public/restriction-digest';
+import { isRestrictionDigestRegion } from '../../design/restriction-digest';
 import type { SourceRef } from '../SourceContextRegistry';
 import {
   registeredSourceAxis,

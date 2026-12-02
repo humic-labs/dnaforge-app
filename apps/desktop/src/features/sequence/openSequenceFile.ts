@@ -1,14 +1,14 @@
-import { useCanvasStore } from '../canvas/public/store';
-import type { Tab, TabLoadStatus } from '../canvas/public/types';
-import { presentDocument } from '../canvas/public/present-document';
+import { useCanvasStore } from '../canvas/store';
+import type { Tab, TabLoadStatus } from '../canvas/types';
+import { presentDocument } from '../canvas/present-document';
 import {
   cancelledDocumentOpen,
   presentedTabId,
   type DocumentOpenResult,
   type PresentedDocument,
   type OpenStrategy,
-} from '../canvas/public/document-presentation';
-export type { OpenStrategy } from '../canvas/public/document-presentation';
+} from '../canvas/document-presentation';
+export type { OpenStrategy } from '../canvas/document-presentation';
 import { platform } from '../../platform';
 import { isHostedBrowserRuntime } from '../../utils/environment';
 import { isDeveloperImportSourcePath } from '../../shared/developer-import-sources';
@@ -32,10 +32,11 @@ import {
   extBucket,
   sizeBucket,
 } from '../../shared/oversized-guard';
-import { dispatchRouteFor } from '@waypoint/sequence-utils';
+import { dispatchRouteFor, sequenceFormatFromFilename } from '@waypoint/sequence-utils';
 import { useOversizedDialogStore } from './oversized-dialog-store';
 import { logOversizedDecision } from './oversized-telemetry';
 import { registerIndexedGenomeOpen } from './indexed-genome-lifecycle-telemetry';
+import { registerSangerDocumentOpen } from './sanger-read-lifecycle-telemetry';
 import { extensionForPath, safeIndexedGenomeName } from './indexed-genome-paths';
 import { candidatePackagedConstructPath } from './resolve-construct-path';
 import {
@@ -50,7 +51,7 @@ import {
   sequenceDocumentKey,
   type ManagedSequenceDocumentRef,
   type SequenceDocumentRef,
-} from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { managedSequenceRepository } from './managed-sequence-repository';
 import {
   catalogSequenceDocumentRef,
@@ -59,7 +60,6 @@ import {
 import { readStableWorkspaceGeneration } from '../../services/workspace-sync-renderer-generation';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import type { QuickLookPackageReceipt } from '../../shared/file-association-ipc';
-import type { FileAssociationFamilyId } from '../../shared/file-associations';
 import { MANAGED_DNA_FILE_EXTENSIONS } from '@waypoint/sequence-utils/sequence-file-types';
 
 export interface QuickLookSequencePresentation {
@@ -160,12 +160,6 @@ function presentationTabPatch(
     quickLookSource: presentation.receipt,
     sourceFileName: presentation.receipt.sourceFileName,
   };
-}
-
-function presentationAssociationFamilyId(
-  presentation: SequenceOpenPresentation | undefined
-): FileAssociationFamilyId | undefined {
-  return presentation?.receipt.familyId;
 }
 
 export async function openSequenceFileResult(
@@ -705,7 +699,6 @@ async function openResolvedSequenceFile(
             sourceSurface: telemetry.sourceSurface,
             sizeBucket: fileSizeBucket(size),
             fileSizeBytes: size,
-            associationFamilyId: presentationAssociationFamilyId(active.options.presentation),
             importOperationIds: telemetry.importOperationIds,
           });
         }
@@ -755,6 +748,12 @@ async function openResolvedSequenceFile(
         active.presentationPatch
       );
       if (opened) {
+        if (opened.disposition === 'created' && sequenceFormatFromFilename(filePath) === 'ab1')
+          registerSangerDocumentOpen({
+            documentKey: tabEntityId,
+            sourcePath: filePath,
+            tabId: opened.tabId,
+          });
         useCanvasStore.getState().updateTab(opened.panelId, opened.tabId, {
           loadStatus: 'loaded',
           fileSizeBytes: size,
@@ -767,7 +766,6 @@ async function openResolvedSequenceFile(
           sourceSurface: telemetry.sourceSurface,
           sizeBucket: fileSizeBucket(size),
           fileSizeBytes: size,
-          associationFamilyId: presentationAssociationFamilyId(active.options.presentation),
           importOperationIds: telemetry.importOperationIds,
         });
       }

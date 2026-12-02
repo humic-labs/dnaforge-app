@@ -43,7 +43,7 @@ describe('hosted catalog sequence identity', () => {
     const { hostedBrowserBridge } = await import('../platform/hosted');
     const { hostedWorkspaceSessionController: controller } = await import('./controller');
     const { createWorkspaceNotebook } =
-      await import('../features/page/public/create-notebook-command');
+      await import('../features/page/create-notebook-command');
     const { sha256Hex } = await import('./api');
     const workspaceId = '33333333-3333-4333-8333-333333333333';
     const root = `/hosted/${workspaceId}`;

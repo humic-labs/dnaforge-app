@@ -9,11 +9,11 @@ import type { useStructureDrawerStore } from './use-structure-drawer-store';
 type StructureDrawerState = ReturnType<typeof useStructureDrawerStore.getState>;
 
 const source = ts.createSourceFile(
-  'main.tsx',
-  readFileSync(new URL('../../../main.tsx', import.meta.url), 'utf8'),
+  'renderer-test-bridge.ts',
+  readFileSync(new URL('../../../test/renderer-test-bridge.ts', import.meta.url), 'utf8'),
   ts.ScriptTarget.Latest,
   true,
-  ts.ScriptKind.TSX
+  ts.ScriptKind.TS
 );
 const readers: ts.Expression[] = [];
 function visit(node: ts.Node): void {

@@ -1,10 +1,54 @@
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   HOSTED_NATIVE_TOOL_DEFINITIONS,
   hostedResponsesFunctionWireName,
 } from '@waypoint/hosted-ai-contract';
 
-import rendererToolManifest from '../../../../../packages/core/agent-tools/renderer-tool-manifest.json';
+let cachedDefaultRendererToolManifest: unknown | null = null;
+
+function resolveRendererToolManifestPath(): string {
+  const candidates: string[] = [];
+  const envDir = process.env.DNAFORGE_AGENT_TOOLS_DIR?.trim();
+  if (envDir) {
+    candidates.push(join(envDir, 'renderer-tool-manifest.json'));
+  }
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (typeof resourcesPath === 'string' && resourcesPath.length > 0) {
+    candidates.push(join(resourcesPath, 'agent-tools', 'renderer-tool-manifest.json'));
+  }
+  let cursor = dirname(fileURLToPath(import.meta.url));
+  for (let depth = 0; depth < 8; depth += 1) {
+    candidates.push(join(cursor, 'agent-tools', 'renderer-tool-manifest.json'));
+    candidates.push(
+      join(cursor, 'packages', 'core', 'agent-tools', 'renderer-tool-manifest.json')
+    );
+    const parent = resolve(cursor, '..');
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new HostedCodexToolCatalogError(
+    'missing_manifest',
+    'renderer-tool-manifest.json could not be located on disk'
+  );
+}
+
+export function loadDefaultRendererToolManifest(): unknown {
+  if (cachedDefaultRendererToolManifest === null) {
+    const manifestPath = resolveRendererToolManifestPath();
+    cachedDefaultRendererToolManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  }
+  return cachedDefaultRendererToolManifest;
+}
+
+export function resetDefaultRendererToolManifestCacheForTest(): void {
+  cachedDefaultRendererToolManifest = null;
+}
 
 export type ToolEffect = 'read-only' | 'ui-bound' | 'mutating' | 'external-submit';
 
@@ -268,7 +312,7 @@ export function buildHostedCodexToolCatalog(
   const seenNames = new Set<string>();
 
   const sources: readonly ManifestTool[] = [
-    ...manifestTools(options.manifest ?? rendererToolManifest),
+    ...manifestTools(options.manifest ?? loadDefaultRendererToolManifest()),
     ...HOSTED_NATIVE_TOOL_DEFINITIONS.map((tool) => ({
       ...tool,
       requiresWorkspace: false,

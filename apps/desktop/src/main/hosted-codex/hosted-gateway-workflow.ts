@@ -33,6 +33,7 @@ interface RegisteredGatewayToolCall {
   readonly ticket: Extract<HostedStreamEvent, { event: 'tool_call' }>['ticket'];
   readonly toolTicketId: string;
   claimId?: string;
+  userApproved?: boolean;
   consumed?: boolean;
 }
 
@@ -42,6 +43,7 @@ export interface HostedCodexLocalToolCall {
   readonly input: unknown;
   readonly actionId: string;
   readonly effects: readonly HostedCodexTool['effects'][number][];
+  readonly userApproved?: boolean;
 }
 
 export type HostedCodexLocalToolResponse =
@@ -319,6 +321,7 @@ export function createHostedCodexGatewayWorkflow(
       }
       observeApprovalForTest({ kind: 'resolved', request: approvalRequest, approved });
       if (approved) {
+        registered.userApproved = true;
         approvalReceiptRef = `user-approved:${idGenerator()}`;
       } else {
         registered.consumed = true;
@@ -392,6 +395,7 @@ export function createHostedCodexGatewayWorkflow(
       input: request.input,
       actionId: request.callId,
       effects: tool.effects,
+      ...(registered.userApproved ? { userApproved: true } : {}),
     });
 
     if (mutating && response.ok) {

@@ -2,17 +2,17 @@ import {
   entityKindLabel,
   schemaEntityTypeLabel,
 } from '@waypoint/scientific-artifacts/shared/entity-types';
-import type { EntitySchemaFieldSnapshot } from '../../../../shared/entity-schema';
+import type { EntitySchemaFieldSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   resolvedEntitySchemaFields,
   resolvedEntitySchemaProperties,
   type SequenceDerivedPropertyDefinition,
-} from '../../../../shared/sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import type {
   LimsRegistrySort,
   LimsRegistrySortColumn,
   LimsSchemaDefinitionView,
-} from '../../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 export const REGISTRY_SORT_OPTIONS: Array<{ value: LimsRegistrySort; label: string }> = [
   { value: 'updated_desc', label: 'Newest updated' },

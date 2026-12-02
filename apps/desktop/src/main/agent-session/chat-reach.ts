@@ -16,7 +16,7 @@ import {
   isAgentChatFolderId,
   type AgentReachRoot,
 } from '../../shared/agent-chat-files';
-import { isPathInsideAnyBoundary, isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideAnyBoundary, isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { ApprovalRoot } from '../agent-sdk/approval-rules';
 
 export interface ChatReachShortcut {

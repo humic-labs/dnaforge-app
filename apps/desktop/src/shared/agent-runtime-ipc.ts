@@ -218,6 +218,7 @@ export interface AgentTraceDisplayShape {
   title: string;
   status?: string;
   text?: string;
+  textDelta?: boolean;
   visibility?: 'chat' | 'diagnostic';
   toolNames?: readonly string[];
 }

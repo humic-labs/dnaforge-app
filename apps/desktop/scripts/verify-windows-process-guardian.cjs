@@ -251,12 +251,30 @@ wait();
     cleanupPids.delete(ownerExitPids.grandchild);
 
     const failMarker = join(root, 'must-not-start.json');
-    const failedGuardian = launchGuardian(fixture, failMarker, 'hang', {
-      DNAFORGE_GUARDIAN_TEST_FAIL_BEFORE_SPAWN: '1',
+    const exitedOwner = spawn(process.execPath, ['-e', 'process.exit(0)'], {
+      stdio: 'ignore',
+      windowsHide: true,
     });
+    const deadOwnerPid = exitedOwner.pid;
+    await waitForClose(exitedOwner);
+    const failedGuardian = spawn(
+      guardian,
+      ['--owner-pid', String(deadOwnerPid), '--', process.execPath, fixture],
+      {
+        env: {
+          SystemRoot: process.env.SystemRoot,
+          ComSpec: process.env.ComSpec,
+          DNAFORGE_GUARDIAN_MARKER: failMarker,
+          DNAFORGE_GUARDIAN_MODE: 'hang',
+          PATH: '',
+        },
+        stdio: 'ignore',
+        windowsHide: true,
+      }
+    );
     const failedExit = await waitForClose(failedGuardian);
     if (failedExit.code === 0 || existsSync(failMarker)) {
-      throw new Error('Forced Job Object setup failure did not fail before child spawn.');
+      throw new Error('Owner binding failure did not fail before child spawn.');
     }
     process.stdout.write(
       'PASS: Windows Job Object guardian binds owner liveness and drains descendants.\n'

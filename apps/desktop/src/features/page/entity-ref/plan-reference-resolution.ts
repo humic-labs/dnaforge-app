@@ -1,5 +1,5 @@
 import type { MentionIdShape } from '../../../shared/notebook-reference';
-import { isSafeWorkspaceRelativePath } from '../../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 import type { ReferenceContext } from './reference-context';
 

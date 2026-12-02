@@ -174,15 +174,17 @@ try {
     let diagnosticSession;
     let actionTracingContext;
     let runtimeApplicationRoot;
+    const diagnosticPhase = process.env.PILEUP_PERFORMANCE_DIAGNOSTIC_PHASE || 'pan-44000bp-away';
     const instrumentation =
       process.env.PILEUP_PERFORMANCE_DIAGNOSTICS === '1' || process.env.RUNNER_DEBUG === '1'
         ? {
             qualification: false,
             cpuSamplingIntervalUs: 1000,
-            tracePhases: ['cold-open-4000bp', 'zoom-26612bp'],
-            traceStartup: 'after-fixture-admission-before-cold-open',
-            traceCategories: ['CPU', 'GC', 'GPU', 'compositor'],
+            tracePhases: [diagnosticPhase],
+            traceStartup: 'before-selected-wheel-gesture',
+            traceCategories: ['input', 'CPU', 'GC', 'GPU', 'compositor'],
             networkScope: 'whole-journey',
+            readinessScope: 'selected-wheel-phase-poll-entry-exit-and-pending-tiles',
             actionabilityScope: 'whole-journey-call-log-only',
           }
         : null;
@@ -258,6 +260,7 @@ try {
           const trace = createPileupNativeTrace({
             output: path.join(evidenceDirectory, 'diagnostic'),
             diagnosticOnly: true,
+            diagnosticPhase,
           });
           nativeTrace = Object.fromEntries(
             ['beginJourney', 'start', 'stop', 'finishJourney'].map((method) => [
@@ -366,9 +369,9 @@ const summary = JSON.stringify({
   pileupPerformanceStatus: pileupPerformance?.status ?? null,
   evidenceDirectory,
 });
-if (failure) {
-  console.error(`RUN_FROM_SOURCE_FAILED ${failure} ${summary}`);
-  process.exit(1);
-}
-console.log(`RUN_FROM_SOURCE_OK ${summary}`);
-process.exit(0);
+const resultStream = failure ? process.stderr : process.stdout;
+const resultLine = failure
+  ? `RUN_FROM_SOURCE_FAILED ${failure} ${summary}`
+  : `RUN_FROM_SOURCE_OK ${summary}`;
+const exitCode = failure ? 1 : 0;
+resultStream.write(`${resultLine}\n`, (error) => process.exit(error ? 1 : exitCode));

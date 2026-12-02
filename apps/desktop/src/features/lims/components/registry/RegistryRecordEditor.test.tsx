@@ -6,8 +6,8 @@ import type {
   LimsEntity,
   LimsUpdateEntityInput,
   LimsRecordRelationshipTargetPage,
-} from '../../../../shared/lims';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../../../../shared/entity-schema';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { RegistryRecordEditor } from './RegistryRecordEditor';
 import { getWorkspaceRootById } from '../../../../db/workspace-catalog';
 vi.mock('../../../../db/workspace-catalog', () => ({

@@ -1,7 +1,7 @@
 import {
   normalizeRichSequenceFragment,
   type RichSequenceFragment,
-} from '../sequence-clipboard/public/rich-sequence-clipboard';
+} from '../sequence-clipboard/rich-sequence-clipboard';
 import { isRestrictionDigestRegion } from './restriction-digest';
 import type { DesignRegion } from './types';
 
@@ -13,7 +13,7 @@ export {
   type CopiedSequenceOrientation,
   type CopiedSequenceRange,
   type RichSequenceFragment as CopiedSequenceRegion,
-} from '../sequence-clipboard/public/rich-sequence-clipboard';
+} from '../sequence-clipboard/rich-sequence-clipboard';
 
 export function buildCopiedRegionFromDesignRegion(region: DesignRegion): RichSequenceFragment {
   const restrictionDigest = isRestrictionDigestRegion(region);

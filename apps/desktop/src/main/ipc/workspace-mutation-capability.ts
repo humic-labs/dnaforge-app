@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { workspaceLockKey } from '../workspace-path-canonicalizer';
 
 interface WorkspaceMutationSession {
   ownerId: number;
   workspaceRoot: string;
+  workspaceRootKey: string;
   releaseMutation: () => void;
   openTokens: number;
   activeOperations: number;
@@ -63,6 +65,7 @@ export class WorkspaceMutationCapabilityRegistry {
     const session: WorkspaceMutationSession = {
       ownerId,
       workspaceRoot,
+      workspaceRootKey: workspaceLockKey(workspaceRoot, { allowDanglingSymlink: true }),
       releaseMutation,
       openTokens: 1,
       activeOperations: 0,
@@ -77,10 +80,11 @@ export class WorkspaceMutationCapabilityRegistry {
 
   issueReentry(parentToken: string, ownerId: number, workspaceRoot: string): string | null {
     const session = this.capabilities.get(parentToken);
+    const rootKey = workspaceLockKey(workspaceRoot, { allowDanglingSymlink: true });
     if (
       !session ||
       session.ownerId !== ownerId ||
-      session.workspaceRoot !== workspaceRoot ||
+      session.workspaceRootKey !== rootKey ||
       session.closing ||
       session.openTokens >= MAX_WORKSPACE_MUTATION_TOKENS_PER_SESSION ||
       this.tokenCountForOwner(ownerId) >= MAX_WORKSPACE_MUTATION_TOKENS_PER_OWNER
@@ -100,10 +104,11 @@ export class WorkspaceMutationCapabilityRegistry {
     operation: () => Promise<T>
   ): Promise<WorkspaceMutationReentryResult<T>> {
     const session = this.capabilities.get(token);
+    const rootKey = workspaceLockKey(workspaceRoot, { allowDanglingSymlink: true });
     if (
       !session ||
       session.ownerId !== ownerId ||
-      session.workspaceRoot !== workspaceRoot ||
+      session.workspaceRootKey !== rootKey ||
       session.closing
     ) {
       return { active: false };
@@ -149,8 +154,9 @@ export class WorkspaceMutationCapabilityRegistry {
   }
 
   hasActiveOwnerSession(ownerId: number, workspaceRoot: string): boolean {
+    const rootKey = workspaceLockKey(workspaceRoot, { allowDanglingSymlink: true });
     for (const session of this.sessions) {
-      if (session.ownerId === ownerId && session.workspaceRoot === workspaceRoot) return true;
+      if (session.ownerId === ownerId && session.workspaceRootKey === rootKey) return true;
     }
     return false;
   }

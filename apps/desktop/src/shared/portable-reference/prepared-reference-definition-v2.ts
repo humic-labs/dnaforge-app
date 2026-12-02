@@ -3,7 +3,7 @@ import { hubGenomeTrackTargetFromProvenance } from '../hub-genome-provenance';
 import type {
   ReferenceAssemblyEntry,
   ReferenceAssemblyMember,
-} from '../../features/sequence/reference-catalog';
+} from './reference-catalog-types';
 import {
   REFERENCE_ASSEMBLY_IDENTITY_V2,
   type ReferenceAssemblyIdentityContigV2,

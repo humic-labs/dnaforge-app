@@ -1,6 +1,6 @@
 import { importReviewSchema } from '../../../shared/import-review-command';
 export { importReviewSchema } from '../../../shared/import-review-command';
-import { resultTool, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure } from '../../agent-bridge/tool-result';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 
 export const IMPORT_REVIEW_DESCRIPTION =

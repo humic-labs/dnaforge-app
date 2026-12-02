@@ -70,7 +70,7 @@ import {
 import {
   BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT,
   SEQUENCE_SCHEMA_FIELD_DEFINITIONS,
-} from '../../shared/sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import { weaveProportional } from '../lims-demo-seed';
 
 const REPO_ROOT = join(__dirname, '../../../../..');
@@ -605,7 +605,7 @@ describe('LIMS main-process operations', () => {
 
   it('reconstructs a built-in sequence package whose snapshot omits the optional description', async () => {
     const { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } =
-      await import('../../shared/sequence-entity-schema');
+      await import('@waypoint/scientific-artifacts/shared/sequence-entity-schema');
     const entity = registerLimsEntityInDb(db, {
       kind: 'sequence',
       name: 'Portable sequence',
@@ -3049,17 +3049,21 @@ describe('LIMS main-process operations', () => {
       const handlers = new Map(vi.mocked(ipcMain.handle).mock.calls);
       const seedDemo = handlers.get('lims:seedDemoDataset');
       const resetRegistry = handlers.get('lims:resetRegistry');
-      const event = () =>
-        ({
-          sender: Object.assign(new BrowserWindow(), { webContents: new EventEmitter() })
-            .webContents,
-          senderFrame: null,
+      const event = () => {
+        const mainFrame = { url: 'http://127.0.0.1:5173/' };
+        const sender = Object.assign(new BrowserWindow(), {
+          webContents: Object.assign(new EventEmitter(), { mainFrame }),
+        }).webContents;
+        return {
+          sender,
+          senderFrame: mainFrame,
           type: 'frame',
           frameId: 0,
           processId: 0,
           preventDefault: vi.fn(),
           defaultPrevented: false,
-        }) satisfies IpcMainInvokeEvent;
+        } as unknown as IpcMainInvokeEvent;
+      };
 
       expect(seedDemo).toBeDefined();
       expect(resetRegistry).toBeDefined();

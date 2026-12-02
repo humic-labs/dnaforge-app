@@ -8,7 +8,7 @@ import {
   createAlignmentSessionTool,
   alignmentSessionSchema,
   alignmentSessionOutputSchema,
-} from '../../ai/public/tools/alignment-session';
+} from '../../ai/tools/alignment-session';
 import {
   getSequenceGeneticCodeOutputSchema,
   setSequenceGeneticCodeOutputSchema,
@@ -38,7 +38,7 @@ import {
   selectionRestrictionSitesOutputSchema,
   selectionGcProfileOutputSchema,
   selectionFindOrfsOutputSchema,
-} from '../../ai/public/tools/sequence-output-schemas';
+} from '../../ai/tools/sequence-output-schemas';
 import {
   ANALYZE_NGS_READS_DESCRIPTION,
   GET_NGS_ANALYSIS_DESCRIPTION,
@@ -46,7 +46,7 @@ import {
   getNgsAnalysisSchema,
   createAnalyzeNgsReadsTool,
   createGetNgsAnalysisTool,
-} from '../../ai/public/tools/ngs-read-analysis';
+} from '../../ai/tools/ngs-read-analysis';
 import {
   GET_VARIANT_ANALYSIS_DESCRIPTION,
   createGetVariantAnalysisTool,
@@ -57,7 +57,7 @@ import {
   startSequenceVariantSchema,
   importSequenceVariantSchema,
   inspectVariantCallSchema,
-} from '../../ai/public/tools/sequence-variant-analysis';
+} from '../../ai/tools/sequence-variant-analysis';
 import {
   analyzeCloneSchema,
   createAnalyzeCloneTool,
@@ -65,15 +65,15 @@ import {
   getCloneAnalysisSchema,
   createInspectSequenceVariantTool,
   inspectSequenceVariantSchema,
-} from '../../ai/public/tools/clone-protein-workflow';
+} from '../../ai/tools/clone-protein-workflow';
 import {
   createGetSequenceGeneticCodeTool,
   createSetSequenceGeneticCodeTool,
   getSequenceGeneticCodeSchema,
   setSequenceGeneticCodeSchema,
-} from '../../ai/public/tools/sequence-genetic-code';
-import { createFindFeaturesTool, findFeaturesSchema } from '../../ai/public/tools/find-features';
-import { createGetSequenceTool, getSequenceSchema } from '../../ai/public/tools/get-sequence';
+} from '../../ai/tools/sequence-genetic-code';
+import { createFindFeaturesTool, findFeaturesSchema } from '../../ai/tools/find-features';
+import { createGetSequenceTool, getSequenceSchema } from '../../ai/tools/get-sequence';
 import {
   applySequencePackageRestoreSchema,
   createApplySequencePackageRestoreTool,
@@ -85,46 +85,46 @@ import {
   previewSequencePackageRestoreSchema,
   readSequencePackageHistoryItemSchema,
   readSequencePackageEvidenceRunSchema,
-} from '../../ai/public/tools/sequence-package-history';
+} from '../../ai/tools/sequence-package-history';
 import {
   applySequenceUserAttachmentMutationSchema,
   createApplySequenceUserAttachmentMutationTool,
   createPreviewSequenceUserAttachmentMutationTool,
   previewSequenceUserAttachmentMutationSchema,
-} from '../../ai/public/tools/sequence-user-attachment-mutation';
+} from '../../ai/tools/sequence-user-attachment-mutation';
 import {
   createGetSequenceChangesTool,
   getSequenceChangesSchema,
-} from '../../ai/public/tools/get-sequence-changes';
+} from '../../ai/tools/get-sequence-changes';
 import {
   createImportSequenceTool,
   importSequenceSchema,
-} from '../../ai/public/tools/import-sequence';
+} from '../../ai/tools/import-sequence';
 import {
   createSelectionTranslateTool,
   selectionTranslateSchema,
-} from '../../ai/public/tools/selection-translate';
+} from '../../ai/tools/selection-translate';
 import {
   createRunMsaTool,
   projectRunMsaAuditResult,
   runMsaSchema,
-} from '../../ai/public/tools/run-msa';
+} from '../../ai/tools/run-msa';
 import {
   createSelectionReverseComplementTool,
   selectionReverseComplementSchema,
-} from '../../ai/public/tools/selection-reverse-complement';
+} from '../../ai/tools/selection-reverse-complement';
 import {
   createSelectionRestrictionSitesTool,
   selectionRestrictionSitesSchema,
-} from '../../ai/public/tools/selection-restriction-sites';
+} from '../../ai/tools/selection-restriction-sites';
 import {
   createSelectionGcProfileTool,
   selectionGcProfileSchema,
-} from '../../ai/public/tools/selection-gc-profile';
+} from '../../ai/tools/selection-gc-profile';
 import {
   createSelectionFindOrfsTool,
   selectionFindOrfsSchema,
-} from '../../ai/public/tools/selection-find-orfs';
+} from '../../ai/tools/selection-find-orfs';
 import { seqListAnnotationsSchema, seqListAnnotationsOutputSchema } from '../sequence-tools';
 import { resultSdkRendererTool, customRendererTool, defineRendererToolCatalog } from './types';
 import {

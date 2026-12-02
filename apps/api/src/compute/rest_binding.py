@@ -60,9 +60,14 @@ class RestProviderBinding:
         self.manifest = manifest
         self.provider_id = manifest.id
         self.base_url = manifest.base_url.rstrip("/")
+        self._owns_client = client is None
         self._client = client or httpx.AsyncClient(
             timeout=DEFAULT_TIMEOUT, follow_redirects=False
         )
+
+    async def aclose(self) -> None:
+        if self._owns_client:
+            await self._client.aclose()
 
     def _url(self, path: str) -> str:
         if (

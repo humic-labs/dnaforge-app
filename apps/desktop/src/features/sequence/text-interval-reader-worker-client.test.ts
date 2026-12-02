@@ -12,6 +12,7 @@ import type {
 class FakeWorker implements TextIntervalReaderWorkerLike {
   readonly requests: TextIntervalReaderWorkerRequest[] = [];
   readonly transfers: ReadonlyArray<Transferable>[] = [];
+  terminated = 0;
   private readonly messageListeners = new Set<
     (event: MessageEvent<TextIntervalReaderWorkerResponse>) => void
   >();
@@ -70,6 +71,24 @@ class FakeWorker implements TextIntervalReaderWorkerLike {
     });
     for (const listener of this.messageListeners) listener(event);
   }
+
+  emitError(message: string): void {
+    const event = new Event('error') as ErrorEvent;
+    Object.defineProperty(event, 'message', { value: message });
+    for (const listener of [...(this.failureListeners.get('error') ?? [])]) listener(event);
+  }
+
+  terminate(): void {
+    this.terminated += 1;
+  }
+
+  listenerCount(): number {
+    return (
+      this.messageListeners.size +
+      (this.failureListeners.get('error')?.size ?? 0) +
+      (this.failureListeners.get('messageerror')?.size ?? 0)
+    );
+  }
 }
 
 describe('TextIntervalReaderWorkerClient', () => {
@@ -122,5 +141,27 @@ describe('TextIntervalReaderWorkerClient', () => {
 
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(worker.requests[1]).toEqual({ id: 2, type: 'cancel', targetId: 1 });
+  });
+
+  it('detaches listeners, terminates the worker, and reports hasFailed on worker crash', async () => {
+    const worker = new FakeWorker();
+    const client = new TextIntervalReaderWorkerClient(worker);
+    expect(client.hasFailed()).toBe(false);
+    expect(worker.listenerCount()).toBe(3);
+
+    const pending = client.query(
+      'source',
+      [{ refName: 'chr1', start: 0, end: 100 }],
+      { maxRecords: 100, maxOverlap: 8, densityBinCount: 64 }
+    );
+    worker.emitError('worker crashed');
+
+    await expect(pending).rejects.toThrow('worker crashed');
+    expect(client.hasFailed()).toBe(true);
+    expect(worker.terminated).toBe(1);
+    expect(worker.listenerCount()).toBe(0);
+
+    client.dispose();
+    expect(worker.terminated).toBe(1);
   });
 });

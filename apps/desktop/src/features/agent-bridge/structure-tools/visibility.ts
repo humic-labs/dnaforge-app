@@ -1,6 +1,6 @@
-import { useCanvasStore } from '../../canvas/public/store';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
-import { hasActiveMolstarViewerHost } from '../../page/public/embeds/structure3d/molstar/cache';
+import { useCanvasStore } from '../../canvas/store';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
+import { hasActiveMolstarViewerHost } from '../../page/embeds/structure3d/molstar/cache';
 
 export interface RegisteredStructureVisibilityCandidate {
   registrationId: string;

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
+import { reloadNativePage } from './lib/native-journey-readiness.mjs';
+import { finalizeJourneyRecording } from './lib/native-journey-recording.mjs';
 
 const { values } = parseArgs({
   options: { out: { type: 'string' }, phase: { type: 'string', default: 'transitions' } },
@@ -15,13 +17,16 @@ assert.ok(['transitions', 'restored'].includes(values.phase));
 const out = resolve(values.out);
 const stage = join(out, values.phase);
 mkdirSync(join(stage, 'frames'), { recursive: true });
-const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const root = resolve(appDir, '../..');
+const root = resolve(
+  process.env.DNAFORGE_VERIFY_ROOT ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+);
+const appDir = join(root, 'apps/desktop');
 const receipt = {
   phase: values.phase,
   sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   startedAt: new Date().toISOString(),
   steps: [],
+  reloadStartup: [],
   pageErrors: [],
   frames: [],
 };
@@ -112,7 +117,10 @@ try {
   assert.notEqual(copy.viewId, saved.viewId);
   assert.equal(JSON.parse(readFileSync(copy.path, 'utf8')).name, 'Independent copy');
   await step('agent-created-independent-copy', { copy });
-  await page.reload();
+  await reloadNativePage(page, {
+    timeoutMs: 30000,
+    observe: (observation) => receipt.reloadStartup.push(observation),
+  });
   await expect.poll(async () => (await inspect()).ok, { timeout: 60000 }).toBe(true);
   assert.equal((await inspect()).document.name, 'Agent rename');
   await step('reopened-with-persisted-baseline');
@@ -126,43 +134,13 @@ try {
   process.exitCode = 1;
 } finally {
   if (cdp) await cdp.send('Page.stopScreencast').catch(() => {});
-  receipt.finishedAt = new Date().toISOString();
-  writeFileSync(join(stage, 'receipt.json'), JSON.stringify(receipt, null, 2));
-  if (receipt.frames.length > 1) {
-    const manifest = receipt.frames
-      .map(
-        (frame, i) =>
-          `file '${frame.file}'\nduration ${Math.max(0.01, (receipt.frames[i + 1]?.timestamp ?? frame.timestamp + 0.25) - frame.timestamp)}`
-      )
-      .join('\n');
-    writeFileSync(join(stage, 'frames.txt'), manifest);
-    const video = spawnSync(
-      'ffmpeg',
-      [
-        '-hide_banner',
-        '-loglevel',
-        'error',
-        '-y',
-        '-f',
-        'concat',
-        '-safe',
-        '0',
-        '-i',
-        'frames.txt',
-        '-vsync',
-        'vfr',
-        '-pix_fmt',
-        'yuv420p',
-        'workflow.mp4',
-      ],
-      { cwd: stage, encoding: 'utf8' }
-    );
-    if (video.status !== 0) {
-      console.error(video.stderr);
-      process.exitCode = 1;
-    }
+  try {
+    finalizeJourneyRecording(stage, receipt);
+    if (receipt.status !== 'passed') process.exitCode = 1;
+    if (receipt.mediaError) console.error(receipt.mediaError);
+  } finally {
+    await browser?.close();
   }
-  await browser?.close();
 }
 console.log(`TRACK_VIEW_SESSION_${receipt.status.toUpperCase()} ${join(stage, 'receipt.json')}`);
 if (receipt.error) console.error(receipt.error);

@@ -321,21 +321,42 @@ describe('useComputeJobsStore observation receipt', () => {
     expect(mocks.listJobs.mock.calls.map(([options]) => options.limit)).toEqual([200, 200]);
   });
 
-  it('merges a scoped native result without deleting other rows or claiming a complete current collection', async () => {
+  it('isolates scoped queries so they merge rows without corrupting global coverage or collectionStale', async () => {
     mocks.listJobs.mockResolvedValueOnce([job(), job({ id: 'other' })]);
     await useComputeJobsStore.getState().refresh();
+    const coverageBefore = useComputeJobsStore.getState().coverage;
+    expect(coverageBefore).toMatchObject({ jobCount: 2, activeCount: 2, terminalCount: 0 });
+    expect(useComputeJobsStore.getState().collectionStale).toBe(false);
+
     mocks.listJobs.mockResolvedValueOnce([job({ state: 'running' })]);
     await useComputeJobsStore.getState().refresh({ states: ['running'], limit: 1 });
     expect(useComputeJobsStore.getState().jobs.map((j) => j.id)).toEqual([
       'compute-local-1',
       'other',
     ]);
-    expect(useComputeJobsStore.getState().collectionStale).toBe(true);
-    expect(useComputeJobsStore.getState().coverage).toBeNull();
-    mocks.listJobs.mockResolvedValueOnce([job({ state: 'completed' })]);
-    await useComputeJobsStore.getState().refresh();
-    expect(useComputeJobsStore.getState().jobs).toEqual([job({ state: 'completed' })]);
+    expect(useComputeJobsStore.getState().scopedJobs).toEqual([job({ state: 'running' })]);
     expect(useComputeJobsStore.getState().collectionStale).toBe(false);
+    expect(useComputeJobsStore.getState().coverage).toEqual(coverageBefore);
+
+    useComputeJobsStore.getState().resetForTests();
+    mocks.listJobs.mockResolvedValueOnce([job({ state: 'running' })]);
+    await useComputeJobsStore.getState().refresh({ proteinSequence: 'MKT' });
+    expect(useComputeJobsStore.getState().coverage).toBeNull();
+    expect(useComputeJobsStore.getState().collectionStale).toBe(true);
+  });
+
+  it('does not let a scoped query cancel an overlapping global refresh', async () => {
+    const globalList = deferred<ComputeJobRecord[]>();
+    mocks.listJobs.mockReturnValueOnce(globalList.promise).mockResolvedValueOnce([job({ id: 'scoped-1' })]);
+    const globalRefresh = useComputeJobsStore.getState().refresh({ limit: 200 });
+    await useComputeJobsStore.getState().refresh({ proteinSequence: 'MKT' });
+
+    globalList.resolve([job({ id: 'global-1' }), job({ id: 'global-2' })]);
+    await globalRefresh;
+
+    expect(useComputeJobsStore.getState().jobs.map((j) => j.id)).toEqual(['global-1', 'global-2']);
+    expect(useComputeJobsStore.getState().collectionStale).toBe(false);
+    expect(useComputeJobsStore.getState().coverage).toMatchObject({ jobCount: 2 });
   });
 
   it('preserves the real write rejection and keeps the last native rows pending reconciliation', async () => {

@@ -1,4 +1,4 @@
-import { stripTrailingSep } from '../shared/path-boundary';
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export type WorkspaceOperationStage = 'reconstruction' | 'display';
 

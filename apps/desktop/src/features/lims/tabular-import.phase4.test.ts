@@ -5,7 +5,7 @@ vi.mock('../../main/auth/session-store', () => ({
 }));
 import type Database from 'better-sqlite3';
 import { createLimsTestBridge } from '../../main/__tests__/lims-bridge-for-db';
-import { normalizeInlineDnaSequenceRef } from '../../shared/lims';
+import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 import type { PlatformBridge } from '../../platform/index';
 
 vi.mock('electron', () => ({

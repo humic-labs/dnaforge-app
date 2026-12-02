@@ -1,7 +1,7 @@
 import { useDesignStore } from '../design/public/store';
 import { usePageStore } from '../page/public/store';
-import { useSequenceStore } from '../sequence/public/store';
-import { useStructureDrawerStore } from '../structure-drawer/public/state/use-structure-drawer-store';
+import { useSequenceStore } from '../sequence/store';
+import { useStructureDrawerStore } from '../structure-drawer/state/use-structure-drawer-store';
 
 export interface DomainStateSnapshot {
   store_revisions: Record<string, number>;

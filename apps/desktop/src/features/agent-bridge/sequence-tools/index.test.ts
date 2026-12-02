@@ -6,16 +6,16 @@ const { loadSequence, findTab } = vi.hoisted(() => ({
   findTab: vi.fn(),
 }));
 
-vi.mock('../../canvas/public/store', () => ({
+vi.mock('../../canvas/store', () => ({
   useCanvasStore: { getState: () => ({ findTab }) },
 }));
 
-vi.mock('../../ai/public/tools/path-utils', () => ({
+vi.mock('../../ai/tools/path-utils', () => ({
   loadSequenceDocumentBiologyFile: loadSequence,
   normalizeSequenceDocumentId: (id: string) => id.replace('waypoint://sequence/', ''),
 }));
 
-vi.mock('../../ai/public/tools/get-sequence', () => ({
+vi.mock('../../ai/tools/get-sequence', () => ({
   sequenceResourceUri: () => 'fixture-sequence-resource',
 }));
 

@@ -1,6 +1,6 @@
 import { isElectron } from '../../utils/environment';
 import { platform } from '../../platform';
-import { waitForNativeFileDocumentReadiness } from '../workspace/public/file-document-client';
+import { waitForNativeFileDocumentReadiness } from '../workspace/file-document-client';
 import type { WorkspaceCreationContext } from '../../components/FileBrowser';
 import { resolveWorkspaceScope, registerContextualCatalogEntity } from '../../db/workspace-catalog';
 import { createNotebookArtifactFile } from '../../db/workspace-artifacts';

@@ -13,7 +13,7 @@ import {
 } from '../../../shared/table-document-reference';
 import type { ResolvedTableDocument } from '../../../shared/table-document-command';
 import type { ColumnSort, TableData } from '../../../shared/table-document-types';
-import { getFileDocumentClient } from '../../workspace/public/file-document-client';
+import { getFileDocumentClient } from '../../workspace/file-document-client';
 
 export function useNativeRichTableDocument(reference: TableDocumentReference | null, path: string) {
   const folders = useWorkspaceStore((state) => state.folders);

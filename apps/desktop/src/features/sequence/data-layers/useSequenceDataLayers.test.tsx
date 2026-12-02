@@ -8,7 +8,7 @@ import type {
   SequenceDataLayerCommand,
 } from '../../../shared/sequence-data-layer';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   fingerprintSequenceDataLayerTarget,
   sequenceDataLayerProject,

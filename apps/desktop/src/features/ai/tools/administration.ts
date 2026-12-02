@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { administrationAgentOperationSchema } from '../../../shared/administration';
-import { resultTool, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure } from '../../agent-bridge/tool-result';
 
 export const administrationSchema = z
   .object({ operation: administrationAgentOperationSchema })

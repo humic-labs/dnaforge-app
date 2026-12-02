@@ -14,7 +14,7 @@ vi.mock('../../lib/analytics', () => ({
   trackRendererEvent: (event: string, properties: Record<string, unknown>) =>
     state.captures(event, properties),
 }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({
       panels: { a: { activeTabId: state.visible ? 'controlled-tab' : 'other' } },

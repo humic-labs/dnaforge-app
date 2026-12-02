@@ -1,9 +1,9 @@
 import type Database from 'better-sqlite3';
-import { isSafeWorkspaceRelativePath, stripTrailingSep } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   isEntityRecordArtifactProjection,
   REGISTRY_ARTIFACT_SEARCH_PROJECTION_KEY,
-} from '../shared/registry-file-types';
+} from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   configuredDeveloperImportSourceRoots,
   DEVELOPER_IMPORT_SOURCE_ROOTS_SETTING_KEY,

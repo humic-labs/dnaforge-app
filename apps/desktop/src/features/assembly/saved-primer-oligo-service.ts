@@ -1,12 +1,12 @@
 import { resolveWorkspaceId } from '../../db/workspace-catalog';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { resolveMocloFactoryWorkspaceRoot } from '../design/public/materialize-design-artifact';
-import type { SavedOligoSnapshot } from '../design/public/saved-primer-links';
+import { resolveMocloFactoryWorkspaceRoot } from '../design/materialize-design-artifact';
+import type { SavedOligoSnapshot } from '../design/saved-primer-links';
 import { useDesignStore } from '../design/public/store';
-import { describeAssemblyTmContext } from '../junction-workbench/public/settings';
-import { primerServices } from '../primers/public/primer-services';
-import { recordPrimers } from '../primers/public/record-primers';
-import { savedOligoSnapshot } from '../primers/public/saved-oligo-snapshot';
+import { describeAssemblyTmContext } from '../../shared/cloning/pcr-settings';
+import { primerServices } from '../primers/primer-services';
+import { recordPrimers } from '../primers/record-primers';
+import { savedOligoSnapshot } from '../primers/saved-oligo-snapshot';
 import { assemblyPrimerAnnealing, assemblyPrimerArtifactStem } from './primer-artifacts';
 import { createSavedPrimerOligoCommands } from './saved-primer-oligos';
 

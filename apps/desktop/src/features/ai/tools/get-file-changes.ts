@@ -5,7 +5,7 @@
                                              
    
 
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import { uniquelyNamedProjectRoot } from '../../../shared/project-root-selection';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';

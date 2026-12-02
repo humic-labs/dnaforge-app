@@ -26,11 +26,13 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Callable, Mapping
 
 import anyio
+import httpx
 import httpx2
 from mcp import ClientSession
 from mcp import types as mcp_types
 from mcp.client.streamable_http import streamable_http_client
 
+from ..external.public_http import PublicHttpBoundary, Resolver
 from .contract import (
     BadCredentialError,
     BudgetExhaustedError,
@@ -69,13 +71,13 @@ def _default_http_client(headers: dict[str, str]) -> httpx2.AsyncClient:
     )
 
 
-DownloadClientFactory = Callable[[], httpx2.AsyncClient]
+DownloadClientFactory = Callable[[], httpx.AsyncClient | httpx2.AsyncClient]
 _DOWNLOAD_MAX_BYTES = 200 * 1024 * 1024
 
 
-def _default_download_client() -> httpx2.AsyncClient:
-    return httpx2.AsyncClient(
-        timeout=httpx2.Timeout(30.0, read=300.0), follow_redirects=True
+def _default_download_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        timeout=httpx.Timeout(30.0, read=300.0), follow_redirects=False
     )
 
 
@@ -315,6 +317,7 @@ class McpProviderBinding:
         *,
         http_client_factory: HttpClientFactory = _default_http_client,
         download_client_factory: DownloadClientFactory = _default_download_client,
+        resolver: Resolver | None = None,
     ) -> None:
         if manifest.transport != "mcp" or not manifest.mcp_url:
             raise ValueError(
@@ -324,6 +327,7 @@ class McpProviderBinding:
         self.provider_id = manifest.id
         self._http_client_factory = http_client_factory
         self._download_client_factory = download_client_factory
+        self._resolver = resolver
 
     @asynccontextmanager
     async def _session(
@@ -677,7 +681,22 @@ class McpProviderBinding:
         total = 0
         try:
             async with self._download_client_factory() as client:
-                async with client.stream("GET", url) as response:
+                boundary = PublicHttpBoundary(
+                    client,  # type: ignore[arg-type]
+                    resolver=self._resolver,
+                    allowed_schemes=frozenset({"https"}),
+                    allow_credential_query=True,
+                    error_factory=lambda message: ProviderUnavailableError(
+                        f"{self.provider_id}: {message}"
+                    ),
+                )
+                response, _ = await boundary.open_get(
+                    url,
+                    accept="*/*",
+                    user_agent="DNAForge/compute-download",
+                    timeout=httpx.Timeout(30.0, read=300.0),
+                )
+                try:
                     if response.status_code != 200:
                         raise ProviderUnavailableError(
                             f"{self.provider_id}: result download failed "
@@ -693,7 +712,9 @@ class McpProviderBinding:
                                 f"{_DOWNLOAD_MAX_BYTES // (1024 * 1024)} MB"
                             )
                         chunks.append(chunk)
-        except (httpx2.TransportError, OSError) as exc:
+                finally:
+                    await response.aclose()
+        except (httpx.TransportError, httpx2.TransportError, OSError) as exc:
             raise ProviderUnavailableError(
                 f"{self.provider_id}: cannot download the result ({type(exc).__name__})"
             ) from exc

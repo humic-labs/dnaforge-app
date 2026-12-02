@@ -22,21 +22,21 @@
                                   
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import { useDesignStore } from '../../design/public/store';
-import { isGoldenGateJunctionOffsetLocked } from '../../design/public/algorithms/draft-assembly';
+import { isGoldenGateJunctionOffsetLocked } from '../../design/algorithms/draft-assembly';
 import {
   computeJunctionCount,
   ensureAssemblyWorkbenchIdentity,
   getJunctionIdentity,
-} from '../../junction-workbench/public/AssemblyWorkbenchIdentity';
+} from '../../junction-workbench/AssemblyWorkbenchIdentity';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../../junction-workbench/public/AssemblyWorkbenchReducer';
-import { goldenGateOffsetLimitBp } from '../../junction-workbench/public/AssemblyWorkbenchContract';
+} from '../../junction-workbench/AssemblyWorkbenchReducer';
+import { goldenGateOffsetLimitBp } from '../../junction-workbench/AssemblyWorkbenchContract';
 import type { GoldenGateJunction, SequenceDesign } from '../../design/public/types';
 import { createDesignMutationClaim } from './agent-mutation';
 

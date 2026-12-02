@@ -2,12 +2,12 @@
                                              
    
 
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
-import { openDocument } from '../../document-opening/public/open-document';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
+import { openDocument } from '../../document-opening/open-document';
 import { z } from 'zod';
-import { useCanvasStore } from '../../canvas/public/store';
-import { openSequenceDocument } from '../../document-opening/public/compat';
-import { resolveSequenceDocumentById } from '../../sequence/public/sequence-document-repository';
+import { useCanvasStore } from '../../canvas/store';
+import { openSequenceDocument } from '../../document-opening/compat';
+import { resolveSequenceDocumentById } from '../../sequence/sequence-document-repository';
 import { parseLocatorPath } from '../references/resolver';
 import { resolveMultiRootPath } from './path-utils';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';

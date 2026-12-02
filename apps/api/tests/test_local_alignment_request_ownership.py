@@ -74,7 +74,11 @@ async def test_disconnected_queued_local_read_does_not_start_native_work(monkeyp
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "bam_path", ["/local/whole-genome.bam", "https://source/reads.bam"]
+    "bam_path",
+    [
+        "/local/whole-genome.bam",
+        "http://dnaforge-source:test-token-0123456789@127.0.0.1:8000/external/range-proxy/reads.bam",
+    ],
 )
 async def test_real_alignment_task_cancellation_is_not_a_client_closed_response(
     monkeypatch, bam_path

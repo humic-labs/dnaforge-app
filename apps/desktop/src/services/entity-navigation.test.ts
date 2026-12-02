@@ -53,7 +53,7 @@ vi.mock('../stores/workspaceStore', () => ({
 vi.mock('../features/workspace-loader/open-workspace-from-source', () => ({
   openWorkspaceFromSource: state.mount,
 }));
-vi.mock('../features/primers/public/primer-references', () => ({
+vi.mock('../features/primers/primer-references', () => ({
   resolveCanonicalPrimerReference: state.primer,
   getCanonicalOligoEntity: state.canonical,
 }));

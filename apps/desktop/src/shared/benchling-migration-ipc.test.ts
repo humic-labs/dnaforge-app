@@ -23,6 +23,22 @@ describe('Benchling migration local-bundle IPC contract', () => {
       parseBenchlingMigrationImportLocalBundleRequest({ retryFailedRunId: '../other' })
     ).toThrow(/opaque ID/u);
   });
+
+  it('accepts an exclusive prepared-archive release path', () => {
+    expect(
+      parseBenchlingMigrationImportLocalBundleRequest({
+        releasePreparedArchivePath: '/tmp/dnaforge-benchling-prepared-exports/temp.zip',
+      })
+    ).toEqual({
+      releasePreparedArchivePath: '/tmp/dnaforge-benchling-prepared-exports/temp.zip',
+    });
+    expect(() =>
+      parseBenchlingMigrationImportLocalBundleRequest({
+        releasePreparedArchivePath: '/tmp/temp.zip',
+        sourcePath: '/tmp/other.zip',
+      })
+    ).toThrow(/cannot be combined/u);
+  });
   const mapping = {
     kind: 'registry_table_mapping',
     version: 1,

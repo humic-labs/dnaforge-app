@@ -24,6 +24,7 @@ import {
   compilePackedTranscriptBroadSurfaceRgba8V1,
   type CompiledBroadSurfaceRgba8CellV1,
 } from './compiled-broad-surface-rgba8-compiler';
+import { compilePackedTranscriptBroadSurfaceRgba8ReferenceForTest } from './compiled-broad-surface-rgba8-reference.test-helper';
 import { buildPartitionedTranscriptScene } from './partitioned-transcript-scene';
 import {
   packGpuReadyPartitionedTranscriptSceneBinaryV4,
@@ -171,15 +172,26 @@ describe('compiled broad surface RGBA8 compiler', () => {
     });
     const compile = async (rasterizer: 'typescript' | 'wasm') => {
       const cells: CapturedCell[] = [];
-      await compilePackedTranscriptBroadSurfaceRgba8V1({
-        packedScene: fixture.packed,
-        surfaceManifest: surface,
-        appearance,
-        rasterizer,
-        onCell: (cell) => {
-          cells.push(capture(cell));
-        },
-      });
+      if (rasterizer === 'typescript') {
+        await compilePackedTranscriptBroadSurfaceRgba8ReferenceForTest({
+          packedScene: fixture.packed,
+          surfaceManifest: surface,
+          appearance,
+          onCell: (cell) => {
+            cells.push(capture(cell));
+          },
+        });
+      } else {
+        await compilePackedTranscriptBroadSurfaceRgba8V1({
+          packedScene: fixture.packed,
+          surfaceManifest: surface,
+          appearance,
+          rasterizer: 'wasm',
+          onCell: (cell) => {
+            cells.push(capture(cell));
+          },
+        });
+      }
       return cells;
     };
     const typescript = await compile('typescript');
@@ -407,7 +419,14 @@ describe('compiled broad surface RGBA8 compiler', () => {
   it('paints byte-identical cells with the WebAssembly rasterizer', async () => {
     for (const rasterDevicePixelRatio of [1, 2, 3] as const) {
       const fixture = await buildFixture(SHAPE_SPECS, { rasterDevicePixelRatio });
-      const reference = await compileAndCapture(fixture);
+      const reference: CapturedCell[] = [];
+      await compilePackedTranscriptBroadSurfaceRgba8ReferenceForTest({
+        packedScene: fixture.packed,
+        surfaceManifest: fixture.surface,
+        onCell(cell) {
+          reference.push(capture(cell));
+        },
+      });
       const cells: CapturedCell[] = [];
       await compilePackedTranscriptBroadSurfaceRgba8V1({
         packedScene: fixture.packed,
@@ -438,18 +457,30 @@ describe('compiled broad surface RGBA8 compiler', () => {
         pick: (index: number) => number
       ) => {
         const cells: CapturedCell[] = [];
-        await compilePackedTranscriptBroadSurfaceRgba8V1({
-          packedScene: fixture.packed,
-          surfaceManifest: fixture.surface,
-          rasterizer,
-          roleWeights: {
-            expanded: rolesFor(sections.expandedGlyphs.count, pick),
-            canonical: rolesFor(sections.canonicalGlyphs.count, pick),
-          },
-          onCell(cell) {
-            cells.push(capture(cell));
-          },
-        });
+        const roleWeights = {
+          expanded: rolesFor(sections.expandedGlyphs.count, pick),
+          canonical: rolesFor(sections.canonicalGlyphs.count, pick),
+        };
+        if (rasterizer === 'typescript') {
+          await compilePackedTranscriptBroadSurfaceRgba8ReferenceForTest({
+            packedScene: fixture.packed,
+            surfaceManifest: fixture.surface,
+            roleWeights,
+            onCell(cell) {
+              cells.push(capture(cell));
+            },
+          });
+        } else {
+          await compilePackedTranscriptBroadSurfaceRgba8V1({
+            packedScene: fixture.packed,
+            surfaceManifest: fixture.surface,
+            rasterizer: 'wasm',
+            roleWeights,
+            onCell(cell) {
+              cells.push(capture(cell));
+            },
+          });
+        }
         return cells;
       };
       const rgba = await compileAndCapture(fixture);

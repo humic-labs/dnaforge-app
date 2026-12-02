@@ -7,7 +7,7 @@ import {
   getEntityReferenceByLocator,
 } from '../../../../db/entity-references';
 import { coordinateDigest } from '../structure3d/utils/molecularView';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 import { applyProteinComparisonToTab } from './RunVersionSwitcher';
 
 function scene() {

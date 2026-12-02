@@ -5,7 +5,7 @@ import {
   type LimsLinkRow,
   type LimsReplaceOutgoingRelationshipsInput,
   type LimsReplaceOutgoingRelationshipsResult,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   getEntityRowById,
   linkLimsEntitiesOrExistingInsideTx,

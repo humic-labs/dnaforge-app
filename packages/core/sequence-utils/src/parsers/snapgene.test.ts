@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { cdsToProteinSpliced } from '../translation';
 import { detectFormat, parseSequenceFile } from './index';
 import { isSnapGeneFormat, parseSnapGene } from './snapgene';
 
@@ -42,9 +43,9 @@ describe('SnapGene parser', () => {
       end: 724,
       direction: -1,
       segments: [
-        { start: 635, end: 724 },
-        { start: 517, end: 634 },
         { start: 400, end: 499 },
+        { start: 517, end: 634 },
+        { start: 635, end: 724 },
       ],
       qualifiers: {
         label: ['FeatureB'],
@@ -91,6 +92,60 @@ describe('SnapGene parser', () => {
     expect(parsed.metadata).toMatchObject({
       circular: true,
       annotationCount: 3,
+    });
+  });
+
+  it('preserves canonical genomic segment order for reverse multi-exon CDS translation and multi-segment origin wraps', () => {
+    const packet = (type: number, payload: Buffer): Buffer => {
+      const header = Buffer.alloc(5);
+      header.writeUInt8(type, 0);
+      header.writeUInt32BE(payload.length, 1);
+      return Buffer.concat([header, payload]);
+    };
+    const cookie = Buffer.concat([Buffer.from('SnapGene', 'ascii'), Buffer.alloc(6)]);
+    const sequence = 'TTAACCGGGGTTTCAT' + 'A'.repeat(84);
+    const dnaPayload = Buffer.concat([Buffer.from([0x03]), Buffer.from(sequence, 'ascii')]);
+    const featuresXml = `<Features>
+      <Feature name="RevSpliced" type="CDS" directionality="2">
+        <Segment range="1-6" type="standard" />
+        <Segment range="11-16" type="standard" />
+      </Feature>
+      <Feature name="WrapMulti" type="misc_feature" directionality="1">
+        <Segment range="91-100" type="standard" />
+        <Segment range="1-15" type="standard" />
+      </Feature>
+    </Features>`;
+    const bytes = Buffer.concat([
+      packet(0x09, cookie),
+      packet(0x00, dnaPayload),
+      packet(0x0a, Buffer.from(featuresXml, 'utf8')),
+    ]);
+
+    const parsed = parseSnapGene(bytes, 'synthetic.dna');
+    const rev = parsed.annotations.find((a) => a.name === 'RevSpliced');
+    expect(rev).toMatchObject({
+      type: 'CDS',
+      start: 1,
+      end: 16,
+      direction: -1,
+      segments: [
+        { start: 1, end: 6 },
+        { start: 11, end: 16 },
+      ],
+    });
+    expect(cdsToProteinSpliced(rev!, parsed.sequence, { sequenceLength: parsed.length })).toBe(
+      'MKG'
+    );
+
+    const wrapped = parsed.annotations.find((a) => a.name === 'WrapMulti');
+    expect(wrapped).toMatchObject({
+      start: 91,
+      end: 15,
+      direction: 1,
+      segments: [
+        { start: 91, end: 100 },
+        { start: 1, end: 15 },
+      ],
     });
   });
 });

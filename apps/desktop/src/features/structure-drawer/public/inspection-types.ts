@@ -1,6 +1,6 @@
 import type { ResidueSelection } from '@waypoint/workspace-editor';
-import type { ResidueMeasurement } from '../../page/public/embeds/structure3d/residueMeasurement';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
+import type { ResidueMeasurement } from '../../page/embeds/structure3d/utils/residueMeasurement';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
 import type { StructureDrawerRequest } from '../types/structure-drawer';
 
 export interface InspectionComparison {

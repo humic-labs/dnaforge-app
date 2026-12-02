@@ -9,6 +9,8 @@ import {
   hostedCodexToolWireName,
   hostedCodexWireInputSchema,
   HostedCodexToolCatalogError,
+  loadDefaultRendererToolManifest,
+  resetDefaultRendererToolManifestCacheForTest,
   selectHostedCodexTools,
 } from './dynamic-tool-catalog';
 
@@ -361,5 +363,13 @@ describe('Hosted Codex dynamic tool catalog', () => {
       buildHostedCodexToolCatalog({ allowEffects: ['read-only', 'mutating'] }).digest
     );
     expect(buildHostedCodexToolCatalog().digest).toMatch(/^[0-9a-f]{64}$/u);
+  });
+
+  it('loads and caches the full renderer tool manifest lazily from disk', () => {
+    resetDefaultRendererToolManifestCacheForTest();
+    const first = loadDefaultRendererToolManifest();
+    const second = loadDefaultRendererToolManifest();
+    expect(first).toBe(second);
+    expect(first).toEqual(rendererToolManifest);
   });
 });

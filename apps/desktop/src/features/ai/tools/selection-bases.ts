@@ -10,7 +10,7 @@
                               
    
 
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { resolveSelectionInput, isSelectionError, sliceRangeBases } from './selection-tool-base';

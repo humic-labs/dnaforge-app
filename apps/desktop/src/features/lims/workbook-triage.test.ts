@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 
-import { SHEET_VERDICTS } from '../../shared/lims';
+import { SHEET_VERDICTS } from '@waypoint/scientific-artifacts/shared/lims';
 import { build187SheetWorkbook } from './__fixtures__/messy-workbook';
 import { boundedSheetRange, triageWorkbook } from './workbook-triage';
 

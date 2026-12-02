@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { CommandScopeProvider } from '../commands/CommandScopeProvider';
 import { PresentationBoundary } from '../presentation/PresentationSurface';
-import { useDocumentSaveCommand } from '../shared/use-document-lifecycle';
+import { useDocumentSaveCommand } from '../hooks/use-document-lifecycle';
 
 export function DocumentSaveCommands() {
   useDocumentSaveCommand();

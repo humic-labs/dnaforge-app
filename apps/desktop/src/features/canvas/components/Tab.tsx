@@ -7,12 +7,14 @@ import { entityColorFamily, type EntityColorContext } from '../../../shared/enti
 const TAB_TYPES_SHOWING_RAW_LABEL: ReadonlySet<TabType> = new Set(['sequence', 'chat', 'record']);
 import type { GitFileStatus } from '../../workspace/public/git';
 import { useDragStore } from '../dragStore';
+import { UI_TAB_CLOSE_SLOT_CLASS } from '../../../components/ui/styles';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { iconForEntityKind } from '../../../components/icons/entity-icon-registry';
 import {
   AssemblyTabIcon,
   BiologyFileIcon,
   ChatTabIcon,
+  DocumentPreviewIcon,
   GenericFileIcon,
   ImageFileIcon,
   NotebookTabIcon,
@@ -261,6 +263,9 @@ export const Tab = React.memo(function Tab({
 
   const isBeingDragged = isDragging && dragTabId === tab.id;
 
+  const insetPreview = !isActive && tab.isExternalPreview;
+  const surfaceMargins = isBeforeActive ? 'ml-1 mr-2' : isAfterActive ? 'ml-2 mr-1' : 'mx-1';
+
   return (
     <div
       data-analytics-block
@@ -271,6 +276,8 @@ export const Tab = React.memo(function Tab({
       data-tab-label={tab.label}
       data-tab-type={tab.type}
       aria-selected={isActive}
+      data-external-preview={tab.isExternalPreview || undefined}
+      aria-description={tab.isExternalPreview ? 'Read-only preview. Not imported.' : undefined}
       tabIndex={isActive ? 0 : -1}
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
@@ -293,12 +300,10 @@ export const Tab = React.memo(function Tab({
           }`}
         />
       )}
-      {!isActive && (
+      {!isActive && !tab.isExternalPreview && (
         <span
           aria-hidden
-          className={`pointer-events-none absolute inset-y-1 rounded-md bg-bg-subtle opacity-0 transition-opacity duration-fast group-hover:opacity-100 ${
-            isBeforeActive ? 'left-1 right-2' : isAfterActive ? 'left-2 right-1' : 'inset-x-1'
-          }`}
+          className={`pointer-events-none absolute inset-x-0 inset-y-1 rounded-md bg-bg-subtle opacity-0 transition-opacity duration-fast group-hover:opacity-100 ${surfaceMargins}`}
         />
       )}
       {!isActive && !isBeforeActive && (
@@ -309,9 +314,11 @@ export const Tab = React.memo(function Tab({
         />
       )}
       <div
-        className={`tab-inner relative z-[1] flex items-center gap-1.5 px-3 min-w-0 w-full ${
-          isBeingDragged ? 'opacity-40' : ''
-        }`}
+        className={`tab-inner relative z-[1] flex min-w-0 flex-1 items-center gap-1.5 px-3 ${
+          insetPreview
+            ? `my-1 self-stretch rounded-md bg-[var(--document-preview-bg)] ${surfaceMargins}`
+            : ''
+        } ${isBeingDragged ? 'opacity-40' : ''}`}
       >
         {getTabIconForTab(tab, 'tab-icon w-3.5 h-3.5 flex-shrink-0')}
         {isEditing ? (
@@ -329,7 +336,8 @@ export const Tab = React.memo(function Tab({
         ) : (
           <span
             data-testid={`tab-label-${tab.id}`}
-            className={`tab-label flex-1 ${
+            title={tab.isExternalPreview ? `${tab.label} — read-only preview` : tab.label}
+            className={`tab-label flex-1 ${tab.isExternalPreview ? 'italic' : ''} ${
               gitStatus === 'modified'
                 ? 'text-yellow-600 dark:text-yellow-300'
                 : gitStatus === 'untracked' || gitStatus === 'added'
@@ -345,11 +353,7 @@ export const Tab = React.memo(function Tab({
           </span>
         )}
         {!isEditing && (
-          <span
-            className={`tab-trailing relative flex-shrink-0 w-4 h-4 flex items-center justify-center${
-              isActive ? ' tab-trailing-pinned' : ''
-            }`}
-          >
+          <span className={UI_TAB_CLOSE_SLOT_CLASS}>
             {tab.isDirty && (
               <span
                 data-testid={`tab-dirty-${tab.id}`}
@@ -362,6 +366,7 @@ export const Tab = React.memo(function Tab({
             )}
             <button
               data-testid={`tab-close-${tab.id}`}
+              data-preview-close={tab.isExternalPreview && !tab.isDirty ? true : undefined}
               onClick={handleClose}
               className={`
  flex items-center justify-center w-full h-full rounded wp-interactive
@@ -377,6 +382,9 @@ export const Tab = React.memo(function Tab({
               aria-label={`Close ${tab.label}`}
               title="Close tab"
             >
+              {tab.isExternalPreview && !tab.isDirty && (
+                <DocumentPreviewIcon size={12} className="text-fg-muted" />
+              )}
               <svg className="w-3 h-3" viewBox="0 0 20 20" fill="currentColor">
                 <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
               </svg>

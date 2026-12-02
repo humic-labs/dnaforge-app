@@ -6,16 +6,16 @@ import type {
   createPrimerRecorder,
   RecordablePrimer,
 } from '../primer-artifacts/record-primers-owner';
-import type { LimsImportPlan } from '../lims';
-import { pathRelativeToBoundary } from '../path-boundary';
+import type { LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   createBuiltinPrimerSchemaSnapshot,
   primerArtifactPathInDir,
   sha256Hex,
-} from '../primer-artifacts/primer-artifact';
-import { parseIdtOligoNotation } from '../primer-artifacts/oligo-modifications';
+} from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
+import { parseIdtOligoNotation } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
 
-import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '../primer-artifacts/primer-schema-contract';
+import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '@waypoint/scientific-artifacts/shared/primers/primer-schema-contract';
 
 import type {
   PersistImportSetOperation,
@@ -49,7 +49,7 @@ export type ImportedPrimerSourceInput = ImportSetSourceInput;
 export interface createPrimerImportWriterDependencies {
   resolveEntitySchema?(
     kind: string
-  ): Promise<import('../primer-artifacts/types').PrimerEntitySchemaSnapshot>;
+  ): Promise<import('@waypoint/scientific-artifacts/shared/primers/types').PrimerEntitySchemaSnapshot>;
   commitPrimerBatchHistory: ReturnType<
     typeof createPrimerArtifactOwner
   >['commitPrimerBatchHistory'];

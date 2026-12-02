@@ -9,7 +9,7 @@ import {
   nucleicAcidOf,
   type AnnotatedSequence,
 } from '@waypoint/sequence-utils';
-import type { BoundPrimer } from '../primers/public/types';
+import type { BoundPrimer } from '../../shared/primer-artifacts/types';
 import { useSequenceStore } from '../sequence/store';
 import { useToastStore } from '../../stores/toast-store';
 import {

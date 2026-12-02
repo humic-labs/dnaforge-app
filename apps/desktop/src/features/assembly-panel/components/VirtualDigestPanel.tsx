@@ -13,10 +13,10 @@ import {
   DIGEST_RESULT_MIME_TYPE,
   safelyObserveDigest,
 } from '../digest-workflow';
-import { useRichSequenceClipboardStore } from '../../sequence-clipboard/public/store';
-import { writeRichSequenceClipboard } from '../../sequence-clipboard/public/clipboard-service';
-import { getFragmentHex, type AssemblyColorSchemeId } from '../../design/public/colors';
-import { useAssemblyColorScheme } from '../../design/public/color-scheme-store';
+import { useRichSequenceClipboardStore } from '../../sequence-clipboard/store';
+import { writeRichSequenceClipboard } from '../../sequence-clipboard/clipboard-service';
+import { getFragmentHex, type AssemblyColorSchemeId } from '../../design/colors';
+import { useAssemblyColorScheme } from '../../design/color-scheme-store';
 import { canonicalGoldenGateEnzymeName } from '@waypoint/sequence-utils';
 import type { Annotation } from '@waypoint/sequence-utils';
 import type {

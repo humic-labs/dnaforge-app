@@ -1,25 +1,25 @@
-import { PrimerPublicationPendingError } from '../primers/public/primer-artifact-service';
-import { openDocument } from '../document-opening/public/open-document';
+import { PrimerPublicationPendingError } from '../primers/primer-artifact-service';
+import { openDocument } from '../document-opening/open-document';
 import {
   openManagedSequenceDocument,
   openSequenceDocument,
   openSequenceFile,
   type OpenStrategy,
-} from '../document-opening/public/compat';
-import { managedSequenceRepository } from '../sequence/public/managed-sequence-repository';
-import { resolveSequenceDocumentById } from '../sequence/public/sequence-document-repository';
-import { useCanvasStore } from '../canvas/public/store';
+} from '../document-opening/compat';
+import { managedSequenceRepository } from '../sequence/managed-sequence-repository';
+import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
+import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import type { TabViewState } from '../canvas/public/types';
+import type { TabViewState } from '../canvas/types';
 import { getLimsEntityById, resolveLimsEntityOpenTarget, type LimsOpenTarget } from './open-target';
-import { resolveProteinEntityArtifactRevision } from '../proteins/public/save-protein-sequence';
+import { resolveProteinEntityArtifactRevision } from '../proteins/save-protein-sequence';
 import {
   getCatalogFilesForEntity,
   getWorkspaceRootById,
   getCurrentCatalogFileForEntity,
 } from '../../db/workspace-catalog';
-import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '../../shared/path-boundary';
-import { primerServices } from '../primers/public/primer-services';
+import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { primerServices } from '../primers/primer-services';
 
 async function openProteinTab(
   target: Extract<LimsOpenTarget, { kind: 'protein_sequence' }>,

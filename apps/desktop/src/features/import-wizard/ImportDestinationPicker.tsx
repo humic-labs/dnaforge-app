@@ -1,7 +1,7 @@
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, ReactNode } from 'react';
-import type { ImportDestination } from '../workspace-loader/public/resolve-import-destination';
+import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 import { FolderIcon } from '../../components/icons';
 import { TreeRow } from '../../shared/components/tree/TreeRow';
 import { safeFocus } from '../../shared/utils/safeFocus';

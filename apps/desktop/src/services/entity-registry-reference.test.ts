@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LimsEntity } from '../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 const mocks = vi.hoisted(() => ({ query: vi.fn(), catalog: vi.fn(), primer: vi.fn() }));
 vi.mock('../platform', () => ({ platform: () => ({ lims: { queryEntities: mocks.query } }) }));
 vi.mock('../db/workspace-catalog', () => ({ getCatalogEntityForFilePath: mocks.catalog }));

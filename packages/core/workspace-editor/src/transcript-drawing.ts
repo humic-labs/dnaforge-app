@@ -1,4 +1,4 @@
-import { intronTickAlpha, intronTickPitch, TRANSCRIPT_INTRON_STYLE } from '@waypoint/platform';
+import { intronTickAlpha, intronTickPitch, TRANSCRIPT_INTRON_STYLE } from '@waypoint/sequence-utils/rendering';
 import type { Annotation } from '@waypoint/sequence-utils';
 import type { TranscriptAnnotation } from './transcript-render-data';
 import type { SequenceDrawingContext } from './rendering/drawing-context';

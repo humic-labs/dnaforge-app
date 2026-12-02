@@ -11,11 +11,17 @@ import pytest
 from fastapi import FastAPI
 from starlette.requests import Request
 
-from src.alignment_index_operation_audit import (
+from src.concurrency.tool_registry import ToolContext
+from src.control_plane import ControlPlaneStore
+from src.managed_operation_agent_tools import managed_operation_tool_definitions
+from src.operation_kinds import (
+    ALIGNMENT_INDEX_PREPARATION_OPERATION_KIND,
+)
+from src.operation_kinds.alignment_index_preparation.audit import (
     alignment_index_agent_audit_parameters,
     alignment_index_submission_audit_parameters,
 )
-from src.alignment_index_operation_contract import (
+from src.operation_kinds.alignment_index_preparation.contract import (
     AlignmentIndexAgentStart,
     AlignmentIndexInput,
     AlignmentIndexRequest,
@@ -24,14 +30,7 @@ from src.alignment_index_operation_contract import (
     alignment_index_input_revision,
     prepare_alignment_index_submission,
 )
-from src.concurrency.tool_registry import ToolContext
-from src.control_plane import ControlPlaneStore
-from src.managed_alignment_index import execute_managed_alignment_index
-from src.managed_operation_agent_tools import managed_operation_tool_definitions
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
-from src.operation_kinds import (
-    ALIGNMENT_INDEX_PREPARATION_OPERATION_KIND,
-)
+from src.operation_kinds.alignment_index_preparation.executor import execute_managed_alignment_index
 from src.operations import (
     ActorKind,
     CancellationMode,
@@ -41,6 +40,7 @@ from src.operations import (
     OperationPrincipal,
     OperationState,
 )
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 from src.routes.operations import router as operations_router
 from src.routes.tiles import alignment_index_route
 from src.security.local_access import LocalAccessMiddleware
@@ -204,7 +204,7 @@ async def test_agent_start_resolves_a_workspace_path_and_starts_the_same_operati
         }
 
     monkeypatch.setattr(
-        "src.alignment_index_operation_agent.call_renderer_bridge", renderer_call
+        "src.operation_kinds.alignment_index_preparation.agent.call_renderer_bridge", renderer_call
     )
     store, service = _service(tmp_path, executor)
     capabilities = ["operations.start", "operations.read", "read-workspace"]
@@ -361,9 +361,9 @@ async def test_executor_owns_the_cpu_slot_and_passes_the_admitted_generation(
                 "indexPath": str(tmp_path / "managed.bai"),
             }
 
-    monkeypatch.setattr("src.managed_alignment_index.get_pool_manager", lambda: Pools())
+    monkeypatch.setattr("src.operation_kinds.alignment_index_preparation.executor.get_pool_manager", lambda: Pools())
     monkeypatch.setattr(
-        "src.managed_alignment_index._load_pileup_service", lambda: Pileup
+        "src.operation_kinds.alignment_index_preparation.executor._load_pileup_service", lambda: Pileup
     )
 
     result = await execute_managed_alignment_index(operation_input, threading.Event())
@@ -460,12 +460,15 @@ async def test_canceling_compatibility_wait_detaches_from_the_operation(
     store, service = _service(tmp_path, executor)
     monkeypatch.setenv("DNAFORGE_OPERATION_SCOPE", "workspace-a")
     monkeypatch.setenv("DNAFORGE_OPERATION_OWNER_ID", "local-human")
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "human-operation-secret")
     request = Request(
         {
             "type": "http",
             "method": "POST",
             "path": "/tiles/alignment/index",
-            "headers": [],
+            "headers": [
+                (b"x-dnaforge-operation-authority", b"human-operation-secret")
+            ],
             "app": type(
                 "App",
                 (),

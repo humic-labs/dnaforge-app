@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { LimsLink } from '../shared/lims';
+import type { LimsLink } from '@waypoint/scientific-artifacts/shared/lims';
 import { errorMessage } from './lims-engine-core';
 import { app } from 'electron';
 import { join } from 'node:path';

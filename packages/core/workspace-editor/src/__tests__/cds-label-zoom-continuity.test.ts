@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseGenBankFull, type AnnotatedSequence } from '@waypoint/sequence-utils';
-import { cdsReplacementZoomPresentation } from '@waypoint/platform';
+import { cdsReplacementZoomPresentation } from '@waypoint/sequence-utils/rendering';
 import { computeSequenceLayoutImpl } from '../useSequenceLayout';
 import { computeLineTrackPositions } from '../line-track-layout';
 import { renderSequence } from '../canvas-renderer';
