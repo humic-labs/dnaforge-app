@@ -14,13 +14,16 @@ from pydantic import ValidationError
 from src.concurrency.tool_errors import ToolExecutionFailure
 from src.concurrency.tool_registry import ToolContext
 from src.control_plane import ControlPlaneStore
-from src.managed_msa import execute_managed_msa
 from src.managed_msa_agent_tool import start_managed_msa_handler
 from src.managed_operation_agent_tools import managed_operation_tool_definitions
-from src.managed_operation_tool_outputs import AlignmentAdmissionOutput
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
-from src.msa_operation_audit import multiple_sequence_alignment_audit_parameters
-from src.msa_operation_contract import (
+from src.operation_kinds import (
+    GENOME_INDEXING_OPERATION_KIND,
+    MULTIPLE_SEQUENCE_ALIGNMENT_OPERATION_KIND,
+)
+from src.operation_kinds.multiple_sequence_alignment.audit import (
+    multiple_sequence_alignment_audit_parameters,
+)
+from src.operation_kinds.multiple_sequence_alignment.contract import (
     MAX_MSA_OUTPUT_CELLS,
     MAX_MSA_SEQUENCE_COUNT,
     MAX_MSA_SEQUENCE_RESIDUES,
@@ -30,10 +33,7 @@ from src.msa_operation_contract import (
     MultipleSequenceAlignmentSubmission,
     prepare_multiple_sequence_alignment_submission,
 )
-from src.operation_kinds import (
-    GENOME_INDEXING_OPERATION_KIND,
-    MULTIPLE_SEQUENCE_ALIGNMENT_OPERATION_KIND,
-)
+from src.operation_kinds.multiple_sequence_alignment.executor import execute_managed_msa
 from src.operations import (
     ActorKind,
     ClientChannel,
@@ -43,6 +43,8 @@ from src.operations import (
     OperationPrincipal,
     OperationState,
 )
+from src.operations.system import MANAGED_OPERATION_SYSTEM
+from src.operations.tool_outputs import AlignmentAdmissionOutput
 from src.routes.operations import router as operations_router
 from src.security.local_access import LocalAccessMiddleware
 from src.tools.alignment import MultipleAlignmentResult
@@ -170,7 +172,7 @@ async def test_msa_executor_rejects_changed_result_identity(monkeypatch):
             num_sequences=2,
         )
 
-    monkeypatch.setattr("src.managed_msa._execute_multiple_alignment", changed_identity)
+    monkeypatch.setattr("src.operation_kinds.multiple_sequence_alignment.executor._execute_multiple_alignment", changed_identity)
 
     with pytest.raises(OperationExecutionError) as raised:
         await execute_managed_msa(_input(), threading.Event())
@@ -185,7 +187,7 @@ async def test_msa_executor_does_not_retain_untrusted_engine_stderr(monkeypatch)
             detail="MAFFT error: untrusted engine output MPEPTIDESECRET",
         )
 
-    monkeypatch.setattr("src.managed_msa._execute_multiple_alignment", failed_engine)
+    monkeypatch.setattr("src.operation_kinds.multiple_sequence_alignment.executor._execute_multiple_alignment", failed_engine)
 
     with pytest.raises(OperationExecutionError) as raised:
         await execute_managed_msa(_input(), threading.Event())

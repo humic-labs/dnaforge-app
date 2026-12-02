@@ -7,7 +7,7 @@ import { notifyGitStatusChanged } from '../hooks/useGitStatus';
 import { useFolderGitState } from '../hooks/useFolderGitState';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { soleWritableProjectRoot } from '../shared/project-root-selection';
-import { findContainingPathBoundary } from '../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { GitFileStatus } from '../features/workspace/git';
 import { platform } from '../platform';
 import {

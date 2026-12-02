@@ -46,7 +46,7 @@ import * as databaseModule from './ipc/database';
 import { registerLimsIpcHandlers, registerLimsEntityInDb } from './lims';
 import * as migrationAdmission from './workspace-migration-admission';
 import { replaceNativeCatalogRecordInsideTx, insertAuditEvent } from './lims-engine-core';
-import { limsEntityFromRow } from '../shared/lims';
+import { limsEntityFromRow } from '@waypoint/scientific-artifacts/shared/lims';
 import { getEntityRowById } from './lims-engine-core';
 import { canonicalNativeMutationRequest } from './native-mutation-request';
 import { reconcileNativeCatalogRecordsFromFile } from './native-catalog-record-reconcile';
@@ -920,6 +920,20 @@ describe('portable catalog record edits', () => {
     expect(await readFile(catalog())).toEqual(bytes);
     expect(db.prepare('SELECT count(*) AS n FROM lims_audit').get()).toEqual(audit);
     expect(() => assertNativeCatalogRecordPublicationsSettled(db, workspacePath)).not.toThrow();
+  });
+
+  it('rechecks the caller after waiting for a database fence and releases it on cancellation', async () => {
+    const release = await acquireWorkspaceSyncDatabaseFence(db);
+    let current = true;
+    const recovery = recoverNativeCatalogRecordsWithDatabaseFence(db, workspacePath, () => {
+      if (!current) throw new Error('Renderer reloaded');
+    });
+    current = false;
+    release();
+    await expect(recovery).rejects.toThrow('Renderer reloaded');
+    await expect(
+      recoverNativeCatalogRecordsWithDatabaseFence(db, workspacePath)
+    ).resolves.toBeUndefined();
   });
 
   it("does not recover through another owner's database fence", async () => {

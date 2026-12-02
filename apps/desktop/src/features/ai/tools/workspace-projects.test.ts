@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { WorkspaceLibraryEntry } from '../../workspace-loader/public/workspace-library';
+import type { WorkspaceLibraryEntry } from '../../workspace-loader/workspace-library';
 import { createWorkspaceProjectsTool } from './workspace-projects';
 
 const control = vi.hoisted(() => ({

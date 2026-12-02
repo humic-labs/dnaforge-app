@@ -1,5 +1,5 @@
 import { withUserMessage } from '@waypoint/user-messages';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export interface WorkspaceEditorScope {
   entityId: string;

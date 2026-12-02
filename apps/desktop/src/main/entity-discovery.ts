@@ -27,9 +27,9 @@ import {
   type EntityDiscoveryTypes,
   type EntityDiscoveryFacet,
 } from '../shared/entity-discovery';
-import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '../shared/path-boundary';
+import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
-import { LIMS_REGISTRATION_STATUSES } from '../shared/lims';
+import { LIMS_REGISTRATION_STATUSES } from '@waypoint/scientific-artifacts/shared/lims';
 import { registryRepresentationForEntity } from '../shared/registry-entity-opening';
 import { registrySourceEligibilitySql } from './registry-source-eligibility';
 

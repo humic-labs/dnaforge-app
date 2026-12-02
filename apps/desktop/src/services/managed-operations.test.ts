@@ -1087,4 +1087,78 @@ describe('ManagedOperationsStore', () => {
     );
     expect(api.startAnnotation).toHaveBeenCalledOnce();
   });
+
+  it('restarts an errored execution owner on reconnect, stays connecting while restarting, and connects on ready', async () => {
+    const { eventSources, runtime, store } = setup();
+    const restart = vi.fn(async () => {
+      runtime.emit('restarting');
+      return 'restarting';
+    });
+    store.attach(Object.assign(runtime, { restart }));
+    await waitForEventSources(eventSources, 1);
+    eventSources[0]?.emit('initial', initialEvent([operation('old', 1)]));
+
+    runtime.emit('error');
+    expect(store.getSnapshot()).toMatchObject({
+      status: 'stale',
+      reconnectAvailable: true,
+      reason: 'Execution owner is error',
+    });
+
+    await store.reconnect();
+    expect(restart).toHaveBeenCalledOnce();
+    expect(store.getSnapshot()).toMatchObject({
+      status: 'connecting',
+      reconnectAvailable: false,
+    });
+    expect(eventSources).toHaveLength(1);
+
+    runtime.emit('ready');
+    await waitForEventSources(eventSources, 2);
+    eventSources[1]?.emit('initial', initialEvent([operation('recovered', 1)]));
+
+    expect(store.getSnapshot()).toMatchObject({
+      status: 'connected',
+      reconnectAvailable: false,
+      records: [{ snapshot: { id: 'recovered' }, observation: { freshness: 'current' } }],
+    });
+  });
+
+  it('invalidates again when a restart initiated by reconnect subsequently fails', async () => {
+    const { eventSources, runtime, store } = setup();
+    const restart = vi.fn(async () => 'restarting');
+    store.attach(Object.assign(runtime, { restart }));
+    await waitForEventSources(eventSources, 1);
+    eventSources[0]?.emit('initial', initialEvent([]));
+
+    runtime.emit('timeout');
+    await store.reconnect();
+    expect(restart).toHaveBeenCalledOnce();
+    expect(store.getSnapshot().status).toBe('connecting');
+
+    runtime.emit('error');
+    expect(store.getSnapshot()).toMatchObject({
+      status: 'stale',
+      reconnectAvailable: true,
+      reason: 'Execution owner is error',
+    });
+  });
+
+  it('connects immediately when restart resolves directly to ready', async () => {
+    const { eventSources, runtime, store } = setup();
+    const restart = vi.fn(async () => {
+      runtime.status = 'ready';
+      return 'ready';
+    });
+    store.attach(Object.assign(runtime, { restart }));
+    await waitForEventSources(eventSources, 1);
+    eventSources[0]?.emit('initial', initialEvent([]));
+
+    runtime.emit('error');
+    await store.reconnect();
+    expect(restart).toHaveBeenCalledOnce();
+    await waitForEventSources(eventSources, 2);
+    eventSources[1]?.emit('initial', initialEvent([]));
+    expect(store.getSnapshot().status).toBe('connected');
+  });
 });

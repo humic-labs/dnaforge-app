@@ -1,11 +1,11 @@
-import type { SequencePackageDocument } from '../db/sequence-package';
+import type { SequencePackageDocument } from './sequence-package';
 import { contentFingerprint } from './content-fingerprint';
 import { canonicalEntityArtifactValue } from './entity-artifact-projection';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   type ManagedSequenceContentSummary,
   type ManagedSequenceDocumentRef,
-} from './managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   managedSequenceRegistryFields,
   projectSequencePackageRegistrySchema,

@@ -1,5 +1,5 @@
-import type { EntityArtifactRelationshipV1 } from './entity-artifact';
-import type { EntitySchemaFieldSnapshot } from './entity-schema';
+import type { EntityArtifactRelationshipV1 } from '@waypoint/scientific-artifacts/shared/entity-artifact';
+import type { EntitySchemaFieldSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 
 export const SCHEMA_FIELD_LINK_SCHEMA = 'dnaforge.schema-field-link.v1';
 

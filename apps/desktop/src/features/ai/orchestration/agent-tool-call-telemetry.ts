@@ -1,5 +1,5 @@
 import { HOSTED_NATIVE_TOOL_DEFINITIONS } from '@waypoint/hosted-ai-contract';
-import { ALLOWED_RENDERER_TOOLS } from '../../agent-bridge/public/renderer-tools';
+import { ALLOWED_RENDERER_TOOLS } from '../../agent-bridge/renderer-tools';
 import { useChatStore } from '../hooks/useChat';
 import { observeWorkflowAction, type ScientificWorkflow } from '../../../lib/workflow-telemetry';
 import type { ChatTurnSummary, ConversationState } from './chat-store-types';

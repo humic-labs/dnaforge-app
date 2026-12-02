@@ -3,7 +3,7 @@ import {
   importItemSourcePath,
   type ImportItem,
   type DedupResolution,
-} from '../workspace-loader/public/import-wizard-state';
+} from '../workspace-loader/import-wizard-state';
 import type { ImportFileDedup } from '../../shared/workspace-git-types';
 import { resolveItemTarget } from './import-item-target';
 

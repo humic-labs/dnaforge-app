@@ -15,16 +15,11 @@ import type {
   DestructiveFileConfirmResponse,
 } from './agent-confirm-types';
 import type { ComputeJobTerminalEvent } from './compute-jobs-ipc';
-import type { HostedAiStreamEventEnvelope } from './hosted-ai-gateway-ipc';
 import type {
   RendererResourceReadResponseShape,
   RendererToolCallResponseShape,
 } from './agent-tools-ipc';
 import type { GenomeSessionUpdate } from './indexed-genome';
-import type {
-  ReferenceAssetHostedInstallProgressV1,
-  ReferenceAssetPreparationProgressV1,
-} from './reference-assets-ipc';
 import type {
   LargeFileImportDialogResponse,
   LargeFileImportDialogResponseChannel,
@@ -101,11 +96,8 @@ interface EventEntry<Args extends unknown[]> {
 }
 
 export interface RendererSendContract {
+  'file-association:native-drop': EventEntry<[path: string]>;
   'benchling-migration:render-validation-ready': EventEntry<[ready: boolean]>;
-  'diagnostics:renderer-error': EventEntry<
-    [payload: { errorClass: string; source: 'error' | 'unhandledrejection' }]
-  >;
-  'diagnostics:breadcrumbs': EventEntry<[lines: string[]]>;
   'app:saveAllDone': EventEntry<[requestId: string, result?: SaveAllResult]>;
   'cloudSync:replicaAppliedAck': EventEntry<[ack: WorkspaceSyncReplicaDeliveryAck]>;
   'workspace:mutationAck': EventEntry<[ack: WorkspaceRendererMutationAck]>;
@@ -126,10 +118,10 @@ export interface MainSendContract {
   'compute:jobTerminal': EventEntry<[event: ComputeJobTerminalEvent]>;
   'file-changed': EventEntry<[path: string]>;
   'genome:sessionUpdated': EventEntry<[update: GenomeSessionUpdate]>;
-  'hostedAi:streamEvent': EventEntry<[envelope: HostedAiStreamEventEnvelope]>;
   'menu:check-for-updates': EventEntry<[]>;
   'menu:close-tab': EventEntry<[]>;
   'menu:explorer': EventEntry<[]>;
+  'menu:open-files': EventEntry<[]>;
   'menu:import-files': EventEntry<[]>;
   'menu:import-folder': EventEntry<[]>;
   'menu:import-registry-records': EventEntry<[]>;
@@ -140,12 +132,6 @@ export interface MainSendContract {
   'menu:search': EventEntry<[]>;
   'menu:settings': EventEntry<[]>;
   'menu:undo': EventEntry<[]>;
-  'referenceAssets:hostedInstallProgress': EventEntry<
-    [progress: ReferenceAssetHostedInstallProgressV1]
-  >;
-  'referenceAssets:preparationProgress': EventEntry<
-    [progress: ReferenceAssetPreparationProgressV1]
-  >;
   'sidecar:status': EventEntry<
     [status: 'starting' | 'ready' | 'stopped' | 'error' | 'timeout' | 'restarting']
   >;
@@ -260,6 +246,7 @@ export type GenericMainSendChannel = Extract<
   | 'menu:close-tab'
   | 'menu:reopen-closed-tab'
   | 'menu:redo'
+  | 'menu:open-files'
   | 'menu:import-files'
   | 'menu:import-folder'
   | 'menu:import-registry-records'
@@ -278,6 +265,49 @@ type BivariantRendererListener<Args extends unknown[]> = {
   bivarianceHack(event: RendererEvent, ...args: Args): void;
 }['bivarianceHack'];
 
+export type TrustedIpcSenderValidator = (event: IpcMainInvokeEvent | IpcMainEvent) => boolean;
+
+let trustedIpcSenderValidator: TrustedIpcSenderValidator | null = null;
+const guardedMainListeners = new WeakMap<Function, MainListener>();
+
+export function setTrustedIpcSenderValidator(validator: TrustedIpcSenderValidator | null): void {
+  trustedIpcSenderValidator = validator;
+}
+
+function assertTrustedIpcSender(event: unknown, channel: string): void {
+  const candidate = event as Partial<IpcMainInvokeEvent> | null | undefined;
+  const senderFrame = candidate?.senderFrame;
+  const mainFrame = candidate?.sender?.mainFrame;
+  if (senderFrame !== undefined || mainFrame !== undefined) {
+    if (!senderFrame || !mainFrame || senderFrame !== mainFrame) {
+      throw new Error(`IPC channel "${channel}" requires the trusted application main frame.`);
+    }
+  }
+  if (trustedIpcSenderValidator && candidate) {
+    if (!trustedIpcSenderValidator(candidate as IpcMainInvokeEvent)) {
+      throw new Error(`IPC channel "${channel}" rejected an untrusted sender.`);
+    }
+  }
+}
+
+function isTrustedIpcSenderEvent(event: unknown, channel: string): boolean {
+  try {
+    assertTrustedIpcSender(event, channel);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function wrapMainSendListener(channel: string, listener: MainListener): MainListener {
+  const wrapped: MainListener = (event, ...args) => {
+    if (!isTrustedIpcSenderEvent(event, channel)) return;
+    listener(event, ...args);
+  };
+  guardedMainListeners.set(listener, wrapped);
+  return wrapped;
+}
+
 function handleIpc<C extends StaticInvokeChannel>(
   channel: C,
   listener: BivariantInvokeListener<
@@ -285,7 +315,10 @@ function handleIpc<C extends StaticInvokeChannel>(
     InvokeContract[NoInfer<C>]['result']
   >
 ): void {
-  ipcMain.handle(channel, listener as MainInvokeListener);
+  ipcMain.handle(channel, (event, ...args) => {
+    assertTrustedIpcSender(event, channel);
+    return (listener as MainInvokeListener)(event, ...args);
+  });
 }
 
 function invokeIpc<C extends StaticInvokeChannel>(
@@ -300,16 +333,21 @@ export const mainIpc = Object.freeze({
   on: <C extends RendererSendChannel>(
     channel: C,
     listener: BivariantMainListener<RendererSendEntryFor<NoInfer<C>>['args']>
-  ): typeof ipcMain => ipcMain.on(channel, listener),
+  ): typeof ipcMain => ipcMain.on(channel, wrapMainSendListener(channel, listener as MainListener)),
   once: <C extends RendererSendChannel>(
     channel: C,
     listener: BivariantMainListener<RendererSendEntryFor<NoInfer<C>>['args']>
-  ): typeof ipcMain => ipcMain.once(channel, listener),
+  ): typeof ipcMain =>
+    ipcMain.once(channel, wrapMainSendListener(channel, listener as MainListener)),
   removeHandler: (channel: StaticInvokeChannel): void => ipcMain.removeHandler?.(channel),
   removeListener: <C extends RendererSendChannel>(
     channel: C,
     listener: BivariantMainListener<RendererSendEntryFor<NoInfer<C>>['args']>
-  ): typeof ipcMain => ipcMain.removeListener?.(channel, listener) ?? ipcMain,
+  ): typeof ipcMain =>
+    ipcMain.removeListener?.(
+      channel,
+      guardedMainListeners.get(listener) ?? (listener as MainListener)
+    ) ?? ipcMain,
   removeAllListeners: (channel?: IpcChannel): typeof ipcMain =>
     ipcMain.removeAllListeners?.(channel) ?? ipcMain,
 });
@@ -363,9 +401,10 @@ export function handleGroup<C extends AnyContractGroup>(
     const handler = table[method];
     if (!handler) continue;
     if (kind === 'invoke') {
-      ipcMain.handle(channel, async (...args) => {
+      ipcMain.handle(channel, async (event, ...args) => {
+        assertTrustedIpcSender(event, channel);
         try {
-          return await handler(...args);
+          return await handler(event, ...args);
         } catch (failure) {
           const payload = userMessagePayloadFromError(failure);
           if (!payload) throw failure;
@@ -375,7 +414,10 @@ export function handleGroup<C extends AnyContractGroup>(
       });
       disposers.push(() => ipcMain.removeHandler(channel));
     } else if (kind === 'send') {
-      const listener: MainListener = handler;
+      const listener: MainListener = (event, ...args) => {
+        if (!isTrustedIpcSenderEvent(event, channel)) return;
+        handler(event, ...args);
+      };
       ipcMain.on(channel, listener);
       disposers.push(() => ipcMain.removeListener(channel, listener));
     }

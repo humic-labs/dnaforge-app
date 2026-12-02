@@ -2,9 +2,9 @@ import {
   readMolecularPromptTrialForTurn,
   molecularTrialFixtureTarget,
   molecularTrialArgumentTargets,
-} from '../ai/public/molecular-prompt-trials';
+} from '../ai/molecular-prompt-trials';
 import { proteinContextSchema } from '../ai/public/tools/protein-context';
-import { molecularQuestionCoverageSchema } from '../page/public/embeds/structure3d/molstar/molecularScientificReviewSchema';
+import { molecularQuestionCoverageSchema } from '../page/embeds/structure3d/molstar/molecularScientificReviewSchema';
 
 const tools = new Set([
   'mol_list_structures',

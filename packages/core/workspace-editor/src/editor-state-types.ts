@@ -105,6 +105,7 @@ export type EditorAction =
   | { type: 'REDO' }
   | { type: 'MARK_SAVED' }
   | { type: 'SET_ANNOTATIONS'; annotations: Annotation[] }
+  | { type: 'SYNC_ANNOTATIONS'; annotations: Annotation[] }
   | { type: 'COMMIT' }
   | { type: 'DISCARD' }
   | { type: 'RESET'; sequence: string; annotations: Annotation[] };

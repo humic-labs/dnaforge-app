@@ -1,5 +1,5 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
-import { molDataSchema } from '../../agent-bridge/public/structure-tools/contracts';
+import { resultTool } from '../../agent-bridge/tool-result';
+import { molDataSchema } from '../../agent-bridge/structure-tools/contracts';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 export { molDataSchema };
 export const MOL_DATA_DESCRIPTION = [
@@ -15,6 +15,6 @@ export function createMolecularDataTool(folders: WorkspaceFolder[] = []) {
     description: MOL_DATA_DESCRIPTION,
     inputSchema: molDataSchema,
     execute: async (input) =>
-      (await import('../../agent-bridge/public/structure-tools')).handleMolData(input, { folders }),
+      (await import('../../agent-bridge/structure-tools/index')).handleMolData(input, { folders }),
   });
 }

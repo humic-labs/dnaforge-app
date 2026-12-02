@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { parseLimsTemporalField } from '@waypoint/scientific-artifacts/shared/lims-temporal';
-import type { LimsRegistryDateFilter } from '../../../../shared/lims';
+import type { LimsRegistryDateFilter } from '@waypoint/scientific-artifacts/shared/lims';
 import { RegistryTemporalInput } from '../../../../shared/components/RegistryTemporalInput';
 import { Button } from '../../../../shared/components/Button';
 import {

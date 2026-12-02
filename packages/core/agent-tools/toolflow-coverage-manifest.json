@@ -20,16 +20,16 @@
         "fakeRenderer": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes create_design)",
+            "apps/api/tests/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes create_design)",
             "packages/core/agent-tools/renderer-tool-manifest.json (create_design tool schema)"
           ]
         },
         "realDesktop": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/desktop_workflows.py:check_desktop_closed_loop_create_design_flow",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:build_closed_loop_create_design_assay",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:score_create_design_closed_loop"
+            "apps/api/tests/agent_workflow_harness/desktop_workflows.py:check_desktop_closed_loop_create_design_flow",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:build_closed_loop_create_design_assay",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:score_create_design_closed_loop"
           ]
         },
         "observer": {
@@ -66,16 +66,16 @@
         "fakeRenderer": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes import_sequence)",
+            "apps/api/tests/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes import_sequence)",
             "packages/core/agent-tools/renderer-tool-manifest.json (import_sequence with source.kind oneOf local_file/url/addgene/ncbi)"
           ]
         },
         "realDesktop": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/desktop_workflows.py:check_desktop_closed_loop_import_sequence_flow",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:build_closed_loop_import_sequence_assay",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:score_import_sequence_closed_loop"
+            "apps/api/tests/agent_workflow_harness/desktop_workflows.py:check_desktop_closed_loop_import_sequence_flow",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:build_closed_loop_import_sequence_assay",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:score_import_sequence_closed_loop"
           ]
         },
         "observer": {
@@ -112,17 +112,17 @@
         "fakeRenderer": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes add_design_region)",
+            "apps/api/tests/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes add_design_region)",
             "packages/core/agent-tools/renderer-tool-manifest.json (add_design_region tool schema)"
           ]
         },
         "realDesktop": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/desktop_workflows.py:check_desktop_design_tool_workflow",
-            "apps/api/src/agent_workflow_harness/desktop_workflows.py (score_add_design_region_closed_loop call site)",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:build_closed_loop_add_design_region_assay",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:score_add_design_region_closed_loop"
+            "apps/api/tests/agent_workflow_harness/desktop_workflows.py:check_desktop_design_tool_workflow",
+            "apps/api/tests/agent_workflow_harness/desktop_workflows.py (score_add_design_region_closed_loop call site)",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:build_closed_loop_add_design_region_assay",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:score_add_design_region_closed_loop"
           ]
         },
         "observer": {
@@ -154,17 +154,17 @@
         "fakeRenderer": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes draft_design_assembly)",
+            "apps/api/tests/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes draft_design_assembly)",
             "packages/core/agent-tools/renderer-tool-manifest.json (draft_design_assembly tool schema)"
           ]
         },
         "realDesktop": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/desktop_workflows.py:check_desktop_design_tool_workflow",
-            "apps/api/src/agent_workflow_harness/desktop_workflows.py (score_draft_design_assembly_closed_loop call site)",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:build_closed_loop_draft_design_assembly_assay",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:score_draft_design_assembly_closed_loop"
+            "apps/api/tests/agent_workflow_harness/desktop_workflows.py:check_desktop_design_tool_workflow",
+            "apps/api/tests/agent_workflow_harness/desktop_workflows.py (score_draft_design_assembly_closed_loop call site)",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:build_closed_loop_draft_design_assembly_assay",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:score_draft_design_assembly_closed_loop"
           ]
         },
         "observer": {
@@ -201,24 +201,24 @@
         "fakeRenderer": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes open_tab)",
+            "apps/api/tests/agent_workflow_harness/contract_smoke.py (RETAINED_RENDERER_TOOLS includes open_tab)",
             "packages/core/agent-tools/renderer-tool-manifest.json (open_tab tool schema)"
           ]
         },
         "realDesktop": {
           "level": "full",
           "evidence": [
-            "apps/api/src/agent_workflow_harness/desktop_workflows.py:check_desktop_closed_loop_open_tab_flow",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:build_closed_loop_open_tab_assay",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:score_open_tab_closed_loop",
-            "apps/api/src/agent_workflow_harness/desktop_workflows.py (older ui_effect_smoke open_tab call still present as DOM + get_workspace second channel)"
+            "apps/api/tests/agent_workflow_harness/desktop_workflows.py:check_desktop_closed_loop_open_tab_flow",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:build_closed_loop_open_tab_assay",
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:score_open_tab_closed_loop",
+            "apps/api/tests/agent_workflow_harness/desktop_workflows.py (older ui_effect_smoke open_tab call still present as DOM + get_workspace second channel)"
           ]
         },
         "observer": {
           "level": "full",
           "evidence": [
             "apps/desktop/src/features/ai/tools/observe-app-state.ts (panels[].tabs[] + flat tabs[] with id/type/entityId/label/active; targets.label match)",
-            "apps/api/src/agent_workflow_harness/closed_loop.py:score_open_tab_closed_loop checks observer_reports_matching_tab + observer_tab_type_matches_request + observer_tab_entity_canonicalized_correctly + observer_tab_is_active"
+            "apps/api/tests/agent_workflow_harness/closed_loop.py:score_open_tab_closed_loop checks observer_reports_matching_tab + observer_tab_type_matches_request + observer_tab_entity_canonicalized_correctly + observer_tab_is_active"
           ]
         }
       },
@@ -250,7 +250,7 @@
           "level": "partial",
           "evidence": [
             "packages/core/agent-tools/renderer-tool-manifest.json (external.fetch tool schema)",
-            "apps/api/src/agent_workflow_harness/contract_smoke.py:RETAINED_RENDERER_TOOLS includes external.fetch",
+            "apps/api/tests/agent_workflow_harness/contract_smoke.py:RETAINED_RENDERER_TOOLS includes external.fetch",
             "apps/desktop/src/features/agent-bridge/renderer-tools.ts (handler wired to ALLOWED_RENDERER_TOOLS)"
           ],
           "gap": "The lightweight renderer fixture does not implement this operation; use the sidecar observer."
@@ -258,7 +258,7 @@
         "realDesktop": {
           "level": "none",
           "evidence": [
-            "Sidecar half: apps/api/src/agent_workflow_harness/external_resources_assays.py:external_fetch_smoke",
+            "Sidecar half: apps/api/tests/agent_workflow_harness/external_resources_assays.py:external_fetch_smoke",
             "apps/api/scripts/live_probe_uniprot.py (optional live provider probe)"
           ],
           "gap": "Renderer-side closed-loop observation is not established by this manifest."
@@ -305,14 +305,14 @@
           "level": "partial",
           "evidence": [
             "packages/core/agent-tools/renderer-tool-manifest.json (external.xref tool schema)",
-            "apps/api/src/agent_workflow_harness/contract_smoke.py:RETAINED_RENDERER_TOOLS includes external.xref"
+            "apps/api/tests/agent_workflow_harness/contract_smoke.py:RETAINED_RENDERER_TOOLS includes external.xref"
           ],
           "gap": "The lightweight renderer fixture does not implement this operation; use the sidecar observer."
         },
         "realDesktop": {
           "level": "none",
           "evidence": [
-            "Sidecar half: apps/api/src/agent_workflow_harness/external_resources_assays.py:external_xref_smoke (no_new_fetch_log_rows assertion proves read-only semantics)"
+            "Sidecar half: apps/api/tests/agent_workflow_harness/external_resources_assays.py:external_xref_smoke (no_new_fetch_log_rows assertion proves read-only semantics)"
           ],
           "gap": "Renderer-side closed-loop observation is not established by this manifest."
         },

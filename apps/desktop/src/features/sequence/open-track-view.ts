@@ -1,12 +1,12 @@
 import { withUserMessage } from '@waypoint/user-messages';
 import type { IndexedGenomeTabState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { platform } from '../../platform';
 import { openAssembly } from './openAssembly';
 import { projectSavedTrackView } from './track-view-library';
 import { recoverScenarioTrackView } from './recover-scenario-track-view';
-import type { OpenStrategy } from '../canvas/public/document-presentation';
+import type { OpenStrategy } from '../canvas/document-presentation';
 import {
   referenceViewCompatibility,
   savedReferenceContentIdentity,
@@ -64,8 +64,11 @@ export function assertTrackViewReference(
       }
       return;
     }
-    throw new Error(
-      'This reference sequence has changed since the Track view was saved. The saved view has not been opened or changed.'
+    throw withUserMessage(
+      new Error(
+        'This reference sequence has changed since the Track view was saved. The saved view has not been opened or changed.'
+      ),
+      'reference.sequenceChanged'
     );
   }
   if (

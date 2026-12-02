@@ -45,7 +45,7 @@ import { createClient } from '../shared/ipc-contract';
 import { dbContract } from '../shared/ipc/db.contract';
 import { prepareEntityReferenceRow } from '../shared/entity-reference-ipc';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
-import { ENTITY_ARTIFACT_SCHEMA, serializeEntityArtifact } from '../shared/entity-artifact';
+import { ENTITY_ARTIFACT_SCHEMA, serializeEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { buildInlineProteinSequenceRef } from '../features/lims/protein-sequence';
 import { createCreateReferenceTool } from '../features/ai/tools/create-reference';
 import { createGetEntityLinkTool } from '../features/ai/tools/entity-link';

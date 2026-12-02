@@ -1,10 +1,6 @@
 import { SequenceScrollbar1D } from './SequenceScrollbar1D';
 import { FeatureHoverTooltip } from './FeatureHoverTooltip';
 import type { PrimerDisplay } from './types';
-import {
-  sequenceViewer1DContentWidth,
-  sequenceViewer1DPrimerDirectionLabel,
-} from './sequence-viewer-1d-layout-flags';
 
 export function SequenceViewer1DScrollbar(props: {
   show: boolean;
@@ -25,11 +21,7 @@ export function SequenceViewer1DScrollbar(props: {
         scrollLeft={props.scrollLeft}
         onScrollChange={props.onScrollChange}
         isCircular={props.isCircular}
-        cycleWidth={sequenceViewer1DContentWidth(
-          props.isCircular,
-          props.columnCount,
-          props.pxPerBase
-        )}
+        cycleWidth={props.isCircular ? props.columnCount * props.pxPerBase : undefined}
       />
     </div>
   );
@@ -49,7 +41,7 @@ export function SequenceViewer1DPrimerTooltip(props: {
       lines={[
         `Primer • ${primer.start + 1}..${primer.end} bp`,
         `Tm: ${primer.tm.toFixed(1)}°C • GC: ${primer.gc.toFixed(1)}%`,
-        sequenceViewer1DPrimerDirectionLabel(primer.direction),
+        primer.direction === 'forward' ? '→ Forward' : '← Reverse',
         ...(primer.modificationMarkers?.map((marker) => `${marker.label} ${marker.token}`) ?? []),
       ]}
       clientX={pos.x}

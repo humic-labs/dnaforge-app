@@ -1,7 +1,7 @@
 import { OrderedSet, SortedArray } from 'molstar/lib/mol-data/int';
 import type { Loci } from 'molstar/lib/mol-model/loci';
 import { describe, expect, it } from 'vitest';
-import type { MolstarPlugin } from '../../page/public/embeds/structure3d/viewerCache';
+import type { MolstarPlugin } from '../../page/embeds/structure3d/viewerCache';
 import { representedSelectionCoverage } from './representedSelectionCoverage';
 
 const selected = {

@@ -1,4 +1,4 @@
-import { Providers } from '../../shared/context';
+import { Providers } from '../../context';
 import { CommandScopeProvider } from '../../commands';
 import { ConfirmDialogHost } from '../../components/ConfirmDialogHost';
 import { TerminalDock } from './TerminalDock';

@@ -1,4 +1,4 @@
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { externalFetchPayloadSchema } from './external-output-schemas';
 export { externalFetchOutputSchema } from './external-output-schemas';
 import { z } from 'zod';

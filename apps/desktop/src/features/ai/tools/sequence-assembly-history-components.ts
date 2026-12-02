@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
-import { resolveAcceptedAssemblyRecord } from '../../assembly/public/accepted-record-reader';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
+import { resolveAcceptedAssemblyRecord } from '../../assembly/accepted-record-reader';
 import {
   inspectHistoricalAssemblyStageTarget,
   listHistoricalAssemblyComponents,
   previewHistoricalAssemblyComponentStage,
   stageHistoricalAssemblyComponents,
-} from '../../assembly/public/historical-component-workflow';
+} from '../../assembly/historical-component-workflow';
 
 const id = z.string().trim().min(1).max(256);
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);

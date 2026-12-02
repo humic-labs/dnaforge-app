@@ -23,7 +23,7 @@ import {
 } from '../../../../../shared/molecular-document';
 import { buildDefaultMolecularDocument } from '../../../../../shared/default-molecular-view';
 import { platform } from '../../../../../platform';
-import { isAbsolutePathLike } from '../../../../../shared/path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { MANAGED_WORKSPACE_MARKER } from '../../../../../shared/workspace-git-types';
 import { fetchStructureData, fetchStructureFromUrl } from './structureData';
 import { getMolstarPropsFromAttrs } from './molstarPropsUtils';
@@ -549,7 +549,7 @@ export async function createViewForSelection(input: {
     });
     useWorkspaceStore.getState().bumpFileTreeRefresh();
     const { readMolecularDocument } =
-      await import('../../../../molecular-documents/public/services');
+      await import('../../../../molecular-documents/services');
     const saved = await readMolecularDocument(path, input.workspaceRoot);
     return {
       attrs: {
@@ -573,7 +573,7 @@ export async function saveViewBeforeSelection(
   structureViewId: string,
   attrs: Structure3dAttrs
 ): Promise<{ attrs: Structure3dAttrs; workspaceRoot: string }> {
-  const { handleMolSaveView } = await import('../../../../agent-bridge/public/structure-tools');
+  const { handleMolSaveView } = await import('../../../../agent-bridge/structure-tools/index');
   const result = await handleMolSaveView(
     {
       structureViewId,

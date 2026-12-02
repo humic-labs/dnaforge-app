@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../../db/molecular-prompt-trials', () => ({
   listMolecularFixtureCandidates: mocks.listCandidates,
 }));
-vi.mock('../../../ai/public/molecular-prompt-batch', () => ({
+vi.mock('../../../ai/molecular-prompt-batch', () => ({
   runMolecularPromptBatch: mocks.runBatch,
   prepareMolecularBatchRoundReview: mocks.prepareReview,
   molecularBatchAdmission: (batch: { experimentId: string }) => ({

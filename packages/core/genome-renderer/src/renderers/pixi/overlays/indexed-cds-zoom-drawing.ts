@@ -1,13 +1,5 @@
 import type { ImmediateDrawHost } from './indexed-annotation-draw-host';
-import {
-  buildChevronStripOuterPath,
-  crossfadeUnderlayAlpha,
-  morphBodyContour,
-  retainedTopEdge,
-  CODON_CHEVRON_DEPTH_RATIO,
-  cdsZoomBandCenterOffset,
-  type OutlinePoint,
-} from '@waypoint/platform';
+import { buildChevronStripOuterPath, crossfadeUnderlayAlpha, morphBodyContour, retainedTopEdge, CODON_CHEVRON_DEPTH_RATIO, cdsZoomBandCenterOffset, type OutlinePoint } from '@waypoint/sequence-utils/rendering';
 import type { Feature, RenderState } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';
 import type { FeaturePrimitiveSink } from '../overview/feature-primitive-sink';

@@ -229,9 +229,9 @@ it('the production import registers every coordinate output and an identical ret
 }, 60_000);
 
 it('binds reused coordinates to the receiving inspection and leaves repeated choices unchanged', async () => {
-  const { useCanvasStore } = await import('../canvas/public/store');
+  const { useCanvasStore } = await import('../canvas/store');
   const { openStructureInspection, structureInspectionId } =
-    await import('../structure-drawer/public/structure-inspection');
+    await import('../structure-drawer/structure-inspection');
   const { reuseInspectionPrediction, loadInspectionPrediction } =
     await import('../structure-drawer/public/inspection-prediction');
   const id = await registerPredictionResult(input());

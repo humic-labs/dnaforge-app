@@ -28,7 +28,8 @@ vi.mock('../../../platform', () => ({
   initPlatform: vi.fn().mockResolvedValue(mockPlatform),
 }));
 
-vi.mock('../../sequence/sequence-document-repository', () => ({
+vi.mock('../../sequence/sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../sequence/sequence-document-repository')>()),
   resolveSequenceDocumentById: mockResolveSequenceDocumentById,
   resolveCanonicalSequenceDocumentById: mockResolveSequenceDocumentById,
 }));

@@ -9,9 +9,13 @@ const mocks = vi.hoisted(() => ({
   flush: vi.fn(),
   load: vi.fn(),
   readFile: vi.fn(),
+  runWorkspaceExclusive: vi.fn(),
+  adoptAcceptedSnapshot: vi.fn(),
   publish: vi.fn(),
   prepare: vi.fn(),
   getResult: vi.fn(),
+  getSnapshot: vi.fn(),
+  getOperation: vi.fn(),
   release: vi.fn(),
   index: vi.fn(),
   manifest: vi.fn(),
@@ -26,6 +30,8 @@ vi.mock('./controller', () => ({
   },
   hostedDurableSync: {
     flush: mocks.flush,
+    runWorkspaceExclusive: mocks.runWorkspaceExclusive,
+    adoptAcceptedSnapshot: mocks.adoptAcceptedSnapshot,
     store: { load: mocks.load },
     runtime: { readFile: mocks.readFile },
   },
@@ -39,7 +45,12 @@ vi.mock('./api', async (importOriginal) => ({
   downloadHostedFile: mocks.download,
 }));
 vi.mock('../services/managed-operations', () => ({
-  managedOperations: { getResult: mocks.getResult, releaseResult: mocks.release },
+  managedOperations: {
+    getResult: mocks.getResult,
+    getSnapshot: mocks.getSnapshot,
+    getOperation: mocks.getOperation,
+    releaseResult: mocks.release,
+  },
 }));
 
 import {
@@ -47,6 +58,7 @@ import {
   hostedGenomeObjectPath,
   listHostedGenomes,
   parseHostedGenomeResult,
+  reconcileHostedGenomeJobs,
 } from './reference-genome-jobs';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
@@ -107,6 +119,42 @@ beforeEach(() => {
     },
   };
   mocks.load.mockResolvedValue({ operations: [] });
+  mocks.runWorkspaceExclusive.mockImplementation(
+    async (
+      workspaceId: string,
+      operation: (context: { accountId: string; workspaceId: string }) => Promise<unknown>,
+      expectedAccountId?: string
+    ) => operation({ accountId: expectedAccountId ?? ACCOUNT, workspaceId })
+  );
+  mocks.adoptAcceptedSnapshot.mockResolvedValue(undefined);
+  mocks.getSnapshot.mockReturnValue({
+    records: [
+      {
+        snapshot: {
+          id: OPERATION,
+          kind: 'reference-genome-preparation',
+          state: 'succeeded',
+          result_status: 'available',
+          subject: {
+            scope_id: WORKSPACE,
+            subject_id: 'genomes/NC_002506.1.gb',
+            input_revision: 'rev',
+          },
+        },
+      },
+    ],
+  });
+  mocks.getOperation.mockResolvedValue({
+    id: OPERATION,
+    kind: 'reference-genome-preparation',
+    state: 'succeeded',
+    result_status: 'available',
+    subject: {
+      scope_id: WORKSPACE,
+      subject_id: 'genomes/NC_002506.1.gb',
+      input_revision: 'rev',
+    },
+  });
   mocks.getResult.mockResolvedValue({
     operation_id: OPERATION,
     kind: 'reference-genome-preparation',
@@ -114,17 +162,40 @@ beforeEach(() => {
     result: RESULT,
   });
   mocks.release.mockResolvedValue({});
-  mocks.publish.mockResolvedValue({ id: VERSION });
+  mocks.publish.mockResolvedValue({
+    id: VERSION,
+    versionNumber: 4,
+    contentSha256: 'e'.repeat(64),
+    files: [SOURCE_FILE],
+  });
   mocks.prepare.mockResolvedValue(['prepared-manifest']);
 });
 
 describe('hosted reference genome jobs', () => {
   it('commits the uploaded objects by digest on the settled accepted revision', async () => {
-    mocks.publish.mockResolvedValueOnce({ id: '88888888-8888-4888-8888-888888888888' });
+    mocks.publish.mockResolvedValueOnce({
+      id: '88888888-8888-4888-8888-888888888888',
+      versionNumber: 4,
+      contentSha256: 'e'.repeat(64),
+      files: [SOURCE_FILE],
+    });
     const location = await acceptHostedGenomeResult(OPERATION);
 
     expect(location.root).toBe(`.waypoint/reference-genomes/${ASSEMBLY}`);
     expect(location.versionId).toBe('88888888-8888-4888-8888-888888888888');
+    expect(mocks.runWorkspaceExclusive).toHaveBeenCalledWith(
+      WORKSPACE,
+      expect.any(Function),
+      ACCOUNT
+    );
+    expect(mocks.adoptAcceptedSnapshot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: WORKSPACE,
+        revisionId: '88888888-8888-4888-8888-888888888888',
+        revisionNumber: 4,
+      }),
+      ACCOUNT
+    );
     const publication = mocks.prepare.mock.calls[0][0];
     expect(publication).toMatchObject({
       workspaceId: WORKSPACE,
@@ -165,6 +236,68 @@ describe('hosted reference genome jobs', () => {
   it('refuses to attach while local edits are blocked', async () => {
     mocks.load.mockResolvedValue({ operations: [{ state: 'conflict' }] });
     await expect(acceptHostedGenomeResult(OPERATION)).rejects.toThrow(/Sync your saved edits/);
+    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(mocks.release).not.toHaveBeenCalled();
+  });
+
+  it('refuses to attach a genome job belonging to another workspace and retains the server result', async () => {
+    mocks.getSnapshot.mockReturnValue({
+      records: [
+        {
+          snapshot: {
+            id: OPERATION,
+            kind: 'reference-genome-preparation',
+            state: 'succeeded',
+            result_status: 'available',
+            subject: {
+              scope_id: '99999999-9999-4999-8999-999999999999',
+              subject_id: 'genomes/NC_002506.1.gb',
+              input_revision: 'rev',
+            },
+          },
+        },
+      ],
+    });
+    await expect(acceptHostedGenomeResult(OPERATION)).rejects.toThrow(/another project/);
+    expect(mocks.runWorkspaceExclusive).not.toHaveBeenCalled();
+    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(mocks.release).not.toHaveBeenCalled();
+  });
+
+  it('retains the server result when pending operations block refresh of an unadopted publication', async () => {
+    mocks.publish.mockResolvedValueOnce({ id: '88888888-8888-4888-8888-888888888888' });
+    mocks.load
+      .mockResolvedValueOnce({ operations: [] })
+      .mockResolvedValueOnce({ operations: [] })
+      .mockResolvedValueOnce({ operations: [] })
+      .mockResolvedValueOnce({
+        accepted: { revisionId: VERSION },
+        operations: [{ id: 'queued-edit', state: 'queued' }],
+      });
+    await expect(acceptHostedGenomeResult(OPERATION)).rejects.toThrow(/retained/);
+    expect(mocks.release).not.toHaveBeenCalled();
+  });
+
+  it('skips finished genome jobs belonging to other workspaces during reconciliation', async () => {
+    mocks.getSnapshot.mockReturnValue({
+      records: [
+        {
+          snapshot: {
+            id: OPERATION,
+            kind: 'reference-genome-preparation',
+            state: 'succeeded',
+            result_status: 'available',
+            subject: {
+              scope_id: '99999999-9999-4999-8999-999999999999',
+              subject_id: 'genomes/NC_002506.1.gb',
+              input_revision: 'rev',
+            },
+          },
+        },
+      ],
+    });
+    await reconcileHostedGenomeJobs();
+    expect(mocks.getResult).not.toHaveBeenCalled();
     expect(mocks.publish).not.toHaveBeenCalled();
     expect(mocks.release).not.toHaveBeenCalled();
   });

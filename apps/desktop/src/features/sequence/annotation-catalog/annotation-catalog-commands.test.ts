@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { sourceId, trackBindingId } from '@waypoint/genome-data/annotation-catalog';
 
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { sequenceViewMemoryKey } from '../view-state/sequence-view-state';
 import {
   inspectSequenceAnnotationTracks,

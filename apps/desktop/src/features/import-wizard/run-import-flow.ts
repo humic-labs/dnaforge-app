@@ -1,7 +1,7 @@
 import {
   importItemSourcePath,
   type ImportWizardState,
-} from '../workspace-loader/public/import-wizard-state';
+} from '../workspace-loader/import-wizard-state';
 import type { ImportWizardOutcome } from './import-wizard-store';
 import {
   executeImportOutcome,
@@ -18,7 +18,7 @@ import {
   trackImportStarted,
   trackImportWizardDismissed,
 } from './import-telemetry';
-import { trackWorkspaceCreated } from '../workspace-loader/public/workspace-created-telemetry';
+import { trackWorkspaceCreated } from '../workspace-loader/workspace-created-telemetry';
 
 export interface ImportFlowDeps {
   buildState: (paths: string[]) => Promise<ImportWizardState>;

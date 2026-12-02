@@ -53,7 +53,7 @@ import type {
 } from '../../../shared/agent-capability-controls';
 import type { AgentAttachmentManifest } from '../../../shared/agent-attachments';
 import { agentChatFilesRoot } from '../../../shared/agent-chat-files';
-import { getUserFolders, registerAgentChatFilesRoot } from '../../workspace/public/path-resolve';
+import { getUserFolders, registerAgentChatFilesRoot } from '../../workspace/path-resolve';
 
 export interface ExecuteCliTurnOptions {
   set: ChatStoreSet;
@@ -399,6 +399,7 @@ export async function executeCliTurn({
       if (controller.signal.aborted) return stopWithActivity();
     }
     registerAgentChatFilesRoot(agentChatFilesRoot(await platform().path.appDataDir()));
+    if (controller.signal.aborted) return stopWithActivity();
     result = await platform().agentSession.start({
       sessionId: cliQueryId,
       conversationId,

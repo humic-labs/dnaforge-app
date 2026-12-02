@@ -1,15 +1,15 @@
-import { deriveAssemblyIssues } from '../../assembly/public/issues/assembly-issues';
+import { deriveAssemblyIssues } from '../../assembly/issues/assembly-issues';
 import {
   orphanedSpacers,
   projectAssemblyGaps,
   projectAssemblySlots,
-} from '../../design/public/slot-projection';
-import { getComposedSequenceForDesign } from '../../design/public/restriction-digest';
-import { resolveTmModelWithSource } from '../../design/public/algorithms/tm-service';
-import { savedPrimerLinkFor } from '../../design/public/saved-primer-links';
-import type { TmModel } from '../../design/public/algorithms/tm-model';
-import { useSettingsStore } from '../../junction-workbench/public/settings';
-import { computeJunctionCount } from '../../junction-workbench/public/AssemblyWorkbenchIdentity';
+} from '../../design/slot-projection';
+import { getComposedSequenceForDesign } from '../../design/restriction-digest';
+import { resolveTmModelWithSource } from '@waypoint/scientific-artifacts/shared/primers/tm/tm-service';
+import { savedPrimerLinkFor } from '../../design/saved-primer-links';
+import type { TmModel } from '../../../shared/primer-thermodynamics/tm-model';
+import { useSettingsStore } from '../../junction-workbench/settings';
+import { computeJunctionCount } from '../../junction-workbench/AssemblyWorkbenchIdentity';
 import type {
   DesignPrimer,
   DesignRegion,

@@ -4,13 +4,14 @@ import asyncio
 
 import pytest
 
-from src.concurrency.renderer_bridge import register_renderer_agent_tools
-from src.concurrency.tool_errors import ToolExecutionFailure
-from src.concurrency.tool_registry import ToolContext, agent_tool_registry
-from src.managed_annotation_agent_tools import (
+from src.agent.managed_annotation_tools import (
     managed_operation_audit_result,
     register_managed_annotation_agent_tools,
 )
+from src.agent.native_document_dispatch import NativeDocumentDispatchResult
+from src.concurrency.renderer_bridge import register_renderer_agent_tools
+from src.concurrency.tool_errors import ToolExecutionFailure
+from src.concurrency.tool_registry import ToolContext, agent_tool_registry
 from src.managed_annotation_document_tools import (
     AnnotationApplyToolOutput,
     AnnotationInspectionToolOutput,
@@ -23,7 +24,6 @@ from src.managed_primer_match_agent_tool import register_managed_primer_match_ag
 from src.managed_sequence_analysis_agent_tools import (
     register_sequence_analysis_agent_tools,
 )
-from src.native_document_dispatch import NativeDocumentDispatchResult
 from src.native_file_document_tools import register_native_file_document_tool
 from src.native_workflow_tools import register_native_workflow_tools
 from src.security.native_document_authority import NativeDocumentAuthority

@@ -9,11 +9,20 @@ import pytest
 
 from src.control_plane import ControlPlaneStore
 from src.managed_operation_agent_tools import managed_operation_tool_definitions
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
-from src.managed_primer_library_search import execute_managed_primer_library_search
 from src.operation_kinds import (
     PRIMER_LIBRARY_SEARCH_OPERATION_KIND,
 )
+from src.operation_kinds.primer_library_search.audit import (
+    primer_library_search_audit_parameters,
+)
+from src.operation_kinds.primer_library_search.contract import (
+    PrimerLibrarySearchSubmission,
+    prepare_primer_library_search_submission,
+    primer_library_search_input_revision,
+    primer_library_search_library_revision,
+    primer_library_search_target_revision,
+)
+from src.operation_kinds.primer_library_search.executor import execute_managed_primer_library_search
 from src.operations import (
     ActorKind,
     CancellationAvailability,
@@ -23,16 +32,7 @@ from src.operations import (
     OperationPrincipal,
     OperationState,
 )
-from src.primer_library_search_operation_audit import (
-    primer_library_search_audit_parameters,
-)
-from src.primer_library_search_operation_contract import (
-    PrimerLibrarySearchSubmission,
-    prepare_primer_library_search_submission,
-    primer_library_search_input_revision,
-    primer_library_search_library_revision,
-    primer_library_search_target_revision,
-)
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 from src.tools.primer_bind import (
     BatchBindRequest,
     BatchBindResponse,
@@ -216,7 +216,7 @@ async def test_active_rejoin_uses_one_matcher_and_changed_input_can_cancel_while
         )
 
     monkeypatch.setattr(
-        "src.managed_primer_library_search._bind_primers_batch_sync",
+        "src.operation_kinds.primer_library_search.executor._bind_primers_batch_sync",
         controlled_matcher,
     )
     store, service = _service(tmp_path)
@@ -320,7 +320,7 @@ async def test_executor_pushes_down_a_padded_region_and_returns_absolute_hits(
         )
 
     monkeypatch.setattr(
-        "src.managed_primer_library_search._bind_primers_batch_sync",
+        "src.operation_kinds.primer_library_search.executor._bind_primers_batch_sync",
         controlled_matcher,
     )
     submission = PrimerLibrarySearchSubmission.model_validate(

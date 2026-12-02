@@ -1,13 +1,7 @@
 import type { ClassifiedCDS } from './types';
 import { strokeCdsOutline } from './cds-glyph-drawing';
 import { singleRowChevronOutlines } from './translation-drawing';
-import {
-  CDS_GLYPH_STYLE,
-  cdsConnectorCenterOffset,
-  rectangleContour,
-  roundedRectangleContour,
-  type OutlinePoint,
-} from '@waypoint/platform';
+import { CDS_GLYPH_STYLE, cdsConnectorCenterOffset, rectangleContour, roundedRectangleContour, type OutlinePoint } from '@waypoint/sequence-utils/rendering';
 import type { AnnotationColorMode } from '@waypoint/sequence-utils';
 import { adaptColorForDark, isLightColor } from './canvas-colors';
 import { getCanvasTheme } from './canvas-theme';

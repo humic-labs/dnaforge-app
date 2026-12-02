@@ -21,6 +21,17 @@ import idna
 from httpcore._backends.auto import AutoBackend
 from httpcore._backends.base import SOCKET_OPTION
 
+try:
+    import httpx2 as _httpx2
+except ImportError:
+    _httpx2 = None
+
+_IN_MEMORY_TRANSPORTS: tuple[type, ...] = (
+    (httpx.MockTransport, _httpx2.MockTransport)
+    if _httpx2 is not None
+    else (httpx.MockTransport,)
+)
+
 Resolver = Callable[..., Awaitable[list[tuple]]]
 ErrorFactory = Callable[[str], Exception]
 
@@ -166,6 +177,7 @@ class PublicHttpBoundary:
         *,
         resolver: Resolver | None = None,
         allowed_hosts: frozenset[str] | None = None,
+        allowed_schemes: frozenset[str] = frozenset({"http", "https"}),
         allow_credential_query: bool = False,
         error_factory: ErrorFactory = PublicHttpBoundaryError,
         allowlist_error: str = "The remote source host is not approved",
@@ -174,10 +186,11 @@ class PublicHttpBoundary:
         self._client = client
         self._resolver = resolver or resolve_host
         self._network_backend = network_backend or AutoBackend()
+        self._allowed_schemes = frozenset(scheme.lower() for scheme in allowed_schemes)
         self._allow_credential_query = allow_credential_query
         self._in_memory_client = (
             client
-            if isinstance(getattr(client, "_transport", None), httpx.MockTransport)
+            if isinstance(getattr(client, "_transport", None), _IN_MEMORY_TRANSPORTS)
             else None
         )
         try:
@@ -192,14 +205,19 @@ class PublicHttpBoundary:
         self._allowlist_error = allowlist_error
 
     async def validate_url(self, raw_url: str) -> str:
-        return (await self._validate_destination(raw_url)).canonical_url
+        return (await self.validate_destination(raw_url)).canonical_url
+
+    async def validate_destination(self, raw_url: str) -> ValidatedPublicDestination:
+        return await self._validate_destination(raw_url)
 
     async def _validate_destination(self, raw_url: str) -> ValidatedPublicDestination:
         try:
             parsed = urlsplit(raw_url.strip())
         except ValueError as exc:
             raise self._error("The remote source URL is invalid") from exc
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        if parsed.scheme not in self._allowed_schemes or not parsed.hostname:
+            if self._allowed_schemes == frozenset({"https"}):
+                raise self._error("The remote source must use HTTPS")
             raise self._error("The remote source must use HTTP or HTTPS")
         try:
             hostname = _canonical_hostname(parsed.hostname)
@@ -263,25 +281,45 @@ class PublicHttpBoundary:
 
     async def open_get(
         self,
-        source_url: str,
+        source_url: str | ValidatedPublicDestination,
         *,
         headers: dict[str, str] | None = None,
+        headers_factory: Callable[[ValidatedPublicDestination], dict[str, str]] | None = None,
+        range_header: str | None = None,
+        allow_cross_origin_redirects: bool | None = None,
         accept: str,
         user_agent: str,
         timeout: httpx.Timeout,
     ) -> tuple[httpx.Response, str]:
         """Return an unread streaming response; the caller must close it."""
 
-        destination = await self._validate_destination(source_url)
-        guarded_origin = _destination_origin(destination) if headers else None
+        destination = (
+            source_url
+            if isinstance(source_url, ValidatedPublicDestination)
+            else await self._validate_destination(source_url)
+        )
+        guard_cross_origin = (
+            not allow_cross_origin_redirects
+            if allow_cross_origin_redirects is not None
+            else bool(headers)
+        )
+        guarded_origin = _destination_origin(destination) if guard_cross_origin else None
         for _ in range(_MAX_REDIRECTS + 1):
+            hop_headers = (
+                dict(headers_factory(destination))
+                if headers_factory is not None
+                else dict(headers or {})
+            )
+            if range_header is not None:
+                hop_headers["Range"] = range_header
+            hop_headers.setdefault("Accept", accept)
+            hop_headers.setdefault("User-Agent", user_agent)
+            if headers_factory is None:
+                hop_headers["Accept"] = accept
+                hop_headers["User-Agent"] = user_agent
             response = await self._send_pinned_get(
                 destination,
-                headers={
-                    **(headers or {}),
-                    "Accept": accept,
-                    "User-Agent": user_agent,
-                },
+                headers=hop_headers,
                 timeout=timeout,
             )
             if response.status_code not in _REDIRECT_CODES:
@@ -340,6 +378,8 @@ class PublicHttpBoundary:
         source_url: str,
         *,
         headers: dict[str, str] | None = None,
+        range_header: str | None = None,
+        allow_cross_origin_redirects: bool | None = None,
         accept: str,
         user_agent: str,
         timeout: httpx.Timeout,
@@ -349,6 +389,8 @@ class PublicHttpBoundary:
         response, canonical_url = await self.open_get(
             source_url,
             headers=headers,
+            range_header=range_header,
+            allow_cross_origin_redirects=allow_cross_origin_redirects,
             accept=accept,
             user_agent=user_agent,
             timeout=timeout,

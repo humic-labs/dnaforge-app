@@ -5,17 +5,17 @@ import {
   createReadPdfTool,
   readPdfSchema,
   readPdfOutputSchema,
-} from '../../ai/public/tools/pdf-protocol';
+} from '../../ai/tools/pdf-protocol';
 import {
   capturePaperSourceTextSchema,
   capturePaperSourceOutputSchema,
   capturePaperSourceTool,
-} from '../../ai/public/tools/capture-paper-source';
+} from '../../ai/tools/capture-paper-source';
 import {
   capturePaperUrlSchema,
   capturePaperUrlOutputSchema,
   createCapturePaperUrlTool,
-} from '../../ai/public/tools/capture-paper-url';
+} from '../../ai/tools/capture-paper-url';
 import {
   createGetPaperReferenceGraphTool,
   createRecordPaperReferenceTraceTool,
@@ -23,27 +23,27 @@ import {
   getPaperReferenceGraphOutputSchema,
   recordPaperReferenceTraceSchema,
   recordPaperReferenceTraceOutputSchema,
-} from '../../ai/public/tools/paper-reference-graph';
+} from '../../ai/tools/paper-reference-graph';
 import {
   createProtocolCandidateSchema,
   createProtocolCandidateOutputSchema,
   createProtocolCandidateTool,
-} from '../../ai/public/tools/create-protocol-candidate';
+} from '../../ai/tools/create-protocol-candidate';
 import {
   createGetProtocolCandidatesTool,
   getProtocolCandidatesSchema,
   getProtocolCandidatesOutputSchema,
-} from '../../ai/public/tools/get-protocol-candidates';
+} from '../../ai/tools/get-protocol-candidates';
 import {
   createSelectProtocolCandidateTool,
   selectProtocolCandidateSchema,
   selectProtocolCandidateOutputSchema,
-} from '../../ai/public/tools/select-protocol-candidate';
+} from '../../ai/tools/select-protocol-candidate';
 import {
   createReviseProtocolStepTool,
   reviseProtocolStepSchema,
   reviseProtocolStepOutputSchema,
-} from '../../ai/public/tools/revise-protocol-step';
+} from '../../ai/tools/revise-protocol-step';
 import {
   createFinalizePaperProtocolTool,
   createPreviewFinalizePaperProtocolTool,
@@ -54,12 +54,12 @@ import {
   previewFinalizePaperProtocolOutputSchema,
   reopenPaperProtocolSchema,
   reopenPaperProtocolOutputSchema,
-} from '../../ai/public/tools/finalize-paper-protocol';
+} from '../../ai/tools/finalize-paper-protocol';
 import {
   createOpenProtocolReviewTool,
   openProtocolReviewSchema,
   openProtocolReviewOutputSchema,
-} from '../../ai/public/tools/open-protocol-review';
+} from '../../ai/tools/open-protocol-review';
 import { resultSdkRendererTool, defineRendererToolCatalog } from './types';
 
 export const papersTools = defineRendererToolCatalog({

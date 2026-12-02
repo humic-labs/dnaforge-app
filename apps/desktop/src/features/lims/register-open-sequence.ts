@@ -6,7 +6,7 @@ import {
   logLimsTelemetry,
   registerLimsEntity,
 } from './operations';
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 
 import type { RegisterableOpenSequenceKind } from './open-sequence-kind';
 export {

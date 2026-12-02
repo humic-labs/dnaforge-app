@@ -15,7 +15,7 @@ import {
   sequencePackagePaths,
 } from '../../db/sequence-package';
 import { platform } from '../../platform';
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useDesignStore } from '../design/public/store';
 import type {

@@ -1,11 +1,12 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { reportSaveFailure } from '../../lib/report-save-failure';
 import { documentLifecycle } from '../../shared/document-lifecycle';
-import { useDocumentLifecycle } from '../../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../../hooks/use-document-lifecycle';
 import { toUserMessage, userMessage, userEntityLabel } from '@waypoint/user-messages';
 
 import { DraftSaveOwner } from '../../lib/draft-save-owner';
 import { inferCatalogFileKind } from '../../shared/catalog-file-kind';
-import { openDocument } from '../document-opening/public/open-document';
+import { openDocument } from '../document-opening/open-document';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import {
@@ -19,21 +20,21 @@ import {
   resolveNativeCatalogDestination,
   type NativeCatalogDestination,
 } from '../../services/native-catalog-destination';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useDesignStore } from '../design/public';
 import {
   registrationFromProtocol,
   usePaperProtocolReviewStore,
-} from '../paper-protocol-review/public/store';
+} from '../paper-protocol-review/store';
 import { resolveMigrationSequenceDestinationPath } from '../../services/legacy-migration-sequence-destination';
 import { usePageStore } from '../page/public';
-import { openSequenceFile } from '../document-opening/public/compat';
+import { openSequenceFile } from '../document-opening/compat';
 import {
   resolveWorkspaceRevealPath,
   useWorkspaceStore,
   type WorkspaceFolder,
 } from '../../stores/workspaceStore';
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   addProtocolStep,
   appendProtocolRunTextAmendment,
@@ -259,29 +260,21 @@ export function ScientificDocumentTab({ filePath, canvasTabId }: ScientificDocum
       if (!workspaceUnlocked) return;
       setDestinationNavigationMessage(null);
       if (target.locator.kind === 'workspace_page') {
-        window.dispatchEvent(
-          new CustomEvent('waypoint:open-entity', {
-            detail: {
+        emitDesktopEvent("waypoint:open-entity", {
               entityType: 'native-catalog',
               entityId: target.rawId,
               label: target.title,
               owningRoot: resolvedWorkspaceRoot,
-            },
-          })
-        );
+            });
         return;
       }
       if (target.locator.kind === 'lims_entity') {
-        window.dispatchEvent(
-          new CustomEvent('waypoint:open-entity', {
-            detail: {
+        emitDesktopEvent("waypoint:open-entity", {
               entityType: 'native-catalog',
               entityId: target.rawId,
               label: target.title,
               owningRoot: resolvedWorkspaceRoot,
-            },
-          })
-        );
+            });
         return;
       }
       if (target.locator.kind === 'legacy_fasta') {

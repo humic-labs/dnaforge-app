@@ -1,12 +1,3 @@
-"""UniProt provider-domain methods for ExternalResourcesService .
-
-A mixin extracted from service.py. Runs on the composed ExternalResourcesService
-and REQUIRES the host to provide the substrate primitives it calls via `self`
-(`_client`, `_store`, `_bucket_for`, `_breaker_for`, `_origin_for`,
-`_check_required_capabilities`, the `_log_*` helpers). Imports nothing from
-service.py (keeps the mixin split cycle-free).
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -20,6 +11,7 @@ from .contract import (
     ProviderHttpError,
 )
 from .providers.uniprot import UniProtProvider, UniProtSearchHit
+from .service_runtime import ExternalServiceRuntime
 from .service_types import (
     _ANNOTATION_REQUIRED,
     CapabilityDenied,
@@ -30,8 +22,9 @@ from .service_types import (
 )
 
 
-class UniProtServiceMixin:
-    """UniProt search / by-sequence / summary methods. See module docstring."""
+class UniProtDomainService:
+    def __init__(self, runtime: ExternalServiceRuntime) -> None:
+        self._runtime = runtime
 
     async def search_uniprot(
         self,
@@ -44,14 +37,7 @@ class UniProtServiceMixin:
         include_xrefs: bool = False,
         include_sequence: bool = False,
     ) -> list[UniProtSearchHit]:
-        """Translate a UniProt query string into hit accessions via the registered
-        UniProt provider. Powers 's resolver chain steps 3-7.
-
-        `include_xrefs=True` requests UniProt's `xref_pdb` field so each hit
-        carries any PDB cross-references — used by the by-sequence flow to
-        prefer experimental over predicted structures. Off by default to
-        keep the existing search-by-name paths' wire size minimal."""
-        provider = self._providers.get("uniprot")
+        provider = self._runtime.providers.get("uniprot")
         if provider is None:
             raise UnknownProvider("no provider registered for 'uniprot'")
         if not isinstance(provider, UniProtProvider):
@@ -59,7 +45,7 @@ class UniProtServiceMixin:
                 f"registered 'uniprot' provider does not support search "
                 f"(got {provider.__class__.__name__})"
             )
-        self._check_capabilities(provider, granted_capabilities)
+        self._runtime.check_capabilities(provider, granted_capabilities)
         if include_xrefs and Capability.EXTERNAL_FETCH_XREF.value not in set(
             granted_capabilities
         ):
@@ -73,7 +59,7 @@ class UniProtServiceMixin:
 
         async def _do_search() -> list[UniProtSearchHit]:
             if provider._client is None:
-                provider._client = self._client
+                provider._client = self._runtime.client
             return await provider.search(
                 query,
                 opts,
@@ -84,10 +70,12 @@ class UniProtServiceMixin:
 
         t0 = time.perf_counter()
         try:
-            hits = await self._run_through_resilience(provider, opts, _do_search)
+            hits = await self._runtime.run_through_resilience(
+                provider, opts, _do_search
+            )
         except (ProviderError, CircuitOpen) as exc:
             latency_ms = int((time.perf_counter() - t0) * 1000)
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=f"{provider.DEFAULT_BASE_URL}{provider.SEARCH_PATH}",
                 granted=granted_capabilities,
@@ -97,7 +85,7 @@ class UniProtServiceMixin:
             )
             raise
         latency_ms = int((time.perf_counter() - t0) * 1000)
-        self._log_thin_call(
+        self._runtime.log_thin_call(
             provider=provider,
             endpoint=f"{provider.DEFAULT_BASE_URL}{provider.SEARCH_PATH}",
             granted=granted_capabilities,
@@ -108,28 +96,15 @@ class UniProtServiceMixin:
         return hits
 
     @staticmethod
-    def _normalize_protein_for_md5(sequence: str) -> str:
-        """Normalize a protein sequence for MD5 hashing against UniProt's
-        `checksum:` field. UniProt stores the canonical mature-/precursor-
-        protein WITHOUT the trailing stop codon, in uppercase single-letter
-        codes. The stored `md5` on every UniProt entry is
-        `MD5(sequence_value)`, which means our hash matches if and only if
-        we feed the same string shape: uppercase, no whitespace, no trailing
-        '*'.
-
-        Verified empirically: P03817 (E. coli mioC, 147 aa) — UniProt's
-        stored md5 is `4BFC2ED15C60BB6BF4D68FC54F668B53`, matches
-        `hashlib.md5(value.upper()).hexdigest().upper()` for the stored
-        sequence value.
-        """
+    def normalize_protein_for_md5(sequence: str) -> str:
         cleaned = "".join(ch for ch in sequence if not ch.isspace()).upper()
         if cleaned.endswith("*"):
             cleaned = cleaned[:-1]
         return cleaned
 
     @staticmethod
-    def _query_identity_for_protein(sequence: str) -> ProteinQueryIdentity:
-        normalized = UniProtServiceMixin._normalize_protein_for_md5(sequence)
+    def query_identity_for_protein(sequence: str) -> ProteinQueryIdentity:
+        normalized = UniProtDomainService.normalize_protein_for_md5(sequence)
         evidence: list[ProteinQueryEvidence] = []
         invalid_residue = next(
             (
@@ -220,26 +195,7 @@ class UniProtServiceMixin:
         size: int = 10,
         opts: FetchOptions | None = None,
     ) -> tuple[ProteinQueryIdentity, list[UniProtSearchHit]]:
-        """Look up UniProt entries whose canonical sequence MD5-matches the
-        supplied protein. Powers the structure drawer's primary resolution
-        mechanism: most user proteins (reference-genome CDSes, cloned wild-
-        types, codon-optimized variants of known proteins) have an exact
-        UniProt entry — no xref qualifiers needed.
-
-        Returns `(query_identity, hits)` where `query_identity.checksum_md5` is the uppercase MD5 we
-        queried with (echoed back so callers can audit / surface) and
-        `hits` are sorted with reviewed (Swiss-Prot) entries first, then
-        unreviewed (TrEMBL). For highly-conserved proteins UniProt may
-        return tens of identical-sequence entries across strains; the
-        Swiss-Prot prioritization picks the canonical reference.
-
-        On a UniProt API failure this raises `ProviderError` (mapped to
-        HTTP 502 at the route layer). On no match (no UniProt entry has
-        this exact sequence — common for synthetic / engineered proteins)
-        it returns `(query_identity, [])` and the caller falls through to the
-        next resolver mechanism (homology search, deferred to v2).
-        """
-        provider = self._providers.get("uniprot")
+        provider = self._runtime.providers.get("uniprot")
         if provider is None:
             raise UnknownProvider("no provider registered for 'uniprot'")
         if not isinstance(provider, UniProtProvider):
@@ -247,9 +203,9 @@ class UniProtServiceMixin:
                 f"registered 'uniprot' provider does not support search "
                 f"(got {provider.__class__.__name__})"
             )
-        self._check_capabilities(provider, granted_capabilities)
+        self._runtime.check_capabilities(provider, granted_capabilities)
 
-        query_identity = self._query_identity_for_protein(sequence)
+        query_identity = self.query_identity_for_protein(sequence)
         if not query_identity.canonical_lookup_sequence or query_identity.ineligible:
             return (query_identity, [])
         query = f"checksum:{query_identity.checksum_md5}"
@@ -273,8 +229,7 @@ class UniProtServiceMixin:
         workspace_id: str | None = None,
         opts: FetchOptions | None = None,
     ) -> FetchResult:
-        """Metadata-only UniProt summary for direct AlphaFold entrypoints."""
-        provider = self._providers.get("uniprot")
+        provider = self._runtime.providers.get("uniprot")
         if provider is None:
             raise UnknownProvider("no provider registered for 'uniprot'")
         if not isinstance(provider, UniProtProvider):
@@ -287,21 +242,23 @@ class UniProtServiceMixin:
             raise ProviderHttpError(
                 f"invalid UniProt accession {accession!r}", status_code=422
             )
-        self._check_capabilities(provider, granted_capabilities)
+        self._runtime.check_capabilities(provider, granted_capabilities)
         opts = opts or FetchOptions()
         endpoint = f"{provider.DEFAULT_BASE_URL}/{parsed.canonical_id}"
 
         async def _do_summary() -> FetchResult:
             if provider._client is None:
-                provider._client = self._client
+                provider._client = self._runtime.client
             return await provider.fetch(parsed, opts)
 
         t0 = time.perf_counter()
         try:
-            result = await self._run_through_resilience(provider, opts, _do_summary)
+            result = await self._runtime.run_through_resilience(
+                provider, opts, _do_summary
+            )
         except (ProviderError, CircuitOpen) as exc:
             latency_ms = int((time.perf_counter() - t0) * 1000)
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=endpoint,
                 granted=granted_capabilities,
@@ -311,7 +268,7 @@ class UniProtServiceMixin:
             )
             raise
         latency_ms = int((time.perf_counter() - t0) * 1000)
-        self._log_thin_call(
+        self._runtime.log_thin_call(
             provider=provider,
             endpoint=endpoint,
             granted=granted_capabilities,

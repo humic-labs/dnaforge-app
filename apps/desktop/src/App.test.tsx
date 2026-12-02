@@ -200,6 +200,7 @@ vi.mock('./platform', () => ({
       setPosition: vi.fn(),
       getSize: vi.fn().mockResolvedValue({ width: 1200, height: 800 }),
       getPosition: vi.fn().mockResolvedValue({ x: 0, y: 0 }),
+      getDisplayColorSpace: vi.fn().mockResolvedValue(null),
       setZoomLevel: vi.fn(),
     },
     on: vi.fn((channel: string, callback: (...args: unknown[]) => void) => {
@@ -288,7 +289,7 @@ vi.mock('./hooks/useWindowState', () => ({
   useWindowState: vi.fn(),
 }));
 
-vi.mock('./shared/hooks/useKeyboard', () => ({
+vi.mock('./hooks/useKeyboard', () => ({
   useKeyboard: vi.fn(),
 }));
 
@@ -719,7 +720,7 @@ vi.mock('./components/SearchPanel', () => ({
   SearchPanel: () => <div data-testid="search-panel">Search</div>,
 }));
 
-vi.mock('./features/sequence/public/components/ReferenceGenomePicker', () => ({
+vi.mock('./features/sequence/components/ReferenceGenomePicker', () => ({
   ReferenceLibrary: () => <div data-testid="reference-library">Reference library</div>,
 }));
 

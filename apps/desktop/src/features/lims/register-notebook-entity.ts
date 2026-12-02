@@ -13,6 +13,7 @@ export async function ensureNotebookRegisteredInLims(input: {
   packagePath: string;
   workspaceId?: number | null;
   mutationToken?: string;
+  throwOnError?: boolean;
 }): Promise<void> {
   if (isDeveloperImportSourcePath(input.packagePath)) return;
   try {
@@ -63,5 +64,6 @@ export async function ensureNotebookRegisteredInLims(input: {
     );
   } catch (error) {
     console.warn('[lims] notebook registration failed', error);
+    if (input.throwOnError) throw error;
   }
 }

@@ -3,13 +3,13 @@ import {
   toolFailure,
   toolSuccess,
   type ToolPartialEffect,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
 import type { ImportSequenceContentResult } from '../../../shared/workspace-git-types';
-import { openManagedSequenceDocument } from '../../document-opening/public/compat';
-import { managedSequenceRepository } from '../../sequence/public/managed-sequence-repository';
+import { openManagedSequenceDocument } from '../../document-opening/compat';
+import { managedSequenceRepository } from '../../sequence/managed-sequence-repository';
 import { settleImportedSequenceBindings } from '../../sequence/public/settle-imported-sequence-bindings';
 import { sequenceResourceUri } from './get-sequence';
 import {
@@ -20,7 +20,7 @@ import {
   sequenceImportSourceSchema,
 } from './sequence-import-source';
 import { resolveMultiRootPath, hasNoUserWorkspace, NO_WORKSPACE_TOOL_MESSAGE } from './path-utils';
-import { pathRelativeToBoundary } from '../../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { defineBlob } from '@waypoint/workspace-revisions';
 import { readScientificNamespace } from '../../../services/read-scientific-namespace';
 import {

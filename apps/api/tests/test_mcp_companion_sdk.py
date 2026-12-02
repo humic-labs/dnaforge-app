@@ -13,6 +13,7 @@ import httpx
 import pytest
 from mcp import MCPError, types
 
+from src.agent.mcp_tool_names import canonical_renderer_tool_name, portable_tool_catalog
 from src.mcp_companion import CompanionOptions, create_mcp_server
 from src.mcp_companion.projection import project_call_result
 from src.mcp_companion.runner import _parse_options
@@ -22,7 +23,6 @@ from src.mcp_companion.server import (
     native_authoring_instructions,
 )
 from src.mcp_companion.sidecar import SidecarHTTPError
-from src.mcp_tool_names import canonical_renderer_tool_name, portable_tool_catalog
 
 
 @pytest.mark.parametrize("status", ["failed", "canceled"])

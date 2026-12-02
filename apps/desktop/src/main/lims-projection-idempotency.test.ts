@@ -9,7 +9,7 @@ import {
   seedLimsBuiltinsInDb,
   updateLimsEntityInsideTx,
 } from './lims-engine-core';
-import { limsEntityFromRow, type LimsRegisterEntityInput } from '../shared/lims';
+import { limsEntityFromRow, type LimsRegisterEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 import { verifyLimsAuditHashChainInDb } from './lims-projection-rebuild';
 
 describe('Registry projection create idempotency', () => {

@@ -1,51 +1,8 @@
-import { scientificWorkTables } from './scientific-object-schema';
-import { cancelWorkspaceSyncJobsForReplacedReplica } from './workspace-sync-queue';
-import { userMessage, type UserMessage } from '@waypoint/user-messages';
-import {
-  acceptWorkspaceSyncRestoreTelemetry,
-  settleWorkspaceSyncRestoreTelemetry,
-  publishWorkspaceSyncRestoreTelemetry,
-} from './workspace-sync-restore-telemetry';
-import { createHash, randomUUID } from 'node:crypto';
-import { withActiveFilesystemWork } from './active-filesystem-work';
-import { flushFile } from './fs-durability';
-import {
-  link,
-  lstat,
-  mkdir,
-  mkdtemp,
-  open,
-  readFile,
-  readdir,
-  realpath,
-  rename,
-  rm,
-} from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-
+import { lstat, mkdtemp, readFile, realpath, rename, rm } from 'node:fs/promises';
+import { dirname, join, relative, sep } from 'node:path';
 import type Database from 'better-sqlite3';
-import type { BlobRef } from '@waypoint/workspace-revisions';
-import type { ScientificCloudHistoryV1 } from '@waypoint/scientific-objects';
-import {
-  parseWorkspaceSyncScientificHistoryMetadata,
-  parseScientificCloudResourceIdentities,
-  workspaceSyncScientificContentSha256,
-} from './workspace-sync-scientific-history';
-import {
-  classifyShareFile,
-  decodeBundleFileContent,
-  parseWorkspaceSyncManifest,
-  workspaceSyncManifestHashInput,
-  workspaceSyncResourceMediaType,
-  type WorkspaceSyncBundle,
-  type WorkspaceSyncBundleV3,
-  type WorkspaceSyncManifestFileV1,
-  type WorkspaceSyncStoragePolicy,
-  WORKSPACE_SYNC_MANIFEST_READ_LIMITS,
-  validateWorkspaceSyncBundle,
-  DESKTOP_SYNC_MANIFEST_JSON_MAX_BYTES,
-} from '@waypoint/share-bundle';
-
+import { userMessage, type UserMessage } from '@waypoint/user-messages';
+import type { WorkspaceSyncBundle, WorkspaceSyncManifestFileV1 } from '@waypoint/share-bundle';
 import type {
   WorkspaceSyncActionError,
   WorkspaceSyncOpenProjectResult,
@@ -58,23 +15,20 @@ import {
   serializeHostedResourceBindings,
 } from '../shared/hosted-resource-bindings';
 import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scoped-identity';
+import { withActiveFilesystemWork } from './active-filesystem-work';
 import { getActiveStoredSession } from './auth/session-store';
 import { materializeLimsGitReadableExportInDb } from './lims-git-export';
+import { recoverNativeCatalogRecordsWithDatabaseFence } from './native-catalog-record-mutations';
 import {
-  readWorkspaceSyncCapturePolicy,
-  readWorkspaceSyncStoragePolicy,
-} from './workspace-sync-storage-policy';
-import {
-  DesktopSyncClientError,
-  MAX_DESKTOP_SYNC_LATEST_RESPONSE_BYTES,
-  createDesktopSyncClient,
-  type DesktopSyncClient,
-} from './desktop-sync-client';
-import { MANAGED_WORKSPACE_MARKER } from './workspace-git/import';
+  assertScientificCloudTransferSupported,
+  hasScientificCloudHistoryBinding,
+} from './scientific-cloud-admission';
+import { installScientificWorkspaceCloudHistory } from './scientific-cloud-transfer';
+import { recoverMissingScientificRepo } from './scientific-missing-repo-recovery';
+import { ScientificObjectStore } from './scientific-object-store';
 import {
   commitAllIfDirty,
   commitPathsIfDirty,
-  flushManagedCommitDurably,
   initManagedRepo,
   readBlobContentIdentityAtCommit,
   restoreManagedHeadAndIndex,
@@ -84,86 +38,140 @@ import {
   collectPlasmidPackageGitFiles,
   convertTreeToPlasmidPackages,
 } from './workspace-git/convert-tree-to-packages';
-import {
-  assertValidDesktopSyncLatestBundle,
-  markDesktopSyncLatestBundleValidated,
-  parseDesktopSyncVersionAuthor,
-} from './workspace-sync-bundle-integrity';
-import { isWorkspaceSyncRemoteUuid } from './workspace-sync-remote-id';
-import { hasWorkspaceSyncWorkingChanges } from './workspace-sync-git-state';
-import {
-  serializeWorkspaceSyncExcludedSummary,
-  toWorkspaceSyncStatusExcludedSummary,
-} from './workspace-sync-exclusions';
-import {
-  LEGACY_LIMS_NOT_IMPORTED_WARNING,
-  rehydrateWorkspaceSyncState,
-} from './workspace-sync-restore';
+import { MANAGED_WORKSPACE_MARKER } from './workspace-git/import';
+import { hashWorkspaceSyncFileOnDisk } from './workspace-sync-blob-cache';
+import { acquireWorkspaceSyncDatabaseFence } from './workspace-sync-database-fence';
 import {
   getWorkspaceScopedDirtyState,
   hasUnsavedWorkspaceBuffers,
 } from './workspace-sync-dirty-state';
 import {
-  acquireWorkspaceSyncReplicaApplyLease,
+  serializeWorkspaceSyncExcludedSummary,
+  toWorkspaceSyncStatusExcludedSummary,
+} from './workspace-sync-exclusions';
+import { hasWorkspaceSyncWorkingChanges } from './workspace-sync-git-state';
+import {
   acquireWorkspaceSyncMutationLease,
+  acquireWorkspaceSyncReplicaApplyLease,
 } from './workspace-sync-mutation-lease';
-import { acquireWorkspaceSyncDatabaseFence } from './workspace-sync-database-fence';
-import {
-  assertScientificCloudTransferSupported,
-  hasScientificCloudHistoryBinding,
-} from './scientific-cloud-admission';
-import { recoverMissingScientificRepo } from './scientific-missing-repo-recovery';
-import { ScientificObjectStore } from './scientific-object-store';
-import {
-  downloadScientificWorkspaceCloudHistory,
-  installScientificWorkspaceCloudHistory,
-} from './scientific-cloud-transfer';
-import {
-  scientificCloudReplicaWasCommitted,
-  recordAppliedCloudVersionInsideTx,
-  type ScientificCloudReplicaCommit,
-} from './workspace-sync-scientific-commit';
-import { parseAndValidateDesktopSyncLatestInDedicatedWorker } from './workspace-sync-latest-worker-client';
-import {
-  createReplicaPullJournal,
-  createReplicaPullStagingJournal,
-  replicaPullStagingPrefix,
-} from './workspace-sync-replica-journal';
-import { previewWorkspaceSyncUploadWithHeldMutationLease } from './workspace-sync-snapshotter';
-import {
-  readWorkspaceSyncReplicaFiles,
-  recordWorkspaceSyncReplicaFiles,
-  validateWorkspaceSyncReplicaPaths,
-} from './workspace-sync-replica-files';
-import {
-  markWorkspaceSyncRendererRefreshSucceeded,
-  recordPendingWorkspaceSyncRendererRefresh,
-  readPendingWorkspaceSyncRendererRefresh,
-  recordWorkspaceSyncRendererRefreshFailure,
-  readWorkspaceSyncRendererDeliveryStatus,
-} from './workspace-sync-renderer-refresh-pending';
-import {
-  captureWorkspaceSyncBlob,
-  hashWorkspaceSyncFileOnDisk,
-  materializeWorkspaceSyncFile,
-  receiveWorkspaceSyncBlob,
-  verifyWorkspaceSyncBlob,
-  workspaceSyncBlobPath,
-} from './workspace-sync-blob-cache';
 import {
   observeWorkspaceSync,
   workspaceSyncAccessRole,
   workspaceSyncErrorCode,
   workspaceSyncVersionFacts,
 } from './workspace-sync-observation';
-
 import type {
-  DesktopSyncWorkspaceAccessResponse,
-  DesktopSyncWorkspaceSummaryResponse,
   DesktopSyncLatestVersionResponse,
   DesktopSyncManifestVersionResponse,
   DesktopSyncMaterializableVersion,
+  DesktopSyncWorkspaceSummaryResponse,
 } from './workspace-sync-project-types';
+import { cancelWorkspaceSyncJobsForReplacedReplica } from './workspace-sync-queue';
+import {
+  markWorkspaceSyncRendererRefreshSucceeded,
+  readPendingWorkspaceSyncRendererRefresh,
+  recordPendingWorkspaceSyncRendererRefresh,
+  recordWorkspaceSyncRendererRefreshFailure,
+} from './workspace-sync-renderer-refresh-pending';
+import {
+  readWorkspaceSyncReplicaFiles,
+  recordWorkspaceSyncReplicaFiles,
+  validateWorkspaceSyncReplicaPaths,
+} from './workspace-sync-replica-files';
+import {
+  createReplicaPullJournal,
+  createReplicaPullStagingJournal,
+  replicaPullStagingPrefix,
+} from './workspace-sync-replica-journal';
+import {
+  LEGACY_LIMS_NOT_IMPORTED_WARNING,
+  rehydrateWorkspaceSyncState,
+} from './workspace-sync-restore';
+import {
+  publishWorkspaceSyncRestoreTelemetry,
+  settleWorkspaceSyncRestoreTelemetry,
+} from './workspace-sync-restore-telemetry';
+import {
+  recordAppliedCloudVersionInsideTx,
+  scientificCloudReplicaWasCommitted,
+  type ScientificCloudReplicaCommit,
+} from './workspace-sync-scientific-commit';
+import { previewWorkspaceSyncUploadWithHeldMutationLease } from './workspace-sync-snapshotter';
+import { readWorkspaceSyncCapturePolicy } from './workspace-sync-storage-policy';
+import {
+  remoteVersionExcludedSummary,
+  remoteVersionPaths,
+  selectBundleDesignIds,
+  selectBundleNotebookIds,
+  validateWorkspaceSyncProjection,
+} from './workspace-sync/bundle-selection';
+import {
+  assertScientificReceivingAuthorization,
+  createWorkspaceSyncProjectsClient,
+  downloadLatestMaterializableVersion,
+  downloadScientificReceivingHistory,
+  isRecord,
+  materializeDesktopSyncVersionBundle,
+  remoteAccess,
+  scientificManifestDetail,
+  toProjectSummary,
+  versionAuthorDisplay,
+  type WorkspaceSyncProjectsClient,
+} from './workspace-sync/http-client';
+import {
+  DEFAULT_REPLICA_DURABILITY,
+  WorkspaceSyncPullConflictError,
+  assertInstalledReplicaFilesUnchanged,
+  assertReplicaBackupsUnchanged,
+  captureExpectedReplicaContents,
+  cleanupReplicaStaging,
+  cleanupStagingBestEffort,
+  collectReplicaDirectoryChain,
+  createBundleFileInsideRepo,
+  createTextFileInsideRepo,
+  createVerifiedStreamFileInsideRepo,
+  ensureManagedRootDir,
+  ensureNoSymlinkDirectoryChain,
+  flushFreshRestoreDurably,
+  installStagedFileNoReplace,
+  isNodeError,
+  managedWorkspaceMarker,
+  materializeWorkspaceSyncBundleFiles,
+  moveExistingReplicaFileToBackup,
+  preflightReplaceDestination,
+  replaceStagedFileInsideRepo,
+  replicaDirectoriesChildFirst,
+  reserveManagedWorkspacePath,
+  resolvePathWithVerifiedParent,
+  rollbackReplicaFiles,
+  type BackedUpReplicaFile,
+  type InstalledReplicaFile,
+  type ReplicaDurabilityBarrier,
+  type ReplicaInstallFile,
+  type ReplicaRenameFile,
+} from './workspace-sync/replica-fs';
+import {
+  assertReplacementPrivateAuthorityEmpty,
+  transferReplacementWorkspaceIdentity,
+} from './workspace-sync/replacement-migration';
+import {
+  DEFAULT_RESTORE_LOCK_TTL_MS,
+  UnusableReusableRestorePathError,
+  cleanupCompletedRestoreRecovery,
+  cleanupCompletedRestoreRecoveryBestEffort,
+  createFreshRestoreIntent,
+  markRestoreLockFailed,
+  ownerOrgId,
+  quarantineReusableRestorePath,
+  replaceUnusableRestoreIntent,
+  restartWorkspaceRestoreIntent,
+  selectActiveRestoreIntent,
+  selectReusableRestoreIntent,
+  validateRestoreLockId,
+  type ExistingBindingRow,
+  type WorkspaceRestoreIntent,
+} from './workspace-sync/restore-lifecycle';
+
 export type {
   DesktopSyncWorkspaceAccessResponse,
   DesktopSyncWorkspaceSummaryResponse,
@@ -171,86 +179,25 @@ export type {
   DesktopSyncManifestVersionResponse,
   DesktopSyncMaterializableVersion,
 } from './workspace-sync-project-types';
-
-export interface WorkspaceSyncProjectsClient {
-  readonly supportsScientificHistory?: boolean;
-
-  assertAccount?(accountId: string): Promise<void>;
-
-  readStoragePolicy?(
-    remoteWorkspaceId: string,
-    expectedAccountId: string
-  ): Promise<WorkspaceSyncStoragePolicy>;
-
-  readVersionPaths?(
-    remoteWorkspaceId: string,
-    versionId: string,
-    signal?: AbortSignal
-  ): Promise<string[]>;
-  listWorkspaces(signal?: AbortSignal): Promise<DesktopSyncWorkspaceSummaryResponse[]>;
-  downloadLatest(
-    remoteWorkspaceId: string,
-    signal?: AbortSignal
-  ): Promise<DesktopSyncLatestVersionResponse>;
-
-  downloadLatestForRestore?(
-    remoteWorkspaceId: string,
-    signal?: AbortSignal
-  ): Promise<DesktopSyncMaterializableVersion>;
-
-  downloadVersion?(
-    remoteWorkspaceId: string,
-    versionId: string,
-    signal?: AbortSignal
-  ): Promise<DesktopSyncLatestVersionResponse>;
-  downloadManifestVersion?(
-    remoteWorkspaceId: string,
-    versionId: string,
-    signal?: AbortSignal
-  ): Promise<DesktopSyncManifestVersionResponse>;
-  downloadManifestFile?(
-    remoteWorkspaceId: string,
-    versionId: string,
-    file: WorkspaceSyncManifestFileV1,
-    signal?: AbortSignal,
-    expectedAccountId?: string
-  ): Promise<Response>;
-  downloadScientificHistoryBlob?(
-    remoteWorkspaceId: string,
-    versionId: string,
-    blob: BlobRef,
-    signal?: AbortSignal,
-    expectedAccountId?: string
-  ): Promise<Response>;
-}
-
-export async function downloadLatestMaterializableVersion(
-  client: WorkspaceSyncProjectsClient,
-  remote: DesktopSyncWorkspaceSummaryResponse,
-  signal?: AbortSignal
-): Promise<DesktopSyncMaterializableVersion> {
-  if (client.supportsScientificHistory && client.downloadLatestForRestore) {
-    const latest = await client.downloadLatestForRestore(remote.workspaceId, signal);
-    return scientificManifestDetail(latest) ?? latest;
-  }
-  try {
-    const bundleVersion = await client.downloadLatest(remote.workspaceId, signal);
-    return {
-      ...bundleVersion,
-      bundle: assertValidDesktopSyncLatestBundle(bundleVersion),
-    };
-  } catch (error) {
-    if (!(error instanceof DesktopSyncClientError) || error.code !== 'MANIFEST_RESTORE_REQUIRED') {
-      throw error;
-    }
-    if (!remote.latest.versionId || !client.downloadManifestVersion) {
-      throw new Error('This DNAForge version cannot restore manifest-backed projects.');
-    }
-    return signal === undefined
-      ? await client.downloadManifestVersion(remote.workspaceId, remote.latest.versionId)
-      : await client.downloadManifestVersion(remote.workspaceId, remote.latest.versionId, signal);
-  }
-}
+export type { WorkspaceSyncProjectsClient } from './workspace-sync/http-client';
+export type { ReplicaDurabilityBarrier } from './workspace-sync/replica-fs';
+export {
+  WorkspaceSyncPullConflictError,
+  flushFreshRestoreDurably,
+  materializeWorkspaceSyncBundleFiles,
+} from './workspace-sync/replica-fs';
+export {
+  assertScientificReceivingAuthorization,
+  createWorkspaceSyncProjectsClient,
+  downloadLatestMaterializableVersion,
+  downloadScientificReceivingHistory,
+  materializeDesktopSyncVersionBundle,
+  parseDesktopSyncManifestVersionResponse,
+  remoteAccess,
+  scientificManifestDetail,
+  versionAuthorDisplay,
+} from './workspace-sync/http-client';
+export { reconcileInterruptedWorkspaceRestores } from './workspace-sync/restore-lifecycle';
 
 export interface OpenWorkspaceSyncProjectInput {
   remoteWorkspaceId: string;
@@ -277,152 +224,9 @@ export interface WorkspaceSyncReplacementCutover {
   commit(): void;
 }
 
-interface ExistingBindingRow {
-  workspace_uuid: string;
-  workspace_id: number;
-  path: string;
-  remote_workspace_id: string;
-  enabled: number;
-  remote_latest_version_id: string | null;
-  remote_latest_version_number: number | null;
-  remote_latest_content_sha256: string | null;
-  last_acked_local_head_sha: string | null;
-  last_downloaded_at: number | null;
-}
-
-interface WorkspaceCollisionRow {
-  id: number;
-  repo_uuid: string | null;
-}
-
 interface RemoteVersionCollisionRow {
   workspace_id: number;
   workspace_uuid: string | null;
-}
-
-interface ReusableRestoreIntentRow {
-  workspace_id: number;
-  workspace_uuid: string;
-  workspace_path: string;
-  lock_id: string;
-  source_remote_version_id: string | null;
-  remote_workspace_id: string;
-  owner_account_id: string;
-  owner_org_id: string | null;
-  status: 'failed';
-}
-
-interface FreshRestoreIntent {
-  reusable: false;
-  workspaceUuid: string;
-  workspaceId: number;
-  workspacePath: string;
-  lockId: string;
-}
-
-interface RestartedRestoreIntent {
-  reusable: true;
-  workspaceUuid: string;
-  workspaceId: number;
-  workspacePath: string;
-  lockId: string;
-}
-
-type WorkspaceRestoreIntent = FreshRestoreIntent | RestartedRestoreIntent;
-
-interface RestoreIntentCreationInput {
-  managedRootDir: string;
-  remote: DesktopSyncWorkspaceSummaryResponse;
-  latest: DesktopSyncMaterializableVersion;
-  ownerAccountId: string;
-  nowMs: number;
-  createWorkspaceUuid?: () => string;
-  createRestoreLockId?: () => string;
-  restoreLockTtlMs?: number;
-}
-
-interface CompletedRestoreLockRow {
-  lock_id: string;
-}
-
-interface WorkspaceIdentityRow {
-  id: number;
-  name: string;
-  path: string;
-  repo_uuid: string | null;
-  origin_path: string | null;
-}
-
-const REPLACEMENT_ARCHIVED_PROJECTION_TABLES = new Set([
-  'workspace_sync_renderer_deliveries',
-
-  'workspace_sync_merge_conflicts',
-  'indexed_files',
-  'graph_nodes',
-  'graph_edges',
-  'primers',
-  'catalog_entities',
-  'catalog_entity_files',
-
-  'catalog_workspace_placements',
-
-  'workspace_sync_merge_conflicts',
-]);
-
-const REPLACEMENT_PRIVATE_AUTHORITY_TABLES = new Set([
-  ...scientificWorkTables,
-  'scientific_workspace_identities',
-  'native_catalog_publication_outbox',
-
-  'scientific_revision_records',
-  'scientific_revision_refs',
-  'scientific_revision_blobs',
-  'scientific_materialization_jobs',
-]);
-
-function assertReplacementPrivateAuthorityEmpty(db: Database.Database, workspaceId: number): void {
-  if (readWorkspaceSyncRendererDeliveryStatus(db, workspaceId).pendingCount > 0) {
-    throw new Error(
-      'Cannot replace this local workspace while its committed screen delivery needs recovery.'
-    );
-  }
-  for (const table of REPLACEMENT_PRIVATE_AUTHORITY_TABLES) {
-    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table))
-      continue;
-    if (db.prepare(`SELECT 1 FROM ${table} WHERE workspace_id = ? LIMIT 1`).get(workspaceId)) {
-      throw new Error(
-        table.startsWith('scientific_')
-          ? 'Cannot replace this local workspace: preserve its accepted scientific history and delivery receipts in the original project.'
-          : 'Cannot replace this local workspace: preserve its pending publication in the original workspace first.'
-      );
-    }
-  }
-}
-
-const REPLACEMENT_ACTIVE_IDENTITY_TABLES = new Set([
-  'lims_schema',
-  'lims_schema_revision',
-  'lims_entity',
-  'lims_link',
-  'lims_audit',
-
-  'workspace_sync_bindings',
-  'workspace_sync_queue',
-  'workspace_sync_versions',
-  'workspace_sync_restore_locks',
-
-  'workspace_sync_merge_conflicts',
-]);
-
-const DEFAULT_RESTORE_LOCK_TTL_MS = 10 * 60_000;
-
-export class WorkspaceSyncPullConflictError extends Error {
-  readonly code = 'SYNC_CONFLICT';
-
-  constructor(message: string) {
-    super(message);
-    this.name = 'WorkspaceSyncPullConflictError';
-  }
 }
 
 class MissingLocalReplicaError extends Error {
@@ -431,28 +235,6 @@ class MissingLocalReplicaError extends Error {
     this.name = 'MissingLocalReplicaError';
   }
 }
-
-class UnusableReusableRestorePathError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'UnusableReusableRestorePathError';
-  }
-}
-
-type ReplicaRenameFile = (sourcePath: string, destinationPath: string) => Promise<void>;
-type ReplicaInstallFile = (sourcePath: string, destinationPath: string) => Promise<void>;
-
-export interface ReplicaDurabilityBarrier {
-  flushFile(path: string): Promise<void>;
-  flushDirectory(path: string): Promise<void>;
-  flushGitCommit(repoPath: string, commitOid: string, paths: readonly string[]): Promise<void>;
-}
-
-const DEFAULT_REPLICA_DURABILITY: ReplicaDurabilityBarrier = {
-  flushFile: flushReplicaFileRequired,
-  flushDirectory: flushReplicaDirectoryBestEffort,
-  flushGitCommit: flushManagedCommitDurably,
-};
 
 const workspaceProjectOpenTails = new Map<string, Promise<void>>();
 
@@ -724,596 +506,6 @@ async function assertExistingBindingUsable(
   ) {
     throw new Error('The synced project binding has an invalid local workspace marker.');
   }
-}
-
-export function createWorkspaceSyncProjectsClient(
-  client: DesktopSyncClient = createDesktopSyncClient()
-): WorkspaceSyncProjectsClient {
-  const downloadManifestDetail = async (
-    workspaceId: string,
-    versionId: string | null,
-    signal?: AbortSignal,
-    accountId?: string
-  ): Promise<DesktopSyncManifestVersionResponse> => {
-    const base = `/api/desktop-sync/workspaces/${encodeURIComponent(workspaceId)}`;
-    const response = await client.requestJson<unknown>(
-      versionId
-        ? `${base}/versions/${encodeURIComponent(versionId)}/manifest`
-        : `${base}/latest/manifest`,
-      {
-        method: 'GET',
-        signal,
-        expectedAccountId: accountId,
-        maxResponseBytes: DESKTOP_SYNC_MANIFEST_JSON_MAX_BYTES,
-      }
-    );
-    const returnedId =
-      isRecord(response) && isRecord(response.version) && typeof response.version.id === 'string'
-        ? response.version.id
-        : '';
-    const detail = parseDesktopSyncManifestVersionResponse(
-      response,
-      workspaceId,
-      versionId ?? returnedId
-    );
-    if (accountId) await client.assertAccount?.(accountId);
-    return detail;
-  };
-  const downloadManifestBundle = async (
-    workspaceId: string,
-    versionId: string | null,
-    signal?: AbortSignal
-  ): Promise<DesktopSyncLatestVersionResponse> => {
-    const accountId = await client.getAccountId?.();
-    const base = `/api/desktop-sync/workspaces/${encodeURIComponent(workspaceId)}`;
-    const detail = await downloadManifestDetail(workspaceId, versionId, signal, accountId);
-    if (detail.scientificHistory)
-      throw invalidDesktopSyncResponse(
-        'Scientific history cannot be converted to a file-only cloud bundle.'
-      );
-    const bundle = await materializeManifestBlobBundle({
-      detail,
-      workspace: { id: workspaceId, name: 'Synced project' },
-      signal,
-      beforeFile: async () => {
-        if (accountId) await client.assertAccount?.(accountId);
-      },
-      downloadFile: (file) =>
-        client.requestStream(
-          `${base}/versions/${encodeURIComponent(detail.version.id)}/files?path=${encodeURIComponent(file.path)}`,
-          { method: 'GET', signal, expectedAccountId: accountId, timeoutMs: 30 * 60_000 }
-        ),
-    });
-    if (accountId) await client.assertAccount?.(accountId);
-    const latest = { workspaceId, version: detail.version, bundle };
-    assertValidDesktopSyncLatestBundle(latest);
-    markDesktopSyncLatestBundleValidated(latest);
-    return latest;
-  };
-  return {
-    supportsScientificHistory: true,
-    assertAccount: async (accountId) => {
-      if (!client.assertAccount)
-        throw invalidDesktopSyncResponse('Scientific transfer requires an account-fenced client.');
-      await client.assertAccount(accountId);
-    },
-    readStoragePolicy: (remoteWorkspaceId, expectedAccountId) =>
-      readWorkspaceSyncStoragePolicy(client, remoteWorkspaceId, expectedAccountId),
-    readVersionPaths: async (remoteWorkspaceId, versionId, signal) => {
-      const accountId = await client.getAccountId?.();
-      const base = `/api/desktop-sync/workspaces/${encodeURIComponent(remoteWorkspaceId)}/versions/${encodeURIComponent(versionId)}`;
-      let latest: DesktopSyncLatestVersionResponse;
-      try {
-        latest = await client.requestJson<DesktopSyncLatestVersionResponse>(base, {
-          method: 'GET',
-          signal,
-          expectedAccountId: accountId,
-          maxResponseBytes: MAX_DESKTOP_SYNC_LATEST_RESPONSE_BYTES,
-          parseResponse: (bytes) =>
-            parseAndValidateDesktopSyncLatestInDedicatedWorker(bytes, { signal }),
-        });
-      } catch (error) {
-        if (
-          !(error instanceof DesktopSyncClientError) ||
-          error.code !== 'MANIFEST_RESTORE_REQUIRED'
-        )
-          throw error;
-        const response = await client.requestJson<unknown>(`${base}/manifest`, {
-          method: 'GET',
-          signal,
-          expectedAccountId: accountId,
-        });
-        const detail = parseDesktopSyncManifestVersionResponse(
-          response,
-          remoteWorkspaceId,
-          versionId
-        );
-        return validateWorkspaceSyncReplicaPaths(detail.manifest.files.map((file) => file.path));
-      }
-      if (latest.workspaceId !== remoteWorkspaceId || latest.version.id !== versionId) {
-        throw invalidDesktopSyncResponse('The accepted sync version does not match this project.');
-      }
-      const bundle = assertValidDesktopSyncLatestBundle(latest);
-      const stagingRoot = await mkdtemp(
-        join((await import('node:os')).tmpdir(), 'dnaforge-sync-base-paths-')
-      );
-      try {
-        await materializeWorkspaceSyncBundleFiles(stagingRoot, bundle);
-        const conversion = await convertTreeToPlasmidPackages(stagingRoot);
-        if (conversion.failures.length)
-          throw invalidDesktopSyncResponse('The accepted sync version cannot be classified.');
-        return validateWorkspaceSyncReplicaPaths([
-          ...bundle.files.map((file) => file.relativePath),
-          ...conversion.mutatedGitFiles,
-        ]);
-      } finally {
-        await rm(stagingRoot, { recursive: true, force: true });
-      }
-    },
-    listWorkspaces: async (signal) => {
-      const accountId = await client.getAccountId?.();
-      const workspaces: DesktopSyncWorkspaceSummaryResponse[] = [];
-      const seen = new Set<string>();
-      let after: string | null = null;
-
-      for (let page = 0; page < 500; page++) {
-        const query = new URLSearchParams({ format: 'paged-v1', limit: '200' });
-        if (after) query.set('after', after);
-        const response = await client.requestJson<unknown>(
-          `/api/desktop-sync/workspaces?${query.toString()}`,
-          { method: 'GET', signal, expectedAccountId: accountId, maxResponseBytes: 2 * 1024 * 1024 }
-        );
-        if (!isWorkspaceListResponse(response))
-          throw invalidDesktopSyncResponse('Desktop sync returned an invalid workspace list.');
-        const envelope = response as Record<string, unknown> & typeof response;
-        if (envelope.format === undefined) {
-          if (after || response.workspaces.length >= 1000)
-            throw invalidDesktopSyncResponse(
-              'Update the cloud service to load the complete project list.'
-            );
-          if (accountId) await client.assertAccount?.(accountId);
-          return response.workspaces;
-        }
-        const rows = response.workspaces;
-        if (
-          envelope.format !== 'paged-v1' ||
-          rows.length > 200 ||
-          typeof envelope.hasMore !== 'boolean' ||
-          (envelope.hasMore
-            ? rows.length === 0 || envelope.nextCursor !== rows.at(-1)?.workspaceId
-            : envelope.nextCursor !== null)
-        )
-          throw invalidDesktopSyncResponse('Desktop sync returned an invalid project page.');
-        let previous = after;
-        for (const row of rows) {
-          const id = row.workspaceId.toLowerCase();
-          if (seen.has(id) || (previous && id <= previous))
-            throw invalidDesktopSyncResponse('Desktop sync repeated or reordered a project page.');
-          seen.add(id);
-          previous = id;
-          workspaces.push(row);
-        }
-        if (!envelope.hasMore) {
-          if (accountId) await client.assertAccount?.(accountId);
-          return workspaces;
-        }
-        after = (envelope.nextCursor as string).toLowerCase();
-      }
-      throw invalidDesktopSyncResponse(
-        'The cloud project list exceeds the supported directory boundary.'
-      );
-    },
-    downloadLatestForRestore: async (remoteWorkspaceId, signal) => {
-      const accountId = await client.getAccountId?.();
-      try {
-        const latest = await client.requestJson<DesktopSyncLatestVersionResponse>(
-          `/api/desktop-sync/workspaces/${encodeURIComponent(remoteWorkspaceId)}/latest`,
-          {
-            method: 'GET',
-            signal,
-            expectedAccountId: accountId,
-            maxResponseBytes: MAX_DESKTOP_SYNC_LATEST_RESPONSE_BYTES,
-            parseResponse: (bytes) =>
-              parseAndValidateDesktopSyncLatestInDedicatedWorker(bytes, { signal }),
-          }
-        );
-        if (accountId) await client.assertAccount?.(accountId);
-        markDesktopSyncLatestBundleValidated(latest);
-        return latest;
-      } catch (error) {
-        if (
-          !(error instanceof DesktopSyncClientError) ||
-          error.code !== 'MANIFEST_RESTORE_REQUIRED'
-        )
-          throw error;
-        return downloadManifestDetail(remoteWorkspaceId, null, signal, accountId);
-      }
-    },
-    downloadLatest: async (remoteWorkspaceId, signal) => {
-      try {
-        const latest = await client.requestJson<DesktopSyncLatestVersionResponse>(
-          `/api/desktop-sync/workspaces/${encodeURIComponent(remoteWorkspaceId)}/latest`,
-          {
-            method: 'GET',
-            signal,
-            maxResponseBytes: MAX_DESKTOP_SYNC_LATEST_RESPONSE_BYTES,
-            parseResponse: (bytes) =>
-              parseAndValidateDesktopSyncLatestInDedicatedWorker(bytes, { signal }),
-          }
-        );
-        markDesktopSyncLatestBundleValidated(latest);
-        return latest;
-      } catch (error) {
-        if (
-          !(error instanceof DesktopSyncClientError) ||
-          error.code !== 'MANIFEST_RESTORE_REQUIRED'
-        )
-          throw error;
-        return downloadManifestBundle(remoteWorkspaceId, null, signal);
-      }
-    },
-    downloadVersion: async (remoteWorkspaceId, versionId, signal) => {
-      try {
-        const version = await client.requestJson<DesktopSyncLatestVersionResponse>(
-          `/api/desktop-sync/workspaces/${encodeURIComponent(remoteWorkspaceId)}/versions/${encodeURIComponent(versionId)}`,
-          {
-            method: 'GET',
-            signal,
-            maxResponseBytes: MAX_DESKTOP_SYNC_LATEST_RESPONSE_BYTES,
-            parseResponse: (bytes) =>
-              parseAndValidateDesktopSyncLatestInDedicatedWorker(bytes, { signal }),
-          }
-        );
-        markDesktopSyncLatestBundleValidated(version);
-        return version;
-      } catch (error) {
-        if (
-          !(error instanceof DesktopSyncClientError) ||
-          error.code !== 'MANIFEST_RESTORE_REQUIRED'
-        )
-          throw error;
-        return downloadManifestBundle(remoteWorkspaceId, versionId, signal);
-      }
-    },
-    downloadManifestVersion: async (remoteWorkspaceId, versionId, signal) => {
-      const accountId = await client.getAccountId?.();
-      return downloadManifestDetail(remoteWorkspaceId, versionId, signal, accountId);
-    },
-    downloadManifestFile: (remoteWorkspaceId, versionId, file, signal, expectedAccountId) =>
-      client.requestStream(
-        `/api/desktop-sync/workspaces/${encodeURIComponent(remoteWorkspaceId)}` +
-          `/versions/${encodeURIComponent(versionId)}/files?path=${encodeURIComponent(file.path)}`,
-        {
-          method: 'GET',
-          signal,
-          timeoutMs: 10 * 60 * 1000,
-          expectedAccountId,
-        }
-      ),
-    downloadScientificHistoryBlob: async (
-      remoteWorkspaceId,
-      versionId,
-      blob,
-      signal,
-      expectedAccountId
-    ) => {
-      const accountId = expectedAccountId ?? (await client.getAccountId?.());
-      const response = await client.requestStream(
-        `/api/desktop-sync/workspaces/${encodeURIComponent(remoteWorkspaceId)}` +
-          `/versions/${encodeURIComponent(versionId)}/scientific-blobs/${encodeURIComponent(blob.hash.slice('sha256:'.length))}`,
-        { method: 'GET', signal, expectedAccountId: accountId, timeoutMs: 30 * 60_000 }
-      );
-      if (accountId) await client.assertAccount?.(accountId);
-      return response;
-    },
-  };
-}
-
-export function parseDesktopSyncManifestVersionResponse(
-  value: unknown,
-  expectedWorkspaceId: string,
-  expectedVersionId: string
-): DesktopSyncManifestVersionResponse {
-  if (!isRecord(value) || !isRecord(value.version) || value.workspaceId !== expectedWorkspaceId) {
-    throw invalidDesktopSyncResponse('Desktop sync returned an invalid workspace manifest.');
-  }
-  const parsed = parseWorkspaceSyncManifest(value.manifest);
-  if (!parsed.ok) {
-    throw invalidDesktopSyncResponse('Desktop sync returned an invalid workspace manifest.');
-  }
-  const version = parseDesktopSyncManifestVersionDescriptor(value.version, expectedVersionId);
-  const manifestSha256 = createHash('sha256')
-    .update(workspaceSyncManifestHashInput(parsed.manifest), 'utf8')
-    .digest('hex');
-  const manifestBytes = parsed.manifest.files.reduce((total, file) => total + file.sizeBytes, 0);
-  const scientific =
-    version.representation === 'scientific_manifest_v1'
-      ? parseWorkspaceSyncScientificHistoryMetadata(
-          {
-            scientificHistory: value.scientificHistory,
-            scientificBlobRefs: value.scientificBlobRefs,
-            fileManifestSha256: version.fileManifestSha256,
-          },
-          manifestSha256
-        )
-      : null;
-  if (
-    (!scientific &&
-      (value.scientificHistory !== undefined || value.scientificBlobRefs !== undefined)) ||
-    (version.representation === 'scientific_manifest_v1' && !scientific)
-  )
-    throw invalidDesktopSyncResponse(
-      'Desktop sync returned incomplete or downgraded scientific authority.'
-    );
-  if (
-    version.fileCount !== parsed.manifest.files.length ||
-    version.sizeBytes !== manifestBytes ||
-    version.contentSha256 !==
-      (scientific
-        ? workspaceSyncScientificContentSha256(manifestSha256, scientific.scientificHistory)
-        : manifestSha256)
-  ) {
-    throw invalidDesktopSyncResponse('Desktop sync returned an inconsistent workspace manifest.');
-  }
-  if (!Array.isArray(value.resourceIdentities)) {
-    throw invalidDesktopSyncResponse('Desktop sync returned invalid resource identities.');
-  }
-  const resources = scientific
-    ? parseScientificCloudResourceIdentities(value.resourceIdentities, parsed.manifest)
-    : value.resourceIdentities.map((candidate) => {
-        if (
-          !isRecord(candidate) ||
-          typeof candidate.path !== 'string' ||
-          typeof candidate.resourceId !== 'string' ||
-          !isWorkspaceSyncRemoteUuid(candidate.resourceId)
-        ) {
-          throw invalidDesktopSyncResponse('Desktop sync returned invalid resource identities.');
-        }
-        return { path: candidate.path, resourceId: candidate.resourceId };
-      });
-  const paths = new Set(parsed.manifest.files.map((file) => file.path));
-  if (
-    resources.length !== paths.size ||
-    new Set(resources.map((resource) => resource.path)).size !== resources.length ||
-    new Set(resources.map((resource) => resource.resourceId)).size !== resources.length ||
-    resources.some((resource) => !paths.has(resource.path))
-  ) {
-    throw invalidDesktopSyncResponse('Desktop sync returned inconsistent resource identities.');
-  }
-  return {
-    workspaceId: expectedWorkspaceId,
-    version,
-    manifest: parsed.manifest,
-    resourceIdentities: resources,
-    ...(scientific
-      ? {
-          scientificHistory: scientific.scientificHistory,
-          scientificBlobRefs: scientific.scientificBlobRefs,
-        }
-      : {}),
-  };
-}
-
-function parseDesktopSyncManifestVersionDescriptor(
-  version: Record<string, unknown>,
-  expectedVersionId: string
-): DesktopSyncManifestVersionResponse['version'] {
-  if (
-    version.id !== expectedVersionId ||
-    (version.representation !== 'manifest_v1' &&
-      version.representation !== 'scientific_manifest_v1') ||
-    (version.representation === 'scientific_manifest_v1' &&
-      (typeof version.fileManifestSha256 !== 'string' ||
-        !/^[a-f0-9]{64}$/u.test(version.fileManifestSha256))) ||
-    version.manifestSchemaVersion !== 1 ||
-    !isNonNegativeInteger(version.versionNumber) ||
-    typeof version.contentSha256 !== 'string' ||
-    !/^[a-f0-9]{64}$/u.test(version.contentSha256) ||
-    !isNonNegativeInteger(version.sizeBytes) ||
-    !isNonNegativeInteger(version.fileCount) ||
-    typeof version.createdAt !== 'string' ||
-    Number.isNaN(Date.parse(version.createdAt)) ||
-    typeof version.finalizedAt !== 'string' ||
-    Number.isNaN(Date.parse(version.finalizedAt))
-  ) {
-    throw invalidDesktopSyncResponse('Desktop sync returned an invalid workspace manifest.');
-  }
-  return {
-    id: expectedVersionId,
-    versionNumber: version.versionNumber,
-    contentSha256: version.contentSha256,
-    sizeBytes: version.sizeBytes,
-    fileCount: version.fileCount,
-    createdAt: version.createdAt,
-    representation: version.representation,
-    ...(version.representation === 'scientific_manifest_v1'
-      ? { fileManifestSha256: version.fileManifestSha256 as string }
-      : {}),
-    manifestSchemaVersion: 1,
-    finalizedAt: version.finalizedAt,
-    ...(version.createdBy !== undefined
-      ? { createdBy: parseDesktopSyncVersionAuthor(version.createdBy) }
-      : {}),
-  };
-}
-
-function isWorkspaceListResponse(
-  value: unknown
-): value is { workspaces: DesktopSyncWorkspaceSummaryResponse[] } {
-  return (
-    isRecord(value) &&
-    Array.isArray(value.workspaces) &&
-    value.workspaces.every(isWorkspaceSummaryResponse)
-  );
-}
-
-function isWorkspaceSummaryResponse(value: unknown): value is DesktopSyncWorkspaceSummaryResponse {
-  if (!isRecord(value) || !isRecord(value.owner) || !isRecord(value.latest)) return false;
-  const owner = value.owner;
-  const validOwner =
-    (owner.kind === 'personal' && isNonEmptyString(owner.accountId)) ||
-    (owner.kind === 'org' && isNonEmptyString(owner.orgId));
-  const validAccess =
-    value.access === undefined ||
-    (isRecord(value.access) &&
-      (value.access.role === 'viewer' ||
-        value.access.role === 'editor' ||
-        value.access.role === 'manager' ||
-        value.access.role === 'owner') &&
-      (value.access.source === 'owner' ||
-        value.access.source === 'org_admin' ||
-        value.access.source === 'direct' ||
-        value.access.source === 'org_audience') &&
-      (value.access.orgId === null ||
-        value.access.orgId === undefined ||
-        isNonEmptyString(value.access.orgId)));
-  const validOwnerDisplayName =
-    value.ownerDisplayName === undefined || isNonEmptyString(value.ownerDisplayName);
-  return (
-    validAccess &&
-    validOwnerDisplayName &&
-    isWorkspaceSyncRemoteUuid(value.workspaceId) &&
-    isNonEmptyString(value.clientWorkspaceId) &&
-    isNonEmptyString(value.displayName) &&
-    validOwner &&
-    (value.latest.versionId === null || isWorkspaceSyncRemoteUuid(value.latest.versionId)) &&
-    isNonNegativeInteger(value.latest.versionNumber) &&
-    (value.latest.contentSha256 === null || typeof value.latest.contentSha256 === 'string') &&
-    isNonNegativeInteger(value.storageBytesUsed) &&
-    isNonNegativeInteger(value.versionCount) &&
-    isNonEmptyString(value.updatedAt) &&
-    isNonEmptyString(value.lastSeenAt) &&
-    isNonEmptyString(value.deviceId)
-  );
-}
-
-function invalidDesktopSyncResponse(message: string): DesktopSyncClientError {
-  return new DesktopSyncClientError('BAD_RESPONSE', message, {
-    retryable: true,
-    terminal: false,
-  });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function scientificManifestDetail(
-  latest: DesktopSyncMaterializableVersion
-): DesktopSyncManifestVersionResponse | null {
-  if (!('manifest' in latest) || latest.version.representation !== 'scientific_manifest_v1')
-    return null;
-  return parseDesktopSyncManifestVersionResponse(latest, latest.workspaceId, latest.version.id);
-}
-
-export async function assertScientificReceivingAuthorization(
-  client: WorkspaceSyncProjectsClient | undefined,
-  accountId: string | undefined,
-  remote: DesktopSyncWorkspaceSummaryResponse,
-  detail: DesktopSyncManifestVersionResponse
-): Promise<void> {
-  if (
-    !accountId ||
-    !client?.supportsScientificHistory ||
-    !client.assertAccount ||
-    !client.downloadManifestVersion ||
-    !client.downloadScientificHistoryBlob
-  )
-    throw invalidDesktopSyncResponse(
-      'Scientific receiving requires complete account-fenced history transport.'
-    );
-  await client.assertAccount(accountId);
-  const listed = (await client.listWorkspaces()).find(
-    (workspace) => workspace.workspaceId === remote.workspaceId
-  );
-  const previousAccess = remoteAccess(remote),
-    currentAccess = listed ? remoteAccess(listed) : null;
-  if (
-    !listed ||
-    JSON.stringify(listed.owner) !== JSON.stringify(remote.owner) ||
-    currentAccess?.role !== previousAccess.role ||
-    currentAccess.source !== previousAccess.source ||
-    (currentAccess.orgId ?? null) !== (previousAccess.orgId ?? null)
-  )
-    throw invalidDesktopSyncResponse(
-      'Scientific project access or ownership changed before acceptance.'
-    );
-  const fresh = scientificManifestDetail(
-    await client.downloadManifestVersion(remote.workspaceId, detail.version.id)
-  );
-  if (!fresh || JSON.stringify(fresh) !== JSON.stringify(detail))
-    throw invalidDesktopSyncResponse('Scientific version authority changed before acceptance.');
-  await client.assertAccount(accountId);
-}
-
-export async function downloadScientificReceivingHistory(
-  client: WorkspaceSyncProjectsClient | undefined,
-  accountId: string | undefined,
-  remote: DesktopSyncWorkspaceSummaryResponse,
-  detail: DesktopSyncManifestVersionResponse
-) {
-  if (
-    !accountId ||
-    !client?.supportsScientificHistory ||
-    !client.assertAccount ||
-    !client.downloadScientificHistoryBlob ||
-    !detail.scientificHistory ||
-    !detail.scientificBlobRefs
-  )
-    throw invalidDesktopSyncResponse(
-      'Scientific receiving requires complete account-fenced history transport.'
-    );
-  await client.assertAccount(accountId);
-  return downloadScientificWorkspaceCloudHistory({
-    descriptor: detail.scientificHistory,
-    blobs: detail.scientificBlobRefs,
-    beforeBlob: () => client.assertAccount!(accountId),
-    downloadBlob: (blob, signal) =>
-      client.downloadScientificHistoryBlob!(
-        remote.workspaceId,
-        detail.version.id,
-        blob,
-        signal,
-        accountId
-      ),
-  });
-}
-
-function isNonNegativeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-function toProjectSummary(
-  workspace: DesktopSyncWorkspaceSummaryResponse
-): WorkspaceSyncProjectSummary {
-  const access = remoteAccess(workspace);
-  return {
-    remoteWorkspaceId: workspace.workspaceId,
-    displayName: workspace.displayName,
-    ownerAccountId: workspace.owner.kind === 'personal' ? workspace.owner.accountId : '',
-    ownerOrgId: workspace.owner.kind === 'org' ? workspace.owner.orgId : null,
-    ownerDisplayName:
-      workspace.ownerDisplayName ?? (workspace.owner.kind === 'org' ? 'Organization' : 'Personal'),
-    accessRole: access.role,
-    accessSource: access.source,
-    accessOrgId: access.orgId,
-    latestVersionId: workspace.latest.versionId,
-    latestVersionNumber: workspace.latest.versionNumber,
-    updatedAt: parseTime(workspace.updatedAt),
-  };
-}
-
-export function remoteAccess(
-  workspace: Pick<DesktopSyncWorkspaceSummaryResponse, 'access' | 'owner'>
-): DesktopSyncWorkspaceAccessResponse {
-  if (workspace.access) return workspace.access;
-  return workspace.owner.kind === 'org'
-    ? { role: 'owner', source: 'org_admin', orgId: workspace.owner.orgId }
-    : { role: 'owner', source: 'owner', orgId: null };
 }
 
 async function materializeSyncedWorkspace(
@@ -1778,792 +970,6 @@ async function materializeSyncedWorkspace(
   }
 }
 
-export function reconcileInterruptedWorkspaceRestores(
-  db: Database.Database,
-  now: number = Date.now()
-): number {
-  const rows = db
-    .prepare(
-      `SELECT rl.workspace_id, rl.lock_id, rl.started_at, rl.status, w.archived_at
-       FROM workspace_sync_restore_locks rl
-       JOIN workspaces w ON w.id = rl.workspace_id
-       LEFT JOIN workspace_sync_bindings b ON b.workspace_id = rl.workspace_id
-       WHERE b.workspace_id IS NULL
-         AND rl.status <> 'completed'`
-    )
-    .all() as Array<{
-    workspace_id: number;
-    lock_id: string;
-    started_at: number;
-    status: 'restoring' | 'failed' | 'canceled';
-    archived_at: number | null;
-  }>;
-  return db.transaction(() => {
-    const failInterrupted = db.prepare(
-      `UPDATE workspace_sync_restore_locks
-       SET status = 'failed',
-           completed_at = @completedAt,
-           error_message = 'Interrupted restore was quarantined for an idempotent retry.'
-       WHERE workspace_id = @workspaceId
-         AND status = 'restoring'`
-    );
-    const archiveShell = db.prepare(
-      `UPDATE workspaces
-       SET archived_at = COALESCE(archived_at, @archivedAt)
-       WHERE id = @workspaceId`
-    );
-    let reconciled = 0;
-    for (const row of rows) {
-      const completedAt = Math.max(now, row.started_at);
-      if (row.status === 'restoring') {
-        failInterrupted.run({ workspaceId: row.workspace_id, completedAt });
-        settleWorkspaceSyncRestoreTelemetry(db, row.lock_id);
-      }
-      if (row.archived_at === null) {
-        archiveShell.run({ workspaceId: row.workspace_id, archivedAt: completedAt });
-      }
-      if (row.status === 'restoring' || row.archived_at === null) reconciled += 1;
-    }
-    return reconciled;
-  })();
-}
-
-function selectReusableRestoreIntent(
-  db: Database.Database,
-  remote: DesktopSyncWorkspaceSummaryResponse,
-  ownerAccountId: string
-): ReusableRestoreIntentRow | null {
-  const row = db
-    .prepare(
-      `SELECT rl.workspace_id,
-              w.repo_uuid AS workspace_uuid,
-              w.path AS workspace_path,
-              rl.lock_id,
-              rl.source_remote_version_id,
-              rl.remote_workspace_id,
-              rl.owner_account_id,
-              rl.owner_org_id,
-              rl.status
-       FROM workspace_sync_restore_locks rl
-       JOIN workspaces w ON w.id = rl.workspace_id
-       LEFT JOIN workspace_sync_bindings b ON b.workspace_id = rl.workspace_id
-       WHERE b.workspace_id IS NULL
-         AND rl.status = 'failed'
-         AND rl.remote_workspace_id = @remoteWorkspaceId
-         AND (
-           (@ownerOrgId IS NULL AND rl.owner_org_id IS NULL AND rl.owner_account_id = @ownerAccountId)
-           OR (@ownerOrgId IS NOT NULL AND rl.owner_org_id = @ownerOrgId)
-         )
-       ORDER BY rl.started_at DESC
-       LIMIT 1`
-    )
-    .get({
-      remoteWorkspaceId: remote.workspaceId,
-      ownerAccountId,
-      ownerOrgId: ownerOrgId(remote),
-    }) as ReusableRestoreIntentRow | undefined;
-  return row ?? null;
-}
-
-function selectActiveRestoreIntent(
-  db: Database.Database,
-  remote: DesktopSyncWorkspaceSummaryResponse,
-  ownerAccountId: string
-): boolean {
-  const row = db
-    .prepare(
-      `SELECT 1
-       FROM workspace_sync_restore_locks rl
-       JOIN workspaces w ON w.id = rl.workspace_id
-       LEFT JOIN workspace_sync_bindings b ON b.workspace_id = rl.workspace_id
-       WHERE b.workspace_id IS NULL
-         AND rl.status = 'restoring'
-         AND rl.remote_workspace_id = @remoteWorkspaceId
-         AND (
-           (@ownerOrgId IS NULL AND rl.owner_org_id IS NULL AND rl.owner_account_id = @ownerAccountId)
-           OR (@ownerOrgId IS NOT NULL AND rl.owner_org_id = @ownerOrgId)
-         )
-       LIMIT 1`
-    )
-    .get({
-      remoteWorkspaceId: remote.workspaceId,
-      ownerAccountId,
-      ownerOrgId: ownerOrgId(remote),
-    });
-  return row !== undefined;
-}
-
-function restartWorkspaceRestoreIntent(
-  db: Database.Database,
-  input: ReusableRestoreIntentRow & {
-    actorAccountId: string;
-    sourceRemoteVersionId: string;
-    displayName: string;
-    nowMs: number;
-    restoreLockTtlMs: number;
-  }
-): void {
-  db.transaction(() => {
-    const restarted = db
-      .prepare(
-        `UPDATE workspace_sync_restore_locks
-       SET source_remote_version_id = ?,
-           owner_account_id = ?,
-           status = 'restoring',
-           started_at = ?,
-           expires_at = ?,
-           completed_at = NULL,
-           error_message = NULL
-       WHERE workspace_id = ?
-         AND lock_id = ?
-         AND status = 'failed'
-         AND remote_workspace_id = ?
-         AND owner_account_id = ?
-         AND owner_org_id IS ?`
-      )
-      .run(
-        input.sourceRemoteVersionId,
-        input.actorAccountId,
-        input.nowMs,
-        input.nowMs + input.restoreLockTtlMs,
-        input.workspace_id,
-        input.lock_id,
-        input.remote_workspace_id,
-        input.owner_account_id,
-        input.owner_org_id
-      ).changes;
-    if (restarted !== 1) {
-      throw new Error('Workspace restore intent changed before it could restart.');
-    }
-    db.prepare(
-      `UPDATE workspaces
-       SET name = ?, last_opened_at = ?
-       WHERE id = ?`
-    ).run(input.displayName, input.nowMs, input.workspace_id);
-    acceptWorkspaceSyncRestoreTelemetry(db, input.lock_id);
-  })();
-}
-
-function createFreshRestoreIntent(
-  db: Database.Database,
-  input: RestoreIntentCreationInput
-): FreshRestoreIntent {
-  const workspaceUuid = chooseWorkspaceUuid(db, input.remote, input.createWorkspaceUuid);
-  const workspacePath = join(input.managedRootDir, workspaceUuid);
-  const lockId = validateRestoreLockId(input.createRestoreLockId?.() ?? randomUUID());
-  const workspaceId = createWorkspaceRestoreShell(db, {
-    workspaceUuid,
-    displayName: input.remote.displayName,
-    repoPath: join(workspacePath, 'repo'),
-    lockId,
-    sourceRemoteVersionId: input.latest.version.id,
-    remoteWorkspaceId: input.remote.workspaceId,
-    ownerAccountId: input.ownerAccountId,
-    ownerOrgId: ownerOrgId(input.remote),
-    nowMs: input.nowMs,
-    restoreLockTtlMs: input.restoreLockTtlMs ?? DEFAULT_RESTORE_LOCK_TTL_MS,
-  });
-  return { reusable: false, workspaceUuid, workspaceId, workspacePath, lockId };
-}
-
-function replaceUnusableRestoreIntent(
-  db: Database.Database,
-  input: RestoreIntentCreationInput & {
-    priorIntent: RestartedRestoreIntent;
-    failureMessage: string;
-  }
-): FreshRestoreIntent {
-  return db.transaction(() => {
-    const canceled = db
-      .prepare(
-        `UPDATE workspace_sync_restore_locks
-         SET status = 'canceled',
-             completed_at = ?,
-             error_message = ?
-         WHERE workspace_id = ?
-           AND lock_id = ?
-           AND status = 'restoring'`
-      )
-      .run(
-        input.nowMs,
-        `Unusable restore path was retired: ${input.failureMessage}`,
-        input.priorIntent.workspaceId,
-        input.priorIntent.lockId
-      ).changes;
-    if (canceled !== 1) {
-      throw new Error('Workspace restore intent changed before its unusable path was retired.');
-    }
-    settleWorkspaceSyncRestoreTelemetry(db, input.priorIntent.lockId);
-    const archived = db
-      .prepare(
-        `UPDATE workspaces
-         SET archived_at = COALESCE(archived_at, ?),
-             last_opened_at = ?
-         WHERE id = ?`
-      )
-      .run(input.nowMs, input.nowMs, input.priorIntent.workspaceId).changes;
-    if (archived !== 1) {
-      throw new Error('Unusable workspace restore shell could not be archived.');
-    }
-    return createFreshRestoreIntent(db, input);
-  })();
-}
-
-async function quarantineReusableRestorePath(input: {
-  workspacePath: string;
-  managedRootRealPath: string;
-  workspaceUuid: string;
-  remoteWorkspaceId: string;
-  lockId: string;
-}): Promise<string | null> {
-  const workspaceParentRealPath = await realpath(dirname(input.workspacePath));
-  if (
-    workspaceParentRealPath !== input.managedRootRealPath ||
-    basename(input.workspacePath) !== input.workspaceUuid
-  ) {
-    throw new UnusableReusableRestorePathError(
-      'Interrupted restore path does not match its managed workspace identity.'
-    );
-  }
-  const recoveryPath = `${input.workspacePath}.restore-recovery-${input.lockId}`;
-  const recoveryStat = await lstat(recoveryPath).catch((error: unknown) => {
-    if (isNodeError(error) && error.code === 'ENOENT') return null;
-    throw error;
-  });
-  if (recoveryStat) {
-    if (recoveryStat.isSymbolicLink() || !recoveryStat.isDirectory()) {
-      throw new UnusableReusableRestorePathError(
-        'Interrupted restore recovery path is not a managed directory.'
-      );
-    }
-    if (
-      !(await reusableRestorePathIsOwned({
-        ...input,
-        workspacePath: recoveryPath,
-      }))
-    ) {
-      throw new UnusableReusableRestorePathError(
-        'Interrupted restore recovery lacks matching managed ownership evidence.'
-      );
-    }
-  }
-
-  let stat;
-  try {
-    stat = await lstat(input.workspacePath);
-  } catch (error) {
-    if (isNodeError(error) && error.code === 'ENOENT') return recoveryStat ? recoveryPath : null;
-    throw error;
-  }
-  if (stat.isSymbolicLink() || !stat.isDirectory()) {
-    throw new UnusableReusableRestorePathError(
-      'Interrupted restore path is not a managed directory.'
-    );
-  }
-  if (!(await reusableRestorePathIsOwned(input))) {
-    throw new UnusableReusableRestorePathError(
-      'Interrupted restore path lacks matching managed ownership evidence.'
-    );
-  }
-  if (recoveryStat) {
-    await rm(input.workspacePath, { recursive: true, force: false });
-  } else {
-    await rename(input.workspacePath, recoveryPath);
-  }
-  return recoveryPath;
-}
-
-async function reusableRestorePathIsOwned(input: {
-  workspacePath: string;
-  workspaceUuid: string;
-  remoteWorkspaceId: string;
-}): Promise<boolean> {
-  const entries = await readdir(input.workspacePath, { withFileTypes: true });
-  if (entries.length === 0) return true;
-  if (entries.length === 1 && entries[0]?.name === 'repo' && entries[0].isDirectory()) {
-    const repoEntries = await readdir(join(input.workspacePath, 'repo'));
-    if (repoEntries.length === 0) return true;
-  }
-  try {
-    const marker = JSON.parse(
-      await readFile(join(input.workspacePath, 'repo', MANAGED_WORKSPACE_MARKER), 'utf8')
-    ) as unknown;
-    return (
-      isRecord(marker) &&
-      marker.workspaceUuid === input.workspaceUuid &&
-      marker.restoredFromRemoteWorkspaceId === input.remoteWorkspaceId
-    );
-  } catch {
-    return false;
-  }
-}
-
-async function cleanupCompletedRestoreRecoveryBestEffort(
-  db: Database.Database,
-  input: {
-    binding: ExistingBindingRow;
-    managedRootDir: string;
-    remoteWorkspaceId: string;
-    durability: ReplicaDurabilityBarrier;
-  }
-): Promise<void> {
-  try {
-    await cleanupCompletedRestoreRecovery(db, input);
-  } catch (error) {
-    console.warn(
-      '[workspace-sync] Could not remove a completed restore recovery copy:',
-      errorMessage(error)
-    );
-  }
-}
-
-async function cleanupCompletedRestoreRecovery(
-  db: Database.Database,
-  input: {
-    binding: ExistingBindingRow;
-    managedRootDir: string;
-    remoteWorkspaceId: string;
-    durability: ReplicaDurabilityBarrier;
-  }
-): Promise<void> {
-  const completedLock = db
-    .prepare(
-      `SELECT lock_id
-       FROM workspace_sync_restore_locks
-       WHERE workspace_id = ? AND status = 'completed'`
-    )
-    .get(input.binding.workspace_id) as CompletedRestoreLockRow | undefined;
-  if (!completedLock) return;
-
-  const lockId = validateRestoreLockId(completedLock.lock_id);
-  const managedRootRealPath = await realpath(input.managedRootDir);
-  const workspacePath = dirname(input.binding.path);
-  const workspaceParentRealPath = await realpath(dirname(workspacePath));
-  if (
-    workspaceParentRealPath !== managedRootRealPath ||
-    basename(workspacePath) !== input.binding.workspace_uuid
-  ) {
-    throw new Error('Completed restore path does not match its managed workspace identity.');
-  }
-
-  const recoveryPath = `${workspacePath}.restore-recovery-${lockId}`;
-  const recoveryStat = await lstat(recoveryPath).catch((error: unknown) => {
-    if (isNodeError(error) && error.code === 'ENOENT') return null;
-    throw error;
-  });
-  if (!recoveryStat) return;
-  if (recoveryStat.isSymbolicLink() || !recoveryStat.isDirectory()) {
-    throw new Error('Completed restore recovery path is not a managed directory.');
-  }
-  if (
-    !(await reusableRestorePathIsOwned({
-      workspacePath: recoveryPath,
-      workspaceUuid: input.binding.workspace_uuid,
-      remoteWorkspaceId: input.remoteWorkspaceId,
-    }))
-  ) {
-    throw new Error('Completed restore recovery lacks matching managed ownership evidence.');
-  }
-  await rm(recoveryPath, { recursive: true, force: false });
-  await input.durability.flushDirectory(managedRootRealPath);
-}
-
-function createWorkspaceRestoreShell(
-  db: Database.Database,
-  input: {
-    workspaceUuid: string;
-    displayName: string;
-    repoPath: string;
-    lockId: string;
-    sourceRemoteVersionId: string;
-    remoteWorkspaceId: string;
-    ownerAccountId: string;
-    ownerOrgId: string | null;
-    nowMs: number;
-    restoreLockTtlMs: number;
-  }
-): number {
-  return db.transaction(() => {
-    const info = db
-      .prepare(
-        `INSERT INTO workspaces (
-           name, path, repo_uuid, origin_path, created_at, last_opened_at, archived_at
-         ) VALUES (?, ?, ?, NULL, ?, ?, ?)`
-      )
-      .run(
-        input.displayName,
-        input.repoPath,
-        input.workspaceUuid,
-        input.nowMs,
-        input.nowMs,
-        input.nowMs
-      );
-    const workspaceId = Number(info.lastInsertRowid);
-    db.prepare(
-      `INSERT INTO workspace_sync_restore_locks (
-        workspace_id, lock_id, source_remote_version_id,
-        remote_workspace_id, owner_account_id, owner_org_id, status,
-        started_at, expires_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'restoring', ?, ?)`
-    ).run(
-      workspaceId,
-      input.lockId,
-      input.sourceRemoteVersionId,
-      input.remoteWorkspaceId,
-      input.ownerAccountId,
-      input.ownerOrgId,
-      input.nowMs,
-      input.nowMs + input.restoreLockTtlMs
-    );
-    acceptWorkspaceSyncRestoreTelemetry(db, input.lockId);
-    return workspaceId;
-  })();
-}
-
-function transferReplacementWorkspaceIdentity(
-  db: Database.Database,
-  input: {
-    sourceWorkspaceId: number;
-    restoreWorkspaceId: number;
-    restoreLockId: string;
-    nowMs: number;
-  }
-): void {
-  if (input.sourceWorkspaceId === input.restoreWorkspaceId) {
-    throw new Error('Replacement staging workspace must be distinct from its source workspace.');
-  }
-  const selectWorkspace = db.prepare(
-    `SELECT id, name, path, repo_uuid, origin_path
-     FROM workspaces
-     WHERE id = ?`
-  );
-  const source = selectWorkspace.get(input.sourceWorkspaceId) as WorkspaceIdentityRow | undefined;
-  const staged = selectWorkspace.get(input.restoreWorkspaceId) as WorkspaceIdentityRow | undefined;
-  if (!source?.repo_uuid || !staged?.repo_uuid) {
-    throw new Error('Replacement workspace identity changed before cutover.');
-  }
-
-  const previousSourceLock = db
-    .prepare(`SELECT status FROM workspace_sync_restore_locks WHERE workspace_id = ?`)
-    .get(source.id) as { status: string } | undefined;
-  if (
-    previousSourceLock &&
-    previousSourceLock.status !== 'completed' &&
-    previousSourceLock.status !== 'canceled'
-  ) {
-    throw new Error('The source workspace already has an active restore intent.');
-  }
-  if (previousSourceLock) {
-    db.prepare(`DELETE FROM workspace_sync_restore_locks WHERE workspace_id = ?`).run(source.id);
-  }
-
-  archiveReplacementSourceProjections(db, source.id, staged.id);
-
-  const temporaryStagedPath = `${staged.path}.identity-swap-${input.restoreLockId}`;
-  const stagedReleased = db
-    .prepare(
-      `UPDATE workspaces
-       SET path = ?, repo_uuid = NULL
-       WHERE id = ? AND path = ? AND repo_uuid = ?`
-    )
-    .run(temporaryStagedPath, staged.id, staged.path, staged.repo_uuid).changes;
-  if (stagedReleased !== 1) {
-    throw new Error('Replacement staging workspace changed before cutover.');
-  }
-
-  const sourceActivated = db
-    .prepare(
-      `UPDATE workspaces
-       SET name = ?, path = ?, repo_uuid = ?, origin_path = NULL,
-           last_opened_at = ?, archived_at = NULL, trashed_at = NULL
-       WHERE id = ? AND path = ? AND repo_uuid = ?`
-    )
-    .run(
-      staged.name,
-      staged.path,
-      staged.repo_uuid,
-      input.nowMs,
-      source.id,
-      source.path,
-      source.repo_uuid
-    ).changes;
-  if (sourceActivated !== 1) {
-    throw new Error('Source workspace changed before replacement cutover.');
-  }
-
-  const sourceArchived = db
-    .prepare(
-      `UPDATE workspaces
-       SET name = ?, path = ?, repo_uuid = ?, origin_path = ?,
-           last_opened_at = ?, archived_at = ?, trashed_at = NULL
-       WHERE id = ? AND path = ? AND repo_uuid IS NULL`
-    )
-    .run(
-      source.name,
-      source.path,
-      source.repo_uuid,
-      source.origin_path,
-      input.nowMs,
-      input.nowMs,
-      staged.id,
-      temporaryStagedPath
-    ).changes;
-  if (sourceArchived !== 1) {
-    throw new Error('Replacement staging workspace could not archive the prior local copy.');
-  }
-
-  const lockTransferred = db
-    .prepare(
-      `UPDATE workspace_sync_restore_locks
-       SET workspace_id = ?
-       WHERE workspace_id = ? AND lock_id = ? AND status = 'restoring'`
-    )
-    .run(source.id, staged.id, input.restoreLockId).changes;
-  if (lockTransferred !== 1) {
-    throw new Error('Replacement restore intent changed before cutover.');
-  }
-}
-
-function archiveReplacementSourceProjections(
-  db: Database.Database,
-  sourceWorkspaceId: number,
-  archivedWorkspaceId: number
-): void {
-  assertReplacementPrivateAuthorityEmpty(db, sourceWorkspaceId);
-  const workspaceReferenceTables = (
-    db
-      .prepare(
-        `SELECT name
-         FROM sqlite_master
-         WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-         ORDER BY name`
-      )
-      .all() as Array<{ name: string }>
-  ).filter(({ name }) => {
-    if (!/^[A-Za-z0-9_]+$/.test(name)) {
-      throw new Error('Database contains an unsafe table name.');
-    }
-    const foreignKeys = db.prepare(`PRAGMA foreign_key_list(${name})`).all() as Array<{
-      table: string;
-      from: string;
-    }>;
-    return foreignKeys.some(
-      (foreignKey) => foreignKey.table === 'workspaces' && foreignKey.from === 'workspace_id'
-    );
-  });
-
-  for (const { name } of workspaceReferenceTables) {
-    if (
-      !REPLACEMENT_ARCHIVED_PROJECTION_TABLES.has(name) &&
-      !REPLACEMENT_ACTIVE_IDENTITY_TABLES.has(name) &&
-      !REPLACEMENT_PRIVATE_AUTHORITY_TABLES.has(name)
-    ) {
-      throw new Error(`Replacement cutover has no workspace identity policy for table ${name}.`);
-    }
-  }
-
-  for (const table of REPLACEMENT_ARCHIVED_PROJECTION_TABLES) {
-    if (!workspaceReferenceTables.some(({ name }) => name === table)) continue;
-    db.prepare(`UPDATE ${table} SET workspace_id = ? WHERE workspace_id = ?`).run(
-      archivedWorkspaceId,
-      sourceWorkspaceId
-    );
-  }
-}
-
-function markRestoreLockFailed(
-  db: Database.Database,
-  input: { workspaceId: number; lockId: string; nowMs: number; errorMessage: string }
-): void {
-  db.transaction(() => {
-    db.prepare(
-      `UPDATE workspace_sync_restore_locks
-     SET status = 'failed',
-         completed_at = ?,
-         error_message = ?
-     WHERE workspace_id = ?
-       AND lock_id = ?
-       AND status = 'restoring'`
-    ).run(input.nowMs, input.errorMessage, input.workspaceId, input.lockId);
-    settleWorkspaceSyncRestoreTelemetry(db, input.lockId);
-  })();
-}
-
-export async function materializeDesktopSyncVersionBundle(input: {
-  remote: DesktopSyncWorkspaceSummaryResponse;
-  latest: DesktopSyncMaterializableVersion;
-  downloadManifestFile?: WorkspaceSyncProjectsClient['downloadManifestFile'];
-  acceptedLocalReplica?: { repoPath: string; paths: ReadonlySet<string> };
-}): Promise<WorkspaceSyncBundle> {
-  if ('bundle' in input.latest) {
-    return assertValidDesktopSyncLatestBundle(input.latest);
-  }
-  if (!input.downloadManifestFile) {
-    throw new Error('This DNAForge version cannot download manifest-backed project files.');
-  }
-
-  const localReplica = input.acceptedLocalReplica
-    ? {
-        root: await realpath(input.acceptedLocalReplica.repoPath),
-        paths: new Set(validateWorkspaceSyncReplicaPaths([...input.acceptedLocalReplica.paths])),
-      }
-    : undefined;
-  return materializeManifestBlobBundle({
-    detail: input.latest,
-    workspace: { id: input.remote.workspaceId, name: input.remote.displayName },
-    scientificHistory: scientificManifestDetail(input.latest)?.scientificHistory,
-    downloadFile: (file) =>
-      input.downloadManifestFile!(input.remote.workspaceId, input.latest.version.id, file),
-    reuseAcceptedFile: localReplica
-      ? async (file) => {
-          if (!localReplica.paths.has(file.path)) return false;
-          try {
-            const path = await resolvePathWithVerifiedParent(
-              localReplica.root,
-              join(localReplica.root, file.path),
-              false
-            );
-            const before = await lstat(path);
-            if (!before.isFile() || before.isSymbolicLink()) {
-              throw new Error('Synced project accepted file is not a regular file.');
-            }
-            if (before.size !== file.sizeBytes) return false;
-            const captured = await captureWorkspaceSyncBlob(path, {
-              maxBytes: file.sizeBytes,
-              expectedIdentity: before,
-            });
-            return captured.sha256 === file.contentSha256 && captured.sizeBytes === file.sizeBytes;
-          } catch (error) {
-            if (isNodeError(error) && error.code === 'ENOENT') return false;
-            throw error;
-          }
-        }
-      : undefined,
-  });
-}
-
-async function materializeManifestBlobBundle(input: {
-  detail: DesktopSyncManifestVersionResponse;
-  workspace: WorkspaceSyncBundle['workspace'];
-  downloadFile: (file: WorkspaceSyncManifestFileV1) => Promise<Response>;
-  signal?: AbortSignal;
-  beforeFile?: () => Promise<void>;
-  reuseAcceptedFile?: (file: WorkspaceSyncManifestFileV1) => Promise<boolean>;
-
-  scientificHistory?: ScientificCloudHistoryV1;
-}): Promise<WorkspaceSyncBundleV3> {
-  const manifest = parseWorkspaceSyncManifest(input.detail.manifest);
-  if (!manifest.ok) {
-    throw invalidDesktopSyncResponse(
-      `Workspace manifest is invalid: ${manifest.errors.join('; ')}`
-    );
-  }
-  const files: WorkspaceSyncBundle['files'] = [];
-  for (const file of manifest.manifest.files) {
-    input.signal?.throwIfAborted();
-    await input.beforeFile?.();
-    const authority = /(?:^|\/)\.forge\/(?:plasmid|notebook|workspace)\.json$/u.test(file.path);
-    if (authority && file.sizeBytes > 1024 * 1024) {
-      throw new Error('Workspace authority metadata exceeds 1 MiB.');
-    }
-    const identity = { sha256: file.contentSha256, sizeBytes: file.sizeBytes };
-    try {
-      await verifyWorkspaceSyncBlob(identity, { signal: input.signal });
-    } catch (error) {
-      if (input.signal?.aborted) throw error;
-      if (!(await input.reuseAcceptedFile?.(file))) {
-        const response = await input.downloadFile(file);
-        if (!response.body) throw new Error(`Manifest file download was empty for ${file.path}.`);
-        const body = response.body;
-        const chunks = async function* (): AsyncGenerator<Uint8Array> {
-          const reader = body.getReader();
-          try {
-            for (;;) {
-              const next = await reader.read();
-              if (next.done) return;
-              yield next.value;
-            }
-          } finally {
-            reader.releaseLock();
-          }
-        };
-        try {
-          await receiveWorkspaceSyncBlob(chunks(), identity, { signal: input.signal });
-        } finally {
-          await body.cancel().catch(() => undefined);
-        }
-      }
-    }
-    const ordinary = classifyShareFile(
-      file.path,
-      file.sizeBytes,
-      WORKSPACE_SYNC_MANIFEST_READ_LIMITS
-    );
-
-    const resourceType = input.scientificHistory
-      ? file.contentType
-      : ordinary.action === 'exclude' &&
-          ordinary.reason === 'unsupported' &&
-          !file.path.includes('/assets/')
-        ? workspaceSyncResourceMediaType(file.path)
-        : null;
-    const kind =
-      ordinary.action === 'include'
-        ? ordinary.kind
-        : resourceType
-          ? 'workspace-resource'
-          : file.path.includes('/assets/')
-            ? 'notebook'
-            : 'assembly-sidecar';
-    files.push({
-      id: createHash('sha256').update(file.path).digest('hex').slice(0, 32),
-      relativePath: file.path,
-      name: basename(file.path),
-      kind,
-      contentType:
-        ordinary.action === 'include' ? ordinary.contentType : (resourceType ?? file.contentType),
-      sizeBytes: file.sizeBytes,
-      sha256: file.contentSha256,
-      content: authority
-        ? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-            await readFile(await workspaceSyncBlobPath(file.contentSha256))
-          )
-        : '',
-      ...(authority ? {} : { encoding: 'blob' as const }),
-    });
-  }
-  const bundle: WorkspaceSyncBundleV3 = {
-    schemaVersion: 3,
-    capturedAt: input.detail.version.createdAt,
-    workspace: input.workspace,
-    files,
-    excludedSummary: {
-      unsupported: { count: 0, bytesApprox: 0 },
-      'private-raw-data': { count: 0, bytesApprox: 0 },
-      'reference-pointer': { count: 0, bytesApprox: 0 },
-      'file-too-large': { count: 0, bytesApprox: 0 },
-      'bundle-too-large': { count: 0, bytesApprox: 0 },
-    },
-    limits: WORKSPACE_SYNC_MANIFEST_READ_LIMITS,
-    provenance: {
-      source: 'dnaforge-desktop',
-      appVersion: 'manifest-v1',
-      contentSha256: input.detail.version.contentSha256,
-    },
-  };
-
-  const parsed = validateWorkspaceSyncBundle({
-    ...bundle,
-    files: files.filter((file) => file.kind !== 'workspace-resource'),
-  });
-  if (!parsed.ok) {
-    throw invalidDesktopSyncResponse(
-      `Workspace manifest is not restorable: ${parsed.errors.join('; ')}`
-    );
-  }
-  return bundle;
-}
-
 export async function applyLatestToExistingManagedRepo(
   db: Database.Database,
   input: {
@@ -2611,8 +1017,6 @@ export async function applyLatestToExistingManagedRepo(
   assertScientificCloudTransferSupported(db, input.workspaceId, scientific ? 1 : undefined);
   const releaseMutationLease = await acquireWorkspaceSyncReplicaApplyLease(input.repoPath);
   try {
-    const { recoverNativeCatalogRecordsWithDatabaseFence } =
-      await import('./native-catalog-record-mutations');
     await recoverNativeCatalogRecordsWithDatabaseFence(db, input.repoPath);
     await applyLatestToExistingManagedRepoWithLease(
       db,
@@ -3125,25 +1529,6 @@ async function writeManifestIntoFreshManagedRepo(input: {
   }
 }
 
-function remoteVersionPaths(latest: DesktopSyncMaterializableVersion): string[] {
-  return 'bundle' in latest
-    ? latest.bundle.files.map((file) => file.relativePath)
-    : [HOSTED_RESOURCE_BINDINGS_PATH, ...latest.manifest.files.map((file) => file.path)];
-}
-
-function remoteVersionExcludedSummary(
-  latest: DesktopSyncMaterializableVersion
-): WorkspaceSyncBundle['excludedSummary'] {
-  if ('bundle' in latest) return latest.bundle.excludedSummary;
-  return {
-    unsupported: { count: 0, bytesApprox: 0 },
-    'private-raw-data': { count: 0, bytesApprox: 0 },
-    'reference-pointer': { count: 0, bytesApprox: 0 },
-    'file-too-large': { count: 0, bytesApprox: 0 },
-    'bundle-too-large': { count: 0, bytesApprox: 0 },
-  };
-}
-
 type FreshRestoreRegistryProjection =
   | { origin: 'existing'; paths: readonly [] }
   | { origin: 'generated'; paths: readonly [string, string, ...string[]] };
@@ -3184,73 +1569,6 @@ async function materializeFreshRestoreRegistryProjection(
   } finally {
     await rm(stagingRoot, { recursive: true, force: true });
   }
-}
-
-function validateWorkspaceSyncProjection(
-  db: Database.Database,
-  input: {
-    workspaceId: number;
-    workspaceRoot: string;
-    nowMs: number;
-    scientificHistoryFormat?: 1;
-  }
-): void {
-  const rollbackValidation = new Error('WORKSPACE_SYNC_VALIDATION_ROLLBACK');
-  try {
-    db.transaction(() => {
-      rehydrateWorkspaceSyncState(db, { ...input, strict: true });
-      throw rollbackValidation;
-    })();
-  } catch (error) {
-    if (error === rollbackValidation) return;
-    throw error;
-  }
-}
-
-function selectBundleNotebookIds(bundle: WorkspaceSyncBundle): string[] {
-  const ids: string[] = [];
-  for (const file of bundle.files) {
-    if (!file.relativePath.replaceAll('\\', '/').endsWith('/.forge/notebook.json')) continue;
-    try {
-      const parsed = JSON.parse(
-        Buffer.from(decodeBundleFileContent(file)).toString('utf8')
-      ) as unknown;
-      if (
-        typeof parsed === 'object' &&
-        parsed !== null &&
-        !Array.isArray(parsed) &&
-        typeof (parsed as Record<string, unknown>).id === 'string'
-      ) {
-        ids.push((parsed as Record<string, string>).id);
-      }
-    } catch {}
-  }
-  return [...new Set(ids)];
-}
-
-function selectBundleDesignIds(bundle: WorkspaceSyncBundle): string[] {
-  const ids: string[] = [];
-  for (const file of bundle.files) {
-    if (!file.relativePath.replaceAll('\\', '/').toLowerCase().endsWith('.wpdesign.json')) {
-      continue;
-    }
-    try {
-      const parsed = JSON.parse(
-        Buffer.from(decodeBundleFileContent(file)).toString('utf8')
-      ) as unknown;
-      if (
-        typeof parsed === 'object' &&
-        parsed !== null &&
-        !Array.isArray(parsed) &&
-        (parsed as Record<string, unknown>).schema === 'waypoint.design.v1' &&
-        (parsed as Record<string, unknown>).kind === 'assembly-design' &&
-        typeof (parsed as Record<string, unknown>).id === 'string'
-      ) {
-        ids.push((parsed as Record<string, string>).id);
-      }
-    } catch {}
-  }
-  return [...new Set(ids)];
 }
 
 function assertRemoteVersionAvailableForWorkspace(
@@ -3375,17 +1693,6 @@ async function writeBundleIntoFreshManagedRepo(
     )}\n`
   );
   await materializeWorkspaceSyncBundleFiles(repoRootRealPath, bundle);
-}
-
-export async function materializeWorkspaceSyncBundleFiles(
-  repoPath: string,
-  bundle: WorkspaceSyncBundle
-): Promise<void> {
-  const repoRootRealPath = await realpath(repoPath);
-  for (const file of bundle.files) {
-    const destination = join(repoRootRealPath, file.relativePath);
-    await createBundleFileInsideRepo(repoRootRealPath, destination, file);
-  }
 }
 
 async function replaceBundleFilesInExistingManagedRepo(
@@ -3689,290 +1996,6 @@ function assertWorkspaceHasNoUnsavedBuffers(db: Database.Database, workspaceUuid
   );
 }
 
-function managedWorkspaceMarker(
-  remote: DesktopSyncWorkspaceSummaryResponse,
-  workspaceUuid: string,
-  nowMs: number
-): string {
-  return `${JSON.stringify(
-    {
-      schema: 1,
-      workspaceUuid,
-      restoredFromRemoteWorkspaceId: remote.workspaceId,
-      restoredAt: nowMs,
-    },
-    null,
-    2
-  )}\n`;
-}
-
-interface BackedUpReplicaFile {
-  relativePath: string;
-  backupPath: string;
-  expectedContent: string;
-}
-
-interface InstalledReplicaFile {
-  relativePath: string;
-  expectedContent: string;
-}
-
-async function moveExistingReplicaFileToBackup(
-  repoRootRealPath: string,
-  stagingRoot: string,
-  relativePath: string,
-  expectedContent: string | null,
-  renameFile: ReplicaRenameFile,
-  durability: ReplicaDurabilityBarrier,
-  rememberBackup: (backup: BackedUpReplicaFile) => void
-): Promise<void> {
-  let destination: string;
-  let destinationStat;
-  try {
-    destination = await resolvePathWithVerifiedParent(
-      repoRootRealPath,
-      join(repoRootRealPath, relativePath),
-      false
-    );
-    destinationStat = await lstat(destination);
-  } catch (error) {
-    if (isNodeError(error) && error.code === 'ENOENT') {
-      if (expectedContent !== null) {
-        throw new WorkspaceSyncPullConflictError(
-          `Local file was deleted while the remote replica was staged: ${relativePath}`
-        );
-      }
-      return;
-    }
-    throw error;
-  }
-  if (destinationStat.isSymbolicLink() || !destinationStat.isFile()) {
-    throw new Error('Synced project destination is not a regular file.');
-  }
-  const currentContent = (await hashWorkspaceSyncFileOnDisk(destination)).sha256;
-  if (expectedContent === null || currentContent !== expectedContent) {
-    throw new WorkspaceSyncPullConflictError(
-      `Local file changed while the remote replica was staged: ${relativePath}`
-    );
-  }
-
-  const backupPath = join(stagingRoot, '.backup', relativePath);
-  await ensureNoSymlinkDirectoryChain(stagingRoot, dirname(backupPath));
-  destination = await resolvePathWithVerifiedParent(repoRootRealPath, destination, false);
-  await renameFile(destination, backupPath);
-
-  rememberBackup({ relativePath, backupPath, expectedContent });
-  await durability.flushFile(backupPath);
-  await durability.flushDirectory(dirname(destination));
-  await flushReplicaDirectoryChain(durability, dirname(backupPath), stagingRoot);
-  const backedUpContent = (await hashWorkspaceSyncFileOnDisk(backupPath)).sha256;
-  if (backedUpContent !== expectedContent) {
-    throw new WorkspaceSyncPullConflictError(
-      `Local file changed while it was moved into replica recovery: ${relativePath}`
-    );
-  }
-}
-
-async function captureExpectedReplicaContents(
-  repoRootRealPath: string,
-  paths: readonly string[]
-): Promise<Map<string, string>> {
-  const contents = new Map<string, string>();
-  for (const relativePath of paths) {
-    try {
-      const destination = await resolvePathWithVerifiedParent(
-        repoRootRealPath,
-        join(repoRootRealPath, relativePath),
-        false
-      );
-      const destinationStat = await lstat(destination);
-      if (destinationStat.isSymbolicLink() || !destinationStat.isFile()) {
-        throw new Error('Synced project destination is not a regular file.');
-      }
-      contents.set(relativePath, (await hashWorkspaceSyncFileOnDisk(destination)).sha256);
-    } catch (error) {
-      if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
-    }
-  }
-  return contents;
-}
-
-async function assertReplicaBackupsUnchanged(
-  backups: readonly BackedUpReplicaFile[]
-): Promise<void> {
-  for (const backup of backups) {
-    if ((await hashWorkspaceSyncFileOnDisk(backup.backupPath)).sha256 !== backup.expectedContent) {
-      throw new WorkspaceSyncPullConflictError(
-        `Replica recovery copy changed before finalization: ${backup.relativePath}`
-      );
-    }
-  }
-}
-
-async function assertInstalledReplicaFilesUnchanged(
-  repoRootRealPath: string,
-  installed: readonly InstalledReplicaFile[]
-): Promise<void> {
-  for (const file of installed) {
-    const destination = await resolvePathWithVerifiedParent(
-      repoRootRealPath,
-      resolve(repoRootRealPath, file.relativePath),
-      false
-    );
-    let destinationStat;
-    try {
-      destinationStat = await lstat(destination);
-    } catch (error) {
-      if (isNodeError(error) && error.code === 'ENOENT') {
-        throw new WorkspaceSyncPullConflictError(
-          `Installed replica file disappeared before finalization: ${file.relativePath}`
-        );
-      }
-      throw error;
-    }
-    if (destinationStat.isSymbolicLink() || !destinationStat.isFile()) {
-      throw new WorkspaceSyncPullConflictError(
-        `Installed replica path changed before finalization: ${file.relativePath}`
-      );
-    }
-    if ((await hashWorkspaceSyncFileOnDisk(destination)).sha256 !== file.expectedContent) {
-      throw new WorkspaceSyncPullConflictError(
-        `Installed replica file changed before finalization: ${file.relativePath}`
-      );
-    }
-  }
-}
-
-async function cleanupReplicaStaging(stagingRoot: string): Promise<void> {
-  await rm(stagingRoot, { recursive: true, force: true });
-}
-
-async function cleanupStagingBestEffort(
-  stagingRoot: string,
-  cleanupStaging: (path: string) => Promise<void>
-): Promise<void> {
-  try {
-    await cleanupStaging(stagingRoot);
-  } catch (error) {
-    console.warn(
-      `[workspace-sync] Could not remove completed replica staging at ${stagingRoot}:`,
-      error instanceof Error ? error.message : String(error)
-    );
-  }
-}
-
-async function flushReplicaFileRequired(path: string): Promise<void> {
-  await flushFile(path);
-}
-
-async function flushReplicaDirectoryBestEffort(path: string): Promise<void> {
-  let handle: Awaited<ReturnType<typeof open>> | null = null;
-  try {
-    handle = await open(path, 'r');
-    await handle.sync();
-  } catch (error) {
-    if (process.platform !== 'win32') throw error;
-  } finally {
-    await handle?.close();
-  }
-}
-
-async function flushReplicaDirectoryChain(
-  durability: ReplicaDurabilityBarrier,
-  startPath: string,
-  rootPath: string
-): Promise<void> {
-  const directories = new Set<string>();
-  collectReplicaDirectoryChain(directories, startPath, rootPath);
-  for (const directoryPath of replicaDirectoriesChildFirst(directories, rootPath)) {
-    await durability.flushDirectory(directoryPath);
-  }
-}
-
-function collectReplicaDirectoryChain(
-  directories: Set<string>,
-  startPath: string,
-  rootPath: string
-): void {
-  const root = resolve(rootPath);
-  let current = resolve(startPath);
-  const fromRoot = relative(root, current);
-  if (isAbsolute(fromRoot) || fromRoot === '..' || fromRoot.startsWith(`..${sep}`)) {
-    throw new Error('Replica durability directory escapes its owned root.');
-  }
-  directories.add(current);
-  while (current !== root) {
-    current = dirname(current);
-    directories.add(current);
-  }
-}
-
-function replicaDirectoriesChildFirst(
-  directories: ReadonlySet<string>,
-  rootPath: string
-): string[] {
-  const root = resolve(rootPath);
-  return [...directories].sort((left, right) => {
-    const leftRelative = relative(root, left);
-    const rightRelative = relative(root, right);
-    const leftDepth = leftRelative === '' ? 0 : leftRelative.split(sep).length;
-    const rightDepth = rightRelative === '' ? 0 : rightRelative.split(sep).length;
-    return rightDepth - leftDepth || left.localeCompare(right);
-  });
-}
-
-async function rollbackReplicaFiles(
-  repoRootRealPath: string,
-  installed: readonly InstalledReplicaFile[],
-  backups: readonly BackedUpReplicaFile[],
-  renameFile: ReplicaRenameFile,
-  durability: ReplicaDurabilityBarrier
-): Promise<void> {
-  const preservedConcurrentPaths = new Set<string>();
-  for (const file of [...installed].reverse()) {
-    let currentContent: string;
-    let destination: string;
-    try {
-      destination = await resolvePathWithVerifiedParent(
-        repoRootRealPath,
-        resolve(repoRootRealPath, file.relativePath),
-        false
-      );
-      currentContent = (await hashWorkspaceSyncFileOnDisk(destination)).sha256;
-    } catch (error) {
-      if (isNodeError(error) && error.code === 'ENOENT') continue;
-      throw error;
-    }
-    if (currentContent !== file.expectedContent) {
-      preservedConcurrentPaths.add(file.relativePath);
-      continue;
-    }
-    await rm(destination, { force: true });
-    await durability.flushDirectory(dirname(destination));
-  }
-
-  for (const file of [...backups].reverse()) {
-    if (preservedConcurrentPaths.has(file.relativePath)) continue;
-    const destination = await resolvePathWithVerifiedParent(
-      repoRootRealPath,
-      resolve(repoRootRealPath, file.relativePath)
-    );
-    try {
-      await lstat(destination);
-      throw new Error(
-        `Replica rollback destination was recreated concurrently: ${file.relativePath}`
-      );
-    } catch (error) {
-      if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
-    }
-    await ensureNoSymlinkDirectoryChain(repoRootRealPath, dirname(destination));
-    await renameFile(file.backupPath, destination);
-    await durability.flushFile(destination);
-    await durability.flushDirectory(dirname(file.backupPath));
-    await flushReplicaDirectoryChain(durability, dirname(destination), repoRootRealPath);
-  }
-}
-
 function assertExistingBindingMatchesPullBase(
   db: Database.Database,
   input: {
@@ -4071,337 +2094,6 @@ async function assertExistingRepoMatchesPullBase(
       `Remote has a newer version while this local copy has unacknowledged changes (${phase}).`
     );
   }
-}
-
-export async function flushFreshRestoreDurably(input: {
-  durability: ReplicaDurabilityBarrier;
-  managedRootRealPath: string;
-  workspacePath: string;
-  repoPath: string;
-  localHeadSha: string;
-  operationPaths: readonly string[];
-}): Promise<void> {
-  const repoRootRealPath = await realpath(input.repoPath);
-  const workspaceRealPath = await realpath(input.workspacePath);
-  const uniquePaths = [...new Set(input.operationPaths)];
-  const repoDirectories = new Set<string>();
-  for (const relativePath of uniquePaths) {
-    let filePath: string;
-    try {
-      filePath = await resolvePathWithVerifiedParent(
-        repoRootRealPath,
-        resolve(repoRootRealPath, relativePath),
-        false
-      );
-      const stat = await lstat(filePath);
-      if (stat.isSymbolicLink() || !stat.isFile()) {
-        throw new Error(`Restored managed path is not a regular file: ${relativePath}`);
-      }
-    } catch (error) {
-      if (isNodeError(error) && error.code === 'ENOENT') continue;
-      throw error;
-    }
-    await input.durability.flushFile(filePath);
-    collectReplicaDirectoryChain(repoDirectories, dirname(filePath), repoRootRealPath);
-  }
-  for (const directoryPath of replicaDirectoriesChildFirst(repoDirectories, repoRootRealPath)) {
-    await input.durability.flushDirectory(directoryPath);
-  }
-  await input.durability.flushGitCommit(input.repoPath, input.localHeadSha, uniquePaths);
-  await input.durability.flushDirectory(workspaceRealPath);
-  await input.durability.flushDirectory(input.managedRootRealPath);
-}
-
-async function ensureManagedRootDir(managedRootDir: string): Promise<string> {
-  await mkdir(managedRootDir, { recursive: true });
-  return realpath(managedRootDir);
-}
-
-async function ensureNoSymlinkDirectoryChain(
-  rootRealPath: string,
-  targetDirectory: string,
-  createMissing = true
-): Promise<string> {
-  const root = resolve(rootRealPath);
-  const physicalRoot = await realpath(root);
-  const target = resolve(targetDirectory);
-  assertPathInsideRoot(root, target, 'Synced project directory escapes its managed root.');
-
-  const rootStat = await lstat(physicalRoot);
-  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-    throw new Error('Synced project root is not a regular directory.');
-  }
-
-  let current = physicalRoot;
-  const relativeDirectory = relative(root, target);
-  const segments = relativeDirectory === '' ? [] : relativeDirectory.split(sep);
-  for (const segment of segments) {
-    current = join(current, segment);
-    let stat;
-    try {
-      stat = await lstat(current);
-    } catch (error) {
-      if (!createMissing || !isNodeError(error) || error.code !== 'ENOENT') throw error;
-      await mkdir(current, { recursive: false });
-      stat = await lstat(current);
-    }
-    if (stat.isSymbolicLink() || !stat.isDirectory()) {
-      throw new Error('Synced project directory chain contains a non-directory or link.');
-    }
-    const currentRealPath = await realpath(current);
-    assertPathInsideRoot(
-      physicalRoot,
-      currentRealPath,
-      'Synced project directory escapes its managed root.'
-    );
-    current = currentRealPath;
-  }
-  return current;
-}
-
-async function resolvePathWithVerifiedParent(
-  rootRealPath: string,
-  destination: string,
-  createParent = true
-): Promise<string> {
-  const resolvedDestination = resolve(destination);
-  assertPathInsideRoot(
-    rootRealPath,
-    resolvedDestination,
-    'Synced project file path escapes the managed repo.'
-  );
-  const verifiedParent = await ensureNoSymlinkDirectoryChain(
-    rootRealPath,
-    dirname(resolvedDestination),
-    createParent
-  );
-  return join(verifiedParent, basename(resolvedDestination));
-}
-
-async function reserveManagedWorkspacePath(input: {
-  workspacePath: string;
-  managedRootRealPath: string;
-  workspaceUuid: string;
-}): Promise<void> {
-  try {
-    await mkdir(input.workspacePath, { recursive: false });
-  } catch (error) {
-    if (isNodeError(error) && error.code === 'EEXIST') {
-      throw new Error(`Managed workspace path already exists for ${input.workspaceUuid}.`);
-    }
-    throw error;
-  }
-
-  const workspaceRealPath = await realpath(input.workspacePath);
-  assertPathInsideRoot(
-    input.managedRootRealPath,
-    workspaceRealPath,
-    'Managed workspace path escapes the managed root.'
-  );
-}
-
-async function createTextFileInsideRepo(
-  repoRootRealPath: string,
-  destination: string,
-  content: string | Uint8Array
-): Promise<void> {
-  const resolvedDestination = await resolvePathWithVerifiedParent(repoRootRealPath, destination);
-
-  const handle = await open(resolvedDestination, 'wx');
-  try {
-    await handle.writeFile(content);
-  } finally {
-    await handle.close();
-  }
-
-  const fileStat = await lstat(resolvedDestination);
-  if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
-    throw new Error('Synced project file was not materialized as a regular file.');
-  }
-
-  const destinationRealPath = await realpath(resolvedDestination);
-  assertPathInsideRoot(
-    repoRootRealPath,
-    destinationRealPath,
-    'Synced project file escapes the managed repo.'
-  );
-}
-
-async function createVerifiedStreamFileInsideRepo(
-  repoRootRealPath: string,
-  destination: string,
-  response: Response,
-  expected: WorkspaceSyncManifestFileV1
-): Promise<void> {
-  if (!response.body) throw new Error(`Workspace file download was empty: ${expected.path}.`);
-  const resolvedDestination = await resolvePathWithVerifiedParent(repoRootRealPath, destination);
-  const handle = await open(resolvedDestination, 'wx');
-  const reader = response.body.getReader();
-  const hash = createHash('sha256');
-  let sizeBytes = 0;
-  let verified = false;
-  try {
-    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      const value = chunk.value;
-      sizeBytes += value.byteLength;
-      if (sizeBytes > expected.sizeBytes) {
-        throw new Error(`Workspace file exceeded its accepted byte count: ${expected.path}.`);
-      }
-      hash.update(value);
-      let offset = 0;
-      while (offset < value.byteLength) {
-        const written = await handle.write(value, offset, value.byteLength - offset, null);
-        if (written.bytesWritten <= 0) {
-          throw new Error(`Workspace file could not be written completely: ${expected.path}.`);
-        }
-        offset += written.bytesWritten;
-      }
-    }
-    const contentSha256 = hash.digest('hex');
-    if (sizeBytes !== expected.sizeBytes || contentSha256 !== expected.contentSha256) {
-      throw new Error(`Workspace file failed integrity verification: ${expected.path}.`);
-    }
-    await handle.sync();
-    verified = true;
-  } finally {
-    if (!verified) await reader.cancel().catch(() => undefined);
-    await handle.close();
-    if (!verified) await rm(resolvedDestination, { force: true }).catch(() => undefined);
-  }
-
-  const fileStat = await lstat(resolvedDestination);
-  if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
-    throw new Error('Synced project file was not materialized as a regular file.');
-  }
-  const destinationRealPath = await realpath(resolvedDestination);
-  assertPathInsideRoot(
-    repoRootRealPath,
-    destinationRealPath,
-    'Synced project file escapes the managed repo.'
-  );
-}
-
-async function replaceStagedFileInsideRepo(
-  repoRootRealPath: string,
-  destination: string,
-  stagedPath: string,
-  installFile: ReplicaInstallFile = installStagedFileNoReplace,
-  durability: ReplicaDurabilityBarrier = DEFAULT_REPLICA_DURABILITY,
-  stagingRoot: string = dirname(stagedPath)
-): Promise<void> {
-  await preflightReplaceDestination(repoRootRealPath, destination);
-  const resolvedDestination = await resolvePathWithVerifiedParent(
-    repoRootRealPath,
-    destination,
-    false
-  );
-  try {
-    await lstat(resolvedDestination);
-    throw new WorkspaceSyncPullConflictError(
-      `Local path was recreated while the remote replica was being installed: ${relative(
-        repoRootRealPath,
-        resolvedDestination
-      )}`
-    );
-  } catch (error) {
-    if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
-  }
-
-  const stagedStat = await lstat(stagedPath);
-  if (stagedStat.isSymbolicLink() || !stagedStat.isFile()) {
-    throw new Error('Staged synced project content is not a regular file.');
-  }
-  await installFile(stagedPath, resolvedDestination);
-  await durability.flushFile(resolvedDestination);
-  await flushReplicaDirectoryChain(durability, dirname(resolvedDestination), repoRootRealPath);
-  await flushReplicaDirectoryChain(durability, dirname(stagedPath), stagingRoot);
-
-  const installedStat = await lstat(resolvedDestination);
-  if (installedStat.isSymbolicLink() || !installedStat.isFile()) {
-    throw new Error('Synced project file was not materialized as a regular file.');
-  }
-  const destinationRealPath = await realpath(resolvedDestination);
-  assertPathInsideRoot(
-    repoRootRealPath,
-    destinationRealPath,
-    'Synced project file escapes the managed repo.'
-  );
-}
-
-async function installStagedFileNoReplace(
-  stagedPath: string,
-  destinationPath: string
-): Promise<void> {
-  await link(stagedPath, destinationPath);
-}
-
-async function preflightReplaceDestination(
-  repoRootRealPath: string,
-  destination: string
-): Promise<void> {
-  const resolvedDestination = await resolvePathWithVerifiedParent(repoRootRealPath, destination);
-
-  try {
-    const destinationStat = await lstat(resolvedDestination);
-    if (destinationStat.isSymbolicLink() || !destinationStat.isFile()) {
-      throw new Error('Synced project destination is not a regular file.');
-    }
-  } catch (error) {
-    if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
-  }
-}
-
-function assertPathInsideRoot(rootRealPath: string, candidatePath: string, message: string): void {
-  const relativePath = relative(rootRealPath, candidatePath);
-  if (relativePath === '' || (!relativePath.startsWith('..') && !isAbsolute(relativePath))) {
-    return;
-  }
-  throw new Error(message);
-}
-
-function isNodeError(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && 'code' in error;
-}
-
-function chooseWorkspaceUuid(
-  db: Database.Database,
-  remote: DesktopSyncWorkspaceSummaryResponse,
-  createWorkspaceUuid: (() => string) | undefined
-): string {
-  const preferred = parseLocalWorkspaceId(remote.clientWorkspaceId);
-  if (!selectWorkspaceByUuid(db, preferred)) return preferred;
-
-  const generated = createWorkspaceUuid?.() ?? randomUUID();
-  const parsed = parseLocalWorkspaceId(generated);
-  if (selectWorkspaceByUuid(db, parsed)) {
-    throw new Error('Generated local workspace id already exists.');
-  }
-  return parsed;
-}
-
-function parseLocalWorkspaceId(value: string): string {
-  const trimmed = value.trim();
-  const windowsBaseName = trimmed.split('.', 1)[0];
-  if (
-    !trimmed ||
-    trimmed.includes('/') ||
-    trimmed.includes('\\') ||
-    trimmed.includes('..') ||
-    trimmed.endsWith('.') ||
-    /^(?:CON|PRN|AUX|NUL|CLOCK\$|COM[1-9]|LPT[1-9])$/i.test(windowsBaseName) ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(trimmed)
-  ) {
-    throw new Error('Remote project returned an invalid local workspace id.');
-  }
-  return trimmed;
-}
-
-function validateRestoreLockId(value: string): string {
-  const trimmed = value.trim();
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(trimmed)) {
-    throw new Error('Workspace restore lock id is invalid.');
-  }
-  return trimmed;
 }
 
 function selectBindingByRemoteWorkspaceId(
@@ -4505,16 +2197,6 @@ function commitMissingLocalReplicaRepair(
   ).run({ workspaceId: binding.workspace_id, nowMs });
 }
 
-function selectWorkspaceByUuid(
-  db: Database.Database,
-  workspaceUuid: string
-): WorkspaceCollisionRow | null {
-  const row = db
-    .prepare(`SELECT id, repo_uuid FROM workspaces WHERE repo_uuid = ? LIMIT 1`)
-    .get(workspaceUuid) as WorkspaceCollisionRow | undefined;
-  return row ?? null;
-}
-
 function selectVersionByRemoteVersionId(
   db: Database.Database,
   remoteVersionId: string
@@ -4550,10 +2232,6 @@ async function ownerAccountId(
   return activeAccountId;
 }
 
-function ownerOrgId(remote: DesktopSyncWorkspaceSummaryResponse): string | null {
-  return remote.owner.kind === 'org' ? remote.owner.orgId : null;
-}
-
 function remoteOwnerAccountId(remote: DesktopSyncWorkspaceSummaryResponse): string | null {
   return remote.owner.kind === 'personal' ? remote.owner.accountId : null;
 }
@@ -4561,18 +2239,6 @@ function remoteOwnerAccountId(remote: DesktopSyncWorkspaceSummaryResponse): stri
 function bindingSharedWithOthers(remote: DesktopSyncWorkspaceSummaryResponse): number {
   const access = remoteAccess(remote);
   return remote.owner.kind === 'org' || access.source !== 'owner' ? 1 : 0;
-}
-
-export function versionAuthorDisplay(
-  author: { accountId: string; email: string | null; displayName: string | null } | null | undefined
-): string | null {
-  if (!author) return null;
-  return author.displayName ?? author.email ?? author.accountId;
-}
-
-function parseTime(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function nowMs(input: Pick<OpenWorkspaceSyncProjectInput, 'nowMs'>): number {
@@ -4583,19 +2249,3 @@ function actionError(message: string): WorkspaceSyncActionError {
   return { ok: false, code: 'INVALID_REQUEST', message };
 }
 
-async function createBundleFileInsideRepo(
-  root: string,
-  destination: string,
-  file: WorkspaceSyncBundle['files'][number]
-): Promise<void> {
-  const path = await resolvePathWithVerifiedParent(root, destination);
-
-  try {
-    await lstat(path);
-    throw new Error('Synced project destination already exists.');
-  } catch (error) {
-    if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
-  }
-  await materializeWorkspaceSyncFile(file, path);
-  assertPathInsideRoot(root, await realpath(path), 'Synced project file escapes the managed repo.');
-}

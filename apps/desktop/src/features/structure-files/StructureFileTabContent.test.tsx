@@ -19,7 +19,7 @@ vi.mock('./loadStructureFileSnapshot', async (importOriginal) => {
 vi.mock('../../platform', () => ({
   platform: () => ({ shell: { revealItemInDir: mockReveal }, fs: { exists: mockExists } }),
 }));
-vi.mock('../molecular-documents/public/services', () => ({
+vi.mock('../molecular-documents/services', () => ({
   readMolecularDocument: mockReadDocument,
 }));
 

@@ -49,7 +49,7 @@ export function documentOpeningViolations(
           const statement = node.parent.parent.parent.getText(ast);
           if (
             !(
-              name === 'main.tsx' &&
+              (name === 'main.tsx' || name === 'test/renderer-test-bridge.ts') &&
               /holdNextStructureOpenBeforeCommitForTest|getStructureOpenCancellationDiagnosticsForTest/.test(
                 statement
               )

@@ -18,7 +18,6 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
-import type { CatalogRecordPresentationKind } from '../shared/catalog-entity';
 import { useWorkspaceStore, type WorkspaceFolder } from '../stores/workspaceStore';
 import { formatImportProgress } from '../features/workspace-loader/format-import-progress';
 import { confirmDialog } from './confirm-dialog-store';
@@ -31,7 +30,7 @@ import { FileTrash } from './FileTrash';
 import {
   FileLifecycleError,
   deleteWorkspaceFile,
-} from '../features/workspace/public/file-lifecycle-commands';
+} from '../features/workspace/file-lifecycle-commands';
 import {
   archiveWorkspaceByPath,
   type WorkspaceLibraryEntry,
@@ -40,7 +39,7 @@ import { removalWouldLeaveNoWorkspace } from '../features/workspace-loader/works
 import { type WorkspaceProject } from '../features/workspace-loader/workspace-projects';
 import { SpinnerIcon } from './icons';
 import { ProjectSwitcherPopover } from './ProjectSwitcherPopover';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { platform } from '../platform';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../utils/environment';
 import { getTabTypeForFile } from '../utils/fileTypes';
@@ -90,18 +89,19 @@ import type {
   PendingArtifactKind,
   WorkspaceCreateHandler,
   WorkspaceCreationContext,
+  FilesystemContextMenuState,
+  CatalogContextMenuState,
+  ContextMenuState,
 } from './fileBrowserTypes';
 import {
   dispatchOpenNativeEntityReference,
   dispatchViewOriginalNativeEntitySource,
 } from '../features/page/editor/native-entity-links';
 import { OriginalProviderSourceDialog } from '../features/lims/components/registry/OriginalProviderSourceDialog';
-import type { ExternalProviderSourceRequest } from '../shared/benchling-migration-raw-source';
+import type { ExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import { beginWorkflowAction, observeWorkflowAction } from '../lib/workflow-telemetry';
-import { fileTypeCategory } from '../features/sequence/public/file-open-telemetry';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
+import { fileTypeCategory } from '../features/sequence/file-open-telemetry';
 import type { FileEntry } from '../hooks/useFileBrowser';
-import type { DocumentPackageKind } from '../shared/document-package';
 import { fileMenuPathActions } from './file-menu-path-actions';
 import { beginSequenceEntryRename } from './sequence-entry-rename';
 import { openFileBrowserFile } from './open-file-browser-file';
@@ -159,37 +159,6 @@ function defaultArtifactFileName(kind: PendingArtifactKind): string {
   if (kind === 'folder') return 'New Folder';
   return 'Untitled.txt';
 }
-
-interface FilesystemContextMenuState {
-  kind: 'filesystem';
-  x: number;
-  y: number;
-  entryId: string;
-  path: string;
-  relativePath: string | null;
-  displayName: string;
-  isDirectory: boolean;
-  isNotebookPackage?: boolean;
-  packageKind?: DocumentPackageKind;
-  sequenceDocument?: ManagedSequenceDocumentRef;
-  isRootFolder: boolean;
-  pinned: boolean;
-}
-
-interface CatalogContextMenuState {
-  kind: 'catalog';
-  x: number;
-  y: number;
-  entryId: string;
-  workspaceId: number;
-  entityId: string;
-  sourceRecordId: string | null;
-  displayName: string;
-  presentationKind: CatalogRecordPresentationKind;
-  workspaceRoot: string;
-}
-
-type ContextMenuState = FilesystemContextMenuState | CatalogContextMenuState;
 
 interface AddPickerLaunch {
   anchorPoint: { x: number; y: number };

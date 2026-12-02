@@ -1,9 +1,9 @@
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
-import { getWorkspaceResidueSelectionsStore } from '../structure-drawer/public/state/selected-codon-registry';
+import { getWorkspaceResidueSelectionsStore } from '../structure-drawer/state/selected-codon-registry';
 import {
   clearStructureInspection,
   openStructureInspection,
-} from '../structure-drawer/public/structure-inspection';
+} from '../structure-drawer/structure-inspection';
 import type { Mutation, VerificationTrack } from './types';
 import { buildMutationProteinContext } from './utils/mutation-protein-context';
 

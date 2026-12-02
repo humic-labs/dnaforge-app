@@ -6,26 +6,26 @@ import pytest
 from dnaforge_annotation.contract import AnnotationRequest, AnnotationResult
 from fastapi import FastAPI
 
-from src.annotation_document_contract import (
+from src.agent.native_document_dispatch import NativeDocumentDispatchResult
+from src.annotation.document_contract import (
     AnnotationDocumentSelection,
     AnnotationDocumentTarget,
 )
-from src.annotation_result_authority import result_sha256 as _result_sha256
-from src.control_plane import ControlPlaneStore
-from src.managed_annotation_document_actions import ManagedAnnotationDocumentActions
-from src.managed_annotation_documents import (
+from src.annotation.managed_document_actions import ManagedAnnotationDocumentActions
+from src.annotation.managed_documents import (
     ManagedAnnotationDocuments,
     NativeDocumentConnectionUnavailable,
     NativeDocumentInspectionUnavailable,
 )
-from src.native_document_dispatch import NativeDocumentDispatchResult
-from src.operation_agent_authority import validate_operation_principal
+from src.annotation.result_authority import result_sha256 as _result_sha256
+from src.control_plane import ControlPlaneStore
 from src.operations import (
     ManagedOperationService,
     OperationAccessDenied,
     OperationPrincipal,
     SubmissionConflict,
 )
+from src.operations.agent_authority import validate_operation_principal
 from src.operations.document_actions import DocumentWriteIntent
 from src.routes.native_documents import router as native_document_router
 from src.routes.operations import router as operations_router

@@ -38,23 +38,23 @@ export interface HostedAiBridge {
   prepareContribution(
     request: HostedAiContributionGateRequest
   ): Promise<HostedAiContributionGateResult>;
-  validateTurnBinding(request: HostedAiTurnBindingRequest): Promise<HostedAiTurnBindingResult>;
-  releaseTurnBinding(
+  validateTurnBinding?(request: HostedAiTurnBindingRequest): Promise<HostedAiTurnBindingResult>;
+  releaseTurnBinding?(
     request: HostedAiTurnBindingRequest
   ): Promise<HostedAiTurnBindingReleaseResult>;
-  startStream(request: HostedAiStreamStartRequest): Promise<HostedAiStreamStartResult>;
-  cancelStream(clientRequestId: string): Promise<HostedAiStreamCancelResult>;
-  onStreamEvent(callback: (envelope: HostedAiStreamEventEnvelope) => void): () => void;
-  recordToolObservation(
+  startStream?(request: HostedAiStreamStartRequest): Promise<HostedAiStreamStartResult>;
+  cancelStream?(clientRequestId: string): Promise<HostedAiStreamCancelResult>;
+  onStreamEvent?(callback: (envelope: HostedAiStreamEventEnvelope) => void): () => void;
+  recordToolObservation?(
     request: HostedAiToolObservationRequest
   ): Promise<HostedAiToolObservationResult>;
-  claimTool(request: HostedAiToolClaimRequest): Promise<HostedAiToolClaimResult>;
-  completeToolClaim(request: HostedAiToolClaimCompleteRequest): Promise<HostedAiToolClaimResult>;
-  cancelToolClaim(request: HostedAiToolClaimCancelRequest): Promise<HostedAiToolClaimResult>;
-  cancelWorkflow(request: HostedAiWorkflowTerminalRequest): Promise<HostedAiWorkflowTerminalResult>;
-  executeNativeTool(request: HostedAiNativeToolRequest): Promise<HostedAiNativeToolResult>;
-  cancelNativeTool(operationId: string): Promise<HostedAiNativeToolCancelResult>;
-  getWorkflowAuthority(): Promise<HostedAiWorkflowAuthorityResult>;
+  claimTool?(request: HostedAiToolClaimRequest): Promise<HostedAiToolClaimResult>;
+  completeToolClaim?(request: HostedAiToolClaimCompleteRequest): Promise<HostedAiToolClaimResult>;
+  cancelToolClaim?(request: HostedAiToolClaimCancelRequest): Promise<HostedAiToolClaimResult>;
+  cancelWorkflow?(request: HostedAiWorkflowTerminalRequest): Promise<HostedAiWorkflowTerminalResult>;
+  executeNativeTool?(request: HostedAiNativeToolRequest): Promise<HostedAiNativeToolResult>;
+  cancelNativeTool?(operationId: string): Promise<HostedAiNativeToolCancelResult>;
+  getWorkflowAuthority?(): Promise<HostedAiWorkflowAuthorityResult>;
   getRouteAvailability(): Promise<HostedAiRouteAvailabilityResult>;
 }
 

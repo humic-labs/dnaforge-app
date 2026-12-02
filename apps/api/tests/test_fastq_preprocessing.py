@@ -13,12 +13,12 @@ from pathlib import Path
 import pytest
 from dnaforge_annotation.iupac import reverse_complement
 
-from src.fastq_preprocessing_contract import (
+from src.operation_kinds.fastq_preprocessing.contract import (
     FastqPreprocessingRequest,
     FastqPreprocessingSubmission,
     prepare_fastq_preprocessing,
 )
-from src.ngs_read_analysis_contract import NgsReadAnalysisSubject
+from src.operation_kinds.ngs_read_analysis.contract import NgsReadAnalysisSubject
 from src.operations import OperationCanceled, OperationExecutionError
 from src.services.fastq_preprocessing import (
     _execute,

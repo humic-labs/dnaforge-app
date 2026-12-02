@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from 'react';
 import { TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import type { ScientificPdfRect } from '../scientific-document/public/model';
+import type { ScientificPdfRect } from '../scientific-document/model';
 
 export type PdfPageOverlay = {
   id: string;

@@ -1,4 +1,4 @@
-import { CODON_FONT_WEIGHT, SEQUENCE_FONT_FAMILY, codonFontSize } from '@waypoint/platform';
+import { CODON_FONT_WEIGHT, SEQUENCE_FONT_FAMILY, codonFontSize } from '@waypoint/sequence-utils/rendering';
 // @vitest-environment jsdom
 
 import {
@@ -8,7 +8,7 @@ import {
   type Graphics,
   type Text,
 } from 'pixi.js';
-import { cdsReplacementZoomPresentation } from '@waypoint/platform';
+import { cdsReplacementZoomPresentation } from '@waypoint/sequence-utils/rendering';
 import { getCodonLetterPosition } from '../../../../../workspace-editor/src/rendering/canvas-primitives';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { translateCDS, type CodonInfo } from '../../../biology/translation';

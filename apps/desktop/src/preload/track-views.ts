@@ -1,9 +1,5 @@
-import { rendererIpc } from '../shared/ipc-contract';
+import { createClient } from '../shared/ipc-contract';
+import { trackViewsContract } from '../shared/ipc/track-views.contract';
 import type { TrackViewsBridge } from '../shared/track-view';
 
-export const trackViewsPreloadBridge: TrackViewsBridge = {
-  locations: () => rendererIpc.invoke('trackViews:locations'),
-  list: () => rendererIpc.invoke('trackViews:list'),
-  read: (id) => rendererIpc.invoke('trackViews:read', id),
-  save: (request) => rendererIpc.invoke('trackViews:save', request),
-};
+export const trackViewsPreloadBridge: TrackViewsBridge = createClient(trackViewsContract);

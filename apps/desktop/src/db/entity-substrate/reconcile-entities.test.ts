@@ -6,6 +6,9 @@ const mtimes = new Map<string, number>();
 const pages = new Map<string, { id: string; title: string; content: string; updated_at: number }>();
 const bases = new Map<string, string>();
 let afterRead: ((path: string) => void | Promise<void>) | undefined;
+let entityReconcileMock:
+  | { reconcileWorkspace: ReturnType<typeof vi.fn> }
+  | undefined;
 const limsMocks = vi.hoisted(() => ({
   queryEntities: vi.fn().mockResolvedValue([]),
   registerEntity: vi.fn().mockResolvedValue(undefined),
@@ -13,6 +16,7 @@ const limsMocks = vi.hoisted(() => ({
 
 vi.mock('../../platform', () => ({
   platform: () => ({
+    entityReconcile: entityReconcileMock,
     lims: limsMocks,
     fs: {
       readDir: async (dir: string) => dirs.get(dir.replace(/\/+$/, '')) ?? [],
@@ -582,5 +586,52 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
     });
 
     expect(result.errors).toHaveLength(1);
+  });
+
+  it('records notebook LIMS registration errors into result.errors instead of swallowing them', async () => {
+    limsMocks.registerEntity.mockRejectedValueOnce(new Error('lims write failed'));
+
+    const result = await reconcileWorkspaceEntities('/ws');
+
+    expect(result.reconciled).toBe(1);
+    expect(result.errors).toEqual([
+      {
+        path: '/ws/notebooks/N/.forge/notebook.json',
+        message: 'lims: lims write failed',
+      },
+    ]);
+  });
+
+  it('delegates to main-process entityReconcile bridge in a single IPC call when available', async () => {
+    const reconcileWorkspace = vi.fn().mockResolvedValue({
+      scanned: 2,
+      reconciled: 1,
+      conflicts: 0,
+      errors: [],
+      updatedNotebooks: ['nb-1'],
+    });
+    entityReconcileMock = { reconcileWorkspace };
+    try {
+      const result = await reconcileWorkspaceEntities('/ws', {
+        candidatePaths: ['/ws/notebooks/N/.forge/notebook.json'],
+        mutationToken: 'tok-1',
+      });
+      expect(reconcileWorkspace).toHaveBeenCalledTimes(1);
+      expect(reconcileWorkspace).toHaveBeenCalledWith({
+        workspaceRoot: '/ws',
+        candidatePaths: ['/ws/notebooks/N/.forge/notebook.json'],
+        acceptedPaths: undefined,
+        mutationToken: 'tok-1',
+      });
+      expect(result).toEqual({
+        scanned: 2,
+        reconciled: 1,
+        conflicts: 0,
+        errors: [],
+      });
+      expect(pages.size).toBe(0);
+    } finally {
+      entityReconcileMock = undefined;
+    }
   });
 });

@@ -1344,11 +1344,10 @@ function normalizeRelativePath(value: string): string | null {
 
 function hasReservedWindowsName(relativePath: string): boolean {
   return relativePath.split('/').some((part) => {
-    const basename = part
-      .trim()
-      .replace(/[. ]+$/u, '')
-      .split('.')[0]
-      ?.toUpperCase();
+    const trimmed = part.trim();
+    let end = trimmed.length;
+    while (end > 0 && (trimmed[end - 1] === '.' || trimmed[end - 1] === ' ')) end -= 1;
+    const basename = trimmed.slice(0, end).split('.', 1)[0]?.toUpperCase();
     return Boolean(
       basename &&
       (WINDOWS_RESERVED_NAMES.has(basename) ||

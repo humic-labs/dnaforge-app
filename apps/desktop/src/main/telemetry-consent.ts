@@ -2,6 +2,7 @@ import { app } from 'electron';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import {
+  ANALYTICS_CONSENT_VERSION,
   localeCountryCode,
   resolveAnalyticsConsentRegime,
   resolveConsentPolicy,
@@ -44,6 +45,15 @@ export function resolveDesktopConsentPolicy(state: AnalyticsConsentState): Conse
     storedBasis: state.basis,
     regime: currentConsentRegime(),
   });
+}
+
+export function hasExplicitTelemetryConsent(): boolean {
+  const state = recordedState ?? readMirror();
+  return (
+    state?.consent === 'true' &&
+    state.version === ANALYTICS_CONSENT_VERSION &&
+    state.basis === 'explicit'
+  );
 }
 
 export function getTelemetryConsent(): TelemetryConsent {

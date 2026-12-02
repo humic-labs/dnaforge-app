@@ -164,7 +164,10 @@ export function normalizeQuantitativeTrackPresentation(
   ) {
     throw new Error('Invalid quantitative track presentation contract.');
   }
-  if (value.palette !== undefined && !Object.hasOwn(SCIENTIFIC_COLOR_PALETTES, value.palette)) {
+  if (
+    value.palette !== undefined &&
+    !Object.prototype.hasOwnProperty.call(SCIENTIFIC_COLOR_PALETTES, value.palette)
+  ) {
     throw new Error(`Unsupported quantitative color palette: ${String(value.palette)}.`);
   }
   const { mode, transform } = value.scale;

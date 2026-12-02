@@ -7,7 +7,7 @@ import {
 } from '@waypoint/workspace-revisions';
 import type { ScientificObjectStore } from './scientific-object-store';
 import { readAcceptedSequencePackage } from './scientific-sequence-package';
-import { parseNativeJson } from './scientific-native-json';
+import { parseNativeJson } from '@waypoint/scientific-artifacts/native-json';
 import { reconcileScientificNativeProjectionsInsideTx } from './scientific-native-projection';
 import type Database from 'better-sqlite3';
 

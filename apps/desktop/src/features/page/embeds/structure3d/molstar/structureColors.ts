@@ -1,3 +1,4 @@
+import { Column } from 'molstar/lib/mol-data/db';
 import { Bond, Structure, StructureElement, Unit } from 'molstar/lib/mol-model/structure';
 import type { PluginContext } from 'molstar/lib/mol-plugin/context';
 import type { Representation } from 'molstar/lib/mol-repr/representation';
@@ -346,9 +347,30 @@ export function resolveStructureColors(plugin: unknown): ReadonlyMap<string, Str
   return resolveStructureColorProjection(plugin).all;
 }
 
+function uniformReportedBFactor(structures: ReadonlySet<Structure>): number | null | undefined {
+  let constant: number | null = null;
+  for (const structure of structures) {
+    for (const unit of structure.units) {
+      if (!Unit.isAtomic(unit)) return undefined;
+      const column = unit.model.atomicConformation.B_iso_or_equiv;
+      if (!column.isDefined) continue;
+      for (let index = 0; index < unit.elements.length; index++) {
+        const element = unit.elements[index];
+        if (column.valueKind(element) !== Column.ValueKind.Present) continue;
+        const value = column.value(element);
+        if (!Number.isFinite(value)) continue;
+        if (constant !== null && value !== constant) return undefined;
+        constant = value;
+      }
+    }
+  }
+  return constant;
+}
+
 export function resolveStructureColorLegends(plugin: unknown): readonly StructureThemeLegend[] {
   const context = plugin as PluginContext | null;
   const legends = new Map<string, StructureThemeLegend>();
+  const uncertaintySources = new Map<string, Set<Structure>>();
   for (const structure of context?.managers?.structure?.hierarchy?.current?.structures ?? []) {
     for (const component of structure.components ?? []) {
       for (const ref of component.representations ?? []) {
@@ -369,12 +391,24 @@ export function resolveStructureColorLegends(plugin: unknown): readonly Structur
           legend.table[0][0].toLowerCase() === 'uniform'
         )
           continue;
-        legends.set(JSON.stringify(legend), {
-          themeName: String(ref.cell.params?.values.colorTheme?.name ?? ''),
-          legend,
-        });
+        const themeName = String(ref.cell.params?.values.colorTheme?.name ?? '');
+        const key = JSON.stringify([themeName, legend]);
+        legends.set(key, { themeName, legend });
+        if (themeName === 'uncertainty') {
+          const sources = uncertaintySources.get(key) ?? new Set<Structure>();
+          for (const source of effectiveRepresentationStructures(
+            representation,
+            component.cell.obj?.data
+          )) {
+            sources.add(source);
+          }
+          uncertaintySources.set(key, sources);
+        }
       }
     }
+  }
+  for (const [key, sources] of uncertaintySources) {
+    if (sources.size) legends.get(key)!.uniformBFactor = uniformReportedBFactor(sources);
   }
   return [...legends.values()];
 }

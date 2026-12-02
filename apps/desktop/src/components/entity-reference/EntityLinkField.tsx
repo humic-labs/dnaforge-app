@@ -8,7 +8,7 @@ import {
   MenuStatus,
   useMenu,
 } from '@waypoint/ui-components';
-import type { LimsRecordRelationshipValue } from '../../shared/lims';
+import type { LimsRecordRelationshipValue } from '@waypoint/scientific-artifacts/shared/lims';
 import { PortalMenu } from '../PortalMenu';
 import { Button } from '../ui';
 import { EntityReferenceChip } from './EntityReferenceChip';

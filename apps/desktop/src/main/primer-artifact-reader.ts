@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
-import { limsEntityFromRow, type LimsEntity } from '../shared/lims';
-import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '../shared/path-boundary';
+import { limsEntityFromRow, type LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
+import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   BUILTIN_PRIMER_SCHEMA_ID,
   BUILTIN_RNA_OLIGO_SCHEMA_ID,

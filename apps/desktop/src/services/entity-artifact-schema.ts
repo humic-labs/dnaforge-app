@@ -1,6 +1,6 @@
 import { platform } from '../platform';
-import { entityArtifactSchemaSnapshot } from '../shared/entity-artifact';
-import type { LimsFieldDefinition } from '../shared/lims';
+import { entityArtifactSchemaSnapshot } from '@waypoint/scientific-artifacts/shared/entity-artifact';
+import type { LimsFieldDefinition } from '@waypoint/scientific-artifacts/shared/lims';
 
 export async function resolveEntityArtifactSchemaFields(
   kind: string

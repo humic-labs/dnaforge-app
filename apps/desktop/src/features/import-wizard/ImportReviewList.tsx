@@ -1,13 +1,13 @@
 import { toUserMessage, userMessage, renderUserMessage } from '@waypoint/user-messages';
 import type { NucleicAcid } from '@waypoint/sequence-utils';
 import { useState, type RefObject } from 'react';
-import type { ImportItem } from '../workspace-loader/public/import-wizard-state';
+import type { ImportItem } from '../workspace-loader/import-wizard-state';
 import {
   importItemSourcePath,
   isImportableItem,
-} from '../workspace-loader/public/import-wizard-state';
+} from '../workspace-loader/import-wizard-state';
 import type { WizardAction } from './wizard-reducer';
-import type { ImportDestination } from '../workspace-loader/public/resolve-import-destination';
+import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 import { importReadiness } from './import-readiness';
 import { ImportItemExplanation } from './ImportItemReadiness';
 import { DedupControls } from './DedupControls';

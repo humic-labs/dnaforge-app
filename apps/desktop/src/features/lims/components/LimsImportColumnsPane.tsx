@@ -5,7 +5,7 @@ import type {
   LimsImportPlan,
   LimsImportPlanColumn,
   LimsImportPlanRecord,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { FieldMappingPicker, type FieldMappingOption } from './FieldMappingPicker';
 import type { ImportPlanView } from './import-plan-view';
 import { singularKindLabel } from './registry-presenters';

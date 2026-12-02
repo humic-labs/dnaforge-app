@@ -1,18 +1,19 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import {
   canonicalPredictionProtein,
   submittedProteins,
 } from '../../shared/compute-protein-sequence';
 export { canonicalPredictionProtein } from '../../shared/compute-protein-sequence';
 import { z } from 'zod';
-import { readEncodedPolymerChain } from '../page/public/embeds/structure3d/encodedPolymer';
+import { readEncodedPolymerChain } from '../page/embeds/structure3d/utils/encodedPolymer';
 import { createEntityReference, getEntityReference } from '../../db/entity-references';
 import { listPredictionArtifactRows } from '../../db/prediction-artifacts';
 import type { ComputeJobRecord } from '../../shared/compute-jobs-ipc';
 import {
   coordinateDigest,
   molecularCoordinatesSchema,
-} from '../page/public/embeds/structure3d/molecularView';
-import { readVerifiedProteinChain } from '../page/public/embeds/structure3d/proteinComparison';
+} from '../page/embeds/structure3d/utils/molecularView';
+import { readVerifiedProteinChain } from '../page/embeds/structure3d/utils/proteinComparison';
 import { readPredictionCoordinateModel } from '../structure-drawer/public/prediction-coordinates';
 
 const id = z.string().min(1).max(2000);
@@ -156,7 +157,7 @@ export async function registerPredictionResult(
     if (!(await sameExisting())) throw error;
   }
   if (typeof window !== 'undefined')
-    window.dispatchEvent(new Event('waypoint:predictions-changed'));
+    emitDesktopEvent("waypoint:predictions-changed");
   return referenceId;
 }
 

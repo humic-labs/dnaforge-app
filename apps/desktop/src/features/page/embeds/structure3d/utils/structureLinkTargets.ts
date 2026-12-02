@@ -1,5 +1,5 @@
 import type { ChainSequence, Structure3dAttrs, StructureMemberSelection } from '../types';
-import type { StructureLinkResidueTarget } from '../../../../structure-drawer/public/state/use-structure-link-registry';
+import type { StructureLinkResidueTarget } from '../../../../structure-drawer/state/use-structure-link-registry';
 import { chainMatchesScopes } from './structureScope';
 
 import {

@@ -22,7 +22,7 @@ import {
   type SequencePackageDocument,
   type SequencePackageEvidenceRun,
 } from '../db/sequence-package';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   MAX_SEQUENCE_EVIDENCE_INPUT_BYTES,
   type PrepareSequenceEvidenceRunRequest,

@@ -13,7 +13,7 @@ export type {
   EditorPasteFragment,
 } from './editor-state-types';
 import type { OrfPresentation } from './orfs/orf-observation';
-import { SEQUENCE_FONT_FAMILY, SEQUENCE_LABEL_FONT_FAMILY } from '@waypoint/platform';
+import { SEQUENCE_FONT_FAMILY, SEQUENCE_LABEL_FONT_FAMILY } from '@waypoint/sequence-utils/rendering';
 
 import type {
   AnnotatedSequence,
@@ -225,7 +225,7 @@ export interface WorkspaceEditorConfig {
 
   cdsDetailProgress?: number;
 
-  cdsZoomPresentation?: import('@waypoint/platform').CdsZoomPresentation;
+  cdsZoomPresentation?: import('@waypoint/sequence-utils/rendering').CdsZoomPresentation;
 
   showNucleotideLetters?: boolean;
 

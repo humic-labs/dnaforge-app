@@ -74,6 +74,15 @@ import { molecularDocumentsContract } from './molecular-documents.contract';
 import { internalFixturesContract } from './internal-fixtures.contract';
 import { workspaceNativeDocumentsContract } from './workspace-native-documents.contract';
 import { agentSdkMcpHttpListenerContract } from './agent-sdk-mcp-http-listener.contract';
+import { trackStoreContract } from './track-store.contract';
+import { trackViewsContract } from './track-views.contract';
+import { referenceAssetsContract } from './reference-assets.contract';
+import { hostedAiGatewayContract } from './hosted-ai-gateway.contract';
+import { fsPackagesContract } from './fs-packages.contract';
+import { convertFileSrcContract } from './convert-file-src.contract';
+import { runtimeProvenanceContract } from './runtime-provenance.contract';
+import { diagnosticsContract } from './diagnostics.contract';
+import { entityReconcileContract } from './entity-reconcile.contract';
 
 export const ipcContracts = [
   comparisonSourcesContract,
@@ -151,6 +160,15 @@ export const ipcContracts = [
   runtimeMemoryPressureOverrideContract,
   pdfContract,
   appDirtyStateContract,
+  trackStoreContract,
+  trackViewsContract,
+  referenceAssetsContract,
+  hostedAiGatewayContract,
+  fsPackagesContract,
+  convertFileSrcContract,
+  runtimeProvenanceContract,
+  diagnosticsContract,
+  entityReconcileContract,
 ] as const;
 export {
   comparisonSourcesContract,
@@ -214,6 +232,15 @@ export {
   workspaceNativeDocumentsContract,
   agentSdkMcpHttpListenerContract,
   appDirtyStateContract,
+  trackStoreContract,
+  trackViewsContract,
+  referenceAssetsContract,
+  hostedAiGatewayContract,
+  fsPackagesContract,
+  convertFileSrcContract,
+  runtimeProvenanceContract,
+  diagnosticsContract,
+  entityReconcileContract,
 };
 export type IpcContracts = typeof ipcContracts;
 export type IpcContractsDeclareDisjointMethods = AssertTrue<DisjointGroups<IpcContracts>>;

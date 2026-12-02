@@ -1,16 +1,16 @@
 import { directTrackAdmissionRequest, parseSequenceLayerCsv } from '@waypoint/genome-data';
 import { SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
 import { platform } from '../../platform';
-import { useCanvasStore } from '../../features/canvas/public/store';
-import { openDocument } from '../../features/document-opening/public/open-document';
+import { useCanvasStore } from '../../features/canvas/store';
+import { openDocument } from '../../features/document-opening/open-document';
 import { openWorkspaceFromSource } from '../../features/workspace-loader/open-workspace-from-source';
 import { createTrackedEmptyWorkspace } from '../../features/workspace-loader/workspace-created-telemetry';
 import { reconcileWorkspaceAfterFilesChanged } from '../../services/workspace-operations';
 import {
   assemblyIdFromIndexedGenome,
   assemblyReferencesFromIndexedGenome,
-} from '../../features/sequence/public/attach-indexed-bigwig';
-import { importGenomeSources } from '../../features/sequence/public/import-genome-sources';
+} from '../../features/sequence/attach-indexed-bigwig';
+import { importGenomeSources } from '../../features/sequence/import-genome-sources';
 import {
   captureSequenceDataLayerViews,
   selectSequenceDataLayerView,

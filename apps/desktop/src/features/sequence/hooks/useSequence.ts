@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { getSequenceDocumentMetadata, type AnnotatedSequence } from '@waypoint/sequence-utils';
 import { useFileContent } from '../../../hooks/useFileContent';
 import { useSequenceStore } from '../store';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { bindSangerReadProjection } from '../sanger-read-lifecycle-telemetry';
 import type { SequenceFileLoadErrorClass } from '../../../hooks/useFileContent';
 import {
@@ -93,7 +93,8 @@ export function useSequence(filePath: string, documentKey: string): UseSequenceR
   );
 
   const { sequence, acceptedRevision, loading, error, errorClass, reload } = useFileContent(
-    isGuarded || cachedData ? null : filePath
+    isGuarded || cachedData ? null : filePath,
+    { documentKey, sourcePath: filePath }
   );
 
   useEffect(() => {

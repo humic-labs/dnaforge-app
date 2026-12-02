@@ -39,17 +39,17 @@ import {
   type UpdatePrimerArtifactContentInput,
 } from '../../primers/primer-artifact-service';
 import type { Primer } from '../../primers/types';
-import type { LimsEntity } from '../../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { buildPrimerArtifact, serializePrimerArtifact } from '../../primers/public/primer-artifact';
 import { configurePrimerTmSchema, configurePrimerTmTool } from './configure-primer-tm';
 
 const targetValidation = vi.hoisted(() => ({ resolve: vi.fn(), read: vi.fn() }));
-vi.mock('../../sequence/public/sequence-document-repository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sequence/public/sequence-document-repository')>()),
+vi.mock('../../sequence/sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../sequence/sequence-document-repository')>()),
   resolveSequenceDocumentById: targetValidation.resolve,
 }));
-vi.mock('../../lims/public/dna-sequence', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lims/public/dna-sequence')>()),
+vi.mock('../../lims/dna-sequence', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/dna-sequence')>()),
   buildFileDnaSequenceRef: targetValidation.read,
   buildFileDnaSequenceSnapshot: vi.fn(),
 }));

@@ -3,13 +3,19 @@ interface AssistantTrace {
   providerItemId?: string;
   sequence?: number;
   terminal?: string;
-  display: { kind: string; text?: string };
+  display: { kind: string; text?: string; textDelta?: boolean };
   raw?: unknown;
   toolCalls?: readonly unknown[];
 }
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
+    : null;
+}
+export function cliAssistantTextDelta(event: AssistantTrace): string | null {
+  if (event.display.kind !== 'assistant_text' || event.display.textDelta !== true) return null;
+  return typeof event.display.text === 'string' && event.display.text.length > 0
+    ? event.display.text
     : null;
 }
 export function cliAssistantText(event: AssistantTrace): string | null {
@@ -35,14 +41,20 @@ export function createCliAssistantTextAccumulator(): {
   const items = new Map<string, string>();
   return {
     append(event) {
+      const key = `${event.transport}:${event.providerItemId ?? `sequence-${event.sequence}`}`;
+      const delta = cliAssistantTextDelta(event);
+      if (delta !== null) {
+        items.set(key, (items.get(key) ?? '') + delta);
+        return;
+      }
       const text = cliAssistantText(event);
-      if (text)
-        items.set(
-          `${event.transport}:${event.providerItemId ?? `sequence-${event.sequence}`}`,
-          text
-        );
+      if (text) items.set(key, text);
     },
-    text: () => [...items.values()].join('\n'),
+    text: () =>
+      [...items.values()]
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .join('\n'),
   };
 }
 

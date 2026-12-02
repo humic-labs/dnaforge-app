@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
 
-import type { LimsAuditRow } from '../shared/lims';
+import type { LimsAuditRow } from '@waypoint/scientific-artifacts/shared/lims';
 import { SHARE_LINEAGE_RELATIVE_PATH } from '../shared/share-lineage';
 import { computeLimsAuditHash, LIMS_LOCAL_CLIENT_ID } from './lims-engine-core';
 import { verifyLimsAuditHashChainRows } from './lims-projection-rebuild';

@@ -1,5 +1,5 @@
 import { platform } from '../platform';
-import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '../shared/path-boundary';
+import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export interface ResolvedByObjectUuid {
   absolutePath: string;

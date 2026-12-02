@@ -117,7 +117,7 @@ def main() -> int:
         "DNAFORGE_MCP_SESSION_TOKEN"
     ) or secrets.token_urlsafe(32)
 
-    from src.agent_workflow_harness.external_resources_assays import (  # noqa: E402
+    from tests.agent_workflow_harness.external_resources_assays import (  # noqa: E402
         REQUESTED_CAPABILITIES,
     )
 
@@ -141,7 +141,7 @@ def main() -> int:
                     print(log_path.read_text(errors="replace"), file=sys.stderr)
                 return 2
 
-            from src.agent_workflow_harness.external_resources_assays import (  # noqa: E402
+            from tests.agent_workflow_harness.external_resources_assays import (  # noqa: E402
                 run_external_resources_assays,
             )
 

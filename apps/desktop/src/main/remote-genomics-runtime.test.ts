@@ -38,6 +38,31 @@ afterEach(async () => {
 });
 
 describe('RemoteGenomicsRuntime', () => {
+  it('gives the native reader an authenticated range URL for an active SSH alignment', async () => {
+    const fixture = await byteRangeFixture();
+    const runtime = new RemoteGenomicsRuntime(
+      transportProvider(vi.fn(async () => fixture.materialization)),
+      { healthCheckIntervalMs: 0 }
+    );
+    cleanup.push(() => runtime.stopAll());
+    const lease = await runtime.connect(request);
+    expect(lease.nativeBamUrl).toBeTypeOf('string');
+    const url = new URL(lease.nativeBamUrl!);
+    expect(url.username).toBe('dnaforge-source');
+    expect(url.pathname).toBe('/external/range-proxy/source.bam');
+    const authorization = `Basic ${Buffer.from(`${url.username}:${url.password}`).toString('base64')}`;
+    url.username = '';
+    url.password = '';
+    const headers = { authorization, range: 'bytes=100-199' };
+
+    expect((await fetch(url)).status).toBe(401);
+    const response = await fetch(url, { headers });
+    expect(response.status).toBe(206);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(fixture.bytes.subarray(100, 200));
+    await runtime.disconnect(lease.sessionId);
+    expect((await fetch(url, { headers })).status).toBe(404);
+  });
+
   it.each(['read', 'header'])(
     'forwards admitted alignment %s and refuses other cluster routes',
     async (operation) => {

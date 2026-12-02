@@ -1,6 +1,6 @@
 import type { AnnotationResult, OperationSnapshot } from '@waypoint/api-client';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
-import { openDocument } from '../document-opening/public/open-document';
+import { openDocument } from '../document-opening/open-document';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useSequenceStore } from './store';
 import { resolveSequenceDocumentById } from './sequence-document-repository';

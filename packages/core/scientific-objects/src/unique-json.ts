@@ -1,3 +1,5 @@
+const NUMBER_RE = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+
 export function parseUniqueJson(
   text: string,
   options: {
@@ -114,11 +116,10 @@ class DuplicateRejectingJsonReader {
   }
 
   private readNumber(): number {
-    const match = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(
-      this.source.slice(this.offset)
-    );
+    NUMBER_RE.lastIndex = this.offset;
+    const match = NUMBER_RE.exec(this.source);
     if (!match) this.syntaxError();
-    this.offset += match[0].length;
+    this.offset = NUMBER_RE.lastIndex;
     const value = this.numberReader(match[0]);
     if (!Number.isFinite(value)) this.syntaxError();
     return value;

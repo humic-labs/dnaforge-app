@@ -20,7 +20,7 @@ import {
   linkLimsEntitiesInsideTx,
   updateLimsEntityInsideTx,
 } from './lims-engine-core';
-import { limsLinkFromRow, validateLimsEntityFields } from '../shared/lims';
+import { limsLinkFromRow, validateLimsEntityFields } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   parseNativeWorkspaceManifest,
   type NativeWorkspaceManifestV2,

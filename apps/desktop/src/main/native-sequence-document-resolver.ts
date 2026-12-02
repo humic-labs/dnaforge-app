@@ -14,7 +14,7 @@ import { assertLegacySequenceMetadataTransactionSettledInMain } from './sequence
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { BoundedFileChangedError, readFileBoundedFromHandle } from './ipc/bounded-file-read';
 import type { NativeAnnotationDocument } from './managed-annotation-document-command';
 import { canonicalWorkspacePath } from './primer-artifact-files';
@@ -215,7 +215,9 @@ export function createNativeSequenceDocumentResolver(options: {
       }
       const document = parseSequencePackageDocument(bytes);
       if (document.id !== target.targetDocumentId) {
-        throw new Error('The package on disk does not match the target document identity.');
+        throw new Error(
+          'SEQUENCE_DOCUMENT_BINDING_CHANGED: The package on disk does not match the target document identity.'
+        );
       }
       const entries = await readdir(packageRoot, { withFileTypes: true });
       const product = resolveSequenceProductFile(

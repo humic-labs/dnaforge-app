@@ -5,10 +5,10 @@ import {
   type MolecularDocumentReference,
 } from '../../../shared/molecular-document-reference';
 import type { MolecularView } from '../../../shared/molecular-view';
-import { molecularViewReferenceTargets } from '../../page/public/embeds/structure3d/molecularView';
+import { molecularViewReferenceTargets } from '../../page/embeds/structure3d/utils/molecularView';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
-import { openMolecularDocument } from '../../molecular-documents/public/open';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
+import { openMolecularDocument } from '../../molecular-documents/open';
 import { resolveMolecularDocumentReference } from '../../molecular-documents/public/references';
 import { throwStructureError } from './errors';
 

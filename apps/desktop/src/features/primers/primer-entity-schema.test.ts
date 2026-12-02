@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LimsSchemaDefinitionView } from '../../shared/lims';
+import type { LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
 import { builtinPrimerSchemaView, primerSchemas } from './primer-entity-schema';
 
 const derived = (

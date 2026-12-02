@@ -364,7 +364,7 @@ describe('TileEngineDriver verified corridor floor', () => {
     await Promise.resolve();
     expect(feeds.at(-1)?.coverage?.provenance?.method).toBe('resolution-ranked-source-merge');
     expect(feeds.at(-1)?.coverage?.bins.every((value) => value === 7)).toBe(true);
-    expect(internals.residentBaseLayerVerified).toBe(false);
+    expect('residentBaseLayer' in driver).toBe(false);
     expect(requests.some((request) => request.kind.startsWith('coverage'))).toBe(true);
     expect(rawCoverageSignals.some((signal) => !signal.aborted)).toBe(true);
     const obsoleteCoverageSignals = internals.cache
@@ -383,9 +383,8 @@ describe('TileEngineDriver verified corridor floor', () => {
     postPaint.flush();
     expect(internals.verifiedCorridorFloor?.layers.size).toBe(24);
     expect(internals.corridorFloorState).toBe('ready');
-    expect(internals.residentBaseLayerVerified).toBe(false);
-    expect(internals.residentBaseLayer.size).toBe(0);
-    expect(internals.residentPyramid).toHaveLength(0);
+    expect('residentBaseLayer' in driver).toBe(false);
+    expect('residentPyramid' in driver).toBe(false);
     expect(driver.fullAssemblyInteractionCorridorReady(2676)).toBe(true);
     expect(obsoleteCoverageSignals.every((signal: AbortSignal) => signal.aborted)).toBe(true);
     expect(
@@ -450,8 +449,7 @@ describe('TileEngineDriver verified corridor floor', () => {
       layerCount: 0,
       atlasAuthorityKey: null,
     });
-    expect((driver as any).residentBaseLayerVerified).toBe(false);
-    expect((driver as any).residentBaseLayer.size).toBe(0);
+    expect('residentBaseLayer' in driver).toBe(false);
     driver.dispose();
   });
 
@@ -559,6 +557,69 @@ describe('TileEngineDriver verified corridor floor', () => {
               feed.coverageGpuAtlasPresentation === 'handoff-hold'))
       )
     ).toBe(true);
+
+    driver.dispose();
+  });
+
+  it('activates the corridor GPU atlas on zoom-out even when coverageBandMemo still covers the wider viewport', async () => {
+    const assembly = grch38Assembly();
+    const loader = deferred<VerifiedCoverageCorridorFloor | null>();
+    const feeds: TileEngineFeed[] = [];
+    const driver = new TileEngineDriver({
+      assembly,
+      source: { bamPath: '/data/HG002.bam' },
+      baseUrl: 'http://sidecar',
+      onFeed: (feed) => feeds.push(feed),
+      transport: async () => ({
+        ok: true,
+        status: 200,
+        body: {
+          bins: new Array(1024).fill(5),
+          binSize: 4_096,
+          provenance: { exact: true, method: 'test' },
+        },
+      }),
+      corridorFloorLoader: () => loader.promise,
+    });
+    loader.resolve(verifiedFloor(assembly));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const internals = driver as unknown as {
+      exactCoverageTiles: Map<string, unknown>;
+      exactCoverageGeneration: number;
+      verifiedCorridorFloorGpuAtlas: { baseBinSizeBp: number };
+    };
+    const atlasBaseBin = internals.verifiedCorridorFloorGpuAtlas.baseBinSizeBp;
+    const fineBin = Math.max(1, Math.floor(atlasBaseBin / 2));
+    const fineLevel = Math.max(0, Math.round(Math.log2(fineBin)));
+    const standbySpan = Math.floor(atlasBaseBin * 1_000 * 0.6);
+    const activeSpan = Math.ceil(atlasBaseBin * 1_000 * 1.2);
+    const tileEnd = Math.ceil((activeSpan * 2) / fineBin) * fineBin;
+    internals.exactCoverageTiles.set('band-covering-both', {
+      key: { sourceId: 'covasm:/data/HG002.bam', level: fineLevel, index: 0 },
+      slices: [
+        {
+          globalStart: 0,
+          globalEnd: tileEnd,
+          binSize: fineBin,
+          payload: {
+            bins: new Array(Math.ceil(tileEnd / fineBin)).fill(9),
+            binSize: fineBin,
+            provenance: { exact: true, method: 'wide-exact-band' },
+          },
+        },
+      ],
+      order: 1,
+    });
+    internals.exactCoverageGeneration += 1;
+
+    expect(driver.presentViewport({ start: 0, end: standbySpan }, 1_000, 1_000)).toBe(true);
+    expect(feeds.at(-1)?.coverageGpuAtlasPresentation).toBe('standby');
+
+    expect(driver.presentViewport({ start: 0, end: activeSpan }, 1_000, 1_000)).toBe(true);
+    expect(feeds.at(-1)?.coverageGpuAtlasPresentation).toBe('active');
+    expect(feeds.at(-1)?.coverage).toBeUndefined();
 
     driver.dispose();
   });

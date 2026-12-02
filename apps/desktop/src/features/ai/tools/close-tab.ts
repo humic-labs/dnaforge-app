@@ -1,12 +1,12 @@
-import { isTabDirty } from '../../canvas/public/artifact-document-lifecycle';
+import { isTabDirty } from '../../canvas/artifact-document-lifecycle';
    
                                         
    
 
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
-import { useCanvasStore } from '../../canvas/public/store';
-import { requestTabClose } from '../../canvas/public/artifact-document-lifecycle';
+import { useCanvasStore } from '../../canvas/store';
+import { requestTabClose } from '../../canvas/artifact-document-lifecycle';
 
 export const closeTabSchema = z.object({}).strict();
 

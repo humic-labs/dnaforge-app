@@ -5,7 +5,7 @@ import type { ManagedDocumentOperationTarget } from '@waypoint/domain-services';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { NativeAnnotationDocument } from './managed-annotation-document-command';
 import {
   assertAcceptingSharedProjectContentWritable,

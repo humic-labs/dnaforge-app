@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { Mesh } from 'pixi.js';
 
 import type { PileupRecord, PileupTrackData } from '@waypoint/genome-data';
 
@@ -10,6 +11,7 @@ import {
 } from '../../../react/webgl-render-loop';
 import type { PixiPresentedFrame } from '../../../react/types';
 import { webglThemeForMode, type WebGLRenderTheme } from '../shared/theme';
+import * as readVertices from './annotation-record-vertices';
 import { buildCoverageGpuAtlas } from './coverage-gpu-atlas';
 import { PENDING_INTERVAL_BAND_HEIGHT_PX } from './pileup-pending-interval-layer';
 import { PersistentRowLayout } from './pileup-row-layout';
@@ -2617,6 +2619,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('reports only committed visible read geometry while replacement work remains pending', () => {
+    const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    onTestFinished(() => preparationClock.mockRestore());
     const r = new PixiPileupTrackRenderer({
       type: 'pileup-test',
       readRowsAssignRecordsPerFrame: 1,
@@ -2994,6 +2998,171 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         240
       );
 
+    it('draws and uploads only active vertices when a retained read buffer is reused', () => {
+      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
+      const container = renderer.mount(mountArgs);
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      const render = (count: number) => {
+        const args = readPaint(container, makeWindowReads(count, 1_000), 1_000);
+        renderer.paint(args);
+        for (let frame = 0; renderer.hasPendingPaintWork(container) && frame < 20; frame++) {
+          renderer.paint(args);
+        }
+        expect(renderer.getDiagnostics(container)?.rowsVertexCount).toBe(count * 6);
+        const mesh = container.children.find(
+          (child) => child.label === 'pileup-rows' && child.visible
+        ) as Mesh | undefined;
+        expect(mesh).toBeDefined();
+        return mesh!;
+      };
+
+      try {
+        const first = render(24);
+        first.geometry.getAttribute('aBpStartChunk').size = 1;
+        render(18);
+        const capacity = first.geometry.getSize();
+        const updates = first.geometry.buffers.map((buffer) => vi.spyOn(buffer, 'update'));
+        for (const count of [5, 12]) {
+          const activeVertices = count * 6;
+          expect(render(count)).toBe(first);
+          expect(first.geometry.getSize()).toBe(activeVertices);
+          for (const [index, buffer] of first.geometry.buffers.entries()) {
+            expect(updates[index]).toHaveBeenLastCalledWith(
+              (buffer.data.byteLength / capacity) * activeVertices
+            );
+          }
+          render(18);
+        }
+      } finally {
+        vi.restoreAllMocks();
+        renderer.unmount(container);
+      }
+    });
+
+    it.each([
+      { authority: 'static', count: 4, withMarks: false, firstVertices: 24 },
+      { authority: 'static', count: 5, withMarks: false, firstVertices: 0 },
+      { authority: 'tile-engine', count: 4, withMarks: false, firstVertices: 0 },
+      { authority: 'static', count: 4, withMarks: true, firstVertices: 0 },
+    ] as const)(
+      'publishes a prepared first mesh for $count $authority reads with marks=$withMarks',
+      ({ authority, count, withMarks, firstVertices }) => {
+        const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
+        const container = renderer.mount(mountArgs);
+        const records = makeWindowReads(count, 1_000);
+        if (withMarks) {
+          records[0] = { ...records[0], mismatches: [{ pos: 102, kind: 'sub', readBase: 'T' }] };
+        }
+        const args = readPaint(container, records, 1_000);
+        const paint = { ...args, data: { ...args.data, dataAuthority: authority } };
+        let time = 0;
+        const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+        const begin = PileupReadDifferenceLayer.prototype.beginPreparation;
+        const setup = vi.spyOn(PileupReadDifferenceLayer.prototype, 'beginPreparation');
+        try {
+          setup.mockImplementationOnce(function (this: PileupReadDifferenceLayer, input) {
+            time += 3;
+            return begin.call(this, input);
+          });
+          renderer.paint(paint);
+          const first = renderer.getDiagnostics(container)!;
+          expect(first.rowsUsed).toBeGreaterThan(0);
+          expect(first.rowsVertexCount).toBe(firstVertices);
+          renderer.paint(paint);
+          expect(renderer.getDiagnostics(container)!.rowsVertexCount).toBe(count * 6);
+        } finally {
+          setup.mockRestore();
+          clock.mockRestore();
+        }
+      }
+    );
+
+    it.each([
+      { name: 'a small static input', count: 3, expectedVertices: 18 },
+      { name: 'a fifth record', count: 5, expectedVertices: 0 },
+      { name: 'tile input', count: 3, tiled: true, expectedVertices: 0 },
+      { name: 'mismatch marks', count: 3, marked: true, expectedVertices: 0 },
+      { name: 'a wide height field', count: 3, recordEnd: 100_000, expectedVertices: 0 },
+      { name: 'a wide aggregate field', count: 3, windowEnd: 100_000, expectedVertices: 0 },
+      { name: 'a shorter elapsed budget', count: 3, budgetMs: 0.25, expectedVertices: 0 },
+    ])(
+      'handles $name when the first row assignment starts after its deadline',
+      ({ count, expectedVertices, tiled, marked, recordEnd, windowEnd, budgetMs }) => {
+        const renderer = new PixiPileupTrackRenderer({
+          type: 'pileup-test',
+          maxRows: 16,
+          readRowsAssignWorkBudgetMs: budgetMs,
+        });
+        const container = renderer.mount(mountArgs);
+        const records = makeWindowReads(count, 1_000);
+        if (marked) records[0].mismatches = [{ pos: 102, kind: 'sub', readBase: 'T' }];
+        if (recordEnd) records[0].end = recordEnd;
+        const args = readPaint(container, records, windowEnd ?? 1_000);
+        const data: PileupTrackData = {
+          ...args.data,
+          dataAuthority: tiled ? 'tile-engine' : 'static',
+        };
+        if (!windowEnd) delete data.readSource;
+        let time = 0;
+        const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+        const begin = PersistentRowLayout.prototype.beginAssignment;
+        const setup = vi.spyOn(PersistentRowLayout.prototype, 'beginAssignment');
+        try {
+          setup.mockImplementationOnce(function (this: PersistentRowLayout, ...args) {
+            time += 3;
+            return begin.apply(this, args);
+          });
+          renderer.paint({ ...args, data });
+          const first = renderer.getDiagnostics(container)!;
+          expect(first.rowsVertexCount).toBe(expectedVertices);
+          expect(first.rowsUsed > 0).toBe(expectedVertices > 0);
+          renderer.paint({ ...args, data });
+          expect(renderer.getDiagnostics(container)!.rowsVertexCount).toBe(count * 6);
+        } finally {
+          setup.mockRestore();
+          clock.mockRestore();
+        }
+      }
+    );
+
+    it.each([
+      { marks: 3, firstMarks: 3 },
+      { marks: 4, firstMarks: 0 },
+    ])('bounds first-paint preparation for a row with $marks marks', ({ marks, firstMarks }) => {
+      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
+      const container = renderer.mount(mountArgs);
+      const record = read(100, 106, 'marked', {
+        mismatches: Array.from({ length: marks }, (_, i) => ({ pos: 100 + i, kind: 'sub' })),
+      });
+      const args = paintArgsZoom(
+        container,
+        { records: [record] },
+        10,
+        { start: 100, end: 106 },
+        60
+      );
+      let time = 0;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+      const begin = PersistentRowLayout.prototype.beginAssignment;
+      const setup = vi.spyOn(PersistentRowLayout.prototype, 'beginAssignment');
+      try {
+        setup.mockImplementationOnce(function (this: PersistentRowLayout, ...args) {
+          time += 3;
+          return begin.apply(this, args);
+        });
+        renderer.paint(args);
+        expect(renderer.getDiagnostics(container)?.readDifferenceInstanceCount).toBe(firstMarks);
+        renderer.paint(args);
+        const settled = renderer.getDiagnostics(container)!;
+        expect(settled.readDifferenceInstanceCount).toBe(marks);
+        expect(settled.readDifferenceBuildCount).toBe(1);
+      } finally {
+        setup.mockRestore();
+        clock.mockRestore();
+        renderer.unmount(container);
+      }
+    });
+
     it('shares the elapsed allowance with height finalization before publishing new reads', () => {
       const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
       const container = renderer.mount(mountArgs);
@@ -3057,6 +3226,72 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     });
 
+    it.each(['all overlap', 'touches the left boundary', 'touches the right boundary'] as const)(
+      'counts drawable rows for a source window when the input %s',
+      (bounds) => {
+        const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 3 });
+        const container = renderer.mount(mountArgs);
+        const assigned = vi.spyOn(PersistentRowLayout.prototype, 'finishAssignment');
+        const vertices = vi.spyOn(readVertices, 'beginAnnotationRecordVerticesJob');
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+        try {
+          let boundsReadsBeforeVertices = 0;
+          const interior = read(155, 170, 'interior');
+          Object.defineProperty(interior, 'end', {
+            get() {
+              if (assigned.mock.calls.length > 0 && vertices.mock.calls.length === 0) {
+                boundsReadsBeforeVertices++;
+              }
+              return 170;
+            },
+          });
+          const records = [
+            read(90, 111, 'crosses-left'),
+            read(122, 135, 'first-row'),
+            read(122, 136, 'second-row'),
+            read(122, 137, 'third-row'),
+            read(123, 138, 'hidden'),
+            interior,
+            read(190, 210, 'crosses-right'),
+          ];
+          if (bounds === 'touches the left boundary') records.unshift(read(80, 100));
+          if (bounds === 'touches the right boundary') records.push(read(200, 215));
+          const args = paintArgsZoom(
+            container,
+            {
+              dataAuthority: 'tile-engine',
+              coverage: {
+                bins: [4, 4],
+                binSize: 100,
+                maxDepth: 4,
+                provenance: { exact: true, method: 'pyramid-maxpool', source: 'tile-engine' },
+              },
+              records,
+              readSource: { truncated: false, windowStartBp: 100, windowEndBp: 200 },
+            },
+            4 / 150,
+            { start: 100, end: 200 }
+          );
+          paintCommittedReadFront(renderer, args);
+          expect(renderer.getDiagnostics(container)).toMatchObject({
+            rowsMeshVisible: true,
+            rowsUsed: 3,
+            rowsMeshRecordCount: 7,
+            rowsVertexCount: 36,
+            hiddenReadCount: 1,
+          });
+          expect(assigned).toHaveBeenCalledOnce();
+          expect(vertices).toHaveBeenCalledOnce();
+          if (bounds === 'all overlap') expect(boundsReadsBeforeVertices).toBe(0);
+        } finally {
+          assigned.mockRestore();
+          vertices.mockRestore();
+          clock.mockRestore();
+          renderer.unmount(container);
+        }
+      }
+    );
+
     it('uses remaining preparation time for drawing when assignment finishes', () => {
       const renderer = new PixiPileupTrackRenderer({
         type: 'pileup-test',
@@ -3094,45 +3329,165 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     });
 
+    function idleAssignmentClock() {
+      const callbacks: IdleRequestCallback[] = [];
+      vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) =>
+        callbacks.push(callback)
+      );
+      const cancel = vi.fn();
+      vi.stubGlobal('cancelIdleCallback', cancel);
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+      const advance = PersistentRowLayout.prototype.advanceAssignmentWithinBudget;
+      const slices = vi
+        .spyOn(PersistentRowLayout.prototype, 'advanceAssignmentWithinBudget')
+        .mockImplementation(function (this: PersistentRowLayout, job, cap, ms) {
+          let now = 0;
+          return advance.call(this, job, cap, ms, () => now++ * 2);
+        });
+      return {
+        callbacks,
+        cancel,
+        slices,
+        restore() {
+          slices.mockRestore();
+          clock.mockRestore();
+          vi.unstubAllGlobals();
+        },
+      };
+    }
+
+    it.each([[0.75, 0.75], [15, 2]])(
+      'advances dense rows within %d ms of spare time and publishes them on paint',
+      (availableMs, expectedBudgetMs) => {
+        const { callbacks, slices, restore } = idleAssignmentClock();
+        const r = new PixiPileupTrackRenderer({ type: 'pileup', readRowsAssignRecordsPerFrame: 10 });
+        const c = r.mount(mountArgs);
+        const records = makeWindowReads(12, 100_000);
+        try {
+          r.paint(readPaint(c, records));
+          expect(callbacks).toHaveLength(1);
+          const job = slices.mock.calls[0][0];
+          expect(job.processedCount).toBe(4);
+          callbacks[0]({ didTimeout: false, timeRemaining: () => availableMs });
+          expect(slices.mock.lastCall).toEqual([job, 6, expectedBudgetMs]);
+          expect(job.processedCount).toBe(8);
+          expect(r.getReadPresentationSnapshot(c)?.kind).toBe('pending');
+          r.paint(readPaint(c, records));
+          expect(r.getReadPresentationSnapshot(c)?.kind).toBe('reads');
+          expect(callbacks).toHaveLength(1);
+        } finally {
+          r.unmount(c);
+          restore();
+        }
+      }
+    );
+
+    it('skips exhausted idle deadlines and discards work on replacement or unmount', () => {
+      const { callbacks, cancel, slices, restore } = idleAssignmentClock();
+      const r = new PixiPileupTrackRenderer({ type: 'pileup' });
+      const c = r.mount(mountArgs);
+      const records = makeWindowReads(100, 100_000);
+      let mounted = true;
+      try {
+        r.paint(readPaint(c, records));
+        expect(callbacks).toHaveLength(1);
+        callbacks[0]({ didTimeout: false, timeRemaining: () => 0 });
+        expect(slices).toHaveBeenCalledTimes(1);
+        r.paint(readPaint(c, records));
+        const original = slices.mock.lastCall![0];
+        r.paint(readPaint(c, records.slice(1)));
+        expect(cancel).toHaveBeenCalledWith(2);
+        expect(slices.mock.lastCall![0]).not.toBe(original);
+        const afterReplacement = slices.mock.calls.length;
+        callbacks[1]({ didTimeout: false, timeRemaining: () => 10 });
+        expect(slices).toHaveBeenCalledTimes(afterReplacement);
+        r.unmount(c);
+        mounted = false;
+        expect(cancel).toHaveBeenCalledWith(3);
+        callbacks[2]({ didTimeout: false, timeRemaining: () => 10 });
+        expect(slices).toHaveBeenCalledTimes(afterReplacement);
+      } finally {
+        if (mounted) r.unmount(c);
+        restore();
+      }
+    });
+
+    it('advances a pending tiled read mesh in idle time and publishes on paint', () => {
+      const callbacks: IdleRequestCallback[] = [];
+      vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) =>
+        callbacks.push(callback)
+      );
+      vi.stubGlobal('cancelIdleCallback', vi.fn());
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      const renderer = new PixiPileupTrackRenderer({
+        type: 'pileup-test',
+        readRowsBuildRecordsPerFrame: 4,
+      });
+      const container = renderer.mount(mountArgs);
+      const paint = readPaint(container, makeWindowReads(12, 1_000), 1_000);
+
+      try {
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(4);
+        expect(callbacks).toHaveLength(1);
+        callbacks[0]({ didTimeout: false, timeRemaining: () => 0 });
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(4);
+
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(8);
+        expect(callbacks).toHaveLength(2);
+        callbacks[1]({ didTimeout: false, timeRemaining: () => 1 });
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(12);
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('pending');
+
+        renderer.paint(paint);
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('reads');
+      } finally {
+        renderer.unmount(container);
+        clock.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('prioritizes a missing read front within the urgent elapsed-work budget', () => {
       const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
       const c = r.mount(mountArgs);
       const records = makeWindowReads(5_500, 100_000);
-      const advance = PersistentRowLayout.prototype.advanceAssignmentWithinBudget;
-      const assignment = vi
-        .spyOn(PersistentRowLayout.prototype, 'advanceAssignmentWithinBudget')
-        .mockImplementation(function (this: PersistentRowLayout, job, maxRecords, budgetMs) {
-          return advance.call(this, job, maxRecords, budgetMs, () => job.processedCount * 0.001);
-        });
-      let meshClock: ReturnType<typeof vi.spyOn> | undefined;
+      const msPerRecord = 0.001;
+      const recordsPerBudgetCheck = 4;
+      let clockReads = 0;
+      const clock = vi
+        .spyOn(performance, 'now')
+        .mockImplementation(() => ++clockReads * recordsPerBudgetCheck * msPerRecord);
+      const assignment = vi.spyOn(PersistentRowLayout.prototype, 'advanceAssignmentWithinBudget');
       try {
         r.paint(readPaint(c, records));
         expect(assignment.mock.lastCall?.[1]).toBe(4_096);
         expect(assignment.mock.lastCall?.[2]).toBeGreaterThan(0);
         expect(assignment.mock.lastCall?.[2]).toBeLessThanOrEqual(2);
         let d = r.getDiagnostics(c)!;
-        const expectedRecords = Math.floor(assignment.mock.lastCall![2] * 1_000);
+        const expectedRecords = Math.floor(assignment.mock.lastCall![2] / msPerRecord);
         expect(d.rowsAssignmentBuildRecordsLastFrame).toBeGreaterThanOrEqual(expectedRecords);
-        expect(d.rowsAssignmentBuildRecordsLastFrame).toBeLessThanOrEqual(expectedRecords + 4);
+        expect(d.rowsAssignmentBuildRecordsLastFrame).toBeLessThanOrEqual(
+          expectedRecords + recordsPerBudgetCheck
+        );
         expect(d.rowsAssignmentBuildInProgress).toBe(true);
-        while (d.rowsAssignmentBuildInProgress) {
+        for (let frame = 0; d.rowsAssignmentBuildInProgress && frame < 100; frame++) {
           r.paint(readPaint(c, records));
           d = r.getDiagnostics(c)!;
         }
-        let clock = 0;
-        meshClock = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.01));
-        let mesh = r.getDiagnostics(c)!;
-        for (let frame = 0; frame < 100; frame++) {
+        expect(d.rowsAssignmentBuildInProgress).toBe(false);
+        let mesh = d;
+        for (let frame = 0; mesh.rowsMeshBuildRecordsLastFrame === 0 && frame < 100; frame++) {
+          expect(r.hasPendingPaintWork(c)).toBe(true);
           r.paint(readPaint(c, records));
           mesh = r.getDiagnostics(c)!;
-          if (mesh.rowsMeshBuildRecordsLastFrame > 0) break;
-          expect(r.hasPendingPaintWork(c)).toBe(true);
         }
         expect(mesh.rowsMeshBuildRecordsLastFrame).toBeGreaterThan(0);
         expect(mesh.rowsMeshBuildRecordsLastFrame).toBeLessThan(records.length);
         expect(mesh.rowsMeshBuildInProgress).toBe(true);
       } finally {
-        meshClock?.mockRestore();
+        clock.mockRestore();
         assignment.mockRestore();
         r.unmount(c);
       }
@@ -3509,6 +3864,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       const broadGeneration = broad.rowsMeshGenerationKey;
       const broadBuildCount = broad.rowsMeshBuildChunkCount;
 
+      const narrowFrameClock = vi.spyOn(performance, 'now').mockReturnValue(performance.now());
+      onTestFinished(() => narrowFrameClock.mockRestore());
       const narrowRecords = broadRecords.filter((record) => record.start >= 1_024);
       r.paint(
         paintArgsZoom(
@@ -3576,8 +3933,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         if (change === 'adds') narrowRecords.push(read(1_300, 1_450, 'late-tile-read'));
         narrowRecords.sort((left, right) => left.start - right.start || left.end - right.end);
         expect(narrowRecords.length).toBeLessThan(broadRecords.length);
-        const debug = globalThis as { __dna119ExposePileupRows?: boolean };
-        debug.__dna119ExposePileupRows = true;
+        const debug = globalThis as { __dnaforgeExposePileupRows?: boolean };
+        debug.__dnaforgeExposePileupRows = true;
         try {
           r.paint(paintWindow(narrowRecords, 1_024));
           let frames = 0;
@@ -3600,7 +3957,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
             ).toBe(false);
           }
         } finally {
-          debug.__dna119ExposePileupRows = false;
+          debug.__dnaforgeExposePileupRows = false;
           r.unmount(c);
         }
       }
@@ -3631,8 +3988,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
           800,
           240
         );
-      const debug = globalThis as { __dna119ExposePileupRows?: boolean };
-      debug.__dna119ExposePileupRows = true;
+      const debug = globalThis as { __dnaforgeExposePileupRows?: boolean };
+      debug.__dnaforgeExposePileupRows = true;
       try {
         r.paint(args(records));
         while (r.hasPendingPaintWork(c)) r.paint(args(records));
@@ -3652,7 +4009,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         );
         expect(after.visibleReadSamples?.some((sample) => sample.readId === 'read-5')).toBe(false);
       } finally {
-        debug.__dna119ExposePileupRows = false;
+        debug.__dnaforgeExposePileupRows = false;
         r.unmount(c);
       }
     });
@@ -4523,7 +4880,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     });
 
-    it('finishes the next usable read mesh when a newer BAM window arrives mid-build', async () => {
+    it('finishes the next usable read mesh when a newer BAM window arrives mid-build', async ({
+      onTestFinished,
+    }) => {
+      const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      onTestFinished(() => preparationClock.mockRestore());
       const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
       const r = new PixiPileupTrackRenderer({
         type: 'pileup-test',
@@ -4695,6 +5056,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('does not let incoming source metadata authorize a stale resident read mesh', async () => {
+    const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    onTestFinished(() => preparationClock.mockRestore());
     const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
     const r = new PixiPileupTrackRenderer({
       type: 'pileup-test',
@@ -4993,8 +5356,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('reports debug-only visible read column coverage when enabled', async () => {
-    const g = globalThis as { __dna119MeasurePileupCoverage?: boolean };
-    g.__dna119MeasurePileupCoverage = true;
+    const g = globalThis as { __dnaforgeMeasurePileupCoverage?: boolean };
+    g.__dnaforgeMeasurePileupCoverage = true;
     try {
       const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
       const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
@@ -5004,7 +5367,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(d.visibleReadColumnCoverage).toBeGreaterThan(0);
       expect(d.visibleReadColumnCoverage).toBeLessThan(0.2);
     } finally {
-      g.__dna119MeasurePileupCoverage = false;
+      g.__dnaforgeMeasurePileupCoverage = false;
     }
   });
 
@@ -5957,7 +6320,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
 
   it('uses the collapsed exact pileup field, not coverage, for aggregate endpoint probes', async () => {
     const g = globalThis as {
-      __dna119PileupProbe?: { hideExactRows?: boolean };
+      __dnaforgePileupProbe?: { hideExactRows?: boolean };
     };
     try {
       const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
@@ -5967,7 +6330,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         maxRows: 4,
       });
       const c = r.mount(mountArgs);
-      g.__dna119PileupProbe = { hideExactRows: true };
+      g.__dnaforgePileupProbe = { hideExactRows: true };
       r.paint(
         paintArgsZoom(
           c,
@@ -5991,7 +6354,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(d.collapsedPileupMaxVisibleRows).toBe(2);
       expect(d.readDensityMaxFill).toBeCloseTo(0.45, 2);
     } finally {
-      g.__dna119PileupProbe = undefined;
+      g.__dnaforgePileupProbe = undefined;
     }
   });
 
@@ -6535,7 +6898,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
 
   it('keeps coverage density visible at read zoom until exact rows are drawable', async () => {
     const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
+    const r = new PixiPileupTrackRenderer({
+      type: 'pileup-test',
+      maxRows: 8,
+      readRowsAssignWorkBudgetMs: 1_000,
+    });
     const c = r.mount(mountArgs);
     const coverage = {
       bins: Array.from({ length: 20 }, () => 12),
@@ -6611,7 +6978,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
 
   it('does not rebuild invisible coverage while exact read rows move', async () => {
     const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
+    const r = new PixiPileupTrackRenderer({
+      type: 'pileup-test',
+      maxRows: 8,
+      readRowsAssignWorkBudgetMs: 1_000,
+    });
     const c = r.mount(mountArgs);
     const records = [
       read(0, 400, 'exact-a', {
@@ -6781,6 +7152,70 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.morphRowsMeshVisible).toBe(false);
     expect(d.renderedReadMorphRowsAlpha).toBe(0);
     expect(d.renderedReadRowsAlpha + d.renderedReadDensityAlpha).toBeCloseTo(1, 2);
+  });
+
+  it('prepares row heights only when the same exact reads switch from tiled to static coverage', () => {
+    const renderer = new PixiPileupTrackRenderer({
+      type: 'pileup-test',
+      rowHeightPx: 10,
+      maxRows: 8,
+    });
+    const container = renderer.mount(mountArgs);
+    const tiled: PileupTrackData = {
+      dataAuthority: 'tile-engine',
+      coverage: {
+        bins: Array(20).fill(12),
+        binSize: 100,
+        maxDepth: 120,
+        provenance: { exact: true, method: 'pyramid-maxpool', source: 'tile-engine' },
+      },
+      records: [read(0, 400, 'first'), read(20, 420, 'second')],
+      readSource: {
+        truncated: false,
+        windowStartBp: 0,
+        windowEndBp: 2000,
+        sourceGenerationKey: 'same-bam',
+      },
+    };
+    const prepare = vi.spyOn(rowHeightField, 'beginReadRowHeightFieldJob');
+    const paint = (data: PileupTrackData) => {
+      const args = paintArgsZoom(container, data, 4 / 150, { start: 100, end: 350 });
+      renderer.paint(args);
+      for (let i = 0; renderer.hasPendingPaintWork(container) && i < 20; i++) renderer.paint(args);
+      expect(renderer.hasPendingPaintWork(container)).toBe(false);
+      const diagnostics = renderer.getDiagnostics(container)!;
+      expect(diagnostics.rowsMeshVisible).toBe(true);
+      for (const [row, readId] of ['first', 'second'].entries()) {
+        const localX = args.pathMapper.bpLeftX(200);
+        const localY = diagnostics.readRowsTopPx + diagnostics.effectiveRowHeightPx * (row + 0.5);
+        expect(
+          renderer.hitTestReadEvent(container, {
+            trackId: 'test-bam',
+            localX,
+            localY,
+            screenX: localX,
+            screenY: args.containerTopPx + localY,
+            pathMapper: args.pathMapper,
+            chromosomeGlobalStartBp: 0,
+          })
+        ).toMatchObject({ readId, sourceGenerationKey: 'same-bam' });
+      }
+      return diagnostics;
+    };
+    try {
+      const native = paint(tiled);
+      expect(native.aggregateDepthSource).toBe('tile-engine-coverage');
+      expect(native.readDensityMorph).toBe(0);
+      const tiledPreparationCount = prepare.mock.calls.length;
+      const legacy = paint({ ...tiled, dataAuthority: 'static' });
+      expect(legacy.readDensityMorph).toBeGreaterThan(0.95);
+      expect(legacy.readDensityRowStackMaxFill).toBeGreaterThan(0);
+      expect(legacy.readDensityMaxFill).toBeCloseTo(legacy.readDensityRowStackMaxFill, 2);
+      expect(tiledPreparationCount).toBe(0);
+    } finally {
+      prepare.mockRestore();
+      renderer.unmount(container);
+    }
   });
 
   it('morphs aggregate height from coverage depth toward lane-packed row height', async () => {
@@ -6972,7 +7407,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
 
   it('probe-only layer controls hide actual meshes without changing target LOD alphas', async () => {
     const g = globalThis as {
-      __dna119PileupProbe?: {
+      __dnaforgePileupProbe?: {
         hideExactRows?: boolean;
         hideReadDensity?: boolean;
         densityColor?: number;
@@ -6988,7 +7423,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       };
       const view = { start: 100, end: 350 };
 
-      g.__dna119PileupProbe = { hideReadDensity: true };
+      g.__dnaforgePileupProbe = { hideReadDensity: true };
       const densityRenderer = new PixiPileupTrackRenderer({
         type: 'pileup-test',
         maxRows: 8,
@@ -7004,7 +7439,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(densityHidden.morphRowsMeshVisible).toBe(false);
       expect(densityHidden.densityRowsMeshVisible).toBe(false);
 
-      g.__dna119PileupProbe = {
+      g.__dnaforgePileupProbe = {
         hideExactRows: true,
         densityColor: 0xff9900,
       };
@@ -7022,7 +7457,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(exactHidden.readDensityAlpha).toBe(1);
       expect(exactHidden.densityRowsMeshVisible).toBe(true);
     } finally {
-      g.__dna119PileupProbe = undefined;
+      g.__dnaforgePileupProbe = undefined;
     }
   });
 
@@ -7081,7 +7516,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('DEV coarse-smear fault quantizes a fine signal into visibly wide presentation steps', async () => {
-    const g = globalThis as { __dna708ForceCoverageLevel?: number };
+    const g = globalThis as { __dnaforgeForceCoverageLevel?: number };
     const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
     const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
     const c = r.mount(mountArgs);
@@ -7094,15 +7529,15 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     const data = { dataAuthority: 'static' as const, coverage };
 
     try {
-      delete g.__dna708ForceCoverageLevel;
+      delete g.__dnaforgeForceCoverageLevel;
       r.paint(paintArgsZoom(c, data, 0.01, { start: 0, end: 500_000 }, 800));
       const fine = r.getDiagnostics(c)!;
 
-      g.__dna708ForceCoverageLevel = 16;
+      g.__dnaforgeForceCoverageLevel = 16;
       r.paint(paintArgsZoom(c, data, 0.01, { start: 0, end: 500_000 }, 800));
       const forced = r.getDiagnostics(c)!;
 
-      delete g.__dna708ForceCoverageLevel;
+      delete g.__dnaforgeForceCoverageLevel;
       r.paint(paintArgsZoom(c, data, 0.01, { start: 0, end: 500_000 }, 800));
       const recovered = r.getDiagnostics(c)!;
 
@@ -7115,13 +7550,13 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         fine.readDensitySourceDepthLongestFlatRunColumns
       );
     } finally {
-      delete g.__dna708ForceCoverageLevel;
+      delete g.__dnaforgeForceCoverageLevel;
     }
   });
 
   it('persistent strategy (L1): surviving reads keep their row across a record-set refetch', async () => {
-    const g = globalThis as { __dna119ExposePileupRows?: boolean };
-    g.__dna119ExposePileupRows = true;
+    const g = globalThis as { __dnaforgeExposePileupRows?: boolean };
+    g.__dnaforgeExposePileupRows = true;
     try {
       const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
       const r = new PixiPileupTrackRenderer({
@@ -7140,7 +7575,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(b.X).toBe(0);
       expect(b.Y).toBe(1);
     } finally {
-      g.__dna119ExposePileupRows = false;
+      g.__dnaforgeExposePileupRows = false;
     }
   });
 
@@ -7154,14 +7589,15 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('reports opt-in visible read samples with predicted screen coordinates', async () => {
-    const g = globalThis as { __dna119ExposePileupRows?: boolean };
-    g.__dna119ExposePileupRows = true;
+    const g = globalThis as { __dnaforgeExposePileupRows?: boolean };
+    g.__dnaforgeExposePileupRows = true;
     try {
       const { PixiPileupTrackRenderer, DEFAULT_PILEUP_FORWARD_READ_COLOR } =
         await import('./pileup-track-renderer');
       const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
       const c = r.mount(mountArgs);
-      r.paint(
+      paintCommittedReadFront(
+        r,
         paintArgsZoom(
           c,
           {
@@ -7186,7 +7622,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         yPx: 51.5,
       });
     } finally {
-      g.__dna119ExposePileupRows = false;
+      g.__dnaforgeExposePileupRows = false;
     }
   });
 
@@ -7197,5 +7633,30 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(r.getDiagnostics(c)!.collapsed).toBe(true);
     r.setCollapsed(false);
     expect(r.getDiagnostics(c)!.collapsed).toBe(false);
+  });
+
+  it('isolates collapsed state per mounted container and destroys histogramGuideLayer on unmount', async () => {
+    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', collapsed: false });
+    const c1 = r.mount(mountArgs);
+    const c2 = r.mount(mountArgs);
+
+    r.setCollapsed(true, c1);
+    expect(r.isCollapsed(c1)).toBe(true);
+    expect(r.isCollapsed(c2)).toBe(false);
+    expect(r.getDiagnostics(c1)!.collapsed).toBe(true);
+    expect(r.getDiagnostics(c2)!.collapsed).toBe(false);
+
+    const stateMap = (
+      r as unknown as {
+        containerState: WeakMap<typeof c1, { histogramGuideLayer: { destroy: () => void } }>;
+      }
+    ).containerState;
+    const guideDestroySpy = vi.spyOn(stateMap.get(c1)!.histogramGuideLayer, 'destroy');
+
+    r.unmount(c1);
+    expect(guideDestroySpy).toHaveBeenCalledOnce();
+    expect(r.getDiagnostics(c2)!.collapsed).toBe(false);
+    r.unmount(c2);
   });
 });

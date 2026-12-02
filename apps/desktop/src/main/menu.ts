@@ -3,7 +3,7 @@ import { Menu, BrowserWindow, app, shell } from 'electron';
 import { is } from '@electron-toolkit/utils';
 
 import { PRODUCTION_WWW_ORIGIN } from './auth/web-api-origin';
-import { getDirtyState } from './dirty-state-cache';
+import { readCurrentDirtyState } from './dirty-state-cache';
 import { showUnsavedWorkDialog } from './quit-consent';
 import { showDesktopCliHelp } from './desktop-cli-help';
 import { showScientificStorageRecovery } from './scientific-recovery-ui';
@@ -20,7 +20,12 @@ function openPublicProductDocs(): void {
 }
 
 async function reloadGuarded(mainWindow: BrowserWindow, ignoreCache: boolean): Promise<void> {
-  const dirty = getDirtyState();
+  let dirty: { hasDirtyWork: boolean; details: string };
+  try {
+    dirty = await readCurrentDirtyState();
+  } catch {
+    dirty = { hasDirtyWork: true, details: 'open documents' };
+  }
   if (dirty.hasDirtyWork) {
     const decision = await showUnsavedWorkDialog(mainWindow, {
       staged: false,
@@ -54,8 +59,12 @@ export function buildMenu(mainWindow: BrowserWindow): Menu {
 
   const importMenuItems: Electron.MenuItemConstructorOptions[] = [
     {
+      label: 'Open Files…',
+      accelerator: electronAccelerator('files.open-files'),
+      click: () => sendRendererIpc(mainWindow.webContents, 'menu:open-files'),
+    },
+    {
       label: 'Import Files...',
-      accelerator: electronAccelerator('files.import-files'),
       click: () => sendRendererIpc(mainWindow.webContents, 'menu:import-files'),
     },
     {

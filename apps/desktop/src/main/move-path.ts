@@ -1,6 +1,6 @@
 import { resolve, join, basename } from 'path';
 
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export type MovePlan = { ok: true; destPath: string } | { ok: false; reason: 'noop' | 'into-self' };
 

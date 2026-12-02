@@ -1,5 +1,5 @@
-import { openDocument } from '../document-opening/public/open-document';
-import { useCanvasStore } from '../canvas/public/store';
+import { openDocument } from '../document-opening/open-document';
+import { useCanvasStore } from '../canvas/store';
 
 export interface TerminalFileQuery {
   query: string;

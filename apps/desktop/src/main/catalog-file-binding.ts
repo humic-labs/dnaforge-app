@@ -3,7 +3,7 @@ import type { CatalogEntityRow } from '../shared/catalog-registration';
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   fromPackageRelative,
   isSequencePackageFileKind,

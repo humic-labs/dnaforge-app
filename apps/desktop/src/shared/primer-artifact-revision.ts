@@ -1,10 +1,10 @@
-import type { LimsEntity } from './lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   PrimerArtifactV1,
   PrimerArtifactBindingV1,
   PrimerArtifactContentRevisionInput,
 } from './primers/primer-artifact';
-import type { Primer } from './primers/types';
+import type { Primer } from '@waypoint/scientific-artifacts/shared/primers/types';
 
 export type PrimerArtifactRevisionChange =
   | {

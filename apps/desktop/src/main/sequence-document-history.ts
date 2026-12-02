@@ -13,14 +13,14 @@ import {
 import { scientificIdentityPath } from '@waypoint/scientific-objects';
 import { ScientificObjectStore } from './scientific-object-store';
 import { scientificWorkspaceIdForRoot } from './scientific-workspace-identity';
-import { parseNativeJson, nativeRecord } from './scientific-native-json';
+import { parseNativeJson, nativeRecord } from '@waypoint/scientific-artifacts/native-json';
 import git from 'isomorphic-git';
 import {
   fromPackageRelative,
   parseSequencePackageDocument,
   sequencePackagePaths,
 } from '../db/sequence-package';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   SequenceDocumentHistoryInput,
   SequenceDocumentHistoryResult,

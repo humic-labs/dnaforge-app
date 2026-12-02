@@ -11,10 +11,34 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
   '0.10.1': {
-    date: '2026-11-18',
-    highlights: ['Create standalone tables directly in project folders.'],
-    added: ['Duplicate a saved table from Files to make an independent copy.'],
-    fixed: ['Native AI processes on Mac have explicit permission to look up service addresses.'],
+    date: '2026-12-02',
+    highlights: [
+      'Open GenBank, SnapGene, FASTA, structure and Sanger trace files from anywhere as read-only previews, then save a copy into a project when you want to keep it.',
+      'Terminal sessions open as tabs beside your documents, with shell sub-tabs and split panes.',
+      'Notebooks link to saved records by name, and each link follows its record when the file moves.',
+      'Create standalone tables directly in project folders.',
+    ],
+    added: [
+      'Duplicate a saved table from Files to make an independent copy.',
+      'Choose which app opens each sequence file type in File Handling settings.',
+    ],
+    fixed: [
+      'Golden Gate designs that use SapI get the correct single-base spacer.',
+      'Saved GenBank files keep features that have no label, and write long feature keys and origin-spanning locations correctly.',
+      'Reverse-strand SnapGene CDS features with several exons keep their exon order.',
+      'If a saved location now holds a different file, Save keeps your draft and explains how to restore the original location.',
+      'A failed save can be retried, and notebook save errors stay visible.',
+      'Large FASTQ files open as text previews.',
+      'Sanger traces reload after their last tab closes, and alignment results keep the read orientation.',
+      'Files and folders refresh after moves and renames.',
+      'Saved Track Views keep their owner, and indexed FASTA files stay paired with their index.',
+      'Opening a standalone genome file no longer crashes.',
+      'Dense read alignments stay responsive while zooming and panning.',
+      'Native chat keeps your chosen model and its attachments, and stays readable in narrow panes.',
+      'Document tabs slide into place while you reorder them.',
+      'An older DNAForge that cannot open a newer project database leaves that database untouched.',
+      'Native AI processes on Mac have explicit permission to look up service addresses.',
+    ],
   },
   '0.10.0': {
     date: '2026-11-13',
@@ -1030,9 +1054,11 @@ export const RELEASE_NOTES: Record<string, ReleaseNote> = {
       'First-message chat send failures now appear in the chat UI instead of failing silently.',
       'Packaged builds now find CLI tools when launchd strips PATH, use bundled Git, migrate old user-data directories, and fail closed when the sidecar URL is missing.',
     ],
-    underTheHood: ['The release-please workflow now requires a real release token instead of falling back to the default GitHub Actions token.',
-'Electron E2E now runs in per-file shards, and packaged auto-update has a dedicated L3 test before release.',
-'Closed-beta allowlist, install-attribution, and tool-usage telemetry were added for beta diagnostics.'],
+    underTheHood: [
+      'The release-please workflow now requires a real release token instead of falling back to the default GitHub Actions token.',
+      'Electron E2E now runs in per-file shards, and packaged auto-update has a dedicated L3 test before release.',
+      'Closed-beta allowlist, install-attribution, and tool-usage telemetry were added for beta diagnostics.',
+    ],
   },
 
   '0.3.2': {
@@ -1181,8 +1207,10 @@ export const RELEASE_NOTES: Record<string, ReleaseNote> = {
       'Desktop release builds now carry the crash-reporting endpoint into both the main app process and the renderer.',
       'Packaged app crashes are no longer invisible because of release-only environment-variable gaps.',
     ],
-    underTheHood: ['Release and release-validation workflows now pass the Sentry DSN through the Electron build, package, and publish-equivalent steps.',
-'The Electron main process now reads a build-time Sentry DSN constant with the runtime environment as a development fallback.'],
+    underTheHood: [
+      'Release and release-validation workflows now pass the Sentry DSN through the Electron build, package, and publish-equivalent steps.',
+      'The Electron main process now reads a build-time Sentry DSN constant with the runtime environment as a development fallback.',
+    ],
   },
 
   '0.2.13': {

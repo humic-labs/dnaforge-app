@@ -95,7 +95,14 @@ export interface ImportFileDedup {
   expectedRelPath?: string;
 }
 
+export type ImportFileAsWorkspaceRequest = Pick<
+  ImportFileRequest,
+  'sourcePath' | 'expectedSourceSha256' | 'preserveOriginal'
+>;
+
 export interface ImportFileRequest {
+  preserveOriginal?: true;
+
   targetRoot: string;
 
   sourcePath: string;
@@ -398,6 +405,7 @@ export interface WorkspaceCatalogKnownFile {
 }
 
 export interface WorkspaceCatalogCandidate {
+  discoveryRevision?: string;
   path: string;
   fileKind: string;
   sizeBytes: number;
@@ -415,6 +423,7 @@ export interface WorkspaceCatalogProjection {
 }
 
 export interface WorkspaceArtifactDiscoveryRequest {
+  deferNewSequenceHashes?: boolean;
   rootPath: string;
 
   knownFiles: WorkspaceCatalogKnownFile[];

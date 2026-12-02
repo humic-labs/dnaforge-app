@@ -21,7 +21,7 @@ import {
 
 export { assertReferenceSemanticGroupIntegrityV1 };
 
-import type { ReferenceAssemblyEntry } from '../../features/sequence/reference-catalog';
+import type { ReferenceAssemblyEntry } from './reference-catalog-types';
 import {
   PREPARED_REFERENCE_DEFINITION_V2,
   type PreparedReferenceDefinitionV2,

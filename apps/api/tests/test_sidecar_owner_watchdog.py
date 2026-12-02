@@ -91,3 +91,55 @@ def test_watchdog_stops_sidecar_after_parent_exits(tmp_path: Path, stderr: str) 
             os.kill(child_pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+
+
+@pytest.mark.skipif(
+    os.name == "nt", reason="Windows uses the native Job Object guardian"
+)
+def test_watchdog_reaps_grandchild_compute_processes_on_parent_exit(tmp_path: Path) -> None:
+    child_program = (
+        "import subprocess, sys, time; "
+        "from src.sidecar_owner_watchdog import start_owner_watchdog; "
+        "start_owner_watchdog(); "
+        "grandchild = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+        "print(f'ready {grandchild.pid}', flush=True); "
+        "time.sleep(60)"
+    )
+    launcher_program = (
+        "import os, subprocess, sys; "
+        "env=dict(os.environ, DNAFORGE_SIDECAR_OWNER_PID=str(os.getpid())); "
+        "child=subprocess.Popen([sys.executable, '-c', sys.argv[1]], "
+        "env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); "
+        "line = child.stdout.readline().decode().strip(); "
+        "assert line.startswith('ready '), line; "
+        "print(f'{child.pid} {line.split()[1]}', flush=True)"
+    )
+    launcher = subprocess.run(
+        [sys.executable, "-c", launcher_program, child_program],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    child_pid, grandchild_pid = (int(tok) for tok in launcher.stdout.strip().split())
+    try:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            alive = []
+            for pid in (child_pid, grandchild_pid):
+                try:
+                    os.kill(pid, 0)
+                    alive.append(pid)
+                except ProcessLookupError:
+                    pass
+            if not alive:
+                break
+            time.sleep(0.1)
+        else:
+            pytest.fail(f"orphaned sidecar tree survived parent exit: {alive}")
+    finally:
+        for pid in (grandchild_pid, child_pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass

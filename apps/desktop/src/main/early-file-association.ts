@@ -1,3 +1,4 @@
+import { mayBufferProtocolUrl } from './download-open-url';
 import { app } from 'electron';
 
 type AssociationPathRouter = (paths: readonly string[]) => void;
@@ -17,7 +18,7 @@ app.on('open-file', (event, filePath) => {
 app.on('open-url', (event, url) => {
   event.preventDefault();
   if (protocolUrlRouter) protocolUrlRouter(url);
-  else earlyProtocolUrls.push(url);
+  else if (mayBufferProtocolUrl(earlyProtocolUrls, url)) earlyProtocolUrls.push(url);
 });
 
 export function installAssociationPathRouter(router: AssociationPathRouter): string[] {

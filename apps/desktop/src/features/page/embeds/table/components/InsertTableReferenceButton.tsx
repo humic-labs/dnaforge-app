@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { platform } from '../../../../../platform';
 import { reportSaveFailure } from '../../../../../lib/report-save-failure';
 import type { TableDocumentReference } from '../../../../../shared/table-document-reference';
-import type { FileDocumentClient } from '../../../../workspace/public/file-document-client';
+import type { FileDocumentClient } from '../../../../workspace/file-document-client';
 import { getNativeNotebookDocumentClient } from '../../../notebook-document-client';
 import { usePageStore } from '../../../store';
 import { TableDocumentDialog } from './TableDocumentDialog';

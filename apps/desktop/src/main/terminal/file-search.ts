@@ -2,7 +2,7 @@ import { realpath } from 'node:fs/promises';
 import { isAbsolute, normalize, relative, sep } from 'node:path';
 import { escape, globIterate } from 'glob';
 import { z } from 'zod';
-import { isPathInsideAnyBoundary } from '../../shared/path-boundary';
+import { isPathInsideAnyBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   TerminalFileSearchRequest,
   TerminalFileSearchResult,

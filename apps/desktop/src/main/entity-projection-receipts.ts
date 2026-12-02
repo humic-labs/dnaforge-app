@@ -20,14 +20,14 @@ import type {
   EntityProjectionSourceKey,
   SettleEntityProjectionSourceInput,
 } from '../shared/entity-projection-source';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { notebookProjectionFingerprint } from '../shared/notebook-projection';
 import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   isEntityArtifactPath,
   parseEntityArtifact,
-} from '../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import {
   entityArtifactProjectionFingerprint,
   entityArtifactProjectionContent,
@@ -35,7 +35,7 @@ import {
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { sequenceEntityProjectionContent } from '../shared/sequence-package-projection';
 import { contentFingerprint } from '../shared/content-fingerprint';
 import {
@@ -50,8 +50,11 @@ import {
 } from '../shared/molecular-document';
 import { molecularDocumentProjectionFields } from '../shared/molecular-document-projection';
 import { parseTrackViewDocument, TRACK_VIEW_SUFFIX } from '../shared/track-view';
-import { trackViewProjectionFields } from '../shared/track-view-projection';
-import { limsEntityFromRow, type LimsEntityRow, type LimsRegistrationStatus } from '../shared/lims';
+import {
+  trackViewProjectionFields,
+  trackViewProjectionOwnership,
+} from '../shared/track-view-projection';
+import { limsEntityFromRow, type LimsEntityRow, type LimsRegistrationStatus } from '@waypoint/scientific-artifacts/shared/lims';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { developerImportSourceRootsInDb } from './registry-source-eligibility';
 import { canonicalWorkspacePath } from './primer-artifact-files';
@@ -60,7 +63,7 @@ import { getLimsRegistryPreviewInDb } from './lims-registry-projection';
 import {
   entitySchemaRevisionContent,
   type ProjectableEntitySchemaRevisionSnapshot,
-} from '../shared/entity-schema';
+} from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { findKnownWorkspaceRoot } from './workspace-sync-mutation-lease';
 import { writeEntityProjectionReceiptInDb } from './entity-projection-receipt-store';
 
@@ -451,6 +454,14 @@ async function equalitySnapshot(
       },
     };
   }
+  const fileWorkspaceId = workspace?.id ?? null;
+  const registryWorkspaceId =
+    key.adapterKind === 'track-view'
+      ? trackViewProjectionOwnership(
+          fileWorkspaceId,
+          runDatabase(() => registryEntity(db, key.entityId))?.workspaceId
+        ).registryWorkspaceId
+      : fileWorkspaceId;
   const catalogProjection = () => {
     assertNativeProjectionBinding(db, owner);
     const entity = registryEntity(db, key.entityId);
@@ -466,8 +477,8 @@ async function equalitySnapshot(
       entity.kind !== key.adapterKind ||
       catalog.type !== key.adapterKind ||
       entity.name !== catalog.name ||
-      entity.workspaceId !== (workspace?.id ?? null) ||
-      catalog.workspace_id !== (workspace?.id ?? null)
+      entity.workspaceId !== registryWorkspaceId ||
+      catalog.workspace_id !== fileWorkspaceId
     )
       return null;
     const metadata: unknown = JSON.parse(catalog.metadata ?? '{}');
@@ -534,7 +545,7 @@ async function equalitySnapshot(
       fields,
       registrationStatus: 'registered',
       domainStatus: null,
-      workspaceId: workspace?.id ?? null,
+      workspaceId: registryWorkspaceId,
       archived: false,
     } satisfies NativeFileRegistryProjection,
     projection: () => {

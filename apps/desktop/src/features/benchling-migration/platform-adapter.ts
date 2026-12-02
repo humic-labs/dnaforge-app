@@ -1,4 +1,5 @@
 import type { PlatformBridge } from '../../platform';
+import { isActiveLinkedItemRecoveryState } from '../../shared/benchling-migration';
 import type {
   BenchlingMigrationReportView,
   BenchlingMigrationRunView,
@@ -163,6 +164,10 @@ export function createBenchlingMigrationWizardBridge(
       };
     },
 
+    async releasePreparedLocalBundle(archivePath) {
+      await platform.importLocalBundle({ releasePreparedArchivePath: archivePath });
+    },
+
     async importPreparedLocalBundle(selection, destination) {
       if (destination.kind === 'new_workspace') {
         const { run } = await platform.importLocalBundle({
@@ -280,13 +285,7 @@ export function createBenchlingMigrationWizardBridge(
 }
 
 function isActiveLinkedItemImport(run: BenchlingMigrationRunView): boolean {
-  const recovery = run.linkedItemRecovery;
-  return (
-    recovery !== null &&
-    recovery !== undefined &&
-    recovery.state !== 'completed' &&
-    recovery.state !== 'failed'
-  );
+  return isActiveLinkedItemRecoveryState(run.linkedItemRecovery?.state);
 }
 
 async function requireActiveRun(

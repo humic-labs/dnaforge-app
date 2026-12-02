@@ -1,17 +1,20 @@
 import type { NucleicAcid } from '@waypoint/sequence-utils';
+import { userMessage } from '@waypoint/user-messages';
 
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
 import type { DedupPreviewItem } from '../../shared/import-dedup';
 import {
   resolveImportDestination,
   type ImportDropKind,
-} from '../workspace-loader/public/resolve-import-destination';
-import { buildImportItem } from '../workspace-loader/public/import-item-builder';
-import type { ImportItem, ImportWizardState } from '../workspace-loader/public/import-wizard-state';
+} from '../workspace-loader/resolve-import-destination';
+import { buildImportItem } from '../workspace-loader/import-item-builder';
+import type { ImportItem, ImportWizardState } from '../workspace-loader/import-wizard-state';
 import type { DnaSequenceImportIntent } from './entity-import-intent';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { SequenceImportPreviewResult } from '../../shared/workspace-git-types';
-import { importItemSourcePath } from '../workspace-loader/public/import-wizard-state';
+import { importItemSourcePath } from '../workspace-loader/import-wizard-state';
+import { externalFormatForPath } from '../../shared/external-preview';
+import type { HandlerFamilyId } from '../../shared/file-associations';
 
 const CONTENT_READ_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -27,6 +30,7 @@ export interface BuildWizardStateCtx {
   importIntent?: DnaSequenceImportIntent;
   stat: (path: string) => Promise<{ isDirectory: boolean; size: number }>;
   readText: (path: string) => Promise<string>;
+  captureInput?: (path: string, family: HandlerFamilyId) => Promise<string>;
   previewDedup: (request: {
     sourcePaths: string[];
     targetRoot: string;
@@ -99,6 +103,13 @@ async function expandSequencePackagePreviews(
 ): Promise<ImportItem[]> {
   const expanded: ImportItem[] = [];
   for (const item of items) {
+    if (
+      item.block?.kind === 'sequence-preview-failed' ||
+      item.block?.kind === 'unreadable-source'
+    ) {
+      expanded.push(item);
+      continue;
+    }
     if (item.kind !== 'file') {
       expanded.push({
         ...item,
@@ -114,7 +125,8 @@ async function expandSequencePackagePreviews(
 
     let preview: SequenceImportPreviewResult;
     try {
-      preview = await previewSequenceImport(item.path);
+      const result = await previewSequenceImport(item.packageInputPath ?? item.path);
+      preview = { ...result, sourcePath: item.path };
     } catch (error) {
       preview = {
         kind: 'blocked',
@@ -131,17 +143,42 @@ async function expandSequencePackagePreviews(
 
 export async function buildImportItemsFromPaths(
   paths: string[],
-  ctx: { stat: BuildWizardStateCtx['stat']; readText: BuildWizardStateCtx['readText'] }
+  ctx: Pick<BuildWizardStateCtx, 'stat' | 'readText' | 'captureInput'>
 ): Promise<ImportItem[]> {
   const items: ImportItem[] = [];
   for (const path of paths) {
     const stat = await ctx.stat(path).catch(() => null);
-    const kind: 'file' | 'folder' = stat?.isDirectory ? 'folder' : 'file';
-    let content: string | undefined;
-    if (kind === 'file' && (stat?.size ?? 0) <= CONTENT_READ_MAX_BYTES) {
-      content = await ctx.readText(path).catch(() => undefined);
+    if (!stat) {
+      items.push({
+        ...buildImportItem({ path, name: basename(path), kind: 'file' }),
+        block: { kind: 'unreadable-source', message: userMessage('import.readFailed') },
+      });
+      continue;
     }
-    items.push(buildImportItem({ path, name: basename(path), kind, content, size: stat?.size }));
+    const kind: 'file' | 'folder' = stat.isDirectory ? 'folder' : 'file';
+    const family = kind === 'file' ? externalFormatForPath(path) : null;
+    if (family && ctx.captureInput) {
+      const item = { path, kind, name: basename(path), format: family, size: stat.size };
+      try {
+        items.push({ ...item, packageInputPath: await ctx.captureInput(path, family) });
+      } catch (error) {
+        items.push({
+          ...item,
+          block: {
+            kind: 'sequence-preview-failed',
+            reasonCode: 'read_failure',
+            message:
+              error instanceof Error ? error.message : 'Could not prepare this file for import.',
+          },
+        });
+      }
+      continue;
+    }
+    const content =
+      kind === 'file' && stat.size <= CONTENT_READ_MAX_BYTES
+        ? await ctx.readText(path).catch(() => undefined)
+        : undefined;
+    items.push(buildImportItem({ path, name: basename(path), kind, content, size: stat.size }));
   }
   return items;
 }
@@ -183,7 +220,7 @@ export async function buildImportWizardState(
 
   if (destination.kind === 'existing-root') {
     const fileSources = [
-      ...new Set(items.filter((i) => i.kind === 'file').map(importItemSourcePath)),
+      ...new Set(items.filter((i) => i.kind === 'file' && !i.block).map(importItemSourcePath)),
     ];
     if (fileSources.length > 0) {
       const previews = await ctx

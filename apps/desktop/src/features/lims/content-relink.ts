@@ -1,4 +1,4 @@
-import { isSupportedContentHash } from '../../shared/lims';
+import { isSupportedContentHash } from '@waypoint/scientific-artifacts/shared/lims';
 
 export interface RelinkAppearedFile {
   path: string;

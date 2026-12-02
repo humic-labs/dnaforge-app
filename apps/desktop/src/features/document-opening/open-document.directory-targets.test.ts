@@ -18,14 +18,14 @@ vi.mock('../../platform', () => ({
     },
   }),
 }));
-vi.mock('../sequence/public/openSequenceFile', () => ({
+vi.mock('../sequence/openSequenceFile', () => ({
   openSequencePackageResult: ports.package,
   openSequenceFileResult: ports.sequence,
 }));
-vi.mock('../page/public/open-workspace-document', () => ({
+vi.mock('../page/open-workspace-document', () => ({
   openWorkspaceDocument: ports.workspace,
 }));
-vi.mock('../canvas/public/present-document', () => ({ presentDocument: ports.present }));
+vi.mock('../canvas/present-document', () => ({ presentDocument: ports.present }));
 
 import { openDocument } from './open-document';
 

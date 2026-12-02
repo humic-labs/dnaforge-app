@@ -5,7 +5,7 @@ import type Database from 'better-sqlite3';
 import { mapPortableRecordRelationships } from '../shared/portable-record-relationships';
 import type { CatalogEntityType } from '../shared/catalog-entity';
 
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import {
   limsEntityFromRow,
@@ -13,12 +13,12 @@ import {
   type LimsEntityRow,
   type LimsImportUnresolvedLink,
   type LimsRegisterEntityInput,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   isExactProviderStableId,
   isProviderObjectClass,
   type ProviderObjectClass,
-} from '../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { upsertProviderBinding } from './catalog-provider-bindings';
 import { prepareCachedStatement } from './sqlite-statement-cache';
 import type {
@@ -40,7 +40,7 @@ import {
 } from './native-catalog-record-state';
 import { isDeepStrictEqual } from 'node:util';
 import { tombstoneLimsLinkInsideTx } from './lims-import';
-import type { LimsLinkRow } from '../shared/lims';
+import type { LimsLinkRow } from '@waypoint/scientific-artifacts/shared/lims';
 import { nativeFileSequenceFields } from './native-file-sequence-fields';
 
 export const NATIVE_WORKSPACE_MATERIALIZATION_SCHEMA =

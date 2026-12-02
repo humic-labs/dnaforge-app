@@ -8,13 +8,9 @@ import {
   getActiveAssistantRoute,
   getAssistantHostDescriptorsForRuntime,
   getAssistantRouteLabel,
-  getAssistantRouteReadiness,
   getAssistantRouteReadinessLabel,
-  getDefaultAssistantRouteCandidates,
   isAssistantRouteSendBlocked,
   isAssistantRouteUnresolved,
-  isSameAssistantRoute,
-  normalizeAssistantRoute,
   shortenModelName,
   type AssistantRouteReadiness,
   type AssistantRouteSelection,
@@ -42,19 +38,6 @@ export function resolveAssistantSendRoute(
   if (!preferred) return { status: 'blocked', preferred: null };
   if (!isAssistantRouteSendBlocked(state, hostDescriptors)) {
     return { status: 'selected', route: preferred };
-  }
-
-  const preferredReadiness = getAssistantRouteReadiness(preferred, state, hostDescriptors);
-  if (preferredReadiness === 'checking') return { status: 'blocked', preferred };
-
-  for (const candidate of getDefaultAssistantRouteCandidates(state, hostDescriptors)) {
-    const route = normalizeAssistantRoute(candidate.selection);
-    if (route.kind === 'hosted' && !hostedAiEnabled) continue;
-    if (isSameAssistantRoute(route, preferred)) continue;
-    if (candidate.availability === 'pending') return { status: 'unresolved' };
-    if (candidate.availability === 'ready') {
-      return { status: 'fallback', route, preferred, preferredReadiness };
-    }
   }
   return { status: 'blocked', preferred };
 }

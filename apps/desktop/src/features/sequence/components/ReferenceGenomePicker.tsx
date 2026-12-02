@@ -28,8 +28,8 @@ import {
 import { CloseIcon, ImportIcon, OpenExternalIcon } from '../../../components/icons';
 import { platform } from '../../../platform';
 import { openAssembly } from '../openAssembly';
-import { useCanvasStore } from '../../canvas/public/store';
-import { captureDocumentActivation } from '../../canvas/public/present-document';
+import { useCanvasStore } from '../../canvas/store';
+import { captureDocumentActivation } from '../../canvas/present-document';
 import type { OpenAssemblyProgress } from '../openAssembly';
 import { INDEXED_ANNOTATION_COLOR_BASIS_THEME } from '@waypoint/genome-renderer/pure';
 import type {

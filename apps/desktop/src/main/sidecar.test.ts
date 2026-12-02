@@ -67,10 +67,9 @@ describe('sidecar status after native shutdown', () => {
         'sidecarSessionAuthority',
         'ensureApiPort',
         'probeSidecarHealth',
-        'waitForTestRefreshResultLatch',
         'sendStatus',
         `${compiled}; return refreshSidecarStatus;`
-      )(cached, { shutdownRequested }, authority, ensureApiPort, probe, vi.fn(), vi.fn());
+      )(cached, { shutdownRequested }, authority, ensureApiPort, probe, vi.fn());
       expect(await refresh()).toBe(expected);
       expect(ensureApiPort).not.toHaveBeenCalled();
       expect(probe).not.toHaveBeenCalled();
@@ -547,9 +546,6 @@ describe(' sidecar supervisor', () => {
       /await ensureApiPort\(\);\s+if \(sidecarSessionAuthority\.snapshot\(\)\.state === 'stopped'\) return/
     );
     expect(sidecarContent).toMatch(
-      /await waitForTestPreSpawnDelay\(\);\s+if \(sidecarSessionAuthority\.snapshot\(\)\.state === 'stopped'\) return/
-    );
-    expect(sidecarContent).toMatch(
       /await stopCurrentChild\(\);[\s\S]*Promise\.allSettled\(inFlight\)[\s\S]*await stopCurrentChild\(\)/
     );
   });
@@ -772,7 +768,9 @@ describe('main/index.ts wiring', () => {
     expect(bridgeContent).toMatch(
       /startAgentToolsBridge\(mainWindow,\s*\{\s*\.\.\.testRendererBridgeOptions\(\),/u
     );
-    expect(indexContent).toContain('startBridge: () => agentToolsBridge.start(mainWindow),');
+    expect(indexContent).toContain(
+      'startBridge: () => agentToolsBridge.start(mainFeatureContext.getMainWindow),'
+    );
   });
 
   it('allows packaged E2E to opt into a visible first BrowserWindow', () => {
@@ -832,7 +830,6 @@ describe('private MCP port readiness', () => {
         'sidecarSessionAuthority',
         'ensureApiPort',
         'probeSidecarHealth',
-        'waitForTestRefreshResultLatch',
         'setMcpHttpInternalPort',
         'appendBootLog',
         'describeHealthProbeFailure',
@@ -844,7 +841,6 @@ describe('private MCP port readiness', () => {
         authority,
         vi.fn(),
         probe,
-        vi.fn(),
         port,
         vi.fn(),
         () => 'session-mismatch',

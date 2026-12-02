@@ -45,7 +45,6 @@ import type { IndexedSequenceOverlays } from './indexed-sequence-overlays';
 import type { AssemblyAnnotationResult } from './useAssemblyAnnotationFeatures';
 import type { AssemblyPrepackedAnnotationSceneCacheState } from './useAssemblyPrepackedAnnotationSceneCache';
 import type { FeatureDetailsState } from './useIndexedFeatureDetails';
-import { indexedGenomeLoadingOverlayPhase } from './indexed-genome-tab-readiness';
 import type {
   IndexedGenomeContextMenuHandler,
   IndexedGenomeSelectionChangeHandler,
@@ -238,7 +237,10 @@ export function IndexedGenomeTabRuntime({
     sourceSizeBytes,
     tabFileSizeBytes,
   });
-  const overlayPhase = indexedGenomeLoadingOverlayPhase(loadPhase, allowTrackOnlyInteraction);
+  const overlayPhase =
+    loadPhase === 'ready' || (loadPhase === 'loading-data' && allowTrackOnlyInteraction)
+      ? null
+      : loadPhase;
   const loadingChrom = assembly?.displayName ?? visualChrom;
   const loadingFileName = assembly?.displayName ?? fileName;
   const scrollHostRef = useRef<HTMLDivElement>(null);

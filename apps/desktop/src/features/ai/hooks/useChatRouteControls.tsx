@@ -327,64 +327,6 @@ export function useChatRouteControls({
   );
 
   useEffect(() => {
-    if (!agentDetection || !cliModelSettings) return;
-    if (hostedBrowserRuntime) return;
-    const transports: AgentTransport[] = ['codex-sdk', 'claude-agent-sdk', 'grok-acp'];
-    for (const transport of transports) {
-      const settings = cliModelSettings[transport] ?? {
-        model: null,
-        reasoningEffort: null,
-        serviceTier: null,
-        personality: null,
-      };
-      const models = getDetectedCliModels(agentDetection, transport);
-      const selectedModel = settings.model ?? getDetectedCliDefaultModel(agentDetection, transport);
-      const normalized = normalizeCliReasoningEffortForModel(
-        settings.reasoningEffort,
-        selectedModel,
-        models,
-        DEFAULT_CLI_REASONING_EFFORTS[transport],
-        transport
-      );
-      if (normalized !== settings.reasoningEffort) {
-        void setCliReasoningEffort(transport, normalized).catch((error) => {
-          console.error('[useChatRouteControls] Failed to normalize CLI reasoning effort:', error);
-        });
-      }
-      if (models.length > 0) {
-        const normalizedTier = normalizeCliServiceTierForModel(
-          settings.serviceTier,
-          selectedModel,
-          models
-        );
-        if (normalizedTier !== settings.serviceTier) {
-          void setCliServiceTier(transport, normalizedTier).catch((error) => {
-            console.error('[useChatRouteControls] Failed to normalize CLI service tier:', error);
-          });
-        }
-        const normalizedPersonality = normalizeCliPersonalityForModel(
-          settings.personality,
-          transport,
-          selectedModel,
-          models
-        );
-        if (normalizedPersonality !== settings.personality) {
-          void setCliPersonality(transport, normalizedPersonality).catch((error) => {
-            console.error('[useChatRouteControls] Failed to normalize CLI personality:', error);
-          });
-        }
-      }
-    }
-  }, [
-    agentDetection,
-    cliModelSettings,
-    hostedBrowserRuntime,
-    setCliPersonality,
-    setCliReasoningEffort,
-    setCliServiceTier,
-  ]);
-
-  useEffect(() => {
     if (!isOpen || activeAssistantRoute?.kind !== 'provider') return;
     if (providerStatuses[activeAssistantRoute.provider]?.isConfigured) return;
     const refreshKey = activeAssistantRoute.provider;
@@ -397,12 +339,15 @@ export function useChatRouteControls({
 
   useEffect(() => {
     if (!isOpen || hostedBrowserRuntime) return;
-    void refreshAgentDetection?.();
+    void refreshAgentDetection?.(undefined, { useCache: true });
   }, [hostedBrowserRuntime, isOpen, refreshAgentDetection]);
 
   useEffect(() => {
     if (!authHydrated && hasDesktopAuthBridge()) return;
-    void refreshHostedRouteReadiness?.();
+    void refreshHostedRouteReadiness?.({
+      useCache: true,
+      authKey: `${String(authHydrated)}:${authStatus}`,
+    });
   }, [authHydrated, authStatus, isOpen, refreshHostedRouteReadiness]);
 
   const renderAssistantRouteSelector = () => {

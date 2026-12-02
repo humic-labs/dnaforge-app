@@ -1,4 +1,4 @@
-import type { ImportDestination } from '../workspace-loader/public/resolve-import-destination';
+import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 
 export type ImportItemTarget =
   | { kind: 'default' }

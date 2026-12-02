@@ -1962,4 +1962,62 @@ describe('useAssemblySegmentRouter', () => {
     unmount();
     canvas.remove();
   });
+
+  it('rejects stale in-flight sequence windows after switching assemblies and surfaces IPC failures via onTrackError', async () => {
+    let resolveStaleWindow!: (value: ReturnType<typeof sequenceWindowResponse>) => void;
+    mockGetSequenceWindow.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStaleWindow = resolve;
+        })
+    );
+    const onTrackError = vi.fn();
+    const configsA = [config('chr1'), config('chr11')];
+    const configsB = [
+      {
+        ...config('chr1'),
+        source: { ...config('chr1').source, sourcePath: '/data/assembly-b/chr1.gff3.gz' },
+        manifest: {
+          ...config('chr1').manifest,
+          fastaPath: '/data/assembly-b/chr1.fa',
+          faiPath: '/data/assembly-b/chr1.fa.fai',
+          gffPath: '/data/assembly-b/chr1.gff3.gz',
+          tbiPath: '/data/assembly-b/chr1.gff3.gz.tbi',
+        },
+      },
+    ];
+
+    const { result, rerender, unmount } = renderHook(
+      ({ configs }: { configs: AssemblySessionChromConfig[] }) =>
+        useAssemblySegmentRouter({
+          rendererAssembly: assembly,
+          sessionConfigs: configs,
+          containerWidth: 1000,
+          enabled: true,
+          onTrackError,
+        }),
+      { initialProps: { configs: configsA } }
+    );
+
+    act(() => {
+      result.current.onCamera({ start: 100_000, end: 110_000 }, { immediate: false });
+    });
+    await waitFor(() => expect(mockGetSequenceWindow).toHaveBeenCalledTimes(1));
+
+    rerender({ configs: configsB });
+    await act(async () => {
+      resolveStaleWindow(
+        sequenceWindowResponse({ chrom: 'chr1', start: 0, end: 524_288, generation: 1 }, 'A')
+      );
+      await flushMicrotasks();
+    });
+    expect(result.current.sequenceWindow).toBeNull();
+
+    mockGetSequenceWindow.mockRejectedValueOnce(new Error('FASTA read failed'));
+    act(() => {
+      result.current.onCamera({ start: 100_000, end: 110_000 }, { immediate: false });
+    });
+    await waitFor(() => expect(onTrackError).toHaveBeenCalledWith('sequence', 'FASTA read failed'));
+    unmount();
+  });
 });

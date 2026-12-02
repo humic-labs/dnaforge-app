@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPrimerArtifactOwner } from './primer-artifact-owner';
-import { buildPrimerArtifact, serializePrimerArtifact } from './primer-artifact';
+import { buildPrimerArtifact, serializePrimerArtifact } from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
 
 const workspaceRoot = '/projects/review-project';
 const artifactPath = `${workspaceRoot}/Attached primers/YHIM-EXT-F.primer.json`;

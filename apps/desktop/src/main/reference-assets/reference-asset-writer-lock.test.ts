@@ -125,6 +125,36 @@ describe('reference asset writer lock process boundary', () => {
     await expect(lease.acceptReconciledCommit()).resolves.toBeUndefined();
     await expect(lease.release()).resolves.toBeUndefined();
   });
+
+  it('forwards explicit allowed commit roots to the lock helper', async () => {
+    const root = await temporaryRoot();
+    const publicationRoot = await temporaryRoot();
+    const argsFile = join(root, 'args.json');
+    const lease = await acquireReferenceAssetWriterLock(
+      root,
+      nodeHelper(
+        `
+          const fs = require('node:fs');
+          const readline = require('node:readline');
+          fs.writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(1)));
+          process.stdout.write('{"event":"locked"}\\n');
+          readline.createInterface({ input: process.stdin }).on('line', (line) => {
+            const command = JSON.parse(line);
+            if (command.command === 'release') {
+              process.stdout.write('{"event":"released"}\\n', () => process.exit(0));
+            }
+          });
+        `,
+        1_000
+      ),
+      { allowedCommitRoots: [publicationRoot] }
+    );
+
+    await expect(lease.release()).resolves.toBeUndefined();
+    const argv = JSON.parse(await readFile(argsFile, 'utf8')) as string[];
+    expect(argv).toContain('--allowed-commit-root');
+    expect(argv).toContain(publicationRoot);
+  });
 });
 
 async function temporaryRoot(): Promise<string> {

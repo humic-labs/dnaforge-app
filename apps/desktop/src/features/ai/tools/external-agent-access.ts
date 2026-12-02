@@ -17,7 +17,7 @@ import {
   normalizeAllowedHost,
   type McpHttpStatus,
 } from '../../../shared/mcp-http';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   externalMcpClientSnippets,
   externalMcpHttpSnippets,

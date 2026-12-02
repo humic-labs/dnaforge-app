@@ -4,7 +4,7 @@ import { userMessage } from '@waypoint/user-messages';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Tab } from '../../canvas/public/types';
+import type { Tab } from '../../canvas/types';
 
 const mocks = vi.hoisted(() => ({
   sessions: new Map<
@@ -86,11 +86,11 @@ vi.mock('../../entity-details/editing-sessions', () => ({
   peekEntityDetailsSession: (id: string) => mocks.sessions.get(id),
   findUnsettledEntityDetailsSession: () => undefined,
 }));
-vi.mock('../public/use-actionable-pending-refs', () => ({
+vi.mock('../use-actionable-pending-refs', () => ({
   useActionablePendingRefs: () => ({ refs: [], reload: async () => {} }),
 }));
 vi.mock('../../../services/lims-entity-mutations', () => ({ updateLimsEntity: mocks.update }));
-vi.mock('../../canvas/public/store', () => ({
+vi.mock('../../canvas/store', () => ({
   useCanvasStore: Object.assign(
     (
       selector: (state: {
@@ -112,7 +112,7 @@ vi.mock('../../../lib/readable-content-telemetry', () => ({
   commitReadableContent: vi.fn(),
   failReadableContent: vi.fn(),
 }));
-vi.mock('../../../shared/unsaved-draft-recovery', () => ({
+vi.mock('../../../lib/unsaved-draft-recovery', () => ({
   fingerprintText: (value: string) => value,
   useUnsavedDraftRecovery: vi.fn(),
 }));

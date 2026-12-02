@@ -61,6 +61,7 @@ export interface RemoteGenomicsTransportProvider {
 
 type RemoteSourceRequest = RemoteAlignmentConnectRequestV1 | RemoteSignalConnectRequestV1;
 type RemoteSourceMaterialization = RemoteAlignmentMaterializationV1 | RemoteSignalMaterializationV1;
+const NATIVE_RANGE_PROXY_USER = 'dnaforge-source';
 type RemoteSourceLocator = RemoteAlignmentLocatorV1 | RemoteSignalLocatorV1;
 type RemoteSourceGeneration = {
   readonly alignment?: RemoteFileReceiptV1;
@@ -259,14 +260,16 @@ export class RemoteGenomicsRuntime {
         runtimeStatus: this.statusFor(source),
       };
       if ('bamUrl' in transport) {
-        const alignmentExtension = transport.bamUrl.toLowerCase().includes('.cram')
-          ? '.cram'
-          : '.bam';
+        const alignmentExtension = remoteAlignmentExtension(transport.bamUrl);
         return {
           ...transport,
           ...common,
           bamUrl: `${baseUrl}/alignment${alignmentExtension}`,
-          ...(transport.tileBaseUrl ? { tileBaseUrl: `${baseUrl}/compute` } : {}),
+          ...(transport.tileBaseUrl
+            ? { tileBaseUrl: `${baseUrl}/compute` }
+            : {
+                nativeBamUrl: `http://${NATIVE_RANGE_PROXY_USER}:${source.sourceId}@127.0.0.1:${gatewayPort}/external/range-proxy/source${alignmentExtension}`,
+              }),
           indexPath: source.stableIndexPath!,
           ...(transport.bigWigUrl ? { bigWigUrl: `${baseUrl}/signal.bigWig` } : {}),
         };
@@ -849,18 +852,27 @@ export class RemoteGenomicsRuntime {
     const match = /^\/v1\/([^/]+)\/(alignment\.(?:bam|cram)|signal\.bigWig)$/u.exec(
       request.url?.split('?', 1)[0] ?? ''
     );
-    if (!match || (request.method !== 'GET' && request.method !== 'HEAD')) {
+    const nativeAlignment = /^\/external\/range-proxy\/source\.(bam|cram)$/u.exec(
+      request.url ?? ''
+    );
+    if ((!match && !nativeAlignment) || (request.method !== 'GET' && request.method !== 'HEAD')) {
       response.writeHead(404).end();
       return;
     }
-    const sourceId = match[1];
-    const resourcePath = match[2];
+    const sourceId = nativeAlignment
+      ? nativeRangeSourceId(request.headers.authorization)
+      : match?.[1];
+    const resourcePath = nativeAlignment ? `alignment.${nativeAlignment[1]}` : match?.[2];
     if (!sourceId || !resourcePath) {
-      response.writeHead(404).end();
+      if (nativeAlignment) {
+        response.writeHead(401, { 'www-authenticate': 'Basic realm="DNAForge alignment"' }).end();
+      } else {
+        response.writeHead(404).end();
+      }
       return;
     }
     const source = this.sourcesById.get(sourceId);
-    if (!source || source.stopped) {
+    if (!source || source.stopped || (nativeAlignment && source.leases.size === 0)) {
       response.writeHead(404).end();
       return;
     }
@@ -882,7 +894,11 @@ export class RemoteGenomicsRuntime {
                 ? transport.bamUrl
                 : undefined
               : transport.bigWigUrl;
-          if (!upstreamUrl) {
+          if (
+            !upstreamUrl ||
+            (nativeAlignment &&
+              resourcePath !== `alignment${remoteAlignmentExtension(upstreamUrl)}`)
+          ) {
             response.writeHead(404).end();
             return;
           }
@@ -1351,6 +1367,18 @@ function retryableRemoteFailure(code: RemoteSshFailureCode): boolean {
 
 function safeErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function remoteAlignmentExtension(url: string): '.bam' | '.cram' {
+  return url.toLowerCase().includes('.cram') ? '.cram' : '.bam';
+}
+
+function nativeRangeSourceId(authorization: string | undefined): string | undefined {
+  const basic = /^Basic ([A-Za-z0-9+/]+={0,2})$/iu.exec(authorization ?? '');
+  if (!basic) return undefined;
+  const credentials = Buffer.from(basic[1], 'base64').toString('utf8');
+  const prefix = `${NATIVE_RANGE_PROXY_USER}:`;
+  return credentials.startsWith(prefix) ? credentials.slice(prefix.length) : undefined;
 }
 
 function proxyHeaders(headers: IncomingHttpHeaders): IncomingHttpHeaders {

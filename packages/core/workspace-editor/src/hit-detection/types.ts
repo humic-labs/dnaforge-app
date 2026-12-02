@@ -82,7 +82,7 @@ export interface HitDetectionConfig {
   rowHeight: number;
   showResidueNumbers?: boolean;
   cdsDetailProgress?: number;
-  cdsZoomPresentation?: import('@waypoint/platform').CdsZoomPresentation;
+  cdsZoomPresentation?: import('@waypoint/sequence-utils/rendering').CdsZoomPresentation;
   lodLevel?: 'detail' | 'feature' | 'density';
 }
 

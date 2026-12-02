@@ -3,7 +3,7 @@ import { MANAGED_DNA_FILE_EXTENSIONS } from '@waypoint/sequence-utils/sequence-f
 import {
   DNA_SEQUENCE_IMPORT_FILE_FILTERS,
   WORKSPACE_IMPORT_FILE_FILTERS,
-} from './public/import-file-filters';
+} from './import-file-filters';
 
 it('general workspace import allows every document type in its default native filter', () => {
   expect(WORKSPACE_IMPORT_FILE_FILTERS[0]).toEqual({ name: 'All files', extensions: ['*'] });

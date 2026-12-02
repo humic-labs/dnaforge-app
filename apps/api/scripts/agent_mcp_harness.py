@@ -26,26 +26,26 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from src.agent_workflow_harness.assay_summaries import (
+from tests.agent_workflow_harness.assay_summaries import (
     build_design_tool_smoke_assay,
     build_desktop_agent_workflow_assay,
     build_fake_renderer_contract_assay,
     build_mini_design_workflow_assay,
     build_ui_effect_smoke_assay,
 )
-from src.agent_workflow_harness.closed_loop import (
+from tests.agent_workflow_harness.closed_loop import (
     build_closed_loop_add_design_region_assay,
     build_closed_loop_create_design_assay,
     build_closed_loop_draft_design_assembly_assay,
     build_closed_loop_import_sequence_assay,
     build_closed_loop_open_tab_assay,
 )
-from src.agent_workflow_harness.contract_smoke import (
+from tests.agent_workflow_harness.contract_smoke import (
     RETAINED_RENDERER_TOOLS,
     run_mcp_contract_smoke,
     run_mcp_security_rejection_checks,
 )
-from src.agent_workflow_harness.desktop_workflows import (
+from tests.agent_workflow_harness.desktop_workflows import (
     check_desktop_closed_loop_create_design_flow,
     check_desktop_closed_loop_import_sequence_flow,
     check_desktop_closed_loop_open_tab_flow,
@@ -55,8 +55,8 @@ from src.agent_workflow_harness.desktop_workflows import (
     check_workspace_git_status,
     observe_desktop_ui,
 )
-from src.agent_workflow_harness.fake_renderer import start_fake_renderer
-from src.agent_workflow_harness.runtime import (
+from tests.agent_workflow_harness.fake_renderer import start_fake_renderer
+from tests.agent_workflow_harness.runtime import (
     DESKTOP_BUILD_HINT,
     HarnessFailure,
     copy_artifacts,
@@ -79,11 +79,11 @@ from src.agent_workflow_harness.runtime import (
     wait_for_health,
     write_desktop_build_env,
 )
-from src.agent_workflow_harness.stdio_client import (
+from tests.agent_workflow_harness.stdio_client import (
     MCPClientFailure,
     start_mcp_companion,
 )
-from src.agent_workflow_harness.stdio_client import (
+from tests.agent_workflow_harness.stdio_client import (
     MCPStdioClient as SharedMCPStdioClient,
 )
 
@@ -502,7 +502,7 @@ def run_mcp_checks(
         )
 
     if include_external_assays:
-        from src.agent_workflow_harness.external_resources_assays import (
+        from tests.agent_workflow_harness.external_resources_assays import (
             run_external_resources_assays,
         )
 

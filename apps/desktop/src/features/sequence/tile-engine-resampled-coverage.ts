@@ -270,12 +270,13 @@ export function applyReadsDerivedCoverage(args: {
     args;
   const delta = new Int32Array(totalBins + 1);
   for (const rec of records) {
+    if (rec.end <= rec.start) continue;
     let d0 = Math.floor((rec.start - signalStart) / outBin);
-    let d1 = Math.floor((rec.end - signalStart) / outBin);
+    let d1 = Math.ceil((rec.end - signalStart) / outBin);
+    if (d1 <= 0 || d0 >= totalBins) continue;
     if (d0 < 0) d0 = 0;
-    if (d0 >= totalBins) continue;
-    if (d1 < d0) d1 = d0;
     if (d1 > totalBins) d1 = totalBins;
+    if (d1 <= d0) continue;
     delta[d0] += 1;
     delta[d1] -= 1;
   }

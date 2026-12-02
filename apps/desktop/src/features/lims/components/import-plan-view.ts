@@ -6,7 +6,7 @@ import {
   type LimsImportPlanColumn,
   type LimsImportPlanRecord,
   type LimsSchemaDefinitionView,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type { FieldMappingOption } from './FieldMappingPicker';
 
 export interface ImportPlanView {

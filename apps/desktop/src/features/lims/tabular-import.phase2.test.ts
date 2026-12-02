@@ -5,7 +5,7 @@ vi.mock('../../main/auth/session-store', () => ({
 }));
 import type Database from 'better-sqlite3';
 import { createLimsTestBridge } from '../../main/__tests__/lims-bridge-for-db';
-import { SHEET_VERDICTS } from '../../shared/lims';
+import { SHEET_VERDICTS } from '@waypoint/scientific-artifacts/shared/lims';
 import type { PlatformBridge } from '../../platform/index';
 import { build187SheetWorkbook, STRAINS_ROWS } from './__fixtures__/messy-workbook';
 

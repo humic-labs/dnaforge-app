@@ -167,18 +167,6 @@ import type {
   AgentAttachmentReadRequest,
   AgentAttachmentReadResult,
 } from '../shared/agent-attachments';
-import type {
-  FileActivationDelivery,
-  FileAssociationDefaultRequestResult,
-  FileAssociationHandlerStatus,
-  MaterializeQuickLookPackageRequest,
-  PrepareQuickLookPackageRequest,
-  PromoteQuickLookPackageRequest,
-  PromoteQuickLookPackageResult,
-  QuickLookPackageReceipt,
-} from '../shared/file-association-ipc';
-import type { FileAssociationFamilyId } from '../shared/file-associations';
-
 import type { AdmittedTextFileReadRequest } from '../shared/admitted-file-read';
 import type { UpdateInstallResult, UpdateSimulationArguments } from '../shared/update-ipc';
 import type { PrepackedAnnotationSceneLoadInput } from '@waypoint/genome-renderer';
@@ -269,6 +257,7 @@ import type {
   CreateEmptyWorkspaceResult,
   ImportContentRequest,
   ImportFileRequest,
+  ImportFileAsWorkspaceRequest,
   ImportFileResult,
   ImportManagedWorkspaceRequest,
   ImportManagedWorkspaceResult,
@@ -449,7 +438,7 @@ import type {
 import type {
   ExternalProviderSourceRequest,
   ExternalProviderSourceResult,
-} from '../shared/benchling-migration-raw-source';
+} from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import type {
   MigrationRenderValidationRequest,
   MigrationRenderValidationResponse,
@@ -509,7 +498,7 @@ import type {
   LimsEntityHistoryEntry,
   LimsAuditRow,
   LimsSchemaRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   AgentAuthEnvelopeShape,
   AgentAuthOptionsShape,
@@ -551,6 +540,9 @@ export type * from '../shared/agent-capability-controls';
 export interface PlatformBridge {
   entityDiscovery: import('../shared/ipc/contract').ClientOf<
     typeof import('../shared/ipc/entity-discovery.contract').entityDiscoveryContract
+  >;
+  entityReconcile?: import('../shared/ipc/contract').ClientOf<
+    typeof import('../shared/ipc/entity-reconcile.contract').entityReconcileContract
   >;
   notebook: {
     migrateLegacyProjectFiles(request: {
@@ -612,19 +604,9 @@ export interface PlatformBridge {
   scientificObjects: import('../shared/ipc/contract').ClientOf<
     typeof import('../shared/ipc/scientific-objects.contract').scientificObjectsContract
   >;
-  fileAssociations: {
-    takePendingActivations(): Promise<FileActivationDelivery[]>;
-    materializeQuickLookPackage(
-      request: MaterializeQuickLookPackageRequest
-    ): Promise<QuickLookPackageReceipt>;
-    prepareQuickLookPackage(request: PrepareQuickLookPackageRequest): Promise<boolean>;
-    promoteQuickLookPackage(
-      request: PromoteQuickLookPackageRequest
-    ): Promise<PromoteQuickLookPackageResult>;
-    onOpenFiles(callback: (deliveries: FileActivationDelivery[]) => void): () => void;
-    queryHandlers(): Promise<FileAssociationHandlerStatus[]>;
-    requestDefault(familyId: FileAssociationFamilyId): Promise<FileAssociationDefaultRequestResult>;
-  };
+  fileAssociations: ClientOf<
+    typeof import('../shared/ipc/file-associations.contract').fileAssociationsContract
+  >;
   db: ArtifactDatabase &
     import('../shared/ipc/contract').ClientOf<
       typeof import('../shared/ipc/db.contract').dbContract
@@ -977,9 +959,9 @@ export interface PlatformBridge {
     previewSequenceImport(
       request: SequenceImportPreviewRequest
     ): Promise<SequenceImportPreviewResult>;
-    importFileAsNewWorkspace(request: {
-      sourcePath: string;
-    }): Promise<ImportManagedWorkspaceResult>;
+    importFileAsNewWorkspace(
+      request: ImportFileAsWorkspaceRequest
+    ): Promise<ImportManagedWorkspaceResult>;
     registerImportedSequence(
       request: RegisterImportedSequenceRequest
     ): Promise<RegisterImportedSequenceResult>;
@@ -1177,6 +1159,7 @@ export interface PlatformBridge {
     setPosition(x: number, y: number): Promise<void>;
     getSize(): Promise<{ width: number; height: number }>;
     getPosition(): Promise<{ x: number; y: number }>;
+    getDisplayColorSpace(): Promise<import('../shared/ipc/window.contract').WindowDisplayColorSpace | null>;
     setZoomLevel(level: number): Promise<import('../shared/window-zoom').WindowZoomResult>;
   };
   on<C extends GenericMainSendChannel>(

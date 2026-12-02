@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { parseExternalProviderSourceRequest } from './benchling-migration-raw-source';
+import { parseExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 
 describe('parseExternalProviderSourceRequest', () => {
   it('accepts only the three identity fields', () => {

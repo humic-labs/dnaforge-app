@@ -1,3 +1,4 @@
+import { SOURCE_DOCUMENT_MARKER_PATH } from '../shared/source-document-package';
 import { platform } from '../platform';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { isTextSequenceFileKind } from '../shared/catalog-file-kind';
@@ -42,7 +43,7 @@ import { reconcileNativeScientificPackage } from './native-scientific-package-re
 import { withRendererWorkspaceMutation } from './workspace-mutation-transaction';
 import { reconcileSequencePackageCatalogEntity } from './sequence-package-catalog-reconcile';
 import { getTabTypeForFile } from '../utils/fileTypes';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { reconcileAcceptedScientificProjections } from './reconcile-scientific-projections';
 import { reportEntityMigrationIssues } from './workspace-reconcile-report';
 
@@ -222,6 +223,7 @@ async function reconcileWorkspaceRootWithinMutation(
     } else {
       try {
         const discovery = await discoverArtifacts({
+          deferNewSequenceHashes: Boolean(options.mutationToken),
           rootPath,
           knownFiles: knownFiles
             .filter((file) => file.status !== 'historical' && file.file_kind !== 'folder')
@@ -328,6 +330,7 @@ const MAX_FILES = 10000;
 const MAX_DEPTH = 40;
 
 type PendingRegistryFile = Readonly<{
+  discoveryRevision?: string;
   path: string;
   fileKind: string;
   entityType: CatalogEntityType;
@@ -480,6 +483,7 @@ async function reconcileWorkspaceProjection(
       if (isTextSequenceFileKind(candidate.fileKind)) {
         currentRegistryFiles.push({ path: candidate.path, contentHash: candidate.contentHash });
         pendingRegistryFiles.push({
+          discoveryRevision: candidate.discoveryRevision,
           path: candidate.path,
           fileKind: candidate.fileKind,
           entityType,
@@ -532,6 +536,7 @@ async function reconcileWorkspaceProjection(
         fileKind: file.fileKind,
         workspaceRoot: rootPath,
         contentHash: file.contentHash,
+        discoveryRevision: file.discoveryRevision,
         sizeBytes: file.sizeBytes,
         modifiedAt: file.modifiedAt,
         metadata: { discoveredFrom: 'workspace-main-projection' },
@@ -604,6 +609,11 @@ async function reconcileWorkspaceRootByFsWalk(
   }): Promise<void> {
     const { entry, entryPath, dirPath, depth, sequencePackageRoot, scanDirectory } = args;
     if (EXCLUDED_DIRS.has(entry.name)) return;
+    if (
+      entry.name === 'original' &&
+      (await platform().fs.exists(dirPath + '/' + SOURCE_DOCUMENT_MARKER_PATH))
+    )
+      return;
     const metaPath = `${entryPath}/${NOTEBOOK_PACKAGE_MARKER_DIR}/${NOTEBOOK_PACKAGE_META_NAME}`;
     let isNotebookPackage = false;
     try {

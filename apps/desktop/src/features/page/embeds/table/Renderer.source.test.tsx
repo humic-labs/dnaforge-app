@@ -5,7 +5,7 @@ import { TableRenderer } from './Renderer';
 import { TablePanel } from './components/TablePanel';
 import { useTableStore } from './store/tableStore';
 import { usePageStore } from '../../store';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 import type { TableData } from './types';
 import type { TableOperationObservation } from '../../../../shared/table-notebook-observation';
 vi.mock('../../../../lib/analytics', async (original) => ({
@@ -23,7 +23,7 @@ vi.mock('../../store', async () => {
   const { create } = await import('zustand');
   return { usePageStore: create(() => ({ dirtyIds: new Set<string>() })) };
 });
-vi.mock('../../../canvas/public/store', async () => {
+vi.mock('../../../canvas/store', async () => {
   const { create } = await import('zustand');
   return {
     useCanvasStore: create(() => ({

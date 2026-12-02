@@ -7,19 +7,18 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from src import annotation_provisioning as provisioning
 from src.annotation.provisioning_lock import AnnotationInstallationLease
-from src.annotation_provisioning_contract import (
+from src.control_plane import ControlPlaneStore
+from src.operation_kinds import (
+    ANNOTATION_PROVISIONING_OPERATION_KIND,
+)
+from src.operation_kinds.annotation_provisioning import executor as provisioning
+from src.operation_kinds.annotation_provisioning.contract import (
     AnnotationProvisioningInput,
     AnnotationProvisioningResult,
     AnnotationProvisioningSubmission,
     current_annotation_provisioning_input,
     prepare_annotation_provisioning_submission,
-)
-from src.control_plane import ControlPlaneStore
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
-from src.operation_kinds import (
-    ANNOTATION_PROVISIONING_OPERATION_KIND,
 )
 from src.operations import (
     ActorKind,
@@ -31,6 +30,7 @@ from src.operations import (
     OperationPrincipal,
     OperationState,
 )
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 from tests.managed_operation_kinds import bind_test_executors
 
 

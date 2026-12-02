@@ -306,10 +306,12 @@ describe('migration recovery authority', () => {
       now: () => NOW,
     });
     cleanup.push(async () => {
-      const { running } = coordinator as unknown as {
-        running: Map<string, Promise<MigrationRun>>;
+      const { runs } = coordinator as unknown as {
+        runs: Map<string, { operations: { running: Promise<MigrationRun> | null } }>;
       };
-      await Promise.all(running.values());
+      await Promise.all(
+        [...runs.values()].flatMap((state) => (state.operations.running ? [state.operations.running] : []))
+      );
     });
     await coordinator.resume(failed.id);
     await vi.waitFor(

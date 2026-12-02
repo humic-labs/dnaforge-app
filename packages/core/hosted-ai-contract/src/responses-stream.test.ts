@@ -63,6 +63,55 @@ describe('reading a provider Responses stream', () => {
     const { stream } = streamOf('event: response.output_text.delta\ndata: not json\n\n');
     await expect(collect(stream, 1)).rejects.toThrow(ResponsesStreamError);
   });
+
+  it('handles CRLF frame boundaries split across chunk boundaries', async () => {
+    const first = 'event: response.output_text.delta\r\ndata: {"type":"response.output_text.delta","delta":"a"}\r\n\r';
+    const second = '\nevent: response.completed\r\ndata: {"type":"response.completed"}\r\n\r\n';
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(first));
+        controller.enqueue(encoder.encode(second));
+        controller.close();
+      },
+    });
+    const frames = [];
+    for await (const item of readResponsesFrames(stream)) frames.push(item);
+    expect(frames.map((item) => item.type)).toEqual([
+      'response.output_text.delta',
+      'response.completed',
+    ]);
+  });
+
+  it('flushes a trailing EOF frame without a terminal blank line', async () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('event: response.completed\ndata: {"type":"response.completed","ok":true}')
+        );
+        controller.close();
+      },
+    });
+    const frames = [];
+    for await (const item of readResponsesFrames(stream)) frames.push(item);
+    expect(frames).toEqual([
+      { type: 'response.completed', data: { type: 'response.completed', ok: true } },
+    ]);
+  });
+
+  it('enforces bounded frame and response byte ceilings', async () => {
+    const encoder = new TextEncoder();
+    const oversized = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(`data: {"x":"${'a'.repeat(2 * 1024 * 1024 + 32)}"}\n\n`)
+        );
+        controller.close();
+      },
+    });
+    await expect(collect(oversized, 1)).rejects.toThrow(/byte limit/i);
+  });
 });
 
 describe('reading reported usage', () => {
@@ -158,5 +207,28 @@ describe('assembling a tool call', () => {
     assembler.opened(opened);
     assembler.delta({ item_id: 'fc_1', delta: 'not json' });
     expect(() => assembler.closed(opened)).toThrow(/not JSON/u);
+  });
+
+  it('keys concurrent tool calls without item.id by call_id and rejects calls missing both', () => {
+    const assembler = new ToolCallAssembler();
+    assembler.opened({
+      item: { type: 'function_call', call_id: 'call_a', name: 'tool_a' },
+    });
+    assembler.opened({
+      item: { type: 'function_call', call_id: 'call_b', name: 'tool_b' },
+    });
+    assembler.delta({ call_id: 'call_a', delta: '{"a":1}' });
+    assembler.delta({ call_id: 'call_b', delta: '{"b":2}' });
+
+    expect(
+      assembler.closed({ item: { type: 'function_call', call_id: 'call_a', name: 'tool_a' } })
+    ).toEqual({ callId: 'call_a', name: 'tool_a', input: { a: 1 } });
+    expect(
+      assembler.closed({ item: { type: 'function_call', call_id: 'call_b', name: 'tool_b' } })
+    ).toEqual({ callId: 'call_b', name: 'tool_b', input: { b: 2 } });
+
+    expect(() =>
+      assembler.opened({ item: { type: 'function_call', name: 'nameless_id' } })
+    ).toThrow(ResponsesStreamError);
   });
 });

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../shared/entity-schema';
-import { parseLimsSchemaFields } from '../shared/lims';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
+import { parseLimsSchemaFields } from '@waypoint/scientific-artifacts/shared/lims';
 
 export function readEntitySchemaSnapshotInDb(
   db: Database.Database,

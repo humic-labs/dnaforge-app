@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
-import { limsEntityFromRow, type LimsEntity, type LimsEntityRow } from '../shared/lims';
-import { isEntityRecordArtifactProjection } from '../shared/registry-file-types';
+import { limsEntityFromRow, type LimsEntity, type LimsEntityRow } from '@waypoint/scientific-artifacts/shared/lims';
+import { isEntityRecordArtifactProjection } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
-import { PRIMER_ARTIFACT_SCHEMA } from '../shared/primer-artifact-schema';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { PRIMER_ARTIFACT_SCHEMA } from '@waypoint/scientific-artifacts/shared/primer-artifact-schema';
 import { isSequencePackageFileKind } from '../db/sequence-package-contract';
 import { isWorkspaceSyncRemoteUuid } from './workspace-sync-remote-id';
 import { semanticManagedSequenceProjectionFields } from '../shared/managed-sequence-registry-projection';

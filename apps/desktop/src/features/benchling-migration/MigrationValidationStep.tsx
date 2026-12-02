@@ -1,6 +1,10 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useRef, useState } from 'react';
 import { CheckIcon, SpinnerIcon } from '../../components/icons/glyphs';
+import {
+  doesLinkedItemRecoveryBlockUnlock,
+  isActiveLinkedItemRecoveryState,
+} from '../../shared/benchling-migration';
 import type {
   BenchlingMigrationCreatedObjectView,
   BenchlingMigrationLinkedItemRecoveryLocationKind,
@@ -48,12 +52,7 @@ export function ValidationStep({
   ) => Promise<unknown> | void;
 }) {
   const linkedItemRecoveryState = run.linkedItemRecovery?.state;
-  const recoveryBlocksUnlock =
-    linkedItemRecoveryState === 'copying' ||
-    linkedItemRecoveryState === 'parsing' ||
-    linkedItemRecoveryState === 'reconciling' ||
-    linkedItemRecoveryState === 'validating' ||
-    linkedItemRecoveryState === 'failed';
+  const recoveryBlocksUnlock = doesLinkedItemRecoveryBlockUnlock(linkedItemRecoveryState);
   const initialLinkedItemAttemptCount =
     report?.version === 2 ? (report.linkedItemRecovery?.evidence.attempts.length ?? 0) : 0;
   const [showLinkedItemRecovery, setShowLinkedItemRecovery] = useState(
@@ -160,11 +159,8 @@ export function ValidationStep({
       ? latestLinkedItemAttempt
       : null;
   const linkedItemImportIsActive =
-    run.linkedItemRecovery !== null &&
-    run.linkedItemRecovery !== undefined &&
-    run.linkedItemRecovery.mode !== 'workspace_append' &&
-    run.linkedItemRecovery.state !== 'completed' &&
-    run.linkedItemRecovery.state !== 'failed';
+    run.linkedItemRecovery?.mode !== 'workspace_append' &&
+    isActiveLinkedItemRecoveryState(run.linkedItemRecovery?.state);
 
   if (completedLinkedItemAttempt) {
     return (

@@ -8,12 +8,12 @@ const mocks = vi.hoisted(() => ({
   preview: vi.fn(),
 }));
 
-vi.mock('../../assembly/public/historical-component-workflow', () => ({
+vi.mock('../../assembly/historical-component-workflow', () => ({
   listHistoricalAssemblyComponents: mocks.list,
   inspectHistoricalAssemblyStageTarget: mocks.inspect,
   previewHistoricalAssemblyComponentStage: mocks.preview,
 }));
-vi.mock('../../assembly/public/accepted-reopen', () => ({
+vi.mock('../../assembly/accepted-reopen', () => ({
   parseAcceptedAssemblyPayload: (value: unknown) => value,
   acceptedAssemblyVersionFromSidecar: (value: { acceptedAssemblyVersionId: string }) => ({
     id: value.acceptedAssemblyVersionId,

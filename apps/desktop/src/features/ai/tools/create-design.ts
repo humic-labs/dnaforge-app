@@ -2,16 +2,16 @@
                                                                          
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useDesignStore } from '../../design/public/store';
 import type { AssemblyMethod } from '../../design/public/types';
 import { canonicalGoldenGateEnzymeName } from '@waypoint/sequence-utils';
 import { createDesignMutationClaim } from './agent-mutation';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { ensureDesignArtifact } from '../../design/public/materialize-design-artifact';
+import { ensureDesignArtifact } from '../../design/materialize-design-artifact';
 import {
   resolveExplicitProjectRoot,
   soleWritableProjectRoot,

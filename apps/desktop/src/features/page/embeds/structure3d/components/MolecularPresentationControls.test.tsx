@@ -112,7 +112,7 @@ vi.mock('../store', () => ({
 vi.mock('../../../../../db/entity-references', () => ({
   getEntityReferenceByLocator: vi.fn().mockResolvedValue(null),
 }));
-vi.mock('../../../../agent-bridge/public/structure-tools', () => ({
+vi.mock('../../../../agent-bridge/structure-tools/index', () => ({
   handleMolSaveView: fixture.save,
 }));
 vi.mock('../../../molecular-presentation-notebook', () => ({
@@ -122,7 +122,7 @@ vi.mock('../../../../ai/public/navigate-to-reference', () => ({
   navigateToReference: fixture.navigate,
 }));
 
-vi.mock('../../../../molecular-documents/public/services', () => ({
+vi.mock('../../../../molecular-documents/services', () => ({
   inspectMolecularDocumentBinding: fixture.binding,
 }));
 

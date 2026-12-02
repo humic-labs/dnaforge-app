@@ -1,5 +1,9 @@
 import { APP_BUILD } from './app-build';
 import type { ToolErrorReasonCode } from '../shared/tool-error-reasons';
+import 'posthog-js/dist/dead-clicks-autocapture';
+import 'posthog-js/dist/exception-autocapture';
+import 'posthog-js/dist/posthog-recorder';
+import 'posthog-js/dist/web-vitals';
 import posthog, { type CapturedNetworkRequest } from 'posthog-js/lib/src/entrypoints/module.es';
 import { failLoudlyOnTelemetryContractViolation } from '../shared/telemetry-contract-violation';
 import {
@@ -299,6 +303,7 @@ export function buildDesktopPostHogConfig(
 
     request_batching: true,
     disable_session_recording: false,
+    disable_external_dependency_loading: true,
     capture_exceptions: {
       capture_unhandled_errors: true,
       capture_unhandled_rejections: true,

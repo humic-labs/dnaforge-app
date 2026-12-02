@@ -222,4 +222,27 @@ describe('confirmButton (derived label/enabled/reason)', () => {
     expect(b.enabled).toBe(false);
     expect(b.reason?.toLowerCase()).toContain('conflict');
   });
+
+  it('replace-source-preview applies latest state destination without reading stale closure targets and tolerates empty replacements', () => {
+    const initial = state({
+      destination: { kind: 'existing-root', rootPath: '/ws-updated' },
+      destinationChosen: true,
+      items: [item('ambiguous.fa')],
+    });
+    const replaced = wizardReducer(initial, {
+      type: 'replace-source-preview',
+      sourcePath: '/drop/ambiguous.fa',
+      items: [item('ambiguous.fa')],
+      applyDefaultDestination: true,
+    });
+    expect(replaced.items[0].target).toEqual({ kind: 'existing-root', rootPath: '/ws-updated' });
+
+    const emptyReplaced = wizardReducer(initial, {
+      type: 'replace-source-preview',
+      sourcePath: '/drop/ambiguous.fa',
+      items: [],
+      applyDefaultDestination: true,
+    });
+    expect(emptyReplaced.items).toEqual([]);
+  });
 });

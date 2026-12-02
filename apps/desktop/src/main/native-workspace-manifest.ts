@@ -14,13 +14,13 @@ import {
   type NativeWorkspaceManifestEntityV2,
   type NativeWorkspaceManifestV2,
 } from '../shared/native-workspace-manifest';
-import { isAbsolutePathLike } from '../shared/path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { NativeWorkspaceMaterializationPlan } from './native-workspace-materializer';
 import { publishNativeCatalogBytes } from './native-catalog-publication';
 import {
   hasScientificSequenceField,
   type PortableEntitySchemaRevisionSnapshot,
-} from '../shared/entity-schema';
+} from '@waypoint/scientific-artifacts/shared/entity-schema';
 
 export async function writeNativeWorkspaceManifest(input: {
   workspacePath: string;

@@ -1,13 +1,13 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool } from './paper-tool-result';
 import { z } from 'zod';
 
 import { platform } from '../../../platform';
 import { scientificPackageKindForMetaPath } from '../../../shared/scientific-package';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { parseScientificDocument } from '../../scientific-document/public/model';
-import { saveNativeScientificPackage } from '../../scientific-document/public/native-package';
-import { selectPaperProtocolCandidateWorkflow } from '../../scientific-document/public/paper-protocol-model';
+import { parseScientificDocument } from '../../scientific-document/model';
+import { saveNativeScientificPackage } from '../../scientific-document/native-package';
+import { selectPaperProtocolCandidateWorkflow } from '../../scientific-document/paper-protocol-model';
 import { resolveMultiRootPath } from './path-utils';
 
 export const selectProtocolCandidateSchema = z

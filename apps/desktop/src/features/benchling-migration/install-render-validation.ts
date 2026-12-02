@@ -3,13 +3,13 @@ import { parseWorkspaceArtifact } from '../../db/workspace-artifacts';
 import { notebookPackageRootForMetaPath } from '../../db/notebook-package';
 import { readCanonicalNotebookPackage } from '../../db/notebook-package-migration';
 import { parseFastaAminoAcidSequence } from '../../shared/amino-acid-sequence';
-import { resolveLimsEntityOpenTargetFromEntity } from '../lims/public/open-target';
-import { parseScientificDocument } from '../scientific-document/public/model';
+import { resolveLimsEntityOpenTargetFromEntity } from '../lims/open-target';
+import { parseScientificDocument } from '../scientific-document/model';
 import {
   parseBinarySequenceFileAsAnnotated,
   parseTextSequenceFileAsAnnotated,
-} from '../sequence/public/parse-sequence-file';
-import { getBaseExtensions, MentionExtension, EmbedNode } from '../page/public/editor/extensions';
+} from '../../shared/parse-sequence-file';
+import { getBaseExtensions, MentionExtension, EmbedNode } from '../page/editor/extensions/index';
 import { platform, type PlatformBridge } from '../../platform';
 import {
   BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
@@ -27,7 +27,7 @@ import {
   type LimsEntity,
   type LimsFieldDefinition,
   type LimsRegisterEntityInput,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { getTabTypeForFile } from '../../utils/fileTypes';
 
 type RendererValidationDeps = {

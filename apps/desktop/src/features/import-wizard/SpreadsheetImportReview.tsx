@@ -9,9 +9,9 @@ import {
   listImportableSheets,
   type LimsImportPlan,
   type LimsSchemaDefinitionView,
-} from '../../shared/lims';
-import type { ImportItem, SpreadsheetImport } from '../workspace-loader/public/import-wizard-state';
-import { importItemSourcePath } from '../workspace-loader/public/import-wizard-state';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import type { ImportItem, SpreadsheetImport } from '../workspace-loader/import-wizard-state';
+import { importItemSourcePath } from '../workspace-loader/import-wizard-state';
 import { getExtension } from '../../utils/fileTypes';
 import {
   acceptLimsImportReviewRecords,
@@ -19,12 +19,12 @@ import {
   executeLimsImportReview,
   mapLimsImportReview,
   prepareLimsImportReview,
-} from '../lims/public/import-review-client';
+} from '../lims/import-review-client';
 import {
   computeImportPlanView,
   LimsImportColumnsPane,
 } from '../lims/public/components/import-record-review';
-import { getLimsSchemas } from '../lims/public/operations';
+import { getLimsSchemas } from '../lims/operations';
 
 interface Props {
   item: ImportItem;

@@ -10,7 +10,7 @@ import {
 } from '../db/sequence-package';
 import { readSequenceProductSummary } from '../db/entity-substrate/sequence-product-summary-runtime';
 import { projectManagedSequenceRegistry } from '../shared/managed-sequence-registry-projection';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { MAX_WORKSPACE_BINARY_WRITE_BYTES } from '../shared/workspace-file-atomic';
 import { isWorkspaceSyncRemoteUuid } from './workspace-sync-remote-id';
 import type { OrgRegistryRecordReview } from './org-registry-record-sync';

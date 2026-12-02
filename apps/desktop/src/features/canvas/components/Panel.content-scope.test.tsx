@@ -6,7 +6,7 @@ import { CommandScopeProvider, useCommandRegistry } from '../../../commands/Comm
 import { getHighestActiveFocusScope } from '../../../commands/commandRegistry';
 import { useCommandScope } from '../../../commands/useCommandScope';
 import { COMMAND_SCOPES } from '../../../commands/types';
-import { useWorkspaceViewerFindCommands } from '../../sequence/public/components/useWorkspaceViewerFindCommands';
+import { useWorkspaceViewerFindCommands } from '../../sequence/components/useWorkspaceViewerFindCommands';
 import { Panel } from './Panel';
 import { TabPortalProvider } from './TabContentPortalManager';
 import { useCanvasStore } from '../store';
@@ -18,7 +18,7 @@ let readFocusScope: () => string | null = () => null;
 vi.mock('./PanelContent', () => ({
   PanelContent: ({ tab }: { tab: Tab }) => <SequenceFindProbe tab={tab} />,
 }));
-vi.mock('../../page/public/embeds/structure3d/molstar/cache', () => ({
+vi.mock('../../page/embeds/structure3d/molstar/cache', () => ({
   getPaneRendererHostCacheKey: (key: string) => key,
   acquireCachedViewerLease: vi.fn(),
   releaseCachedViewerLease: vi.fn(),

@@ -49,7 +49,7 @@ import {
   parseEntityArtifact,
   ENTITY_ARTIFACT_SCHEMA,
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
-} from '../../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import type { LegacyRegistryArtifactUpgradeInput } from '../../shared/legacy-registry-artifact-upgrade';
 import { MAX_WORKSPACE_BINARY_WRITE_BYTES } from '../../shared/workspace-file-atomic';
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openSqliteConnection } from './sqlite-connection';
 import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
 import type { CommittedOptionalAnalyticsReceipt } from './analytics-outbox';
 import type { WorkspaceSyncQueueJob } from './workspace-sync-queue';
@@ -265,7 +266,7 @@ function committedStage(
   if (db.name !== ':memory:') {
     const reader =
       adapter.openCommittedDatabase?.(db) ??
-      new Database(db.name, { readonly: true, fileMustExist: true });
+      openSqliteConnection(db.name, { readonly: true, fileMustExist: true });
     try {
       return committedStageFromDatabase(reader, key, operationId, stage, adapter);
     } finally {

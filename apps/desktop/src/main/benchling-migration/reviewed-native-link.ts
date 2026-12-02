@@ -11,7 +11,7 @@ import {
 import {
   providerObjectClassForStableId,
   isSafeProviderCanonicalUrl,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { portableLimsFields } from '../native-workspace-manifest';
 import { listProviderBindingsForEntity } from '../catalog-provider-bindings';
 import { readNativeCatalogRecordState } from '../native-catalog-record-state';

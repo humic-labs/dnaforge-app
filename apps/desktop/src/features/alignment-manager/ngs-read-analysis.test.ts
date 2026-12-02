@@ -7,7 +7,7 @@ vi.mock('./variant-analysis', async (importOriginal) => ({
   persistVariantAnalysis: mocked.persist,
 }));
 import { importNgsReadAnalysis } from './ngs-read-analysis';
-import { sha256Hex } from '../structure-drawer/public/api/protein-identity';
+import { sha256Hex } from '../structure-drawer/api/protein-identity';
 const sequence = {
   sequence: 'ACGT'.repeat(30),
   circular: true,

@@ -1,4 +1,4 @@
-import { waitForNativeFileDocumentReadiness } from '../features/workspace/public/file-document-client';
+import { waitForNativeFileDocumentReadiness } from '../features/workspace/file-document-client';
 import { captureProjectLifecycle } from '../features/workspace-loader/workspace-telemetry';
 import { useEffect, type MutableRefObject } from 'react';
 import type { WorkspaceCreationContext } from '../components/FileBrowser';

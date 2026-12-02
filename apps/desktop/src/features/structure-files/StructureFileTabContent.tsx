@@ -1,24 +1,24 @@
 import { structureCoordinateScores } from '../page/public/embeds/structure3d/structureScoreState';
 import { toUserMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Tab } from '../canvas/public/types';
-import { useCanvasStore } from '../canvas/public/store';
+import type { Tab } from '../canvas/types';
+import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { platform } from '../../platform';
-import { LazyStructure3dPanel } from '../page/public/embeds/structure3d/components/LazyStructure3dPanel';
+import { LazyStructure3dPanel } from '../page/embeds/structure3d/components/LazyStructure3dPanel';
 import {
   acknowledgeStructureViewHandoff,
   failStructureViewHandoff,
   markStructureViewHostInteractive,
   markStructureViewHostReleased,
-} from '../structure-drawer/public/state/structure-view-handoff';
+} from '../structure-drawer/state/structure-view-handoff';
 import { loadStructureFileSnapshot, StructureFileLoadError } from './loadStructureFileSnapshot';
 import { redirectTabToCoordinatePackage } from './redirectToCoordinatePackage';
 import {
   acquireStructureFileSnapshotLease,
   type StructureFileSnapshot,
 } from './structure-file-snapshots';
-import { useStructureRendererHostId } from '../page/public/embeds/structure3d/agentStructureRenderers';
+import { useStructureRendererHostId } from '../page/embeds/structure3d/agentStructureRenderers';
 
 export function StructureFileTabContent({
   tab,

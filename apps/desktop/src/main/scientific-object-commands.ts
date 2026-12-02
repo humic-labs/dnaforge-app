@@ -15,7 +15,7 @@ import {
 import { createScientificReader } from '@waypoint/scientific-objects';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { ScientificObjectStore } from './scientific-object-store';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import { submitScientificWorkspace } from './scientific-workspace-service';
 
 import { scientificCopyResourceId } from './scientific-resource-operations';

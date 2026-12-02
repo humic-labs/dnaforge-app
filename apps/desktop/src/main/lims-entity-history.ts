@@ -7,7 +7,7 @@ import { isEntityRecordBookkeepingField } from '../shared/entity-record';
 import {
   MANAGED_SEQUENCE_CONTENT_FIELD,
   readManagedSequenceContentSummary,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { registrySchemaSnapshotForEntity } from './lims-registry-projection';
 import type Database from 'better-sqlite3';
 import {
@@ -17,7 +17,7 @@ import {
   type LimsFieldChange,
   type LimsEntityStateEventType,
   LIMS_ENTITY_STATE_EVENT_TYPES,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 const LIMS_HISTORY_LABELS: Record<LimsEntityStateEventType, string> = {
   entity_registered: 'Registered',
   entity_updated: 'Edited',

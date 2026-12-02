@@ -11,12 +11,12 @@ import {
   isAbsolutePathLike,
   isSafeWorkspaceRelativePath,
   normalizePathForBoundary,
-} from '../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { SOFT_WARN_BYTES } from '../../shared/oversized-guard';
 import { readStableWorkspaceGeneration } from '../../services/workspace-sync-renderer-generation';
 import { assertWorkspaceEditorInputAllowed } from '../../services/workspace-editor-mutation-state';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
-import { getUserFolders, resolveMultiRootPath } from '../workspace/public/path-resolve';
+import { getUserFolders, resolveMultiRootPath } from '../workspace/path-resolve';
 import {
   completeSequenceDocumentSave,
   saveSequenceDocumentWithCompletion,

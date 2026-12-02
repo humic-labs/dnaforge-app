@@ -31,6 +31,7 @@ export interface BeforeQuitDeps {
   restoreRenderer: () => void;
 
   concealRenderer?: () => void;
+  authorizeQuit?: () => void;
   killSidecar: () => void | Promise<void>;
   closeDatabase: () => void | Promise<void>;
   trackAppClosed: () => void;
@@ -48,6 +49,10 @@ export async function handleBeforeQuit(deps: BeforeQuitDeps): Promise<{ cancelle
   let sidecarStopped = false;
   let installPrepared = false;
   const candidate = readUpdateInstallCandidate();
+  const quitNow = () => {
+    deps.authorizeQuit?.();
+    deps.quitApp();
+  };
   try {
     deps.freezeRenderer();
 
@@ -109,20 +114,21 @@ export async function handleBeforeQuit(deps: BeforeQuitDeps): Promise<{ cancelle
 
         stopUpdateStatus?.();
         (deps.relaunchApp ?? (() => app.relaunch()))();
-        deps.quitApp();
+        quitNow();
         return { cancelled: false };
       }
+      deps.authorizeQuit?.();
       const install = (deps.installDownloadedUpdate ?? quitAndInstall)();
       if (install.status === 'failed') {
         stopUpdateStatus?.();
         (deps.relaunchApp ?? (() => app.relaunch()))();
-        deps.quitApp();
+        quitNow();
       }
     } else {
       appendBootLog('quit_analytics_start');
       await deps.shutdownAnalytics();
       appendBootLog('quit_analytics_complete');
-      deps.quitApp();
+      quitNow();
     }
 
     return { cancelled: false };
@@ -131,12 +137,13 @@ export async function handleBeforeQuit(deps: BeforeQuitDeps): Promise<{ cancelle
     if (sidecarStopped) {
       if (installPrepared) {
         appendBootLog('update_restart_recovered_after_teardown_error');
+        deps.authorizeQuit?.();
         const install = (deps.installDownloadedUpdate ?? quitAndInstall)();
         if (install.status === 'started') return { cancelled: false };
         stopUpdateStatus?.();
         (deps.relaunchApp ?? (() => app.relaunch()))();
       }
-      deps.quitApp();
+      quitNow();
       return { cancelled: false };
     }
     stopUpdateStatus?.();
@@ -147,7 +154,7 @@ export async function handleBeforeQuit(deps: BeforeQuitDeps): Promise<{ cancelle
     }
 
     try {
-      deps.quitApp();
+      quitNow();
     } catch {}
     return { cancelled: false };
   } finally {

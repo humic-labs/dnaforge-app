@@ -1,7 +1,7 @@
 import type { Annotation, AnnotatedSequence } from '@waypoint/sequence-utils';
 
-import { getSelectionLength } from '../../../../../../packages/core/workspace-editor/src/selection-model';
-import { buildSplicedCodingSequence } from '../../../../../../packages/core/workspace-editor/src/translation/spliced-coding-sequence';
+import { getSelectionLength } from '@waypoint/workspace-editor/shift-click-range';
+import { buildSplicedCodingSequence } from '@waypoint/workspace-editor/spliced-coding-sequence';
 
 import { allowlistDbXref, untrustedField } from './sanitize';
 import {

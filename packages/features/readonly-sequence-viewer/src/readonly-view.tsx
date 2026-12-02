@@ -323,16 +323,22 @@ function MapIdentity({
 }
 
 function placeFeatures(features: PlasmidFeature[], sequenceLength: number): FeaturePlacement[] {
-  const laneEnds: number[] = [];
+  const lanes: Array<Array<{ start: number; end: number }>> = [];
   return features
     .map((feature, index) => ({ feature, index }))
     .sort((left, right) => left.feature.start - right.feature.start)
     .map(({ feature, index }) => {
-      const start = Math.max(0, feature.start - 1);
-      const end = start + featureSpanLength(feature, sequenceLength);
-      let lane = laneEnds.findIndex((laneEnd) => laneEnd < start);
-      if (lane < 0) lane = laneEnds.length;
-      laneEnds[lane] = end;
+      const segments = linearFeatureSegments(feature, sequenceLength);
+      let lane = lanes.findIndex((occupied) =>
+        occupied.every((existing) =>
+          segments.every((seg) => existing.end < seg.start || seg.end < existing.start)
+        )
+      );
+      if (lane < 0) {
+        lane = lanes.length;
+        lanes.push([]);
+      }
+      lanes[lane].push(...segments);
       return { feature, lane, index };
     });
 }
@@ -343,18 +349,20 @@ function linearFeatureSegments(
 ): Array<{ start: number; end: number }> {
   const start = Math.max(0, feature.start - 1);
   const end = Math.max(0, feature.end);
-  return end >= start
-    ? [{ start, end }]
-    : [
-        { start, end: sequenceLength },
-        { start: 0, end },
-      ];
+  if (feature.start > feature.end && sequenceLength > 0) {
+    const segments: Array<{ start: number; end: number }> = [];
+    if (start < sequenceLength) segments.push({ start, end: sequenceLength });
+    if (end > 0) segments.push({ start: 0, end: Math.min(sequenceLength, end) });
+    return segments;
+  }
+  return [{ start, end }];
 }
 
 function featureSpanLength(feature: PlasmidFeature, sequenceLength: number): number {
-  const start = Math.max(0, feature.start - 1);
-  const end = Math.max(0, feature.end);
-  return end >= start ? end - start : sequenceLength - start + end;
+  return linearFeatureSegments(feature, sequenceLength).reduce(
+    (sum, seg) => sum + Math.max(0, seg.end - seg.start),
+    0
+  );
 }
 
 function tickPositions(sequenceLength: number): number[] {

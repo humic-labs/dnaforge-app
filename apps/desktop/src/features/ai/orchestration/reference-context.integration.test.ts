@@ -150,7 +150,6 @@ import {
   serializeReferenceCoords,
   serializeReferenceDescriptorFence,
   serializeSelectionHandle,
-  inferInitialDirectToolStep,
   type ContentBlock,
 } from '../hooks/useChat';
 import type { DBEntityReference } from '../../../db/entity-references';

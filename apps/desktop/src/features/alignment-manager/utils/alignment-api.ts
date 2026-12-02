@@ -1,5 +1,5 @@
 import { platform } from '../../../platform';
-import { readSequenceFileGuarded } from '../../sequence/public/utils/guarded-read';
+import { readSequenceFileGuarded } from '../../sequence/utils/guarded-read';
 import { isApiError, pairwiseAlignment } from '@waypoint/api-client';
 import {
   userMessagePayload,

@@ -34,11 +34,11 @@
                                                                    
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import { assemblyDispatcher, useDesignStore } from '../../design/public/store';
-import { slotOccupantFingerprint } from '../../design/public/slot-projection';
+import { slotOccupantFingerprint } from '../../design/slot-projection';
 import {
   assemblySnapshot,
   diffSpacers,
@@ -48,7 +48,7 @@ import {
   refusalRemedy,
 } from './assembly-edit-report';
 import { createDesignMutationClaim } from './agent-mutation';
-import { isGoldenGateSchemaStructureLocked } from '../../design/public/golden-gate-schema';
+import { isGoldenGateSchemaStructureLocked } from '../../design/golden-gate-schema';
 
 export const MAX_INLINE_REMOVED_REGION_BP = 50_000;
 const REMOVED_REGION_PREVIEW_BP = 1_000;

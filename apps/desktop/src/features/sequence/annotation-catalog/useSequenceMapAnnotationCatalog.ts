@@ -20,7 +20,7 @@ import {
   type Track,
 } from '@waypoint/genome-renderer';
 
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   clearAnnotationCatalogWiring,
   publishAnnotationCatalogWiring,

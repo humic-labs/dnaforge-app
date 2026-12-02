@@ -22,7 +22,7 @@ import time
 
 import pytest
 
-from src.agent_workflow_harness.fake_renderer import start_fake_renderer
+from tests.agent_workflow_harness.fake_renderer import start_fake_renderer
 
 
 def _find_free_port() -> int:

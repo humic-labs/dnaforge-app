@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +11,11 @@ import {
   hostedNativeProcessEnvironment,
   hostedNativeShellInvocation,
 } from './hosted-native-process-supervisor';
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:child_process')>();
+  return { ...original, spawn: vi.fn(original.spawn) };
+});
 
 function terminateTestProcessTree(
   child: { pid?: number; kill: (signal: NodeJS.Signals) => boolean },
@@ -202,55 +208,59 @@ describe('HostedNativeProcessSupervisor', () => {
     );
   });
 
-  it.skipIf(process.platform === 'win32')(
-    'reports and retains ownership when process termination cannot be confirmed',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'hosted-native-process-'));
-      roots.push(root);
-      let suppressedTerminations = 2;
-      const terminateProcessTree = vi.fn(
-        (
-          child: { pid?: number; kill: (signal: NodeJS.Signals) => boolean },
-          signal: NodeJS.Signals,
-          platform: NodeJS.Platform
-        ) => {
-          if (suppressedTerminations > 0) {
-            suppressedTerminations -= 1;
-            return;
-          }
-          terminateTestProcessTree(child, signal, platform);
-        }
-      );
+  it.each(['SIGTERM', 'SIGKILL'] as const)(
+    'retains an unconfirmed process and confirms its retry after %s',
+    async (closingSignal) => {
+      const graceMs = 5;
+      const child = Object.assign(new ChildProcess(), {
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+      });
+      const signals: NodeJS.Signals[] = [];
       const supervisor = new HostedNativeProcessSupervisor({
         idGenerator: () => 'wedged-process',
         maxProcessHandles: 1,
-        stopGraceMs: 5,
-        terminateProcessTree,
+        stopGraceMs: graceMs,
+        terminateProcessTree: (_child, signal) => signals.push(signal),
       });
-      supervisors.push(supervisor);
-      supervisor.start(7, 'binding-token', 'sleep 10', root);
+      vi.mocked(spawn).mockReturnValueOnce(child);
+      vi.useFakeTimers();
+      try {
+        const { process_id } = supervisor.start(7, 'binding-token', 'unused', process.cwd());
+        const stop = supervisor.stop(7, 'binding-token', process_id);
+        const rejected = expect(stop).rejects.toBeInstanceOf(
+          HostedNativeProcessTerminationUnconfirmedError
+        );
+        expect(signals).toEqual(['SIGTERM']);
+        await vi.advanceTimersByTimeAsync(graceMs);
+        expect(signals).toEqual(['SIGTERM', 'SIGKILL']);
+        await vi.advanceTimersByTimeAsync(graceMs);
+        await rejected;
 
-      const stopped = supervisor.stop(7, 'binding-token', 'wedged-process');
-      await expect(stopped).rejects.toBeInstanceOf(HostedNativeProcessTerminationUnconfirmedError);
-      expect(terminateProcessTree.mock.calls.map((call) => call[1])).toEqual([
-        'SIGTERM',
-        'SIGKILL',
-      ]);
-      expect(supervisor.status(7, 'binding-token', 'wedged-process')).toMatchObject({
-        status: 'termination_unconfirmed',
-      });
-      expect(() => supervisor.start(7, 'binding-token', 'sleep 0.01', root)).toThrow(
-        /process limit/i
-      );
+        expect(supervisor.status(7, 'binding-token', process_id).status).toBe(
+          'termination_unconfirmed'
+        );
+        expect(() => supervisor.status(8, 'binding-token', process_id)).toThrow(/not owned/i);
+        expect(() => supervisor.start(7, 'binding-token', 'unused', process.cwd())).toThrow(
+          /process limit/i
+        );
 
-      await expect(supervisor.stop(7, 'binding-token', 'wedged-process')).resolves.toMatchObject({
-        status: 'stopped',
-      });
-      expect(terminateProcessTree.mock.calls.map((call) => call[1])).toEqual([
-        'SIGTERM',
-        'SIGKILL',
-        'SIGTERM',
-      ]);
+        const retry = supervisor.stop(7, 'binding-token', process_id);
+        const expectedSignals = ['SIGTERM', 'SIGKILL', 'SIGTERM'];
+        await vi.advanceTimersByTimeAsync(graceMs - 1);
+        expect(signals).toEqual(expectedSignals);
+        if (closingSignal === 'SIGKILL') {
+          await vi.advanceTimersByTimeAsync(1);
+          expectedSignals.push('SIGKILL');
+          expect(signals).toEqual(expectedSignals);
+        }
+        child.emit('close', null, closingSignal);
+        await expect(retry).resolves.toMatchObject({ process_id, status: 'stopped' });
+        await vi.advanceTimersByTimeAsync(graceMs);
+        expect(signals).toEqual(expectedSignals);
+      } finally {
+        vi.useRealTimers();
+      }
     }
   );
 });

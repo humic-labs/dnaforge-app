@@ -7,6 +7,7 @@ import { create } from 'zustand';
 
 import { resolveSidecarApiClient } from '../../services/sidecar-session';
 import type { AgentJobRecord } from './agent-jobs-presentation';
+import { createCollectionStoreRuntime } from './collection-store-runtime';
 
 export interface AgentJobsState {
   jobs: AgentJobRecord[];
@@ -60,9 +61,7 @@ async function loadAgentJobs(): Promise<{
 }
 
 export const useAgentJobsStore = create<AgentJobsState>((set, get) => {
-  let runtimeGeneration = 0;
-  let requestSequence = 0;
-  let pendingStops = 0;
+  const runtime = createCollectionStoreRuntime();
   return {
     jobs: [],
     jobCount: 0,
@@ -75,13 +74,12 @@ export const useAgentJobsStore = create<AgentJobsState>((set, get) => {
     collectionStale: true,
 
     async refresh() {
-      const runtime = runtimeGeneration;
-      const request = ++requestSequence;
+      const token = runtime.beginRead();
       set({ loading: true });
       try {
         const collection = await loadAgentJobs();
-        if (runtime !== runtimeGeneration || request !== requestSequence) return;
-        if (pendingStops > 0) {
+        if (!runtime.isCurrentRead(token)) return;
+        if (runtime.hasPendingWrites()) {
           set({ loading: false, collectionStale: true });
           return;
         }
@@ -93,7 +91,7 @@ export const useAgentJobsStore = create<AgentJobsState>((set, get) => {
           observedAtMs: Date.now(),
         });
       } catch (error) {
-        if (runtime !== runtimeGeneration || request !== requestSequence) return;
+        if (!runtime.isCurrentRead(token)) return;
         set({
           loading: false,
           collectionStale: true,
@@ -103,49 +101,40 @@ export const useAgentJobsStore = create<AgentJobsState>((set, get) => {
     },
 
     async cancel(actionId) {
-      const runtime = runtimeGeneration;
-      pendingStops += 1;
-      requestSequence += 1;
+      const token = runtime.beginWrite();
       set({ loading: false, collectionStale: true });
       try {
         const apiClient = await resolveSidecarApiClient('Agent jobs');
-        if (runtime !== runtimeGeneration)
+        if (!runtime.isCurrentRuntime(token.runtime))
           throw new Error('Jobs runtime changed. Refresh Jobs before requesting Stop.');
         const response = await cancelAgentJobOperationsAgentJobsJobIdDelete(
           actionId,
           apiClient.options()
         );
         if (response.status !== 204) throw new Error('Could not stop the agent job.');
-        if (runtime !== runtimeGeneration)
+        if (!runtime.isCurrentRuntime(token.runtime))
           throw new Error(
             'Jobs runtime changed before the Stop acknowledgment could be shown. Refresh Jobs.'
           );
       } catch (error) {
-        if (runtime === runtimeGeneration) {
-          pendingStops -= 1;
-          requestSequence += 1;
+        if (runtime.failWrite(token)) {
           set({ loading: false, collectionStale: true });
         }
         throw error;
       }
-      pendingStops -= 1;
-      requestSequence += 1;
+      runtime.finishWrite(token);
       set({ loading: false, collectionStale: true });
 
       await get().refresh();
     },
 
     invalidateRuntime() {
-      runtimeGeneration += 1;
-      requestSequence += 1;
-      pendingStops = 0;
+      runtime.invalidateRuntime();
       set({ loading: false, error: null, collectionStale: true });
     },
 
     resetForTests() {
-      runtimeGeneration += 1;
-      requestSequence += 1;
-      pendingStops = 0;
+      runtime.reset();
       set({
         jobs: [],
         jobCount: 0,

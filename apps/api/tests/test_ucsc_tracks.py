@@ -75,12 +75,17 @@ def test_ucsc_binary_source_distinguishes_native_paths_from_urls(
     assert UcscProvider().resolve_big_data_url(source, hub_url=hub_url) == expected
 
 
-def _local_path_authority(path: str) -> str:
+TEST_LOCAL_PATH_AUTHORITY_SECRET = "test-local-path-authority-secret"
+
+
+def _local_path_authority(
+    path: str, *, secret: str = TEST_LOCAL_PATH_AUTHORITY_SECRET
+) -> str:
     canonical_path = os.path.realpath(os.path.abspath(path))
     payload = ("dnaforge.local-indexed-track-authority.v1\0" + canonical_path).encode(
         "utf-8"
     )
-    return hmac.new(TEST_TOKEN.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+    return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
 
 
 class _ChunkedJsonBody(httpx.AsyncByteStream):
@@ -1585,6 +1590,9 @@ def test_explicit_url_and_local_bigwig_share_the_opaque_range_route(
     local_source = tmp_path / "workflow-output.bigWig"
     local_source.write_bytes(bytes.fromhex("26fc8f88") + bytes(124) + b"local!!!")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", TEST_TOKEN)
+    monkeypatch.setenv(
+        "DNAFORGE_LOCAL_PATH_AUTHORITY_SECRET", TEST_LOCAL_PATH_AUTHORITY_SECRET
+    )
     store = ControlPlaneStore(tmp_path / "indexed-track-admission.sqlite3")
     store.initialize()
     http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))

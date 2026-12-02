@@ -49,10 +49,12 @@ export function parseHostedSseEventFrame(frame: string): HostedStreamEvent | nul
   return event;
 }
 
-export interface HostedSseDecoder {
-  push(chunk: string): HostedStreamEvent[];
-  finish(): HostedStreamEvent[];
+export interface BoundedSseFramer<T> {
+  push(chunk: string): T[];
+  finish(): T[];
 }
+
+export interface HostedSseDecoder extends BoundedSseFramer<HostedStreamEvent> {}
 
 export interface HostedSseDecoderLimits {
   readonly maxFrameBytes?: number;
@@ -82,7 +84,10 @@ function possibleBoundaryPrefixBytes(value: string): number {
   return 0;
 }
 
-export function createHostedSseDecoder(limits: HostedSseDecoderLimits = {}): HostedSseDecoder {
+export function createBoundedSseFramer<T>(
+  parseFrameContent: (frame: string) => T | null,
+  limits: HostedSseDecoderLimits = {}
+): BoundedSseFramer<T> {
   const maxFrameBytes = resolveLowerLimit(
     limits.maxFrameBytes,
     HOSTED_SSE_MAX_FRAME_BYTES,
@@ -112,21 +117,21 @@ export function createHostedSseDecoder(limits: HostedSseDecoderLimits = {}): Hos
     throw new Error(message);
   };
 
-  const parseFrame = (frame: string, frameBytes: number): HostedStreamEvent | null => {
+  const parseFrame = (frame: string, frameBytes: number): T | null => {
     if (frameBytes > maxFrameBytes) {
       return fail(`Hosted SSE frame exceeds the ${maxFrameBytes} byte limit`);
     }
-    const event = parseHostedSseEventFrame(frame);
-    if (event && eventCount >= maxEventCount) {
+    const event = parseFrameContent(frame);
+    if (event !== null && eventCount >= maxEventCount) {
       return fail(`Hosted SSE event count exceeds the ${maxEventCount} event limit`);
     }
-    if (event) eventCount += 1;
+    if (event !== null) eventCount += 1;
     return event;
   };
 
-  const takeFrames = (finish: boolean): HostedStreamEvent[] => {
+  const takeFrames = (finish: boolean): T[] => {
     if (failed) throw new Error('Hosted SSE decoder is in a failed state');
-    const events: HostedStreamEvent[] = [];
+    const events: T[] = [];
     let boundary = nextFrameBoundary(buffer);
     while (boundary) {
       const frame = buffer.slice(0, boundary.index);
@@ -134,14 +139,14 @@ export function createHostedSseDecoder(limits: HostedSseDecoderLimits = {}): Hos
       buffer = buffer.slice(boundary.index + boundary.length);
       bufferBytes = utf8ByteLength(buffer);
       const event = parseFrame(frame, frameBytes);
-      if (event) events.push(event);
+      if (event !== null) events.push(event);
       boundary = nextFrameBoundary(buffer);
     }
     if (finish && buffer.trim().length > 0) {
       const event = parseFrame(buffer, bufferBytes);
       buffer = '';
       bufferBytes = 0;
-      if (event) events.push(event);
+      if (event !== null) events.push(event);
     } else if (finish) {
       buffer = '';
       bufferBytes = 0;
@@ -168,4 +173,8 @@ export function createHostedSseDecoder(limits: HostedSseDecoderLimits = {}): Hos
       return takeFrames(true);
     },
   };
+}
+
+export function createHostedSseDecoder(limits: HostedSseDecoderLimits = {}): HostedSseDecoder {
+  return createBoundedSseFramer(parseHostedSseEventFrame, limits);
 }

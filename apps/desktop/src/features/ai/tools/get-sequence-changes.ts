@@ -6,7 +6,7 @@
                                
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { sequenceReadFailure } from './sequence-tool-failure';
 import { z } from 'zod';
 import { platform } from '../../../platform';
@@ -15,9 +15,9 @@ import { extractRawSequence, parseGenBankFull } from '@waypoint/sequence-utils';
 import {
   computeSequenceDiff,
   computeAnnotationDiff,
-} from '../../sequence/public/diff/sequence-diff';
+} from '../../sequence/diff/sequence-diff';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { loadSequenceDocumentBiologyFile } from './path-utils';
 import { sequenceResourceUri } from './get-sequence';
 

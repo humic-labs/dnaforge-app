@@ -1,8 +1,8 @@
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
-import { useCanvasStore } from '../canvas/public/store';
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
-import { structureInspectionId } from '../structure-drawer/public/structure-inspection';
-import { applyInspectionMeasurement } from '../structure-drawer/public/apply-inspection-measurement';
+import { useCanvasStore } from '../canvas/store';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
+import { structureInspectionId } from '../structure-drawer/structure-inspection';
+import { applyInspectionMeasurement } from '../structure-drawer/apply-inspection-measurement';
 import { loadVariantAnalysis } from './variant-analysis';
 import {
   buildVariantProteinMeasurement,

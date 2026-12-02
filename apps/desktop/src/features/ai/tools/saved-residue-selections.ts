@@ -1,4 +1,4 @@
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import {
   parseSavedResidueSelectionDocument,
@@ -7,7 +7,7 @@ import {
 import { platform } from '../../../platform';
 import { getCurrentMolecularSnapshot } from '../../../shared/molecular-document';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import { findWorkspaceRootForPath } from '../../../db/workspace-catalog';
 import type {
   ChainSequence,
@@ -15,8 +15,8 @@ import type {
   ResidueLocation,
   SavedSelectionViewRef,
   Structure3dAttrs,
-} from '../../page/public/embeds/structure3d/types';
-import { selectionToHighlightGroup } from '../../page/public/embeds/structure3d/utils/highlightUtils';
+} from '../../page/embeds/structure3d/types';
+import { selectionToHighlightGroup } from '../../page/embeds/structure3d/utils/highlightUtils';
 import {
   assertSavedSelectionStructureCompatibility,
   ensureStructureCoordinateArtifact,
@@ -27,7 +27,7 @@ import {
   createViewForSelection,
   molecularViewBinding,
   type SaveStructureSelectionResult,
-} from '../../page/public/embeds/structure3d/utils/savedSelectionPersistence';
+} from '../../page/embeds/structure3d/utils/savedSelectionPersistence';
 
 function currentCoordinateSha256(
   document: Parameters<typeof getCurrentMolecularSnapshot>[0]
@@ -248,14 +248,14 @@ export interface SavedSelectionToolDependencies {
 const defaultDependencies: SavedSelectionToolDependencies = {
   getStructureContext: async (structureRef) =>
     (
-      await import('../../agent-bridge/public/structure-tools')
+      await import('../../agent-bridge/structure-tools/index')
     ).getRegisteredStructureSelectionContext(structureRef),
   saveSelection: saveStructureSelection,
   saveViewBeforeSelection,
   createViewForSelection,
   recordSelectionInOpenViews,
   findViewStructureRef: async (molecularDocumentPath, previousRegistrationId) =>
-    (await import('../../agent-bridge/public/structure-tools')).registeredStructureRefForView(
+    (await import('../../agent-bridge/structure-tools/index')).registeredStructureRefForView(
       molecularDocumentPath,
       previousRegistrationId
     ),

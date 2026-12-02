@@ -7,13 +7,13 @@ import {
 } from '@waypoint/genome-renderer';
 import { reverseComplement } from '@waypoint/sequence-utils';
 
-import { PrimersDrawerContent } from '../../primers/public/components/PrimersDrawerContent';
-import { createFileAuthoritativePrimer } from '../../primers/public/create-file-authoritative-primer';
+import { PrimersDrawerContent } from '../../primers/components/PrimersDrawerContent';
+import { createFileAuthoritativePrimer } from '../../primers/create-file-authoritative-primer';
 import type { HostPrimerBinding } from '../../primers/public/primer-save-preparation';
-import type { BoundPrimer, CreatePrimerInput, PrimerDirection } from '../../primers/public/types';
+import type { BoundPrimer, CreatePrimerInput, PrimerDirection } from '../../../shared/primer-artifacts/types';
 import type { IndexedGenomePrimerBinding } from '../../../shared/indexed-genome';
 import type { IndexedChromosomeSpan } from './indexed-cut-site-window';
-import { primerServices } from '../../primers/public/primer-services';
+import { primerServices } from '../../primers/primer-services';
 import type { IndexedPrimerFindWindow } from './indexed-primer-find-scope';
 import { useIndexedPrimerFind } from './useIndexedPrimerFind';
 import {

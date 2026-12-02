@@ -116,4 +116,37 @@ describe('useWebglCameraZoomState', () => {
     });
     expect(result.current.webglCameraZoom).toBe(before);
   });
+
+  it('clears pending zoom sync timers across viewportScopeKey switches without deadlocking the new scope', () => {
+    vi.useFakeTimers();
+    try {
+      const minimapRef = createRef<WebGLMapHandle | null>();
+      const { result, rerender, unmount } = renderHook(
+        ({ persistedZoom, viewportScopeKey }) =>
+          useWebglCameraZoomState({ minimapRef, persistedZoom, viewportScopeKey }),
+        { initialProps: { persistedZoom: 1, viewportScopeKey: 'seq-a' } }
+      );
+
+      act(() => {
+        result.current.scheduleWebglCameraZoomStateSync(12);
+      });
+      rerender({ persistedZoom: 2, viewportScopeKey: 'seq-b' });
+
+      act(() => {
+        vi.advanceTimersByTime(150);
+      });
+      expect(result.current.webglCameraZoom).toBe(2);
+
+      act(() => {
+        result.current.scheduleWebglCameraZoomStateSync(9);
+      });
+      act(() => {
+        vi.advanceTimersByTime(150);
+      });
+      expect(result.current.webglCameraZoom).toBe(9);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

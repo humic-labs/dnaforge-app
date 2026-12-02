@@ -52,11 +52,8 @@ import type { IndexedGenomeViewerSequenceWindowState } from './indexed-genome-vi
 import type { AnnotationViewportTileState } from './indexed-genome-viewer-viewport';
 import {
   annotationSummarySourceRecordCount,
-  assemblyDisplayName,
-  indexedGenomeMapCanvasWidth,
   indexedGenomeMapSequenceWindow,
   indexedGenomeViewerIsDeferred,
-  optionalFiniteLaneLimit,
   prepackedAnnotationLayoutOwnerKey,
   temporaryAnnotationRevealProps,
   visibleAnnotationSearchFocusProps,
@@ -505,11 +502,9 @@ export function IndexedGenomeViewerSurface({
             dataLayerControls={dataLayerControls}
             laneOwnerId={laneOwnerId}
             assemblyId={laneAssemblyId}
-            assemblyDisplayName={assemblyDisplayName(
-              assemblyDefinition?.displayName,
-              rendererAssembly?.displayName,
-              laneAssemblyId
-            )}
+            assemblyDisplayName={
+              assemblyDefinition?.displayName ?? rendererAssembly?.displayName ?? laneAssemblyId
+            }
             assemblyReferences={trackAssemblyReferences}
             assemblyUcscTrackTarget={assemblyDefinition?.ucscTrackTarget ?? null}
             visibleTypes={visibleTypes}
@@ -529,7 +524,7 @@ export function IndexedGenomeViewerSurface({
             )}
             laneLimit={laneLimit}
             onChangeLaneLimit={changeLaneLimit}
-            maxSupportedFiniteLaneLimit={optionalFiniteLaneLimit(maxSupportedFiniteLaneLimit)}
+            maxSupportedFiniteLaneLimit={maxSupportedFiniteLaneLimit ?? undefined}
             transcriptDisplayMode={transcriptDisplayMode}
             onToggleTranscriptDisplayMode={toggleTranscriptDisplayMode}
             expandedGeneCount={expandedGeneIds.size}
@@ -586,7 +581,7 @@ export function IndexedGenomeViewerSurface({
               )}
               height={measuredCanvasHeight}
               geometryHeight={measuredCanvasHeight}
-              width={indexedGenomeMapCanvasWidth(containerWidth)}
+              width={containerWidth || 800}
               onCameraChange={handleCameraChange}
               onRendererReady={handleRendererReady}
               onRendererGenomeCommit={handleRendererGenomeCommit}

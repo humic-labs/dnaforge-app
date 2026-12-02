@@ -16,16 +16,26 @@ describe('scientific document contract', () => {
     expect(parseScientificDocumentIdentity('sequences/pUC19.gb')).toBe('sequences/pUC19.gb');
   });
 
-  it.each(['/tmp/pUC19.gb', '../pUC19.gb', 'a/../../pUC19.gb', 'C:\\pUC19.gb', './a.gb'])(
-    'rejects non-relative or traversing identity %s',
-    (identity) => {
-      expect(() => parseScientificDocumentIdentity(identity)).toThrowError(
-        expect.objectContaining<Partial<ScientificDocumentContractError>>({
-          code: 'INVALID_DOCUMENT_IDENTITY',
-        })
-      );
-    }
-  );
+  it.each([
+    '/tmp/pUC19.gb',
+    '../pUC19.gb',
+    'a/../../pUC19.gb',
+    'C:\\pUC19.gb',
+    'C:pUC19.gb',
+    './a.gb',
+    ' sequences/pUC19.gb',
+    'sequences/pUC19.gb ',
+    'sequences/pUC19.gb.',
+    'sequences/CON.gb',
+    'sequences/bad\nname.gb',
+    'sequences/bad\x00name.gb',
+  ])('rejects non-relative or non-portable identity %j', (identity) => {
+    expect(() => parseScientificDocumentIdentity(identity)).toThrowError(
+      expect.objectContaining<Partial<ScientificDocumentContractError>>({
+        code: 'INVALID_DOCUMENT_IDENTITY',
+      })
+    );
+  });
 
   it('classifies supported formats without exposing a transport', () => {
     expect(scientificDocumentFormat(parseScientificDocumentIdentity('a.gb'))).toBe('genbank');

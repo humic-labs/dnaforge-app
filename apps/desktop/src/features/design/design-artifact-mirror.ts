@@ -1,3 +1,4 @@
+import { onDesktopEvent } from '../../shared/desktop-event-bus';
 import { useDesignStore } from './store';
 import type { SequenceDesign } from './types';
 import { writeDesignArtifactSnapshot } from '../../db/workspace-artifacts';
@@ -17,6 +18,7 @@ import {
 
 let mirrorUnsubscribe: (() => void) | null = null;
 let publicationUnsubscribe: (() => void) | null = null;
+let filesChangedUnsubscribe: (() => void) | null = null;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const writes = new Map<string, Promise<void>>();
 const failures = new Map<string, number>();
@@ -330,7 +332,9 @@ export function startDesignArtifactMirroring(): () => void {
   };
   retryDesignArtifactMirrors();
   window.addEventListener('online', retryDesignArtifactMirrors);
-  window.addEventListener('waypoint:workspace-files-changed', retryDesignArtifactMirrors);
+  filesChangedUnsubscribe = onDesktopEvent('waypoint:workspace-files-changed', () => {
+    retryDesignArtifactMirrors();
+  });
   return stopDesignArtifactMirroring;
 }
 
@@ -339,6 +343,8 @@ export function stopDesignArtifactMirroring(): void {
   mirrorUnsubscribe = null;
   publicationUnsubscribe?.();
   publicationUnsubscribe = null;
+  filesChangedUnsubscribe?.();
+  filesChangedUnsubscribe = null;
   for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
   suspended.clear();
@@ -346,5 +352,4 @@ export function stopDesignArtifactMirroring(): void {
   failures.clear();
   nextAttempts.clear();
   window.removeEventListener('online', retryDesignArtifactMirrors);
-  window.removeEventListener('waypoint:workspace-files-changed', retryDesignArtifactMirrors);
 }

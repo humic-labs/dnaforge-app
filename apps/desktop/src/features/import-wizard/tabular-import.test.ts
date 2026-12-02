@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLimsTestBridge } from '../../main/__tests__/lims-bridge-for-db';
-import { normalizeInlineDnaSequenceRef } from '../../shared/lims';
+import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 import type { PlatformBridge } from '../../platform/index';
 
 vi.mock('electron', () => ({

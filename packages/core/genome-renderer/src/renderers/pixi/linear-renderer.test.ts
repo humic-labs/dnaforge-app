@@ -11,7 +11,7 @@ import {
   Point,
 } from 'pixi.js';
 import { PixiLinearRenderer } from './linear-renderer';
-import { canvasCdsMetrics } from '@waypoint/platform';
+import { canvasCdsMetrics } from '@waypoint/sequence-utils/rendering';
 import { IndexedPixiLinearRenderer } from './indexed-linear-renderer';
 import type { Genome, RenderState } from '../../types';
 import {
@@ -283,7 +283,55 @@ describe('PixiLinearRenderer render-loop guards  frozen-frame)', () => {
     expect(renderer.screenToBoundaryBp?.(800, 0, state)).toBe(1000);
     expect(renderer.screenToBoundaryBp?.(160, 0, state)).toBe(200);
     expect(renderer.screenToBp(800, 0, state)).toBe(999);
+
+    const zoomed = { ...state, zoom: 10, viewOffset: 0 };
+    expect(renderer.screenToBp(6, 0, zoomed)).toBe(0);
+    expect(renderer.screenToBoundaryBp(6, 0, zoomed)).toBe(1);
     renderer.destroy();
+  });
+
+  it('translates an unspliced origin-wrapping circular CDS when viewing its head segment', async () => {
+    const seq = 'AAAGGTTAA' + 'C'.repeat(988) + 'ATG';
+    const genome: Genome = {
+      name: 'circular-origin-wrap',
+      length: seq.length,
+      circular: true,
+      sequence: seq,
+      features: [
+        {
+          id: 1,
+          type: 'CDS',
+          start: 997,
+          end: 9,
+          direction: 'forward',
+          displayName: 'originCDS',
+          color: 0x3399cc,
+          lane: 0,
+        },
+      ],
+    };
+    const state: RenderState = {
+      ...createState(),
+      zoom: 25,
+      viewOffset: 0,
+      viewportRange: [0, 40],
+    };
+    const renderer = new PixiLinearRenderer();
+    await renderer.init(
+      {
+        stage: new Container(),
+        canvas: document.createElement('canvas'),
+      } as unknown as Application,
+      genome,
+      () => state
+    );
+    try {
+      renderer.render(state);
+      const snapshot = codonDebugSnapshot(renderer);
+      expect(snapshot.letterSample).toEqual(expect.arrayContaining(['K', 'G', '*']));
+    } finally {
+      renderer.destroy();
+    }
   });
   it('prepares registered track programs at renderer init and immediately after init', async () => {
     const state = createState();
@@ -1694,7 +1742,7 @@ describe('PixiLinearRenderer viewport range', () => {
       expect(actualCenter).toBeCloseTo(center, 6);
       expect(actualCenter - actualSpan / 2).toBeCloseTo(start, 6);
       expect(actualCenter + actualSpan / 2).toBeCloseTo(start + span, 6);
-      expect(renderer.screenToBp(width / 2, 0, state)).toBe(Math.round(center));
+      expect(renderer.screenToBp(width / 2, 0, state)).toBe(Math.floor(center));
       expect(renderer.screenToBoundaryBp(width / 2, 0, state)).toBe(Math.round(center));
       renderer.destroy();
     }
@@ -2670,7 +2718,7 @@ describe(' indexed row size and pinned-header isolation', () => {
     renderer.registerTrack(registered);
     renderer.setTrackInstances([cytoband, ...rows]);
     renderer.render(state);
-    return { state, renderer, mounted, rows, cytoband, hitTest, updateHover };
+    return { state, renderer, mounted, rows, cytoband, hitTest, updateHover, registered };
   }
 
   it(' presents a continuously dragged plot between slots and restores or settles the whole stack', async () => {
@@ -2799,6 +2847,35 @@ describe(' indexed row size and pinned-header isolation', () => {
       row.emit('pointermove', pointerAt('pointermove', 64));
       expect(handler).toHaveBeenCalledExactlyOnceWith({ kind: 'jump-to-bp', bp: 250 });
       expect(f.updateHover).toHaveBeenCalledOnce();
+    } finally {
+      f.renderer.destroy();
+    }
+  });
+
+  it('unmounts hidden registered tracks without losing track data and remounts when shown again', async () => {
+    const f = await fixture([120]);
+    try {
+      const unmountSpy = vi.spyOn(f.registered, 'unmount');
+      const paintSpy = vi.spyOn(f.registered, 'paint');
+      const row = f.rows[0];
+      const payload = { marker: 'retained-payload' };
+      f.renderer.setTrackData(row.id, payload);
+      f.renderer.render(f.state);
+      expect(f.mounted).toHaveLength(1);
+      expect(f.mounted[0].destroyed).toBe(false);
+
+      f.renderer.setTrackInstances([f.cytoband, { ...row, visible: false }]);
+      f.renderer.render(f.state);
+      expect(unmountSpy).toHaveBeenCalledTimes(1);
+      expect(f.mounted[0].destroyed).toBe(true);
+
+      paintSpy.mockClear();
+      f.renderer.setTrackInstances([f.cytoband, { ...row, visible: true }]);
+      f.renderer.render(f.state);
+      expect(f.mounted).toHaveLength(2);
+      expect(f.mounted[1].destroyed).toBe(false);
+      expect(paintSpy).toHaveBeenCalledTimes(1);
+      expect(paintSpy.mock.calls[0]?.[0]?.data).toBe(payload);
     } finally {
       f.renderer.destroy();
     }

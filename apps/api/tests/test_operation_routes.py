@@ -11,16 +11,16 @@ import pytest
 from dnaforge_annotation.identity import annotation_input_revision
 from fastapi import FastAPI
 
-from src.annotation_operation_contract import AnnotationSubmission
 from src.control_plane import ControlPlaneStore
+from src.operation_kinds.annotation.contract import AnnotationSubmission
+from src.operation_kinds.annotation.recorded import (
+    RecordedAnnotationImport,
+    prepare_recorded_annotation_import,
+)
 from src.operations import (
     ManagedOperationKindAdapter,
     ManagedOperationService,
     OperationKind,
-)
-from src.recorded_annotation_operations import (
-    RecordedAnnotationImport,
-    prepare_recorded_annotation_import,
 )
 from src.routes.operations import operation_scope_id, router
 from src.security.local_access import LocalAccessMiddleware

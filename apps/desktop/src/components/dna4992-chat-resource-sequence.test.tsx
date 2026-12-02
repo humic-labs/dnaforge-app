@@ -9,7 +9,7 @@ import {
   useWorkspaceStore,
 } from './FullChatView.test-harness';
 import { installEntityReferenceHandler } from '../features/page/entity-ref/install-entity-reference-handler';
-import { presentDocument } from '../features/canvas/public/present-document';
+import { presentDocument } from '../features/canvas/present-document';
 import { CanvasLayout } from '../features/canvas/components/CanvasLayout';
 import { ExplorerWorkspaceSurface } from '../features/canvas/ExplorerWorkspaceSurface';
 import { CommandScopeProvider } from '../commands/CommandScopeProvider';
@@ -117,7 +117,7 @@ vi.mock('../features/canvas/components/PanelContent', () => ({
     );
   },
 }));
-vi.mock('../features/page/public/embeds/structure3d/molstar/cache', () => ({
+vi.mock('../features/page/embeds/structure3d/molstar/cache', () => ({
   getPaneRendererHostCacheKey: (key: string) => key,
   acquireCachedViewerLease: vi.fn(),
   releaseCachedViewerLease: vi.fn(),

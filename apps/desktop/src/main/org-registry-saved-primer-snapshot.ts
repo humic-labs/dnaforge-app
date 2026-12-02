@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { decodeBundleFileContent } from '@waypoint/share-bundle';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { createDesktopSyncClient, type DesktopSyncClient } from './desktop-sync-client';
 import type { OrgRegistryRecordReview } from './org-registry-record-sync';
 import { listWorkspaceSyncHistory } from './workspace-sync-history';

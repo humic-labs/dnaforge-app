@@ -12,14 +12,23 @@ import {
   acquireWorkspaceSyncReplicaApplyLease,
   assertWorkspaceMutationLease,
   findKnownWorkspaceRoot,
+  findKnownWorkspaceRoots,
   hasWorkspaceSyncMutationLeaseForTest,
   isWorkspaceSyncReplicaApplying,
   tryAcquireWorkspaceMutationShared,
   subscribeWorkspaceMutationReleased,
   workspaceMutationRootIdentity,
   waitForWorkspaceMutationShared,
+  withDeclaredWorkspaceMutation,
   withKnownWorkspacePathMutation,
+  withWorkspaceMutation,
 } from '../workspace-sync-mutation-lease';
+import {
+  acquireQuickLookRendererMutationLease,
+  beginQuickLookRendererMutationBlock,
+  isQuickLookPromotionMutationBlocked,
+  withManagedWorkspaceMutationLock,
+} from '../workspace-git';
 
 const temporaryRoots: string[] = [];
 
@@ -34,6 +43,27 @@ afterEach(() => {
 });
 
 describe('workspace sync mutation lease', () => {
+  it('reuses the declared project lease until the outer import finishes', async () => {
+    const root = join(tmpdir(), crypto.randomUUID());
+    const otherRoot = join(tmpdir(), crypto.randomUUID());
+    const db = fakeDb([root, otherRoot]);
+    const expiredLease = await withDeclaredWorkspaceMutation(db, root, [root], async (lease) => {
+      await withWorkspaceMutation(
+        root,
+        async () => expect(tryAcquireWorkspaceMutationShared(root)).toBeNull(),
+        lease
+      );
+      await expect(withWorkspaceMutation(otherRoot, async () => {}, lease)).rejects.toThrow(
+        'WORKSPACE_MUTATION_LEASE_INVALID'
+      );
+      expect(tryAcquireWorkspaceMutationShared(root)).toBeNull();
+      return lease;
+    });
+    await expect(withWorkspaceMutation(root, async () => {}, expiredLease)).rejects.toThrow(
+      'WORKSPACE_MUTATION_LEASE_INVALID'
+    );
+  });
+
   it('notifies only after the outer capability and its borrowed operations release the owning lease', async () => {
     const root = `/tmp/dnaforge-publication-release-${crypto.randomUUID()}`;
     const identity = workspaceMutationRootIdentity(root);
@@ -309,5 +339,96 @@ describe('workspace sync mutation lease', () => {
     const results = await Promise.allSettled(waits);
     expect(results.every((result) => result.status === 'rejected')).toBe(true);
     releasePull();
+  });
+
+  it('unifies lock keys across Unicode NFC/NFD and platform case variants', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'dnaforge-canon-lock-'));
+    temporaryRoots.push(base);
+    const nfcRoot = join(base, 'Caf\u00e9');
+    const nfdRoot = join(base, 'Cafe\u0301');
+    mkdirSync(nfcRoot);
+
+    const releaseNfc = await acquireWorkspaceMutationShared(nfcRoot);
+    try {
+      expect(tryAcquireWorkspaceMutationShared(nfdRoot)).toBeNull();
+      expect(() => assertWorkspaceMutationLease(releaseNfc, nfdRoot)).not.toThrow();
+      if (process.platform === 'darwin' || process.platform === 'win32') {
+        const upperRoot = join(base, 'CAF\u00c9');
+        expect(tryAcquireWorkspaceMutationShared(upperRoot)).toBeNull();
+        expect(() => assertWorkspaceMutationLease(releaseNfc, upperRoot)).not.toThrow();
+        const db = fakeDb([nfcRoot]);
+        expect(findKnownWorkspaceRoots(db, [join(upperRoot, 'a.gb'), join(nfdRoot, 'b.gb')])).toEqual([
+          workspaceMutationRootIdentity(nfcRoot),
+          workspaceMutationRootIdentity(nfcRoot),
+        ]);
+      }
+    } finally {
+      releaseNfc();
+    }
+  });
+
+  it('rejects a timed-out waiter cleanly without stalling subsequent waiters', async () => {
+    const root = `/tmp/dnaforge-workspace-timeout-${crypto.randomUUID()}`;
+    const releaseFirst = await acquireWorkspaceMutationShared(root);
+    const timedOut = waitForWorkspaceMutationShared(root, { timeoutMs: 25 });
+    const later = acquireWorkspaceMutationShared(root);
+
+    await expect(timedOut).rejects.toThrow('WORKSPACE_MUTATION_WAIT_TIMEOUT');
+    releaseFirst();
+    const releaseLater = await later;
+    releaseLater();
+  });
+
+  it('orders workspace lease before Quick Look block so tokenized renderer writes finish without inversion', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dnaforge-lock-order-'));
+    temporaryRoots.push(root);
+    const db = fakeDb([root]);
+    const file = join(root, 'plasmid.gb');
+    const capabilities = new WorkspaceMutationCapabilityRegistry();
+    const outerLease = await acquireWorkspaceMutationShared(root);
+    const token = capabilities.issue(99, workspaceMutationRootIdentity(root), outerLease);
+    const order: string[] = [];
+
+    const waitingWrite = withKnownWorkspacePathMutation(db, [file], async () => {
+      const releaseClaim = acquireQuickLookRendererMutationLease([file]);
+      try {
+        order.push('waiting-write');
+      } finally {
+        releaseClaim();
+      }
+    });
+
+    const quickLookPublication = withKnownWorkspacePathMutation(db, [root], async () => {
+      const releaseBlock = await beginQuickLookRendererMutationBlock(root);
+      try {
+        await withManagedWorkspaceMutationLock(root, async () => {
+          order.push('quick-look');
+        });
+      } finally {
+        releaseBlock();
+      }
+    });
+
+    await Promise.resolve();
+    expect(isQuickLookPromotionMutationBlocked(file)).toBe(false);
+
+    const tokenResult = await capabilities.runWithToken(
+      token,
+      99,
+      workspaceMutationRootIdentity(root),
+      async () => {
+        const releaseClaim = acquireQuickLookRendererMutationLease([file]);
+        try {
+          order.push('tokenized-write');
+        } finally {
+          releaseClaim();
+        }
+      }
+    );
+    expect(tokenResult).toEqual({ active: true, value: undefined });
+    expect(capabilities.release(token, 99)).toBe(true);
+
+    await Promise.all([waitingWrite, quickLookPublication]);
+    expect(order).toEqual(['tokenized-write', 'waiting-write', 'quick-look']);
   });
 });

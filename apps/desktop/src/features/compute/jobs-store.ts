@@ -9,11 +9,13 @@ import type {
   ComputeJobsListOptions,
   ComputeJobsSnapshot,
 } from '../../shared/compute-jobs-ipc';
+import { createCollectionStoreRuntime } from '../jobs/collection-store-runtime';
 
 export type { ComputeJobRecord, ComputeJobState } from '../../shared/compute-jobs-ipc';
 
 export interface ComputeJobsState {
   jobs: ComputeJobRecord[];
+  scopedJobs: ComputeJobRecord[];
   loading: boolean;
   error: string | null;
 
@@ -43,36 +45,27 @@ function upsert(jobs: ComputeJobRecord[], job: ComputeJobRecord | null): Compute
 }
 
 export const useComputeJobsStore = create<ComputeJobsState>((set) => {
-  let runtimeGeneration = 0;
-  let requestSequence = 0;
-  let pendingWrites = 0;
-  const acknowledgedWrites = new Map<string, number>();
-
+  const runtime = createCollectionStoreRuntime();
+  let scopedRequestSequence = 0;
   let collectionLimit = 200;
 
   const write = async <T extends ComputeJobRecord | null>(
     operation: () => Promise<T>
   ): Promise<T> => {
-    const runtime = runtimeGeneration;
-    pendingWrites += 1;
-    const request = ++requestSequence;
+    const token = runtime.beginWrite();
     set({ loading: false, collectionStale: true });
     let job: T;
     try {
       job = await operation();
     } catch (error) {
-      if (runtime === runtimeGeneration) {
-        pendingWrites -= 1;
-        requestSequence += 1;
+      if (runtime.failWrite(token)) {
         set({ loading: false, collectionStale: true });
       }
       throw error;
     }
-    if (runtime === runtimeGeneration) {
-      pendingWrites -= 1;
-      requestSequence += 1;
-      const accepted = job && request > (acknowledgedWrites.get(job.id) ?? -1);
-      if (job && accepted) acknowledgedWrites.set(job.id, request);
+    if (runtime.isCurrentRuntime(token.runtime)) {
+      const accepted = job !== null && runtime.finishWrite(token, job.id);
+      if (job === null) runtime.finishWrite(token);
       set((state) => ({
         jobs: accepted ? upsert(state.jobs, job) : state.jobs,
         loading: false,
@@ -85,6 +78,7 @@ export const useComputeJobsStore = create<ComputeJobsState>((set) => {
 
   return {
     jobs: [],
+    scopedJobs: [],
     loading: false,
     error: null,
     observedAtMs: null,
@@ -92,52 +86,65 @@ export const useComputeJobsStore = create<ComputeJobsState>((set) => {
     coverage: null,
 
     async refresh(options) {
-      const runtime = runtimeGeneration;
-      const request = ++requestSequence;
       const scoped = options?.proteinSequence !== undefined || Boolean(options?.states?.length);
       const requestedLimit = Math.min(Math.max(options?.limit ?? 200, 1), 1000);
-      if (!scoped && Number.isFinite(requestedLimit)) {
-        collectionLimit = Math.max(collectionLimit, requestedLimit);
-      }
-      const query = {
-        ...options,
-        ...(options?.states ? { states: [...options.states] } : {}),
-        limit: Number.isFinite(requestedLimit) && !scoped ? collectionLimit : requestedLimit,
-      };
-      set({ loading: true });
-      try {
-        const snapshot = scoped
-          ? null
-          : await platform().compute.listJobsSnapshot({ historyLimit: query.limit });
-        const jobs = snapshot ? snapshot.jobs : await platform().compute.listJobs(query);
-        if (runtime !== runtimeGeneration || request !== requestSequence) return;
-        if (pendingWrites > 0) {
-          set({ loading: false, collectionStale: true });
-          return;
-        }
-        acknowledgedWrites.clear();
-        if (scoped) {
+      if (scoped) {
+        const scopedRuntime = runtime.currentRuntime();
+        const scopedRequest = ++scopedRequestSequence;
+        const query = {
+          ...options,
+          ...(options?.states ? { states: [...options.states] } : {}),
+          limit: requestedLimit,
+        };
+        try {
+          const jobs = await platform().compute.listJobs(query);
+          if (!runtime.isCurrentRuntime(scopedRuntime) || scopedRequest !== scopedRequestSequence) {
+            return;
+          }
+          if (runtime.hasPendingWrites()) return;
           const ids = new Set(jobs.map((job) => job.id));
           set((state) => ({
             jobs: [...jobs, ...state.jobs.filter((job) => !ids.has(job.id))],
-            loading: false,
-            collectionStale: true,
-            coverage: null,
+            scopedJobs: jobs,
             observedAtMs: Date.now(),
           }));
-        } else {
-          const { jobs: _jobs, ...coverage } = snapshot!;
+        } catch (error) {
+          if (!runtime.isCurrentRuntime(scopedRuntime) || scopedRequest !== scopedRequestSequence) {
+            return;
+          }
           set({
-            jobs,
-            coverage,
-            loading: false,
-            error: null,
-            collectionStale: false,
-            observedAtMs: Date.now(),
+            error: error instanceof Error ? error.message : 'Could not load compute jobs.',
           });
         }
+        return;
+      }
+
+      const token = runtime.beginRead();
+      if (Number.isFinite(requestedLimit)) {
+        collectionLimit = Math.max(collectionLimit, requestedLimit);
+      }
+      set({ loading: true });
+      try {
+        const snapshot = await platform().compute.listJobsSnapshot({
+          historyLimit: collectionLimit,
+        });
+        if (!runtime.isCurrentRead(token)) return;
+        if (runtime.hasPendingWrites()) {
+          set({ loading: false, collectionStale: true });
+          return;
+        }
+        runtime.clearAcknowledgments();
+        const { jobs, ...coverage } = snapshot;
+        set({
+          jobs,
+          coverage,
+          loading: false,
+          error: null,
+          collectionStale: false,
+          observedAtMs: Date.now(),
+        });
       } catch (error) {
-        if (runtime !== runtimeGeneration || request !== requestSequence) return;
+        if (!runtime.isCurrentRead(token)) return;
         set({
           loading: false,
           collectionStale: true,
@@ -171,21 +178,18 @@ export const useComputeJobsStore = create<ComputeJobsState>((set) => {
     },
 
     invalidateRuntime() {
-      runtimeGeneration += 1;
-      requestSequence += 1;
-      pendingWrites = 0;
-      acknowledgedWrites.clear();
+      runtime.invalidateRuntime();
+      scopedRequestSequence += 1;
       set({ loading: false, error: null, collectionStale: true });
     },
 
     resetForTests() {
-      runtimeGeneration += 1;
-      requestSequence += 1;
-      pendingWrites = 0;
-      acknowledgedWrites.clear();
+      runtime.reset();
+      scopedRequestSequence += 1;
       collectionLimit = 200;
       set({
         jobs: [],
+        scopedJobs: [],
         loading: false,
         error: null,
         observedAtMs: null,

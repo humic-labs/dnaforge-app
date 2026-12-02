@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openSqliteConnection } from './sqlite-connection';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, realpathSync } from 'node:fs';
 import {
@@ -231,7 +232,8 @@ export function openScientificRecoveryDatabase(
   writable = false
 ) {
   return (
-    deps.openDatabase?.(path) ?? new Database(path, { fileMustExist: true, readonly: !writable })
+    deps.openDatabase?.(path) ??
+    openSqliteConnection(path, { fileMustExist: true, readonly: !writable })
   );
 }
 

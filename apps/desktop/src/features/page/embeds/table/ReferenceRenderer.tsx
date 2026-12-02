@@ -5,7 +5,7 @@ import {
   tableDocumentReferenceSchema,
   tableDocumentReferenceFromKey,
 } from '../../../../shared/table-document-reference';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 import type { EmbedRendererProps } from '../types';
 import { TablePanel } from './components/TablePanel';
 import { TelemetryBlockedSurface } from '../../../../components/TelemetryBlockedSurface';

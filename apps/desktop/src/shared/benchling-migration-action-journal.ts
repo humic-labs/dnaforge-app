@@ -6,8 +6,8 @@ import {
 } from './benchling-registry-table-review';
 import { isCatalogRecordPresentationKind } from './catalog-entity';
 import type { ExternalZipSource, ProjectionDestination } from './benchling-migration';
-import { isSafeWorkspaceRelativePath } from './path-boundary';
-import { isProviderObjectClass, type ProviderObjectClass } from './provider-object-reference';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { isProviderObjectClass, type ProviderObjectClass } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 
 export const BENCHLING_MIGRATION_ACTION_JOURNAL_SCHEMA =
   'dnaforge.benchling.migration-action-journal.v1' as const;

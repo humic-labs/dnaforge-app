@@ -1,5 +1,5 @@
-import type { AskAiSelectionInput } from '../../ai/public/ask-ai-about-selection';
-import type { ActiveOverlaySnapshot } from '../../ai/public/selection-descriptor/active-overlays';
+import type { AskAiSelectionInput } from '../../ai/ask-ai-about-selection';
+import type { ActiveOverlaySnapshot } from '../../ai/selection-descriptor/active-overlays';
 
 export interface AskAiViewerPayload {
   range: { start: number; end: number };

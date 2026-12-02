@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openSqliteConnection } from './sqlite-connection';
 import { z } from 'zod';
 import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
 import type { CommittedOptionalAnalyticsReceipt } from './analytics-outbox';
@@ -92,7 +93,7 @@ function committedEvent(
     db.name === ':memory:'
       ? db
       : (adapter.openCommittedDatabase?.(db) ??
-        new Database(db.name, { readonly: true, fileMustExist: true }));
+        openSqliteConnection(db.name, { readonly: true, fileMustExist: true }));
   try {
     assertCommittedDatabaseReadAllowed(reader);
     if (telemetry !== adapter) return null;

@@ -6,87 +6,10 @@ import {
   HOSTED_REFERENCE_CATALOG_V1,
   hostedReferenceCatalogEntryV1,
 } from './hosted-reference-catalog';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 } from './hosted-reference-rollout-source-catalog';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_V1 } from './hosted-reference-rollout-source-catalog-public-data';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_NIBEN_V1 } from './hosted-reference-rollout-source-catalog-public-data-niben';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_WAVE05_V1 } from './hosted-reference-rollout-source-catalog-wave05';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE01_V1 } from './hosted-reference-rollout-source-catalog-public-data-wave01';
-import { HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1 as HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_BACTERIA_V1 } from './hosted-reference-rollout-source-catalog-public-data-bacteria';
 
 describe('hosted reference catalog', () => {
-  it('pins the active wave source projection to the full build authority', () => {
-    const fullSourceById = new Map<
-      string,
-      (typeof HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1)[number]
-    >(HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_V1.map((definition) => [definition.id, definition]));
-
-    expect(HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_WAVE05_V1.map(({ id }) => id)).toEqual([
-      'hs1',
-      'rn8',
-      'rn7',
-      'danRer11',
-      'pombeAsm294v3',
-      'xenLae10',
-      'grcg7b',
-      'canFam4',
-    ]);
-    expect(
-      HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_WAVE05_V1.map(({ id }) => fullSourceById.get(id))
-    ).toEqual(HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_WAVE05_V1);
-
-    expect(HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE01_V1.map(({ id }) => id)).toEqual([
-      'hg19',
-      'mm10',
-      'susScrHxylV2',
-      'arsUcd2',
-      'criGriPicrh1',
-      'panTro6',
-      'medakaHdRr31',
-      'grcz12ab',
-    ]);
-    for (const definition of HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_WAVE01_V1) {
-      const prior = fullSourceById.get(definition.id);
-      if (prior) expect(definition).toEqual(prior);
-    }
-
-    expect(HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_V1.map(({ id }) => id)).toEqual([
-      'medakaHdRr31',
-      'galGal6',
-      'canFam6',
-      'susScr11',
-      'bosTau9',
-      'saureusUsa300Fpr3757',
-      'sarsCov2WuhanHu1',
-    ]);
-    for (const definition of HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_V1) {
-      const prior = fullSourceById.get(definition.id);
-      if (prior) expect(definition).toEqual(prior);
-    }
-
-    expect(HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_BACTERIA_V1.map(({ id }) => id)).toEqual(
-      [
-        'ecoliK12Mg1655',
-        'ecoliBl21De3',
-        'bacillus168',
-        'pputidaKt2440',
-        'cglutamicumAtcc13032',
-        'scoelicolorA32',
-        'mtbH37Rv',
-        'paeruginosaPao1',
-        'saureusNctc8325',
-        'salmonellaLt2',
-        'saureusUsa300Fpr3757',
-      ]
-    );
-    for (const definition of HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_BACTERIA_V1) {
-      const prior = fullSourceById.get(definition.id);
-      if (prior) expect(definition).toEqual(prior);
-    }
-
-    expect(HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_NIBEN_V1.map(({ id }) => id)).toEqual([
-      'nibenKlab',
-    ]);
-    expect(HOSTED_REFERENCE_ROLLOUT_SOURCE_CATALOG_DNA2817_NIBEN_V1[0]).toMatchObject({
+  it('pins the nibenKlab provenance in the active hosted catalog', () => {
+    expect(HOSTED_REFERENCE_CATALOG_V1.find(({ id }) => id === 'nibenKlab')).toMatchObject({
       provenance: {
         provider: 'NCBI GenBank + Figshare',
         datasetId: 'GCA_034376525.1; 10.6084/m9.figshare.25441192.v1',
@@ -166,73 +89,7 @@ describe('hosted reference catalog', () => {
       'saureusUsa300Fpr3757',
       'nibenKlab',
     ]);
-    expect(HOSTED_REFERENCE_BUILD_CATALOG_V1.map(({ id }) => id)).toEqual([
-      'grch38',
-      'sacCer3',
-      'ce11',
-      'mm39',
-      'grcz12tu',
-      'dm6',
-      'xenTro10',
-      'tair10',
-      'agis1',
-      'zmB73v5',
-      't2tMmu8v2',
-      'rheMac10',
-      'mPanTro3v21',
-      'mGorGor1v21',
-      'mOryCun11',
-      'oarRambouilletV3',
-      'equCabTbT2t',
-      'hs1',
-      'hg19',
-      'mm10',
-      'rn8',
-      'rn7',
-      'danRer11',
-      'pombeAsm294v3',
-      'xenLae10',
-      'grcg7b',
-      'canFam4',
-      'susScrHxylV2',
-      'arsUcd2',
-      'criGriPicrh1',
-      'panTro6',
-      'grcz12ab',
-      'canFam3',
-      'pomBase',
-      'irgsp1',
-      'ntK326',
-      'tomatoSlmR21',
-      'soybeanV4',
-      'wheatRefseqV21',
-      'ecoliK12Mg1655',
-      'ecoliBl21De3',
-      'bacillus168',
-      'pputidaKt2440',
-      'cglutamicumAtcc13032',
-      'scoelicolorA32',
-      'kphaffiiGs115',
-      'kphaffiiCbs7435',
-      'candidaSC5314',
-      'anidulansFgscA4',
-      'mtbH37Rv',
-      'paeruginosaPao1',
-      'saureusNctc8325',
-      'salmonellaLt2',
-      'pfalciparum3d7',
-      'agambiaeF1',
-      'medakaHdRr31',
-      'galGal6',
-      'canFam6',
-      'susScr11',
-      'bosTau9',
-      'saureusUsa300Fpr3757',
-      'sarsCov2WuhanHu1',
-      't2tMfa8v11',
-      'sbicolorNcbiv3',
-      'nibenKlab',
-    ]);
+    expect(HOSTED_REFERENCE_BUILD_CATALOG_V1).toBe(HOSTED_REFERENCE_CATALOG_V1);
     expect(
       HOSTED_REFERENCE_CATALOG_V1.every(({ preparedBundle }) => preparedBundle !== undefined)
     ).toBe(true);

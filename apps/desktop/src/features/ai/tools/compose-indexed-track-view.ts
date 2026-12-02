@@ -13,20 +13,20 @@ import {
   type GenomicViewSource,
 } from '@waypoint/genome-data';
 
-import { useCanvasStore } from '../../canvas/public/store';
-import { admitTrackSource } from '../../sequence/public/track-admission';
+import { useCanvasStore } from '../../canvas/store';
+import { admitTrackSource } from '../../sequence/track-admission';
 import {
   assemblyIdFromIndexedGenome,
   assemblyReferencesFromIndexedGenome,
   quantitativeIndexedBigWigDataset,
-} from '../../sequence/public/attach-indexed-bigwig';
+} from '../../sequence/attach-indexed-bigwig';
 import {
   applyTrackPresentationPatch,
   useLaneContractStore,
   type Lane,
-} from '../../sequence/public/lane-contract-store';
-import { indexedGenomeDataTrackFromLane } from '../../sequence/public/ucsc-track-persistence';
-import { indexedGenomeBamTrackFromLane } from '../../sequence/public/bam-track-persistence';
+} from '../../sequence/lane-contract-store';
+import { indexedGenomeDataTrackFromLane } from '../../sequence/ucsc-track-persistence';
+import { indexedGenomeBamTrackFromLane } from '../../sequence/bam-track-persistence';
 import {
   buildExperimentalHybridPileupDataset,
   createSignalReadPileupViewState,
@@ -46,7 +46,7 @@ import {
   toolFailure,
   toolSuccess,
   type ToolFailure,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 
 const publicBigWigUrl = z
   .string()

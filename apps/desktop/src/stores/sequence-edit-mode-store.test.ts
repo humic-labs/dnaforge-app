@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { useSequenceStore } from '../features/sequence/public/store';
+import { useSequenceStore } from '../features/sequence/store';
 import { useSequenceEditModeStore } from './sequence-edit-mode-store';
 
 afterEach(() => {

@@ -1,4 +1,5 @@
 import { platform } from '../platform';
+import { isDesktopRuntime } from '../utils/environment';
 import type {
   ChatTurnIpcStatus,
   CommitChatTurnTerminalStateRequest,
@@ -100,6 +101,9 @@ export async function getConversations(workspacePath: string | null): Promise<DB
 
 export async function getConversationHistory(): Promise<DBConversation[]> {
   const sqlite = platform().db;
+  const savedDrafts = isDesktopRuntime()
+    ? 'OR EXISTS (SELECT 1 FROM chat_composer_drafts d WHERE d.conversation_id = c.id)'
+    : '';
 
   return sqlite.select<DBConversation[]>(
     `SELECT c.*
@@ -108,7 +112,7 @@ export async function getConversationHistory(): Promise<DBConversation[]> {
         SELECT 1
           FROM messages m
          WHERE m.conversation_id = c.id
-      )
+      ) ${savedDrafts}
       ORDER BY c.pinned DESC, c.updated_at DESC`
   );
 }
@@ -183,6 +187,9 @@ export async function toggleConversationPinnedWithResult(
   id: string
 ): Promise<ConversationRowWriteResult & { pinned: boolean }> {
   const sqlite = platform().db;
+  if (typeof sqlite.toggleConversationPinned === 'function') {
+    return sqlite.toggleConversationPinned(id);
+  }
   const rows = await sqlite.select<{ pinned: number }[]>(
     `SELECT pinned FROM conversations WHERE id = ?`,
     [id]
@@ -205,6 +212,10 @@ export async function toggleConversationPinned(id: string): Promise<boolean> {
 
 export async function addMessage(message: DBMessage): Promise<void> {
   const sqlite = platform().db;
+  if (typeof sqlite.addMessage === 'function') {
+    await sqlite.addMessage(message);
+    return;
+  }
   await sqlite.execute(
     `INSERT INTO messages (id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -307,6 +318,10 @@ export async function setMessageReferences(
   referenceIds: string[]
 ): Promise<void> {
   const sqlite = platform().db;
+  if (typeof sqlite.setMessageReferences === 'function') {
+    await sqlite.setMessageReferences(messageId, referenceIds);
+    return;
+  }
   await sqlite.execute(`DELETE FROM message_references WHERE message_id = ?`, [messageId]);
   for (let i = 0; i < referenceIds.length; i++) {
     await sqlite.execute(

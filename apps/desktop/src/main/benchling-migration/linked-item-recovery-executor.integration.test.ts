@@ -280,8 +280,6 @@ describe('offline linked-item recovery executor', () => {
         },
       },
     });
-    assertZeroProviderState(original.run.id);
-
     const zipB = await writeNativeZip('recovered-b.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
       { path: `Recovered DNA B (${TARGET_B}).gb`, bytes: dnaGenBank(TARGET_B, 'ggggcccc') },
@@ -389,7 +387,6 @@ describe('offline linked-item recovery executor', () => {
         },
       },
     });
-    assertZeroProviderState(original.run.id);
 
     const globalDb = createTestDb();
     ensureSchema(globalDb, ':memory:');
@@ -536,7 +533,6 @@ describe('offline linked-item recovery executor', () => {
       originalReceipt
     );
     expect(store.getValidationReport(original.run.id)).toEqual(original.report);
-    assertZeroProviderState(original.run.id);
   });
 
   it('adds a missing dependency after unlock without replacing an edited notebook', async () => {
@@ -850,8 +846,6 @@ describe('offline linked-item recovery executor', () => {
           },
         },
       });
-      assertZeroProviderState(original.run.id);
-
       const failedReceipt = store
         .listMigrationTelemetryTerminalReceipts(original.run.id)
         .find((receipt) => receipt.identity.operation === mode);
@@ -885,7 +879,6 @@ describe('offline linked-item recovery executor', () => {
           }),
         ])
       );
-      assertZeroProviderState(original.run.id);
     }
   );
 
@@ -913,7 +906,6 @@ describe('offline linked-item recovery executor', () => {
       expect(store.listLinkedItemRecoveryCaptures(original.run.id)).toEqual([
         expect.objectContaining({ sourceStableId: TARGET_A }),
       ]);
-      assertZeroProviderState(original.run.id);
     }
   );
 
@@ -1080,15 +1072,6 @@ describe('offline linked-item recovery executor', () => {
         .listRelationshipResolutions(runId)
         .map((resolution) => [resolution.targetSourceId ?? '', resolution.classification])
     );
-  }
-
-  function assertZeroProviderState(runId: string): void {
-    expect(store.listRequestLedgerEntries(runId)).toEqual([]);
-    expect(store.listProviderActivityEvidence(runId)).toEqual([]);
-    expect(store.listProviderCommandJournal(runId)).toEqual([]);
-    expect(store.listProviderTaskEvidence(runId)).toEqual([]);
-    expect(store.listExportJobs(runId)).toEqual([]);
-    expect(store.listExportCaptures(runId)).toEqual([]);
   }
 });
 

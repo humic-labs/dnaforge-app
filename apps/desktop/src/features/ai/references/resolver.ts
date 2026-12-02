@@ -1,7 +1,7 @@
-import type { TabType, TabViewState } from '../../canvas/public/types';
+import type { TabType, TabViewState } from '../../canvas/types';
 import type { DBEntityReference } from '../../../db/entity-references';
 import { resolveFilePathWithFallback } from '../../../hooks/resolveFilePath';
-import { primerBindingToViewState } from '../../sequence/public/primer-binding-viewstate';
+import { primerBindingToViewState } from '../../sequence/primer-binding-viewstate';
 import { isSupportedSequencePath } from '../../../shared/scientific-file-types';
 
 export interface ResolvedNavigation {

@@ -46,14 +46,15 @@ import {
   runSingleFileImportWrite,
   trackSingleFileImportProjectionFailed,
 } from '../features/import-wizard/single-file-import-write';
-import { WORKSPACE_IMPORT_FILE_FILTERS } from '../features/workspace-loader/public/import-file-filters';
+import { WORKSPACE_IMPORT_FILE_FILTERS } from '../features/workspace-loader/import-file-filters';
 import { processFileActivation } from '../features/file-associations/process-file-activation';
 import { FileActivationReceiptLedger } from '../features/file-associations/file-activation-receipts';
-import { openQuickLookSource } from '../lib/open-quick-look-source';
+import { watchPreviewTabs } from '../lib/preview-tab-packages';
+import { openExternalPreview } from '../lib/open-external-preview';
 import { useLimsOverlayStore } from '../features/lims/lims-overlay-store';
 import { openRecentlyEditedItem } from '../features/home/open-recently-edited';
 import { restoreRegisteredActiveProjects } from '../features/workspace-loader/restore-active-projects';
-import { waitForNativeFileDocumentReadiness } from '../features/workspace/public/file-document-client';
+import { waitForNativeFileDocumentReadiness } from '../features/workspace/file-document-client';
 import {
   archiveWorkspace,
   archiveWorkspaceByPath,
@@ -97,6 +98,7 @@ type WorkspaceProjectActionsOptions = WorkspaceArtifactActionsOptions &
   Omit<BenchlingWorkspaceActionsOptions, 'openWorkspaceSource' | 'refreshWorkspaceLibrary'> & {
     readonly shellPrepared: boolean;
     readonly workspaceLoading: boolean;
+    readonly waitForStartupProjectMounts: () => Promise<void>;
     readonly workspacePath: string | null;
     readonly selectedPath: string | null;
     readonly projectHomePath: string | null;
@@ -108,7 +110,8 @@ type WorkspaceProjectActionsOptions = WorkspaceArtifactActionsOptions &
     readonly setHostedStatus: Dispatch<SetStateAction<string | null>>;
     readonly setHostedBrowserReadOpen: Dispatch<SetStateAction<boolean>>;
     readonly hostedFileInputRef: MutableRefObject<HTMLInputElement | null>;
-    readonly projectCollectionRestoredRef: MutableRefObject<boolean>;
+    readonly projectCollectionRestored: boolean;
+    readonly onProjectCollectionRestored: () => void;
     readonly handleFileSelect: (
       path: string,
       tabType: TabType,
@@ -146,7 +149,8 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
     setHostedStatus,
     setHostedBrowserReadOpen,
     hostedFileInputRef,
-    projectCollectionRestoredRef,
+    projectCollectionRestored,
+    onProjectCollectionRestored,
     handleFileSelect,
     reconcileChangedWorkspace,
     handleCreateEntity,
@@ -309,9 +313,11 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
     [reconcileChangedWorkspace, openWorkspaceSource]
   );
 
+  const projectCollectionRestoreStartedRef = useRef(false);
   useEffect(() => {
     if (
-      projectCollectionRestoredRef.current ||
+      projectCollectionRestored ||
+      projectCollectionRestoreStartedRef.current ||
       !isDesktopRuntime() ||
       !libraryLoaded ||
       workspaceLoading ||
@@ -319,9 +325,16 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
     ) {
       return;
     }
+    projectCollectionRestoreStartedRef.current = true;
     restoreRegisteredActiveProjects(registeredProjectFolders);
-    projectCollectionRestoredRef.current = true;
-  }, [libraryLoaded, projectCollectionRestoredRef, workspaceLoading, registeredProjectFolders]);
+    onProjectCollectionRestored();
+  }, [
+    libraryLoaded,
+    onProjectCollectionRestored,
+    projectCollectionRestored,
+    workspaceLoading,
+    registeredProjectFolders,
+  ]);
 
   const autoSeedAttempted = useRef(false);
   useEffect(() => {
@@ -407,6 +420,7 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
   ]);
 
   useFirstProjectBootstrap({
+    waitForStartupProjectMounts: options.waitForStartupProjectMounts,
     libraryLoaded,
     workspaceLoading,
     workspacePath,
@@ -602,15 +616,14 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
     [reconcileChangedWorkspace, handleFileSelect]
   );
 
+  useEffect(() => {
+    if (isDesktopRuntime() && shellPrepared && !workspaceLoading) return watchPreviewTabs();
+  }, [shellPrepared, workspaceLoading]);
+
   const handleFileActivation = useCallback(
     async (delivery: FileActivationDelivery): Promise<void> => {
       await processFileActivation(delivery, {
-        openQuickLook: (activation) =>
-          openQuickLookSource({
-            sourcePath: activation.path,
-            familyId: activation.familyId,
-            sourceSurface: 'startup',
-          }),
+        openQuickLook: (activation) => openExternalPreview(activation.path, 'startup'),
         reportError: (message) =>
           useToastStore
             .getState()

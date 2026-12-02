@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../canvas/public/store';
-import { openDocument } from '../document-opening/public/open-document';
+import { useCanvasStore } from '../canvas/store';
+import { openDocument } from '../document-opening/open-document';
 import { claimPdfRead } from './telemetry';
 
 const metrics = vi.hoisted(() => ({

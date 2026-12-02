@@ -401,4 +401,88 @@ describe('executeHostedCodexTurn', () => {
       []
     );
   });
+
+  it('isolates transient tool-event errors so subsequent streaming deltas are not dropped', async () => {
+    const conversationId = 'conv-event-isolation';
+    const turnId = 'turn-event-isolation';
+    let store = {
+      _convStates: new Map([[conversationId, createEmptyConversationState()]]),
+      currentConversationId: conversationId,
+    } as unknown as ChatStore;
+    const set: ChatStoreSet = (patch) => {
+      store = { ...store, ...(typeof patch === 'function' ? patch(store) : patch) };
+    };
+    const get: ChatStoreGet = () => store;
+    const listeners = new Set<Parameters<HostedCodexBridge['onTurnEvent']>[0]>();
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(getEntityReferencesByIds).mockRejectedValueOnce(new Error('transient db error'));
+    try {
+      const bridge: HostedCodexBridge = {
+        prepareContribution: vi.fn(),
+        cancelPreparedTurn: vi.fn(async () => ({ ok: true })),
+        stopTurn: vi.fn(async () => ({ ok: true })),
+        onTurnEvent: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        startTurn: vi.fn(async (request) => {
+          for (const listener of listeners) {
+            listener({
+              workflowId: request.workflowId,
+              runId: request.runId,
+              turnId: request.turnId,
+              kind: 'tool_completed',
+              toolCallId: 'tool-err-1',
+              toolName: 'create_reference',
+              input: {},
+              output: { referenceId: '18fc9f38-4c9d-48b8-aeb3-14b44f2d34ae' },
+              isError: false,
+            });
+            listener({
+              workflowId: request.workflowId,
+              runId: request.runId,
+              turnId: request.turnId,
+              kind: 'text_delta',
+              delta: 'Streaming continued after transient error.',
+            });
+          }
+          return { ok: true as const, text: 'Streaming continued after transient error.' };
+        }),
+      };
+
+      const finishTurn = vi.fn().mockResolvedValue(undefined);
+      await executeHostedCodexTurn({
+        bridge,
+        set,
+        get,
+        conversationId,
+        turnId,
+        tier: 'auto',
+        permissions: BUILT_IN_AGENT_PERMISSIONS,
+        folders: [],
+        expandedMessages: [{ id: 'u1', turnId, role: 'user', content: 'hi', createdAt: 1 }],
+        currentUserMessageId: 'u1',
+        stagedReferenceIds: [],
+        allowedExistingReferenceIds: [],
+        workspaceScope: null,
+        isWorkspaceScopeCurrent: () => true,
+        workspacePath: null,
+        controller: new AbortController(),
+        queueTerminalMessage: vi.fn(),
+        queueProposedEntityReference: vi.fn(),
+        queueMaterializedEntityReference: vi.fn(),
+        finishTurn,
+      });
+
+      const conversation = store._convStates.get(conversationId);
+      expect(
+        conversation?.messages.some((msg) =>
+          msg.content.includes('Streaming continued after transient error.')
+        )
+      ).toBe(true);
+      expect(finishTurn).toHaveBeenCalledWith('completed', 'Completed');
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
 });

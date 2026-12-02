@@ -18,28 +18,28 @@ import { limsEntityArtifactAdapter } from '../../db/entity-substrate/lims-entity
 import { platform } from '../../platform';
 import { updateLimsEntity } from '../../services/lims-entity-mutations';
 import { serializeAminoAcidFasta } from '../../shared/amino-acid-sequence';
-import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   LIMS_GIT_EXPORT_RELATIVE_PATH,
   type AminoAcidSequenceRef,
   type FileAminoAcidSequenceRef,
   type LimsEntity,
   type ProteinSequenceRef,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   ENTITY_ARTIFACT_SCHEMA,
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   parseEntityArtifact,
   serializeEntityArtifact,
   type EntityArtifact,
-} from '../lims/public/entity-artifact';
-import { emitLimsRegistrationChanged } from '../lims/public/events';
-import { queryLimsEntities } from '../lims/public/operations';
+} from '../../shared/entity-artifact';
+import { emitLimsRegistrationChanged } from '../lims/events';
+import { queryLimsEntities } from '../lims/operations';
 import {
   buildInlineProteinSequenceRef,
   normalizeProteinSequence,
   proteinSequenceValidationError,
-} from '../lims/public/protein-sequence';
+} from '../lims/protein-sequence';
 import { gitCommitPaths, isGitRepo } from '../workspace/public/git';
 
 export type SavedProteinSequence = {
