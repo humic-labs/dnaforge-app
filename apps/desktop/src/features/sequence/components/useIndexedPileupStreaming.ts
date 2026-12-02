@@ -1408,12 +1408,12 @@ export function useIndexedPileupStreaming({
                       containerWidthRef.current
                     )
                   : null;
-              if (
+              const feedMatchesCurrentPlan =
                 progressEntry?.driver === driver &&
-                currentDataRange &&
+                currentDataRange !== null &&
                 pileupRangesEqual(currentDataRange, feedViewRange) &&
-                progressEntry.planKey === progressPlanKey
-              ) {
+                progressEntry.planKey === progressPlanKey;
+              if (feedMatchesCurrentPlan) {
                 const currentStatus = trackLifecycle.getSnapshot()[trackId];
                 const progressSignature = alignedReadFeedProgressSignature(feed);
                 if (
@@ -1499,9 +1499,11 @@ export function useIndexedPileupStreaming({
                 !terminalCoverageError &&
                 presentationKind !== 'reads' &&
                 presentationKind !== 'empty';
+              const presentsEmptyViewport = feedMatchesCurrentPlan && presentationKind === 'empty';
+              const feedRecords = presentsEmptyViewport ? [] : feed.records;
               const publishedRecords = retainsCommittedExactOwner
                 ? (previousPayload?.records ?? [])
-                : feed.records;
+                : feedRecords;
               const publishedReadSource = retainsCommittedExactOwner
                 ? previousPayload?.readSource
                 : feed.readSource
@@ -1536,7 +1538,7 @@ export function useIndexedPileupStreaming({
                     }
                   : {}),
                 records: publishedRecords,
-                alternateColumns: feed.alternateColumns ?? [],
+                alternateColumns: presentsEmptyViewport ? [] : (feed.alternateColumns ?? []),
                 referenceIntervals: feed.referenceIntervals ?? [],
                 ...(publishedReadSource ? { readSource: publishedReadSource } : {}),
               };

@@ -3197,6 +3197,62 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     }
   );
 
+  it('acknowledges a recovered empty viewport when the read band contains offscreen records', async () => {
+    const range = { start: 1800, end: 2200 };
+    const renderer = fakeRenderer(() => range);
+    const frames: Array<() => void> = [];
+    const webglRef = {
+      current: {
+        getLinearRenderer: () => renderer,
+        getViewportRange: () => range,
+        requestRender: vi.fn(),
+        subscribeToPresentedFrames: (listener: () => void) => {
+          frames.push(listener);
+          return () => {};
+        },
+      },
+    };
+    const dataset = pileupDataset({ bamPath: '/fixtures/relocated.bam' });
+    const { result, unmount } = renderHook(() =>
+      useIndexedPileupStreaming({
+        webglRef,
+        rendererAssembly: rendererAssembly(),
+        containerWidth: 2048,
+        activeStressDatasets: [dataset],
+      })
+    );
+    try {
+      await waitFor(() => expect(driverMock.instances).toHaveLength(1));
+      const driver = driverMock.instances[0]!;
+      act(() =>
+        driver.options.onTileError?.({
+          key: { sourceId: 'aln:/fixtures/relocated.bam:chr11', level: 0, index: 1 },
+          reason: 'queue-full',
+        })
+      );
+      act(() =>
+        driver.options.onFeed({
+          ownerPresentation: { kind: 'empty' },
+          viewRange: range,
+          requiredReadBandReady: true,
+          records: [{ start: 1000, end: 1100, readId: 'offscreen', strand: '+', mapq: 60 }],
+          readSource: { truncated: false, windowStartBp: 0, windowEndBp: 2686 },
+        })
+      );
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]?.phase).toBe(
+        'recovering'
+      );
+      expect(frames.at(-1)).toBeTypeOf('function');
+      act(() => frames.at(-1)?.());
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+        phase: 'ready',
+        kind: 'empty',
+      });
+    } finally {
+      unmount();
+    }
+  });
+
   it('retries one unchanged viewport for duplicate transient failures and waits for presentation', async () => {
     const renderer = fakeRenderer(() => range);
     const range = { start: 100_000, end: 220_000 };
