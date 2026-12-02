@@ -23,6 +23,7 @@ import {
 import { useToastStore } from '../../stores/toast-store';
 import { setSequenceClientPort, isReadOnlySequencePreview } from './sequence-client-port';
 import { canonicalJson } from '../../shared/canonical-json';
+import { bindSangerReadProjection, getSangerReadBinding } from './sanger-read-lifecycle-telemetry';
 
 function captureJson(value: unknown): string {
   return canonicalJson(JSON.parse(JSON.stringify(value)));
@@ -524,6 +525,7 @@ export class SequenceDocumentClientBridge {
   }
   private load(client: Client, automatic = false): Promise<void> {
     if (client.loading) return client.loading;
+    const provisional = automatic ? this.model.getState().sequences[client.documentId] : undefined;
     client.projected = false;
     this.model.getState().setLoading(client.documentId, true);
     let loaded = false;
@@ -561,7 +563,7 @@ export class SequenceDocumentClientBridge {
       if (client.loading === run) {
         client.loading = undefined;
         this.model.getState().setLoading(client.documentId, client.explicitPending > 0);
-        if (loaded && !client.pending && client.snapshot) this.accept(client);
+        if (loaded && !client.pending && client.snapshot) this.accept(client, provisional);
       }
     });
   }
@@ -612,11 +614,48 @@ export class SequenceDocumentClientBridge {
     client.tail = run.catch(() => {});
     return run;
   }
-  private accept(client: Client): void {
+  private canCarrySangerRead(
+    provisional: SequenceDocumentCopy['sequence'] | undefined,
+    snapshot: SequenceDocumentSnapshot,
+    copy: SequenceDocumentCopy
+  ): provisional is SequenceDocumentCopy['sequence'] {
+    if (!provisional || snapshot.dirty || snapshot.recoveryId) return false;
+    const current = this.model.getState();
+    const id = snapshot.documentId;
+    if (
+      current.sequences[id] !== provisional ||
+      current.sequenceVersions[id] !== copy.version ||
+      current.savedVersions[id] !== copy.savedVersion
+    )
+      return false;
+    try {
+      return (
+        getSangerReadBinding(provisional)?.canCarryPendingView() === true &&
+        captureJson(provisional) === captureJson(copy.sequence)
+      );
+    } catch {
+      return false;
+    }
+  }
+  private accept(client: Client, provisional?: SequenceDocumentCopy['sequence']): void {
     if (!client.attached || client.unacknowledged.size) return;
     const snapshot = client.snapshot;
     if (!snapshot?.copy) return;
-    this.restore(snapshot.documentId, snapshot.copy, snapshot.dirty, !client.projected);
+    const { copy, documentId } = snapshot;
+    const readSource = this.canCarrySangerRead(provisional, snapshot, copy)
+      ? provisional
+      : undefined;
+    this.restore(documentId, copy, snapshot.dirty, !client.projected);
+    if (readSource) {
+      bindSangerReadProjection(readSource, copy.sequence, () => {
+        const current = this.model.getState();
+        return (
+          current.sequences[documentId] === copy.sequence &&
+          current.sequenceVersions[documentId] === copy.version &&
+          current.draftLineages[documentId] === copy.lineage
+        );
+      });
+    }
     client.projected = true;
     if (snapshot.recoveryId && client.offeredRecovery !== snapshot.recoveryId) {
       client.offeredRecovery = snapshot.recoveryId;

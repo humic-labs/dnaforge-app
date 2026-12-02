@@ -173,6 +173,8 @@ import {
   SequenceDocumentClientBridge,
 } from '../sequence-document-client';
 import { createSequenceDocumentModel } from '../sequence-document-model';
+import { setSequenceClientPort } from '../sequence-client-port';
+import { getSangerReadBinding } from '../sanger-read-lifecycle-telemetry';
 import { parseBinarySequenceFileAsAnnotated } from '../../../shared/parse-sequence-file';
 import type {
   SequenceDocumentRequest,
@@ -217,7 +219,7 @@ const eventKeys = new Set([
   'occurred_at_ms',
 ]);
 
-function syntheticAb1(qualityCount = 6): Uint8Array {
+function syntheticAb1(qualityCount = 6, qualityScore = 40): Uint8Array {
   const shorts = (values: number[]) => {
     const result = new Uint8Array(values.length * 2);
     const view = new DataView(result.buffer);
@@ -228,7 +230,7 @@ function syntheticAb1(qualityCount = 6): Uint8Array {
     Uint8Array.from(text, (character) => character.charCodeAt(0));
   const entries = [
     { tag: 'PBAS', number: 2, size: 1, data: characters('ACGTAC') },
-    { tag: 'PCON', number: 2, size: 1, data: new Uint8Array(qualityCount).fill(40) },
+    { tag: 'PCON', number: 2, size: 1, data: new Uint8Array(qualityCount).fill(qualityScore) },
     { tag: 'PLOC', number: 2, size: 2, data: shorts([1, 3, 5, 7, 9, 11]) },
     { tag: 'FWO_', number: 1, size: 1, data: characters('ACGT') },
     ...[9, 10, 11, 12].map((number) => ({
@@ -688,6 +690,116 @@ describe('Sanger read caller presentation', () => {
       expect(boundary.listeners.size).toBe(0);
     }
   });
+
+  it.each([
+    { label: 'unavailable quality', qualityCount: 0, qualityScore: 40 },
+    { label: 'zero quality', qualityCount: 6, qualityScore: 0 },
+    { label: 'changed source content', nativeQualityScore: 39 },
+    { label: 'a new consent generation', consentChanged: true },
+  ])(
+    'keeps a pending Sanger read only for its current source and consent ($label)',
+    async ({
+      qualityCount = 6,
+      qualityScore = 40,
+      nativeQualityScore = qualityScore,
+      consentChanged = false,
+    }) => {
+      const documentId = 'owned-initial-native-sanger';
+      const changed = nativeQualityScore !== qualityScore;
+      const bytes = syntheticAb1(qualityCount, qualityScore);
+      boundary.readFile.mockResolvedValue(bytes);
+      const parsed = parseBinarySequenceFileAsAnnotated(
+        changed ? syntheticAb1(qualityCount, nativeQualityScore) : bytes,
+        filePath
+      );
+      const nativeModel = createSequenceDocumentModel();
+      nativeModel.getState().setSequence(documentId, parsed.sequence);
+      const nativeState = nativeModel.getState();
+      const sequence = nativeState.sequences[documentId];
+      const draft = nativeState.drafts[documentId];
+      const lineage = nativeState.draftLineages[documentId];
+      if (!sequence || !draft || !lineage) throw new Error('ACTUAL_NATIVE_SANGER_COPY_REQUIRED');
+      const copy = {
+        sequence,
+        savedSequence: sequence,
+        draft,
+        lineage,
+        version: 1,
+        savedVersion: 1,
+      };
+      const snapshot: SequenceDocumentSnapshot = {
+        documentId,
+        path: filePath,
+        workspaceRoot: '/owned-synthetic',
+        revision: 'native-initial-revision-1',
+        persistedRevision: 'native-initial-revision-1',
+        version: 1,
+        savedVersion: 1,
+        ready: true,
+        readOnly: true,
+        dirty: false,
+        saving: false,
+        canUndo: false,
+        canRedo: false,
+        length: sequence.length,
+        annotationCount: 0,
+        capabilities: [],
+        copy,
+      };
+
+      useSequenceStore.getState().clearAll();
+      const response = Promise.withResolvers<SequenceDocumentSnapshot>();
+      boundary.nativeTransportEnabled = true;
+      boundary.execute.mockReset().mockReturnValue(response.promise);
+      const client = new SequenceDocumentClientBridge(useSequenceStore);
+      const detach = setSequenceClientPort(client);
+      const loaded = renderHook(() => useSequence(filePath, documentId));
+      try {
+        await waitFor(() => expect(boundary.execute).toHaveBeenCalled());
+        const provisional = useSequenceStore.getState().sequences[documentId];
+        if (!provisional) throw new Error('ACTUAL_PROVISIONAL_SANGER_COPY_REQUIRED');
+        expect(provisional).not.toBe(sequence);
+        if (changed) expect(provisional.quality).not.toEqual(sequence.quality);
+        else expect(provisional).toEqual(sequence);
+        expect(getSangerReadBinding(provisional)).toBeDefined();
+        const read = oneEvent('parsed');
+
+        if (consentChanged) boundary.generation++;
+        await act(async () => response.resolve(snapshot));
+        await waitFor(() => expect(loaded.result.current.data).toBe(sequence));
+        const f = await mountViewer(sequence);
+        try {
+          f.renderer.render(state());
+          expect(paintReceipt(f.renderer, f.data.mock.calls).receipt).toMatchObject({
+            traceVisible: true,
+            qualityVisible: qualityCount > 0 && nativeQualityScore > 0,
+            basesVisible: true,
+          });
+          frame(options().genome);
+          if (changed || consentChanged) {
+            expect(events('scene_admitted')).toEqual([]);
+            expect(events('first_viewport_presented')).toEqual([]);
+          } else {
+            expect(oneEvent('scene_admitted').operation_id).toBe(read.operation_id);
+            expect(oneEvent('first_viewport_presented')).toMatchObject({
+              operation_id: read.operation_id,
+              sanger_trace_visible: true,
+              sanger_quality_available: qualityCount > 0,
+              sanger_quality_visible: false,
+              sanger_bases_visible: true,
+            });
+          }
+        } finally {
+          f.view.unmount();
+        }
+      } finally {
+        loaded.unmount();
+        detach();
+        boundary.nativeTransportEnabled = false;
+        useSequenceStore.getState().clearAll();
+      }
+    }
+  );
 
   it('retains one read-owned first presentation after actual StrictMode effect replay', async () => {
     const replay = { setups: 0, cleanups: 0 };
