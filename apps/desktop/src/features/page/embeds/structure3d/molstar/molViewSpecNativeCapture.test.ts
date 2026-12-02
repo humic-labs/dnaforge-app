@@ -129,6 +129,7 @@ ATOM 7 T T1 . ALA A 1 1 1 0 1 1 10 1 ALA A T1 1
   const plugin = molstarPluginFixture({
     state: {
       data: {
+        events: molstarPluginFixture({}).state.data.events,
         cells: new Map([['coordinates', { obj: new PluginStateObject.Data.String(text) }]]),
       },
     },

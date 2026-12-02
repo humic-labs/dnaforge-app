@@ -78,31 +78,54 @@ describe('installed protein views', () => {
   });
 
   it('keeps the newest native choice when installing an extension finishes late', async () => {
-    let finish!: (value: {id: string; label: string}) => void;
-    handlers.install.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    let finish!: (value: { id: string; label: string }) => void;
+    handlers.install.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
     const { result } = renderHook(() => useProteinExtensionView(viewer, 'late-install'));
     await waitFor(() => expect(result.current.installed).toHaveLength(1));
     let installation!: Promise<void>;
-    act(() => { installation = result.current.install(new File([], 'extension.json')); });
+    act(() => {
+      installation = result.current.install(new File([], 'extension.json'));
+    });
     act(() => result.current.select(null));
-    await act(async () => { finish({ id, label: 'Protein' }); await installation; });
+    await act(async () => {
+      finish({ id, label: 'Protein' });
+      await installation;
+    });
     expect(result.current.selectedId).toBeNull();
     expect(handlers.activate).not.toHaveBeenCalled();
   });
 
   it('keeps a newer extension when an earlier uninstall completes', async () => {
     const second = 'vendor.other';
-    handlers.list.mockResolvedValue([{ id, label: 'First' }, { id: second, label: 'Second' }]);
+    handlers.list.mockResolvedValue([
+      { id, label: 'First' },
+      { id: second, label: 'Second' },
+    ]);
     let finish!: () => void;
-    handlers.uninstall.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    handlers.uninstall.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        })
+    );
     const { result } = renderHook(() => useProteinExtensionView(viewer, 'late-uninstall'));
     act(() => result.current.select(id));
     await waitFor(() => expect(result.current.active).toBe(id));
     let removal!: Promise<void>;
-    act(() => { removal = result.current.uninstall(id); });
+    act(() => {
+      removal = result.current.uninstall(id);
+    });
     act(() => result.current.select(second));
     await waitFor(() => expect(result.current.active).toBe(second));
-    await act(async () => { finish(); await removal; });
+    await act(async () => {
+      finish();
+      await removal;
+    });
     expect(result.current.active).toBe(second);
   });
 
