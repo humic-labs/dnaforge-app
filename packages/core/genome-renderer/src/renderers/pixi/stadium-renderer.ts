@@ -958,7 +958,6 @@ export class PixiStadiumRenderer {
       frameContract: frame.frameContract,
     };
     const circumferencePixels = dims.totalLength * state.zoom;
-    const topMidFrac = dims.straightLength > 0 ? dims.straightLength / dims.totalLength / 2 : 0;
     this._dims = dims;
     this._ox = ox;
     this._oy = oy;
@@ -998,18 +997,7 @@ export class PixiStadiumRenderer {
     this.primerOverlay.setLayout(layout);
 
     t0 = performance.now();
-    this.drawRuler(
-      dims,
-      state,
-      cx,
-      cy,
-      circumferencePixels,
-      viewLeft,
-      viewTop,
-      viewRight,
-      viewBottom,
-      0
-    );
+    this.drawRuler(dims, state, cx, cy, viewLeft, viewTop, viewRight, viewBottom, 0);
     this._timings.backbone = performance.now() - t0;
 
     t0 = performance.now();
@@ -1187,16 +1175,12 @@ export class PixiStadiumRenderer {
       ((this.genome.sequence && this.genome.sequence.length > 0) ||
         (this.genome.sequenceWindow && this.genome.sequenceWindow.bases.length > 0))
     ) {
-      const screenPixelsPerBp = circumferencePixels / this.genome.length;
-      const visibleBpCount = ((state.width + geometryHeight) / screenPixelsPerBp) * 2;
-
-      const viewCenterBp = ((topMidFrac + state.viewOffset) % 1) * this.genome.length;
-      const rawVisStartBp = viewCenterBp - visibleBpCount / 2;
-      const rawVisEndBp = viewCenterBp + visibleBpCount / 2;
-      const visStartBp = this.genome.circular ? rawVisStartBp : Math.max(0, rawVisStartBp);
+      const visStartBp = this.genome.circular
+        ? stadiumPath.viewStartBp
+        : Math.max(0, stadiumPath.viewStartBp);
       const visEndBp = this.genome.circular
-        ? rawVisEndBp
-        : Math.min(this.genome.length, rawVisEndBp);
+        ? stadiumPath.viewEndBp
+        : Math.min(this.genome.length, stadiumPath.viewEndBp);
 
       const sequenceTextMargin = Math.max(64, layout.sequenceFontSize * 8);
       this.sequenceTrack.renderArc(
@@ -1276,7 +1260,6 @@ export class PixiStadiumRenderer {
     state: RenderState,
     _cx: number,
     _cy: number,
-    circumferencePixels: number,
     viewLeft: number,
     viewTop: number,
     viewRight: number,
@@ -1297,12 +1280,7 @@ export class PixiStadiumRenderer {
     this.rulerLineSegmentsDrawn = 0;
     this.rulerUsedAnalyticCircle = false;
 
-    const visibleBpFraction = Math.min(
-      1,
-      (state.width + stadiumGeometryHeight(state)) / circumferencePixels
-    );
-    const estimatedVisibleBp = this.genome.length * visibleBpFraction;
-    const rulerWindowBp = Math.min(this.genome.length, estimatedVisibleBp * 2);
+    const rulerWindowBp = Math.min(this.genome.length, path.viewEndBp - path.viewStartBp);
     if (rulerWindowBp <= 0) return;
     const step = computeTickStep(rulerWindowBp);
 

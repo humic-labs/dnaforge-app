@@ -88,6 +88,16 @@ the first draw. Repeat through Map only and after reopening the document.
 Left and right share a zoom, as do top and bottom. Capture the interaction
 with the map zoom control visible.
 
+### Circular map in a narrow document pane
+
+Open pUC19 in Map view and a second document to its right. Use a tall window
+and zoom the map until the left and right sides of its circle extend beyond
+the pane while the bottom arc is still on screen. Drag the document divider
+left, then back to its starting position. Keep the zoom unchanged. Record the
+drag and inspect the bottom center of the map at the narrowest width. The
+backbone, ruler, and annotations that cross that point should remain visible.
+The reported case used an 877 × 1778 px map pane.
+
 ### Continuous resizing and frame pacing
 
 With Files open in the same disposable project, run the native resizing journey against a fresh output directory. It drives a 1.5-second drag in each direction, resizes the native window in both dimensions, and drags the separator between the sequence and an adjacent HTML document in both split directions.
