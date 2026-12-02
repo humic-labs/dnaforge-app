@@ -1,13 +1,12 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
+import { useShallow } from 'zustand/react/shallow';
 import { RegistryTemporalFilter } from './registry/RegistryTemporalFilter';
 import { useEntityViewHistory } from '../../../services/recent-entity-views';
 import { usePresentationListener } from '../../../presentation/PresentationSurface';
-import { importReceiptMessage, sequenceRegistrationFailureMessage } from '../import-user-messages';
 import {
   userMessage,
   userMessageWithValues,
   userMessageValue,
-  type UserMessage,
   toUserMessage,
 } from '@waypoint/user-messages';
 
@@ -31,10 +30,7 @@ import {
   type ExplorerEntityImportRequest,
 } from '../../../components/ExplorerAddPicker';
 import {
-  listImportableSheets,
-  type LimsEntityKind,
   type LimsIdScheme,
-  type LimsImportPlan,
   type LimsRegistrationStatus,
   type LimsRegistryPreview,
   type LimsRegistrySort,
@@ -45,48 +41,9 @@ import {
   type LimsQueryRegistrySummariesInput,
 } from '../../../shared/lims';
 import { safeFocus, scheduleFocus } from '../../../shared/utils/safeFocus';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../../../shared/path-boundary';
-import { DEFAULT_PROJECT_DISPLAY_NAME } from '../../../shared/first-project';
 import { platform } from '../../../platform';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { useProjectEditFolders } from '../../workspace-loader/public/use-project-edit-folders';
-import { createTrackedEmptyWorkspace } from '../../workspace-loader/public/workspace-created-telemetry';
-import {
-  createImportAttemptId,
-  importElapsedMs,
-  importStartMark,
-  trackImportCompleted,
-  trackImportFailed,
-  trackImportStarted,
-  type ImportFailureStage,
-} from '../../import-wizard/public/import-telemetry';
-import { buildWorkbookSheetPreviews, type LimsImportFileProvenance } from '../ingress';
-import {
-  prepareLimsImportReview as createLimsImportPlan,
-  mapLimsImportReview as applyImportPlanColumnMappings,
-  acceptLimsImportReviewRecords,
-  inspectLimsImportReview,
-  applyLimsImportReview,
-  executeLimsImportReview,
-  cancelLimsImportReview,
-} from '../import-review-client';
-import { copyTabularSourceIntoWorkspace } from './tabular-file-copy';
-import {
-  persistImportedPrimerImportSet,
-  recordImportedPrimers,
-  type ImportedPrimerImportPartition,
-} from '../import-primer-bridge';
-import {
-  EntityArtifactProjectionError,
-  recordImportedEntityArtifacts,
-  type ImportedEntityImportPartition,
-} from '../import-entity-artifact-bridge';
-import {
-  recordImportedProteins,
-  type ImportedProteinImportPartition,
-} from '../import-protein-bridge';
-import { persistImportSet } from '../import-set';
-import { resolveImportSource } from './lims-import-source';
 import {
   getLimsIdSchemes,
   getLimsRegistryPreview,
@@ -97,24 +54,39 @@ import {
   seedLimsMockDemo,
   seedLimsPracticeDemo,
   seedLimsStarterRegistry,
-  undoLimsImportBatch,
 } from '../operations';
 import { isLimsEntityOpened, openLimsEntity } from '../open-entity';
 import {
   emitLimsRegistrationChanged,
-  isRegisterableOpenSequenceKind,
   subscribeLimsRegistryChanged,
 } from '../register-open-sequence';
-import {
-  LimsImportWizard,
-  type ImportDoorKind,
-  type WizardStep,
-  type WorkbookReviewView,
-} from './LimsImportWizard';
+import { LimsImportWizard, type WorkbookReviewView } from './LimsImportWizard';
 import { useLimsImportLaunchStore } from '../lims-import-launch-store';
+import { useLimsImportSessionStore } from '../lims-import-session-store';
+import {
+  applyActiveLimsImport,
+  applyLimsImportColumnMappings,
+  cancelLimsWorkbookReview,
+  chooseLimsImportDestination,
+  chooseLimsImportType,
+  closeLimsImportPlan,
+  dismissLimsImportPlan,
+  finishLimsWorkbookReview,
+  gotoLimsWizardStep,
+  importAllLimsWorkbookReviewTabs,
+  openDroppedFileForLimsImport,
+  openLimsScenarioReview,
+  prepareLimsFileImport,
+  prepareLimsPasteImport,
+  registerLimsRegistryReloader,
+  selectLimsWorkbookReviewTab,
+  setLimsImportRecordsAccepted,
+  startLimsImportSession,
+  toggleLimsWorkbookReviewTabSelected,
+  undoLastLimsImport,
+} from '../lims-import-service';
 import {
   type WorkbookReviewState,
-  type WorkbookReviewTab,
   workbookAcceptedCount,
 } from './workbook-review';
 import {
@@ -151,71 +123,6 @@ import {
 } from './registry/RegistryScopeSurface';
 import { RegistryCreateDestinationDialog } from './RegistryCreateDestinationDialog';
 import { registerWorkspaceDisplayParticipant } from '../../../services/workspace-display-participants';
-
-const PRIMER_CSV_SCENARIO_SOURCE_NAME = 'primers-alt-headers.csv';
-const PRIMER_CSV_SCENARIO_TEXT = [
-  'Primer ID,Oligo Sequence,Notes,Melting Temp',
-  'OL001,ATGCGATCGATCGATCG,Colony PCR forward,54.2',
-  'OL002,GCTAGCTAGCTAGCTAG,Colony PCR reverse,52.8',
-  'OL003,AATTCCGGAATTCCGG,Restriction site check,51.5',
-  'OL004,GGATCCGGATCCGGATCC,BamHI site verification,58.3',
-  'OL005,GAATTCGAATTCGAATTC,EcoRI site verification,52.1',
-  'OL006,CTCGAGCTCGAGCTCGAG,XhoI site verification,58.0',
-  'OL007,AAGCTTAAGCTTAAGCTT,HindIII site verification,50.4',
-  'OL008,GCGGCCGCGGCCGCGGCC,NotI site verification,72.5',
-].join('\n');
-
-const MESSY_PRIMER_CSV_SCENARIO_SOURCE_NAME = 'messy-primer-order-sheet.csv';
-const MESSY_PRIMER_CSV_SCENARIO_TEXT = [
-  'Primer ID,Oligo Sequence,Owner,Order Date,Supplier,Plate,Well,Project,Notes,Melting Temp,QC Flag,Freezer Box,Legacy ID',
-  'MP001,GTAAAACGACGGCCAGT,Peter,2026-06-01,IDT,Plate-7,A01,pUC19 checks,M13 forward control,54.1,pass,Box A,old-001',
-  'MP002,CAGGAAACAGCTATGAC,Peter,2026-06-01,IDT,Plate-7,A02,pUC19 checks,M13 reverse control,52.9,pass,Box A,old-002',
-  'MP003,ATGACCATGATTACGCCAAG,Alex,2026-06-03,IDT,Plate-8,B01,colony PCR,Screening forward,58.4,review,Box C,legacy-F3',
-].join('\n');
-
-function errorMessageText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-interface LimsImportTelemetrySession {
-  operationId: string;
-  sourceNames: readonly string[];
-  startedAt: number;
-}
-
-function startLimsImport(sourceNames: readonly string[]): LimsImportTelemetrySession {
-  const operationId = createImportAttemptId();
-  trackImportStarted(sourceNames, operationId);
-  return { operationId, sourceNames, startedAt: importStartMark() };
-}
-
-function finishLimsImport(
-  session: LimsImportTelemetrySession,
-  input: {
-    importedCount: number;
-    hasDurableWrite?: boolean;
-    failure?: { stage: ImportFailureStage; errorClass: string };
-  }
-): void {
-  const completed = input.importedCount > 0 || input.hasDurableWrite === true;
-  if (completed) {
-    trackImportCompleted({
-      operationId: session.operationId,
-      sourcePaths: session.sourceNames,
-      importedCount: input.importedCount,
-      durationMs: importElapsedMs(session.startedAt),
-    });
-  }
-  if (input.failure) {
-    trackImportFailed({ operationId: session.operationId, ...input.failure });
-  } else if (!completed) {
-    trackImportFailed({
-      operationId: session.operationId,
-      stage: 'validate',
-      errorClass: 'import_nothing_registered',
-    });
-  }
-}
 
 function reviewToJob(review: WorkbookReviewState | null): WorkbookReviewView | undefined {
   if (!review) return undefined;
@@ -269,10 +176,41 @@ export function LimsPanel({
   const registryRequest = useLimsOverlayStore((state) => state.registryRequest);
   const consumeRegistryRequest = useLimsOverlayStore((state) => state.consumeRegistryRequest);
   const [seedingDemo, setSeedingDemo] = useState(false);
-  const [message, setMessage] = useState<UserMessage | null>(null);
-
-  const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
-  const [preview, setPreview] = useState<LimsImportPlan | null>(null);
+  const {
+    message,
+    messageTone,
+    preview,
+    workbookReview,
+    wizardStep,
+    chosenKind,
+    destinationRoot,
+    lastImportBatch,
+    expandRegistrySignal,
+    collapseRegistrySignal,
+    setMessage,
+    setMessageTone,
+    setWizardStep,
+    setLastImportBatch,
+    setPreview,
+  } = useLimsImportSessionStore(
+    useShallow((state) => ({
+      message: state.message,
+      messageTone: state.messageTone,
+      preview: state.preview,
+      workbookReview: state.workbookReview,
+      wizardStep: state.wizardStep,
+      chosenKind: state.chosenKind,
+      destinationRoot: state.destinationRoot,
+      lastImportBatch: state.lastImportBatch,
+      expandRegistrySignal: state.expandRegistrySignal,
+      collapseRegistrySignal: state.collapseRegistrySignal,
+      setMessage: state.setMessage,
+      setMessageTone: state.setMessageTone,
+      setWizardStep: state.setWizardStep,
+      setLastImportBatch: state.setLastImportBatch,
+      setPreview: state.setPreview,
+    }))
+  );
 
   const [idSchemes, setIdSchemes] = useState<LimsIdScheme[]>([]);
   const showDevScenarios = platform().runtime.getProfile().scenarioMutationAllowed;
@@ -432,23 +370,6 @@ export function LimsPanel({
     }`,
     style: { gridTemplateColumns: registryGridTemplate, columnGap: registryGridColumnGap },
   });
-  const [importPlanDirty, setImportPlanDirty] = useState(false);
-  const [lastImportBatch, setLastImportBatch] = useState<{
-    batchId: string;
-    sourceName: string;
-  } | null>(null);
-  const previewRef = useRef<LimsImportPlan | null>(null);
-  const importMappingQueueRef = useRef<Promise<void>>(Promise.resolve());
-
-  const applyingRef = useRef(false);
-
-  const pendingSequenceSourcePathRef = useRef<string | undefined>(undefined);
-
-  const pendingSequenceContentRef = useRef<string | undefined>(undefined);
-
-  const pendingImportArrayBufferRef = useRef<ArrayBuffer | undefined>(undefined);
-
-  const [destinationRoot, setDestinationRoot] = useState<string | null>(null);
   const folders = useWorkspaceStore((state) => state.folders);
   const registryOwningPaths = useMemo(
     () =>
@@ -503,16 +424,8 @@ export function LimsPanel({
   const [registryCreateRequest, setRegistryCreateRequest] =
     useState<ExplorerEntityCreateRequest | null>(null);
 
-  const [wizardStep, setWizardStep] = useState<WizardStep | null>(null);
-  const [chosenKind, setChosenKind] = useState<ImportDoorKind | null>(null);
   const sharedImportLaunch = useLimsImportLaunchStore((state) => state.request);
   const consumeSharedImportLaunch = useLimsImportLaunchStore((state) => state.consume);
-  const chosenKindRef = useRef<ImportDoorKind | null>(null);
-  useEffect(() => {
-    chosenKindRef.current = chosenKind;
-  }, [chosenKind]);
-
-  const pendingDropFileRef = useRef<File | null>(null);
   const [draggingToImport, setDraggingToImport] = useState(false);
   const registrySearchRef = useRef<HTMLInputElement>(null);
   const registryRowRefs = useRef(new Map<string, HTMLDivElement>());
@@ -536,16 +449,6 @@ export function LimsPanel({
       bottom: Math.max(0, window.innerHeight - r.bottom),
     };
   }, []);
-
-  useEffect(() => {
-    previewRef.current = preview;
-  }, [preview]);
-
-  const [workbookReview, setWorkbookReview] = useState<WorkbookReviewState | null>(null);
-  const workbookReviewRef = useRef<WorkbookReviewState | null>(null);
-  useEffect(() => {
-    workbookReviewRef.current = workbookReview;
-  }, [workbookReview]);
 
   const unconnected = useActionablePendingRefs();
   const [unconnectedOnly, setUnconnectedOnly] = useState(false);
@@ -763,7 +666,7 @@ export function LimsPanel({
     setRegistryLoadingMore(true);
     try {
       const page = await queryLimsRegistrySummaries({
-        ...registryQueryFilters(),
+        ...currentRegistryQueryFilters.current(),
         limit: REGISTRY_PAGE_SIZE,
         offset: registryPage.summaries.length,
       });
@@ -779,14 +682,13 @@ export function LimsPanel({
         };
       });
     } finally {
-      setRegistryLoadingMore(false);
+      if (reqId === registryReqRef.current) setRegistryLoadingMore(false);
     }
   }, [
     registryLoading,
     registryLoadingMore,
     registryPage.summaries.length,
     registryPage.totalCount,
-    registryQueryFilters,
   ]);
 
   useEffect(() => {
@@ -926,191 +828,63 @@ export function LimsPanel({
     return scheduleFocus(registrySearchRef.current);
   }, [preview, registryExpanded]);
 
-  const handleImportFile = useCallback(
-    async (file: File) => {
-      setMessage(null);
-      setLastImportBatch(null);
+  useEffect(() => registerLimsRegistryReloader(reloadRegistry), [reloadRegistry]);
 
-      const doorKind = chosenKindRef.current;
-      if (!doorKind) return;
+  const handledExpandSignalRef = useRef(expandRegistrySignal);
+  useEffect(() => {
+    if (expandRegistrySignal === handledExpandSignalRef.current) return;
+    handledExpandSignalRef.current = expandRegistrySignal;
+    setRegistryMorphRect(measurePanelRect());
+    setRegistryExpanded(true);
+  }, [expandRegistrySignal, measurePanelRect]);
 
-      const forcedKind: LimsEntityKind | undefined = doorKind === 'sequence' ? undefined : doorKind;
-      const { fileName, isWorkbook, text, arrayBuffer, sourcePath } = await resolveImportSource(
-        { kind: 'file', file },
-        (f) => platform().workspace.getPathForFile(f)
-      );
-
-      pendingSequenceSourcePathRef.current = sourcePath;
-      pendingSequenceContentRef.current = text;
-      pendingImportArrayBufferRef.current = arrayBuffer;
-      const nextPreview = await createLimsImportPlan({
-        fileName,
-        sourcePath,
-        forcedKind,
-        text,
-        arrayBuffer,
-      });
-
-      if (isWorkbook && arrayBuffer && forcedKind) {
-        const sheets = listImportableSheets(nextPreview.sheetDispositions);
-        if (sheets.length > 1) {
-          const tabs: WorkbookReviewTab[] = await Promise.all(
-            sheets.map(async (sheet) => {
-              try {
-                const plan = await createLimsImportPlan({
-                  fileName,
-                  sourcePath,
-                  forcedKind,
-                  arrayBuffer,
-                  sheetName: sheet.sheetName,
-                });
-                return {
-                  sheetName: sheet.sheetName,
-                  verdict: sheet.verdict,
-                  rowCount: sheet.rowCount,
-                  selected: true,
-                  plan,
-                };
-              } catch (error) {
-                return {
-                  sheetName: sheet.sheetName,
-                  verdict: sheet.verdict,
-                  rowCount: sheet.rowCount,
-                  selected: true,
-                  plan: null,
-                  planError: errorMessageText(error),
-                };
-              }
-            })
-          );
-          const activeSheet = sheets[0].sheetName;
-          const review: WorkbookReviewState = {
-            fileName,
-            arrayBuffer,
-            sourcePath,
-            kind: forcedKind,
-            schemas: limsSchemas,
-            tabs,
-            activeSheet,
-            gridPreviews: buildWorkbookSheetPreviews(
-              arrayBuffer,
-              sheets.map((sheet) => sheet.sheetName),
-              { maxRows: 50, maxCols: 40 }
-            ),
-            phase: 'review',
-          };
-          workbookReviewRef.current = review;
-          setWorkbookReview(review);
-
-          const activePlan = tabs[0]?.plan ?? null;
-          previewRef.current = activePlan;
-          setPreview(activePlan);
-          setImportPlanDirty(false);
-          setWizardStep('file');
-          return;
-        }
-      }
-
-      previewRef.current = nextPreview;
-      setPreview(nextPreview);
-      setImportPlanDirty(false);
-      setWizardStep('review');
-    },
-    [limsSchemas]
-  );
-
-  const handlePasteImport = useCallback(
-    async (raw: string, hasHeader: boolean) => {
-      setMessage(null);
-      setLastImportBatch(null);
-      const doorKind = chosenKindRef.current;
-
-      if (!doorKind || doorKind === 'sequence' || isRegisterableOpenSequenceKind(doorKind)) return;
-      const forcedKind: LimsEntityKind = doorKind;
-      const { fileName, text } = await resolveImportSource(
-        { kind: 'paste', text: raw, kindLabel: forcedKind },
-        (file) => platform().workspace.getPathForFile(file)
-      );
-
-      pendingSequenceSourcePathRef.current = undefined;
-      pendingSequenceContentRef.current = text;
-      pendingImportArrayBufferRef.current = undefined;
-      const nextPreview = await createLimsImportPlan({ fileName, forcedKind, text, hasHeader });
-      previewRef.current = nextPreview;
-      setPreview(nextPreview);
-      setImportPlanDirty(false);
-      setWizardStep('review');
-    },
-    [limsSchemas]
-  );
-
-  const openReviewScenario = useCallback(async (fileName: string, text: string) => {
-    setMessage(null);
-    setLastImportBatch(null);
-    const nextPreview = await createLimsImportPlan({ fileName, text, forcedKind: 'oligo' });
-    setChosenKind('oligo');
-    chosenKindRef.current = 'oligo';
-    previewRef.current = nextPreview;
-    setPreview(nextPreview);
-    setImportPlanDirty(false);
-    setWizardStep('review');
+  const handledCollapseSignalRef = useRef(collapseRegistrySignal);
+  useEffect(() => {
+    if (collapseRegistrySignal === handledCollapseSignalRef.current) return;
+    handledCollapseSignalRef.current = collapseRegistrySignal;
     setRegistryExpanded(false);
+  }, [collapseRegistrySignal]);
+
+  const handleImportFile = useCallback(
+    (file: File) => prepareLimsFileImport(file, limsSchemas),
+    [limsSchemas]
+  );
+
+  const openPrimerCsvScenario = useCallback(async () => {
+    const scenarios = await import('./lims-dev-scenarios');
+    await openLimsScenarioReview(
+      scenarios.PRIMER_CSV_SCENARIO_SOURCE_NAME,
+      scenarios.PRIMER_CSV_SCENARIO_TEXT
+    );
   }, []);
-  const openPrimerCsvScenario = useCallback(
-    () => openReviewScenario(PRIMER_CSV_SCENARIO_SOURCE_NAME, PRIMER_CSV_SCENARIO_TEXT),
-    [openReviewScenario]
-  );
-  const openMessyPrimerCsvScenario = useCallback(
-    () => openReviewScenario(MESSY_PRIMER_CSV_SCENARIO_SOURCE_NAME, MESSY_PRIMER_CSV_SCENARIO_TEXT),
-    [openReviewScenario]
-  );
+
+  const openMessyPrimerCsvScenario = useCallback(async () => {
+    const scenarios = await import('./lims-dev-scenarios');
+    await openLimsScenarioReview(
+      scenarios.MESSY_PRIMER_CSV_SCENARIO_SOURCE_NAME,
+      scenarios.MESSY_PRIMER_CSV_SCENARIO_TEXT
+    );
+  }, []);
 
   const startImport = useCallback((initialDestinationPath: string | null = null) => {
-    setMessage(null);
+    startLimsImportSession(initialDestinationPath);
     void getLimsSchemas()
       .then(setLimsSchemas)
       .catch(() => {});
-    setChosenKind(null);
-    chosenKindRef.current = null;
-    setWorkbookReview(null);
-    workbookReviewRef.current = null;
-    setPreview(null);
-    previewRef.current = null;
-
-    setDestinationRoot(initialDestinationPath);
-    setImportPlanDirty(false);
-
-    pendingDropFileRef.current = null;
-    setWizardStep('type');
   }, []);
 
-  const handleDroppedFileToOpen = useCallback(
-    (file: File) => {
-      startImport();
-      pendingDropFileRef.current = file;
-    },
-    [startImport]
-  );
+  const handleDroppedFileToOpen = useCallback((file: File) => {
+    openDroppedFileForLimsImport(file);
+    void getLimsSchemas()
+      .then(setLimsSchemas)
+      .catch(() => {});
+  }, []);
 
   const chooseType = useCallback(
-    (kind: ImportDoorKind) => {
-      setChosenKind(kind);
-      chosenKindRef.current = kind;
-      setPreview(null);
-      previewRef.current = null;
-      setWorkbookReview(null);
-      workbookReviewRef.current = null;
-      setImportPlanDirty(false);
-
-      const pendingFile = pendingDropFileRef.current;
-      if (pendingFile) {
-        pendingDropFileRef.current = null;
-        void handleImportFile(pendingFile);
-        return;
-      }
-      setWizardStep('file');
+    (kind: Parameters<typeof chooseLimsImportType>[0]) => {
+      chooseLimsImportType(kind, limsSchemas);
     },
-    [handleImportFile]
+    [limsSchemas]
   );
 
   useEffect(() => {
@@ -1119,1079 +893,6 @@ export function LimsPanel({
     if (sharedImportLaunch.kind) chooseType(sharedImportLaunch.kind);
     consumeSharedImportLaunch(sharedImportLaunch.requestId);
   }, [chooseType, consumeSharedImportLaunch, sharedImportLaunch, startImport]);
-
-  const gotoWizardStep = useCallback(
-    (step: WizardStep) => {
-      if (step === 'type') {
-        if (importPlanDirty && !window.confirm('Discard changes to this import?')) return;
-        setChosenKind(null);
-        chosenKindRef.current = null;
-        setPreview(null);
-        previewRef.current = null;
-        setWorkbookReview(null);
-        workbookReviewRef.current = null;
-        setImportPlanDirty(false);
-      }
-      setWizardStep(step);
-    },
-    [importPlanDirty]
-  );
-
-  const workspaceNameForRoot = useCallback(
-    (root: string): string | null => folders.find((folder) => folder.path === root)?.name ?? null,
-    [folders]
-  );
-
-  const applySequenceFileImport = useCallback(
-    async (currentPreview: LimsImportPlan, sourceName: string) => {
-      const telemetry = startLimsImport([sourceName]);
-      const record = currentPreview.records[0];
-      const draftSequence = record?.entityDraft.fields.sequence as
-        | { mode?: string; relPath?: string }
-        | undefined;
-
-      const sourcePath =
-        (draftSequence?.mode === 'file' ? draftSequence.relPath : undefined) ??
-        pendingSequenceSourcePathRef.current;
-
-      const pendingContent = pendingSequenceContentRef.current;
-      if (!sourcePath && !pendingContent) {
-        finishLimsImport(telemetry, {
-          importedCount: 0,
-          failure: { stage: 'validate', errorClass: 'sequence_source_missing' },
-        });
-        setMessageTone('error');
-        setMessage(
-          userMessage(
-            'registry.notice.cannot-register-this-sequence-no-source-file-or-content-re-drop-the-file-to-impo'
-          )
-        );
-        return;
-      }
-
-      const kind = 'sequence';
-      const previewFileContentHash = record?.source.fileContentHash;
-      const expectedSourceSha256 =
-        typeof previewFileContentHash === 'string' &&
-        /^sha256:[0-9a-f]{64}$/i.test(previewFileContentHash)
-          ? previewFileContentHash.slice('sha256:'.length)
-          : undefined;
-
-      let targetRoot = destinationRoot;
-      let createdWorkspaceName: string | null = null;
-      const mintWorkspace = async (): Promise<void> => {
-        const minted = await createTrackedEmptyWorkspace({ name: DEFAULT_PROJECT_DISPLAY_NAME });
-        targetRoot = minted.rootPath;
-        createdWorkspaceName = minted.displayName;
-      };
-      if (!targetRoot) {
-        try {
-          await mintWorkspace();
-        } catch (error) {
-          finishLimsImport(telemetry, {
-            importedCount: 0,
-            failure: { stage: 'write', errorClass: 'workspace_create_failed' },
-          });
-          throw error;
-        }
-      }
-
-      setMessage(
-        userMessageWithValues('registry.notice.importing-into', {
-          value0: userMessageValue(
-            createdWorkspaceName ?? workspaceNameForRoot(targetRoot!) ?? 'project'
-          ),
-        })
-      );
-
-      const runRegister = () =>
-        sourcePath
-          ? platform().workspace.registerImportedSequence({
-              sourcePath,
-              targetRoot: targetRoot!,
-              kind,
-              expectedSourceSha256,
-            })
-          : platform().workspace.registerImportedSequenceFromContent({
-              content: pendingContent!,
-              fileName: sourceName,
-              targetRoot: targetRoot!,
-              kind,
-              expectedSourceSha256,
-            });
-
-      let result: Awaited<ReturnType<typeof runRegister>>;
-      try {
-        try {
-          result = await runRegister();
-        } catch (err) {
-          if (/unknown (?:workspace|project) root/i.test(errorMessageText(err))) {
-            await mintWorkspace();
-            result = await runRegister();
-          } else {
-            throw err;
-          }
-        }
-      } catch (err) {
-        finishLimsImport(telemetry, {
-          importedCount: 0,
-          failure: { stage: 'write', errorClass: 'sequence_registration_failed' },
-        });
-        setMessageTone('error');
-        setMessage(toUserMessage(err, 'registry.importFailed'));
-        setPreview(null);
-        setChosenKind(null);
-        chosenKindRef.current = null;
-        setWizardStep(null);
-        setDestinationRoot(null);
-        setImportPlanDirty(false);
-        await reloadRegistry();
-        setRegistryMorphRect(measurePanelRect());
-        setRegistryExpanded(true);
-        return;
-      }
-
-      pendingSequenceSourcePathRef.current = undefined;
-      pendingSequenceContentRef.current = undefined;
-
-      if (result.registered) {
-        finishLimsImport(telemetry, { importedCount: result.entityIds.length });
-        setMessage(
-          userMessageWithValues('registry.notice.imported-into', {
-            value0: userMessageValue(record?.entityDraft.name ?? sourceName),
-            value1: userMessageValue(
-              createdWorkspaceName ?? workspaceNameForRoot(targetRoot!) ?? 'the project'
-            ),
-          })
-        );
-
-        if (result.batchId) setLastImportBatch({ batchId: result.batchId, sourceName });
-      } else {
-        finishLimsImport(telemetry, {
-          importedCount: 1,
-          failure: { stage: 'validate', errorClass: 'sequence_not_registered' },
-        });
-        setMessageTone('error');
-        setMessage(sequenceRegistrationFailureMessage(result));
-      }
-
-      setPreview(null);
-      setChosenKind(null);
-      chosenKindRef.current = null;
-      setWizardStep(null);
-      setDestinationRoot(null);
-      setImportPlanDirty(false);
-      try {
-        emitLimsRegistrationChanged();
-        await reloadRegistry();
-
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', {
-            detail: {
-              workspaceRoot: targetRoot,
-              createdNewWorkspace: Boolean(createdWorkspaceName),
-              createdWorkspaceName,
-              revealPath: result.destPath,
-            },
-          })
-        );
-        setRegistryMorphRect(measurePanelRect());
-        setRegistryExpanded(true);
-      } catch (error) {
-        setMessageTone('error');
-        setMessage(toUserMessage(error, 'registry.refreshFailed'));
-        setRegistryMorphRect(measurePanelRect());
-        setRegistryExpanded(true);
-      }
-    },
-    [folders, destinationRoot, measurePanelRect, reloadRegistry, workspaceNameForRoot]
-  );
-
-  const applyPrimerFileImport = useCallback(
-    async (currentPreview: LimsImportPlan) => {
-      const telemetry = startLimsImport([currentPreview.sourceName]);
-      const orderLabel = currentPreview.records.some(
-        (record) => record.entityDraft.kind === 'rna_oligo'
-      )
-        ? 'RNA oligos'
-        : 'DNA oligos';
-      let targetRoot = destinationRoot;
-      let createdWorkspaceName: string | null = null;
-
-      if (!targetRoot) {
-        try {
-          const minted = await createTrackedEmptyWorkspace({ name: DEFAULT_PROJECT_DISPLAY_NAME });
-          targetRoot = minted.rootPath;
-          createdWorkspaceName = minted.displayName;
-        } catch (error) {
-          finishLimsImport(telemetry, {
-            importedCount: 0,
-            failure: { stage: 'write', errorClass: 'workspace_create_failed' },
-          });
-          throw error;
-        }
-      }
-      setMessage(
-        userMessageWithValues('registry.notice.importing-into-1', {
-          value0: userMessageValue(orderLabel),
-          value1: userMessageValue(
-            createdWorkspaceName ?? workspaceNameForRoot(targetRoot) ?? 'project'
-          ),
-        })
-      );
-      const workspaceRoot = findContainingPathBoundary(folders, targetRoot)?.path ?? targetRoot;
-      let summary: Awaited<ReturnType<typeof recordImportedPrimers>>;
-      try {
-        const sourcePath = pendingSequenceSourcePathRef.current;
-        const text = pendingSequenceContentRef.current;
-        const arrayBuffer = pendingImportArrayBufferRef.current;
-        summary = await recordImportedPrimers(currentPreview, {
-          workspaceRoot,
-          destinationDir: targetRoot,
-          source: {
-            ...(sourcePath ? { sourcePath } : {}),
-            ...(text !== undefined ? { text } : {}),
-            ...(arrayBuffer ? { arrayBuffer } : {}),
-          },
-        });
-      } catch (err) {
-        finishLimsImport(telemetry, {
-          importedCount: 0,
-          failure: { stage: 'write', errorClass: 'primer_import_failed' },
-        });
-        setMessageTone('error');
-        setMessage(toUserMessage(err, 'registry.importFailed'));
-        return;
-      }
-      finishLimsImport(telemetry, {
-        importedCount: summary.added,
-        failure:
-          summary.failed > 0 ? { stage: 'write', errorClass: 'primer_items_failed' } : undefined,
-      });
-
-      setMessageTone(
-        summary.importSetError || (summary.failed > 0 && summary.added === 0) ? 'error' : 'success'
-      );
-      setMessage(
-        userMessageWithValues('registry.notice.entities-0-links-skipped', {
-          value0: userMessageValue(summary.added),
-          value1: userMessageValue(summary.skipped),
-          value2: userMessageValue(summary.failed ? ` (${summary.failed} failed)` : ''),
-          value3: userMessageValue(
-            summary.importSetError
-              ? ` — entities were saved, but spreadsheet provenance failed: ${toUserMessage(summary.importSetError, 'registry.provenanceFailed')}`
-              : ''
-          ),
-        })
-      );
-      emitLimsRegistrationChanged();
-      await reloadRegistry();
-
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot },
-        })
-      );
-      previewRef.current = null;
-      setPreview(null);
-      setChosenKind(null);
-      chosenKindRef.current = null;
-      setWizardStep(null);
-      setDestinationRoot(null);
-      pendingSequenceSourcePathRef.current = undefined;
-      pendingSequenceContentRef.current = undefined;
-      pendingImportArrayBufferRef.current = undefined;
-      setImportPlanDirty(false);
-
-      setRegistryMorphRect(measurePanelRect());
-      setRegistryExpanded(true);
-    },
-    [destinationRoot, folders, measurePanelRect, reloadRegistry, workspaceNameForRoot]
-  );
-
-  const applyProteinFileImport = useCallback(
-    async (currentPreview: LimsImportPlan) => {
-      const telemetry = startLimsImport([currentPreview.sourceName]);
-      let destinationDir = destinationRoot;
-      if (!destinationDir) {
-        const minted = await createTrackedEmptyWorkspace({ name: DEFAULT_PROJECT_DISPLAY_NAME });
-        destinationDir = minted.rootPath;
-      }
-      const workspaceRoot =
-        findContainingPathBoundary(folders, destinationDir)?.path ?? destinationDir;
-      const sourcePath = pendingSequenceSourcePathRef.current;
-      const text = pendingSequenceContentRef.current;
-      const arrayBuffer = pendingImportArrayBufferRef.current;
-      let summary: Awaited<ReturnType<typeof recordImportedProteins>>;
-      try {
-        summary = await recordImportedProteins(currentPreview, {
-          workspaceRoot,
-          destinationDir,
-          source: {
-            ...(sourcePath ? { sourcePath } : {}),
-            ...(text !== undefined ? { text } : {}),
-            ...(arrayBuffer ? { arrayBuffer } : {}),
-          },
-        });
-      } catch (error) {
-        finishLimsImport(telemetry, {
-          importedCount: 0,
-          failure: { stage: 'write', errorClass: 'protein_import_failed' },
-        });
-        setMessageTone('error');
-        setMessage(toUserMessage(error, 'registry.importFailed'));
-        return;
-      }
-      finishLimsImport(telemetry, {
-        importedCount: summary.added,
-        failure:
-          summary.failed > 0 ? { stage: 'write', errorClass: 'protein_items_failed' } : undefined,
-      });
-      setMessageTone(
-        summary.importSetError || summary.reconciliationRequired.length > 0 || summary.failed > 0
-          ? 'error'
-          : 'success'
-      );
-      setMessage(
-        userMessageWithValues('registry.notice.entities-0-links-skipped-2', {
-          value0: userMessageValue(summary.added),
-          value1: userMessageValue(summary.skipped),
-          value2: userMessageValue(summary.failed ? ` (${summary.failed} failed)` : ''),
-          value3: userMessageValue(
-            summary.reconciliationRequired.length > 0
-              ? ` (${summary.reconciliationRequired.length} saved; Registry reconciliation required)`
-              : ''
-          ),
-          value4: userMessageValue(
-            summary.importSetError
-              ? ` — proteins were saved, but spreadsheet provenance failed: ${toUserMessage(summary.importSetError, 'registry.provenanceFailed')}`
-              : ''
-          ),
-        })
-      );
-      emitLimsRegistrationChanged();
-      try {
-        await reloadRegistry();
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', {
-            detail: { workspaceRoot, revealPath: summary.artifactRelativePaths[0] ?? null },
-          })
-        );
-      } catch (error) {
-        setMessageTone('error');
-        setMessage(toUserMessage(error, 'registry.refreshFailed'));
-      }
-      previewRef.current = null;
-      setPreview(null);
-      setChosenKind(null);
-      chosenKindRef.current = null;
-      setWizardStep(null);
-      setDestinationRoot(null);
-      pendingSequenceSourcePathRef.current = undefined;
-      pendingSequenceContentRef.current = undefined;
-      pendingImportArrayBufferRef.current = undefined;
-      setImportPlanDirty(false);
-      setRegistryMorphRect(measurePanelRect());
-      setRegistryExpanded(true);
-    },
-    [destinationRoot, folders, measurePanelRect, reloadRegistry]
-  );
-
-  const saveActiveTabIntoReview = useCallback(
-    (review: WorkbookReviewState): WorkbookReviewState => {
-      const activePlan = previewRef.current;
-      if (!activePlan) return review;
-      return {
-        ...review,
-        tabs: review.tabs.map((tab) =>
-          tab.sheetName === review.activeSheet ? { ...tab, plan: activePlan } : tab
-        ),
-      };
-    },
-    []
-  );
-
-  const commitReview = useCallback((review: WorkbookReviewState) => {
-    workbookReviewRef.current = review;
-    setWorkbookReview(review);
-  }, []);
-
-  const selectReviewTab = useCallback(
-    async (sheetName: string) => {
-      const before = workbookReviewRef.current;
-      if (!before || before.activeSheet === sheetName || before.phase !== 'review') return;
-      await importMappingQueueRef.current;
-      const review = workbookReviewRef.current;
-      if (!review || review.activeSheet === sheetName || review.phase !== 'review') return;
-      const saved = saveActiveTabIntoReview(review);
-      const next = { ...saved, activeSheet: sheetName };
-      commitReview(next);
-      const incoming = next.tabs.find((tab) => tab.sheetName === sheetName)?.plan ?? null;
-      previewRef.current = incoming;
-      setPreview(incoming);
-      setImportPlanDirty(false);
-    },
-    [saveActiveTabIntoReview, commitReview]
-  );
-
-  const toggleReviewTabSelected = useCallback((sheetName: string) => {
-    setWorkbookReview((review) => {
-      if (!review || review.phase !== 'review') return review;
-      const next = {
-        ...review,
-        tabs: review.tabs.map((tab) =>
-          tab.sheetName === sheetName ? { ...tab, selected: !tab.selected } : tab
-        ),
-      };
-      workbookReviewRef.current = next;
-      return next;
-    });
-  }, []);
-
-  const cancelReview = useCallback(() => {
-    for (const tab of workbookReviewRef.current?.tabs ?? [])
-      if (tab.plan)
-        void cancelLimsImportReview(tab.plan).catch((error) =>
-          setMessage(toUserMessage(error, 'registry.importFailed'))
-        );
-    workbookReviewRef.current = null;
-    setWorkbookReview(null);
-    previewRef.current = null;
-    setPreview(null);
-    setChosenKind(null);
-    chosenKindRef.current = null;
-    setWizardStep(null);
-    setImportPlanDirty(false);
-  }, []);
-
-  const finishReview = useCallback(() => {
-    cancelReview();
-    setRegistryMorphRect(measurePanelRect());
-    setRegistryExpanded(true);
-  }, [cancelReview, measurePanelRect]);
-
-  const importAllReviewTabs = useCallback(async () => {
-    if (applyingRef.current) return;
-    applyingRef.current = true;
-    try {
-      await importMappingQueueRef.current;
-      const base = workbookReviewRef.current;
-      if (!base) return;
-      const review = saveActiveTabIntoReview(base);
-      const telemetry = startLimsImport([review.fileName]);
-
-      const isPrimerImport = review.kind === 'oligo' || review.kind === 'rna_oligo';
-      const isProteinImport = review.kind === 'protein';
-      let targetRoot = destinationRoot;
-      if (!targetRoot) {
-        try {
-          const minted = await createTrackedEmptyWorkspace({ name: DEFAULT_PROJECT_DISPLAY_NAME });
-          targetRoot = minted.rootPath;
-        } catch (error) {
-          finishLimsImport(telemetry, {
-            importedCount: 0,
-            failure: { stage: 'write', errorClass: 'workspace_create_failed' },
-          });
-          throw error;
-        }
-      }
-      const workspaceRoot = findContainingPathBoundary(folders, targetRoot)?.path ?? targetRoot;
-      let fileProvenance: LimsImportFileProvenance | undefined;
-      if (
-        !platform().runtime.getProfile().isElectron &&
-        (review.sourcePath || review.arrayBuffer)
-      ) {
-        if (!isPrimerImport) {
-          try {
-            const copy = await copyTabularSourceIntoWorkspace(targetRoot, {
-              fileName: review.fileName,
-              sourcePath: review.sourcePath,
-              arrayBuffer: review.arrayBuffer,
-            });
-            fileProvenance = {
-              managedRelPath: pathRelativeToBoundary(copy.destPath, workspaceRoot) ?? copy.relPath,
-              workspaceRootPath: workspaceRoot,
-            };
-          } catch (error) {
-            finishLimsImport(telemetry, {
-              importedCount: 0,
-              failure: { stage: 'write', errorClass: 'tabular_copy_failed' },
-            });
-            setMessageTone('error');
-            setMessage(toUserMessage(error, 'registry.importFailed'));
-            return;
-          }
-        }
-      }
-      const importing = { ...review, phase: 'importing' as const };
-      commitReview(importing);
-
-      let importedAny = false;
-      let importedCount = 0;
-      let failedCount = 0;
-      let firstArtifactPath: string | null = null;
-      const importedPrimerPartitions: ImportedPrimerImportPartition[] = [];
-      const importedProteinPartitions: ImportedProteinImportPartition[] = [];
-      const importedEntityPartitions: ImportedEntityImportPartition[] = [];
-      const tabs: WorkbookReviewTab[] = [];
-      for (const tab of importing.tabs) {
-        if (!tab.selected) {
-          tabs.push({ ...tab, outcome: undefined });
-          continue;
-        }
-
-        let plan = tab.plan;
-        if (!plan) {
-          try {
-            plan = await createLimsImportPlan({
-              fileName: importing.fileName,
-              sourcePath: importing.sourcePath,
-              forcedKind: importing.kind,
-              arrayBuffer: importing.arrayBuffer,
-              sheetName: tab.sheetName,
-            });
-          } catch (error) {
-            failedCount += 1;
-            tabs.push({
-              ...tab,
-              outcome: {
-                sheetName: tab.sheetName,
-                status: 'failed',
-                added: 0,
-                skipped: 0,
-                flagged: 0,
-                error: toUserMessage(errorMessageText(error), 'operation.failed'),
-              },
-            });
-            continue;
-          }
-        }
-        try {
-          if (isPrimerImport) {
-            const summary = await recordImportedPrimers(plan, {
-              workspaceRoot,
-              destinationDir: targetRoot,
-              persistImportSet: false,
-            });
-            if (summary.members.length > 0) importedPrimerPartitions.push(summary.partition);
-            firstArtifactPath ??= summary.artifactRelativePaths[0] ?? null;
-            importedAny = true;
-            importedCount += summary.added;
-            failedCount += summary.failed;
-            tabs.push({
-              ...tab,
-              plan,
-              outcome: {
-                sheetName: tab.sheetName,
-                status: 'imported',
-                kind: review.kind,
-                added: summary.added,
-                skipped: summary.skipped,
-                flagged: summary.failed,
-              },
-            });
-            continue;
-          }
-          if (isProteinImport) {
-            const summary = await recordImportedProteins(plan, {
-              workspaceRoot,
-              destinationDir: targetRoot,
-              fileProvenance,
-              persistImportSet: false,
-            });
-            if (summary.members.length > 0) importedProteinPartitions.push(summary.partition);
-            firstArtifactPath ??= summary.artifactRelativePaths[0] ?? null;
-            importedAny = true;
-            importedCount += summary.added;
-            failedCount += summary.failed;
-            tabs.push({
-              ...tab,
-              plan,
-              outcome: {
-                sheetName: tab.sheetName,
-                status: 'imported',
-                kind: 'protein',
-                added: summary.added,
-                skipped: summary.skipped,
-                flagged: summary.failed + summary.reconciliationRequired.length,
-              },
-            });
-            continue;
-          }
-          const recorded = await recordImportedEntityArtifacts({
-            plan,
-            workspaceRoot,
-            destinationDir: targetRoot,
-            fileProvenance,
-            persistImportSet: false,
-          });
-          const result = recorded.applyResult;
-          if (recorded.members.length > 0) importedEntityPartitions.push(recorded.partition);
-          firstArtifactPath ??= recorded.artifactPaths[0] ?? null;
-          importedAny = true;
-          importedCount += result.insertedEntities;
-          const flagged = plan.records.filter(
-            (r) =>
-              r.accepted &&
-              r.action === 'create' &&
-              r.entityDraft.registrationStatus === 'unresolved'
-          ).length;
-          tabs.push({
-            ...tab,
-            plan,
-            outcome: {
-              sheetName: tab.sheetName,
-              status: 'imported',
-              kind: plan.records.find((r) => r.accepted)?.entityDraft.kind ?? importing.kind,
-              added: result.insertedEntities,
-              skipped: result.skipped,
-              flagged,
-            },
-          });
-        } catch (error) {
-          failedCount += 1;
-          tabs.push({
-            ...tab,
-            plan,
-            outcome: {
-              sheetName: tab.sheetName,
-              status: 'failed',
-              added: 0,
-              skipped: 0,
-              flagged: 0,
-              error: toUserMessage(errorMessageText(error), 'operation.failed'),
-            },
-          });
-        }
-      }
-
-      if (isPrimerImport && importedPrimerPartitions.length > 0) {
-        try {
-          await persistImportedPrimerImportSet({
-            partitions: importedPrimerPartitions,
-            workspaceRoot,
-            destinationDir: targetRoot,
-            source: {
-              ...(review.sourcePath ? { sourcePath: review.sourcePath } : {}),
-              ...(review.arrayBuffer ? { arrayBuffer: review.arrayBuffer } : {}),
-            },
-            commitMessage: `Record ${importedPrimerPartitions.length}-sheet oligo import set`,
-          });
-        } catch (error) {
-          failedCount += 1;
-          setMessageTone('error');
-          setMessage(toUserMessage(error, 'registry.provenanceFailed'));
-        }
-      }
-      if (isProteinImport && importedProteinPartitions.length > 0 && failedCount === 0) {
-        try {
-          await persistImportSet({
-            partitions: importedProteinPartitions,
-            workspaceRoot,
-            destinationDir: targetRoot,
-            source: {
-              ...(review.sourcePath ? { sourcePath: review.sourcePath } : {}),
-              ...(review.arrayBuffer ? { arrayBuffer: review.arrayBuffer } : {}),
-            },
-            commitMessage: `Record ${importedProteinPartitions.length}-sheet protein import set`,
-          });
-        } catch (error) {
-          failedCount += 1;
-          setMessageTone('error');
-          setMessage(toUserMessage(error, 'registry.provenanceFailed'));
-        }
-      }
-      if (!isPrimerImport && !isProteinImport && importedEntityPartitions.length > 0) {
-        try {
-          await persistImportSet({
-            partitions: importedEntityPartitions,
-            workspaceRoot,
-            destinationDir: targetRoot,
-            source: {
-              ...(review.sourcePath ? { sourcePath: review.sourcePath } : {}),
-              ...(review.arrayBuffer ? { arrayBuffer: review.arrayBuffer } : {}),
-            },
-            commitMessage: `Record ${importedEntityPartitions.length}-sheet entity import set`,
-          });
-        } catch (error) {
-          failedCount += 1;
-          setMessageTone('error');
-          setMessage(toUserMessage(error, 'registry.provenanceFailed'));
-        }
-      }
-
-      finishLimsImport(telemetry, {
-        importedCount,
-        failure:
-          failedCount > 0 ? { stage: 'write', errorClass: 'workbook_items_failed' } : undefined,
-      });
-
-      if (importedAny) {
-        emitLimsRegistrationChanged();
-        await reloadRegistry();
-
-        const revealPath = firstArtifactPath ?? fileProvenance?.managedRelPath;
-        if (revealPath) {
-          window.dispatchEvent(
-            new CustomEvent('waypoint:workspace-files-changed', {
-              detail: {
-                workspaceRoot,
-                revealPath: revealPath ?? fileProvenance?.managedRelPath ?? null,
-              },
-            })
-          );
-        }
-        setDestinationRoot(null);
-      }
-
-      if (workbookReviewRef.current !== importing) return;
-      const done: WorkbookReviewState = { ...importing, tabs, phase: 'done' };
-      commitReview(done);
-      previewRef.current = null;
-      setPreview(null);
-      setImportPlanDirty(false);
-    } finally {
-      applyingRef.current = false;
-    }
-  }, [saveActiveTabIntoReview, commitReview, reloadRegistry, destinationRoot, folders]);
-
-  const applyImport = useCallback(async () => {
-    if (applyingRef.current) return;
-    applyingRef.current = true;
-    try {
-      await importMappingQueueRef.current;
-      const currentPreview = previewRef.current ?? preview;
-      if (!currentPreview) return;
-      const sourceName = currentPreview.sourceName;
-      setMessageTone('success');
-      if (currentPreview.review) {
-        const telemetry = startLimsImport([sourceName]);
-        let targetRoot = destinationRoot;
-        if (!targetRoot)
-          targetRoot = (await createTrackedEmptyWorkspace({ name: DEFAULT_PROJECT_DISPLAY_NAME }))
-            .rootPath;
-        const workspaceRoot = findContainingPathBoundary(folders, targetRoot)?.path ?? targetRoot;
-        let document;
-        try {
-          document = await applyLimsImportReview(currentPreview, workspaceRoot, targetRoot);
-        } catch (error) {
-          finishLimsImport(telemetry, {
-            importedCount: 0,
-            failure: { stage: 'write', errorClass: 'import_review_apply_failed' },
-          });
-          setMessageTone('error');
-          setMessage(toUserMessage(error, 'registry.importFailed'));
-          return;
-        }
-        const receipt = document.receipt!;
-        const partialErrorClass = currentPreview.records.some(
-          (record) => record.accepted && record.entityDraft.kind === 'protein'
-        )
-          ? 'protein_items_failed'
-          : currentPreview.records.some(
-                (record) =>
-                  record.accepted &&
-                  (record.entityDraft.kind === 'oligo' || record.entityDraft.kind === 'rna_oligo')
-              )
-            ? 'primer_items_failed'
-            : 'import_review_partial';
-        finishLimsImport(telemetry, {
-          importedCount: receipt.imported,
-          hasDurableWrite: receipt.changed === true && receipt.artifactPaths.length > 0,
-          ...(receipt.failed
-            ? { failure: { stage: 'write' as const, errorClass: partialErrorClass } }
-            : {}),
-        });
-        setMessageTone(receipt.failed ? 'error' : 'success');
-        setMessage(importReceiptMessage(receipt));
-        if (receipt.batchId) setLastImportBatch({ batchId: receipt.batchId, sourceName });
-        emitLimsRegistrationChanged();
-        try {
-          await reloadRegistry();
-        } catch (error) {
-          setMessageTone('error');
-          setMessage(toUserMessage(error, 'registry.refreshFailed'));
-        }
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', {
-            detail: { workspaceRoot, revealPath: receipt.artifactPaths[0] ?? null },
-          })
-        );
-        previewRef.current = null;
-        setPreview(null);
-        setChosenKind(null);
-        chosenKindRef.current = null;
-        setWizardStep(null);
-        setDestinationRoot(null);
-        setImportPlanDirty(false);
-        setRegistryMorphRect(measurePanelRect());
-        setRegistryExpanded(true);
-        return;
-      }
-
-      const hasAcceptedDnaSequenceRecord = currentPreview.records.some(
-        (record) => record.accepted && isRegisterableOpenSequenceKind(record.entityDraft.kind)
-      );
-      if (
-        (currentPreview.sourceKind === 'genbank' || currentPreview.sourceKind === 'fasta') &&
-        hasAcceptedDnaSequenceRecord
-      ) {
-        await applySequenceFileImport(currentPreview, sourceName);
-        return;
-      }
-
-      if (
-        currentPreview.records.some(
-          (r) =>
-            r.accepted &&
-            r.action === 'create' &&
-            (r.entityDraft.kind === 'oligo' || r.entityDraft.kind === 'rna_oligo')
-        )
-      ) {
-        await applyPrimerFileImport(currentPreview);
-        return;
-      }
-      if (
-        currentPreview.records.some(
-          (record) =>
-            record.accepted && record.action === 'create' && record.entityDraft.kind === 'protein'
-        )
-      ) {
-        await applyProteinFileImport(currentPreview);
-        return;
-      }
-      const telemetry = startLimsImport([sourceName]);
-
-      let fileProvenance: LimsImportFileProvenance | undefined;
-      let tabularRoot = destinationRoot;
-      if (!tabularRoot) {
-        const minted = await createTrackedEmptyWorkspace({ name: DEFAULT_PROJECT_DISPLAY_NAME });
-        tabularRoot = minted.rootPath;
-      }
-      const workspaceRoot = findContainingPathBoundary(folders, tabularRoot)?.path ?? tabularRoot;
-      const srcPath = pendingSequenceSourcePathRef.current;
-      const srcText = pendingSequenceContentRef.current;
-      const srcBuf = pendingImportArrayBufferRef.current;
-      if (!currentPreview.review && (srcPath || srcText || srcBuf)) {
-        try {
-          const copy = await copyTabularSourceIntoWorkspace(tabularRoot, {
-            fileName: sourceName,
-            sourcePath: srcPath,
-            text: srcText,
-            arrayBuffer: srcBuf,
-          });
-          fileProvenance = {
-            managedRelPath: pathRelativeToBoundary(copy.destPath, workspaceRoot) ?? copy.relPath,
-            workspaceRootPath: workspaceRoot,
-          };
-        } catch (err) {
-          finishLimsImport(telemetry, {
-            importedCount: 0,
-            failure: { stage: 'write', errorClass: 'tabular_copy_failed' },
-          });
-          setMessageTone('error');
-          setMessage(toUserMessage(err, 'registry.importFailed'));
-          return;
-        }
-      }
-      let recorded: Awaited<ReturnType<typeof recordImportedEntityArtifacts>>;
-      try {
-        recorded = await recordImportedEntityArtifacts({
-          plan: currentPreview,
-          workspaceRoot,
-          destinationDir: tabularRoot,
-          fileProvenance,
-          source: {
-            ...(srcPath ? { sourcePath: srcPath } : {}),
-            ...(srcText !== undefined ? { text: srcText } : {}),
-            ...(srcBuf ? { arrayBuffer: srcBuf } : {}),
-          },
-        });
-      } catch (error) {
-        finishLimsImport(telemetry, {
-          importedCount: 0,
-          failure: {
-            stage: 'write',
-            errorClass:
-              error instanceof EntityArtifactProjectionError
-                ? 'tabular_projection_failed'
-                : 'tabular_artifact_write_failed',
-          },
-        });
-        setMessageTone('error');
-        setMessage(toUserMessage(error, 'registry.importFailed'));
-        if (error instanceof EntityArtifactProjectionError) {
-          window.dispatchEvent(
-            new CustomEvent('waypoint:workspace-files-changed', {
-              detail: {
-                workspaceRoot,
-                revealPath: error.artifactPaths[0] ?? null,
-              },
-            })
-          );
-        }
-        return;
-      }
-      const result = recorded.applyResult;
-      finishLimsImport(telemetry, { importedCount: result.insertedEntities });
-      if (recorded.importSetError) {
-        setMessageTone('error');
-        setMessage(
-          userMessageWithValues(
-            'registry.notice.entities-were-saved-but-spreadsheet-provenance-failed',
-            {
-              value0: userMessageValue(result.insertedEntities),
-              value1: userMessageValue(
-                toUserMessage(recorded.importSetError, 'registry.provenanceFailed')
-              ),
-            }
-          )
-        );
-      } else {
-        setMessage(
-          userMessageWithValues('registry.notice.entities-links-skipped', {
-            value0: userMessageValue(result.insertedEntities),
-            value1: userMessageValue(result.insertedLinks),
-            value2: userMessageValue(result.skipped),
-          })
-        );
-      }
-      setLastImportBatch({
-        batchId: result.batchId,
-        sourceName,
-      });
-      emitLimsRegistrationChanged();
-      await reloadRegistry();
-
-      const revealPath = recorded.artifactPaths[0] ?? fileProvenance?.managedRelPath;
-      if (revealPath) {
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', {
-            detail: {
-              workspaceRoot,
-              revealPath,
-            },
-          })
-        );
-      }
-
-      previewRef.current = null;
-      setPreview(null);
-      setChosenKind(null);
-      chosenKindRef.current = null;
-      setWizardStep(null);
-      setDestinationRoot(null);
-      pendingSequenceSourcePathRef.current = undefined;
-      pendingSequenceContentRef.current = undefined;
-      pendingImportArrayBufferRef.current = undefined;
-      setImportPlanDirty(false);
-      setRegistryMorphRect(measurePanelRect());
-      setRegistryExpanded(true);
-    } finally {
-      applyingRef.current = false;
-    }
-  }, [
-    applySequenceFileImport,
-    applyProteinFileImport,
-    measurePanelRect,
-    preview,
-    reloadRegistry,
-    destinationRoot,
-    folders,
-  ]);
-
-  const enqueueImportPlanUpdate = useCallback(
-    (updater: (plan: LimsImportPlan) => Promise<LimsImportPlan>) => {
-      setImportPlanDirty(true);
-      const task = importMappingQueueRef.current.then(async () => {
-        const current = previewRef.current;
-        if (!current) return;
-        const next = await updater(current);
-
-        if (previewRef.current !== current) return;
-        previewRef.current = next;
-        setPreview(next);
-      });
-      importMappingQueueRef.current = task.catch((error) => {
-        setMessage(toUserMessage(error, 'registry.importFailed'));
-      });
-    },
-    []
-  );
-
-  useEffect(() => {
-    const id = preview?.review?.id;
-    if (!id) return;
-    let disposed = false;
-    let generation = 0;
-    const detach = platform().importReview.onChanged((notice) => {
-      if (notice.id !== id) return;
-      const requested = ++generation;
-      void inspectLimsImportReview(id)
-        .then(({ document, plan }) => {
-          if (disposed || requested !== generation || previewRef.current?.review?.id !== id) return;
-          if (document.phase === 'applied' || document.phase === 'partial') {
-            if (applyingRef.current) return;
-            setMessageTone(document.phase === 'partial' ? 'error' : 'success');
-            setMessage(importReceiptMessage(document.receipt, false));
-            previewRef.current = null;
-            setPreview(null);
-            setWizardStep(null);
-            emitLimsRegistrationChanged();
-            void reloadRegistry();
-            window.dispatchEvent(
-              new CustomEvent('waypoint:workspace-files-changed', {
-                detail: {
-                  workspaceRoot: document.workspaceRoot,
-                  revealPath: document.receipt?.artifactPaths[0] ?? null,
-                },
-              })
-            );
-          } else if (document.phase === 'cancelled') {
-            previewRef.current = null;
-            setPreview(null);
-            setWizardStep(null);
-          } else {
-            previewRef.current = plan;
-            setPreview(plan);
-            if (document.error) {
-              setMessageTone('error');
-              setMessage(
-                document.receipt
-                  ? importReceiptMessage(document.receipt, false)
-                  : toUserMessage(document.error, 'registry.importFailed')
-              );
-            }
-          }
-        })
-        .catch((error) => {
-          if (!disposed && requested === generation)
-            setMessage(toUserMessage(error, 'registry.importFailed'));
-        });
-    });
-    return () => {
-      disposed = true;
-      detach();
-    };
-  }, [preview?.review?.id, reloadRegistry]);
-
-  const applyImportColumnMappings = useCallback(
-    (
-      mappings: Array<{
-        sourceColumn: string;
-        mappedField?: string;
-        mappingMode?: 'mapped' | 'source_only' | 'ignored';
-      }>
-    ) => {
-      enqueueImportPlanUpdate((current) =>
-        applyImportPlanColumnMappings(
-          current,
-          mappings.map((mapping) => ({ ...mapping, confidence: 'user_overridden' }))
-        )
-      );
-    },
-    [enqueueImportPlanUpdate]
-  );
 
   const reloadIdSchemes = useCallback(async () => {
     try {
@@ -2202,33 +903,6 @@ export function LimsPanel({
   useEffect(() => {
     if (preview) void reloadIdSchemes();
   }, [preview?.sourceName, reloadIdSchemes]);
-
-  const undoLastImport = useCallback(async () => {
-    if (!lastImportBatch) return;
-    if (!window.confirm(`Undo import from ${lastImportBatch.sourceName}?`)) return;
-    let result: Awaited<ReturnType<typeof undoLimsImportBatch>>;
-    try {
-      result = await undoLimsImportBatch({
-        batchId: lastImportBatch.batchId,
-        actor: 'local-user',
-      });
-    } catch (error) {
-      setMessageTone('error');
-      setMessage(toUserMessage(error, 'registry.importFailed'));
-      return;
-    }
-    setLastImportBatch(null);
-    setMessage(
-      userMessageWithValues('registry.notice.undid-import-entities-links-archived', {
-        value0: userMessageValue(result.tombstonedEntities),
-        value1: userMessageValue(result.tombstonedLinks),
-      })
-    );
-    emitLimsRegistrationChanged();
-    await reloadRegistry();
-    setRegistryMorphRect(measurePanelRect());
-    setRegistryExpanded(true);
-  }, [lastImportBatch, measurePanelRect, reloadRegistry]);
 
   const scheduleRegistryAction = useCallback((callback: () => void, delayMs: number) => {
     let timer = 0;
@@ -2279,28 +953,6 @@ export function LimsPanel({
       safeFocus(document.querySelector<HTMLElement>('[data-testid="lims-registry-expand"]'));
     }, 0);
   }, [scheduleRegistryAction]);
-
-  const dismissImportPlan = useCallback(() => {
-    const current = previewRef.current;
-    if (current)
-      void cancelLimsImportReview(current).catch((error) =>
-        setMessage(toUserMessage(error, 'registry.importFailed'))
-      );
-    previewRef.current = null;
-    setPreview(null);
-    setChosenKind(null);
-    chosenKindRef.current = null;
-    setWizardStep(null);
-    setDestinationRoot(null);
-    setImportPlanDirty(false);
-    setRegistryMorphRect(measurePanelRect());
-    setRegistryExpanded(true);
-  }, [measurePanelRect]);
-
-  const closeImportPlan = useCallback(() => {
-    if (importPlanDirty && !window.confirm('Discard changes to this import plan?')) return;
-    dismissImportPlan();
-  }, [importPlanDirty, dismissImportPlan]);
 
   const focusRegistryRowAt = useCallback(
     (index: number) => {
@@ -2758,7 +1410,7 @@ export function LimsPanel({
     () =>
       subscribeLimsRegistryChanged(() => {
         void reloadRegistry();
-        const selectedId = registryPreview?.entity.id;
+        const selectedId = registryPreviewRef.current?.entity.id;
 
         if (!selectedId || registryPreviewPublishedReqRef.current !== registryPreviewReqRef.current)
           return;
@@ -2766,13 +1418,13 @@ export function LimsPanel({
           console.warn('[LIMS] Could not refresh the edited record preview:', error);
         });
       }),
-    [reloadRegistry, refreshPreviewFor, registryPreview?.entity.id]
+    [reloadRegistry, refreshPreviewFor]
   );
 
   useEffect(
     () =>
       registerWorkspaceDisplayParticipant(async ({ assertCurrent }) => {
-        const selectedEntityId = registryPreview?.entity.id;
+        const selectedEntityId = registryPreviewRef.current?.entity.id;
 
         let page: LimsRegistrySummaryPage | null = null;
         for (let attempt = 0; attempt < 3 && page === null; attempt += 1) {
@@ -2787,7 +1439,7 @@ export function LimsPanel({
           await refreshPreviewFor(selectedEntityId, assertCurrent);
         }
       }),
-    [refreshPreviewFor, registryPreview?.entity.id, reloadRegistry]
+    [refreshPreviewFor, reloadRegistry]
   );
 
   const handleRegistryRowKeyDown = useCallback(
@@ -2867,7 +1519,7 @@ export function LimsPanel({
           type="button"
           data-testid="lims-undo-last-import"
           className="inline-flex h-7 flex-shrink-0 items-center rounded border border-border bg-bg px-2 text-[11px] font-medium text-fg-muted wp-interactive "
-          onClick={() => void undoLastImport()}
+          onClick={() => void undoLastLimsImport()}
           title="Reverses the registry registration. A managed project copy of an imported sequence file intentionally stays on disk."
         >
           Undo registry registration
@@ -3421,59 +2073,37 @@ export function LimsPanel({
       {wizardStep && (
         <LimsImportWizard
           step={wizardStep}
-          onGotoStep={gotoWizardStep}
+          onGotoStep={(step) => void gotoLimsWizardStep(step)}
           schemas={limsSchemas}
           chosenKind={chosenKind}
           onChooseKind={chooseType}
           onFile={(file) => void handleImportFile(file)}
-          onPasteImport={(text, hasHeader) => void handlePasteImport(text, hasHeader)}
+          onPasteImport={(text, hasHeader) => void prepareLimsPasteImport(text, hasHeader)}
           plan={preview}
           idSchemes={idSchemes}
           folders={folders}
           destinationRoot={destinationRoot}
-          onChooseDestination={(path) => {
-            setDestinationRoot(path);
-            if (path && previewRef.current?.review)
-              enqueueImportPlanUpdate((plan) =>
-                executeLimsImportReview(plan, {
-                  kind: 'set-destination',
-                  workspaceRoot: findContainingPathBoundary(folders, path)?.path ?? path,
-                  destinationDir: path,
-                })
-              );
-          }}
-          onColumnMappingsChange={(mappings) => void applyImportColumnMappings(mappings)}
-          onRecordAcceptedChange={(recordId, accepted) => {
-            const current = previewRef.current ?? preview;
-            if (!current) return;
-            setImportPlanDirty(true);
-            enqueueImportPlanUpdate((plan) =>
-              acceptLimsImportReviewRecords(plan, [recordId], accepted)
-            );
-          }}
-          onRecordsAcceptedChange={(recordIds, accepted) => {
-            const current = previewRef.current ?? preview;
-            if (!current) return;
-            setImportPlanDirty(true);
-            enqueueImportPlanUpdate((plan) =>
-              acceptLimsImportReviewRecords(plan, recordIds, accepted)
-            );
-          }}
-          onApply={() => void applyImport()}
+          onChooseDestination={chooseLimsImportDestination}
+          onColumnMappingsChange={applyLimsImportColumnMappings}
+          onRecordAcceptedChange={(recordId, accepted) =>
+            setLimsImportRecordsAccepted([recordId], accepted)
+          }
+          onRecordsAcceptedChange={setLimsImportRecordsAccepted}
+          onApply={() => void applyActiveLimsImport()}
           onCancel={() => {
-            if (workbookReviewRef.current) cancelReview();
-            else closeImportPlan();
+            if (useLimsImportSessionStore.getState().workbookReview) cancelLimsWorkbookReview();
+            else void closeLimsImportPlan();
           }}
           onDone={() => {
-            const review = workbookReviewRef.current;
-            if (review?.phase === 'done') finishReview();
-            else if (review) cancelReview();
-            else dismissImportPlan();
+            const review = useLimsImportSessionStore.getState().workbookReview;
+            if (review?.phase === 'done') finishLimsWorkbookReview();
+            else if (review) cancelLimsWorkbookReview();
+            else dismissLimsImportPlan();
           }}
           job={reviewToJob(workbookReview)}
-          onSelectTab={selectReviewTab}
-          onToggleTabSelected={toggleReviewTabSelected}
-          onImportAll={() => void importAllReviewTabs()}
+          onSelectTab={selectLimsWorkbookReviewTab}
+          onToggleTabSelected={toggleLimsWorkbookReviewTabSelected}
+          onImportAll={() => void importAllLimsWorkbookReviewTabs()}
           onNext={() => setWizardStep('review')}
           totalCount={multiSheetTotalCount}
         />

@@ -2071,6 +2071,12 @@ export const USER_MESSAGES = {
   'dialog.upload-local-changes-as-new-cloud-version':
     'Upload local changes as the new cloud version?',
   'dialog.upload-local-version-action': 'Upload local changes',
+  'dialog.discard-import-changes': 'Discard import changes?',
+  'dialog.discard-changes-to-this-import': 'Discard changes to this import?',
+  'dialog.discard-changes-to-this-import-plan': 'Discard changes to this import plan?',
+  'dialog.discard-changes': 'Discard changes',
+  'dialog.undo-import': 'Undo import?',
+  'dialog.undo-import-action': 'Undo import',
   'dialog.enable-continue': 'Enable & continue',
   'dialog.update-an-attached-primer': 'Update an attached primer?',
   'dialog.update-sequence': 'Update sequence',
@@ -2792,6 +2798,7 @@ export const USER_MESSAGE_TEMPLATES = {
   'dialog.free-port-value': 'Free port {value0}?',
   'dialog.value-without-saving': '{value0} Without Saving',
   'dialog.enable-cloud-backup-for-project': 'Enable cloud backup for this project?\n\n{value0}',
+  'dialog.undo-import-from-source': 'Undo import from {value0}?',
 } as const;
 
 declare const userMessageBrand: unique symbol;
