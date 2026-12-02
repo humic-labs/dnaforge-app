@@ -329,16 +329,9 @@ export function createWorkspaceFileRelocator(options: {
       );
     }
 
-    return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) =>
-      withSafeWritablePaths(requests, ([lockedOldPath, lockedNewPath, lockedWorkspaceRoot]) =>
-        relocateEntityFileLocked({
-          ...lockedInput,
-          oldPath: lockedOldPath,
-          newPath: lockedNewPath,
-          workspaceRoot: input.workspaceRoot ? lockedWorkspaceRoot : null,
-        })
-      )
-    );
+    return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) => {
+      return withSafeWritablePaths(requests, () => relocateEntityFileLocked(lockedInput));
+    });
   }
 
   async function relocateEntityFileLocked(
@@ -571,16 +564,9 @@ export function createWorkspaceFileRelocator(options: {
           `Moving a registry file to a different workspace isn't supported yet.`
       );
     }
-    return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) =>
-      withSafeWritablePaths(requests, ([lockedOldPath, lockedNewPath, lockedWorkspaceRoot]) =>
-        relinkMovedEntityFileLocked({
-          ...lockedInput,
-          oldPath: lockedOldPath,
-          newPath: lockedNewPath,
-          workspaceRoot: input.workspaceRoot ? lockedWorkspaceRoot : null,
-        })
-      )
-    );
+    return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) => {
+      return withSafeWritablePaths(requests, () => relinkMovedEntityFileLocked(lockedInput));
+    });
   }
 
   async function relinkMovedEntityFileLocked(

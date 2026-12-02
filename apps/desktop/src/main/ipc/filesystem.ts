@@ -958,43 +958,46 @@ export function registerFilesystemHandlers(): void {
         return withKnownWorkspaceMutation(
           event.sender.id,
           [candidatePath],
-          (assertCurrent) =>
-            withSafeWritablePath(path, async (safePath) => {
-              packageScratchCapabilities.validateGeneratedWrite(safePath, event.sender.id, {
-                content,
-                append: options?.append,
-              });
-              try {
-                const leaf = await lstat(safePath);
-                if (leaf.isSymbolicLink()) {
-                  throw new Error(
-                    `[fs:writeTextFile] Refusing to write through a symbolic link: ${safePath}`
-                  );
-                }
-              } catch (error) {
-                if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-              }
-              assertCurrent();
-              const { getDb } = await import('./database');
-              await writeWithBoundFileRetention(
-                getDb(),
-                {
-                  path: safePath,
+          (assertCurrent) => {
+            return withSafeWritablePath(path, (safePath) =>
+              (async () => {
+                packageScratchCapabilities.validateGeneratedWrite(safePath, event.sender.id, {
                   content,
                   append: options?.append,
-                  publishRetained: assertCurrent,
-                },
-                async () => {
-                  assertCurrent();
-                  if (options?.append) {
-                    await writeFile(safePath, content, { encoding: 'utf-8', flag: 'a' });
-                  } else {
-                    await writeFile(safePath, content, 'utf-8');
+                });
+                try {
+                  const leaf = await lstat(safePath);
+                  if (leaf.isSymbolicLink()) {
+                    throw new Error(
+                      `[fs:writeTextFile] Refusing to write through a symbolic link: ${safePath}`
+                    );
                   }
+                } catch (error) {
+                  if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
                 }
-              );
-              packageScratchCapabilities.recordGeneratedWrite(safePath, event.sender.id);
-            }),
+                assertCurrent();
+                const { getDb } = await import('./database');
+                await writeWithBoundFileRetention(
+                  getDb(),
+                  {
+                    path: safePath,
+                    content,
+                    append: options?.append,
+                    publishRetained: assertCurrent,
+                  },
+                  async () => {
+                    assertCurrent();
+                    if (options?.append) {
+                      await writeFile(safePath, content, { encoding: 'utf-8', flag: 'a' });
+                    } else {
+                      await writeFile(safePath, content, 'utf-8');
+                    }
+                  }
+                );
+                packageScratchCapabilities.recordGeneratedWrite(safePath, event.sender.id);
+              })()
+            );
+          },
           mutationToken
         );
       });
@@ -1118,20 +1121,20 @@ export function registerFilesystemHandlers(): void {
       }
     },
     rename: async (event, oldPath: string, newPath: string, mutationToken?: string) => {
-      const [safeOldPath, safeNewPath] = await withSafeWritablePaths(
+      const [candidateOldPath, candidateNewPath] = await withSafeWritablePaths(
         [{ path: oldPath }, { path: newPath }],
         async (paths) => paths
       );
-      packageScratchCapabilities.assertGenericMutationAllowed(safeOldPath, safeNewPath);
+      packageScratchCapabilities.assertGenericMutationAllowed(candidateOldPath, candidateNewPath);
       return withKnownWorkspaceMutation(
         event.sender.id,
-        [safeOldPath, safeNewPath],
+        [candidateOldPath, candidateNewPath],
         (assertCurrent) =>
           withSafeWritablePaths(
             [{ path: oldPath }, { path: newPath }],
-            ([lockedOldPath, lockedNewPath]) =>
+            ([safeOldPath, safeNewPath]) =>
               nativeDocuments.fileDocuments.withCleanPaths(
-                [lockedOldPath, lockedNewPath],
+                [safeOldPath, safeNewPath],
                 async () => {
                   const sourceLeaf = await lstat(safeOldPath).catch(
                     (error: NodeJS.ErrnoException) => {
@@ -1145,20 +1148,20 @@ export function registerFilesystemHandlers(): void {
                     );
                   }
                   // workspace-entity-move: raw primitive; product callers use workspace:relocateEntityFile.
-                  await nativeDocuments.fileDocuments.assertClean(lockedOldPath);
+                  await nativeDocuments.fileDocuments.assertClean(safeOldPath);
                   const { getDb } = await import('./database');
                   await assertUnversionedRendererFilesystemMutationAllowed(
                     getDb(),
                     event.sender.id,
-                    [lockedOldPath, lockedNewPath]
+                    [safeOldPath, safeNewPath]
                   );
                   assertCurrent();
-                  renamePathWithoutReplacement(lockedOldPath, lockedNewPath);
+                  renamePathWithoutReplacement(safeOldPath, safeNewPath);
                   try {
-                    await nativeDocuments.fileDocuments.relocate(lockedOldPath, lockedNewPath);
+                    await nativeDocuments.fileDocuments.relocate(safeOldPath, safeNewPath);
                   } catch (error) {
                     throw new Error(
-                      `FILE_DOCUMENT_BINDING_FAILED: The file moved to ${lockedNewPath}, but its document binding could not be retained: ${error instanceof Error ? error.message : String(error)}`
+                      `FILE_DOCUMENT_BINDING_FAILED: The file moved to ${safeNewPath}, but its document binding could not be retained: ${error instanceof Error ? error.message : String(error)}`
                     );
                   }
                 }
@@ -1168,42 +1171,41 @@ export function registerFilesystemHandlers(): void {
       );
     },
     move: async (event, sourcePath: string, destinationDir: string) => {
-      const [safeSourcePath, safeDestinationDir] = await withSafeWritablePaths(
+      const [candidateSourcePath, candidateDestinationDir] = await withSafeWritablePaths(
         [{ path: sourcePath }, { path: destinationDir }],
         async (paths) => paths
       );
-      const plan = planMoveIntoDirectory(safeSourcePath, safeDestinationDir);
-      if (!plan.ok) {
+      const candidatePlan = planMoveIntoDirectory(candidateSourcePath, candidateDestinationDir);
+      if (!candidatePlan.ok) {
         throw new Error(
-          plan.reason === 'noop'
+          candidatePlan.reason === 'noop'
             ? 'MOVE_NOOP: the item is already in that folder'
             : 'MOVE_INTO_SELF: cannot move a folder into itself or a subfolder'
         );
       }
-      const { destPath } = plan;
       packageScratchCapabilities.assertGenericMutationAllowed(
-        safeSourcePath,
-        safeDestinationDir,
-        destPath
+        candidateSourcePath,
+        candidateDestinationDir,
+        candidatePlan.destPath
       );
       return withKnownWorkspaceMutation(
         event.sender.id,
-        [safeSourcePath, destPath],
+        [candidateSourcePath, candidatePlan.destPath],
         (assertCurrent) =>
           withSafeWritablePaths(
             [{ path: sourcePath }, { path: destinationDir }],
-            ([lockedSourcePath, lockedDestinationDir]) => {
-              const lockedPlan = planMoveIntoDirectory(lockedSourcePath, lockedDestinationDir);
-              if (!lockedPlan.ok) {
+            ([safeSourcePath, safeDestinationDir]) => {
+              const plan = planMoveIntoDirectory(safeSourcePath, safeDestinationDir);
+              if (!plan.ok) {
                 throw new Error(
-                  lockedPlan.reason === 'noop'
+                  plan.reason === 'noop'
                     ? 'MOVE_NOOP: the item is already in that folder'
                     : 'MOVE_INTO_SELF: cannot move a folder into itself or a subfolder'
                 );
               }
-              const lockedDestPath = lockedPlan.destPath;
+              const { destPath } = plan;
               return nativeDocuments.fileDocuments.withCleanPaths(
-                [lockedSourcePath, lockedDestPath],
+                [safeSourcePath, destPath],
                 async () => {
                   const sourceLeaf = await lstat(safeSourcePath).catch(
                     (error: NodeJS.ErrnoException) => {
@@ -1218,25 +1220,21 @@ export function registerFilesystemHandlers(): void {
                   }
                   // workspace-entity-move: raw primitive with no feature caller or reference-index update.
                   const { getDb } = await import('./database');
-                  await movePathWithoutReplacement(
-                    lockedSourcePath,
-                    lockedDestPath,
-                    assertCurrent,
-                    () =>
-                      assertUnversionedRendererFilesystemMutationAllowed(
-                        getDb(),
-                        event.sender.id,
-                        [lockedSourcePath, lockedDestPath]
-                      )
+                  await movePathWithoutReplacement(safeSourcePath, destPath, assertCurrent, () =>
+                    assertUnversionedRendererFilesystemMutationAllowed(
+                      getDb(),
+                      event.sender.id,
+                      [safeSourcePath, destPath]
+                    )
                   );
                   try {
-                    await nativeDocuments.fileDocuments.relocate(lockedSourcePath, lockedDestPath);
+                    await nativeDocuments.fileDocuments.relocate(safeSourcePath, destPath);
                   } catch (error) {
                     throw new Error(
-                      `FILE_DOCUMENT_BINDING_FAILED: The file moved to ${lockedDestPath}, but its document binding could not be retained: ${error instanceof Error ? error.message : String(error)}`
+                      `FILE_DOCUMENT_BINDING_FAILED: The file moved to ${destPath}, but its document binding could not be retained: ${error instanceof Error ? error.message : String(error)}`
                     );
                   }
-                  return { destPath: lockedDestPath };
+                  return { destPath };
                 }
               );
             }
