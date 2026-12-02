@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.agent_manifest_paths import AGENT_TOOLS_DIR_ENV, agent_tool_manifest_path
+from src.agent.manifest_paths import AGENT_TOOLS_DIR_ENV, agent_tool_manifest_path
 
 
 def test_agent_tool_manifest_path_prefers_configured_directory(tmp_path, monkeypatch):

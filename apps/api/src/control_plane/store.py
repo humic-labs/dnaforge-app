@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Iterator
 
-from ..action_completion import ActionCompletionOwner
+from ..agent.action_completion import ActionCompletionOwner
 from .agent_grants import AgentGrantStore
 from .audit import AgentActionAuditStore
 from .base import StoreSession, serialize_store_methods

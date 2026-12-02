@@ -8,6 +8,13 @@ from sse_starlette.sse import EventSourceResponse
 from starlette.background import BackgroundTask
 from starlette.responses import JSONResponse
 
+from ..agent.external_access_observation import (
+    action_observation,
+    emit_external_access_observation,
+    observations_enabled,
+    transport_refusal_observation,
+)
+from ..agent.mcp_discovery import has_required_capabilities
 from ..concurrency.dispatcher import UnknownToolError, dispatch_tool
 from ..concurrency.job_manager import (
     ACTIVE_JOB_STATUSES,
@@ -20,13 +27,6 @@ from ..concurrency.refusals import QueueRefusal
 from ..concurrency.schema import ToolHome
 from ..concurrency.tool_registry import tool_registry
 from ..concurrency.tool_validation import ToolInputValidationError
-from ..external_access_observation import (
-    action_observation,
-    emit_external_access_observation,
-    observations_enabled,
-    transport_refusal_observation,
-)
-from ..mcp_discovery import has_required_capabilities
 from .mcp_auth import (
     AgentCallerContext,
     check_parent_action,

@@ -7,11 +7,17 @@ import threading
 import pytest
 from starlette.requests import Request
 
-from src.alignment_coverage_operation_audit import (
+from src.concurrency.tool_registry import ToolContext
+from src.control_plane import ControlPlaneStore
+from src.managed_operation_agent_tools import managed_operation_tool_definitions
+from src.operation_kinds import (
+    ALIGNMENT_COVERAGE_PREPARATION_OPERATION_KIND,
+)
+from src.operation_kinds.alignment_coverage_preparation.audit import (
     alignment_coverage_agent_audit_parameters,
     alignment_coverage_submission_audit_parameters,
 )
-from src.alignment_coverage_operation_contract import (
+from src.operation_kinds.alignment_coverage_preparation.contract import (
     AlignmentCoverageAgentStart,
     AlignmentCoverageInput,
     AlignmentCoverageResult,
@@ -19,13 +25,8 @@ from src.alignment_coverage_operation_contract import (
     alignment_coverage_input_revision,
     prepare_alignment_coverage_submission,
 )
-from src.concurrency.tool_registry import ToolContext
-from src.control_plane import ControlPlaneStore
-from src.managed_alignment_coverage import execute_managed_alignment_coverage
-from src.managed_operation_agent_tools import managed_operation_tool_definitions
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
-from src.operation_kinds import (
-    ALIGNMENT_COVERAGE_PREPARATION_OPERATION_KIND,
+from src.operation_kinds.alignment_coverage_preparation.executor import (
+    execute_managed_alignment_coverage,
 )
 from src.operations import (
     ActorKind,
@@ -35,6 +36,7 @@ from src.operations import (
     OperationPrincipal,
     OperationState,
 )
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 from src.routes.tiles import CoveragePrecomputeBody, coverage_precompute_route
 from tests.managed_operation_kinds import MANAGED_OPERATION_KINDS, bind_test_executors
 
@@ -314,7 +316,7 @@ async def test_agent_identifiers_resolve_in_the_app_and_join_the_human_operation
         }
 
     monkeypatch.setattr(
-        "src.alignment_coverage_operation_agent.call_renderer_bridge",
+        "src.operation_kinds.alignment_coverage_preparation.agent.call_renderer_bridge",
         renderer_call,
     )
     store = ControlPlaneStore(tmp_path / "control.sqlite3")
@@ -541,10 +543,10 @@ async def test_executor_keeps_the_existing_pool_source_checks_and_readiness_orac
             return [{"chrom": chrom, "present": True} for chrom in chroms]
 
     monkeypatch.setattr(
-        "src.managed_alignment_coverage.get_pool_manager", lambda: Pools()
+        "src.operation_kinds.alignment_coverage_preparation.executor.get_pool_manager", lambda: Pools()
     )
     monkeypatch.setattr(
-        "src.managed_alignment_coverage._load_coverage_services",
+        "src.operation_kinds.alignment_coverage_preparation.executor._load_coverage_services",
         lambda: (Coverage, Pileup),
     )
 

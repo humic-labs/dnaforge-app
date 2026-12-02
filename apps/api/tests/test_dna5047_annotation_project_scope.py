@@ -5,13 +5,13 @@ import json
 
 import pytest
 
+from src.agent.native_document_dispatch import NativeDocumentDispatchResult
 from src.concurrency.tool_errors import ToolExecutionFailure
 from src.concurrency.tool_registry import ToolContext
 from src.managed_annotation_document_tools import (
     apply_managed_annotation_document_handler,
     inspect_managed_annotation_document_handler,
 )
-from src.native_document_dispatch import NativeDocumentDispatchResult
 from src.security.native_document_authority import NativeDocumentAuthority
 from tests.test_annotation_document_actions import (
     CAPABILITIES,

@@ -14,6 +14,11 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
+from ..agent.external_access_observation import (
+    committed_grant_observation,
+    emit_external_access_observation,
+    observations_enabled,
+)
 from ..capability_policy import MANAGED_OPERATION_CAPABILITIES
 from ..concurrency.renderer_bridge import RENDERER_TOOL_SPECS
 from ..control_plane import get_control_plane_store, new_uuid7
@@ -24,11 +29,6 @@ from ..control_plane.grant_classification import (
     coerce_grant_kind,
 )
 from ..external.contract import Capability
-from ..external_access_observation import (
-    committed_grant_observation,
-    emit_external_access_observation,
-    observations_enabled,
-)
 from ..security.operation_authority import require_human_operation_authority
 from .mcp_auth import (
     check_sidecar_session,

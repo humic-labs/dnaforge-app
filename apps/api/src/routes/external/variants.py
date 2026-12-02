@@ -19,7 +19,7 @@ from ...external.remote_range import (
     RemoteRangeSourceError,
 )
 from ...external.service import ExternalResourcesService
-from ...variant_source_operation_contract import (
+from ...operation_kinds.variant_source_preparation.contract import (
     VariantReferenceIdentity,
     variant_assembly_revision,
 )

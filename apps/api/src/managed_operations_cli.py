@@ -22,31 +22,31 @@ from dnaforge_annotation.files import read_single_fasta
 from dnaforge_annotation.receipt import AnnotationRunReceiptV1
 from pydantic import ValidationError
 
-from .alignment_index_operation_contract import AlignmentIndexRequest
-from .annotation_document_cli import (
+from .annotation.document_cli import (
     DOCUMENT_ADMISSION_REFUSALS,
     document_apply_exit_code,
     read_annotation_document_selection,
 )
-from .annotation_document_contract import AnnotationDocumentTarget
-from .annotation_document_responses import (
+from .annotation.document_contract import AnnotationDocumentTarget
+from .annotation.document_responses import (
     AnnotationDocumentApplyResponse,
     AnnotationDocumentInspection,
 )
-from .annotation_operation_contract import annotation_input_revision
-from .msa_operation_contract import (
+from .operation_kinds.alignment_index_preparation.contract import AlignmentIndexRequest
+from .operation_kinds.annotation.contract import annotation_input_revision
+from .operation_kinds.multiple_sequence_alignment.contract import (
     MAX_MSA_TIMEOUT_SECONDS,
     MsaAlgorithm,
     MultipleSequenceAlignmentInput,
     multiple_sequence_alignment_input_revision,
 )
-from .operation_connection import (
-    operation_runtime_directory,
-    prune_dead_operation_connections,
-)
-from .variant_source_operation_contract import (
+from .operation_kinds.variant_source_preparation.contract import (
     VariantReferenceIdentity,
     VariantSourceRequest,
+)
+from .operations.connection import (
+    operation_runtime_directory,
+    prune_dead_operation_connections,
 )
 
 _MAX_RECEIPT_BYTES = 32 * 1024 * 1024

@@ -11,17 +11,18 @@ from urllib.parse import unquote, urlsplit
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request
 from starlette.responses import JSONResponse
 
-from ..agent_analysis_runs import (
+from ..agent.analysis_runs import (
     analysis_run_resources_from_rows,
     build_analysis_run_resource,
 )
-from ..agent_artifacts import artifact_resources_from_rows, build_artifact_resource
-from ..agent_resource_links import (
+from ..agent.artifacts import artifact_resources_from_rows, build_artifact_resource
+from ..agent.mcp_discovery import has_required_capabilities, registered_tool_catalog
+from ..agent.resource_links import (
     build_resource_link_resource,
     resource_link_resources_from_rows,
 )
-from ..agent_status import build_agent_status_resource
-from ..agent_workflows import (
+from ..agent.status import build_agent_status_resource
+from ..agent.workflows import (
     DEFAULT_RUNS_ROOT,
     latest_workflow_run_resource,
     owned_workflow_ledger_filter,
@@ -35,7 +36,6 @@ from ..concurrency.job_manager import get_job_manager
 from ..concurrency.renderer_bridge import read_renderer_resource
 from ..concurrency.tool_registry import tool_registry as agent_tool_registry
 from ..control_plane import get_control_plane_store
-from ..mcp_discovery import has_required_capabilities, registered_tool_catalog
 from .agent_execution import (
     execute_authenticated_tool,
     record_transport_refusal_observation,

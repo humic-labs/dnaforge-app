@@ -1024,7 +1024,7 @@ async def test_pool_queue_cap_refuses_over_quota():
 async def test_external_job_observations_use_committed_authority_and_finish_cleanup_before_delivery(
     monkeypatch,
 ):
-    from src import external_access_observation
+    from src.agent import external_access_observation
 
     monkeypatch.setenv("DNAFORGE_EXTERNAL_ACCESS_OBSERVATIONS", "1")
     store = get_control_plane_store()
@@ -1094,7 +1094,7 @@ async def test_external_job_observations_use_committed_authority_and_finish_clea
 async def test_optional_observation_transport_failure_preserves_job_result_and_cleanup(
     monkeypatch,
 ):
-    from src import external_access_observation
+    from src.agent import external_access_observation
 
     monkeypatch.setenv("DNAFORGE_EXTERNAL_ACCESS_OBSERVATIONS", "1")
     get_control_plane_store().create_agent_identity(

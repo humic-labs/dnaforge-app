@@ -17,9 +17,9 @@ from mcp import MCPError, types
 from mcp.server import CacheHint, Server, ServerRequestContext
 from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
 
-from src.agent_manifest_paths import agent_tool_manifest_path
+from src.agent.manifest_paths import agent_tool_manifest_path
 
-from ..mcp_tool_names import canonical_renderer_tool_name, portable_tool_catalog
+from ..agent.mcp_tool_names import canonical_renderer_tool_name, portable_tool_catalog
 from .options import CompanionOptions
 from .projection import (
     project_call_result,

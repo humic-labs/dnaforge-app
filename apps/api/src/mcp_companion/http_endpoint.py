@@ -33,7 +33,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from ..external_access_observation import (
+from ..agent.external_access_observation import (
     emit_external_access_observation,
     transport_refusal_observation,
 )

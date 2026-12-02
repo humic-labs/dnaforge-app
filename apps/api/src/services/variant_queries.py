@@ -27,7 +27,7 @@ from ..local_file_generation import (
     LocalFileGeneration,
     capture_local_file_generation,
 )
-from ..variant_source_operation_contract import (
+from ..operation_kinds.variant_source_preparation.contract import (
     VariantFileGeneration,
     VariantReferenceIdentity,
     capture_variant_file_generation,

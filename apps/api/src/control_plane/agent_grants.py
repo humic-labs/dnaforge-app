@@ -4,7 +4,7 @@ import json
 import os
 from typing import Any
 
-from ..agent_workspace_authority import snapshot_workspace_roots
+from ..agent.workspace_authority import snapshot_workspace_roots
 from .base import DomainRepository, serialize_store_methods
 from .grant_classification import classify_grant_origin
 from .schema import row_to_dict, utc_now

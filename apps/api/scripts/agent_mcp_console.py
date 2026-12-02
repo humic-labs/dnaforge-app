@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from src.agent_workflows import (
+from src.agent.workflows import (
     DEFAULT_RUNS_ROOT,
     build_workflow_contract,
     build_workflow_run_ledger,
@@ -33,7 +33,7 @@ from src.agent_workflows import (
     render_workflow_ledger_summary,
     summarize_workflow_run_metrics,
 )
-from src.agent_workflows import (
+from src.agent.workflows import (
     dict_entries as _dict_entries,
 )
 from tests.agent_workflow_harness.mcp_calls import call_renderer_tool_with_evidence

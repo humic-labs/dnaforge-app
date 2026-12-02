@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from ..action_completion import ActionCompletionOwner
+from ..agent.action_completion import ActionCompletionOwner
 from .base import DomainRepository, serialize_store_methods
 from .schema import new_uuid7, row_to_dict, utc_now
 

@@ -15,23 +15,22 @@ from sse_starlette.sse import EventSourceResponse
 from starlette.responses import JSONResponse
 from typing_extensions import TypeAliasType
 
-from ..annotation_document_contract import (
+from ..annotation.document_contract import (
     AnnotationDocumentSelection,
     AnnotationDocumentTarget,
 )
-from ..annotation_document_responses import (
+from ..annotation.document_responses import (
     AnnotationDocumentApplyResponse,
     AnnotationDocumentInspection,
 )
-from ..concurrency.job_manager import ACTIVE_JOB_STATUSES, JobRecord, get_job_manager
-from ..control_plane import get_control_plane_store
-from ..managed_annotation_document_actions import ManagedAnnotationDocumentActions
-from ..managed_annotation_documents import (
+from ..annotation.managed_document_actions import ManagedAnnotationDocumentActions
+from ..annotation.managed_documents import (
     ManagedAnnotationDocuments,
     NativeDocumentConnectionUnavailable,
     NativeDocumentInspectionUnavailable,
 )
-from ..managed_operations import MANAGED_OPERATION_SYSTEM
+from ..concurrency.job_manager import ACTIVE_JOB_STATUSES, JobRecord, get_job_manager
+from ..control_plane import get_control_plane_store
 from ..operations import (
     ActorKind,
     ClientChannel,
@@ -53,6 +52,7 @@ from ..operations import (
 )
 from ..operations.registration import ExecutableOperationKind
 from ..operations.surfaces import install_registered_operation_kind_routes
+from ..operations.system import MANAGED_OPERATION_SYSTEM
 from ..security.native_document_authority import NativeDocumentAuthority
 from ..security.operation_authority import require_human_operation_authority
 

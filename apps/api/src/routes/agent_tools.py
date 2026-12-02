@@ -5,9 +5,9 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 from starlette.responses import JSONResponse
 
+from ..agent.mcp_discovery import registered_tool_catalog
 from ..concurrency.schema import manifest_json_schema, to_mcp_format
 from ..concurrency.tool_registry import tool_registry
-from ..mcp_discovery import registered_tool_catalog
 from .agent_execution import execute_authenticated_tool
 from .mcp_auth import resolve_authenticated_agent_context
 

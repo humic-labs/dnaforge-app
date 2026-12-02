@@ -5,7 +5,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ..agent_manifest_paths import agent_tool_manifest_path
+from ..agent.manifest_paths import agent_tool_manifest_path
 from .base import StoreSession
 from .grant_classification import classify_grant_origin
 from .schema import (

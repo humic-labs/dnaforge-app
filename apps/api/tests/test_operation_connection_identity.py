@@ -4,7 +4,7 @@ import os
 import pytest
 
 from src.managed_operations_cli import OperationConnection
-from src.operation_connection import publish_operation_connection
+from src.operations.connection import publish_operation_connection
 
 
 @pytest.fixture

@@ -16,7 +16,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.routing import Route
 
-from .annotation_provisioning import annotation_provisioning_lifespan
 from .compute.service import ComputeService
 from .compute_scheduling import compute_scheduling_lifespan
 from .concurrency import get_job_manager, register_builtin_agent_tools
@@ -41,6 +40,7 @@ from .mcp_companion.http_endpoint import (
     McpHttpEndpoint,
     serve_mcp_only_port,
 )
+from .operation_kinds.annotation_provisioning.executor import annotation_provisioning_lifespan
 from .plugins.loader import load_plugins_from_config
 from .routes import compute as compute_routes
 from .routes import external as external_routes
@@ -196,11 +196,11 @@ async def _service_lifespan(app: FastAPI) -> AsyncGenerator:
 
     try:
         human_operation_token = os.environ.get("DNAFORGE_HUMAN_OPERATION_TOKEN")
-        from .managed_annotation import (
+        from .operation_kinds.annotation.executor import (
             create_managed_operation_service,
             operation_connection_path,
         )
-        from .managed_operation_lifecycle import managed_operation_lifespan
+        from .operations.lifecycle import managed_operation_lifespan
 
         store = get_control_plane_store()
         scope_id = operation_scope_id()

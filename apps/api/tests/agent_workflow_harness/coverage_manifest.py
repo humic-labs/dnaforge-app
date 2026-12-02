@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from src.agent_manifest_paths import agent_tool_manifest_path
+from src.agent.manifest_paths import agent_tool_manifest_path
 
 COVERAGE_MANIFEST_FILENAME = "toolflow-coverage-manifest.json"
 COVERAGE_LEVELS = frozenset({"none", "partial", "full"})

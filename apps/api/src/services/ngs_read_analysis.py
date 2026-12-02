@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 
 from ..local_file_generation import capture_local_file_generation
-from ..ngs_read_analysis_contract import (
+from ..operation_kinds.ngs_read_analysis.contract import (
     NgsAlignmentArtifact,
     NgsReadAnalysisInput,
     NgsReadAnalysisResult,

@@ -317,7 +317,7 @@ def test_a_revoked_key_loses_access_at_the_next_request(live_sidecar):
 
 
 def test_revocation_refuses_an_already_open_http_session(live_sidecar, monkeypatch):
-    from src.external_access_observation import valid_observation
+    from src.agent.external_access_observation import valid_observation
     from src.mcp_companion import http_endpoint
 
     monkeypatch.setenv("DNAFORGE_EXTERNAL_ACCESS_OBSERVATIONS", "1")

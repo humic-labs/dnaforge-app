@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..action_completion import ActionCompletionOwner
+from ..agent.action_completion import ActionCompletionOwner
 
 
 class ToolExecutionFailure(RuntimeError):

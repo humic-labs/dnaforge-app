@@ -11,6 +11,10 @@ from pathlib import Path
 import pysam
 import pytest
 
+from src.operation_kinds.variant_source_preparation.contract import (
+    VariantSourceResult,
+    capture_variant_file_generation,
+)
 from src.services import variant_queries as variant_service
 from src.services.file_target_lock import file_target_lock
 from src.services.variant_queries import (
@@ -20,10 +24,6 @@ from src.services.variant_queries import (
     prepare_variant_source,
     query_variant_page,
     query_variant_region,
-)
-from src.variant_source_operation_contract import (
-    VariantSourceResult,
-    capture_variant_file_generation,
 )
 
 VCF_TEXT = """##fileformat=VCFv4.2

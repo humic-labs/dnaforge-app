@@ -12,10 +12,7 @@ import pytest
 from dnaforge_annotation.contract import AnnotationRequest, AnnotationResult
 from dnaforge_annotation.identity import annotation_input_revision
 
-from src.annotation_operation_contract import (
-    AnnotationSubmission,
-    prepare_annotation_submission,
-)
+from src.agent.managed_annotation_tools import MANAGED_ANNOTATION_TOOL_NAMES
 from src.capability_policy import MANAGED_OPERATION_CAPABILITIES
 from src.concurrency import register_builtin_agent_tools
 from src.concurrency.job_manager import get_job_manager, reset_job_manager
@@ -23,8 +20,14 @@ from src.concurrency.pools import reset_pool_manager
 from src.concurrency.tool_registry import agent_tool_registry
 from src.control_plane import ControlPlaneStore, initialize_control_plane
 from src.main import app
-from src.managed_annotation_agent_tools import MANAGED_ANNOTATION_TOOL_NAMES
-from src.operation_agent_authority import validate_operation_principal
+from src.operation_kinds.annotation.contract import (
+    AnnotationSubmission,
+    prepare_annotation_submission,
+)
+from src.operation_kinds.annotation.recorded import (
+    RecordedAnnotationImport,
+    prepare_recorded_annotation_import,
+)
 from src.operations import (
     ActorKind,
     ClientChannel,
@@ -33,10 +36,7 @@ from src.operations import (
     OperationKind,
     OperationPrincipal,
 )
-from src.recorded_annotation_operations import (
-    RecordedAnnotationImport,
-    prepare_recorded_annotation_import,
-)
+from src.operations.agent_authority import validate_operation_principal
 from src.routes.agent_grants import ALLOWED_API_KEY_SCOPES
 from src.routes.mcp_auth import MANAGED_IN_APP_AGENT_IDENTITY, bootstrap_session_grant
 

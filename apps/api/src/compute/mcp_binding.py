@@ -33,7 +33,6 @@ from mcp import types as mcp_types
 from mcp.client.streamable_http import streamable_http_client
 
 from ..external.public_http import PublicHttpBoundary, Resolver
-
 from .contract import (
     BadCredentialError,
     BudgetExhaustedError,

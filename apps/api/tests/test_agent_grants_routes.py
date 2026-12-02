@@ -24,7 +24,7 @@ def _human_operation_authority(monkeypatch):
 def test_committed_grant_lifecycle_observations_do_not_export_keys_or_binding_identity(
     tmp_path, monkeypatch
 ):
-    from src.external_access_observation import valid_observation
+    from src.agent.external_access_observation import valid_observation
     from src.routes import agent_grants
 
     store = initialize_control_plane(tmp_path / "lifecycle.sqlite3")

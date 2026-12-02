@@ -30,7 +30,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
-from ..alignment_coverage_operation_contract import (
+from ..concurrency.pools import get_pool_manager
+from ..concurrency.refusals import QueueRefusal
+from ..concurrency.schema import PoolName
+from ..external.htsget import HtsgetSourceError
+from ..external.runtime_registry import get_external_runtime
+from ..operation_kinds.alignment_coverage_preparation.contract import (
     AlignedReadSourceGeneration,
     AlignmentCoverageInput,
     AlignmentCoverageResult,
@@ -39,17 +44,20 @@ from ..alignment_coverage_operation_contract import (
     discover_local_alignment_index_path,
     prepare_alignment_coverage_submission,
 )
-from ..alignment_index_operation_contract import (
+from ..operation_kinds.alignment_index_preparation.contract import (
     AlignmentIndexRequest,
     AlignmentIndexResult,
     AlignmentIndexSubmission,
     prepare_alignment_index_submission,
 )
-from ..concurrency.pools import get_pool_manager
-from ..concurrency.refusals import QueueRefusal
-from ..concurrency.schema import PoolName
-from ..external.htsget import HtsgetSourceError
-from ..external.runtime_registry import get_external_runtime
+from ..operation_kinds.variant_source_preparation.contract import (
+    VariantPageRequest,
+    VariantRegionRequest,
+    VariantSourceRequest,
+    VariantSourceResult,
+    VariantSourceSubmission,
+    prepare_variant_source_submission,
+)
 from ..operations import OperationState
 from ..routes.operations import human_principal, operation_errors, operation_owner
 from ..security.operation_authority import require_human_operation_authority
@@ -61,14 +69,6 @@ from ..services import tile_geometry as tg
 from ..services.alignment_locator import (
     has_remote_url_scheme,
     is_admitted_loopback_range_proxy_url,
-)
-from ..variant_source_operation_contract import (
-    VariantPageRequest,
-    VariantRegionRequest,
-    VariantSourceRequest,
-    VariantSourceResult,
-    VariantSourceSubmission,
-    prepare_variant_source_submission,
 )
 
 router = APIRouter(prefix="/tiles", tags=["Tiles"])

@@ -12,9 +12,9 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Literal
 
-from ..action_completion import ActionCompletionOwner
+from ..agent.action_completion import ActionCompletionOwner
+from ..agent.external_access_observation import observations_enabled, observe_action
 from ..control_plane import get_control_plane_store
-from ..external_access_observation import observations_enabled, observe_action
 from .pools import get_pool_manager
 from .refusals import QueueRefusal
 from .schema import DNAForgeTool, ExpectedLatency, ToolDuration, ToolHome
