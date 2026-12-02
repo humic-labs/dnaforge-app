@@ -81,7 +81,10 @@ class ControlPlaneStore:
         self._commit()
 
     def close(self) -> None:
+        global _STORE
         self._session.close()
+        if _STORE is self:
+            _STORE = None
 
     def vacuum(self) -> None:
         self._session.vacuum()
