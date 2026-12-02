@@ -107,6 +107,7 @@ interface SharedSequenceReadViewerProps {
   readonly sangerGains?: Readonly<Record<string, number>>;
   readonly readTrackLayout?: ReadTrackLayout;
   readonly onReadTrackLayoutChange: (layout: ReadTrackLayout) => void;
+  readonly attachmentOwnerId?: string;
   readonly trackOwnerId?: string;
   readonly changedAnnotationNames?: ReadonlySet<string>;
   readonly hideReverseComplement?: boolean;
@@ -196,6 +197,7 @@ export function SharedSequenceReadViewer({
   sangerGains,
   readTrackLayout,
   onReadTrackLayoutChange,
+  attachmentOwnerId,
   changedAnnotationNames,
   hideReverseComplement,
   selectedAnnotation,
@@ -230,7 +232,7 @@ export function SharedSequenceReadViewer({
   const comparisonColors =
     colorState.id === colorOwnerId ? colorState.colors : DEFAULT_COMPARISON_COLORS;
   const attachedReads = useAttachedReadsStore(
-    (state) => state.attachedBySequenceId[sequence.id] ?? EMPTY_READS
+    (state) => state.attachedBySequenceId[attachmentOwnerId ?? sequence.id] ?? EMPTY_READS
   );
   const {
     scene: sourceScene,

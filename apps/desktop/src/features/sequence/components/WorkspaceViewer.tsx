@@ -213,6 +213,10 @@ type AutoAnnotateStatus = 'idle' | 'loading' | 'success' | 'error';
 const EMPTY_COLORED_CUT_SITES: ColoredCutSite[] = [];
 
 interface WorkspaceViewerProps {
+  readTrackView?: Pick<
+    React.ComponentProps<typeof SharedSequenceReadViewer>,
+    'attachmentOwnerId' | 'readTrackLayout' | 'onReadTrackLayoutChange'
+  >;
   entityId?: string;
   readOnly?: boolean;
   editingPending?: boolean;
@@ -378,6 +382,7 @@ function orfDocumentIsVisible() {
 
 function WorkspaceViewerInternal({
   entityId,
+  readTrackView,
   readOnly = false,
   editingPending = false,
   savePending = false,
@@ -756,7 +761,10 @@ function WorkspaceViewerInternal({
     },
     [onRestrictionEnzymeDrawerWidthChange]
   );
-  const hasSangerTrace = useSequenceHasSangerTrace(sourceSequence);
+  const hasSangerTrace = useSequenceHasSangerTrace(
+    sourceSequence,
+    readTrackView?.attachmentOwnerId
+  );
   const sharedReadViewerActive =
     !isEditMode &&
     ((surface === 'sequence' && hasSangerTrace) ||
@@ -2606,6 +2614,7 @@ function WorkspaceViewerInternal({
                         onReadTrackLayoutChange={(readTrackLayout) =>
                           patchSeqView({ readTrackLayout })
                         }
+                        {...readTrackView}
                         viewProjection={sequenceViewProjection}
                         rawPeakPositions={getTraceData(sourceSequence)?.peakPositions}
                         sequence={sequenceWithExtensionPreview}

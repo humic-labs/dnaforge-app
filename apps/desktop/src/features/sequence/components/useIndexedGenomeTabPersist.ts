@@ -131,6 +131,7 @@ function persistedIndexedGenomeForFoundTab(
 }
 
 export function useIndexedGenomeTabPersist({
+  onTrackEdit,
   entityId,
   indexedStateRef,
   setIndexedState,
@@ -138,6 +139,7 @@ export function useIndexedGenomeTabPersist({
   entityId: string;
   indexedStateRef: MutableRefObject<IndexedGenomeTabState | null>;
   setIndexedState: (state: IndexedGenomeTabState) => void;
+  onTrackEdit?: () => void;
 }): {
   persistIndexedState: (next: IndexedGenomeTabState, loadStatus: Tab['loadStatus']) => void;
   persistBamTracks: (updater: PersistedBamTrackUpdater) => void;
@@ -220,6 +222,7 @@ export function useIndexedGenomeTabPersist({
     (variantSource: IndexedGenomeTabState['variantSource'] | null) => {
       const current = indexedStateRef.current;
       if (!current) return;
+      onTrackEdit?.();
       commitIndexedGenomeTabState(
         { ...current, variantSource: variantSource ?? undefined },
         {
@@ -230,7 +233,7 @@ export function useIndexedGenomeTabPersist({
         }
       );
     },
-    [findSequenceTab, indexedStateRef, setIndexedState, updateTab]
+    [findSequenceTab, indexedStateRef, onTrackEdit, setIndexedState, updateTab]
   );
 
   const persistSignalReadPileupViews = useCallback(
@@ -260,6 +263,7 @@ export function useIndexedGenomeTabPersist({
       const previous = current.userAnnotations ?? [];
       const updated = updater(previous);
       if (updated === previous) return;
+      onTrackEdit?.();
       commitIndexedGenomeTabState(
         { ...current, userAnnotations: [...updated] },
         {
@@ -270,7 +274,7 @@ export function useIndexedGenomeTabPersist({
         }
       );
     },
-    [findSequenceTab, indexedStateRef, setIndexedState, updateTab]
+    [findSequenceTab, indexedStateRef, onTrackEdit, setIndexedState, updateTab]
   );
 
   const persistPrimerBindings = useCallback(
@@ -280,6 +284,7 @@ export function useIndexedGenomeTabPersist({
       const previous = current.primerBindings ?? [];
       const updated = updater(previous);
       if (updated === previous) return;
+      onTrackEdit?.();
       commitIndexedGenomeTabState(
         { ...current, primerBindings: [...updated] },
         {
@@ -290,7 +295,7 @@ export function useIndexedGenomeTabPersist({
         }
       );
     },
-    [findSequenceTab, indexedStateRef, setIndexedState, updateTab]
+    [findSequenceTab, indexedStateRef, onTrackEdit, setIndexedState, updateTab]
   );
 
   return {

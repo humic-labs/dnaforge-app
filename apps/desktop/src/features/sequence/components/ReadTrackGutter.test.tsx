@@ -167,3 +167,30 @@ it('moves a read into a named group using the shared settings popover', () => {
     groupId: 'set-a',
   });
 });
+
+it('previews a gain drag and commits its final value once', () => {
+  const { map } = setupMap();
+  const commit = vi.fn();
+  const preview = vi.fn();
+  render(
+    <ReadTrackGutter
+      mapRef={{ current: map }}
+      referenceLabel="Reference"
+      rendererEpoch={1}
+      bindings={bindings}
+      layout={layout}
+      onCommand={commit}
+      onPreviewCommand={preview}
+    />
+  );
+  const gain = screen.getByRole('slider', { name: 'Trace gain for Attached' });
+  fireEvent.pointerDown(gain, { pointerId: 1 });
+  fireEvent.change(gain, { target: { value: '2.5' } });
+  fireEvent.change(gain, { target: { value: '3' } });
+  const last = { type: 'setting', id: 'sanger-attached-read', key: 'gain', value: 8 };
+  expect(preview).toHaveBeenLastCalledWith(last);
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.pointerUp(gain, { pointerId: 1 });
+  expect(commit).toHaveBeenCalledTimes(1);
+  expect(commit).toHaveBeenCalledWith(last);
+});

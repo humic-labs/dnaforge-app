@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toUserMessage, type UserMessage } from '@waypoint/user-messages';
 import type { TrackViewList } from '../../../shared/track-view';
+import { trackViewTrackCount } from '../../../shared/track-view-projection';
 import { requestRegistryOpen } from '../../../shared/registry-events';
 import { listSavedTrackViews, TRACK_VIEW_LIBRARY_CHANGED } from '../track-view-library';
-
-function trackCount(view: TrackViewList['views'][number]['document']): number {
-  return view.dataTracks.length + view.bamTracks.length + (view.variantSource ? 1 : 0);
-}
 
 function updatedLabel(updatedAt: string): string {
   const date = new Date(updatedAt);
@@ -113,7 +110,7 @@ export function SavedTrackViews({
                   <span className="truncate font-mono text-[11px] text-fg-muted">
                     {document.reference.assemblyId}
                   </span>
-                  <span className="text-xs text-fg-muted">{trackCount(document)}</span>
+                  <span className="text-xs text-fg-muted">{trackViewTrackCount(document)}</span>
                   <span className="text-xs text-fg-muted">{updatedLabel(document.updatedAt)}</span>
                   <span className="truncate text-xs text-fg-subtle" title={saved.path}>
                     {locationLabel(saved)}

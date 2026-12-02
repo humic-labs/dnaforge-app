@@ -35,6 +35,7 @@ type SequenceTabDrawerProps = ComponentProps<typeof SequenceTabDrawerSlot>;
 
 export function SequenceTabWorkspaceCanvas({
   sequenceDocumentId,
+  readTrackView,
   readOnly,
   editingPending = false,
   savePending = false,
@@ -114,6 +115,7 @@ export function SequenceTabWorkspaceCanvas({
   drawer,
 }: {
   sequenceDocumentId: string;
+  readTrackView?: ComponentProps<typeof WorkspaceViewer>['readTrackView'];
   readOnly: boolean;
   editingPending?: boolean;
   savePending?: boolean;
@@ -277,6 +279,7 @@ export function SequenceTabWorkspaceCanvas({
   return (
     <WorkspaceViewer
       key={showingHistoricalSequence ? 'historical-sequence' : 'current-sequence'}
+      readTrackView={showingHistoricalSequence ? undefined : readTrackView}
       entityId={sequenceDocumentId}
       readOnly={viewerReadOnly}
       editingPending={editingPending}

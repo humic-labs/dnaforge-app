@@ -47,6 +47,8 @@ export function SequenceTabDrawerSlot({
   readOnly,
   filePath,
   sequenceDocumentId,
+  initialAlignment,
+  onAlignmentTrackChange,
   presentation,
   sequence,
   displaySequence,
@@ -157,6 +159,8 @@ export function SequenceTabDrawerSlot({
   readOnly: boolean;
   filePath: string;
   sequenceDocumentId: string;
+  initialAlignment?: import('../../../shared/track-view').SequenceTrackViewState['alignment'];
+  onAlignmentTrackChange?: () => void;
   presentation: SequencePresentation;
   sequence: AnnotatedSequence;
   displaySequence: AnnotatedSequence;
@@ -405,6 +409,8 @@ export function SequenceTabDrawerSlot({
       )}
       {activeDrawer === 'alignments' && (
         <AlignmentDrawerContent
+          onTrackViewChange={onAlignmentTrackChange}
+          initialTrackViewAlignment={initialAlignment}
           documentId={sequenceDocumentId}
           sourcePath={filePath}
           referenceName={filePath.split('/').pop() || 'Reference'}

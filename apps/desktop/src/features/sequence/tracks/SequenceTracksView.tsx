@@ -60,9 +60,12 @@ export function useTracksExtraLanes(sequence: AnnotatedSequence): readonly Seque
 
 const EMPTY_ATTACHED: never[] = [];
 
-export function useSequenceHasSangerTrace(sequence: AnnotatedSequence): boolean {
+export function useSequenceHasSangerTrace(
+  sequence: AnnotatedSequence,
+  attachmentOwnerId?: string
+): boolean {
   const attachedCount = useAttachedReadsStore(
-    (state) => state.attachedBySequenceId[sequence.id ?? '']?.length ?? 0
+    (state) => state.attachedBySequenceId[attachmentOwnerId ?? sequence.id ?? '']?.length ?? 0
   );
   return getTraceData(sequence) !== null || attachedCount > 0;
 }

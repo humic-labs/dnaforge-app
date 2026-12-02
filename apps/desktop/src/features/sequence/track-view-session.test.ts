@@ -35,6 +35,64 @@ beforeEach(() => {
 });
 afterEach(() => useCanvasStore.getState().closeAllTabs());
 describe('Track view command settlement', () => {
+  it('creates one dated file on the first track edit, keeps its name, and flushes a closing tab', async () => {
+    const document = validateTrackViewDocument(trackViewFixture());
+    const tabId = useCanvasStore.getState().openTab('main', {
+      type: 'sequence',
+      label: 'Reference',
+      entityId: 'reference',
+      sequenceDocument: { kind: 'indexed-sequence', documentId: 'reference' },
+    });
+    const owner = getTrackViewSession(tabId)!;
+    const token = Symbol();
+    let view = document;
+    const source = {
+      referenceName: 'Reference',
+      autosave: { workspaceRoot: '/project', editRevision: 0 },
+      readyForDirtyCheck: true,
+      capture: () => view,
+    };
+    owner.attachSource(token, source);
+    view = { ...view, viewport: { start0: 350, end0: 450 } };
+    owner.attachSource(token, source);
+    expect(owner.isDirty()).toBe(false);
+    expect(boundary.save).not.toHaveBeenCalled();
+    boundary.save.mockImplementation(async ({ document, createDated }) => ({
+      saved: {
+        document: createDated ? { ...document, name: '2026-12-01 13-40' } : document,
+        path: '/project/dated.trackview.json',
+        workspaceRoot: '/project',
+        revision: 'b'.repeat(64),
+      },
+    }));
+    view = { ...view, annotation: { ...view.annotation, orderedTrackIds: ['gene'] } };
+    boundary.save.mockRejectedValueOnce(new Error('Lost reply'));
+    owner.commitTrackEdit();
+    expect(await owner.requestSave()).toBe(false);
+    expect(await owner.requestSave()).toBe(true);
+    expect(boundary.save.mock.calls[1][0]).toEqual(boundary.save.mock.calls[0][0]);
+    expect(boundary.save.mock.calls[0][0]).toMatchObject({
+      createDated: { workspaceRoot: '/project' },
+      expectedRevision: null,
+      document: { viewport: view.viewport, annotation: view.annotation },
+    });
+    expect(boundary.save.mock.calls[0][0]).not.toHaveProperty('destination');
+    await owner.save({
+      name: 'Clone 12',
+      mode: 'rename',
+      expectedRevision: owner.inspect().revision,
+    });
+    owner.attachSource(token, source);
+    owner.commitTrackEdit();
+    useCanvasStore.getState().closeTab('main', tabId);
+    await vi.waitFor(() => expect(boundary.save).toHaveBeenCalledTimes(4));
+    expect(boundary.save.mock.calls[3][0]).toMatchObject({
+      expectedRevision: 'b'.repeat(64),
+      destination: { path: '/project/dated.trackview.json', workspaceRoot: '/project' },
+      document: { name: 'Clone 12', id: boundary.save.mock.calls[0][0].document.id },
+    });
+    expect(boundary.save.mock.calls[3][0]).not.toHaveProperty('createDated');
+  });
   it('preserves canonical unsaved changes while restored metadata cannot be captured', () => {
     const { owner, document, tabId } = open();
     const token = Symbol();
@@ -189,23 +247,21 @@ describe('Track view command settlement', () => {
     });
     await vi.waitFor(() => expect(boundary.save).toHaveBeenCalledOnce());
     const replacement = { ...document, id: 'track-view-22222222', name: 'Replacement' };
-    useCanvasStore
-      .getState()
-      .retargetTab(
-        'main',
-        tabId,
-        {
-          type: 'sequence',
-          sequenceDocument: { kind: 'indexed-sequence', documentId: replacement.id },
+    useCanvasStore.getState().retargetTab(
+      'main',
+      tabId,
+      {
+        type: 'sequence',
+        sequenceDocument: { kind: 'indexed-sequence', documentId: replacement.id },
+      },
+      {
+        trackView: {
+          document: replacement,
+          revision: 'c'.repeat(64),
+          path: '/project/replacement.json',
         },
-        {
-          trackView: {
-            document: replacement,
-            revision: 'c'.repeat(64),
-            path: '/project/replacement.json',
-          },
-        }
-      );
+      }
+    );
     pending.resolve({ saved: { document, revision: 'b'.repeat(64), path: '/project/view.json' } });
     expect((await write).ok).toBe(false);
     expect(

@@ -1557,6 +1557,8 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     [assembly]
   );
 
+  const [trackEditRevision, setTrackEditRevision] = useState(0);
+  const markTrackEdit = useCallback(() => setTrackEditRevision((revision) => revision + 1), []);
   const {
     persistIndexedState,
     persistBamTracks,
@@ -1566,6 +1568,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     persistUserAnnotations,
     persistPrimerBindings,
   } = useIndexedGenomeTabPersist({
+    onTrackEdit: markTrackEdit,
     entityId: tab.entityId,
     indexedStateRef,
     setIndexedState,
@@ -2794,7 +2797,13 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
 
   const trackViewSession = useTrackViewSessionSource(tab, {
     referenceName: assembly?.displayName ?? tab.label,
+    autosave: {
+      workspaceRoot: workspaceRoot ?? undefined,
+      editRevision: trackEditRevision,
+      selection: indexedLayers.liveSelection,
+    },
     readyForDirtyCheck:
+      Boolean(assembly) &&
       liveViewportRange !== null &&
       visibleAnnotationTrackIds !== null &&
       orderedAnnotationTrackIds !== null &&
@@ -2949,6 +2958,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
         onAnnotationIndexBuilt={setAnnotationIndex}
         onVisibleAnnotationTypesChange={handleVisibleAnnotationTypesChange}
         onAnnotationTrackOrderChange={setOrderedAnnotationTrackIds}
+        onAnnotationTrackEdit={markTrackEdit}
         annotationVisibilityCommand={
           portableViewRestoreCommand
             ? {

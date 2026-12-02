@@ -34,6 +34,8 @@ import {
 interface AlignmentDrawerContentProps {
   documentId: string;
   sourcePath: string;
+  onTrackViewChange?: () => void;
+  initialTrackViewAlignment?: import('../../../shared/track-view').SequenceTrackViewState['alignment'];
   referenceName: string;
   pendingFiles?: PendingFile[];
   onClearPendingFiles?: () => void;
@@ -49,6 +51,8 @@ export function AlignmentDrawerContent({
   documentId,
   sourcePath,
   referenceName,
+  onTrackViewChange,
+  initialTrackViewAlignment,
   pendingFiles,
   onClearPendingFiles,
   onAddFiles,
@@ -97,6 +101,22 @@ export function AlignmentDrawerContent({
     setAlignmentPanelOpen(documentId, true);
     return () => setAlignmentPanelOpen(documentId, false);
   }, [documentId, setAlignmentPanelOpen]);
+
+  const initialSelection = useRef(initialTrackViewAlignment);
+  useEffect(() => {
+    const initial = initialSelection.current;
+    if (!initial || !verificationState?.sessions.some((item) => item.id === initial.sessionId))
+      return;
+    initialSelection.current = undefined;
+    const { sessionId, selectedTrackId, viewMode, alignmentVisible, hiddenTrackIds } = initial;
+    setActiveSession(documentId, sessionId);
+    setSessionViewPreferences(documentId, sessionId, {
+      selectedTrackId,
+      viewMode,
+      alignmentVisible,
+      hiddenTrackIds,
+    });
+  }, [documentId, verificationState, setActiveSession, setSessionViewPreferences]);
 
   const [showArchived, setShowArchived] = useState(false);
   const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState<string | null>(null);
@@ -244,8 +264,9 @@ export function AlignmentDrawerContent({
       setSessionViewPreferences(documentId, activeSession.id, {
         selectedTrackId: track.id,
       });
+      onTrackViewChange?.();
     },
-    [activeSession, documentId, setSessionViewPreferences, clearFocusedPosition]
+    [activeSession, documentId, setSessionViewPreferences, clearFocusedPosition, onTrackViewChange]
   );
 
   const activeSessionPrefs = activeSession
@@ -258,22 +279,23 @@ export function AlignmentDrawerContent({
   const handleSetActive = useCallback(
     (sessionId: string) => {
       setActiveSession(documentId, sessionId);
+      onTrackViewChange?.();
     },
-    [documentId, setActiveSession]
+    [documentId, setActiveSession, onTrackViewChange]
   );
 
   const handleDeleteSession = useCallback(
     (sessionId: string) => {
-      removeSession(documentId, sessionId);
+      void Promise.resolve(removeSession(documentId, sessionId)).then(onTrackViewChange);
     },
-    [documentId, removeSession]
+    [documentId, removeSession, onTrackViewChange]
   );
 
   const handleRemoveTrack = useCallback(
     (sessionId: string, trackId: string) => {
-      removeTrack(documentId, sessionId, trackId);
+      void Promise.resolve(removeTrack(documentId, sessionId, trackId)).then(onTrackViewChange);
     },
-    [documentId, removeTrack]
+    [documentId, removeTrack, onTrackViewChange]
   );
 
   const handleInlineSubmit = useCallback(
@@ -293,6 +315,7 @@ export function AlignmentDrawerContent({
       try {
         setAlignmentError(null);
         await runSessionAlignments(documentId, sessionId, queryPaths);
+        onTrackViewChange?.();
       } catch (err) {
         if (!(err instanceof PairwiseSessionOperationError && err.operationState === 'canceled')) {
           console.error('[AlignmentDrawerContent] Failed to run alignments:', err);
@@ -302,7 +325,14 @@ export function AlignmentDrawerContent({
         setTimeout(() => setAlignmentError(null), 10000);
       }
     },
-    [documentId, pendingFiles, createSession, runSessionAlignments, onClearPendingFiles]
+    [
+      documentId,
+      pendingFiles,
+      createSession,
+      runSessionAlignments,
+      onClearPendingFiles,
+      onTrackViewChange,
+    ]
   );
 
   const hasPendingFiles = pendingFiles && pendingFiles.length > 0;
@@ -343,7 +373,10 @@ export function AlignmentDrawerContent({
           </div>
           {activeSession && (
             <button
-              onClick={() => toggleAlignmentVisibility(documentId, activeSession.id)}
+              onClick={() => {
+                toggleAlignmentVisibility(documentId, activeSession.id);
+                onTrackViewChange?.();
+              }}
               className={`p-1.5 rounded transition-colors ${
                 activeSessionPrefs?.alignmentVisible === false
                   ? 'text-fg-muted wp-interactive bg-bg-subtle'
@@ -382,11 +415,12 @@ export function AlignmentDrawerContent({
               { value: 'single', label: 'Selected read' },
               { value: 'stacked', label: 'All reads' },
             ]}
-            onChange={(value) =>
+            onChange={(value) => {
               setSessionViewPreferences(documentId, activeSession.id, {
                 viewMode: value === 'stacked' ? 'stacked' : 'single',
-              })
-            }
+              });
+              onTrackViewChange?.();
+            }}
           />
         </div>
       )}
@@ -632,9 +666,10 @@ export function AlignmentDrawerContent({
                                 handleSelectTrackIndex(maxIdx);
                               }
                             }}
-                            onToggleVisibility={() =>
-                              toggleTrackVisibility(documentId, activeSession.id, track.id)
-                            }
+                            onToggleVisibility={() => {
+                              toggleTrackVisibility(documentId, activeSession.id, track.id);
+                              onTrackViewChange?.();
+                            }}
                             onStatusOverrideToggle={() =>
                               setStatusOverrideTrackId(
                                 statusOverrideTrackId === track.id ? null : track.id

@@ -1,3 +1,5 @@
+import { sequenceDocumentKey } from './managed-sequence-document';
+import { readTrackLayoutSchema } from './read-track-layout';
 import { parseSequenceDataLayerIndexedTargetId } from './sequence-data-layer-indexed-target';
 import { savedSequenceDataLayersSchema } from './saved-sequence-data-layers';
 import { QUANTITATIVE_COLOR_PALETTE_IDS } from '@waypoint/genome-data';
@@ -278,6 +280,41 @@ const userAnnotationSchema = z
   })
   .strict();
 
+const sequenceTrackViewSchema = z
+  .object({
+    referenceHasTrace: z.literal(true).optional(),
+    reference: z.discriminatedUnion('kind', [
+      z
+        .object({ kind: z.literal('managed-sequence'), packageId: text, packageRoot: text })
+        .strict(),
+      z.object({ kind: z.literal('catalog-sequence'), entityId: text }).strict(),
+      z
+        .object({ kind: z.literal('import-source-sequence'), documentId: text, sourcePath: text })
+        .strict(),
+    ]),
+    attachments: z
+      .array(z.object({ id: text, path: text }).strict())
+      .refine(
+        (files) => new Set(files.map((file) => file.id)).size === files.length,
+        'Duplicate sequence Track View attachment IDs.'
+      ),
+    alignment: z
+      .object({
+        sessionId: text,
+        selectedTrackId: text.nullable(),
+        viewMode: z.enum(['single', 'stacked']),
+        hiddenTrackIds: z.array(text),
+        alignmentVisible: z.boolean().optional(),
+        trackIds: z.array(text).optional(),
+      })
+      .strict()
+      .optional(),
+    layout: readTrackLayoutSchema,
+  })
+  .strict();
+
+export type SequenceTrackViewState = z.infer<typeof sequenceTrackViewSchema>;
+
 const documentSchema = z
   .object({
     schema: z.enum([TRACK_VIEW_SCHEMA_V2, TRACK_VIEW_SCHEMA_V3]),
@@ -290,6 +327,7 @@ const documentSchema = z
       .object({ id: text, inputHash: z.string().regex(/^[a-f0-9]{64}$/u) })
       .strict()
       .optional(),
+    sequenceView: sequenceTrackViewSchema.optional(),
     portableReference: z
       .unknown()
       .transform((value, ctx): PortableGenomeViewReference => {
@@ -458,6 +496,20 @@ const documentSchema = z
   .strict()
   .superRefine((doc, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
+    if (doc.sequenceView) {
+      if (sequenceDocumentKey(doc.sequenceView.reference) !== doc.reference.assemblyId)
+        fail('The saved sequence view belongs to a different reference.');
+      if (
+        doc.portableReference ||
+        doc.dataTracks.length ||
+        doc.bamTracks.length ||
+        doc.contactProjection ||
+        doc.comparisonProjection ||
+        doc.variantSource ||
+        doc.sequenceDataLayers
+      )
+        fail('The saved sequence view contains incompatible indexed track data.');
+    }
     const portableReference = doc.portableReference;
     if (portableReference) {
       if (portableReference.assemblyId !== doc.reference.assemblyId) {
@@ -748,6 +800,7 @@ export interface TrackViewList {
   errors: Array<{ name: string; message: string }>;
 }
 export interface SaveTrackViewRequest {
+  createDated?: { workspaceRoot?: string };
   baseDocument?: TrackViewDocument;
   document: unknown;
   expectedRevision: string | null;

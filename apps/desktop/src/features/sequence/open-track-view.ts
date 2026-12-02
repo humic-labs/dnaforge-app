@@ -1,6 +1,7 @@
 import { withUserMessage } from '@waypoint/user-messages';
 import type { IndexedGenomeTabState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
+import { presentDocument } from '../canvas/public/present-document';
 import { useCanvasStore } from '../canvas/public/store';
 import { platform } from '../../platform';
 import { openAssembly } from './openAssembly';
@@ -108,6 +109,38 @@ export async function openSavedTrackView(
   options: OpenTrackViewOptions
 ): Promise<string> {
   assertCurrentRequest(options);
+  const sequenceView = saved.document.sequenceView;
+  if (sequenceView) {
+    const store = useCanvasStore.getState();
+    const identity = { type: 'sequence', sequenceDocument: sequenceView.reference } as const;
+    const updates = {
+      label: saved.document.name,
+      trackView: saved,
+      loadStatus: 'loaded',
+      openingTrackViewPath: undefined,
+      indexedGenome: undefined,
+      isDirty: false,
+      viewState: { sequenceReadTrackLayout: sequenceView.layout },
+    } as const;
+    let tabId: string;
+    if (options.intoTabId) {
+      const panel = Object.values(store.panels).find((panel) =>
+        panel.tabs.some((tab) => tab.id === options.intoTabId)
+      );
+      if (!panel) throw new Error('The destination tab was closed.');
+      tabId = options.intoTabId;
+      store.retargetTab(panel.id, tabId, identity, updates);
+    } else {
+      const result = presentDocument(
+        { ...identity, entityId: saved.document.id, ...updates },
+        options.placement
+      );
+      if (result.status !== 'presented') throw new Error('The destination panel was closed.');
+      tabId = result.tabId;
+    }
+    await projectSavedTrackView(saved).catch(() => undefined);
+    return tabId;
+  }
   saved = await recoverScenarioTrackView(saved, options.signal);
   assertCurrentRequest(options);
   const document = saved.document;

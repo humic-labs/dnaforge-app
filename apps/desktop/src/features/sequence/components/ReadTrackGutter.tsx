@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Button, Select, TextField, VerticalRangeField } from '../../../components/ui';
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
 import {
@@ -104,11 +104,23 @@ function TrackParameters({
   binding,
   label,
   onCommand,
+  onPreviewCommand,
 }: {
   binding: ReadTrackBinding;
   label: string;
   onCommand: Props['onCommand'];
+  onPreviewCommand: Props['onPreviewCommand'];
 }) {
+  const dragging = useRef(false);
+  const pending = useRef<ReadTrackCommand | null>(null);
+  const endDrag = (commit: boolean) => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    const command = pending.current;
+    pending.current = null;
+    onPreviewCommand?.(null);
+    if (commit && command) onCommand(command);
+  };
   return binding.controls.map((control) => {
     const setting = binding.settings[control.key];
     const value = typeof setting === 'number' ? setting : control.defaultValue;
@@ -129,9 +141,20 @@ function TrackParameters({
           max={axis(control.max)}
           step={control.step}
           value={axis(value)}
-          onChange={(e) =>
-            change(logarithmic ? 2 ** e.currentTarget.valueAsNumber : e.currentTarget.valueAsNumber)
-          }
+          onPointerDown={(e) => {
+            dragging.current = true;
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          }}
+          onPointerUp={() => endDrag(true)}
+          onLostPointerCapture={() => endDrag(true)}
+          onPointerCancel={() => endDrag(false)}
+          onChange={(e) => {
+            const axisValue = e.currentTarget.valueAsNumber;
+            const next = logarithmic ? 2 ** axisValue : axisValue;
+            if (!dragging.current) return change(next);
+            pending.current = { type: 'setting', id: binding.key, key: control.key, value: next };
+            onPreviewCommand?.(pending.current);
+          }}
         />
         <span data-track-parameter-label>{control.label}</span>
         <Button
@@ -269,7 +292,12 @@ export function ReadTrackGutter({
         const binding = lookup.get(row.trackId);
         const showInline = row.visible && (row.band?.heightPx ?? 0) >= 112;
         const parameters = binding ? (
-          <TrackParameters binding={binding} label={row.label} onCommand={onCommand} />
+          <TrackParameters
+            binding={binding}
+            label={row.label}
+            onCommand={onCommand}
+            onPreviewCommand={onPreviewCommand}
+          />
         ) : null;
         if (expanded)
           return (

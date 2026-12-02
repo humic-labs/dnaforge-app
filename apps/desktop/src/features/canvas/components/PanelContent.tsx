@@ -73,6 +73,7 @@ import type { FastaKindReadAuthority } from '../../../shared/fasta-kind';
 import { inferCatalogFileKind } from '../../../shared/catalog-file-kind';
 import { LegacyMigrationFastaTab } from './LegacyMigrationFastaTab';
 import { FastaKindReadStatus } from '../../../components/FastaKindReadStatus';
+import { sequenceDocumentKey } from '../../../shared/managed-sequence-document';
 import { sequencePresentation } from '../../../shared/sequence-presentation';
 import { EntityDetailsDrawer } from '../../entity-details/public/EntityDetails';
 
@@ -153,6 +154,7 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
       }
   >({ status: 'loading' });
 
+  const savedSequenceView = Boolean(tab.trackView?.document.sequenceView);
   const hostedRetryKey = state.status === 'error' ? hostedRevisionId : '';
   useEffect(() => {
     let cancelled = false;
@@ -184,11 +186,11 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
         ({ resolved, authority }) => {
           if (cancelled) return;
           setState({ status: 'ready', document: resolved, authority });
-          if (resolved.name && resolved.name !== labelHintRef.current) {
+          if (!savedSequenceView && resolved.name && resolved.name !== labelHintRef.current) {
             useCanvasStore.getState().updateTabByEntityId(tab.entityId, { label: resolved.name });
           }
           if (
-            tab.entityId !== resolved.documentId ||
+            (!savedSequenceView && tab.entityId !== resolved.documentId) ||
             JSON.stringify(ref) !== JSON.stringify(resolved.ref)
           ) {
             useCanvasStore.getState().retargetTabsByEntityId(tab.entityId, {
@@ -209,7 +211,7 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
     return () => {
       cancelled = true;
     };
-  }, [ref, tab.entityId, tab.sourceFileName, hostedRetryKey]);
+  }, [ref, tab.entityId, tab.sourceFileName, savedSequenceView, hostedRetryKey]);
 
   if (!ref || state.status === 'error') {
     return (
@@ -237,7 +239,7 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
       tabId={tab.id}
       filePath={state.document.sourcePath}
       documentRef={state.document.ref}
-      presentation={sequencePresentation(tab.label)}
+      presentation={sequencePresentation(tab.trackView?.document.reference.name ?? tab.label)}
       readOnly={readOnly}
       quickLookSource={tab.quickLookSource}
     />
@@ -654,7 +656,10 @@ function PanelContentInternal({
         debugLog('[PanelContent] Rendering sequence tab with key:', tab.entityId);
         if (tab.sequenceDocument) {
           return (
-            <SequenceErrorBoundary key={tab.entityId} documentLabel={tab.label}>
+            <SequenceErrorBoundary
+              key={JSON.stringify([tab.id, sequenceDocumentKey(tab.sequenceDocument)])}
+              documentLabel={tab.label}
+            >
               <SequenceDocumentTabContent tab={tab} />
             </SequenceErrorBoundary>
           );

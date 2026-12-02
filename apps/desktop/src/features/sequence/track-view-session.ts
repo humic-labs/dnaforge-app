@@ -7,6 +7,7 @@ import {
   trackViewIdSchema,
   validateTrackViewDocument,
   type SaveTrackViewRequest,
+  type TrackViewDocument,
   type SavedTrackView,
 } from '../../shared/track-view';
 import { useToastStore } from '../../stores/toast-store';
@@ -17,6 +18,7 @@ import {
   trackViewMatchesSavedConfiguration,
 } from './track-view-configuration';
 import type { TrackViewControl, TrackViewSnapshot } from './track-view-control';
+import { createTrackViewAutosave } from './track-view-autosave';
 import { saveTrackView } from './track-view-library';
 import { trackViewUserLayers } from './indexed-user-annotations';
 import {
@@ -25,6 +27,7 @@ import {
   trackViewSourceBindings,
 } from './track-view-recovery-document';
 
+type ValidatedSaveRequest = SaveTrackViewRequest & { document: TrackViewDocument };
 type Mode = 'save' | 'rename' | 'copy';
 type Naming = { kind: 'naming'; mode: Mode; name: string; error: string | null };
 export type TrackViewInteraction =
@@ -35,6 +38,11 @@ export type TrackViewInteraction =
 export interface TrackViewSource {
   referenceName: string;
   readyForDirtyCheck: boolean;
+  autosave?: {
+    workspaceRoot?: string;
+    editRevision: number;
+    selection?: NonNullable<Tab['viewState']>['sequenceDataLayerSelection'];
+  };
   capture(): TrackViewSnapshot;
   capturePortableReference?: () => Promise<PortableGenomeViewReference>;
 }
@@ -46,6 +54,37 @@ export class TrackViewSession implements TrackViewControl {
   private snapshot: TrackViewSnapshot | null;
   private capturePortableReference?: TrackViewSource['capturePortableReference'];
   private ready = false;
+  private autosaveEnabled = false;
+  private disposing = false;
+  private pendingCreate?: ValidatedSaveRequest;
+  private readonly autosave: ReturnType<typeof createTrackViewAutosave<string | undefined>> =
+    createTrackViewAutosave(async (workspaceRoot: string | undefined) => {
+      while (this.interaction.kind === 'saving' || this.interaction.kind === 'naming') {
+        await new Promise<void>((resolve) => {
+          const unsubscribe = this.subscribe(() => {
+            unsubscribe();
+            resolve();
+          });
+        });
+      }
+      const retryingCreate = Boolean(this.pendingCreate);
+      const result = await this.write(
+        this.saved?.document.name ?? this.suggestedName(),
+        'save',
+        undefined,
+        undefined,
+        { workspaceRoot }
+      );
+      if (!result.ok) throw new Error(result.error);
+      if (retryingCreate && result.dirty) this.autosave.commit(workspaceRoot);
+    });
+
+  commitTrackEdit() {
+    if (this.source?.value.autosave && this.ready && !this.disposing) {
+      this.autosave.commit(this.source.value.autosave.workspaceRoot);
+      this.registration.changed();
+    }
+  }
   private interaction: TrackViewInteraction = { kind: 'idle' };
   private readonly listeners = new Set<() => void>();
   private readonly pendingSaves = new Set<(saved: boolean) => void>();
@@ -73,7 +112,10 @@ export class TrackViewSession implements TrackViewControl {
       readRevision: this.readRevision,
       isDirty: this.isDirty,
       save: this.requestSave,
-      discard: () => this.cancelNaming(),
+      discard: () => {
+        this.autosave.cancel();
+        this.cancelNaming();
+      },
     });
   }
 
@@ -110,6 +152,7 @@ export class TrackViewSession implements TrackViewControl {
     if (this.closed()) return;
     this.source = { token, value: source };
     this.capturePortableReference = source.capturePortableReference;
+    this.autosaveEnabled = Boolean(source.autosave);
     this.ready = source.readyForDirtyCheck;
     if (this.ready) this.snapshot = source.capture();
     this.registration.changed();
@@ -189,7 +232,7 @@ export class TrackViewSession implements TrackViewControl {
   }
   readonly isDirty = (): boolean => {
     if (!this.ready) return Boolean(this.tab.isDirty);
-    if (!this.saved) return true;
+    if (!this.saved) return this.autosaveEnabled ? this.autosave.pending : true;
     try {
       return !trackViewMatchesSavedConfiguration(this.current(), this.saved.document);
     } catch {
@@ -250,6 +293,7 @@ export class TrackViewSession implements TrackViewControl {
   }
   readonly requestSave = (scope: DocumentSaveScope = 'document'): Promise<boolean> => {
     if (this.closed()) return Promise.resolve(false);
+    if (this.autosave.pending && this.interaction.kind !== 'naming') return this.autosave.flush();
     return new Promise<boolean>((resolve) => {
       this.pendingSaves.add(resolve);
       if (this.interaction.kind === 'saving') return;
@@ -279,7 +323,8 @@ export class TrackViewSession implements TrackViewControl {
     name: string,
     mode: Mode,
     destination?: SaveTrackViewRequest['destination'],
-    expectedRevision?: string
+    expectedRevision?: string,
+    autosave?: { workspaceRoot?: string }
   ): ReturnType<TrackViewControl['save']> {
     if (this.closed() || this.interaction.kind === 'saving' || !name.trim())
       return { ok: false, error: 'The view is closed, busy or its name is empty.' };
@@ -336,8 +381,9 @@ export class TrackViewSession implements TrackViewControl {
       if (this.closed()) throw new Error('The Track view closed before its save began.');
       if (expectedRevision !== undefined && expectedRevision !== this.revision())
         throw new Error('The view changed while preparing its save. Inspect it again.');
-      const result = await saveTrackView({
+      const request: ValidatedSaveRequest = {
         expectedRevision: previous?.revision ?? null,
+        ...(!previous && autosave ? { createDated: autosave } : {}),
         ...(previous && mode === 'save' && expectedRevision === undefined
           ? { baseDocument: previous.document }
           : {}),
@@ -353,10 +399,13 @@ export class TrackViewSession implements TrackViewControl {
               }
             : {}),
         document,
-      });
+      };
+      const submitted = request.createDated ? (this.pendingCreate ??= request) : request;
+      const result = await saveTrackView(submitted);
+      if (submitted === this.pendingCreate) this.pendingCreate = undefined;
       if (this.closed()) return { ok: false, error: 'The file was saved after its tab closed.' };
       const unchanged =
-        Boolean(renaming) || trackViewMatchesSavedConfiguration(this.current(), document);
+        Boolean(renaming) || trackViewMatchesSavedConfiguration(this.current(), submitted.document);
       if (mode === 'copy') {
         const { openTrackView } = await import('./open-track-view');
         if (!this.closed()) await openTrackView(result.saved.document.id);
@@ -367,23 +416,31 @@ export class TrackViewSession implements TrackViewControl {
           this.snapshot = result.saved.document;
           this.ready = true;
         }
-        this.projectSaved(result.saved, Boolean(renaming), unchanged, Boolean(previous));
+        if (!this.disposing)
+          this.projectSaved(
+            result.saved,
+            Boolean(renaming),
+            unchanged,
+            Boolean(previous),
+            Boolean(autosave)
+          );
         if (unchanged && !renaming)
           this.observedConfiguration = trackViewConfigurationKey(this.current());
       }
       if (this.closed()) return { ok: false, error: 'The Track view closed while saving.' };
       const dirty = mode !== 'copy' && (!unchanged || this.isDirty());
       this.transition({ kind: 'idle' });
-      useToastStore
-        .getState()
-        .addToast(
-          result.warning != null
-            ? toUserMessage(result.warning, 'operation.failed')
-            : result.saved.reconciliation === 'saved-copy'
-              ? userMessage('notice.track-view-recovered-copy')
-              : userMessage('notice.view-saved'),
-          { definition: 'track-view-result', variant: result.warning ? 'warning' : 'success' }
-        );
+      if (!autosave || result.warning || result.saved.reconciliation === 'saved-copy')
+        useToastStore
+          .getState()
+          .addToast(
+            result.warning != null
+              ? toUserMessage(result.warning, 'operation.failed')
+              : result.saved.reconciliation === 'saved-copy'
+                ? userMessage('notice.track-view-recovered-copy')
+                : userMessage('notice.view-saved'),
+            { definition: 'track-view-result', variant: result.warning ? 'warning' : 'success' }
+          );
       this.settle(mode === 'copy' ? !this.isDirty() : !dirty);
       return { ok: true, saved: result.saved, dirty, warning: result.warning };
     } catch (error) {
@@ -404,7 +461,8 @@ export class TrackViewSession implements TrackViewControl {
     saved: SavedTrackView,
     renaming: boolean,
     unchanged: boolean,
-    previouslySaved: boolean
+    previouslySaved: boolean,
+    autosaved: boolean
   ) {
     const tab = this.tab;
     for (const [panelId, panel] of Object.entries(useCanvasStore.getState().panels)) {
@@ -420,60 +478,69 @@ export class TrackViewSession implements TrackViewControl {
         {
           label: document.name,
           trackView: saved,
-          ...(!renaming && unchanged
-            ? {
-                isDirty: false,
-                initialAnnotationMapperPolicy: document.annotation.policy,
-                viewState: {
-                  ...tab.viewState,
-                  indexedViewport: document.viewport,
-                  indexedGenomeViewRestoreCommand: {
-                    id:
-                      previouslySaved && saved.reconciliation !== 'merged'
-                        ? (tab.viewState?.indexedGenomeViewRestoreCommand?.id ??
-                          crypto.randomUUID())
-                        : crypto.randomUUID(),
-                    viewport: { kind: 'assembly-range' as const, ...document.viewport },
-                    annotationPolicy: document.annotation.policy,
-                    orderedAnnotationTrackIds: document.annotation.orderedTrackIds,
-                    visibleAnnotationTrackIds: Object.entries(
-                      document.annotation.visibilityByTrackId
-                    )
-                      .filter(([, visible]) => visible)
-                      .map(([id]) => id),
+          ...(autosaved && saved.reconciliation !== 'merged'
+            ? { isDirty: !unchanged }
+            : !renaming && unchanged
+              ? {
+                  isDirty: false,
+                  initialAnnotationMapperPolicy: document.annotation.policy,
+                  viewState: {
+                    ...tab.viewState,
+                    indexedViewport: document.viewport,
+                    indexedGenomeViewRestoreCommand: {
+                      id:
+                        previouslySaved && saved.reconciliation !== 'merged'
+                          ? (tab.viewState?.indexedGenomeViewRestoreCommand?.id ??
+                            crypto.randomUUID())
+                          : crypto.randomUUID(),
+                      viewport: { kind: 'assembly-range' as const, ...document.viewport },
+                      annotationPolicy: document.annotation.policy,
+                      orderedAnnotationTrackIds: document.annotation.orderedTrackIds,
+                      visibleAnnotationTrackIds: Object.entries(
+                        document.annotation.visibilityByTrackId
+                      )
+                        .filter(([, visible]) => visible)
+                        .map(([id]) => id),
+                    },
                   },
-                },
-                ...(!previouslySaved || saved.reconciliation === 'merged'
-                  ? {
-                      indexedGenome: tab.indexedGenome
-                        ? {
-                            ...tab.indexedGenome,
-                            scope: document.scope,
-                            sequenceDataLayers: document.sequenceDataLayers,
-                            contactProjection: document.contactProjection,
-                            comparisonProjection: document.comparisonProjection,
-                            primerBindings: document.primerBindings,
-                            userAnnotations: document.userAnnotations,
-                            dataTracks: document.dataTracks,
-                            bamTracks: document.bamTracks,
-                            signalReadPileupViews: document.signalReadPileupViews,
-                            variantSource: document.variantSource,
-                          }
-                        : undefined,
-                    }
-                  : {}),
-              }
-            : {}),
+                  ...(!previouslySaved || saved.reconciliation === 'merged'
+                    ? {
+                        indexedGenome: tab.indexedGenome
+                          ? {
+                              ...tab.indexedGenome,
+                              scope: document.scope,
+                              sequenceDataLayers: document.sequenceDataLayers,
+                              contactProjection: document.contactProjection,
+                              comparisonProjection: document.comparisonProjection,
+                              primerBindings: document.primerBindings,
+                              userAnnotations: document.userAnnotations,
+                              dataTracks: document.dataTracks,
+                              bamTracks: document.bamTracks,
+                              signalReadPileupViews: document.signalReadPileupViews,
+                              variantSource: document.variantSource,
+                            }
+                          : undefined,
+                      }
+                    : {}),
+                }
+              : {}),
         }
       );
       break;
     }
   }
   dispose() {
-    if (this.closed()) return;
+    if (this.closed() || this.disposing) return;
+    this.disposing = true;
+    this.registration.release();
+    if (this.interaction.kind === 'naming') this.cancelNaming();
+    if (this.autosave.pending) {
+      void this.autosave.flush().finally(() => this.finishDisposal());
+    } else this.finishDisposal();
+  }
+  private finishDisposal() {
     this.source = null;
     this.interaction = { kind: 'closed' };
-    this.registration.release();
     this.settle(false);
     for (const listener of this.listeners) listener();
     this.listeners.clear();
