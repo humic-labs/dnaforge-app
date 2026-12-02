@@ -1,3 +1,4 @@
+import { settleNativeChatMetrics } from '../agent-session/chat-completion-telemetry';
 import { takePreparedCatalogFile } from '../prepared-loose-catalog-files';
 import { withCatalogFileSource } from '../catalog-file-source-retention';
 import {
@@ -504,6 +505,7 @@ export function commitChatTurnTerminalStateInDb(
       database
         .prepare('UPDATE conversations SET updated_at = ? WHERE id = ?')
         .run(now(), request.conversation_id);
+      settleNativeChatMetrics(database, request);
       return { committed: true };
     }
   );

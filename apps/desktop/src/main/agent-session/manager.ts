@@ -5,6 +5,8 @@ import {
   parseNativeTerminalReason,
   type NativeTurnFailure,
 } from '../../shared/native-turn-failure';
+import { deferNativeChatMetrics } from './chat-completion-telemetry';
+import { recoverCompletedNativeChatTurns } from './completed-chat-recovery';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import {
@@ -437,6 +439,7 @@ export class AgentSessionManager {
 
   recoverInterruptedSessions(): number {
     const now = this.now();
+    recoverCompletedNativeChatTurns(this.db, now);
     const staleSessions = this.db
       .prepare(
         `SELECT id, turn_id, provider, status, provider_conversation_id, started_at,
@@ -1313,6 +1316,7 @@ export class AgentSessionManager {
             telemetry.actionId
           );
       }
+      if (deferNativeChatMetrics(this.db, { ...telemetry, status, sessionId }, now)) return;
       putAnalyticsOutboxEvent(this.db, {
         eventId,
         eventName: 'ai_turn_finished',
