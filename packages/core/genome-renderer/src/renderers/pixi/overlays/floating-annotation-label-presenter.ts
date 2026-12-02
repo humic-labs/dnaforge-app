@@ -171,6 +171,12 @@ export interface FloatingAnnotationLabelPresenterHost {
   readonly requestFrame?: () => void;
 }
 
+interface FloatingAnnotationBodyDescriptor extends FloatingAnnotationLabelDescriptor {
+  readonly startBp: number;
+  readonly endBp: number;
+  readonly offset: number;
+}
+
 interface FloatingAnnotationLabelAssignmentCache {
   readonly key: string;
   readonly zoomBandIndex: number;
@@ -178,7 +184,7 @@ interface FloatingAnnotationLabelAssignmentCache {
   readonly zoomBandMaxPixelsPerBp: number;
   readonly densityPoolCount: number;
   readonly densityTargetCount: number;
-  readonly descriptorsByFeatureId: ReadonlyMap<number, FloatingAnnotationLabelDescriptor>;
+  readonly descriptorsByFeatureId: ReadonlyMap<number, FloatingAnnotationBodyDescriptor>;
   readonly plan: FloatingAnnotationLabelAssignmentPlan;
 }
 
@@ -201,7 +207,7 @@ interface FloatingAnnotationLabelPreparedAssignment {
   readonly densityPoolCount: number;
   readonly densityTargetCount: number;
   readonly descriptors: readonly FloatingAnnotationLabelDescriptor[];
-  readonly descriptorsByFeatureId: ReadonlyMap<number, FloatingAnnotationLabelDescriptor>;
+  readonly descriptorsByFeatureId: ReadonlyMap<number, FloatingAnnotationBodyDescriptor>;
 }
 
 interface FloatingAnnotationLabelActivePrewarm {
@@ -218,7 +224,7 @@ interface FloatingAnnotationLabelPreparingPrewarm {
   readonly densityPoolCount: number;
   readonly densityTargetCount: number;
   readonly descriptors: FloatingAnnotationLabelDescriptor[];
-  readonly descriptorsByFeatureId: Map<number, FloatingAnnotationLabelDescriptor>;
+  readonly descriptorsByFeatureId: Map<number, FloatingAnnotationBodyDescriptor>;
   featureIndex: number;
 }
 
@@ -608,7 +614,7 @@ export class FloatingAnnotationLabelPresenter {
     feature: Feature,
     minPixelsPerBp: number,
     maxPixelsPerBp: number
-  ): FloatingAnnotationLabelDescriptor | null {
+  ): FloatingAnnotationBodyDescriptor | null {
     if (!feature.displayName || (feature.type === 'CDS' && this.host.cdsDetailProgress() > 0.01)) {
       return null;
     }
@@ -631,6 +637,9 @@ export class FloatingAnnotationLabelPresenter {
     const outwardRail = offset + outwardSide * (this.host.barHeight() / 2);
     return {
       featureId: feature.id,
+      startBp: bodyRange.startBp,
+      endBp: bodyRange.endBp,
+      offset,
       text: measured.text,
       stableOrder: [this.priorityRankByFeatureId.get(feature.id) ?? feature.start, feature.id],
       sequenceCenterBp: bodyRange.startBp + bodyRange.lengthBp / 2,
@@ -720,7 +729,7 @@ export class FloatingAnnotationLabelPresenter {
       maxCandidates: densityPoolCount,
     });
     const descriptors: FloatingAnnotationLabelDescriptor[] = [];
-    const descriptorsByFeatureId = new Map<number, FloatingAnnotationLabelDescriptor>();
+    const descriptorsByFeatureId = new Map<number, FloatingAnnotationBodyDescriptor>();
     ptime('annotation.floating-label-assignment-descriptors', () => {
       for (const feature of this.priorityFeatures) {
         const prepared = this.prepareAssignmentDescriptor(feature, minPixelsPerBp, maxPixelsPerBp);
@@ -744,11 +753,10 @@ export class FloatingAnnotationLabelPresenter {
     feature: Feature,
     minPixelsPerBp: number,
     maxPixelsPerBp: number
-  ): FloatingAnnotationLabelDescriptor | null {
+  ): FloatingAnnotationBodyDescriptor | null {
     const baseDescriptor = this.descriptor(feature, minPixelsPerBp, maxPixelsPerBp);
     if (!baseDescriptor) return null;
-    const ownOffset = this.host.featureOffset(feature);
-    const ownOuterRail = ownOffset + baseDescriptor.outwardSide * (this.host.barHeight() / 2);
+    const ownOuterRail = baseDescriptor.placementOptions[0].outwardRail;
     const placementOptions: FloatingAnnotationLabelPlacementOption[] = [];
     for (const tangentStep of FLOATING_LABEL_TANGENT_STEPS) {
       const centerAtMinPixelsPerBp =
@@ -1192,20 +1200,16 @@ export class FloatingAnnotationLabelPresenter {
   }
 
   private candidate(
-    feature: Feature,
-    descriptor: FloatingAnnotationLabelDescriptor,
+    descriptor: FloatingAnnotationBodyDescriptor,
     path: PathMapper,
     state: RenderState,
     preloadMargin: number,
     radialCenter: { readonly x: number; readonly y: number } | null
   ): FloatingAnnotationLabelCandidate | null {
-    const bodyRange = this.bodyRange(feature);
-    if (!bodyRange) return null;
-    const pixelWidth = bodyRange.lengthBp * path.pixelsPerBp;
+    const { startBp, endBp, offset } = descriptor;
+    const pixelWidth = (endBp - startBp) * path.pixelsPerBp;
     if (!Number.isFinite(pixelWidth) || pixelWidth > MIN_BAR_FOR_LABEL) return null;
-    const offset = this.host.featureOffset(feature);
-    const centerBp = bodyRange.startBp + bodyRange.lengthBp / 2;
-    const center = path.featureLabelPosAt(centerBp, offset);
+    const center = path.featureLabelPosAt(descriptor.sequenceCenterBp, offset);
 
     const barHeight = this.host.barHeight();
     const reach = preloadMargin + descriptor.textWidth + pixelWidth + barHeight;
@@ -1217,8 +1221,6 @@ export class FloatingAnnotationLabelPresenter {
     ) {
       return null;
     }
-    const normal = { x: -Math.sin(center.angle), y: Math.cos(center.angle) };
-    const outwardSign = offset <= 0 ? -1 : 1;
     const radial = radialCenter
       ? { x: center.x - radialCenter.x, y: center.y - radialCenter.y }
       : null;
@@ -1226,13 +1228,11 @@ export class FloatingAnnotationLabelPresenter {
     const outward =
       radial && radialLength > 1e-9
         ? { x: radial.x / radialLength, y: radial.y / radialLength }
-        : { x: normal.x * outwardSign, y: normal.y * outwardSign };
-    const bodyPoints = path.featurePolygonAt(
-      bodyRange.startBp,
-      bodyRange.endBp,
-      offset,
-      barHeight / 2
-    );
+        : {
+            x: -Math.sin(center.angle) * descriptor.outwardSide,
+            y: Math.cos(center.angle) * descriptor.outwardSide,
+          };
+    const bodyPoints = path.featurePolygonAt(startBp, endBp, offset, barHeight / 2);
     if (bodyPoints.length < 6) return null;
     const bodyBounds = computeBBox(bodyPoints);
     const expandedMargin = preloadMargin + descriptor.textWidth;
@@ -1265,21 +1265,21 @@ export class FloatingAnnotationLabelPresenter {
     if (state.width <= 0 || state.height <= 0 || !this.host.shouldRenderFeatureText(path))
       return [];
     const pool = assignmentCache.descriptorsByFeatureId;
-    const windowFeatures = this.windowFeatures(path, preloadMargin, pool);
-    this.windowFeatureCount = windowFeatures.length;
+    const windowFeatures = this.windowFeatures(path, preloadMargin, pool.size);
     const candidates: FloatingAnnotationLabelCandidate[] = [];
-    for (const feature of windowFeatures) {
-      const descriptor = pool.get(feature.id);
-      if (!descriptor) continue;
-      const candidate = this.candidate(
-        feature,
-        descriptor,
-        path,
-        state,
-        preloadMargin,
-        radialCenter
-      );
+    const collect = (descriptor: FloatingAnnotationBodyDescriptor): void => {
+      const candidate = this.candidate(descriptor, path, state, preloadMargin, radialCenter);
       if (candidate) candidates.push(candidate);
+    };
+    if (windowFeatures) {
+      this.windowFeatureCount = windowFeatures.length;
+      for (const feature of windowFeatures) {
+        const descriptor = pool.get(feature.id);
+        if (descriptor) collect(descriptor);
+      }
+    } else {
+      this.windowFeatureCount = pool.size;
+      for (const descriptor of pool.values()) collect(descriptor);
     }
     return candidates;
   }
@@ -1287,8 +1287,8 @@ export class FloatingAnnotationLabelPresenter {
   private windowFeatures(
     path: PathMapper,
     preloadMargin: number,
-    pool: ReadonlyMap<number, FloatingAnnotationLabelDescriptor>
-  ): readonly Feature[] {
+    poolSize: number
+  ): readonly Feature[] | null {
     const features = this.host.features();
     const genomeLength = this.host.genomeLength();
     const marginBp = preloadMargin / Math.max(path.pixelsPerBp, 1e-9);
@@ -1297,14 +1297,7 @@ export class FloatingAnnotationLabelPresenter {
       genomeLength > 0 && Number.isFinite(windowBp)
         ? features.length * Math.min(1, windowBp / genomeLength)
         : features.length;
-    if (pool.size <= estimatedWindowCount) {
-      const poolFeatures: Feature[] = [];
-      for (const featureId of pool.keys()) {
-        const feature = this.host.featureForId(featureId);
-        if (feature) poolFeatures.push(feature);
-      }
-      return poolFeatures;
-    }
+    if (poolSize <= estimatedWindowCount) return null;
     return this.host.candidatesForPath(path, preloadMargin);
   }
 
@@ -1439,12 +1432,7 @@ export class FloatingAnnotationLabelPresenter {
           const resolution = targetPillLabelTextResolution();
           if (textObject.resolution !== resolution) textObject.resolution = resolution;
         }
-        textObject.roundPixels = false;
-        textObject.anchor.set(0.5, 0.5);
-        textObject.x = decision.x;
-        textObject.y = decision.y;
-        textObject.rotation = 0;
-        textObject.scale.set(1);
+        textObject.position.set(decision.x, decision.y);
         this.host.recordCallout(state, {
           featureId: decision.featureId,
           text: decision.text,
@@ -1533,8 +1521,10 @@ export class FloatingAnnotationLabelPresenter {
     } else {
       text = new BitmapText({
         text: '',
+        anchor: 0.5,
         style: floatingLabelBitmapStyle(fontName, 0x374151),
       });
+      text.roundPixels = false;
       this.host.container.addChild(text);
     }
     this.bitmapLabelsByFeature.set(featureId, text);
@@ -1553,9 +1543,11 @@ export class FloatingAnnotationLabelPresenter {
     } else {
       text = new Text({
         text: '',
+        anchor: 0.5,
         style: pillLabelTextStyle(0xffffff),
         resolution: targetPillLabelTextResolution(),
       });
+      text.roundPixels = false;
       this.host.container.addChild(text);
     }
     this.textLabelsByFeature.set(featureId, text);
