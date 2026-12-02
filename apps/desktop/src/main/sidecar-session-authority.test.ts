@@ -251,4 +251,35 @@ describe('SidecarSessionAuthority', () => {
       name: 'AbortError',
     });
   });
+
+  it('deduplicates repeated identical state transitions while emitting real transitions', () => {
+    const authority = new SidecarSessionAuthority({
+      mintToken: tokenSequence('bootstrap', 'generation-1'),
+    });
+    const observed: string[] = [];
+    authority.subscribe(({ state }) => observed.push(state));
+
+    const spawn = authority.prepareManagedSpawn('initial');
+    expect(authority.markReady(spawn.generation)).toBe(true);
+    expect(authority.markReady(spawn.generation)).toBe(true);
+    authority.markRestarting();
+    authority.markRestarting();
+    expect(authority.markFailed(spawn.generation, 'timeout')).toBe(true);
+    expect(authority.markFailed(spawn.generation, 'timeout')).toBe(true);
+    expect(authority.markFailed(spawn.generation, 'error')).toBe(true);
+    expect(authority.markFailed(spawn.generation, 'error')).toBe(true);
+    authority.markStopped();
+    authority.markStopped();
+    authority.markRestarting();
+
+    expect(observed).toEqual([
+      'starting',
+      'starting',
+      'ready',
+      'restarting',
+      'timeout',
+      'error',
+      'stopped',
+    ]);
+  });
 });

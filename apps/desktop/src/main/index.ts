@@ -16,6 +16,7 @@ import {
   BrowserWindow,
   dialog,
   Menu,
+  powerMonitor,
   powerSaveBlocker,
   screen,
   session,
@@ -109,7 +110,12 @@ import {
   type LimsSafetyAccessState,
 } from './lims-safety-quarantine';
 import { repairMissingAuthoritySequenceArchives } from './lims-missing-authority-repair';
-import { killSidecar, preflightSidecarRuntime, startSidecar } from './sidecar';
+import {
+  killSidecar,
+  preflightSidecarRuntime,
+  startSidecar,
+  verifySidecarLiveness,
+} from './sidecar';
 import { sidecarSessionAuthority } from './sidecar-session-runtime';
 import { createSidecarRequestHeaderHandler } from './compute/credential-injection';
 import { readComputeCredential } from './compute/credentials';
@@ -230,6 +236,10 @@ process.on('unhandledRejection', (reason) => {
 
 let mainWindowRef: BrowserWindow | null = null;
 let mainWindowLifecycleInitialized = false;
+let sidecarResumeListenerRegistered = false;
+const onSidecarSystemResume = (): void => {
+  void verifySidecarLiveness().catch(() => undefined);
+};
 const mainFeatureContext = { getMainWindow: (): BrowserWindow | null => mainWindowRef };
 
 let terminalPrimaryOwnerRef: number | null = null;
@@ -1249,6 +1259,10 @@ async function init(): Promise<void> {
   await nativeDocuments.start({ editingClient: 'renderer', canAssertNoEditingClient });
 
   startSidecar(mainFeatureContext.getMainWindow, agentToolsBridge.sidecarConnection());
+  if (!sidecarResumeListenerRegistered) {
+    powerMonitor.on('resume', onSidecarSystemResume);
+    sidecarResumeListenerRegistered = true;
+  }
   startMcpHttpServices();
 
   const allowPrerelease = readBetaUpdatesSetting(getDb());
@@ -1285,6 +1299,10 @@ export const productStartup = app
   });
 
 app.once('will-quit', () => {
+  if (sidecarResumeListenerRegistered) {
+    powerMonitor.removeListener('resume', onSidecarSystemResume);
+    sidecarResumeListenerRegistered = false;
+  }
   stopComputeJobs();
   stopTerminalSessions();
   mainFeaturesWillQuit();
