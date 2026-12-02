@@ -1,7 +1,4 @@
-import type {
-  AppendProjectMemoryEventInput,
-  ProjectMemorySnapshot,
-} from '../project-memory-owner';
+import type { AppendProjectMemoryEventInput, ProjectMemorySnapshot } from '../project-memory-owner';
 import type {
   FileDocumentClientFlush,
   FileDocumentClientFlushAck,
@@ -75,7 +72,12 @@ export const fsContract = defineGroup('fs', {
   subscribeFileDocuments:
     event<[snapshot: FileDocumentSnapshot]>().channel('fs:fileDocumentChanged'),
   beginWorkspaceMutation: invoke<
-    [workspaceRoot: string, parentToken?: string, waitForAvailability?: boolean],
+    [
+      workspaceRoot: string,
+      parentToken?: string,
+      waitForAvailability?: boolean,
+      prepare?: 'loose-catalog-sources',
+    ],
     string
   >(),
   endWorkspaceMutation: invoke<[token: string], void>(),

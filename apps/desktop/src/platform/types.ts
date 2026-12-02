@@ -750,7 +750,8 @@ export interface PlatformBridge {
     beginWorkspaceMutation(
       workspaceRoot: string,
       parentToken?: string,
-      waitForAvailability?: boolean
+      waitForAvailability?: boolean,
+      prepare?: 'loose-catalog-sources'
     ): Promise<string>;
     endWorkspaceMutation(token: string): Promise<void>;
     canonicalPath(path: string): Promise<string>;

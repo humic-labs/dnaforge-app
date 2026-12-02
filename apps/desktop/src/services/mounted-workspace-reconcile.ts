@@ -143,7 +143,7 @@ export async function reconcileMountedWorkspaceRoot(
           }
           return { result, entityResult };
         },
-        options
+        { ...options, prepareLooseSources: true }
       );
       const migrate = platform().notebook?.migrateLegacyProjectFiles;
       if (
