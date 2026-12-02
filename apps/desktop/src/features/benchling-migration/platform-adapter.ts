@@ -163,6 +163,10 @@ export function createBenchlingMigrationWizardBridge(
       };
     },
 
+    async releasePreparedLocalBundle(archivePath) {
+      await platform.importLocalBundle({ releasePreparedArchivePath: archivePath });
+    },
+
     async importPreparedLocalBundle(selection, destination) {
       if (destination.kind === 'new_workspace') {
         const { run } = await platform.importLocalBundle({

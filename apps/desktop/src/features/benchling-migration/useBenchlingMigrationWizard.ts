@@ -116,6 +116,26 @@ export function useBenchlingMigrationWizard(
   const nextRequest = useRef(0);
   const lastAppliedRequest = useRef(0);
   const pendingActionRef = useRef<MigrationWizardAction | null>(null);
+  const pendingImportRef = useRef<BenchlingImportDestinationSelection | null>(null);
+  pendingImportRef.current = pendingImport;
+
+  const releasePreparedArchive = useCallback(
+    (archivePath: string | null | undefined) => {
+      if (!archivePath) return;
+      void bridge.releasePreparedLocalBundle?.(archivePath).catch(() => undefined);
+    },
+    [bridge]
+  );
+
+  useEffect(
+    () => () => {
+      if (pendingImportRef.current) {
+        releasePreparedArchive(pendingImportRef.current.sourcePath);
+        pendingImportRef.current = null;
+      }
+    },
+    [releasePreparedArchive]
+  );
 
   const applyRequest = useCallback(async (request: () => Promise<BenchlingMigrationWizardView>) => {
     const requestId = ++nextRequest.current;
@@ -296,16 +316,22 @@ export function useBenchlingMigrationWizard(
       const result = await runAction('create', () =>
         bridge.importPreparedLocalBundle(pendingImport, destination)
       );
-      if (result) setPendingImport(null);
+      if (result) {
+        pendingImportRef.current = null;
+        setPendingImport(null);
+      }
       return result;
     },
     [bridge, pendingImport, runAction]
   );
   const cancelPreparedLocalBundle = useCallback(() => {
     if (pendingActionRef.current !== null) return;
+    const cancelledPath = pendingImportRef.current?.sourcePath;
+    pendingImportRef.current = null;
     setPendingImport(null);
     setError(null);
-  }, []);
+    releasePreparedArchive(cancelledPath);
+  }, [releasePreparedArchive]);
 
   const importLocalBundle = useCallback(
     (selectedRunId?: string) => runAction('create', () => bridge.importLocalBundle(selectedRunId)),

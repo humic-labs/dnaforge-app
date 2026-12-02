@@ -1,5 +1,6 @@
 import { handleGroup, mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
 import type { RegistryTableMappingDecision } from '../../shared/benchling-registry-table-review';
+import * as electron from 'electron';
 import {
   BrowserWindow,
   dialog,
@@ -9,6 +10,7 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
+import { unlinkSync } from 'node:fs';
 import { RendererOwnerLifecycle } from '../renderer-owner-lifecycle';
 import { getCurrentRendererLoad } from './shell-readiness';
 import { workspaceMutationCapabilities } from './workspace-mutation-capability';
@@ -76,7 +78,10 @@ import {
   assertValidationReportIssueDetailsRedacted,
   assertValidationReportRendererPrivacySafe,
 } from '../benchling-migration/validation-report-privacy';
-import type { PreparedLocalBenchlingExportSource } from '../benchling-migration/local-export-source-preparation';
+import {
+  sweepStalePreparedLocalBenchlingExportSources,
+  type PreparedLocalBenchlingExportSource,
+} from '../benchling-migration/local-export-source-preparation';
 import { viewExternalProviderSource } from '../benchling-migration/external-source-viewer';
 import { benchlingMigrationContract } from '../../shared/ipc/benchling-migration.contract';
 
@@ -217,6 +222,38 @@ export function registerBenchlingMigrationHandlers({
   const unclaimedPreparedArchives = new Set<string>();
   const lastSystemNotificationByRun = new Map<string, string>();
   let progressSequence = 0;
+  let electronApp: typeof import('electron').app | undefined;
+  try {
+    electronApp = (electron as { app?: typeof import('electron').app }).app;
+  } catch {
+    electronApp = undefined;
+  }
+  if (typeof electronApp?.once === 'function') {
+    electronApp.once('will-quit', () => {
+      for (const archivePath of [...managedPreparedArchives]) {
+        unclaimedPreparedArchives.delete(archivePath);
+        managedPreparedArchives.delete(archivePath);
+        try {
+          unlinkSync(archivePath);
+        } catch {}
+      }
+    });
+  }
+  if (typeof electronApp?.getPath === 'function') {
+    const stagingRootDir = join(electronApp.getPath('temp'), 'dnaforge-benchling-prepared-exports');
+    void coordinator
+      .listRuns()
+      .then((runs) => {
+        const retainPaths = new Set<string>(managedPreparedArchives);
+        for (const run of runs) {
+          if (run.state === 'unlocked' || run.state === 'discarded') continue;
+          if (run.externalZipSource?.originalPath) retainPaths.add(run.externalZipSource.originalPath);
+          if (run.localExportIntake?.sourcePath) retainPaths.add(run.localExportIntake.sourcePath);
+        }
+        return sweepStalePreparedLocalBenchlingExportSources(stagingRootDir, { retainPaths });
+      })
+      .catch(() => undefined);
+  }
   const pendingAdmissions = new WeakMap<WebContents, Set<AbortController>>();
   const admissionLifecycle = new RendererOwnerLifecycle((sender) => {
     for (const controller of pendingAdmissions.get(sender) ?? []) controller.abort();
@@ -339,6 +376,10 @@ export function registerBenchlingMigrationHandlers({
       const admission =
         parsed.workspaceDbId !== undefined ? captureAppendAdmission(event) : undefined;
       try {
+        if (parsed.releasePreparedArchivePath) {
+          await releasePreparedArchive(parsed.releasePreparedArchivePath);
+          return { run: null };
+        }
         if (parsed.retryFailedRunId) {
           return {
             run: toBenchlingMigrationRunView(
@@ -353,15 +394,20 @@ export function registerBenchlingMigrationHandlers({
           );
           admission?.assertCurrent();
           const prepared = await prepareSource(droppedPath);
-          admission?.assertCurrent();
-          return await importPreparedSource(
-            prepared.archivePath,
-            parsed.runId,
-            parsed.workspaceName,
-            parsed.workspaceDbId,
-            parsed.reviewedTables,
-            admission
-          );
+          try {
+            admission?.assertCurrent();
+            return await importPreparedSource(
+              prepared.archivePath,
+              parsed.runId,
+              parsed.workspaceName,
+              parsed.workspaceDbId,
+              parsed.reviewedTables,
+              admission
+            );
+          } catch (error) {
+            if (prepared.managed) await releasePreparedArchive(prepared.archivePath);
+            throw error;
+          }
         }
         const owner = BrowserWindow.fromWebContents(event.sender);
         if (!owner) throw new Error('The Benchling export picker requires an owning app window.');
@@ -385,15 +431,20 @@ export function registerBenchlingMigrationHandlers({
           throw new Error('The native picker returned an unsupported Benchling export path.');
         }
         const prepared = await prepareSource(sourcePath);
-        admission?.assertCurrent();
-        return await importPreparedSource(
-          prepared.archivePath,
-          parsed.runId,
-          parsed.workspaceName,
-          parsed.workspaceDbId,
-          parsed.reviewedTables,
-          admission
-        );
+        try {
+          admission?.assertCurrent();
+          return await importPreparedSource(
+            prepared.archivePath,
+            parsed.runId,
+            parsed.workspaceName,
+            parsed.workspaceDbId,
+            parsed.reviewedTables,
+            admission
+          );
+        } catch (error) {
+          if (prepared.managed) await releasePreparedArchive(prepared.archivePath);
+          throw error;
+        }
       } finally {
         admission?.dispose();
       }
@@ -424,26 +475,33 @@ export function registerBenchlingMigrationHandlers({
       await cleanupUnclaimedPreparedArchives();
 
       const prepared = await prepareSource(archivePath);
-      const survey = await surveyImportDestinations({ archivePath: prepared.archivePath });
-      return {
-        ...survey,
-        preparedArchivePath: prepared.archivePath,
-        sourceDisplayName: prepared.sourceDisplayName,
-      };
+      try {
+        const survey = await surveyImportDestinations({ archivePath: prepared.archivePath });
+        return {
+          ...survey,
+          preparedArchivePath: prepared.archivePath,
+          sourceDisplayName: prepared.sourceDisplayName,
+        };
+      } catch (error) {
+        if (prepared.managed) await releasePreparedArchive(prepared.archivePath);
+        throw error;
+      }
     },
     addLinkedItemExports: async (
       event,
       request: unknown
     ): Promise<BenchlingMigrationAddLinkedItemExportsResult> => {
       const parsed = parseBenchlingMigrationAddLinkedItemExportsRequest(request);
-      let sourcePaths: string[];
+      let preparedResult: { archivePaths: string[]; createdManagedPaths: string[] };
       if (parsed.sourcePaths) {
         const canonicalPaths = await Promise.all(
           parsed.sourcePaths.map((sourcePath) =>
             canonicalizeRendererExportPath(sourcePath, 'benchling-migration linked-item export')
           )
         );
-        sourcePaths = await prepareSources([...new Set(canonicalPaths)]);
+        const uniquePaths = [...new Set(canonicalPaths)];
+        await cleanupUnclaimedPreparedArchives(new Set(uniquePaths));
+        preparedResult = await prepareSources(uniquePaths);
       } else {
         const owner = BrowserWindow.fromWebContents(event.sender);
         if (!owner) {
@@ -452,32 +510,40 @@ export function registerBenchlingMigrationHandlers({
         const selection = await dialog.showOpenDialog(owner, LINKED_ITEM_EXPORTS_DIALOG_OPTIONS);
         if (selection.canceled) return { run: null };
         await cleanupUnclaimedPreparedArchives();
-        sourcePaths = await prepareSources([...new Set(selection.filePaths)]);
+        preparedResult = await prepareSources([...new Set(selection.filePaths)]);
       }
-      await assertLinkedItemExportFiles(sourcePaths);
-      const run = await coordinator.addLinkedItemExports(
-        parsed.runId,
-        sourcePaths,
-        ...(parsed.reviewedTables ? [parsed.reviewedTables] : [])
-      );
-      watchPreparedArchivesUntilAttemptFinishes(sourcePaths, run);
-      return {
-        run: toBenchlingMigrationRunView(run),
-      };
+      const { archivePaths: sourcePaths, createdManagedPaths } = preparedResult;
+      try {
+        await assertLinkedItemExportFiles(sourcePaths);
+        const run = await coordinator.addLinkedItemExports(
+          parsed.runId,
+          sourcePaths,
+          ...(parsed.reviewedTables ? [parsed.reviewedTables] : [])
+        );
+        watchPreparedArchivesUntilAttemptFinishes(sourcePaths, run);
+        return {
+          run: toBenchlingMigrationRunView(run),
+        };
+      } catch (error) {
+        await Promise.all(createdManagedPaths.map(releasePreparedArchive));
+        throw error;
+      }
     },
     appendWorkspaceExports: async (
       event,
       request: unknown
     ): Promise<BenchlingMigrationAppendWorkspaceExportsResult> => {
       const parsed = parseBenchlingMigrationAppendWorkspaceExportsRequest(request);
-      let sourcePaths: string[];
+      let preparedResult: { archivePaths: string[]; createdManagedPaths: string[] };
       if (parsed.sourcePaths) {
         const canonicalPaths = await Promise.all(
           parsed.sourcePaths.map((sourcePath) =>
             canonicalizeRendererExportPath(sourcePath, 'benchling-migration appended export')
           )
         );
-        sourcePaths = await prepareSources([...new Set(canonicalPaths)]);
+        const uniquePaths = [...new Set(canonicalPaths)];
+        await cleanupUnclaimedPreparedArchives(new Set(uniquePaths));
+        preparedResult = await prepareSources(uniquePaths);
       } else {
         const owner = BrowserWindow.fromWebContents(event.sender);
         if (!owner) {
@@ -489,18 +555,24 @@ export function registerBenchlingMigrationHandlers({
         );
         if (selection.canceled) return { run: null };
         await cleanupUnclaimedPreparedArchives();
-        sourcePaths = await prepareSources([...new Set(selection.filePaths)]);
+        preparedResult = await prepareSources([...new Set(selection.filePaths)]);
       }
-      await assertLinkedItemExportFiles(sourcePaths);
-      const run = await coordinator.appendWorkspaceExports(
-        parsed.runId,
-        sourcePaths,
-        ...(parsed.reviewedTables ? [parsed.reviewedTables] : [])
-      );
-      watchPreparedArchivesUntilAttemptFinishes(sourcePaths, run);
-      return {
-        run: toBenchlingMigrationRunView(run),
-      };
+      const { archivePaths: sourcePaths, createdManagedPaths } = preparedResult;
+      try {
+        await assertLinkedItemExportFiles(sourcePaths);
+        const run = await coordinator.appendWorkspaceExports(
+          parsed.runId,
+          sourcePaths,
+          ...(parsed.reviewedTables ? [parsed.reviewedTables] : [])
+        );
+        watchPreparedArchivesUntilAttemptFinishes(sourcePaths, run);
+        return {
+          run: toBenchlingMigrationRunView(run),
+        };
+      } catch (error) {
+        await Promise.all(createdManagedPaths.map(releasePreparedArchive));
+        throw error;
+      }
     },
     resolveImportDecision: async (
       _event,
@@ -656,20 +728,22 @@ export function registerBenchlingMigrationHandlers({
     return prepared;
   }
 
-  async function prepareSources(sourcePaths: readonly string[]): Promise<string[]> {
+  async function prepareSources(
+    sourcePaths: readonly string[]
+  ): Promise<{ archivePaths: string[]; createdManagedPaths: string[] }> {
     const archivePaths: string[] = [];
-    const preparedDuringThisCall: string[] = [];
+    const createdManagedPaths: string[] = [];
     try {
       for (const sourcePath of sourcePaths) {
         const prepared = await prepareSource(sourcePath);
         archivePaths.push(prepared.archivePath);
-        if (prepared.managed) preparedDuringThisCall.push(prepared.archivePath);
+        if (prepared.managed) createdManagedPaths.push(prepared.archivePath);
       }
     } catch (error) {
-      await Promise.all(preparedDuringThisCall.map(releasePreparedArchive));
+      await Promise.all(createdManagedPaths.map(releasePreparedArchive));
       throw error;
     }
-    return archivePaths;
+    return { archivePaths, createdManagedPaths };
   }
 
   async function importPreparedSource(
@@ -788,8 +862,11 @@ export function registerBenchlingMigrationHandlers({
     void coordinator.getRun(initialRun.id).then(inspect, () => undefined);
   }
 
-  async function cleanupUnclaimedPreparedArchives(): Promise<void> {
-    await Promise.all([...unclaimedPreparedArchives].map(releasePreparedArchive));
+  async function cleanupUnclaimedPreparedArchives(
+    preservePaths?: ReadonlySet<string>
+  ): Promise<void> {
+    const targets = [...unclaimedPreparedArchives].filter((path) => !preservePaths?.has(path));
+    await Promise.all(targets.map(releasePreparedArchive));
   }
 
   function canonicalizeRendererExportPath(sourcePath: string, errorPrefix: string) {

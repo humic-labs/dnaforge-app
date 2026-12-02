@@ -943,4 +943,73 @@ describe('Benchling migration ZIP-only IPC boundary', () => {
     expect(view.sourceArtifact?.fileName).toBe('Benchling export.zip');
     expect(JSON.stringify(view)).not.toContain('immutableLocalPath');
   });
+
+  it('releases managed prepared archives on survey failure, explicit cancel release, and append failure', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'benchling-ipc-prepared-cleanup-'));
+    try {
+      const created: string[] = [];
+      const prepareLocalExportSource = vi.fn(async (sourcePath: string) => {
+        const archivePath = join(root, `prepared-${created.length}.zip`);
+        await writeFile(archivePath, `zip for ${sourcePath}`);
+        created.push(archivePath);
+        return { archivePath, sourceDisplayName: 'Export folder', managed: true };
+      });
+      const localCoordinator = coordinator();
+      localCoordinator.addLinkedItemExports = vi.fn(async () => {
+        throw new Error('linked item boom');
+      });
+      localCoordinator.appendWorkspaceExports = vi.fn(async () => {
+        throw new Error('append boom');
+      });
+      const surveyImportDestinations = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('survey boom'))
+        .mockResolvedValueOnce({
+          archiveObjectCount: 2,
+          candidates: [],
+        });
+
+      registerBenchlingMigrationHandlers({
+        coordinator: localCoordinator,
+        prepareLocalExportSource,
+        surveyImportDestinations,
+      });
+
+      await expect(
+        invoke(BENCHLING_MIGRATION_IPC_CHANNELS.surveyImportDestinations, {
+          archivePath: '/Users/test/Downloads/BenchlingExport',
+        })
+      ).rejects.toThrow('survey boom');
+      await expect(access(created[0])).rejects.toMatchObject({ code: 'ENOENT' });
+
+      const survey = (await invoke(BENCHLING_MIGRATION_IPC_CHANNELS.surveyImportDestinations, {
+        archivePath: '/Users/test/Downloads/BenchlingExport',
+      })) as { preparedArchivePath: string };
+      expect(survey.preparedArchivePath).toBe(created[1]);
+      await expect(access(created[1])).resolves.toBeUndefined();
+
+      await invoke(BENCHLING_MIGRATION_IPC_CHANNELS.importLocalBundle, {
+        releasePreparedArchivePath: created[1],
+      });
+      await expect(access(created[1])).rejects.toMatchObject({ code: 'ENOENT' });
+
+      await expect(
+        invoke(BENCHLING_MIGRATION_IPC_CHANNELS.addLinkedItemExports, {
+          runId: 'migration-run-a',
+          sourcePaths: ['/Users/test/Downloads/ExtraFolder.zip'],
+        })
+      ).rejects.toThrow('linked item boom');
+      await expect(access(created[2])).rejects.toMatchObject({ code: 'ENOENT' });
+
+      await expect(
+        invoke(BENCHLING_MIGRATION_IPC_CHANNELS.appendWorkspaceExports, {
+          runId: 'migration-run-a',
+          sourcePaths: ['/Users/test/Downloads/AppendFolder.zip'],
+        })
+      ).rejects.toThrow('append boom');
+      await expect(access(created[3])).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
