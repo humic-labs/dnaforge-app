@@ -234,6 +234,47 @@ describe('shared sequence/read scene', () => {
     });
   });
 
+  it('keeps unequal upstream ends against reference base one across attached and saved rows', () => {
+    const reference = { ...genome(), length: 2, sequence: 'GT', features: [] };
+    const reads = ['AGT', 'ACGT'].map((sequence) => {
+      const alignedReference = '-'.repeat(sequence.length - 2) + 'GT';
+      const { laneOptions } = buildAlignedChromatogramOptions({
+        referenceSequence: reference.sequence,
+        readSequence: sequence,
+        trace: { ...trace, peakPositions: trace.peakPositions.slice(0, sequence.length) },
+        alignedReference,
+        alignedQuery: sequence,
+      });
+      return {
+        id: sequence,
+        label: sequence,
+        alignedReference,
+        alignedQuery: sequence,
+        laneOptions,
+      };
+    });
+    const input = { genome: reference, documentId: 'unequal-ends' };
+    const scene = buildSharedSequenceReadScene({ ...input, attachedReads: reads });
+    expect(
+      scene.lanes.filter((lane) => lane.kind === 'sanger').map((lane) => lane.baseToColumn)
+    ).toEqual([
+      [1, 2, 3],
+      [0, 1, 2, 3],
+    ]);
+    const projection = buildSharedAlignmentProjection(reference.sequence, reads)!;
+    expect(projection.lanes.map((lane) => lane.alignedQuery)).toEqual(['-AGT', 'ACGT']);
+    expect(projection.projectTrackColumn('AGT', 0)).toBe(1);
+    const saved = buildSharedAlignmentProjection(reference.sequence, reads.slice(0, 1))!;
+    const combined = buildSharedSequenceReadScene({
+      ...input,
+      coordinateSpace: saved.coordinateSpace,
+      alignmentLanes: saved.lanes,
+      attachedReads: reads.slice(1),
+    });
+    expect(combined.lanes[0]).toMatchObject({ alignedQuery: '-AGT' });
+    expect(combined.inputColumnToDisplayColumn?.(0)).toBe(1);
+  });
+
   it('preserves peak order over an origin crossing in a saved circular alignment', () => {
     const reference = 'ACGT';
     const { laneOptions } = buildAlignedChromatogramOptions({

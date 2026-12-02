@@ -167,7 +167,13 @@ function sangerLane(
     else if (/^[NRYSWKMBDHV]$/i.test(sequence[index] ?? '')) mixedCalls.set(index, sequence[index]);
   });
   const projectedColumns = sourceColumns.map((column) => remapVirtualColumn(column, axis));
-  for (const { peak, boundary, index } of options.insertionPeaks ?? []) {
+  const insertions = options.insertionPeaks ?? [];
+  const leadingWidth = insertions.filter(({ boundary }) => boundary === 0).length;
+  for (const { peak, boundary, index } of insertions) {
+    if (boundary === 0) {
+      projectedColumns[peak] = axis.bioToColumn(0)! - leadingWidth + index;
+      continue;
+    }
     const length = axis.biologicalLength;
     const turn = options.cycleLength ? Math.floor(boundary / length) : 0;
     const canonical = boundary - turn * length;
@@ -279,7 +285,7 @@ function includeInsertionColumns(
       continue;
     }
     const count = (widths.get(boundary) ?? 0) - gaps;
-    if (count > 0) additional.set(column, count);
+    if (count > 0) additional.set(boundary === 0 ? 0 : column, count);
     boundary++;
     gaps = 0;
   }

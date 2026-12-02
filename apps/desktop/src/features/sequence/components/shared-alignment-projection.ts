@@ -85,13 +85,18 @@ export function buildSharedAlignmentProjection(
     if (boundary < reference.length) referenceColumns.push(reference[boundary]);
   }
   const sharedReference = referenceColumns.join('');
+  const isLeadingOverhang = (row: (typeof rows)[number], boundary: number) =>
+    boundary === 0 && row.boundaryByColumn[0] === 0;
   const lanes: SharedAlignmentLane[] = rows.map((row) => {
     const queryColumns: string[] = [];
     for (let boundary = 0; boundary <= reference.length; boundary += 1) {
-      queryColumns.push(...row.insertions[boundary]);
-      for (let i = row.insertions[boundary].length; i < insertionWidths[boundary]; i += 1) {
-        queryColumns.push('-');
-      }
+      const inserted = row.insertions[boundary].join('');
+      const width = insertionWidths[boundary];
+      queryColumns.push(
+        isLeadingOverhang(row, boundary)
+          ? inserted.padStart(width, '-')
+          : inserted.padEnd(width, '-')
+      );
       if (boundary < reference.length) queryColumns.push(row.bases[boundary]);
     }
     return {
@@ -125,9 +130,11 @@ export function buildSharedAlignmentProjection(
       }
       const boundary = row.boundaryByColumn[column];
       const insertionIndex = row.insertionIndexByColumn[column];
-      return (
-        boundaryStart[boundary] + (insertionIndex >= 0 ? insertionIndex : insertionWidths[boundary])
-      );
+      if (insertionIndex < 0) return boundaryStart[boundary] + insertionWidths[boundary];
+      const left = isLeadingOverhang(row, boundary)
+        ? insertionWidths[0] - row.insertions[0].length
+        : 0;
+      return boundaryStart[boundary] + left + insertionIndex;
     },
   };
 }
