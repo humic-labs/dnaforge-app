@@ -1,41 +1,3 @@
-"""External-resource service — orchestrator for provider fetches + persistence.
-
-Plan: tools/devops/plans/2026-05-02-bioinformatics-db-substrate.md
-       (sub-ticket DNA-XXa2)
-
-Built on top of:
-  -  substrate: src/control_plane/store.py (the DAO + concurrency spec)
-  -  contract: src/external/contract.py (provider Protocol)
-
-Responsibilities — the service layer is the ONLY place that knows how to
-transition a provider's wire format into the substrate's persistence shape:
-
-  1. Capability check.    Caller's grant must intersect provider's declared
-                          scopes before the fetch happens. Rejection is a
-                          fast path with no provider invocation.
-  2. Rate limiting.       Per-origin token bucket. Prevents the substrate
-                          from accidentally DoS'ing UniProt when a workspace
-                          opens a large genome with hundreds of CDS.
-  3. Circuit breaker.     Closed → Open → Half-Open transitions. Saves the
-                          renderer from waiting on a provider that's already
-                          known broken.
-  4. Exponential backoff. With jitter, on 5xx and 429 (Retry-After honored).
-  5. Transactional persist. The DAO is commit-each by design 
-                          chose the worst-case shape for the load test); the
-                          service layer wraps the four-to-five DAO calls
-                          (data_file → external_resource → fetch_log →
-                          xref → binding) in ONE BEGIN IMMEDIATE block so a
-                          mid-transaction crash leaves nothing partially
-                          visible.
-  6. License/attribution propagation. Provider sets license + attribution
-                          on its FetchResult; the service writes them
-                          unchanged into both data_file and external_resource.
-                          UI surfaces them downstream.
-
-V1 ships UniProt only. The service is provider-agnostic — adding NCBI in
-DNA-XXa2's follow-up plan is a registry entry plus the provider class.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -43,7 +5,7 @@ import hashlib
 import logging
 import os
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Literal, TypeVar
 from urllib.parse import quote, urlsplit
 
@@ -51,6 +13,7 @@ import httpx
 
 from ..concurrency.renderer_bridge import RENDERER_PROVIDER_TOOL_NAMES
 from ..control_plane.store import ControlPlaneStore
+from .afdb import AfdbHit
 from .async_single_flight import AsyncSingleFlight
 from .contract import (
     Capability,
@@ -75,13 +38,29 @@ from .htsget import (
     HtsgetService,
     HtsgetSession,
 )
+from .paper_graph import (
+    PaperReferenceGraph,
+    PaperReferenceRecordResult,
+    PaperReferenceTrace,
+)
 from .persistent_track_cache import PersistentTrackCache
-from .providers.ucsc import UcscRegionResult
+from .providers.jev import DiscoveryCandidate
+from .providers.neb_tm import NebTmResult
+from .providers.paper_source import PaperSourceResult
+from .providers.ucsc import (
+    UcscApiEndpoint,
+    UcscApiPayload,
+    UcscCatalogLeaf,
+    UcscRegionResult,
+)
+from .providers.uniprot import UniProtSearchHit
 from .public_http import PublicHttpBoundary, PublicHttpBoundaryError
 from .public_http import Resolver as PublicHttpResolver
 from .remote_range import (
     RemoteIndexedFormat,
     RemoteRangeGrant,
+    RemoteRangeMaterialization,
+    RemoteRangeRead,
     RemoteRangeService,
     Resolver,
 )
@@ -95,11 +74,12 @@ from .resilience import (
     _should_record_breaker_failure,
     _TokenBucket,
 )
-from .service_jev import JevServiceMixin
-from .service_neb import NebServiceMixin
-from .service_paper import PaperServiceMixin
-from .service_rcsb import RcsbServiceMixin
-from .service_structure import StructureServiceMixin
+from .service_jev import JevDomainService
+from .service_neb import NebDomainService
+from .service_paper import PaperDomainService
+from .service_rcsb import RcsbDomainService
+from .service_runtime import ExternalServiceRuntime
+from .service_structure import StructureDomainService
 from .service_types import (
     _ANNOTATION_REQUIRED,
     CapabilityDenied,
@@ -117,11 +97,9 @@ from .service_types import (
     StructureTooLarge,
     UnknownProvider,
 )
-from .service_ucsc import UcscServiceMixin
-from .service_uniprot import UniProtServiceMixin
-from .structure_identity import (
-    CanonicalStructureIdentity,
-)
+from .service_ucsc import UcscDomainService, UcscTrackAdmissionResult
+from .service_uniprot import UniProtDomainService
+from .structure_identity import CanonicalStructureIdentity
 
 UCSC_REMOTE_RANGE_HOSTS = frozenset(
     {
@@ -132,6 +110,15 @@ UCSC_REMOTE_RANGE_HOSTS = frozenset(
 
 __all__ = [
     "ExternalResourcesService",
+    "ExternalServiceRuntime",
+    "JevDomainService",
+    "NebDomainService",
+    "PaperDomainService",
+    "RcsbDomainService",
+    "StructureDomainService",
+    "UcscDomainService",
+    "UcscTrackAdmissionResult",
+    "UniProtDomainService",
     "FetchRequest",
     "FetchResponse",
     "SequenceBytesResponse",
@@ -237,17 +224,99 @@ def _persistent_track_cache_from_env() -> PersistentTrackCache | None:
 OperationResult = TypeVar("OperationResult")
 
 
-class ExternalResourcesService(
-    JevServiceMixin,
-    StructureServiceMixin,
-    UniProtServiceMixin,
-    RcsbServiceMixin,
-    NebServiceMixin,
-    PaperServiceMixin,
-    UcscServiceMixin,
-):
-    """Thread-safe service. One instance per sidecar process."""
+class _ServiceRuntimeAdapter:
+    def __init__(self, host: ExternalResourcesService) -> None:
+        self._host = host
 
+    @property
+    def store(self) -> ControlPlaneStore:
+        return self._host._store
+
+    @property
+    def client(self) -> httpx.AsyncClient:
+        return self._host._client
+
+    @property
+    def public_http(self) -> PublicHttpBoundary:
+        return self._host._public_http
+
+    @property
+    def providers(self) -> dict[str, ExternalProvider]:
+        return self._host._providers
+
+    @property
+    def remote_range(self) -> RemoteRangeService:
+        return self._host._remote_range
+
+    @property
+    def persistent_track_cache(self) -> PersistentTrackCache | None:
+        return self._host._persistent_track_cache
+
+    @property
+    def ucsc_snapshot_single_flight(
+        self,
+    ) -> AsyncSingleFlight[str, UcscRegionResult]:
+        return self._host._ucsc_snapshot_single_flight
+
+    def bucket_for(self, origin: str) -> _TokenBucket:
+        return self._host._bucket_for(origin)
+
+    def breaker_for(self, origin: str) -> _CircuitBreaker:
+        return self._host._breaker_for(origin)
+
+    def check_capabilities(
+        self,
+        provider: ExternalProvider,
+        granted: list[str],
+    ) -> None:
+        self._host._check_capabilities(provider, granted)
+
+    def check_required_capabilities(
+        self,
+        required_capabilities: list[str],
+        granted: list[str],
+    ) -> None:
+        self._host._check_required_capabilities(required_capabilities, granted)
+
+    def run_through_resilience(
+        self,
+        provider: ExternalProvider,
+        opts: FetchOptions,
+        operation: Callable[[], Awaitable[OperationResult]],
+    ) -> Awaitable[OperationResult]:
+        return self._host._run_through_resilience(provider, opts, operation)
+
+    def log_thin_call(
+        self,
+        *,
+        provider: ExternalProvider | None,
+        endpoint: str,
+        granted: list[str],
+        workspace_id: str | None,
+        latency_ms: int,
+        status_code: int | None = None,
+        exc: Exception | None = None,
+        provider_id: str | None = None,
+        required_capabilities: list[str] | None = None,
+        bytes_received: int | None = None,
+        method: str = "GET",
+    ) -> None:
+        self._host._log_thin_call(
+            provider=provider,
+            endpoint=endpoint,
+            granted=granted,
+            workspace_id=workspace_id,
+            latency_ms=latency_ms,
+            status_code=status_code,
+            exc=exc,
+            provider_id=provider_id,
+            required_capabilities=required_capabilities,
+            bytes_received=bytes_received,
+            method=method,
+        )
+
+
+class ExternalResourcesService:
     def __init__(
         self,
         store: ControlPlaneStore,
@@ -271,6 +340,10 @@ class ExternalResourcesService(
         self._cache_maintenance_task: asyncio.Task[None] | None = None
         self._cache_maintenance_started = False
         self._public_http_resolver = public_http_resolver
+        self._public_http = PublicHttpBoundary(
+            self._client,
+            resolver=self._public_http_resolver,
+        )
         self._ucsc_snapshot_single_flight = AsyncSingleFlight[str, UcscRegionResult]()
         self._credential_broker = CredentialBroker()
         self._remote_range = RemoteRangeService(
@@ -285,6 +358,46 @@ class ExternalResourcesService(
             credential_broker=self._credential_broker,
             resolver=public_http_resolver or remote_range_resolver,
         )
+        runtime: ExternalServiceRuntime = _ServiceRuntimeAdapter(self)
+        self._jev = JevDomainService(runtime)
+        self._neb = NebDomainService(runtime)
+        self._paper = PaperDomainService(runtime)
+        self._uniprot = UniProtDomainService(runtime)
+        self._rcsb = RcsbDomainService(runtime)
+        self._structure = StructureDomainService(runtime)
+        self._ucsc = UcscDomainService(runtime)
+
+    @property
+    def public_http(self) -> PublicHttpBoundary:
+        return self._public_http
+
+    @property
+    def jev(self) -> JevDomainService:
+        return self._jev
+
+    @property
+    def neb(self) -> NebDomainService:
+        return self._neb
+
+    @property
+    def paper(self) -> PaperDomainService:
+        return self._paper
+
+    @property
+    def uniprot(self) -> UniProtDomainService:
+        return self._uniprot
+
+    @property
+    def rcsb(self) -> RcsbDomainService:
+        return self._rcsb
+
+    @property
+    def structure(self) -> StructureDomainService:
+        return self._structure
+
+    @property
+    def ucsc(self) -> UcscDomainService:
+        return self._ucsc
 
     async def aclose(self) -> None:
         maintenance = self._cache_maintenance_task
@@ -298,8 +411,6 @@ class ExternalResourcesService(
             await self._client.aclose()
 
     def start_background_cache_maintenance(self) -> None:
-        """Schedule crash-orphan cleanup outside startup and viewer reads."""
-
         if (
             self._persistent_track_cache is None
             or self._cache_maintenance_task is not None
@@ -317,13 +428,474 @@ class ExternalResourcesService(
             await asyncio.to_thread(cache.repair)
 
     def register(self, provider: ExternalProvider) -> None:
-        """Mount a provider. Idempotent on provider_id."""
         self._providers[provider.provider_id] = provider
 
     def get_resource(self, resource_id: str) -> dict[str, Any] | None:
-        """Read-only lookup by canonical id. Public service surface so the
-        route layer never reaches into `service._store` directly."""
         return self._store.get_external_resource(resource_id)
+
+    async def rank_discovery(
+        self,
+        query: str,
+        candidates: list[DiscoveryCandidate],
+        *,
+        granted_capabilities: list[str],
+    ) -> list[str]:
+        return await self._jev.rank_discovery(
+            query,
+            candidates,
+            granted_capabilities=granted_capabilities,
+        )
+
+    async def compute_primer_tm(
+        self,
+        seq1: str,
+        *,
+        seq2: str | None = None,
+        prodcode: str = "q5-0",
+        conc_nm: float = 250.0,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> NebTmResult:
+        return await self._neb.compute_primer_tm(
+            seq1,
+            seq2=seq2,
+            prodcode=prodcode,
+            conc_nm=conc_nm,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+        )
+
+    async def compute_primer_tm_batch(
+        self,
+        sequences: list[str],
+        *,
+        prodcode: str = "q5-0",
+        conc_nm: float = 250.0,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> list[NebTmResult]:
+        return await self._neb.compute_primer_tm_batch(
+            sequences,
+            prodcode=prodcode,
+            conc_nm=conc_nm,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+        )
+
+    async def record_paper_reference_graph(
+        self,
+        *,
+        workspace_id: str,
+        source_sha256: str,
+        traces: list[PaperReferenceTrace],
+        source_metadata: dict[str, object],
+    ) -> PaperReferenceRecordResult:
+        return await self._paper.record_paper_reference_graph(
+            workspace_id=workspace_id,
+            source_sha256=source_sha256,
+            traces=traces,
+            source_metadata=source_metadata,
+        )
+
+    def query_paper_reference_graph(
+        self,
+        *,
+        workspace_id: str,
+        source_sha256: str,
+        depth: int,
+        max_nodes: int,
+    ) -> PaperReferenceGraph:
+        return self._paper.query_paper_reference_graph(
+            workspace_id=workspace_id,
+            source_sha256=source_sha256,
+            depth=depth,
+            max_nodes=max_nodes,
+        )
+
+    async def capture_paper_source(
+        self,
+        source_url: str,
+        *,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> PaperSourceResult:
+        return await self._paper.capture_paper_source(
+            source_url,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+        )
+
+    async def search_uniprot(
+        self,
+        query: str,
+        *,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        size: int = 1,
+        opts: FetchOptions | None = None,
+        include_xrefs: bool = False,
+        include_sequence: bool = False,
+    ) -> list[UniProtSearchHit]:
+        return await self._uniprot.search_uniprot(
+            query,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            size=size,
+            opts=opts,
+            include_xrefs=include_xrefs,
+            include_sequence=include_sequence,
+        )
+
+    @staticmethod
+    def _normalize_protein_for_md5(sequence: str) -> str:
+        return UniProtDomainService.normalize_protein_for_md5(sequence)
+
+    @staticmethod
+    def _query_identity_for_protein(sequence: str) -> ProteinQueryIdentity:
+        return UniProtDomainService.query_identity_for_protein(sequence)
+
+    async def search_uniprot_by_sequence(
+        self,
+        sequence: str,
+        *,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        size: int = 10,
+        opts: FetchOptions | None = None,
+    ) -> tuple[ProteinQueryIdentity, list[UniProtSearchHit]]:
+        return await self._uniprot.search_uniprot_by_sequence(
+            sequence,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            size=size,
+            opts=opts,
+        )
+
+    async def summarize_uniprot_entry(
+        self,
+        accession: str,
+        *,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> FetchResult:
+        return await self._uniprot.summarize_uniprot_entry(
+            accession,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+        )
+
+    async def validate_rcsb_entry(
+        self,
+        pdb_id: str,
+        *,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> FetchResult:
+        return await self._rcsb.validate_rcsb_entry(
+            pdb_id,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+        )
+
+    async def search_rcsb_by_sequence(
+        self,
+        sequence: str,
+        *,
+        sequence_type: str,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        identity_cutoff: float = 0.9,
+        evalue_cutoff: float = 0.1,
+        size: int = 10,
+        opts: FetchOptions | None = None,
+    ) -> list[RcsbSequenceSearchHit]:
+        return await self._rcsb.search_rcsb_by_sequence(
+            sequence,
+            sequence_type=sequence_type,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            identity_cutoff=identity_cutoff,
+            evalue_cutoff=evalue_cutoff,
+            size=size,
+            opts=opts,
+        )
+
+    async def fetch_rcsb_poster(
+        self,
+        *,
+        pdb_id: str,
+        poster_kind: str,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+        max_bytes: int = 5_000_000,
+    ) -> StructurePosterResponse:
+        return await self._rcsb.fetch_rcsb_poster(
+            pdb_id=pdb_id,
+            poster_kind=poster_kind,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+            max_bytes=max_bytes,
+        )
+
+    async def validate_afdb_exists(
+        self,
+        accession: str,
+        *,
+        fragment: str = "F1",
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> AfdbHit | None:
+        return await self._structure.validate_afdb_exists(
+            accession,
+            fragment=fragment,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+        )
+
+    async def fetch_alphafold_poster(
+        self,
+        *,
+        accession: str,
+        fragment: str,
+        version: str,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+        max_bytes: int = 20_000_000,
+    ) -> StructurePosterResponse:
+        return await self._structure.fetch_alphafold_poster(
+            accession=accession,
+            fragment=fragment,
+            version=version,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+            max_bytes=max_bytes,
+        )
+
+    async def fetch_structure_bytes(
+        self,
+        *,
+        provider: str,
+        external_id: str,
+        format: str,
+        pdb_id: str | None = None,
+        pdb_entity_id: str | None = None,
+        label_asym_ids: list[str] | None = None,
+        auth_asym_ids: list[str] | None = None,
+        assembly_id: str | None = None,
+        accession: str | None = None,
+        fragment: str | None = None,
+        version: str | None = None,
+        model_id: str | None = None,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+        max_bytes: int | None = None,
+    ) -> StructureBytesResponse:
+        return await self._structure.fetch_structure_bytes(
+            provider=provider,
+            external_id=external_id,
+            format=format,
+            pdb_id=pdb_id,
+            pdb_entity_id=pdb_entity_id,
+            label_asym_ids=label_asym_ids,
+            auth_asym_ids=auth_asym_ids,
+            assembly_id=assembly_id,
+            accession=accession,
+            fragment=fragment,
+            version=version,
+            model_id=model_id,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+            max_bytes=max_bytes,
+        )
+
+    async def _validate_rcsb_structure_scope(
+        self,
+        *,
+        identity: CanonicalStructureIdentity,
+        granted_capabilities: list[str],
+        workspace_id: str | None,
+        opts: FetchOptions,
+        bucket: _TokenBucket,
+    ) -> None:
+        await self._structure.validate_rcsb_structure_scope(
+            identity=identity,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+            bucket=bucket,
+        )
+
+    async def _resolve_alphafold_structure_url(
+        self,
+        *,
+        accession: str,
+        fragment: str,
+        granted_capabilities: list[str],
+        workspace_id: str | None,
+        opts: FetchOptions,
+        bucket: _TokenBucket,
+    ) -> tuple[str, str, str | None]:
+        return await self._structure.resolve_alphafold_structure_url(
+            accession=accession,
+            fragment=fragment,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+            bucket=bucket,
+        )
+
+    async def request_ucsc_api(
+        self,
+        endpoint: UcscApiEndpoint,
+        *,
+        params: Mapping[str, str],
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> dict[str, Any] | str:
+        return await self._ucsc.request_ucsc_api(
+            endpoint,
+            params=params,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+        )
+
+    async def request_ucsc_api_payload(
+        self,
+        endpoint: UcscApiEndpoint,
+        *,
+        params: Mapping[str, str],
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> UcscApiPayload:
+        return await self._ucsc.request_ucsc_api_payload(
+            endpoint,
+            params=params,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            opts=opts,
+        )
+
+    async def list_ucsc_catalog(
+        self,
+        genome: str,
+        *,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        hub_url: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> Sequence[UcscCatalogLeaf]:
+        return await self._ucsc.list_ucsc_catalog(
+            genome,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            hub_url=hub_url,
+            opts=opts,
+        )
+
+    async def search_ucsc_tracks(
+        self,
+        genome: str,
+        query: str,
+        *,
+        limit: int,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        hub_url: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> list[UcscCatalogLeaf]:
+        return await self._ucsc.search_ucsc_tracks(
+            genome,
+            query,
+            limit=limit,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            hub_url=hub_url,
+            opts=opts,
+        )
+
+    async def fetch_ucsc_track_region(
+        self,
+        *,
+        genome: str,
+        track: str,
+        chrom: str | None,
+        start: int | None,
+        end: int | None,
+        max_items_output: int,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        hub_url: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> UcscRegionResult:
+        return await self._ucsc.fetch_ucsc_track_region(
+            genome=genome,
+            track=track,
+            chrom=chrom,
+            start=start,
+            end=end,
+            max_items_output=max_items_output,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            hub_url=hub_url,
+            opts=opts,
+        )
+
+    async def admit_ucsc_track(
+        self,
+        *,
+        genome: str,
+        track: str,
+        format_id: str,
+        probe_chrom: str,
+        granted_capabilities: list[str],
+        workspace_id: str | None = None,
+        hub_url: str | None = None,
+        opts: FetchOptions | None = None,
+    ) -> UcscTrackAdmissionResult:
+        return await self._ucsc.admit_ucsc_track(
+            genome=genome,
+            track=track,
+            format_id=format_id,
+            probe_chrom=probe_chrom,
+            granted_capabilities=granted_capabilities,
+            workspace_id=workspace_id,
+            hub_url=hub_url,
+            opts=opts,
+        )
+
+    async def read_remote_track_range(
+        self, source_token: str, start: int, length: int
+    ) -> RemoteRangeRead:
+        return await self._ucsc.read_remote_track_range(source_token, start, length)
+
+    async def get_remote_track_grant(self, source_token: str) -> RemoteRangeGrant:
+        return await self._ucsc.get_remote_track_grant(source_token)
+
+    async def materialize_remote_track_source(
+        self, source_token: str
+    ) -> RemoteRangeMaterialization:
+        return await self._ucsc.materialize_remote_track_source(source_token)
 
     async def admit_indexed_track_source(
         self,
@@ -339,14 +911,6 @@ class ExternalResourcesService(
         billing_project: str | None = None,
         auth_ref: str | None = None,
     ) -> RemoteRangeGrant:
-        """Admit one source explicitly selected by the desktop user.
-
-        A local path reaches this boundary only after the native picker returns
-        it. A URL reaches it only through the Add Data URL journey. Remote
-        reads retain the full public-network/redirect/range/validator checks;
-        they are not constrained by the provider-only UCSC origin roster.
-        """
-
         if source_kind == "path":
             if source is None:
                 raise ValueError("A local indexed source path is required")
@@ -478,7 +1042,6 @@ class ExternalResourcesService(
     def get_resource_by_external_id(
         self, provider: str, external_id: str
     ) -> dict[str, Any] | None:
-        """Read-only lookup by (provider, external_id). Public service surface."""
         return self._store.get_external_resource_by_external_id(provider, external_id)
 
     def list_xrefs(
@@ -487,16 +1050,6 @@ class ExternalResourcesService(
         external_id: str,
         target_provider: str | None = None,
     ) -> list[dict[str, Any]]:
-        """List cross-references for a previously-fetched (provider, external_id).
-
-        Read-only against the local cache — never triggers a network fetch.
-        Returns an empty list when the resource isn't cached. The
-        `target_provider` filter is applied DAO-side via a SQL join on
-        `to_resource_id → external_resource.provider`; one indexed join, not
-        N point-lookups (the prior Python-loop shape was an N+1 — a UniProt
-        entry with hundreds of xrefs would issue hundreds of synchronous
-        SQLite reads per call).
-        """
         resource = self._store.get_external_resource_by_external_id(
             provider, external_id
         )
@@ -514,19 +1067,6 @@ class ExternalResourcesService(
         *,
         opts: FetchOptions | None = None,
     ) -> FetchResponse:
-        """Fetch + persist a provider entry; resolve + persist its xrefs.
-
-        See module docstring for the responsibility list. This method is
-        the ONE public entry point — routes call this; tests call this; the
-        agent MCP tool (DNA-XXa4) will call this.
-
-        Every error path writes one external_fetch_log row before raising
-        so ops + freshness watchers + dashboards see the same failure
-        signal regardless of which class fired. Pre-network failures
-        (unknown provider, unrecognized id, capability denied, bind-to
-        misuse) get latency_ms=0; in-flight failures (provider error,
-        circuit open) get the actual measured latency.
-        """
         provider = self._providers.get(request.provider)
         if provider is None:
             exc_unknown = UnknownProvider(
@@ -592,25 +1132,6 @@ class ExternalResourcesService(
         opts: FetchOptions | None = None,
         max_bytes: int | None = DEFAULT_SEQUENCE_MAX_BYTES,
     ) -> SequenceBytesResponse:
-        """Fetch a sequence record (GenBank text) from a registered sequence
-        provider through the substrate's resilience pipeline.
-
-         — the single sidecar entry point for the import path's NCBI
-        fetch. Reuses ``provider.detect_id`` + ``_fetch_with_resilience``
-        (rate-limit + circuit-breaker + exponential backoff) so the renderer
-        no longer makes outbound NCBI calls. Returns the record bytes inline
-        (the import tool writes them into the workspace) plus provider/source
-        provenance for the import result.
-
-        Pass-through, like ``fetch_structure_bytes``: the workspace file is
-        the durable copy, so this does NOT persist an ``external_resource``
-        row (substrate registration of imported sequences is a future slice).
-        Every call — success or failure — writes one ``external_fetch_log``
-        row so provenance + dashboards see a uniform signal.
-
-        Capability: requires ``external-fetch:annotation`` (a GenBank record
-        is annotation-shaped; the NCBI provider declares the same scope).
-        """
         required = [Capability.EXTERNAL_FETCH_ANNOTATION.value]
         t0 = time.perf_counter()
 
@@ -727,14 +1248,6 @@ class ExternalResourcesService(
         workspace_id: str | None = None,
         max_bytes: int = DEFAULT_SEQUENCE_MAX_BYTES,
     ) -> SequenceBytesResponse:
-        """Fetch a credential-free public GenBank/FASTA URL for import.
-
-        This uses the same DNS-pinned public-network boundary as the other
-        arbitrary-URL providers. It rejects private destinations, credentials,
-        nonstandard ports, and unsafe redirects before bytes reach the
-        renderer. The import tool remains responsible for parsing the bytes as
-        an accepted biology format before it writes anything.
-        """
         provider = "public-url"
         started = time.perf_counter()
         try:
@@ -755,14 +1268,10 @@ class ExternalResourcesService(
             )
             raise
 
-        boundary = PublicHttpBoundary(
-            self._client,
-            resolver=self._public_http_resolver,
-        )
         response: httpx.Response | None = None
         canonical_url = source_url
         try:
-            response, canonical_url = await boundary.open_get(
+            response, canonical_url = await self._public_http.open_get(
                 source_url,
                 accept="application/genbank, text/plain, text/x-fasta, */*;q=0.1",
                 user_agent="DNAForge/1 sequence-import",
@@ -911,9 +1420,6 @@ class ExternalResourcesService(
         bytes_received: int | None = None,
         method: str = "GET",
     ) -> None:
-        """One fetch_log row per thin op (search / validate). External_resource
-        is None — these calls don't register entries.
-        """
         failure_kind: str | None = None
         if exc is not None:
             if isinstance(exc, CapabilityDenied):
@@ -1038,8 +1544,6 @@ class ExternalResourcesService(
         *,
         latency_ms: int | None = None,
     ) -> FetchResponse:
-        """Persist data_file + external_resource + fetch_log + xrefs +
-        optional binding in one transaction."""
         with self._store.transaction():
             data_file_sha = result.content_sha256
             if result.content_bytes is not None:
@@ -1175,8 +1679,6 @@ class ExternalResourcesService(
         request: FetchRequest,
         external_resource_id: str,
     ) -> str | None:
-        """Create the optional workspace binding row. Caller has already
-        verified that bind_to + workspace_id are present together."""
         if request.bind_to is None:
             return None
         return self._store.upsert_external_resource_binding(
@@ -1196,16 +1698,6 @@ class ExternalResourcesService(
         external_resource_id: str,
         data_file_sha: str | None,
     ) -> str | None:
-        """Workflow-boundaries invariant: when a fetch comes from an agent
-        (action_id present) AND content bytes flowed (data_file row was
-        written), persist an agent_artifact row tying the artifact back to
-        the agent_action root.
-
-        Returns the artifact id when written, or None when this fetch
-        doesn't qualify (no agent context, no bytes, or unknown action).
-        Bytes-less providers like UniProt v1 always skip this write — that
-        matches the substrate plan's "bytes when present" qualifier.
-        """
         if request.agent_action_id is None or result.content_bytes is None:
             return None
         action_row = self._authorized_external_fetch_action(request)
@@ -1235,13 +1727,6 @@ class ExternalResourcesService(
         cached: dict[str, Any],
         parsed: ParsedId,
     ) -> str | None:
-        """Cache-hit equivalent of `_maybe_create_agent_artifact`.
-
-        The cached resource may have a `data_file_id` recorded from a prior
-        cold fetch; if so, we have bytes to attribute and the 4-row invariant
-        applies. Reads the data_file row to recover sha256/mime_type/size,
-        then upserts the artifact idempotently keyed on (action_id, name).
-        """
         if request.agent_action_id is None:
             return None
         data_file_sha = cached.get("data_file_id")
@@ -1318,10 +1803,6 @@ class ExternalResourcesService(
         bytes_received: int | None,
         exc: Exception | None = None,
     ) -> None:
-        """ — fetch_log row for /external/sequence/bytes calls.
-
-        Mirrors `_log_structure_bytes_call` but records the annotation
-        capability (a sequence record is annotation-shaped)."""
         failure_kind: str | None = None
         if exc is not None:
             if isinstance(exc, CapabilityDenied):
@@ -1368,15 +1849,6 @@ class ExternalResourcesService(
         *,
         latency_ms: int | None = None,
     ) -> None:
-        """Write one external_fetch_log row per error class. Fires from
-        every error path — UnknownProvider, unrecognized id, capability
-        denied, bind-to misuse, in-flight ProviderError, CircuitOpen.
-
-        `provider` is None when the request named a provider that wasn't
-        registered. `parsed` is None when id parsing failed.
-        Best-effort: if the log write itself fails, the warning is
-        captured and the original exception keeps propagating.
-        """
         if isinstance(exc, UnknownProvider):
             failure_kind = "unknown_provider"
         elif isinstance(exc, CapabilityDenied):
@@ -1417,16 +1889,13 @@ class ExternalResourcesService(
                 failure_kind=failure_kind,
                 capability_check=cap,
             )
-        except Exception:  # nosec - best-effort failure logging
+        except Exception:  # nosec
             logger.warning(
                 "failed to write external_fetch_log failure row", exc_info=True
             )
 
 
 def _strip_internal(metadata: dict[str, Any]) -> dict[str, Any]:
-    """Drop keys starting with `_` — they're provider-private hints (e.g.,
-    UniProt's `_uniprot_cross_references_raw`). Only public-facing metadata
-    is persisted to external_resource.metadata_json."""
     return {k: v for k, v in metadata.items() if not k.startswith("_")}
 
 
@@ -1442,7 +1911,6 @@ def _capability_check_payload(
     satisfied: bool,
     required_capabilities: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Standard `capability_check_json` payload written to fetch_log + audit_record."""
     return {
         "required": (
             required_capabilities
