@@ -25,6 +25,7 @@ import {
   importIntoManagedWorkspaceRepo,
 } from './import';
 import { resolveHeadCommit } from './index';
+import { syntheticGenBank } from '../../test/fixtures/sequence-data';
 
 describe('importFileIntoWorkspaceRoot dedup modes ', () => {
   let db: Database.Database;
@@ -41,7 +42,7 @@ describe('importFileIntoWorkspaceRoot dedup modes ', () => {
     managedRoot = join(tmp, 'managed');
     const source = join(tmp, 'ws');
     mkdirSync(source, { recursive: true });
-    writeFileSync(join(source, 'pUC19.gb'), 'LOCUS ORIGINAL 2686 bp\n');
+    writeFileSync(join(source, 'pUC19.gb'), syntheticGenBank('ORIGINAL'));
     const managed = await importIntoManagedWorkspaceRepo(source, {
       db,
       managedRootDir: managedRoot,
@@ -59,7 +60,7 @@ describe('importFileIntoWorkspaceRoot dedup modes ', () => {
 
   it('replace OVERWRITES the same-named file with no `name (1)` twin, single new commit', async () => {
     const before = await resolveHeadCommit(root);
-    const src = incoming('pUC19.gb', 'LOCUS REPLACED 111 bp\n');
+    const src = incoming('pUC19.gb', syntheticGenBank('REPLACED', 'TGCA'));
     const res = await importFileIntoWorkspaceRoot(
       {
         targetRoot: root,
@@ -102,7 +103,7 @@ describe('importFileIntoWorkspaceRoot dedup modes ', () => {
       {
         targetRoot: root,
         fileName: 'pUC19.gb',
-        content: 'LOCUS CONTENT_REPLACED 222 bp\n',
+        content: syntheticGenBank('CONTENT_REPLACED', 'TGCA'),
         dedup: { mode: 'replace', expectedRelPath: ORIGINAL_REL },
       },
       { db, managedRootDir: managedRoot }
@@ -124,7 +125,7 @@ describe('importFileIntoWorkspaceRoot dedup modes ', () => {
 
   it('skip writes NOTHING and does not commit', async () => {
     const before = await resolveHeadCommit(root);
-    const src = incoming('pUC19.gb', 'LOCUS ORIGINAL 2686 bp\n');
+    const src = incoming('pUC19.gb', syntheticGenBank('ORIGINAL'));
     const res = await importFileIntoWorkspaceRoot(
       { targetRoot: root, sourcePath: src, dedup: { mode: 'skip', expectedRelPath: ORIGINAL_REL } },
       { db, managedRootDir: managedRoot }
@@ -137,7 +138,7 @@ describe('importFileIntoWorkspaceRoot dedup modes ', () => {
   });
 
   it('keep-both keeps the legacy safe-rename', async () => {
-    const src = incoming('pUC19.gb', 'LOCUS OTHER 222 bp\n');
+    const src = incoming('pUC19.gb', syntheticGenBank('OTHER', 'CAGT'));
     const res = await importFileIntoWorkspaceRoot(
       { targetRoot: root, sourcePath: src, dedup: { mode: 'keep-both' } },
       { db, managedRootDir: managedRoot }
@@ -240,7 +241,7 @@ describe('importFileIntoWorkspaceRoot dedup modes ', () => {
       {
         targetRoot: root,
         fileName: 'linked.gb',
-        content: 'LOCUS SAFE_REPLACEMENT 4 bp\n',
+        content: syntheticGenBank('SAFE_REPLACEMENT', 'TGCA'),
         dedup: { mode: 'replace', expectedRelPath: 'linked.gb' },
       },
       { db, managedRootDir: managedRoot }
@@ -252,7 +253,7 @@ describe('importFileIntoWorkspaceRoot dedup modes ', () => {
   });
 
   it('no dedup field → legacy keep-both rename (back-compat)', async () => {
-    const src = incoming('pUC19.gb', 'LOCUS LEGACY 333 bp\n');
+    const src = incoming('pUC19.gb', syntheticGenBank('LEGACY', 'CAGT'));
     const res = await importFileIntoWorkspaceRoot(
       { targetRoot: root, sourcePath: src },
       { db, managedRootDir: managedRoot }

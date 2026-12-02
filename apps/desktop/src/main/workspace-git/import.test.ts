@@ -1,3 +1,4 @@
+import { syntheticGenBank } from '../../test/fixtures/sequence-data';
 import {
   activatePreparedQuickLookDestinationWorkspace,
   prepareQuickLookDestinationWorkspace,
@@ -69,7 +70,7 @@ describe('importIntoManagedWorkspaceRepo (S2)', () => {
     source = join(tmp, 'my-workspace');
     managedRoot = join(tmp, 'managed-workspaces');
     mkdirSync(join(source, 'sub'), { recursive: true });
-    writeFileSync(join(source, 'pUC19.gb'), 'LOCUS pUC19 2686 bp\n');
+    writeFileSync(join(source, 'pUC19.gb'), syntheticGenBank('pUC19'));
     writeFileSync(join(source, 'sub', 'notes.txt'), 'hello\n');
     mkdirSync(join(source, 'node_modules', 'pkg'), { recursive: true });
     writeFileSync(join(source, 'node_modules', 'pkg', 'index.js'), 'junk\n');
@@ -412,7 +413,7 @@ describe('importIntoManagedWorkspaceRepo (S2)', () => {
         expect.objectContaining({
           relPath: 'pUC19.gb',
           sourcePath: join(realSource, 'pUC19.gb'),
-          sizeBytes: 'LOCUS pUC19 2686 bp\n'.length,
+          sizeBytes: syntheticGenBank('pUC19').length,
         }),
         expect.objectContaining({
           relPath: 'sub/large.fastq',
@@ -554,7 +555,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     managedRoot = join(tmp, 'managed-workspaces');
     mkdirSync(join(tmp, 'src'), { recursive: true });
     sourceFile = join(tmp, 'src', 'pUC19.gb');
-    writeFileSync(sourceFile, 'LOCUS pUC19 2686 bp\n');
+    writeFileSync(sourceFile, syntheticGenBank('pUC19'));
   });
 
   afterEach(() => {
@@ -996,7 +997,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     expect(result.committed).toBe(true);
     expect(existsSync(join(repoPath, 'pUC19', 'pUC19.gb'))).toBe(true);
     expect(await readFile(join(repoPath, 'pUC19', 'pUC19.gb'), 'utf8')).toBe(
-      'LOCUS pUC19 2686 bp\n'
+      syntheticGenBank('pUC19')
     );
     expect(await resolveHeadCommit(repoPath)).not.toBe(headBefore);
     const tracked = await listFilesAtHead(repoPath);

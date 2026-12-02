@@ -1,3 +1,4 @@
+import { syntheticGenBank } from '../../test/fixtures/sequence-data';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -63,7 +64,7 @@ import {
 } from '../workspace-sync-observation';
 
 function deepBundle() {
-  const content = 'LOCUS       pUC19';
+  const content = syntheticGenBank('pUC19');
   return createDeepShareBundleV1({
     schema: 'dnaforge.deep-share/v1',
     appVersion: '0.8.0',
@@ -155,7 +156,7 @@ describe('importShareIntoManagedWorkspace Deep Share lineage', () => {
       const result = await importShareIntoManagedWorkspace({ ...input, prepared, token: '' });
       expect(result.repoPath).toBe(prepared.review.destination.repoPath);
       expect(readFileSync(join(result.repoPath, 'pUC19', 'pUC19.gb'), 'utf8')).toBe(
-        'LOCUS       pUC19'
+        syntheticGenBank('pUC19')
       );
       expect(load).toHaveBeenCalledTimes(1);
     } finally {
@@ -254,7 +255,7 @@ describe('importShareIntoManagedWorkspace Deep Share lineage', () => {
         result.lineage
       );
       expect(readFileSync(join(result.repoPath, 'pUC19', 'pUC19.gb'), 'utf8')).toBe(
-        'LOCUS       pUC19'
+        syntheticGenBank('pUC19')
       );
       expect(existsSync(join(result.repoPath, 'pUC19', '.forge', 'plasmid.json'))).toBe(true);
 

@@ -28,6 +28,11 @@ import type {
 } from '../shared/import-review';
 import type { FileDocumentRequest, FileDocumentSnapshot } from '../shared/file-document';
 import type {
+  IndexedFastaSourcePositionRequest,
+  SequenceTextRangeRequest,
+  SequenceTextRangeResult,
+} from '../shared/sequence-text-range';
+import type {
   SequenceDocumentRequest,
   SequenceDocumentSnapshot,
 } from '../shared/sequence-document';
@@ -759,6 +764,8 @@ export interface PlatformBridge {
     readTextFileSlice(path: string, maxBytes: number): Promise<{ text: string; bytesRead: number }>;
 
     readFileBounded(path: string, maxBytes: number): Promise<Uint8Array>;
+    readSequenceTextRange?(input: SequenceTextRangeRequest): Promise<SequenceTextRangeResult>;
+    mapIndexedFastaSourcePosition?(input: IndexedFastaSourcePositionRequest): Promise<number | null>;
 
     writeTextFile(
       path: string,
@@ -987,6 +994,9 @@ export interface PlatformBridge {
     }): Promise<import('../shared/workspace-git-types').WorkspaceEntityMigrationResult>;
     onMigrationCandidatesChanged?(callback: (event: { workspaceRoot: string }) => void): () => void;
     listChildren(request: WorkspaceListChildrenRequest): Promise<WorkspaceListChildrenResult>;
+    checkDocument?(
+      request: import('../shared/document-availability').DocumentAvailabilityRequest
+    ): Promise<import('../shared/document-availability').DocumentAvailabilityProbe>;
     reconcileNativeRecords(request: NativeCatalogRecordReconcileRequest): Promise<number>;
     setDocumentCommandRoots(request: NativeDocumentWorkspaceRootsRequest): Promise<boolean>;
     resolveRegisteredProject?(
