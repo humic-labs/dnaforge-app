@@ -7,7 +7,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { runPileupPerformanceJourney } from './lib/pileup-performance-journey.mjs';
-import { classifyPileupPerformance, sourceCheckPileupBlockers } from './lib/pileup-performance.mjs';
+import {
+  classifyPileupPerformance,
+  pileupTimingWaivedForTree,
+  sourceCheckPileupBlockers,
+} from './lib/pileup-performance.mjs';
 import { createPileupNativeTrace } from './lib/pileup-native-trace.mjs';
 import developmentGuard from './dev-single-instance-guard.cjs';
 
@@ -301,15 +305,28 @@ try {
         JSON.stringify(pileupPerformance, null, 2)
       );
       console.log(`PILEUP_PERFORMANCE ${JSON.stringify(pileupPerformance)}`);
-      if (sourceCheckPileupBlockers(pileupPerformance).length)
+      const waivedTree = process.env.DNAFORGE_PILEUP_TIMING_WAIVED_TREE?.trim() ?? '';
+      const testedTree = waivedTree
+        ? (spawnSync('git', ['rev-parse', 'HEAD^{tree}'], {
+            cwd: appDir,
+            encoding: 'utf8',
+          }).stdout?.trim() ?? '')
+        : '';
+      const timingWaived = pileupTimingWaivedForTree(waivedTree, testedTree);
+      if (
+        timingWaived
+          ? sourceCheckPileupBlockers(pileupPerformance).length
+          : pileupPerformance.status !== 'pass'
+      )
         failure = 'The dense saved-pileup performance journey did not pass.';
       else if (pileupPerformance.status !== 'pass')
         console.log(
-          `PILEUP_PERFORMANCE_TIMING_REPORTED ${JSON.stringify(
-            pileupPerformance.checks
+          `PILEUP_PERFORMANCE_TIMING_WAIVED ${JSON.stringify({
+            tree: testedTree,
+            checks: pileupPerformance.checks
               .filter((check) => check.status === 'fail')
-              .map((check) => ({ id: check.id, failures: check.failures }))
-          )}`
+              .map((check) => ({ id: check.id, failures: check.failures })),
+          })}`
         );
     } finally {
       if (instrumentation) {

@@ -782,6 +782,11 @@ export function classifyPileupPerformance(input) {
 }
 
 const SOURCE_CHECK_REPORTED_TIMING = new Set(['loading', 'js-cadence']);
+const TREE = /^[0-9a-f]{40}$/u;
+
+export function pileupTimingWaivedForTree(waivedTree, testedTree) {
+  return TREE.test(waivedTree ?? '') && waivedTree === testedTree;
+}
 
 export function sourceCheckPileupBlockers(result) {
   const checks = Array.isArray(result?.checks) ? result.checks : [];

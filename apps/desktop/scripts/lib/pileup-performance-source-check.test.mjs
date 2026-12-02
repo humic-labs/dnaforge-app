@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { sourceCheckPileupBlockers } from './pileup-performance.mjs';
+import { pileupTimingWaivedForTree, sourceCheckPileupBlockers } from './pileup-performance.mjs';
 
 const passing = [
   'source',
@@ -63,4 +63,13 @@ test('optional checks and a missing result are handled explicitly', () => {
   );
   assert.deepEqual(sourceCheckPileupBlockers(null), ['result']);
   assert.deepEqual(sourceCheckPileupBlockers({ status: 'pass', checks: passing }), []);
+});
+
+test('the timing waiver applies only to the exact named tree', () => {
+  const tree = 'a'.repeat(40);
+  assert.equal(pileupTimingWaivedForTree(tree, tree), true);
+  assert.equal(pileupTimingWaivedForTree(tree, 'b'.repeat(40)), false);
+  assert.equal(pileupTimingWaivedForTree('', ''), false);
+  assert.equal(pileupTimingWaivedForTree(undefined, tree), false);
+  assert.equal(pileupTimingWaivedForTree('main', 'main'), false);
 });

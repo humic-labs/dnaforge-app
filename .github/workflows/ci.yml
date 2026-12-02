@@ -264,6 +264,7 @@ jobs:
     name: Run the app from source on macOS
     env:
       DNAFORGE_TEMPORARY_HELPER_BUILD: '1'
+      DNAFORGE_PILEUP_TIMING_WAIVED_TREE: ${{ vars.DNAFORGE_PILEUP_TIMING_WAIVED_TREE }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
