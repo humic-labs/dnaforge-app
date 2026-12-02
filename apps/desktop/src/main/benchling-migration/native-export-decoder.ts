@@ -23,6 +23,13 @@ import { traceNativeExportStage } from './native-export-stage-trace';
 import { extractOligoClassificationEvidence } from './oligo-classification-evidence';
 import { buildProtocolRunProjection, type ProtocolRunDocument } from './protocol-run-projection';
 import { EMBEDDED_ENTRY_REFERENCE_RELATION_TYPE } from './relationship-resolver';
+import {
+  decodeHtmlEntities,
+  parseLinkedomHtmlDocument,
+  type LinkedomDocument,
+  type LinkedomElement,
+  type LinkedomNode,
+} from './html-document';
 
 export const BENCHLING_NATIVE_EXPORT_DECODER_VERSION = 'benchling-native-export-decoder.v3';
 const MANIFEST_SCHEMA = 'benchling.native-export-manifest.v1';
@@ -858,6 +865,16 @@ function decodeFasta(
             evidence: { ...input.evidence, path: `${input.evidence.path}#${index + 1}` },
           };
     const base = sourceObjectBase(recordInput, record.name);
+    if (record.gapCharacterCount > 0) {
+      base.metadata = {
+        ...base.metadata,
+        fastaGapCharactersStripped: record.gapCharacterCount,
+        alignedSequence: record.alignedSequence,
+        warnings: [
+          `FASTA sequence contained ${record.gapCharacterCount} alignment gap character(s) that were stripped from the linear sequence.`,
+        ],
+      };
+    }
     const benchlingProteinIdentity = /^(?:prt|prtn)_[A-Za-z0-9]+$/u.test(base.stableId);
     const protein =
       extension === '.faa' || sourceType.includes('protein') || benchlingProteinIdentity;
@@ -1434,32 +1451,30 @@ function protocolStepsFromHtml(
   html: string,
   entryHash: string
 ): Array<{ sourceStepId: string; title: string; html: string }> {
-  const sections = [
-    ...html.matchAll(
-      /<section\b([^>]*\bdata-benchling-step-id=(?:"([^"]+)"|'([^']+)')[^>]*)>([\s\S]*?)<\/section\s*>/gi
-    ),
-  ];
+  const document = parseLinkedomHtmlDocument(html);
+  const sections = [...document.querySelectorAll('section[data-benchling-step-id]')].filter(
+    (section) => Boolean(section.getAttribute('data-benchling-step-id')?.trim())
+  );
   if (sections.length === 0) {
     return [
       {
         sourceStepId: `step-${entryHash.slice(-12)}`,
-        title: firstHtmlHeading(html) ?? 'Imported protocol',
+        title: firstHeadingInContainer(document) ?? 'Imported protocol',
         html,
       },
     ];
   }
-  return sections.map((match, index) => ({
-    sourceStepId: match[2] ?? match[3] ?? `step-${index + 1}`,
-    title: firstHtmlHeading(match[4]) ?? `Step ${index + 1}`,
-    html: match[4],
+  return sections.map((section, index) => ({
+    sourceStepId: section.getAttribute('data-benchling-step-id')?.trim() || `step-${index + 1}`,
+    title: firstHeadingInContainer(section) ?? `Step ${index + 1}`,
+    html: section.innerHTML,
   }));
 }
 
 function protocolOverviewFromHtml(html: string): string {
-  const match = html.match(
-    /<section\b[^>]*\bdata-benchling-overview\b[^>]*>([\s\S]*?)<\/section\s*>/i
-  );
-  return match?.[1] ?? '<p>Imported from Benchling native HTML.</p>';
+  const document = parseLinkedomHtmlDocument(html);
+  const overview = document.querySelector('section[data-benchling-overview]');
+  return overview ? overview.innerHTML : '<p>Imported from Benchling native HTML.</p>';
 }
 
 function relationshipsFromHtml(
@@ -1536,116 +1551,105 @@ type NativeExportAnchorEvidence = {
   internalLinkTargetId: string | null;
 };
 
+const HTML_IGNORED_RELATIONSHIP_ELEMENTS = new Set([
+  'script',
+  'style',
+  'textarea',
+  'title',
+  'template',
+  'noscript',
+  'xmp',
+  'iframe',
+  'noembed',
+  'noframes',
+  'plaintext',
+]);
+
 function relationshipEvidenceFromHtml(html: string): {
   anchors: NativeExportAnchorEvidence[];
   embeddedEntryCardTitles: string[];
 } {
+  const document = parseLinkedomHtmlDocument(html);
   const titles: string[] = [];
   const anchors: NativeExportAnchorEvidence[] = [];
-  const lowerHtml = html.toLowerCase();
-  let cursor = 0;
-  let divDepth = 0;
-  let cardDepth: number | null = null;
-  let titleDepth: number | null = null;
-  let titleText = '';
-  let cardTitle: string | null = null;
-  let cardHasLinkEvidence = false;
 
-  while (cursor < html.length) {
-    const tagStart = html.indexOf('<', cursor);
-    const textEnd = tagStart < 0 ? html.length : tagStart;
-    if (titleDepth !== null && textEnd > cursor) titleText += html.slice(cursor, textEnd);
-    if (tagStart < 0) break;
-    if (lowerHtml.startsWith('<!--', tagStart)) {
-      const commentEnd = lowerHtml.indexOf('-->', tagStart + 4);
-      cursor = commentEnd < 0 ? html.length : commentEnd + 3;
+  type WalkFrame = {
+    nodes: ArrayLike<LinkedomNode>;
+    index: number;
+    card: { title: string | null; hasLinkEvidence: boolean } | null;
+    ownsCard: boolean;
+  };
+
+  const stack: WalkFrame[] = [
+    { nodes: document.childNodes, index: 0, card: null, ownsCard: false },
+  ];
+
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1];
+    if (frame.index >= frame.nodes.length) {
+      if (frame.ownsCard && frame.card && frame.card.title && !frame.card.hasLinkEvidence) {
+        titles.push(frame.card.title);
+      }
+      stack.pop();
       continue;
     }
-    const tagEnd = findHtmlTagEnd(html, tagStart + 1);
-    if (tagEnd < 0) break;
-    const body = html.slice(tagStart + 1, tagEnd);
-    let bodyCursor = 0;
-    while (/\s/u.test(body[bodyCursor] ?? '')) bodyCursor += 1;
-    const closing = body[bodyCursor] === '/';
-    if (closing) bodyCursor += 1;
-    while (/\s/u.test(body[bodyCursor] ?? '')) bodyCursor += 1;
-    const tagNameMatch = /^[A-Za-z][A-Za-z0-9:-]*/u.exec(body.slice(bodyCursor));
-    if (!tagNameMatch) {
-      cursor = tagEnd + 1;
-      continue;
-    }
-    const tagName = tagNameMatch[0].toLowerCase();
-    const attributes = body.slice(bodyCursor + tagNameMatch[0].length);
-    if (!closing && tagName === 'a') {
-      const href = htmlAttributeValue(attributes, 'href');
-      const internalLinkTargetId = internalLinkTargetIdFromAttributes(attributes);
+
+    const node = frame.nodes[frame.index++];
+    if (node.nodeType !== 1) continue;
+    const element = node as LinkedomElement;
+    const tagName = (element.localName ?? element.tagName ?? element.nodeName).toLowerCase();
+    if (HTML_IGNORED_RELATIONSHIP_ELEMENTS.has(tagName)) continue;
+
+    let activeCard = frame.card;
+    let ownsCard = false;
+
+    if (tagName === 'a') {
+      const href = element.getAttribute('href');
+      const internalLinkTargetId = benchlingInternalLinkTargetId(
+        element.getAttribute(BENCHLING_INTERNAL_LINK_ATTRIBUTE)
+      );
       if (href !== null || internalLinkTargetId !== null) {
         anchors.push({ href, internalLinkTargetId });
-        if (cardDepth !== null && (href?.trim() || internalLinkTargetId)) {
-          cardHasLinkEvidence = true;
+        if (activeCard && (href?.trim() || internalLinkTargetId)) {
+          activeCard.hasLinkEvidence = true;
         }
       }
     }
-    if (!closing && HTML_TEXT_ONLY_ELEMENTS.has(tagName)) {
-      const rawTextEnd = findRawTextElementEnd(html, lowerHtml, tagName, tagEnd + 1);
-      cursor = rawTextEnd < 0 ? html.length : rawTextEnd;
-      continue;
-    }
-    if (tagName !== 'div') {
-      cursor = tagEnd + 1;
-      continue;
-    }
 
-    if (closing) {
-      if (titleDepth === divDepth) {
-        const title = decodeHtmlEntities(titleText).trim().replace(/\s+/gu, ' ');
-        if (title) cardTitle = title;
-        titleDepth = null;
-        titleText = '';
-      }
-      if (cardDepth === divDepth) {
-        if (cardTitle && !cardHasLinkEvidence) titles.push(cardTitle);
-        cardDepth = null;
-        titleDepth = null;
-        titleText = '';
-        cardTitle = null;
-        cardHasLinkEvidence = false;
-      }
-      divDepth = Math.max(0, divDepth - 1);
-      cursor = tagEnd + 1;
-      continue;
-    }
+    const className = element.getAttribute('class') ?? '';
+    const testComponent = (element.getAttribute('data-test-component') ?? '').trim().toLowerCase();
+    const testElement = (element.getAttribute('data-test-element') ?? '').trim().toLowerCase();
 
-    divDepth += 1;
-    const className = htmlAttributeValue(attributes, 'class') ?? '';
-    const testComponent = htmlAttributeValue(attributes, 'data-test-component') ?? '';
-    const testElement = htmlAttributeValue(attributes, 'data-test-element') ?? '';
     if (
-      cardDepth === null &&
+      activeCard === null &&
       hasHtmlClassToken(className, 'note-entry') &&
-      testComponent.toLowerCase() === 'notedroptarget' &&
-      testElement.toLowerCase() === 'notelinkedfilepreview'
+      testComponent === 'notedroptarget' &&
+      testElement === 'notelinkedfilepreview'
     ) {
-      cardDepth = divDepth;
-      cardTitle = null;
-      cardHasLinkEvidence = false;
+      activeCard = { title: null, hasLinkEvidence: false };
+      ownsCard = true;
     } else if (
-      cardDepth !== null &&
-      titleDepth === null &&
-      testElement.toLowerCase() === 'previewitemname'
+      activeCard !== null &&
+      activeCard.title === null &&
+      (testElement === 'previewitemname' || hasHtmlClassToken(className, 'note-itemname'))
     ) {
-      titleDepth = divDepth;
-      titleText = '';
+      const title = (element.textContent ?? '').trim().replace(/\s+/gu, ' ');
+      if (title) activeCard.title = title;
     }
-    cursor = tagEnd + 1;
-  }
-  return { anchors, embeddedEntryCardTitles: titles };
-}
 
-function internalLinkTargetIdFromAttributes(attributes: string): string | null {
-  return benchlingInternalLinkTargetId(
-    htmlAttributeValue(attributes, BENCHLING_INTERNAL_LINK_ATTRIBUTE)
-  );
+    if (element.childNodes && element.childNodes.length > 0) {
+      stack.push({
+        nodes: element.childNodes,
+        index: 0,
+        card: activeCard,
+        ownsCard,
+      });
+    } else if (ownsCard && activeCard?.title && !activeCard.hasLinkEvidence) {
+      titles.push(activeCard.title);
+    }
+  }
+
+  return { anchors, embeddedEntryCardTitles: titles };
 }
 
 export function benchlingInternalLinkTargetId(raw: string | null | undefined): string | null {
@@ -1822,96 +1826,30 @@ function isBenchlingWebHost(hostname: string): boolean {
   return normalized === 'benchling.com' || normalized.endsWith('.benchling.com');
 }
 
-function findHtmlTagEnd(html: string, start: number): number {
-  let quote: '"' | "'" | null = null;
-  for (let index = start; index < html.length; index += 1) {
-    const character = html[index];
-    if (quote) {
-      if (character === quote) quote = null;
-      continue;
-    }
-    if (character === '"' || character === "'") {
-      quote = character;
-    } else if (character === '>') {
-      return index;
-    }
-  }
-  return -1;
-}
-
-function findRawTextElementEnd(
-  html: string,
-  lowerHtml: string,
-  tagName: string,
-  start: number
-): number {
-  let cursor = start;
-  while (cursor < html.length) {
-    const closingStart = lowerHtml.indexOf(`</${tagName}`, cursor);
-    if (closingStart < 0) return -1;
-    const boundary = lowerHtml[closingStart + tagName.length + 2];
-    if (boundary === '>' || /\s/u.test(boundary ?? '')) {
-      const closingEnd = findHtmlTagEnd(html, closingStart + 2 + tagName.length);
-      return closingEnd < 0 ? -1 : closingEnd + 1;
-    }
-    cursor = closingStart + tagName.length + 2;
-  }
-  return -1;
-}
-
-const HTML_TEXT_ONLY_ELEMENTS = new Set([
-  'script',
-  'style',
-  'textarea',
-  'title',
-  'xmp',
-  'iframe',
-  'noembed',
-  'noframes',
-  'plaintext',
-]);
-
-function htmlAttributeValue(attributes: string, desiredName: string): string | null {
-  let cursor = 0;
-  while (cursor < attributes.length) {
-    while (/\s|\//u.test(attributes[cursor] ?? '')) cursor += 1;
-    const nameStart = cursor;
-    while (cursor < attributes.length && !/[\s=/>]/u.test(attributes[cursor])) cursor += 1;
-    if (cursor === nameStart) {
-      cursor += 1;
-      continue;
-    }
-    const name = attributes.slice(nameStart, cursor).toLowerCase();
-    while (/\s/u.test(attributes[cursor] ?? '')) cursor += 1;
-    if (attributes[cursor] !== '=') continue;
-    cursor += 1;
-    while (/\s/u.test(attributes[cursor] ?? '')) cursor += 1;
-    const quote =
-      attributes[cursor] === '"' || attributes[cursor] === "'" ? attributes[cursor] : null;
-    if (quote) cursor += 1;
-    const valueStart = cursor;
-    if (quote) {
-      while (cursor < attributes.length && attributes[cursor] !== quote) cursor += 1;
-    } else {
-      while (cursor < attributes.length && !/[\s>]/u.test(attributes[cursor])) cursor += 1;
-    }
-    const value = attributes.slice(valueStart, cursor);
-    if (quote && attributes[cursor] === quote) cursor += 1;
-    if (name === desiredName) return value;
-  }
-  return null;
-}
-
 function parseFasta(text: string): Array<{
   id: string | null;
   name: string;
   description: string;
   sequence: string;
+  alignedSequence: string;
+  gapCharacterCount: number;
 }> {
-  const records: Array<{ id: string | null; name: string; description: string; sequence: string }> =
-    [];
-  let current: { id: string | null; name: string; description: string; sequence: string } | null =
-    null;
+  const records: Array<{
+    id: string | null;
+    name: string;
+    description: string;
+    sequence: string;
+    alignedSequence: string;
+    gapCharacterCount: number;
+  }> = [];
+  let current: {
+    id: string | null;
+    name: string;
+    description: string;
+    sequence: string;
+    alignedSequence: string;
+    gapCharacterCount: number;
+  } | null = null;
   for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
     if (line.startsWith('>')) {
       if (current) records.push(current);
@@ -1924,12 +1862,18 @@ function parseFasta(text: string): Array<{
         name: benchlingId && rest.length > 0 ? rest.join(' ') : header,
         description: rest.join(' '),
         sequence: '',
+        alignedSequence: '',
+        gapCharacterCount: 0,
       };
     } else if (line.trim()) {
       if (!current) throw new Error('FASTA sequence precedes its header.');
-      if (!/^[A-Za-z*.-]+$/.test(line.replace(/\s+/g, '')))
+      const compact = line.replace(/\s+/g, '');
+      if (!/^[A-Za-z*.-]+$/.test(compact))
         throw new Error('FASTA contains unsupported characters.');
-      current.sequence += line.replace(/[\s.-]+/g, '');
+      const unaligned = compact.replace(/[.-]+/g, '');
+      current.alignedSequence += compact;
+      current.gapCharacterCount += compact.length - unaligned.length;
+      current.sequence += unaligned;
     }
   }
   if (current) records.push(current);
@@ -1959,8 +1903,9 @@ function parseDelimited(text: string, delimiter: string): Record<string, unknown
     else if (character === delimiter) {
       record.push(field);
       field = '';
-    } else if (character === '\n') {
-      record.push(field.replace(/\r$/, ''));
+    } else if (character === '\r' || character === '\n') {
+      if (character === '\r' && text[index + 1] === '\n') index += 1;
+      record.push(field);
       if (record.some((value) => value.trim())) records.push(record);
       record = [];
       field = '';
@@ -1968,15 +1913,43 @@ function parseDelimited(text: string, delimiter: string): Record<string, unknown
   }
   if (quoted) throw new Error('Delimited registry table has an unterminated quote.');
   if (field || record.length > 0) {
-    record.push(field.replace(/\r$/, ''));
+    record.push(field);
     if (record.some((value) => value.trim())) records.push(record);
   }
-  const headers = records.shift()?.map((header) => header.replace(/^\uFEFF/, '').trim()) ?? [];
-  if (headers.length === 0 || headers.every((header) => !header))
+  const rawHeaders = records.shift()?.map((header) => header.replace(/^\uFEFF/, '').trim()) ?? [];
+  if (rawHeaders.length === 0 || rawHeaders.every((header) => !header))
     throw new Error('Registry table has no header.');
-  return records.map((values) =>
-    Object.fromEntries(headers.map((header, index) => [header, values[index] ?? '']))
+  const maxColumns = records.reduce(
+    (max, values) => Math.max(max, values.length),
+    rawHeaders.length
   );
+  const headers = disambiguateDelimitedHeaders(rawHeaders, maxColumns);
+  return records.map((values) => {
+    const row: Record<string, unknown> = {};
+    for (let index = 0; index < headers.length; index += 1) {
+      if (index < rawHeaders.length || index < values.length) {
+        row[headers[index]] = values[index] ?? '';
+      }
+    }
+    return row;
+  });
+}
+
+function disambiguateDelimitedHeaders(rawHeaders: readonly string[], columnCount: number): string[] {
+  const used = new Set<string>();
+  const resolved: string[] = [];
+  for (let index = 0; index < columnCount; index += 1) {
+    const base = rawHeaders[index]?.trim() || `Column ${index + 1}`;
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate)) {
+      candidate = `${base} (${suffix})`;
+      suffix += 1;
+    }
+    used.add(candidate);
+    resolved.push(candidate);
+  }
+  return resolved;
 }
 
 function parseJsonRows(text: string, extension: string): Record<string, unknown>[] {
@@ -2225,39 +2198,14 @@ function sanitizeSourceObjectUrl(value: string): string {
   return parsed.toString();
 }
 
-function firstHtmlHeading(html: string): string | null {
-  const match = html.match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]\s*>/i);
-  const text = match ? stripTags(match[1]).trim() : '';
+function firstHeadingInContainer(container: LinkedomDocument | LinkedomElement): string | null {
+  const heading = container.querySelector('h1, h2, h3, h4, h5, h6');
+  const text = (heading?.textContent ?? '').replace(/\s+/gu, ' ').trim();
   return text || null;
 }
 
-function stripTags(value: string): string {
-  return decodeHtmlEntities(value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '));
-}
-
-function decodeHtmlEntities(value: string): string {
-  return value.replace(
-    /&(?:amp|quot|apos|lt|gt|#([0-9]{1,7})|#x([0-9a-f]{1,6}));/giu,
-    (entity, decimal: string | undefined, hexadecimal: string | undefined) => {
-      if (decimal || hexadecimal) {
-        const codePoint = Number.parseInt(decimal ?? hexadecimal ?? '', decimal ? 10 : 16);
-        return codePoint > 0 &&
-          codePoint <= 0x10ffff &&
-          !(codePoint >= 0xd800 && codePoint <= 0xdfff)
-          ? String.fromCodePoint(codePoint)
-          : '\uFFFD';
-      }
-      return (
-        {
-          '&amp;': '&',
-          '&quot;': '"',
-          '&apos;': "'",
-          '&lt;': '<',
-          '&gt;': '>',
-        }[entity.toLowerCase()] ?? entity
-      );
-    }
-  );
+function firstHtmlHeading(html: string): string | null {
+  return firstHeadingInContainer(parseLinkedomHtmlDocument(html));
 }
 
 function mergeRelationships(
