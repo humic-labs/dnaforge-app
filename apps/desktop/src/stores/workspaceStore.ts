@@ -5,7 +5,7 @@ import {
 } from '../features/workspace-session/desktop-selection';
 import { create } from 'zustand';
 import { platform } from '../platform';
-import { findContainingPathBoundary, normalizePathForBoundary } from '../shared/path-boundary';
+import { findContainingPathBoundary, normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { uniquelyNamedProjectRoot } from '../shared/project-root-selection';
 import { isBrowserOnly } from '../utils/environment';
 import { retainExpandedBranch } from '../shared/tree-expansion';

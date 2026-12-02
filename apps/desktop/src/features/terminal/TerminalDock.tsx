@@ -60,7 +60,7 @@ import {
   terminalSplitShortcut,
   type TerminalResizeDirection,
 } from './terminal-keyboard';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import {
   OPEN_INTEGRATED_TERMINAL_EVENT,
   RUN_INTEGRATED_TERMINAL_EVENT,

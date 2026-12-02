@@ -1,7 +1,7 @@
 import { documentLifecycle } from '../../../shared/document-lifecycle';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Tab } from '../../canvas/public/types';
+import type { Tab } from '../../canvas/types';
 import {
   acceptDesignArtifact,
   confirmDesignArtifactPublication,
@@ -23,7 +23,7 @@ vi.mock('../store', () => ({
     { getState: () => ({ designs: { 'copy-1': h.design } }) }
   ),
 }));
-vi.mock('../../canvas/public/store', () => ({
+vi.mock('../../canvas/store', () => ({
   useCanvasStore: Object.assign(
     (selector: (state: unknown) => unknown) => selector({ updateTab: h.updateTab }),
     { getState: () => ({ panels: { main: { id: 'main', tabs: [tab] } }, updateTab: h.updateTab }) }

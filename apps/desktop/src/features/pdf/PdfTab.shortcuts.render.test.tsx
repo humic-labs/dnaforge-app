@@ -24,7 +24,7 @@ vi.mock('../ai/hooks/useChat', () => ({ useChatStore: { getState: () => ({}) } }
 
 import { COMMAND_IDS, COMMAND_SCOPES, useCommandHandler, useCommandScope } from '../../commands';
 import { useAppShortcutActions } from '../../keyboard/useAppShortcutActions';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { PdfTab } from './PdfTab';
 
 function AppShortcuts() {

@@ -7,7 +7,7 @@ import {
   type MolecularBenchmarkCaseId,
   type MolecularComparisonProfileId,
 } from './molecular-comparison-profiles';
-import { MVS_AGENT_SCENE_POLICY } from '../page/public/embeds/structure3d/molstar/agentScenePolicy';
+import { MVS_AGENT_SCENE_POLICY } from '../page/embeds/structure3d/molstar/agentScenePolicy';
 import { molecularRenderProfileSelectionSchema } from '../page/public/embeds/structure3d/molstar/molecularRenderProfile';
 import { molecularRoundReviewSchema } from '../../shared/molecular-round-review';
 import type { AgentCliModelReasoningEffort } from '../../platform';

@@ -20,12 +20,12 @@ import {
   shouldRevalidateFileTabOnReopen,
   sameFileTabReadAuthority,
 } from './oversize-scan';
-import { pathIsAtOrUnder, rebasePath } from '../../shared/path-boundary';
+import { pathIsAtOrUnder, rebasePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { looksLikeWorkspacePath } from '../../shared/resolve-entity-path';
 import {
   sequenceDocumentKey,
   type SequenceDocumentRef,
-} from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   isEphemeralArtifactDraft,
   isTabDirty,
@@ -33,7 +33,7 @@ import {
 } from './artifact-document-lifecycle';
 import { recordSequenceTabCloseGesture } from '../../shared/tab-close-gesture';
 import { cancelPendingPdfRead } from '../pdf/public/pending-read';
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
 import { sequenceDisplayName } from '../../shared/sequence-presentation';
 import { newCanvasNavigationOperation, observeCanvasLayout } from './navigation-observation';
 
@@ -382,7 +382,7 @@ type LegacyDraftTab = Tab & {
   primerDraft?: {
     workspaceRoot: string;
     destinationPath: string;
-    orderType?: import('../primers/public/oligo-order-type').OligoOrderType;
+    orderType?: import('../primers/oligo-order-type').OligoOrderType;
     artifactPath?: string;
   };
   proteinDraft?: { workspaceRoot: string; destinationPath: string };
@@ -2384,66 +2384,88 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
         );
         if (targetPanels.length === 0) return;
 
+        pendingOversizeScanPanels = targetPanels;
         queueMicrotask(() => {
-          useCanvasStore.setState({ oversizeScanComplete: false });
-          void (async () => {
-            try {
-              const { initPlatform, platform } = await import('../../platform');
-              const { getSetting } = await import('../../db');
-              const { WORKSPACE_PATH_KEY } = await import('../../hooks/useWorkspace');
-              const { resolveFilePathWithPersistedWorkspace } =
-                await import('../../hooks/resolveFilePath');
-              await initPlatform();
-
-              const persistedWorkspaceRoot = await getSetting(WORKSPACE_PATH_KEY);
-              const stat = (path: string): Promise<{ size: number } | null> =>
-                platform()
-                  .fs.stat(resolveFilePathWithPersistedWorkspace(path, persistedWorkspaceRoot))
-                  .then((s) => ({ size: s.size }))
-                  .catch((err) => {
-                    if (isMissingFileError(err)) return null;
-                    throw err;
-                  });
-
-              const scannedByPanel: Record<string, Tab[]> = {};
-              const { resolveSequenceDocument } =
-                await import('../sequence/public/sequence-document-repository');
-              const resolveSequenceSource = async (
-                ref: NonNullable<Tab['sequenceDocument']>
-              ): Promise<string> => (await resolveSequenceDocument(ref)).sourcePath;
-              await Promise.all(
-                targetPanels.map(async ([panelId, panel]) => {
-                  scannedByPanel[panelId] = await scanTabsForOversize(
-                    panel.tabs,
-                    stat,
-                    resolveSequenceSource
-                  );
-                })
-              );
-
-              const { logOversizedDecision } =
-                await import('../sequence/public/oversized-telemetry');
-              const { extBucket, sizeBucket } = await import('../../shared/oversized-guard');
-              for (const tabs of Object.values(scannedByPanel)) {
-                for (const t of tabs) {
-                  if (t.loadStatus === 'deferred-oversized') {
-                    logOversizedDecision({
-                      extBucket: extBucket(t.entityId),
-                      sizeBucket: sizeBucket(t.fileSizeBytes ?? 0),
-                      decision: 'deferred-on-rehydrate',
-                    });
-                  }
-                }
-              }
-
-              useCanvasStore.getState().applyOversizeScan(scannedByPanel);
-            } catch (err) {
-              debugWarn('[Canvas] Oversize scan failed, unblocking content', err);
-              useCanvasStore.setState({ oversizeScanComplete: true });
-            }
-          })();
+          if (!oversizeScanStarted) {
+            useCanvasStore.setState({ oversizeScanComplete: false });
+          }
         });
       },
     }
   )
 );
+
+let pendingOversizeScanPanels: Array<[string, PanelState]> | null = null;
+let oversizeScanStarted = false;
+
+export async function runCanvasOversizeScan(): Promise<void> {
+  if (oversizeScanStarted) return;
+  const targetPanels =
+    pendingOversizeScanPanels ??
+    Object.entries(useCanvasStore.getState().panels).filter(([, panel]) =>
+      panel.tabs.some((tab) => fileBackedTabPath(tab) !== null)
+    );
+  pendingOversizeScanPanels = null;
+  if (targetPanels.length === 0) {
+    if (!useCanvasStore.getState().oversizeScanComplete) {
+      useCanvasStore.setState({ oversizeScanComplete: true });
+    }
+    return;
+  }
+  oversizeScanStarted = true;
+  if (useCanvasStore.getState().oversizeScanComplete) {
+    useCanvasStore.setState({ oversizeScanComplete: false });
+  }
+  try {
+    const { initPlatform, platform } = await import('../../platform');
+    const { getSetting } = await import('../../db');
+    const { WORKSPACE_PATH_KEY } = await import('../../hooks/useWorkspace');
+    const { resolveFilePathWithPersistedWorkspace } = await import('../../hooks/resolveFilePath');
+    await initPlatform();
+
+    const persistedWorkspaceRoot = await getSetting(WORKSPACE_PATH_KEY);
+    const stat = (path: string): Promise<{ size: number } | null> =>
+      platform()
+        .fs.stat(resolveFilePathWithPersistedWorkspace(path, persistedWorkspaceRoot))
+        .then((s) => ({ size: s.size }))
+        .catch((err) => {
+          if (isMissingFileError(err)) return null;
+          throw err;
+        });
+
+    const scannedByPanel: Record<string, Tab[]> = {};
+    const { resolveSequenceDocument } =
+      await import('../sequence/sequence-document-repository');
+    const resolveSequenceSource = async (
+      ref: NonNullable<Tab['sequenceDocument']>
+    ): Promise<string> => (await resolveSequenceDocument(ref)).sourcePath;
+    await Promise.all(
+      targetPanels.map(async ([panelId, panel]) => {
+        scannedByPanel[panelId] = await scanTabsForOversize(
+          panel.tabs,
+          stat,
+          resolveSequenceSource
+        );
+      })
+    );
+
+    const { logOversizedDecision } = await import('../sequence/oversized-telemetry');
+    const { extBucket, sizeBucket } = await import('../../shared/oversized-guard');
+    for (const tabs of Object.values(scannedByPanel)) {
+      for (const t of tabs) {
+        if (t.loadStatus === 'deferred-oversized') {
+          logOversizedDecision({
+            extBucket: extBucket(t.entityId),
+            sizeBucket: sizeBucket(t.fileSizeBytes ?? 0),
+            decision: 'deferred-on-rehydrate',
+          });
+        }
+      }
+    }
+
+    useCanvasStore.getState().applyOversizeScan(scannedByPanel);
+  } catch (err) {
+    debugWarn('[Canvas] Oversize scan failed, unblocking content', err);
+    useCanvasStore.setState({ oversizeScanComplete: true });
+  }
+}

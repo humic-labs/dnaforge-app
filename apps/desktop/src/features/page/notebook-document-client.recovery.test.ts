@@ -16,11 +16,11 @@ const port = vi.hoisted(() => ({
 vi.mock('../../platform', () => ({
   platform: () => ({ notebook: { execute: port.execute, onChanged: port.onChanged } }),
 }));
-vi.mock('../workspace/public/file-document-client', () => ({
+vi.mock('../workspace/file-document-client', () => ({
   registerNativeDocumentClientFlush() {},
   waitForNativeFileDocumentReadiness: async () => {},
 }));
-vi.mock('../../shared/unsaved-draft-recovery', () => ({
+vi.mock('../../lib/unsaved-draft-recovery', () => ({
   readAllUnsavedDrafts: async () => [],
   deleteUnsavedDraft: async () => {},
 }));

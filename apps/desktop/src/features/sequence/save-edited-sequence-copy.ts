@@ -9,11 +9,11 @@ import { SaveAllCancelled } from '../../shared/save-all-result';
 import type { SequenceDocumentSnapshot } from '../../shared/sequence-document';
 import { canonicalJson } from '../../shared/canonical-json';
 import { sha256Hex } from '../../shared/sha256';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { classifyTabSession } from '../canvas/tab-document-session';
-import { openSequenceFile } from '../document-opening/public/compat';
-import { flushFileDocumentClients } from '../workspace/public/file-document-client';
-import { persistRichPastePrimerBindings } from '../sequence-clipboard/public/persist-primer-bindings';
+import { openSequenceFile } from '../document-opening/compat';
+import { flushFileDocumentClients } from '../workspace/file-document-client';
+import { persistRichPastePrimerBindings } from '../sequence-clipboard/persist-primer-bindings';
 import {
   createDnaSequencePackage,
   normalizeSequencePackageName,

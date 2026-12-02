@@ -1,11 +1,11 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool } from './paper-tool-result';
 import { z } from 'zod';
 
 import { getCatalogFilesUnderPath } from '../../../db/workspace-catalog';
 import { platform } from '../../../platform';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { parseScientificDocument } from '../../scientific-document/public/model';
+import { parseScientificDocument } from '../../scientific-document/model';
 
 export const getProtocolCandidatesSchema = z
   .object({

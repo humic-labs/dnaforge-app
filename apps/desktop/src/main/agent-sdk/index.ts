@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
+import { handleGroup, sendRendererIpc } from '../../shared/ipc-contract';
+import { agentSdkContract } from '../../shared/ipc/agent-sdk.contract';
 import type {
   AgentAuthBoundaryFailureShape,
   AgentAuthProviderResultShape,
@@ -259,97 +260,90 @@ function cancelInFlightQuery(queryId: unknown): {
 }
 
 export function registerAgentSdkHandlers(): void {
-  mainIpc.handle('agentSdk:detect', (_event, pathOverrides: unknown) =>
-    detectAgentSdkWithModels(sanitizeCliPathOverrides(pathOverrides))
-  );
-  mainIpc.handle('agentSdk:getHelperLifecycleSnapshot', async () =>
-    getAgentHelperLifecycleSnapshot()
-  );
-  mainIpc.handle('agentSdk:getExternalMcpRegistration', async () =>
-    externalMcpRegistrationSnapshot()
-  );
-  mainIpc.handle('agentSdk:refreshExternalMcpRegistration', () =>
-    refreshExternalMcpRegistration({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-    })
-  );
-  mainIpc.handle('agentSdk:cancelQuery', (_event, queryId: unknown) =>
-    cancelInFlightQuery(queryId)
-  );
-  mainIpc.handle('agentSdk:probeMatrix', async () => {
-    const detection = await detectAgentSdk();
-    const versions = await getProviderProbeVersions(detection);
-    return buildStaticProviderProbeMatrix(detection, versions);
-  });
-  if (cliMcpBridgeTestProbeEnabled()) {
-    mainIpc.handle('agentSdk:getMcpBridgeLaunchForTest', async () => {
-      const config = (await cliMcpBridgeProvider?.()) ?? null;
-      if (!config) {
-        throw new Error('Electron main has no active CLI MCP bridge provider.');
-      }
-      const { serverName, command, args, env } = buildCliMcpServerLaunch(config);
-      return { serverName, command, args, env };
-    });
-  }
-  mainIpc.handle('agentSdk:authenticate', async (event, transport: unknown, options: unknown) => {
-    if (transport !== 'claude-agent-sdk' && transport !== 'codex-sdk' && transport !== 'grok-acp') {
-      const invalidResult: AgentAuthBoundaryFailureShape = {
-        authId: '',
-        transport: String(transport),
-        ok: false,
-        status: 'failed' as const,
-        failureKind: 'invalid_transport' as const,
-        command: [] as string[],
-        output: '',
-        error: `Unknown agent transport: ${String(transport)}`,
-        durationMs: 0,
-      };
-      trackAgentAuthResult(transport, invalidResult);
-      return invalidResult;
-    }
-    const sanitizedAuth = sanitizeAuthOptions(transport, options);
-    if (!sanitizedAuth.ok) {
-      const invalidOverrideResult: AgentAuthProviderResultShape = {
-        authId: sanitizedAuth.authId,
-        transport,
-        ok: false,
-        status: 'failed',
-        failureKind: 'handler_error',
-        command: [],
-        output: '',
-        error: sanitizedAuth.error,
-        durationMs: 0,
-      };
-      trackAgentAuthResult(transport, invalidOverrideResult);
-      return invalidOverrideResult;
-    }
-    const authOptions = sanitizedAuth.options;
-    try {
-      const result = await authenticateAgentCli(transport, authOptions, (authEvent) => {
-        sendRendererIpc(event.sender, 'agentSdk:authEvent', {
-          authId: authEvent.authId,
-          event: authEvent,
-        });
-      });
-      trackAgentAuthResult(transport, result);
-      return result;
-    } catch (err) {
-      trackAgentAuthResult(transport, {
-        authId: authOptions.authId,
-        ok: false,
-        failureKind: 'handler_error',
-        durationMs: 0,
-      });
-      throw err;
-    }
-  });
-
   const MAX_PROMPT_BYTES = 64 * 1024;
-
-  mainIpc.handle(
-    'agentSdk:query',
-    async (event, transport: unknown, prompt: unknown, options: unknown) => {
+  handleGroup(agentSdkContract, {
+    detect: (_event, pathOverrides: unknown) =>
+      detectAgentSdkWithModels(sanitizeCliPathOverrides(pathOverrides)),
+    getHelperLifecycleSnapshot: async () => getAgentHelperLifecycleSnapshot(),
+    getExternalMcpRegistration: async () => externalMcpRegistrationSnapshot(),
+    refreshExternalMcpRegistration: () =>
+      refreshExternalMcpRegistration({
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+      }),
+    cancelQuery: (_event, queryId: unknown) => cancelInFlightQuery(queryId),
+    probeMatrix: async () => {
+      const detection = await detectAgentSdk();
+      const versions = await getProviderProbeVersions(detection);
+      return buildStaticProviderProbeMatrix(detection, versions);
+    },
+    getMcpBridgeLaunchForTest: cliMcpBridgeTestProbeEnabled()
+      ? async () => {
+          const config = (await cliMcpBridgeProvider?.()) ?? null;
+          if (!config) {
+            throw new Error('Electron main has no active CLI MCP bridge provider.');
+          }
+          const { serverName, command, args, env } = buildCliMcpServerLaunch(config);
+          return { serverName, command, args, env };
+        }
+      : null,
+    authenticate: async (event, transport: unknown, options: unknown) => {
+      if (
+        transport !== 'claude-agent-sdk' &&
+        transport !== 'codex-sdk' &&
+        transport !== 'grok-acp'
+      ) {
+        const invalidResult: AgentAuthBoundaryFailureShape = {
+          authId: '',
+          transport: String(transport),
+          ok: false,
+          status: 'failed' as const,
+          failureKind: 'invalid_transport' as const,
+          command: [] as string[],
+          output: '',
+          error: `Unknown agent transport: ${String(transport)}`,
+          durationMs: 0,
+        };
+        trackAgentAuthResult(transport, invalidResult);
+        return invalidResult;
+      }
+      const sanitizedAuth = sanitizeAuthOptions(transport, options);
+      if (!sanitizedAuth.ok) {
+        const invalidOverrideResult: AgentAuthProviderResultShape = {
+          authId: sanitizedAuth.authId,
+          transport,
+          ok: false,
+          status: 'failed',
+          failureKind: 'handler_error',
+          command: [],
+          output: '',
+          error: sanitizedAuth.error,
+          durationMs: 0,
+        };
+        trackAgentAuthResult(transport, invalidOverrideResult);
+        return invalidOverrideResult;
+      }
+      const authOptions = sanitizedAuth.options;
+      try {
+        const result = await authenticateAgentCli(transport, authOptions, (authEvent) => {
+          sendRendererIpc(event.sender, 'agentSdk:authEvent', {
+            authId: authEvent.authId,
+            event: authEvent,
+          });
+        });
+        trackAgentAuthResult(transport, result);
+        return result;
+      } catch (err) {
+        trackAgentAuthResult(transport, {
+          authId: authOptions.authId,
+          ok: false,
+          failureKind: 'handler_error',
+          durationMs: 0,
+        });
+        throw err;
+      }
+    },
+    query: async (event, transport: unknown, prompt: unknown, options: unknown) => {
       if (typeof prompt !== 'string' || prompt.length === 0) {
         return {
           transport: String(transport),
@@ -456,8 +450,8 @@ export function registerAgentSdkHandlers(): void {
       } finally {
         if (queryId) inFlightQueries.delete(queryId);
       }
-    }
-  );
+    },
+  });
 }
 
 export type {

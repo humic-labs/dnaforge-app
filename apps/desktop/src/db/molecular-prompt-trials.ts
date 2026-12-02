@@ -14,7 +14,7 @@ import {
 import {
   molecularViewFromReferenceData,
   molecularViewSourceDigests,
-} from '../features/page/public/embeds/structure3d/molecularView';
+} from '../features/page/embeds/structure3d/utils/molecularView';
 import { resolveMolecularDocumentResult } from '../features/molecular-documents/public/references';
 
 const SOURCE = 'dnaforge-dev-protein-visualization';

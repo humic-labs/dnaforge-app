@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { NotebookWorkControl } from './NotebookWorkControl';
 import { Button } from '../../../components/ui';
 import { useNotebookConflictStore } from '../notebook-conflict-store';
@@ -40,7 +41,7 @@ import { captureNotebookDocumentUpdate, retireNotebookDocumentSource } from '../
 import { useNotebookFileWatcher } from '../hooks/useNotebookFileWatcher';
 import { isExternalConflictError } from '../notebook-external-conflict';
 import { useSmoothVerticalScroll } from '../hooks/useSmoothVerticalScroll';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { PageSkeleton } from './PageSkeleton';
 import { FormattingToolbar } from './FormattingToolbar';
 import { RelativeSavedLabel } from './RelativeSavedLabel';
@@ -52,7 +53,7 @@ import {
 import { resolveItemRecord } from '../entity-ref/resolve-item-record';
 import { getCurrentCatalogFileForEntity } from '../../../db/workspace-catalog';
 import { platform } from '../../../platform';
-import { isProviderObjectClass } from '../../../shared/provider-object-reference';
+import { isProviderObjectClass } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { useOwningReferenceContext } from '../entity-ref/useOwningReferenceContext';
 import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
 import type { PageEditorProps } from '../types';
@@ -76,7 +77,7 @@ import {
   savedMolecularViewReferenceIdFromHref,
 } from '../editor/saved-molecular-view-link';
 import { useToastStore } from '../../../stores/toast-store';
-import { fingerprintText, useUnsavedDraftRecovery } from '../../../shared/unsaved-draft-recovery';
+import { fingerprintText, useUnsavedDraftRecovery } from '../../../lib/unsaved-draft-recovery';
 
 function openImportedProviderReferenceFromAnchor(
   anchor: Element | null,
@@ -246,7 +247,7 @@ function PageEditorInner({
       BenchlingExternalLinkMarkerExtension,
       MentionExtension.configure({
         onMentionClick: (attrs) => {
-          window.dispatchEvent(new CustomEvent('waypoint:open-entity', { detail: attrs }));
+          emitDesktopEvent("waypoint:open-entity", attrs);
         },
         onCreatePage: null,
 

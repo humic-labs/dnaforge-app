@@ -41,7 +41,7 @@ import { annotationInputRevision } from '../shared/annotation-input-revision';
 import { annotationTargetDocumentRevision } from '../shared/annotation-target-document-revision';
 import type { NativeAnnotationDocument } from './managed-annotation-document-command';
 import { ScientificObjectStore } from './scientific-object-store';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import { submitScientificWorkspace } from './scientific-workspace-service';
 import {
   appendSequenceEditTransition,
@@ -50,7 +50,7 @@ import {
 } from './sequence-edit-lineage';
 import { scientificWorkspaceIdForRoot } from './scientific-workspace-identity';
 import { findCurrentSequenceEditHead } from './sequence-edit-lineage';
-import { nativeRecord, parseNativeJson } from './scientific-native-json';
+import { nativeRecord, parseNativeJson } from '@waypoint/scientific-artifacts/native-json';
 import {
   readAcceptedSequencePackage,
   acceptedSequencePackageSavePublication,

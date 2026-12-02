@@ -1,6 +1,6 @@
-import { useCanvasStore } from '../../canvas/public/store';
-import type { Tab } from '../../canvas/public/types';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
+import { useCanvasStore } from '../../canvas/store';
+import type { Tab } from '../../canvas/types';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
 
 export interface StructureTabIdentity {
   registrationId: string;

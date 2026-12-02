@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { COMMAND_IDS, COMMAND_SCOPES, useCommandHandler, useCommandScope } from '../../../commands';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import type { UseSequenceSearchReturn } from '@waypoint/workspace-editor';
 import type { SequenceViewSurface } from '../view-state/sequence-view-state';
 import { workspaceViewerOwnsTabCommands } from './workspace-viewer-entity-keys';

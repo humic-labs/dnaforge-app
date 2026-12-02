@@ -1,7 +1,7 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { platform } from '../../platform';
-import { parseLimsSchemaFields, type LimsSchemaDefinitionView } from '../../shared/lims';
+import { parseLimsSchemaFields, type LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
 import type { OrganizationRegistryView } from '../../shared/org-registry-sync';
 import type { WorkspaceSyncOrganizationSummary } from '../../shared/workspace-sync-ipc';
 import type { RegistrySchemaSource } from '../lims/public/RegistrySettingsContent';

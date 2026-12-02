@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import type { ActiveOverlaySnapshot } from '../../ai/public/selection-descriptor/active-overlays';
+import type { ActiveOverlaySnapshot } from '../../ai/selection-descriptor/active-overlays';
 import type { SlashAskSelectionSnapshot } from '../slash-ask/build-payload';
 import { useSlashAsk } from './useSlashAsk';
 import type { PrimerDisplay } from '@waypoint/workspace-editor';

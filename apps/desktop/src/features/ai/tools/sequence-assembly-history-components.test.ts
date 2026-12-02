@@ -6,8 +6,8 @@ import {
   stageHistoricalAssemblyComponentsOutputSchema,
 } from './design-output-schemas';
 import { describe, expect, it, vi } from 'vitest';
-import type { ResolvedAcceptedAssemblyRecord } from '../../assembly/public/accepted-record-reader';
-import type { HistoricalAssemblyComponent } from '../../assembly/public/historical-component-composition';
+import type { ResolvedAcceptedAssemblyRecord } from '../../assembly/accepted-record-reader';
+import type { HistoricalAssemblyComponent } from '../../assembly/historical-component-composition';
 import {
   createInspectHistoricalAssemblyStageTargetTool,
   createListHistoricalAssemblyComponentsTool,

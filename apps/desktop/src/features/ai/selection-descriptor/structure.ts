@@ -3,7 +3,7 @@ import {
   resolvedStructureComponentId,
 } from '../../../shared/structure-selection-identity';
 export { resolvedStructureComponentId } from '../../../shared/structure-selection-identity';
-import type { ResidueLocation } from '../../page/public/embeds/structure3d/types';
+import type { ResidueLocation } from '../../page/embeds/structure3d/types';
 import { AMINO_ACID_NAMES } from '@waypoint/sequence-utils';
 import { untrustedField } from './sanitize';
 import type {

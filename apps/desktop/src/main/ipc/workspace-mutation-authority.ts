@@ -15,7 +15,7 @@ import {
   assertRendererDatabaseStatementAllowed,
   notifyRendererDatabaseStatementSettled,
 } from '../workspace-sync-database-fence';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   assertUnversionedSequencePackageMutationAllowed,
   createRegisteredSequencePackagePublicationContext,

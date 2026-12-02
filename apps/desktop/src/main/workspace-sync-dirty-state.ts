@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 
 import type { WorkspaceScopedDirtyState } from '../shared/cloud-sync-status';
 import { getDirtyState, type DirtyState } from './dirty-state-cache';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 interface DocumentWorkspaceRow {
   workspaceUuid: string;

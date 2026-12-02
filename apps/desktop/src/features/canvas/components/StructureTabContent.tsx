@@ -3,19 +3,19 @@ import { useEffect, useCallback, useLayoutEffect, useMemo, useState } from 'reac
 import type { Tab } from '../types';
 import { useCanvasStore } from '../store';
 import { LoadingTab } from './load-states';
-import { usePredictionResultAttrs } from '../../compute/public/prediction-result-view';
+import { usePredictionResultAttrs } from '../../compute/prediction-result-view';
 import { useSavedMolecularViewAttrs } from '../../page/public/embeds/structure3d/hooks/useSavedMolecularViewAttrs';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
-import { LazyStructure3dPanel } from '../../page/public/embeds/structure3d/components/LazyStructure3dPanel';
-import { ProteinRunVersionSwitcher } from '../../page/public/embeds/protein-prompt-history/RunVersionSwitcher';
-import { ProteinRunStructureSwitcher } from '../../page/public/embeds/protein-prompt-history/ProteinRunStructureSwitcher';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
+import { LazyStructure3dPanel } from '../../page/embeds/structure3d/components/LazyStructure3dPanel';
+import { ProteinRunVersionSwitcher } from '../../page/embeds/protein-prompt-history/RunVersionSwitcher';
+import { ProteinRunStructureSwitcher } from '../../page/embeds/protein-prompt-history/ProteinRunStructureSwitcher';
 import {
   acknowledgeStructureViewHandoff,
   failStructureViewHandoff,
   markStructureViewHostInteractive,
   markStructureViewHostReleased,
-} from '../../structure-drawer/public/state/structure-view-handoff';
-import { useStructureRendererHostId } from '../../page/public/embeds/structure3d/agentStructureRenderers';
+} from '../../structure-drawer/state/structure-view-handoff';
+import { useStructureRendererHostId } from '../../page/embeds/structure3d/agentStructureRenderers';
 
 export function StructureTabContent({
   tab,
@@ -115,9 +115,9 @@ export function StructureTabContent({
           { getCurrentMolecularSnapshot, savedSelectionRefsForDocument },
           viewModule,
         ] = await Promise.all([
-          import('../../molecular-documents/public/services'),
+          import('../../molecular-documents/services'),
           import('../../../shared/molecular-document'),
-          import('../../page/public/embeds/structure3d/molecularView'),
+          import('../../page/embeds/structure3d/utils/molecularView'),
         ]);
         const saved = await services.readMolecularDocumentFollowingRename(
           nativePointer.molecularDocumentPath,
@@ -149,7 +149,7 @@ export function StructureTabContent({
       }
       const [{ getEntityReferenceByLocator }, viewModule] = await Promise.all([
         import('../../../db/entity-references'),
-        import('../../page/public/embeds/structure3d/molecularView'),
+        import('../../page/embeds/structure3d/utils/molecularView'),
       ]);
       const row = await getEntityReferenceByLocator(`entity://structure/${tab.entityId}`);
       const view = row?.data ? viewModule.molecularViewFromReferenceData(row.data) : null;

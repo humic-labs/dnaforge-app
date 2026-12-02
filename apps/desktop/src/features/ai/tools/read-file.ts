@@ -6,7 +6,7 @@ import type { AgentTransport } from '../../../shared/agent-runtime-ipc';
                                                 
    
 
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import { platform } from '../../../platform';
 import type {
@@ -27,7 +27,7 @@ import {
   isPathInsideBoundary,
   isSafeWorkspaceRelativePath,
   pathRelativeToBoundary,
-} from '../../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { parseBiologyContent } from './parse-biology-file';
 import { HARD_CAP_BYTES, isOversizedFileError } from '../../../shared/oversized-guard';
 import { isSupportedSequencePath } from '../../../shared/scientific-file-types';

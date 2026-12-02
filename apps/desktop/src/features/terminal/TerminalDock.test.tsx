@@ -126,7 +126,7 @@ vi.mock('../../stores/toast-store', () => ({
   },
 }));
 
-vi.mock('../canvas/public/store', () => {
+vi.mock('../canvas/store', () => {
   const getState = () => ({
     focusedPanelId: 'main',
     panels: { main: { id: 'main', activeTabId: 'tab-1', tabs: [] } },

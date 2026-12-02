@@ -9,8 +9,8 @@ import {
   type ResidueInteractionState,
   type StructureSelectionGesture,
 } from './types';
-import { useStructureLinkRegistry } from '../../../structure-drawer/public/state/use-structure-link-registry';
-import { useStructureResidueSessionRegistry } from '../../../structure-drawer/public/state/structure-residue-session-registry';
+import { useStructureLinkRegistry } from '../../../structure-drawer/state/use-structure-link-registry';
+import { useStructureResidueSessionRegistry } from '../../../structure-drawer/state/structure-residue-session-registry';
 
 export const DEFAULT_INTERACTION_STATE: ResidueInteractionState = {
   hovered: null,

@@ -12,13 +12,13 @@ import {
   type PaperGraphSourceModel,
   type PaperGraphTraceModel,
 } from '@waypoint/api-client';
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool } from './paper-tool-result';
 import { z } from 'zod';
 
 import { platform } from '../../../platform';
 import { getCurrentWorkspaceScope, type WorkspaceFolder } from '../../../stores/workspaceStore';
-import { extractCurrentPdfFilePages, type ExtractedPdfBlock } from '../../pdf/public/extract';
+import { extractCurrentPdfFilePages, type ExtractedPdfBlock } from '../../pdf/extract';
 import { capturePaperSourceText } from './capture-paper-source';
 import { getUserFolders, resolveMultiRootPath, type ResolvedMultiRootPath } from './path-utils';
 import { resolveSidecarApiClient } from './sidecar-client';

@@ -1,6 +1,6 @@
 import { useOversizedDialogStore } from '../oversized-dialog-store';
-import { OversizedFileDialog } from '../../canvas/public/components/load-states/OversizedFileDialog';
-import { OversizedFileBlock } from '../../canvas/public/components/load-states/OversizedFileBlock';
+import { OversizedFileDialog } from '../../canvas/components/load-states/OversizedFileDialog';
+import { OversizedFileBlock } from '../../canvas/components/load-states/OversizedFileBlock';
 
 function basename(path: string): string {
   return path.split('/').pop() || path;

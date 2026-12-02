@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { EntityDetails } from './EntityDetails';
-import { SequenceDrawer } from '../sequence/public/components/SequenceDrawer';
+import { SequenceDrawer } from '../sequence/components/SequenceDrawer';
 
 export function EntityDetailsDrawer({
   entityId,

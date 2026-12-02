@@ -367,6 +367,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "dna-genbank",
  "gb-io",
  "rayon",
  "serde",
@@ -386,11 +387,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dna-genbank"
+version = "0.1.0"
+dependencies = [
+ "gb-io",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "dna-indexer"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "dna-genbank",
  "flate2",
  "gb-io",
  "noodles-bgzf 0.37.0",

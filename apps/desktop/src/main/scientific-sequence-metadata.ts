@@ -30,8 +30,8 @@ import {
 } from '../shared/sequence-edit-lineage';
 import { appendSequenceEditTransition, findCurrentSequenceEditHead } from './sequence-edit-lineage';
 import type { ScientificObjectStore } from './scientific-object-store';
-import { scientificNativeCodecs } from './scientific-native-codecs';
-import { parseNativeJson } from './scientific-native-json';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
+import { parseNativeJson } from '@waypoint/scientific-artifacts/native-json';
 import {
   readAcceptedSequencePackage,
   acceptedSequencePackageRevisionPublication,

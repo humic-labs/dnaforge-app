@@ -1,12 +1,12 @@
 import { withUserMessage } from '@waypoint/user-messages';
 import type { IndexedGenomeTabState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { platform } from '../../platform';
 import { openAssembly } from './openAssembly';
 import { projectSavedTrackView } from './track-view-library';
 import { recoverScenarioTrackView } from './recover-scenario-track-view';
-import type { OpenStrategy } from '../canvas/public/document-presentation';
+import type { OpenStrategy } from '../canvas/document-presentation';
 import {
   referenceViewCompatibility,
   savedReferenceContentIdentity,

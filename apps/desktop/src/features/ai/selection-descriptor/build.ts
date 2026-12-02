@@ -1,4 +1,4 @@
-import { useSequenceStore } from '../../sequence/public/store';
+import { useSequenceStore } from '../../sequence/store';
 
 import { buildAnnotationDescriptor } from './annotation';
 import { buildSequenceRegionDescriptor } from './sequence-region';

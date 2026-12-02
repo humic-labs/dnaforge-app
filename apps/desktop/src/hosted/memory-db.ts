@@ -6,7 +6,7 @@ import {
   type WorkspaceAccess,
   type WorkspaceOwnerDiscovery,
 } from '../shared/workspace-access';
-import { pathIsAtOrUnder, pathRelativeToBoundary, rebasePath } from '../shared/path-boundary';
+import { pathIsAtOrUnder, pathRelativeToBoundary, rebasePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   findCatalogRelocationConflict,
   planCatalogFileRelocation,

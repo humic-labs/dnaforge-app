@@ -1,1 +1,1 @@
-export * from '../../../shared/primers/tm/tm-service';
+export * from '@waypoint/scientific-artifacts/shared/primers/tm/tm-service';

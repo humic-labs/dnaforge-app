@@ -7,7 +7,7 @@ import {
 import { locateSequencePackageMetaPath } from '../../db/sequence-package-io';
 import { getCurrentCatalogFileForEntity, markCatalogFileMissing } from '../../db/workspace-catalog';
 import { platform } from '../../platform';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resumeDesignArtifactMirror, retireDesignArtifactMirror } from './design-artifact-mirror';
 
 interface CurrentDesignArtifactBinding {
@@ -68,7 +68,7 @@ async function defaultEnsureConstructBinding(input: {
   const packageDocument = parseSequencePackageDocument(await fs.readTextFile(metaPath));
   if (packageDocument.id !== input.constructId)
     throw new Error('The published package does not belong to the accepted construct.');
-  const { registerAcceptedAssemblyAsLimsEntity } = await import('../lims/public/assembly-bridge');
+  const { registerAcceptedAssemblyAsLimsEntity } = await import('../lims/assembly-bridge');
   await registerAcceptedAssemblyAsLimsEntity({
     packageDocument,
     productGenBankContent: await fs.readTextFile(

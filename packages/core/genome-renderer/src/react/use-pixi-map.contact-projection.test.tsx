@@ -72,7 +72,7 @@ describe('native contact projection camera transport', () => {
           height: 500,
           contactProjection: current,
         }),
-      { initialProps: { current: projection } }
+      { initialProps: { current: projection as ContactProjection | null } }
     );
     act(() => result.current.handle.setZoom(4));
     expect(result.current.handle.getContactCamera()).toEqual({

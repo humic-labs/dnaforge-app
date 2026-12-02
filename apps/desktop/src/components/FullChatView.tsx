@@ -42,7 +42,7 @@ import {
 import { platform } from '../platform';
 import { safeFocus, scheduleFocus } from '../shared/utils/safeFocus';
 import { usePresentationScope } from '../presentation/PresentationSurface';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../shared/path-boundary';
+import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { InlineReferenceTargetType } from '../shared/inline-reference-ipc';
 import {
   AGENT_ATTACHMENT_MAX_COUNT,

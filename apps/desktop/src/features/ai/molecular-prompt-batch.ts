@@ -1,6 +1,6 @@
 import { getChatTurns, getMessageReferencesForMessages, getMessages } from '../../db';
 import { getEntityReferencesByIds } from '../../db/entity-references';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { rendererSidecarRequestAuthorityState } from '../../services/sidecar-session';
 import type { AgentCliModelReasoningEffort } from '../../platform';
@@ -46,7 +46,7 @@ import {
   molecularViewFromReferenceData,
   molecularViewSourceDigests,
   validateMolecularViewCoordinates,
-} from '../page/public/embeds/structure3d/molecularView';
+} from '../page/embeds/structure3d/utils/molecularView';
 import {
   molecularBenchmarkCase,
   type MolecularBenchmarkCaseId,

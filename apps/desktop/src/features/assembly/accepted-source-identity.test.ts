@@ -6,7 +6,7 @@ const catalog = vi.hoisted(() => ({
   getCurrentSequenceFileForDocumentId: vi.fn(),
 }));
 vi.mock('../../db/workspace-catalog', () => catalog);
-vi.mock('../sequence/public/sequence-document-repository', () => ({
+vi.mock('../sequence/sequence-document-repository', () => ({
   assertCanonicalSequenceSource: vi.fn(),
 }));
 

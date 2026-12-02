@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
-import type { GenomeSourceImportOutcome } from '../../sequence/public/import-genome-sources';
-import { useLaneContractStore } from '../../sequence/public/lane-contract-store';
+import { useCanvasStore } from '../../canvas/store';
+import type { GenomeSourceImportOutcome } from '../../sequence/import-genome-sources';
+import { useLaneContractStore } from '../../sequence/lane-contract-store';
 import {
   createImportGenomeSourcesTool,
   genomeSourceLocators,

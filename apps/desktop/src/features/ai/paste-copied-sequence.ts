@@ -1,8 +1,8 @@
 import { userMessage } from '@waypoint/user-messages';
 import { useCallback, type ClipboardEvent } from 'react';
 import type { DBEntityReference } from '../../db/entity-references';
-import type { RichSequenceFragment } from '../sequence-clipboard/public/rich-sequence-clipboard';
-import { useRichSequenceClipboardStore } from '../sequence-clipboard/public/store';
+import type { RichSequenceFragment } from '../sequence-clipboard/rich-sequence-clipboard';
+import { useRichSequenceClipboardStore } from '../sequence-clipboard/store';
 import { useToastStore } from '../../stores/toast-store';
 import { createAskAiSelectionReference } from './ask-ai-about-selection';
 import { copiedSequenceForChatPaste } from './copied-sequence-paste';

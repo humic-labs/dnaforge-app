@@ -1,8 +1,8 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useRef, useState } from 'react';
-import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { SequencePackageDocument } from '../../../db/sequence-package';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../../../shared/entity-schema';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import type { OrganizationRegistrySavedRecordResolutionRequest } from '../../../shared/org-registry-sync';
 import {
   assertWorkspaceEditorsSettled,

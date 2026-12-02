@@ -99,7 +99,7 @@ import { OversizedDialogHost } from './features/sequence/components/OversizedDia
 import {
   ReferenceGenomePicker,
   ReferenceLibrary,
-} from './features/sequence/public/components/ReferenceGenomePicker';
+} from './features/sequence/components/ReferenceGenomePicker';
 import {
   GENOME_VIEW_OPEN_FINISHED,
   GENOME_VIEW_OPEN_REQUESTED,
@@ -120,7 +120,7 @@ import {
   UNTITLED_PRIMER_NAME,
   UNTITLED_RNA_OLIGO_NAME,
 } from './features/primers/primer-draft-name';
-import { findContainingPathBoundary } from './shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { getTabTypeForFile } from './utils/fileTypes';
 import { GoToFileDialog } from './keyboard/GoToFileDialog';
 import { useAppShortcutActions } from './keyboard/useAppShortcutActions';
@@ -309,101 +309,7 @@ if (
   import.meta.env.MODE !== 'hosted' &&
   getDevTestWindow()
 ) {
-  const testWindow = getDevTestWindow()!;
-  testWindow.__chatStore = useChatStore;
-  testWindow.__canvasStore = useCanvasStore;
-  testWindow.__workspaceStore = useWorkspaceStore;
-  testWindow.__aiSettingsStore = useAISettingsStore;
-
-  import('./features/sequence/tracks/attached-reads-store').then((mod) => {
-    const testWindow = getDevTestWindow();
-    if (!testWindow) return;
-    testWindow.__attachedReadsStore = mod.useAttachedReadsStore;
-  });
-
-  import('./features/alignment-manager').then((mod) => {
-    const testWindow = getDevTestWindow();
-    if (!testWindow) return;
-    testWindow.__storeRefs = {
-      ...(testWindow.__storeRefs || {}),
-      verificationStore: mod.useVerificationStore,
-    };
-  });
-
-  import('./test/scenarios/apply-dev').then((mod) => {
-    const testWindow = getDevTestWindow();
-    if (!testWindow) return;
-    testWindow.__scenarios = {
-      ...(testWindow.__scenarios || {}),
-      applyScenarioDev: mod.applyScenarioDev,
-      applyDevScenarioPreset: mod.applyDevScenarioPreset,
-      replayLastAppliedDevScenario: mod.replayLastAppliedDevScenario,
-      getActiveDevScenarioPresetId: mod.getActiveDevScenarioPresetId,
-      getLastAppliedDevScenarioPresetId: mod.getLastAppliedDevScenarioPresetId,
-      cancelSequenceDrawerToolbarRetry: mod.cancelSequenceDrawerToolbarRetry,
-      resetToLiveState: mod.resetToLiveState,
-    };
-
-    void import('./test/cold-start-reload-bridge').then(
-      ({ installColdStartReloadBridge }) => {
-        const liveWindow = getDevTestWindow();
-        if (!liveWindow) return;
-        installColdStartReloadBridge({
-          target: liveWindow,
-          resetColdCaches: async () => {
-            const [scene, cache] = await Promise.all([
-              import('./features/sequence/components/usePrepackedAssemblyAnnotationScene'),
-              import('./features/sequence/components/useAssemblyPrepackedAnnotationSceneCache'),
-            ]);
-            scene.resetPrepackedAssemblyAnnotationSceneTasksForTest();
-            cache.resetAssemblyPrepackedAnnotationSceneCacheTasksForTest();
-          },
-          closeAllTabs: () => {
-            const closeAllTabs = liveWindow.__test?.closeAllTabs;
-            if (typeof closeAllTabs === 'function') (closeAllTabs as () => void)();
-          },
-          applyPreset: (presetId) => mod.applyDevScenarioPreset(presetId),
-          mainIpcHeartbeat: (sessionId) => platform().genome.getDebugSnapshot(sessionId),
-          getAppliedPresetId: () =>
-            mod.getActiveDevScenarioPresetId() ?? mod.getLastAppliedDevScenarioPresetId(),
-        });
-      }
-    );
-  });
-
-  import('./test/scenarios/presets').then((mod) => {
-    const testWindow = getDevTestWindow();
-    if (!testWindow) return;
-    testWindow.__scenarios = {
-      ...(testWindow.__scenarios || {}),
-      sangerCleanFwdSession: mod.sangerCleanFwdSession,
-      sangerCleanRcSession: mod.sangerCleanRcSession,
-      sangerRcWithIndelsSession: mod.sangerRcWithIndelsSession,
-      sangerHeterozygousSession: mod.sangerHeterozygousSession,
-      sangerFailedSession: mod.sangerFailedSession,
-      agentTraceCliSession: mod.agentTraceCliSession,
-
-      sangerSession: mod.sangerSession,
-      staleAlignmentSession: mod.staleAlignmentSession,
-      realAssemblyGibsonPcrPcr: mod.realAssemblyGibsonPcrPcr,
-      realAssemblyGibsonPcrPcrSpacer: mod.realAssemblyGibsonPcrPcrSpacer,
-      realAssemblyGibsonPcrRdPcr: mod.realAssemblyGibsonPcrRdPcr,
-      realAssemblyGibsonPcrRdPcrTwoSpacers: mod.realAssemblyGibsonPcrRdPcrTwoSpacers,
-      realAssemblyNebuilderRdSpacer: mod.realAssemblyNebuilderRdSpacer,
-      realAssemblyGoldenGatePcrPcr: mod.realAssemblyGoldenGatePcrPcr,
-      realAssemblyGoldenGatePcrPcrSpacer: mod.realAssemblyGoldenGatePcrPcrSpacer,
-      realAssemblyGoldenGatePcrRdPcr: mod.realAssemblyGoldenGatePcrRdPcr,
-      realAssemblyGoldenGateRdEnzymeMismatchInvalid:
-        mod.realAssemblyGoldenGateRdEnzymeMismatchInvalid,
-      realAssemblyGoldenGateInternalSite: mod.realAssemblyGoldenGateInternalSite,
-      ytkMocloFactoryExpressionCassette: mod.ytkMocloFactoryExpressionCassette,
-
-      cdsExtensionIncompleteCdsScenario: mod.cdsExtensionIncompleteCdsScenario,
-      cdsExtensionOriginSpanScenario: mod.cdsExtensionOriginSpanScenario,
-      cdsExtensionStopJustPastOriginScenario: mod.cdsExtensionStopJustPastOriginScenario,
-      cdsExtensionStopFarPastOriginScenario: mod.cdsExtensionStopFarPastOriginScenario,
-    };
-  });
+  void import('./test/app-dev-bridge').then(({ installAppDevBridge }) => installAppDevBridge());
 }
 
 function getE2EParams(): { workspace?: string; openFile?: string; e2e?: boolean } {

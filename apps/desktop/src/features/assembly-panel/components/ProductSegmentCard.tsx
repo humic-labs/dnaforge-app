@@ -11,7 +11,7 @@ import {
   getAssemblyPartSurfaceColor,
   getAssemblySegmentRailColor,
   hexToRgba,
-} from '../../design/public/colors';
+} from '../../design/colors';
 
 export const PRODUCT_INTERSTITIAL_WIDTH_CLASS = 'w-[128px]';
 

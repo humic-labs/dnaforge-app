@@ -4,12 +4,12 @@ import {
   inspectionProteinKey,
   openStructureInspection,
   retainedStructureInspectionViews,
-} from '../../structure-drawer/public/structure-inspection';
-import { useCanvasStore } from '../../canvas/public/store';
+} from '../../structure-drawer/structure-inspection';
+import { useCanvasStore } from '../../canvas/store';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
-import { getUserFolders } from '../../workspace/public/path-resolve';
-import { inspectMolecularDocumentBinding } from '../../molecular-documents/public/services';
+import { getUserFolders } from '../../workspace/path-resolve';
+import { inspectMolecularDocumentBinding } from '../../molecular-documents/services';
 import {
   inspectMolecularDocumentParameters,
   editMolecularDocumentParameters,
@@ -19,21 +19,21 @@ import {
   rebaseMolecularDataParameters,
   requireAppliedMolecularParameterEdits,
 } from './document-parameters';
-import { resolveMultiRootPath } from '../../ai/public/tools/path-utils';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { resolveMultiRootPath } from '../../ai/tools/path-utils';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import {
   getViewerCacheKey,
   withActivePlugin,
   type MolstarPlugin,
-} from '../../page/public/embeds/structure3d/viewerCache';
-import { readMolstarLociResidues } from '../../page/public/embeds/structure3d/utils/molstarSelectionReadback';
-import { molecularScientificReviewInventory } from '../../page/public/embeds/structure3d/molstar/molecularScientificReview';
+} from '../../page/embeds/structure3d/viewerCache';
+import { readMolstarLociResidues } from '../../page/embeds/structure3d/utils/molstarSelectionReadback';
+import { molecularScientificReviewInventory } from '../../page/embeds/structure3d/molstar/molecularScientificReview';
 import {
   nativeMolViewSpecColorGroups,
   resolveMolViewSpecColorGroupLociByStructure,
-} from '../../page/public/embeds/structure3d/molstar/molViewSpecSwatchSelection';
-import { structureViewStateFromAttrs } from '../../page/public/embeds/structure3d/utils/viewRecipe';
-import { clearStructureChainVisibilityMask } from '../../page/public/embeds/structure3d/utils/structureViewCommands';
+} from '../../page/embeds/structure3d/molstar/molViewSpecSwatchSelection';
+import { structureViewStateFromAttrs } from '../../page/embeds/structure3d/utils/viewRecipe';
+import { clearStructureChainVisibilityMask } from '../../page/embeds/structure3d/utils/structureViewCommands';
 import {
   structureTargetRef,
   molApplySceneSchema,
@@ -48,9 +48,9 @@ import {
   requireDisplayedInteractionContext,
   requireRetainedInteractionContacts,
   requireConstructedInteractionGuides,
-} from '../../page/public/embeds/structure3d/molstar/molecularInteractionContext';
+} from '../../page/embeds/structure3d/molstar/molecularInteractionContext';
 import { toolSuccess } from '../tool-result';
-import { planMolecularAlignment } from '../../page/public/embeds/structure3d/molstar/molecularAlignment';
+import { planMolecularAlignment } from '../../page/embeds/structure3d/molstar/molecularAlignment';
 import {
   FEATURE_EXPOSURE_NOTES,
   FEATURE_EXPOSURE_SAMPLE_BUDGET,

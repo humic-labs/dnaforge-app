@@ -1,10 +1,10 @@
-import type { TmModel } from './primer-thermodynamics/tm-model';
-import type { PrimerTmProvenance } from './primer-thermodynamics/compute-tm';
+import type { TmModel } from '@waypoint/scientific-artifacts/shared/primers/tm/tm-model';
+import type { PrimerTmProvenance } from '@waypoint/scientific-artifacts/shared/primers/tm/compute-tm';
 import type {
   TmModelSource,
   TmCalculator,
   SyncTmEstimate,
-} from './primer-thermodynamics/tm-service';
+} from '@waypoint/scientific-artifacts/shared/primers/tm/tm-service';
 export interface PrimerTmCalculationV1 {
   model: TmModel;
   source: TmModelSource;

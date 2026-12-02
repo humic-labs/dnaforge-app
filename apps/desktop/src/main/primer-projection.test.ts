@@ -20,7 +20,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ensureSchema } from './schema';
-import { limsEntityFromRow } from '../shared/lims';
+import { limsEntityFromRow } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   buildPrimerArtifact,
   parsePrimerArtifact,

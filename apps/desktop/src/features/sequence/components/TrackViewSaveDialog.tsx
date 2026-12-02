@@ -5,7 +5,7 @@ import { Button, TextField } from '../../../components/ui';
 import { WorkspaceFolderPicker } from '../../../components/WorkspaceFolderPicker';
 import { platform } from '../../../platform';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { isPathInsideBoundary } from '../../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { TRACK_VIEW_SUFFIX, type SaveTrackViewRequest } from '../../../shared/track-view';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 

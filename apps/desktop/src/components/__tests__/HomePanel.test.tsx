@@ -83,7 +83,7 @@ const mockCanvasState = {
         type: string;
         entityId: string;
         label: string;
-        sequenceDocument?: import('../../shared/managed-sequence-document').SequenceDocumentRef;
+        sequenceDocument?: import('@waypoint/scientific-artifacts/shared/managed-sequence-document').SequenceDocumentRef;
       }>;
     }
   >,

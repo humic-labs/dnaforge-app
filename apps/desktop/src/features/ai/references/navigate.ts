@@ -1,28 +1,28 @@
-import { openDocument } from '../../document-opening/public/open-document';
-import { useCanvasStore } from '../../canvas/public/store';
-import type { Tab, TabViewState } from '../../canvas/public/types';
+import { openDocument } from '../../document-opening/open-document';
+import { useCanvasStore } from '../../canvas/store';
+import type { Tab, TabViewState } from '../../canvas/types';
 import type { DBEntityReference } from '../../../db/entity-references';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
-import type { HighlightGroup, Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
+import type { HighlightGroup, Structure3dAttrs } from '../../page/embeds/structure3d/types';
 import { resolveReference } from './resolver';
-import { molecularViewAttrs } from '../../page/public/embeds/structure3d/molecularView';
-import { molViewSpecColorGroups } from '../../page/public/embeds/structure3d/molstar/molViewSpecLegend';
+import { molecularViewAttrs } from '../../page/embeds/structure3d/utils/molecularView';
+import { molViewSpecColorGroups } from '../../page/embeds/structure3d/molstar/molViewSpecLegend';
 import { requestStructureReferenceTarget } from '../../page/public/embeds/structure3d/structureReferenceTarget';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { openSequenceDocument, openSequenceFile } from '../../document-opening/public/compat';
-import { resolveSequenceDocumentById } from '../../sequence/public/sequence-document-repository';
+import { openSequenceDocument, openSequenceFile } from '../../document-opening/compat';
+import { resolveSequenceDocumentById } from '../../sequence/sequence-document-repository';
 import { getCurrentCatalogFileForEntity } from '../../../db/workspace-catalog';
 import { platform } from '../../../platform';
 import { useDesignStore } from '../../design/public/store';
 import { resolveMolecularReferenceSnapshot } from './molecular';
 import { resolveExactNativeCatalogDestination } from '../../../services/native-catalog-destination';
-import { getCanonicalOligoEntity } from '../../primers/public/primer-references';
+import { getCanonicalOligoEntity } from '../../primers/primer-references';
 import {
   dispatchReferenceEvent,
   referenceIntent,
   type ReferenceIntent,
 } from '../../page/public/reference-workflow';
-import { openMolecularDocument } from '../../molecular-documents/public/open';
+import { openMolecularDocument } from '../../molecular-documents/open';
 
 export interface ReferenceNavigationResult {
   tabType: string;

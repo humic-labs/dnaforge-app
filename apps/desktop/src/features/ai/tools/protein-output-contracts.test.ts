@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { execTool } from './test-helpers';
 import { createMolecularStructuresTool } from './molecular-structures';
 import { createProteinStructureComparisonTool } from './protein-structure-comparison';

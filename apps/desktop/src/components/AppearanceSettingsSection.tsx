@@ -1,7 +1,7 @@
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { userMessage } from '@waypoint/user-messages';
 import { useEffect, type Ref, type ReactNode } from 'react';
-import { useDarkMode } from '../shared/context/DarkModeContext';
+import { useDarkMode } from '../context/DarkModeContext';
 import { useAssemblyColorSchemeStore } from '../features/design/color-scheme-store';
 import {
   ASSEMBLY_COLOR_SCHEME_OPTIONS,

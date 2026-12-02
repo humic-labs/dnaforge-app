@@ -3,7 +3,7 @@ import {
   toolSuccess,
   type ToolPartialEffect,
   type ToolStateChange,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 
                                                                                                  
 export class PaperToolEffects {

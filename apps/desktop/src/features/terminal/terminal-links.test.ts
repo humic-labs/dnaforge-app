@@ -5,7 +5,7 @@ import { createTerminalFileLinkProvider } from './terminal-links';
 const { stat, openDocument } = vi.hoisted(() => ({ stat: vi.fn(), openDocument: vi.fn() }));
 vi.mock('../../platform', () => ({ platform: () => ({ fs: { stat } }) }));
 vi.mock('../document-opening/open-document', () => ({ openDocument }));
-vi.mock('../canvas/public/store', () => ({ useCanvasStore: {} }));
+vi.mock('../canvas/store', () => ({ useCanvasStore: {} }));
 vi.mock('../../commands', () => ({ COMMAND_IDS: { workspaceRevealPath: 'workspace.revealPath' } }));
 
 it('marks native folder activation as an explicit outside-folder opening intent', async () => {

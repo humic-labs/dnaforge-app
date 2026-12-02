@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Tab } from '../canvas/public/types';
+import type { Tab } from '../canvas/types';
 
 const controls = vi.hoisted(() => ({
   hydrated: false,
@@ -13,7 +13,7 @@ const controls = vi.hoisted(() => ({
 vi.mock('../../platform', () => ({
   platform: () => ({ referenceAssets: { setOpenVersions: controls.setOpenVersions } }),
 }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({ panels: controls.panels }),
     subscribe: (callback: () => void) => {

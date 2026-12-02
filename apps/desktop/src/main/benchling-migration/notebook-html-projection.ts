@@ -26,7 +26,7 @@ import {
   isSafeProviderCanonicalUrl,
   providerObjectClassForStableId,
   providerStableIdFromUrl,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { isSafeWorkspaceRelativePath } from './safe-workspace-path';
 
 const SHA256 = /^sha256:[a-f0-9]{64}$/;

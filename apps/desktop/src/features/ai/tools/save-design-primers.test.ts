@@ -5,7 +5,7 @@ import {
   type LinkAssemblyPrimerOligosInput,
   type SavedPrimerOligoDependencies,
 } from '../../assembly/public/saved-primer-oligos';
-import type { SavedOligoSnapshot } from '../../design/public/saved-primer-links';
+import type { SavedOligoSnapshot } from '../../design/saved-primer-links';
 import type { DesignPrimer, SequenceDesign } from '../../design/public/types';
 import { saveDesignPrimersOutputSchema } from './scientific-authoring-output-schemas';
 import { createSaveDesignPrimersTool, saveDesignPrimersSchema } from './save-design-primers';

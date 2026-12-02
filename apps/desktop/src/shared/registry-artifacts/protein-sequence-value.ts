@@ -3,7 +3,7 @@ import {
   normalizeProteinSequence,
   proteinSequenceValidationError,
 } from '@waypoint/sequence-utils/protein-sequence';
-import type { ProteinSequenceRef, InlineAminoAcidSequenceRef } from '../lims';
+import type { ProteinSequenceRef, InlineAminoAcidSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 export {
   normalizeProteinSequence,
   proteinSequenceValidationError,

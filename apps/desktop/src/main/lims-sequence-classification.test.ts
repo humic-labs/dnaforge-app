@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
-import { limsEntityFromRow } from '../shared/lims';
+import { limsEntityFromRow } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   classifyLimsSequenceInsideTx,
   getEntityRowById,

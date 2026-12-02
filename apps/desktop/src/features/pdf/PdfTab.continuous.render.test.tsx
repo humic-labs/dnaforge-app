@@ -50,9 +50,9 @@ vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&inline', () => ({
 }));
 
 import { PdfTab } from './PdfTab';
-import { usePaperProtocolReviewStore } from '../paper-protocol-review/public/store';
+import { usePaperProtocolReviewStore } from '../paper-protocol-review/store';
 import { CommandScopeProvider } from '../../commands';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 
 beforeEach(() => {
   state.renderedPages.length = 0;

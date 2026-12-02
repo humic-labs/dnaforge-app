@@ -6,16 +6,16 @@ import { useSequenceSelectionState } from '../useSequenceSelectionState';
 import { useSequenceClipboardActions } from '../useSequenceClipboardActions';
 import { DEFAULT_VIEWER_CONFIG } from '../../types';
 import type { SelectionRange } from '../../selection-state';
-import { calculateTmNN } from '../../../design/public/algorithms/tm-calculator';
-import { localTmRangeForModel } from '../../../design/public/algorithms/local-tm';
+import { calculateTmNN } from '@waypoint/scientific-artifacts/shared/primers/tm/tm-calculator';
+import { localTmRangeForModel } from '../../../design/algorithms/local-tm';
 import { formatSelectionTm } from '../format-selection-tm';
-import { useSettingsStore } from '../../../junction-workbench/public/settings';
+import { useSettingsStore } from '../../../junction-workbench/settings';
 import {
   DEFAULT_TM_MODEL,
   DEFAULT_TM_CONDITIONS,
   DEFAULT_PRIMER_CONC_NM,
   OWCZARZY_TM_MODEL,
-} from '../../../design/public/algorithms/tm-model';
+} from '../../../../shared/primer-thermodynamics/tm-model';
 
 vi.mock('../../../../lib/workflow-telemetry', () => ({ observeWorkflowAction: vi.fn() }));
 

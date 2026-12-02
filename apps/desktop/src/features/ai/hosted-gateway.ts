@@ -30,20 +30,9 @@ export type HostedRouteReadiness =
   | 'invalid-response'
   | 'bridge-unavailable';
 
-type HostedBridgeWindow = Window & {
-  electronAPI?: {
-    hostedAi?: HostedAiBridge;
-    hostedCodex?: HostedCodexBridge;
-  };
-};
-
-function hostedBridgeWindow(): HostedBridgeWindow | null {
-  return typeof window === 'undefined' ? null : (window as HostedBridgeWindow);
-}
-
 export function hostedCodexBridge(): HostedCodexBridge | null {
   if (isHostedBrowserRuntime()) return hostedBrowserCodexBridge;
-  return hostedBridgeWindow()?.electronAPI?.hostedCodex ?? null;
+  return typeof window === 'undefined' ? null : (window.electronAPI?.hostedCodex ?? null);
 }
 
 function hostedContributionFailure(

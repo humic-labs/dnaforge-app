@@ -1,27 +1,27 @@
-import { useStructureLinkRegistry } from '../../structure-drawer/public/state/use-structure-link-registry';
+import { useStructureLinkRegistry } from '../../structure-drawer/state/use-structure-link-registry';
 import {
   inspectionProteinKey,
   retainedStructureInspectionViews,
-} from '../../structure-drawer/public/structure-inspection';
+} from '../../structure-drawer/structure-inspection';
 import { inspectionViewStatus } from '../../structure-drawer/public/state/structure-inspection-sessions';
-import { sha256Hex } from '../../structure-drawer/public/api/protein-identity';
+import { sha256Hex } from '../../structure-drawer/api/protein-identity';
 import { hasMolViewSpecController } from '../../page/public/embeds/structure3d/molstar/molViewSpec';
-import { useCanvasStore } from '../../canvas/public/store';
-import type { PanelState, Tab } from '../../canvas/public/types';
-import { inspectMolecularDocumentBinding } from '../../molecular-documents/public/services';
+import { useCanvasStore } from '../../canvas/store';
+import type { PanelState, Tab } from '../../canvas/types';
+import { inspectMolecularDocumentBinding } from '../../molecular-documents/services';
 import { molecularSceneDigest } from './document-parameters';
 import {
   requireMolecularDocumentTarget,
   molecularDocumentTargetCandidates,
 } from './document-targets';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import type {
   ChainSequence,
   LigandInfo,
   Structure3dAttrs,
   Structure3dColorMode,
-} from '../../page/public/embeds/structure3d/types';
-import { extractSequenceDataFromPlugin } from '../../page/public/embeds/structure3d/hooks/useSequenceData';
+} from '../../page/embeds/structure3d/types';
+import { extractSequenceDataFromPlugin } from '../../page/embeds/structure3d/hooks/useSequenceData';
 import {
   ActiveMolstarViewerError,
   getViewerCacheKey,
@@ -30,22 +30,22 @@ import {
   withActivePlugin,
   type ActiveMolstarViewer,
   type MolstarPlugin,
-} from '../../page/public/embeds/structure3d/viewerCache';
+} from '../../page/embeds/structure3d/viewerCache';
 import {
   agentStructureRendererHostId,
   hasAgentStructureRenderer,
   acquireAgentStructureRenderer,
   retainedInspectionRendererSlot,
-} from '../../page/public/embeds/structure3d/agentStructureRenderers';
+} from '../../page/embeds/structure3d/agentStructureRenderers';
 import {
   extractMolstarSelectionReadback,
   type MolstarSelectedResidueReadbackEntry,
-} from '../../page/public/embeds/structure3d/utils/molstarSelectionReadback';
+} from '../../page/embeds/structure3d/utils/molstarSelectionReadback';
 import {
   colorModeForStructureView,
   representationForStructureView,
   structureViewStateFromAttrs,
-} from '../../page/public/embeds/structure3d/utils/viewRecipe';
+} from '../../page/embeds/structure3d/utils/viewRecipe';
 import type { MolecularConnectionQuery } from './contracts';
 import {
   molecularDocumentReferenceHref,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { registryColumnsForSchema } from './registry-columns';
-import type { LimsSchemaDefinitionView } from '../../../../shared/lims';
+import type { LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('Registry sequence properties', () => {
   it('shows Size as a read-only property column without treating it as a schema field', () => {

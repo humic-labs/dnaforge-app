@@ -1,5 +1,5 @@
-import type { Tab } from '../canvas/public/types';
-import { useCanvasStore } from '../canvas/public/store';
+import type { Tab } from '../canvas/types';
+import { useCanvasStore } from '../canvas/store';
 import { classifyTabSession } from '../canvas/public/tab-document-session';
 import { TrackViewSession } from './track-view-session';
 import type {

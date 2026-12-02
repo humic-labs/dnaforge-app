@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ImageViewerTab } from '../../components/ImageViewerTab';
 import { openDocument } from './open-document';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { resetImageViewLifecycleForTests } from './image-view-lifecycle';
 import { installAnalyticsFirehose } from '../../lib/analytics-firehose';
 import { sanitizeSdkEvent } from '@waypoint/analytics-policy';

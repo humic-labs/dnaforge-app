@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import {
   toUserMessage,
   userMessage,
@@ -13,8 +14,8 @@ import {
   type LimsImportPlan,
   type LimsRegistrySummaryPage,
   type LimsSchemaDefinitionView,
-} from '../../shared/lims';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import {
   createImportAttemptId,
@@ -24,8 +25,8 @@ import {
   trackImportFailed,
   trackImportStarted,
   type ImportFailureStage,
-} from '../import-wizard/public/import-telemetry';
-import { createTrackedEmptyWorkspace } from '../workspace-loader/public/workspace-created-telemetry';
+} from '../import-wizard/import-telemetry';
+import { createTrackedEmptyWorkspace } from '../workspace-loader/workspace-created-telemetry';
 import type { ImportDoorKind, WizardStep } from './components/LimsImportWizard';
 import { resolveImportSource } from './components/lims-import-source';
 import { copyTabularSourceIntoWorkspace } from './components/tabular-file-copy';
@@ -142,14 +143,10 @@ function syncReviewSubscription(reviewId: string | undefined): void {
           syncReviewSubscription(undefined);
           emitLimsRegistrationChanged();
           void reloadActiveRegistry();
-          window.dispatchEvent(
-            new CustomEvent('waypoint:workspace-files-changed', {
-              detail: {
+          emitDesktopEvent("waypoint:workspace-files-changed", {
                 workspaceRoot: document.workspaceRoot,
                 revealPath: document.receipt?.artifactPaths[0] ?? null,
-              },
-            })
-          );
+              });
         } else if (document.phase === 'cancelled') {
           useLimsImportSessionStore.setState({
             preview: null,
@@ -754,16 +751,12 @@ async function applySequenceFileImport(
   try {
     emitLimsRegistrationChanged();
     await reloadActiveRegistry();
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: {
+    emitDesktopEvent("waypoint:workspace-files-changed", {
           workspaceRoot: targetRoot,
           createdNewWorkspace: Boolean(createdWorkspaceName),
           createdWorkspaceName,
           revealPath: result.destPath,
-        },
-      })
-    );
+        });
     useLimsImportSessionStore.getState().signalExpandRegistry();
   } catch (error) {
     useLimsImportSessionStore.setState({
@@ -853,11 +846,7 @@ async function applyPrimerFileImport(currentPreview: LimsImportPlan): Promise<vo
   });
   emitLimsRegistrationChanged();
   await reloadActiveRegistry();
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-files-changed', {
-      detail: { workspaceRoot },
-    })
-  );
+  emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot });
   clearImportDraftState({ clearPendingSource: true });
   useLimsImportSessionStore.getState().signalExpandRegistry();
 }
@@ -925,11 +914,7 @@ async function applyProteinFileImport(currentPreview: LimsImportPlan): Promise<v
   emitLimsRegistrationChanged();
   try {
     await reloadActiveRegistry();
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: { workspaceRoot, revealPath: summary.artifactRelativePaths[0] ?? null },
-      })
-    );
+    emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot, revealPath: summary.artifactRelativePaths[0] ?? null });
   } catch (error) {
     useLimsImportSessionStore.setState({
       messageTone: 'error',
@@ -1212,14 +1197,10 @@ export async function importAllLimsWorkbookReviewTabs(): Promise<void> {
 
       const revealPath = firstArtifactPath ?? fileProvenance?.managedRelPath;
       if (revealPath) {
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', {
-            detail: {
+        emitDesktopEvent("waypoint:workspace-files-changed", {
               workspaceRoot,
               revealPath: revealPath ?? fileProvenance?.managedRelPath ?? null,
-            },
-          })
-        );
+            });
       }
       useLimsImportSessionStore.setState({ destinationRoot: null });
     }
@@ -1303,11 +1284,7 @@ export async function applyActiveLimsImport(): Promise<void> {
           message: toUserMessage(error, 'registry.refreshFailed'),
         });
       }
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot, revealPath: receipt.artifactPaths[0] ?? null },
-        })
-      );
+      emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot, revealPath: receipt.artifactPaths[0] ?? null });
       clearImportDraftState();
       useLimsImportSessionStore.getState().signalExpandRegistry();
       return;
@@ -1408,14 +1385,10 @@ export async function applyActiveLimsImport(): Promise<void> {
         message: toUserMessage(error, 'registry.importFailed'),
       });
       if (error instanceof EntityArtifactProjectionError) {
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', {
-            detail: {
+        emitDesktopEvent("waypoint:workspace-files-changed", {
               workspaceRoot,
               revealPath: error.artifactPaths[0] ?? null,
-            },
-          })
-        );
+            });
       }
       return;
     }
@@ -1451,14 +1424,10 @@ export async function applyActiveLimsImport(): Promise<void> {
 
     const revealPath = recorded.artifactPaths[0] ?? fileProvenance?.managedRelPath;
     if (revealPath) {
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: {
+      emitDesktopEvent("waypoint:workspace-files-changed", {
             workspaceRoot,
             revealPath,
-          },
-        })
-      );
+          });
     }
 
     clearImportDraftState({ clearPendingSource: true });

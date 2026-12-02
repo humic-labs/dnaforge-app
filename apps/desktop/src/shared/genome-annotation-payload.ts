@@ -4,11 +4,11 @@ import type {
   ResolvedGene,
   ResolvedTranscript,
 } from '@waypoint/genome-data';
-import { resolveTranscripts } from '../features/sequence/components/spliced-feature-resolver';
+import { resolveTranscripts } from './spliced-feature-resolver';
 import {
   isLayerIdentityAttributeKey,
   uniqueAnnotationLayerTypes,
-} from '../features/sequence/annotation-layer-identity';
+} from './annotation-layer-identity';
 
 const OVERVIEW_PRUNED_COMPONENT_TYPES = new Set([
   'exon',

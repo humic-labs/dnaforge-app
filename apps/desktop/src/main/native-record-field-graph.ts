@@ -7,7 +7,7 @@ import {
   type NativeWorkspaceManifestEntityV2,
 } from '../shared/native-workspace-manifest';
 import { scopedProjectionId } from '../shared/workspace-scoped-identity';
-import { limsLinkFromRow, type LimsLink, type LimsUpdateEntityInput } from '../shared/lims';
+import { limsLinkFromRow, type LimsLink, type LimsUpdateEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   assertRelationshipTypeExists,
   getLinkRowById,

@@ -1,24 +1,24 @@
 import { toolSuccess } from '../tool-result';
-import { designToolFailure, runDesignTool } from '../../ai/public/tools/design-tool-result';
+import { designToolFailure, runDesignTool } from '../../ai/tools/design-tool-result';
 import { z } from 'zod';
 import { useDesignStore } from '../../design/public/store';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import type {
   Structure3dAttrs,
   Structure3dSource,
-} from '../../page/public/embeds/structure3d/types';
-import { getStructureKey } from '../../page/public/embeds/structure3d/molstar/cache';
-import { getMolstarPropsFromAttrs } from '../../page/public/embeds/structure3d/utils/molstarPropsUtils';
-import { resolvePrimerTmModelForCall } from '../../ai/public/tools/configure-primer-tm';
+} from '../../page/embeds/structure3d/types';
+import { getStructureKey } from '../../page/embeds/structure3d/molstar/cache';
+import { getMolstarPropsFromAttrs } from '../../page/embeds/structure3d/utils/molstarPropsUtils';
+import { resolvePrimerTmModelForCall } from '../../ai/tools/configure-primer-tm';
 import {
   genomeSourceLocators,
   isRemoteGenomeSourceLocator,
-} from '../../ai/public/tools/import-genome-sources';
-import { externalFetchTool, externalFetchSchema } from '../../ai/public/tools/external-fetch';
+} from '../../ai/tools/import-genome-sources';
+import { externalFetchTool, externalFetchSchema } from '../../ai/tools/external-fetch';
 import {
   applyAssemblyEditableFieldValue,
   listAssemblyEditableFields,
-} from '../../junction-workbench/public/assembly-field-adapter';
+} from '../../junction-workbench/assembly-field-adapter';
 import { isRegisteredStructureAgentVisible } from '../structure-tools/visibility';
 import { handleSeqListAnnotations } from '../sequence-tools';
 import { RendererCapability, RendererToolExecutionContext, RendererMcpAnnotations } from './types';

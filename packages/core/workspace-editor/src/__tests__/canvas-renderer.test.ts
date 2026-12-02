@@ -5,7 +5,7 @@ import { renderSequence, type RenderSequenceParams } from '../canvas-renderer';
 import { drawRuler } from '../canvas-drawing';
 import { DEFAULT_EDITOR_CONFIG } from '../types';
 import type { ClassifiedCDS, Layout2DRow, LinePositions } from '../types';
-import { cdsReplacementZoomPresentation } from '@waypoint/platform';
+import { cdsReplacementZoomPresentation } from '@waypoint/sequence-utils/rendering';
 
 function createMinimalParams(overrides: Partial<RenderSequenceParams> = {}): RenderSequenceParams {
   return {

@@ -10,9 +10,9 @@ import {
   type LinkAssemblyPrimerOligosInput,
   type LinkAssemblyPrimerOligosResult,
 } from '../../assembly/public/saved-primer-oligos';
-import type { SavedOligoSnapshot } from '../../design/public/saved-primer-links';
+import type { SavedOligoSnapshot } from '../../design/saved-primer-links';
 import type { DesignPrimerPair, SequenceDesign } from '../../design/public/types';
-import { isLimsEntityOpened, openLimsEntity } from '../../lims/public/open-entity';
+import { isLimsEntityOpened, openLimsEntity } from '../../lims/open-entity';
 
 export interface AssemblyPrimerOligoMessage {
   text: string;

@@ -1,5 +1,5 @@
 import React, { useRef, useState, useCallback, useMemo, useEffect } from 'react';
-import { SEQUENCE_FONT_FAMILY } from '@waypoint/platform';
+import { SEQUENCE_FONT_FAMILY } from '@waypoint/sequence-utils/rendering';
 import type { MSATrackData, RefCoordBase, InsertionMarker } from './msa-utils';
 import { CHANGE_COLORS } from './types';
 

@@ -3,14 +3,14 @@ import {
   toolSuccess,
   toolFailure,
   type ToolOperationResult,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import { POLYMER_CONTEXT_OMISSION_GUIDANCE } from '../../../shared/molecular-presentation-override';
 import {molecularDocumentReferenceSchema} from '../../../shared/molecular-document-reference';
 import { MOLECULAR_EXPLANATORY_VIEW_GUIDANCE } from '../molecular-explanatory-view-guidance';
 import { molecularHydrogenRequestForTurn } from '../molecular-hydrogen-request';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import type * as StructureOperations from '../../agent-bridge/public/structure-tools';
+import type * as StructureOperations from '../../agent-bridge/structure-tools/index';
 import {
   molActivateViewSchema,
   molAlignStructuresSchema,
@@ -19,7 +19,7 @@ import {
   molSaveViewSchema,
   molSelectStoryStepSchema,
   molShowInteractionContextSchema,
-} from '../../agent-bridge/public/structure-tools/contracts';
+} from '../../agent-bridge/structure-tools/contracts';
 
 export {
   molActivateViewSchema,
@@ -57,7 +57,7 @@ export function createMolAlignStructuresTool(
       input: unknown,
       options?: { signal?: AbortSignal }
     ): Promise<ToolOperationResult> =>
-      (await import('../../agent-bridge/public/structure-tools')).handleMolAlignStructures(
+      (await import('../../agent-bridge/structure-tools/index')).handleMolAlignStructures(
         input,
         options
       ),
@@ -79,7 +79,7 @@ export function createMolActivateViewTool() {
       'Activate an already-open structure tab by its exact structureViewId so subsequent scene commands address that view. This does not fetch or replace coordinates. After activation, retry mol_get_scene if the pane reports PLUGIN_NOT_READY while its saved scene loads.',
     inputSchema: molActivateViewSchema,
     execute: async (input, options) => {
-      const mod = await import('../../agent-bridge/public/structure-tools');
+      const mod = await import('../../agent-bridge/structure-tools/index');
       return options?.abortSignal
         ? mod.handleMolActivateView(input, { signal: options.abortSignal })
         : mod.handleMolActivateView(input);
@@ -104,7 +104,7 @@ export function createMolSaveViewTool() {
     description: MOL_SCENE_TOOL_DESCRIPTIONS.saveView,
     inputSchema: molSaveViewSchema,
     execute: async (input, options) => {
-      const mod = await import('../../agent-bridge/public/structure-tools');
+      const mod = await import('../../agent-bridge/structure-tools/index');
       return options?.abortSignal
         ? mod.handleMolSaveView(input, { signal: options.abortSignal })
         : mod.handleMolSaveView(input);
@@ -128,7 +128,7 @@ export function createMolSaveToNotebookTool() {
     inputSchema: molSaveToNotebookSchema,
     execute: async (input) => {
       try {
-        const { captureMolecularPresentationToNotebook } = await import('../../page/public/molecular-presentation-notebook');
+        const { captureMolecularPresentationToNotebook } = await import('../../page/molecular-presentation-notebook');
         const result = await captureMolecularPresentationToNotebook(input.referenceId ?? input.documentReference!.revisionId, {
           documentReference:input.documentReference,
           pageId: input.notebookPageId, newNotebookTitle: input.newNotebookTitle, workspaceRoot: input.workspaceRoot,
@@ -150,9 +150,9 @@ export function createMolSaveToNotebookTool() {
 }
 const defaultDependencies: SceneToolDependencies = {
   getScene: async (input, options) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolGetScene(input, options),
+    (await import('../../agent-bridge/structure-tools/index')).handleMolGetScene(input, options),
   applyScene: async (input, userHydrogenRequest, context) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolApplyScene(
+    (await import('../../agent-bridge/structure-tools/index')).handleMolApplyScene(
       input,
       undefined,
       userHydrogenRequest,
@@ -201,7 +201,7 @@ interface InteractionContextToolDependencies {
 
 const defaultInteractionContextDependencies: InteractionContextToolDependencies = {
   showInteractionContext: async (input, options) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolShowInteractionContext(
+    (await import('../../agent-bridge/structure-tools/index')).handleMolShowInteractionContext(
       input,
       options
     ),
@@ -226,7 +226,7 @@ export function createMolSelectStoryStepTool() {
       'Show one step of the active standard MolViewSpec story in the existing protein tab. The zero-based index selects its authored camera and appearance, then returns the active step after native rendering. Use mol_get_scene to inspect step titles and indices. This does not open another structure.',
     inputSchema: molSelectStoryStepSchema,
     execute: async (input, options) => {
-      const mod = await import('../../agent-bridge/public/structure-tools');
+      const mod = await import('../../agent-bridge/structure-tools/index');
       return options?.abortSignal
         ? mod.handleMolSelectStoryStep(input, { signal: options.abortSignal })
         : mod.handleMolSelectStoryStep(input);

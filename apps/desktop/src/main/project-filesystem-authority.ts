@@ -13,7 +13,7 @@ import {
   registerAdmittedProjectRoot,
 } from './admitted-project-roots';
 import { dirname, join } from 'node:path';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { ResolveProjectRootRequest, ResolvedProjectRoot } from '../shared/workspace-git-types';
 import {
   MANAGED_WORKSPACE_MARKER,

@@ -39,7 +39,7 @@ vi.mock('../page/embeds/structure3d/utils/structureData', () => ({
   ),
 }));
 
-vi.mock('../page/public/embeds/structure3d/api/structure-service-client', () => ({
+vi.mock('../page/embeds/structure3d/api/structure-service-client', () => ({
   validateAlphaFoldId: vi.fn(async (accession: string) => ({
     valid: true,
     providerIdentityKey: `AF:${accession.toUpperCase()}:F1:V6:MODEL:AF-${accession.toUpperCase()}-F1-model_v6`,

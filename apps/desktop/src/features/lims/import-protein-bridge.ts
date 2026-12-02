@@ -1,4 +1,4 @@
-import { recordProtein, ProteinProjectionError } from '../proteins/public/record-proteins';
+import { recordProtein, ProteinProjectionError } from '../proteins/record-proteins';
 import { gitCommitPaths, isGitRepo } from '../workspace/public/git';
 import { persistImportSet } from './import-set';
 import { resolveEntityArtifactSchemaFields } from './record-entity-artifact';

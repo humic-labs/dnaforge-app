@@ -174,6 +174,12 @@ import { molecularDocumentsContract } from '../shared/ipc/molecular-documents.co
 import { internalFixturesContract } from '../shared/ipc/internal-fixtures.contract';
 import { workspaceNativeDocumentsContract } from '../shared/ipc/workspace-native-documents.contract';
 import { agentSdkMcpHttpListenerContract } from '../shared/ipc/agent-sdk-mcp-http-listener.contract';
+import { hostedAiGatewayContract } from '../shared/ipc/hosted-ai-gateway.contract';
+import { fsPackagesContract } from '../shared/ipc/fs-packages.contract';
+import { convertFileSrcContract } from '../shared/ipc/convert-file-src.contract';
+import { runtimeProvenanceContract } from '../shared/ipc/runtime-provenance.contract';
+import { diagnosticsContract } from '../shared/ipc/diagnostics.contract';
+import { entityReconcileContract } from '../shared/ipc/entity-reconcile.contract';
 
 const runtimeProfile: RuntimeProfile = Object.freeze(
   createElectronRuntimeProfile(process.argv, process.env)
@@ -250,7 +256,6 @@ const nativeWheelMetadata = process.argv.includes('--dnaforge-native-wheel-metad
 const api = {
   terminal: {
     ...createClient(terminalContract),
-    focus: (id: string | null): Promise<void> => rendererIpc.invoke('terminal:focus', id),
     paste: (id: string, warnMultiline: boolean): Promise<string> => {
       const navigator: unknown = Reflect.get(globalThis, 'navigator');
       const activation =
@@ -275,8 +280,8 @@ const api = {
   runtime: {
     ...createClient(runtimeContract),
     ...createClient(runtimeMemoryPressureOverrideContract),
+    ...createClient(runtimeProvenanceContract),
     getProfile: (): RuntimeProfile => runtimeProfile,
-    getProvenance: (): Promise<RuntimeProvenance> => rendererIpc.invoke('runtime:getProvenance'),
   },
   molecularCatalog: createClient(molecularCatalogContract),
   molecularData: createClient(molecularDataContract),
@@ -288,30 +293,13 @@ const api = {
   scientificObjects: createClient(scientificObjectsContract),
   fileAssociations: createClient(fileAssociationsContract),
 
-  reportRendererError: (payload: {
-    errorClass: string;
-    source: 'error' | 'unhandledrejection';
-  }): void => rendererIpc.send('diagnostics:renderer-error', payload),
+  ...createClient(diagnosticsContract),
 
-  sendBreadcrumbs: (lines: string[]): void => rendererIpc.send('diagnostics:breadcrumbs', lines),
-
-  db: {
-    ...createClient(dbContract),
-    select: <T>(sql: string, params?: SqliteIpcValue[]): Promise<T> =>
-      rendererIpc.invoke('db:select', sql, params) as Promise<T>,
-    createChatTurnWithUserMessage: (input: CreateChatTurnWithUserMessageRequest): Promise<void> =>
-      rendererIpc.invoke('db:createChatTurnWithUserMessage', input),
-    commitChatTurnTerminalState: (
-      input: CommitChatTurnTerminalStateRequest
-    ): Promise<CommitChatTurnTerminalStateResult> =>
-      rendererIpc.invoke('db:commitChatTurnTerminalState', input),
-    deleteConversation: (id: string): Promise<void> =>
-      rendererIpc.invoke('db:deleteConversation', id),
-    deleteMessage: (id: string): Promise<void> => rendererIpc.invoke('db:deleteMessage', id),
-  },
+  db: createClient(dbContract),
 
   importReview: createClient(importReviewContract),
   entityDiscovery: createClient(entityDiscoveryContract),
+  entityReconcile: createClient(entityReconcileContract),
   notebook: createClient(notebookContract),
   administration: createClient(administrationContract),
   lims: { ...createClient(limsContract), ...createClient(primerArtifactContract) },
@@ -320,6 +308,7 @@ const api = {
     ...createClient(sequenceAlignmentHistoryContract),
     ...createClient(fsContract),
     ...createClient(fsInlineReferenceTargetContract),
+    ...createClient(fsPackagesContract),
     writeWorkspaceBinaryFileAtomic: (
       input: WorkspaceBinaryFileAtomicWriteInput
     ): Promise<WorkspaceTextFileAtomicWriteResult> =>
@@ -336,43 +325,6 @@ const api = {
         .then((response: WorkspaceTextFileAtomicWriteResponse) =>
           unwrapWorkspaceTextFileAtomicWriteResponse(response)
         ),
-    publishNotebookPackageV2InMain: (
-      input: SerializablePublishNotebookPackageInput
-    ): Promise<PublishNotebookPackageResult> =>
-      rendererIpc.invoke('fs:publishNotebookPackageV2', input),
-    migrateNotebookPackageAtPathInMain: (
-      input: MigrateNotebookPackageAtPathInput
-    ): Promise<PublishNotebookPackageResult | null> =>
-      rendererIpc.invoke('fs:migrateNotebookPackageAtPath', input),
-    prepareNotebookPackageRenameInMain: (
-      input: Omit<PrepareNotebookPackageRenameInput, 'now'>
-    ): Promise<void> => rendererIpc.invoke('fs:prepareNotebookPackageRename', input),
-    recoverNotebookPackageRenameIfNeededInMain: (
-      input: RecoverNotebookPackageRenameInput
-    ): Promise<PublishNotebookPackageResult | null> =>
-      rendererIpc.invoke('fs:recoverNotebookPackageRenameIfNeeded', input),
-    packageSequenceFile: (
-      filePath: string,
-      options?: { overwritePackageRoot?: string; requireConverted?: boolean }
-    ): Promise<{
-      productPath: string;
-      packageRoots: string[];
-      converted: boolean;
-      skippedReason: string | null;
-    }> => rendererIpc.invoke('fs:packageSequenceFile', filePath, options),
-    createPackageScratch: (
-      packageRoot: string,
-      mutationToken?: string
-    ): Promise<PackageScratchLeaseSet> =>
-      rendererIpc.invoke('fs:createPackageScratch', packageRoot, mutationToken),
-    removePackageScratch: (cleanupToken: string): Promise<void> =>
-      rendererIpc.invoke('fs:removePackageScratch', cleanupToken),
-    renamePackageScratchMember: (
-      cleanupToken: string,
-      oldPath: string,
-      newPath: string
-    ): Promise<void> =>
-      rendererIpc.invoke('fs:renamePackageScratchMember', cleanupToken, oldPath, newPath),
   },
 
   pdf: createClient(pdfContract),
@@ -446,10 +398,7 @@ const api = {
 
   tracing: createClient(tracingContract),
 
-  shell: {
-    ...createClient(shellContract),
-    getGitReadLifecycleSnapshot: () => rendererIpc.invoke('shell:getGitReadLifecycleSnapshot'),
-  },
+  shell: createClient(shellContract),
 
   clipboard: createClient(clipboardContract),
   googleSheets: createClient(googleSheetsContract),
@@ -549,36 +498,9 @@ const api = {
 
   agentSdk: {
     ...createClient(agentSdkMcpHttpListenerContract),
-    ...createClient(agentSdkContract),
-    detect: (pathOverrides?: AgentCliPathOverridesShape): Promise<AgentSdkDetectionShape> =>
-      rendererIpc.invoke('agentSdk:detect', pathOverrides),
-    getHelperLifecycleSnapshot: (): Promise<AgentHelperLifecycleSnapshot> =>
-      rendererIpc.invoke('agentSdk:getHelperLifecycleSnapshot'),
-    getExternalMcpRegistration: (): Promise<ExternalMcpRegistrationSnapshot> =>
-      rendererIpc.invoke('agentSdk:getExternalMcpRegistration'),
-    refreshExternalMcpRegistration: (): Promise<ExternalMcpRegistrationSnapshot> =>
-      rendererIpc.invoke('agentSdk:refreshExternalMcpRegistration'),
-    probeMatrix: (): Promise<AgentProviderProbeShape[]> =>
-      rendererIpc.invoke('agentSdk:probeMatrix'),
-    cancelQuery: (queryId: string): Promise<AgentCancelQueryResultShape> =>
-      rendererIpc.invoke('agentSdk:cancelQuery', queryId),
-    authenticate: (
-      transport: AgentTransport,
-      options?: AgentAuthOptionsShape
-    ): Promise<AgentAuthResultShape> =>
-      rendererIpc.invoke('agentSdk:authenticate', transport, options),
-    query: (
-      transport: AgentTransport,
-      prompt: string,
-      options?: AgentQueryOptionsShape
-    ): Promise<AgentQueryResultShape> =>
-      rendererIpc.invoke('agentSdk:query', transport, prompt, options),
-    ...(hasDisposableE2eScenarioProfile
-      ? {
-          getMcpBridgeLaunchForTest: (): Promise<AgentMcpServerLaunchShape> =>
-            rendererIpc.invoke('agentSdk:getMcpBridgeLaunchForTest'),
-        }
-      : {}),
+    ...createClient(agentSdkContract, {
+      include: { getMcpBridgeLaunchForTest: hasDisposableE2eScenarioProfile },
+    }),
   },
 
   agentSession: createClient(agentSessionContract),
@@ -597,14 +519,7 @@ const api = {
 
   hostedAi: {
     ...createClient(hostedAllowanceContract),
-    prepareContribution: (
-      request: HostedAiContributionGateRequest
-    ): Promise<HostedAiContributionGateResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_PREPARE_CONTRIBUTION_CHANNEL, request),
-    getRouteAvailability: (): Promise<HostedAiRouteAvailabilityResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_GET_ROUTE_AVAILABILITY_CHANNEL),
-    requestRawTraceDeletion: (): Promise<HostedAiRawTraceDeletionResult> =>
-      rendererIpc.invoke(HOSTED_AI_GATEWAY_REQUEST_RAW_TRACE_DELETION_CHANNEL),
+    ...createClient(hostedAiGatewayContract),
   },
 
   hostedCodex: createClient(hostedCodexContract),
@@ -659,11 +574,6 @@ const api = {
       rendererIpc.on('cloudSync:replicaApplied', subscription);
       return () => rendererIpc.removeListener('cloudSync:replicaApplied', subscription);
     },
-    listWorkspaceHistory: (
-      remoteWorkspaceId: string,
-      options?: WorkspaceSyncHistoryOptions
-    ): Promise<unknown> =>
-      rendererIpc.invoke('cloudSync:listWorkspaceHistory', remoteWorkspaceId, options),
   },
 
   benchlingMigration: {
@@ -756,8 +666,7 @@ const api = {
     ...createClient(analyticsContract),
   },
 
-  convertFileSrc: (filePath: string): Promise<string> =>
-    rendererIpc.invoke('fs:convertFileSrc', filePath),
+  ...createClient(convertFileSrcContract),
 
   getPathForFile: getPathForNativeFile,
 };

@@ -1,12 +1,12 @@
 import { throwStructureError } from './errors';
-import type { StructureRef } from '../../structure-drawer/public/types/structure-drawer';
+import type { StructureRef } from '../../structure-drawer/types/structure-drawer';
 import type {
   Structure3dAttrs,
   Structure3dSource,
-} from '../../page/public/embeds/structure3d/types';
-import { getStructureKey } from '../../page/public/embeds/structure3d/viewerCache';
-import { getMolstarPropsFromAttrs } from '../../page/public/embeds/structure3d/utils/molstarPropsUtils';
-import { structureKeyOverrideForAttrs } from '../../page/public/embeds/structure3d/utils/structureSourceIdentity';
+} from '../../page/embeds/structure3d/types';
+import { getStructureKey } from '../../page/embeds/structure3d/viewerCache';
+import { getMolstarPropsFromAttrs } from '../../page/embeds/structure3d/utils/molstarPropsUtils';
+import { structureKeyOverrideForAttrs } from '../../page/embeds/structure3d/utils/structureSourceIdentity';
 import type { StructureSourceInput } from './contracts';
 
 export const URL_ALLOWED_HOSTS: ReadonlySet<string> = new Set([

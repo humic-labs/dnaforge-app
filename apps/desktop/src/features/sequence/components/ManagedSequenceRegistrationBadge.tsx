@@ -1,11 +1,11 @@
 import { toUserMessage, userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { useEffect, useState } from 'react';
-import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   LimsRegistrationStatusBadge,
   type LimsBadgeStatus,
 } from '../../lims/public/registration-badge';
-import { subscribeLimsRegistrationChanged } from '../../lims/public/events';
+import { subscribeLimsRegistrationChanged } from '../../lims/events';
 import { managedSequenceRepository } from '../managed-sequence-repository';
 
 type ManagedRegistrationState = {

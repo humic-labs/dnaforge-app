@@ -1,4 +1,4 @@
-import { CDS_GLYPH_STYLE, TRANSCRIPT_INTRON_STYLE } from '@waypoint/platform';
+import { CDS_GLYPH_STYLE, TRANSCRIPT_INTRON_STYLE } from '@waypoint/sequence-utils/rendering';
 import { compoundCdsOutlineCommands } from './compound-cds-outline';
 import { interactionOutlineStrokeStyle } from './indexed-annotation-draft-outlines';
 

@@ -5,11 +5,11 @@ import {
   acknowledgeManagedSequenceRename,
 } from '../public/managed-sequence-rename';
 import type { AnnotatedSequence, GeneticCodeSpec } from '@waypoint/sequence-utils';
-import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { SequencePresentation } from '../../../shared/sequence-presentation';
 import type { SequencePackageDocument } from '../../../db/sequence-package';
 import type { BackboneSegment } from '@waypoint/plasmid-viewer';
-import type { AcceptedAssemblySidecarPayload } from '../../assembly/public/accepted-types';
+import type { AcceptedAssemblySidecarPayload } from '../../assembly/accepted-types';
 import { EntityDetails } from '../../entity-details/public/EntityDetails';
 
 interface SequenceMetadataDrawerProps {

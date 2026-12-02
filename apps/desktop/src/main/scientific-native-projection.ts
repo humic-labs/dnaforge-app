@@ -16,13 +16,13 @@ import {
 import { defineScientificDocument } from '@waypoint/scientific-objects';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { parseEntityArtifact } from '../shared/entity-artifact';
+import { parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import {
   limsEntityFromRow,
   limsLinkFromRow,
   type LimsEntityRow,
   type LimsLinkRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   insertAuditEvent,
   linkLimsEntitiesOrExistingInsideTx,
@@ -35,8 +35,8 @@ import {
 import { archiveLimsEntityInsideTx, restoreLimsEntityInsideTx } from './lims-entity-lifecycle';
 import { tombstoneLimsLinkInsideTx } from './lims-import';
 import { ScientificObjectStore } from './scientific-object-store';
-import { nativeRecord } from './scientific-native-json';
-import { parseNativeStrainRelationships } from './scientific-native-references';
+import { nativeRecord } from '@waypoint/scientific-artifacts/native-json';
+import { parseNativeStrainRelationships } from '@waypoint/scientific-artifacts/native-references';
 import { assertLimsSafetyNotQuarantined } from './lims-safety-quarantine';
 import { readAcceptedSequencePackage } from './scientific-sequence-package';
 import {
@@ -53,7 +53,7 @@ import { projectSequencePackageRegistryFields } from '../db/sequence-package-reg
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 const actor = 'scientific-objects';
 function geneticCodeAnnotations(

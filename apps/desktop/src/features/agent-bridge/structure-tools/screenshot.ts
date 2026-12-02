@@ -1,4 +1,4 @@
-import type { ActiveMolstarViewer } from '../../page/public/embeds/structure3d/viewerCache';
+import type { ActiveMolstarViewer } from '../../page/embeds/structure3d/viewerCache';
 import { throwStructureError } from './errors';
 
 export const MAX_SCREENSHOT_BYTES = 500 * 1024;

@@ -2,7 +2,7 @@ import {
   createRegistryRecordsTool,
   registryRecordsSchema,
   registryRecordsOutputSchema,
-} from '../../ai/public/tools/registry-records';
+} from '../../ai/tools/registry-records';
 import {
   limsGetEntitySchema,
   limsGetEntityOutputSchema,
@@ -23,13 +23,13 @@ import {
   limsResolveOpenTargetSchema,
   limsResolveOpenTargetOutputSchema,
   limsResolveOpenTargetTool,
-} from '../../ai/public/tools/lims';
+} from '../../ai/tools/lims';
 import { resultSdkRendererTool, defineRendererToolCatalog } from './types';
 import {
   createEntityDiscoveryTool,
   entityDiscoveryToolSchema,
   entityDiscoveryToolOutputSchema,
-} from '../../ai/public/tools/entity-discovery';
+} from '../../ai/tools/entity-discovery';
 
 export const registryTools = defineRendererToolCatalog({
   entity_discovery: {

@@ -10,7 +10,7 @@ import {
   type PrimerRestoreBinding,
 } from '../shared/primer-artifacts/primer-source-history';
 import { readBoundPrimerArtifact } from '../shared/primers/primer-artifact';
-import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { assertPhysicalPackageMember } from './workspace-git/package-member-boundary';
 import { readLooseBlobContentIdentity } from './workspace-git/blob-content-identity';
 import { readBlobBytesAtCommit } from './workspace-git';

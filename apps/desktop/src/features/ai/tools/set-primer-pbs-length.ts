@@ -24,20 +24,20 @@
                                             
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
-import { primerPbsLengthRange } from '../../design/public/algorithms/draft-assembly';
-import { getEffectiveDesignRegions } from '../../design/public/restriction-digest';
+import { primerPbsLengthRange } from '../../design/algorithms/draft-assembly';
+import { getEffectiveDesignRegions } from '../../design/restriction-digest';
 import { useDesignStore } from '../../design/public/store';
 import {
   ensureAssemblyWorkbenchIdentity,
   getPrimerIdentity,
-} from '../../junction-workbench/public/AssemblyWorkbenchIdentity';
+} from '../../junction-workbench/AssemblyWorkbenchIdentity';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../../junction-workbench/public/AssemblyWorkbenchReducer';
+} from '../../junction-workbench/AssemblyWorkbenchReducer';
 import type { DesignPrimer, SequenceDesign } from '../../design/public/types';
 import { createDesignMutationClaim } from './agent-mutation';
 

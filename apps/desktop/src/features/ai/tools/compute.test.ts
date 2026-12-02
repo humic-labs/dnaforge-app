@@ -183,7 +183,7 @@ import {
   computeValidateTool,
 } from './compute';
 import { computeTools } from '../../agent-bridge/catalog/compute';
-import { assertToolOperationResult } from '../../agent-bridge/public/tool-result';
+import { assertToolOperationResult } from '../../agent-bridge/tool-result';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 
 type Exec<T> = (args: T, ctx: Record<string, unknown>) => Promise<unknown>;

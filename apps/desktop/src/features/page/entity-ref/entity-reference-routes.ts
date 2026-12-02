@@ -7,12 +7,12 @@ import {
 import { inferCatalogFileKind } from '../../../shared/catalog-file-kind';
 import { platform } from '../../../platform';
 import { usePageStore } from '../store';
-import { openDocument } from '../../document-opening/public/open-document';
+import { openDocument } from '../../document-opening/open-document';
 import type { openSelectedDocument } from '../../document-opening/public/open-selected-document';
-import type { OpenSequenceFileOptions } from '../../sequence/public/openSequenceFile';
-import type { DocumentOpenResult } from '../../canvas/public/document-presentation';
-import type { TabType } from '../../canvas/public/types';
-import { useCanvasStore } from '../../canvas/public/store';
+import type { OpenSequenceFileOptions } from '../../sequence/openSequenceFile';
+import type { DocumentOpenResult } from '../../canvas/document-presentation';
+import type { TabType } from '../../canvas/types';
+import { useCanvasStore } from '../../canvas/store';
 import { getTabTypeForFile } from '../../../utils/fileTypes';
 import {
   isAbsolutePath,
@@ -23,7 +23,7 @@ import {
   type WorkspaceFolderRef,
 } from '../../../shared/resolve-entity-path';
 import { findPrimerRegistryEntityId } from '../../../db/primer-reference-search';
-import { getCanonicalOligoEntity } from '../../primers/public/primer-references';
+import { getCanonicalOligoEntity } from '../../primers/primer-references';
 import { planReferenceResolution } from './plan-reference-resolution';
 import { resolvePageReference } from './resolve-page-reference';
 import { getSequenceWithPath } from '../../../db';
@@ -39,7 +39,7 @@ import {
   type NativeCatalogDestination,
 } from '../../../services/native-catalog-destination';
 import { resolveMigrationSequenceDestinationPath } from '../../../services/legacy-migration-sequence-destination';
-import { isLimsEntityOpened, openLimsEntity } from '../../lims/public/open-entity';
+import { isLimsEntityOpened, openLimsEntity } from '../../lims/open-entity';
 import { waitForWorkspaceReconcileIdle } from '../../../services/workspace-reconcile-lifecycle';
 import type { ReferenceFailure, ReferenceIntent } from './reference-workflow';
 import {

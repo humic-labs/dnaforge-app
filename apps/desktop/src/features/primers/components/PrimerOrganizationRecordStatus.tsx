@@ -4,7 +4,7 @@ import { getCatalogFileForPath, getWorkspaceRootById } from '../../../db/workspa
 import {
   normalizePathForBoundary,
   resolveContainingPathBoundary,
-} from '../../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { OrganizationRegistrySavedRecordResolutionRequest } from '../../../shared/org-registry-sync';
 import { useAuthStore } from '../../../stores/auth-store';
 import { useProjectEditFolders } from '../../workspace-loader/public/use-project-edit-folders';
@@ -13,7 +13,7 @@ import {
   SavedRecordOrganizationStatus,
   useOrganizationRecordSync,
 } from '../../lims/public/organization-record-status';
-import { emitLimsRegistryChanged } from '../../lims/public/events';
+import { emitLimsRegistryChanged } from '../../lims/events';
 import { primerServices } from '../primer-services';
 import type { ReadPrimerArtifactResult } from '../primer-artifact-service';
 

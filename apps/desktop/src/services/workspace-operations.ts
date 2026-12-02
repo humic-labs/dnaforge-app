@@ -7,7 +7,7 @@ import { migrateDatabaseOnlyNotebooksForWorkspace } from '../db/workspace-artifa
 import { findWorkspaceRootForPath } from '../db/workspace-catalog';
 import { recordWorkspaceIndex } from '../features/workspace-loader/workspace-telemetry';
 import { notifyGitStatusChanged } from '../hooks/useGitStatus';
-import { stripTrailingSep } from '../shared/path-boundary';
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { isBrowserOnly } from '../utils/environment';
@@ -26,7 +26,7 @@ import {
   reportPrimerReconcileFailures,
 } from './workspace-reconcile-report';
 import { notifyWorkspaceReconciled } from './workspace-reconciled-event';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export type WorkspaceDisplayDelivery = 'required' | 'optional';
 

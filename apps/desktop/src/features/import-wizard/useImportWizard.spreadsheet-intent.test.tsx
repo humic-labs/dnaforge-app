@@ -35,7 +35,7 @@ vi.mock('../../stores/workspaceStore', () => ({
 vi.mock('./build-import-wizard-state', () => ({ buildImportWizardState: mocks.buildState }));
 vi.mock('./run-import-flow', () => ({ runImportFlow: mocks.runImportFlow }));
 vi.mock('./run-tabular-import-flow', () => ({ runTabularImportFlow: mocks.runTabularImportFlow }));
-vi.mock('../lims/public/lims-import-launch-store', () => ({
+vi.mock('../lims/lims-import-launch-store', () => ({
   openLimsImportFromSharedPicker: mocks.openEntityImport,
 }));
 vi.mock('../../db/workspace-catalog', () => ({ findWorkspaceRootForPath: vi.fn() }));

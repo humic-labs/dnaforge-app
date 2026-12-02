@@ -9,7 +9,7 @@ import {
   type DnaSequenceTopology,
   type FileDnaSequenceRef,
   type LimsEntity,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { getEntityRowById } from './lims-engine-core';
 import { ScientificObjectStore } from './scientific-object-store';
 import { defineScientificDocument } from '@waypoint/scientific-objects';

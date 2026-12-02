@@ -1,6 +1,6 @@
 import { userMessagePayload, userMessagePayloadFromError } from '@waypoint/user-messages';
 import { z } from 'zod';
-import { ActiveMolstarViewerError } from '../../page/public/embeds/structure3d/viewerCache';
+import { ActiveMolstarViewerError } from '../../page/embeds/structure3d/viewerCache';
 import { MolViewSpecSceneError } from '../../page/public/embeds/structure3d/molstar/molViewSpec';
 import { toolFailure, type ToolFailure } from '../tool-result';
 import { isRendererToolError, throwStructureError } from './errors';

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, it, expect } from 'vitest';
-import { registrationStatusLabel, LIMS_REGISTRATION_STATUSES } from './lims';
+import { registrationStatusLabel, LIMS_REGISTRATION_STATUSES } from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('registrationStatusLabel ', () => {
   it('relabels the benign drift state as "edited", never "drifted"', () => {

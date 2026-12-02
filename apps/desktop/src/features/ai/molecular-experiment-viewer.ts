@@ -1,6 +1,6 @@
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
-import { structureKeyOverrideForAttrs } from '../page/public/embeds/structure3d/utils/structureSourceIdentity';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
+import { structureKeyOverrideForAttrs } from '../page/embeds/structure3d/utils/structureSourceIdentity';
 import {
   deleteCachedViewer,
   getViewerCacheKey,
@@ -9,8 +9,8 @@ import {
   unregisterActiveWrapper,
   viewerCache,
   type CachedViewer,
-} from '../page/public/embeds/structure3d/molstar/cache';
-import { createViewerContainer } from '../page/public/embeds/structure3d/molstar/createViewer';
+} from '../page/embeds/structure3d/molstar/cache';
+import { createViewerContainer } from '../page/embeds/structure3d/molstar/createViewer';
 import {
   getMolViewSpecScene,
   loadMolViewSpecScene,

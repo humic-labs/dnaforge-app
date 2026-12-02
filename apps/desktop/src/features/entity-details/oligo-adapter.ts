@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import {
   toUserMessage,
   userMessage,
@@ -24,20 +25,20 @@ import {
   resumePrimerArtifactSave,
   PrimerAcceptedSavePendingError,
   updatePrimerArtifactContent,
-} from '../primers/public/primer-artifact-service';
+} from '../primers/primer-artifact-service';
 import {
   primerSequenceValidationMessage,
   validatePrimerSequence,
-} from '../primers/public/primer-validation';
-import { parseIdtOligoNotation } from '../primers/public/oligo-modifications';
-import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '../primers/public/primer-schema-contract';
-import { getLimsSchemas } from '../lims/public/operations';
+} from '../primers/primer-validation';
+import { parseIdtOligoNotation } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
+import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '@waypoint/scientific-artifacts/shared/primers/primer-schema-contract';
+import { getLimsSchemas } from '../lims/operations';
 import {
   primerArtifactMetadataFields,
   type PrimerEntitySchemaSnapshot,
 } from '../primers/public/primer-artifact';
 import { confirmDialog } from '../../components/confirm-dialog-store';
-import type { LimsRegistryPreview } from '../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import type { EntityDetailsDefinition, EntityDetailsValues } from './types';
 
 export async function oligoDefinition(
@@ -207,13 +208,9 @@ export async function oligoDefinition(
           entityFields: { ...loaded.artifact.entity?.fields, ...changed },
         };
         const notifySaved = async () => {
-          window.dispatchEvent(
-            new CustomEvent('waypoint:workspace-files-changed', {
-              detail: { workspaceRoot: owningWorkspaceRoot, revealPath: file.path },
-            })
-          );
+          emitDesktopEvent("waypoint:workspace-files-changed", { workspaceRoot: owningWorkspaceRoot, revealPath: file.path });
           if (next.notation !== scientific.notation) {
-            const { primerServices } = await import('../primers/public/primer-services');
+            const { primerServices } = await import('../primers/primer-services');
             for (const sequenceId of new Set(
               loaded.resolvedBindings.map((binding) => binding.sequenceId)
             ))

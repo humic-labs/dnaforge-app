@@ -7,7 +7,7 @@ import {
 } from '@waypoint/genome-data';
 
 import type { IndexedGenomeManifest, IndexedGenomeTabState } from '../../shared/indexed-genome';
-import { createPlatformIndexedGenomeDataSource } from '../../shared/platform-indexed-genome-data-source';
+import { createPlatformIndexedGenomeDataSource } from '../../lib/platform-indexed-genome-data-source';
 import {
   projectIndexedAssemblyLiveViewport,
   projectIndexedLiveViewport,

@@ -12,7 +12,7 @@ vi.mock('../scientific-document/public/read-desktop-scientific-document', () => 
 vi.mock('../../platform', () => ({
   platform: () => ({ compute: { findJob: mocks.findJob } }),
 }));
-vi.mock('../molecular-documents/public/services', () => ({
+vi.mock('../molecular-documents/services', () => ({
   readMolecularDocument: mocks.readView,
 }));
 vi.mock('./prediction-coordinates', () => ({
@@ -21,7 +21,7 @@ vi.mock('./prediction-coordinates', () => ({
 
 import { loadInspectionPrediction } from './inspection-prediction';
 import { buildDefaultMolecularDocument } from '../../shared/default-molecular-view';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 
 const PDB = 'ATOM      1  CA  MET A   1       0.000   0.000   0.000  1.00 90.00           C\nEND\n';
 

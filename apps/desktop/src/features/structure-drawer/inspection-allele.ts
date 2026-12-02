@@ -1,5 +1,5 @@
 import type { ResidueSelection } from '@waypoint/workspace-editor';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { getWorkspaceResidueSelectionsStore } from './state/selected-codon-registry';
 import {
   buildIdentityRequestKey,

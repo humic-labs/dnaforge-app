@@ -334,7 +334,6 @@ export function registerShellHandlers(): void {
     },
     cancelGitRead: async (event, requestId: string, closeGestureToken?: string): Promise<boolean> =>
       gitReadRequestOwner.cancel(event.sender.id, requestId, closeGestureToken),
+    getGitReadLifecycleSnapshot: async () => gitReadRequestOwner.snapshot(),
   });
-
-  mainIpc.handle('shell:getGitReadLifecycleSnapshot', async () => gitReadRequestOwner.snapshot());
 }

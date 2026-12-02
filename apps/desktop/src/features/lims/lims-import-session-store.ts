@@ -1,6 +1,6 @@
 import type { UserMessage } from '@waypoint/user-messages';
 import { create } from 'zustand';
-import type { LimsImportPlan } from '../../shared/lims';
+import type { LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
 import type { ImportDoorKind, WizardStep } from './components/LimsImportWizard';
 import type { WorkbookReviewState } from './components/workbook-review';
 

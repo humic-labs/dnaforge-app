@@ -28,8 +28,8 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { Tab } from '../../canvas/public/types';
-import { useCanvasStore } from '../../canvas/public/store';
+import type { Tab } from '../../canvas/types';
+import { useCanvasStore } from '../../canvas/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { useToastStore } from '../../../stores/toast-store';
 import { useWorkspace } from '../../../hooks/useWorkspace';
@@ -80,7 +80,7 @@ import {
   type IndexedGenomeAnnotationDialogState,
 } from './IndexedGenomeAnnotationDialog';
 import { useIndexedGenomeTools } from './IndexedGenomeTools';
-import { buildStructureDrawerRequestFromIndexedCds } from '../../structure-drawer/public/api/build-structure-request';
+import { buildStructureDrawerRequestFromIndexedCds } from '../../structure-drawer/api/build-structure-request';
 import {
   indexedAnnotationBadgeType,
   type HostedBackgroundPreparationState,
@@ -95,7 +95,7 @@ import {
 } from '../prepareAssemblyAnnotationProductSet';
 import type { AnnotationIndex } from '../genome-annotation-index';
 import { useCommandHandler, useCommandScope, COMMAND_IDS, COMMAND_SCOPES } from '../../../commands';
-import { useDarkMode } from '../../../shared/context/DarkModeContext';
+import { useDarkMode } from '../../../context/DarkModeContext';
 import { usePersistedBamTracks } from './usePersistedBamTracks';
 import { openAssembly } from '../openAssembly';
 import { savePortableGenomeViewDocument } from '../portable-genome-view-file';
@@ -152,13 +152,13 @@ import {
 } from '../indexed-user-annotations';
 import { showCopiedSequenceToast } from './useSequenceClipboardActions';
 import { useTranslationDialogStore } from '../translation-dialog-store';
-import { recordProtein } from '../../proteins/public/record-proteins';
+import { recordProtein } from '../../proteins/record-proteins';
 import {
   CreateAminoAcidSequenceDialog,
   type PendingAminoAcidCreation,
-} from '../../proteins/public/components/CreateAminoAcidSequenceDialog';
-import { openLimsEntity } from '../../lims/public/open-entity';
-import { createPlatformIndexedGenomeDataSource } from '../../../shared/platform-indexed-genome-data-source';
+} from '../../proteins/components/CreateAminoAcidSequenceDialog';
+import { openLimsEntity } from '../../lims/open-entity';
+import { createPlatformIndexedGenomeDataSource } from '../../../lib/platform-indexed-genome-data-source';
 import {
   IndexedGenomeIsoformDialog,
   type IndexedGenomeIsoformDialogState,

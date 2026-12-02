@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../../canvas/public/store';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { useCanvasStore } from '../../canvas/store';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import { assertAllowedStructureUrl } from './url-policy';
 import { syncStructureTabs } from './tab-sync';
 import { summarizeChain } from './viewer-runtime';

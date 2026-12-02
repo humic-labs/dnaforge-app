@@ -29,7 +29,7 @@ import type { SequenceViewerProps } from './SequenceViewer';
 import { StructureViewerFrame } from './StructureViewerFrame';
 import { useNativeChainVisibility } from '../hooks/useNativeChainVisibility';
 import { residueLocationsForChain } from './SequenceTrack';
-import { useStructureLinkRegistry } from '../../../../structure-drawer/public/state/use-structure-link-registry';
+import { useStructureLinkRegistry } from '../../../../structure-drawer/state/use-structure-link-registry';
 import { polymerResidueDisplayProjectionsFromExtractedQueryChains } from '../utils/polymerResidueDisplay';
 import { HoverTooltip } from './HoverTooltip';
 import { ViewerControls } from './ViewerControls';

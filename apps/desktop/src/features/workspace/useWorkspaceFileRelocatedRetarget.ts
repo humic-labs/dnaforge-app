@@ -3,7 +3,7 @@ import {
   WORKSPACE_FILE_RELOCATED_EVENT,
   type WorkspaceFileRelocatedDetail,
 } from '../../shared/workspace-relocate-types';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 
 export function useWorkspaceFileRelocatedRetarget(): void {
   useEffect(() => {

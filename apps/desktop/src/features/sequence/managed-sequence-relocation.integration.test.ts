@@ -21,13 +21,13 @@ import {
   sequencePackagePaths,
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useSequenceStore } from './store';
 import { managedSequenceRepository } from './managed-sequence-repository';
 import { openSequenceDocumentResult, __resetInflightForTests } from './openSequenceFile';
 import { presentResolvedReference } from '../ai/public/navigate-to-reference';
-import type { ManagedSequenceDocumentRef } from '../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 const bridge = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('../../platform', () => ({ platform: () => bridge.value }));

@@ -1,12 +1,12 @@
 import { createEntityReference, type DBEntityReference } from '../../db/entity-references';
 import { getCurrentWorkspaceScope, useWorkspaceStore } from '../../stores/workspaceStore';
-import { resolveChatWorkspacePath } from '../canvas/public/components/chat-workspace';
+import { resolveChatWorkspacePath } from '../canvas/components/chat-workspace';
 import type { ActiveOverlaySnapshot } from './selection-descriptor/active-overlays';
 import { buildSelectionDescriptor } from './selection-descriptor/build';
 import { hasCompleteStructureResidueIdentities } from './selection-descriptor/structure';
 import { isSelectionDescriptor, type SelectionRegion } from './selection-descriptor/types';
 import { useChatStore } from './hooks/useChat';
-import type { HighlightGroup, ResidueLocation } from '../page/public/embeds/structure3d/types';
+import type { HighlightGroup, ResidueLocation } from '../page/embeds/structure3d/types';
 import type { MolecularViewTarget } from '../../shared/molecular-view';
 import { molecularViewTargetLocator } from '../../shared/molecular-reference';
 import {
@@ -142,7 +142,7 @@ export async function askAiAboutSelection(
   input: AskAiSelectionInput,
   options?: AskAiRouteOptions
 ): Promise<DBEntityReference> {
-  const { useCanvasStore } = await import('../canvas/public/store');
+  const { useCanvasStore } = await import('../canvas/store');
   const sourcePanelId = useCanvasStore.getState().focusedPanelId ?? undefined;
   const ref = await createAskAiSelectionReference(input);
 

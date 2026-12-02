@@ -2,10 +2,10 @@ import {
   classifyLimsEntityFieldIssues,
   LIMS_BUILTIN_ENTITY_SCHEMAS,
   type LimsImportPlan,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type { SheetSyncSourceRow, SheetSyncValue } from './sheet-sync';
 import { planSheetSync } from './sheet-sync';
-import { parseIdtOligoNotation } from '../primers/public/oligo-modifications';
+import { parseIdtOligoNotation } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
 
 export function sheetSyncJsonValue(value: unknown): SheetSyncValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;

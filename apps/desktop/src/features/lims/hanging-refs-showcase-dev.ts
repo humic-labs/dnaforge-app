@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { platform } from '../../platform';
 import { createLimsImportPlan, applyAcceptedLimsImportPlan } from './ingress';
 import { emitLimsRegistrationChanged } from './events';
@@ -35,5 +36,5 @@ export async function runHangingRefsShowcase(): Promise<void> {
 
   emitLimsRegistrationChanged();
 
-  window.dispatchEvent(new CustomEvent('waypoint:open-lims-registry'));
+  emitDesktopEvent("waypoint:open-lims-registry");
 }

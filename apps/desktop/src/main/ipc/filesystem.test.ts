@@ -2,12 +2,19 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
-function contractHandler(content: string, method: string): string {
-  const group = content.slice(content.indexOf('handleGroup(fsContract, {'));
+function contractHandler(
+  content: string,
+  method: string,
+  contractName = 'fsContract'
+): string {
+  const groupStart = content.indexOf(`handleGroup(${contractName}, {`);
+  expect(groupStart, contractName).toBeGreaterThan(0);
+  const groupEnd = content.indexOf('\n  });', groupStart);
+  const group = content.slice(groupStart, groupEnd < 0 ? undefined : groupEnd);
   const start = group.search(new RegExp(`\\n    ${method}: `));
-  expect(start, `fs.${method}`).toBeGreaterThan(0);
+  expect(start, `${contractName}.${method}`).toBeGreaterThan(0);
   const next = group.slice(start + 1).search(/\n    [A-Za-z0-9]+: /);
-  return group.slice(start, next < 0 ? group.indexOf('\n  });') : start + 1 + next);
+  return group.slice(start, next < 0 ? group.length : start + 1 + next);
 }
 
 describe('filesystem IPC boundary', () => {
@@ -166,8 +173,9 @@ describe('filesystem IPC hard cap  Layer B)', () => {
   });
 
   it('validates every renderer-supplied notebook authority path before main-process mutation', () => {
-    const start = content.indexOf("'fs:publishNotebookPackageV2'");
-    const end = content.indexOf("'fs:packageSequenceFile'", start);
+    const groupStart = content.indexOf('handleGroup(fsPackagesContract, {');
+    const start = content.indexOf('publishNotebookPackageV2InMain:', groupStart);
+    const end = content.indexOf('packageSequenceFile:', start);
     expect(start).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(start);
     const handlers = content.slice(start, end);
@@ -186,8 +194,9 @@ describe('filesystem IPC hard cap  Layer B)', () => {
 describe('filesystem package scratch capability boundary ', () => {
   const fsHandlerPath = resolve(__dirname, 'filesystem.ts');
   const content = readFileSync(fsHandlerPath, 'utf8');
-  const start = content.indexOf("'fs:createPackageScratch'");
-  const end = content.indexOf("'fs:convertFileSrc'", start);
+  const groupStart = content.indexOf('handleGroup(fsPackagesContract, {');
+  const start = content.indexOf('createPackageScratch:', groupStart);
+  const end = content.indexOf('handleGroup(convertFileSrcContract, {', start);
   const handlers = content.slice(start, end);
 
   it('creates scratch in main and binds the lease to the requesting renderer', () => {
@@ -209,9 +218,7 @@ describe('filesystem package scratch capability boundary ', () => {
   });
 
   it('removes scratch only through an opaque token, never a renderer-selected path', () => {
-    const removeStart = handlers.indexOf("'fs:removePackageScratch'");
-    const removeHandler = handlers.slice(removeStart);
-    expect(removeStart).toBeGreaterThan(0);
+    const removeHandler = contractHandler(content, 'removePackageScratch', 'fsPackagesContract');
     expect(removeHandler).toContain(
       'packageScratchCapabilities.remove(cleanupToken, event.sender.id)'
     );
@@ -244,13 +251,9 @@ describe('filesystem package scratch capability boundary ', () => {
 describe('filesystem package-sequence workspace authority ', () => {
   const fsHandlerPath = resolve(__dirname, 'filesystem.ts');
   const content = readFileSync(fsHandlerPath, 'utf8');
-  const start = content.indexOf("'fs:packageSequenceFile'");
-  const end = content.indexOf("'fs:createPackageScratch'", start);
-  const handler = content.slice(start, end);
+  const handler = contractHandler(content, 'packageSequenceFile', 'fsPackagesContract');
 
   it('requires an overwrite source and package target to resolve to the same workspace', () => {
-    expect(start).toBeGreaterThan(0);
-    expect(end).toBeGreaterThan(start);
     expect(handler).toContain('sourceWorkspaceRoot');
     expect(handler).toContain('overwriteWorkspaceRoot');
     expect(handler).toContain(

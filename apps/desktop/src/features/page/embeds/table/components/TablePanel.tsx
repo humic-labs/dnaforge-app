@@ -1,4 +1,4 @@
-import { useDocumentLifecycle } from '../../../../../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../../../../../hooks/use-document-lifecycle';
 import { reportSaveFailure } from '../../../../../lib/report-save-failure';
 import { isElectron } from '../../../../../utils/environment';
 import {
@@ -14,7 +14,7 @@ import { useNativeRichTableDocument } from '../../../hooks/useNativeRichTableDoc
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useTableStore } from '../store/tableStore';
-import { useCanvasStore } from '../../../../canvas/public/store';
+import { useCanvasStore } from '../../../../canvas/store';
 import { TableGrid } from './TableGrid';
 import { TableToolbar } from './TableToolbar';
 import { useTableData } from '../hooks/useTableData';

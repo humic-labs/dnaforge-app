@@ -70,7 +70,7 @@ import {
 import {
   BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT,
   SEQUENCE_SCHEMA_FIELD_DEFINITIONS,
-} from '../../shared/sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import { weaveProportional } from '../lims-demo-seed';
 
 const REPO_ROOT = join(__dirname, '../../../../..');
@@ -605,7 +605,7 @@ describe('LIMS main-process operations', () => {
 
   it('reconstructs a built-in sequence package whose snapshot omits the optional description', async () => {
     const { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } =
-      await import('../../shared/sequence-entity-schema');
+      await import('@waypoint/scientific-artifacts/shared/sequence-entity-schema');
     const entity = registerLimsEntityInDb(db, {
       kind: 'sequence',
       name: 'Portable sequence',

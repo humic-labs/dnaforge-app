@@ -4,7 +4,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import type { CutSitesState } from '@waypoint/workspace-editor';
-import type { TabViewState } from '../../canvas/public/types';
+import type { TabViewState } from '../../canvas/types';
 import type { SelectionRange } from '../selection-state';
 import { digestEnzyme } from '../../../test/fixtures/digest-workflow';
 import { useVirtualDigestView } from './useVirtualDigestView';

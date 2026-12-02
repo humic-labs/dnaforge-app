@@ -31,7 +31,7 @@ import {
   type WorkspaceFolder,
 } from '../../../stores/workspaceStore';
 import { isHostedBrowserRuntime } from '../../../utils/environment';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import {
   buildAssistantTurnRouteSnapshot,
   getAssistantRouteReadiness,

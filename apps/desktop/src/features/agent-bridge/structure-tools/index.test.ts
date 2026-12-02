@@ -18,7 +18,7 @@ import { useCanvasStore } from '../../canvas/store';
 import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import { validateAlphaFoldId } from '../../page/embeds/structure3d/api/structure-service-client';
 import { fetchStructureData } from '../../page/embeds/structure3d/utils/structureData';
-import { openDocument } from '../../document-opening/public/open-document';
+import { openDocument } from '../../document-opening/open-document';
 import {
   handleMolListStructures as executeMolListStructures,
   handleMolGetScene as executeMolGetScene,
@@ -40,7 +40,7 @@ import {
   useAgentStructureRenderers,
 } from '../../page/embeds/structure3d/agentStructureRenderers';
 
-vi.mock('../../document-opening/public/open-document', () => ({
+vi.mock('../../document-opening/open-document', () => ({
   openDocument: vi.fn(),
 }));
 

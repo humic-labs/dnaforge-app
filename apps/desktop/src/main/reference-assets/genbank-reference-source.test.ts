@@ -86,4 +86,59 @@ describe('GenBank custom reference sources', () => {
     });
     expect(resolved.sourcePaths).toEqual([fastaPath, gffPath]);
   });
+
+  it('preserves IUPAC ambiguity bases, circularity, origin-wrapping spans, and feature qualifiers', async () => {
+    const rich = `LOCUS       PLASMID1                12 bp    DNA     circular SYN 01-JAN-2025
+ACCESSION   SYN_001
+FEATURES             Location/Qualifiers
+     source          1..12
+                     /organism="Escherichia coli"
+     CDS             10..3
+                     /gene="ampR"
+                     /product="beta-lactamase"
+                     /locus_tag="PL_001"
+                     /note="wraps origin; resistance"
+ORIGIN
+        1 acgtrysw kmbd
+//
+`;
+    const parsed = splitGenbankText(rich);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].sequence).toBe('ACGTRYSWKMBD');
+    expect(parsed[0].circular).toBe(true);
+    expect(parsed[0].features).toHaveLength(2);
+    expect(parsed[0].features[0]).toMatchObject({
+      type: 'CDS',
+      start: 10,
+      end: 12,
+      strand: '+',
+      phase: 0,
+      qualifiers: {
+        gene: ['ampR'],
+        product: ['beta-lactamase'],
+        locus_tag: ['PL_001'],
+        note: ['wraps origin; resistance'],
+      },
+    });
+    expect(parsed[0].features[1]).toMatchObject({
+      type: 'CDS',
+      start: 1,
+      end: 3,
+      strand: '+',
+      phase: 0,
+    });
+
+    const root = await mkdtemp(join(tmpdir(), 'genbank-rich-'));
+    temporaryRoots.push(root);
+    const genbankPath = join(root, 'plasmid.gb');
+    await import('node:fs/promises').then(({ writeFile }) => writeFile(genbankPath, rich));
+    const [fastaPath, gffPath] = await materializeGenbankSources(genbankPath, root);
+    expect(await readFile(fastaPath, 'utf8')).toContain('ACGTRYSWKMBD');
+    const gff = await readFile(gffPath, 'utf8');
+    expect(gff).toContain('##dna-indexer-topology circular');
+    expect(gff).toContain('Is_circular=true');
+    expect(gff).toContain('gene=ampR');
+    expect(gff).toContain('product=beta-lactamase');
+    expect(gff).toContain('Note=wraps origin%3B resistance');
+  });
 });

@@ -7,7 +7,7 @@ import {
   providerObjectClassForStableId,
   providerObjectReferenceKey,
   type ProviderObjectClass,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 
 export const BENCHLING_NATIVE_RECORD_CLASSIFIER_VERSION =
   'benchling-native-record-classifier.v1' as const;

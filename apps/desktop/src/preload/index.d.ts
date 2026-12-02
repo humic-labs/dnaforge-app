@@ -313,6 +313,15 @@ import type { hostedCodexContract } from '../shared/ipc/hosted-codex.contract';
 import type { internalFixturesContract } from '../shared/ipc/internal-fixtures.contract';
 import type { workspaceNativeDocumentsContract } from '../shared/ipc/workspace-native-documents.contract';
 import type { agentSdkMcpHttpListenerContract } from '../shared/ipc/agent-sdk-mcp-http-listener.contract';
+import type { appDirtyStateContract } from '../shared/ipc/app-dirty-state.contract';
+import type { trackStoreContract } from '../shared/ipc/track-store.contract';
+import type { trackViewsContract } from '../shared/ipc/track-views.contract';
+import type { referenceAssetsContract } from '../shared/ipc/reference-assets.contract';
+import type { hostedAiGatewayContract } from '../shared/ipc/hosted-ai-gateway.contract';
+import type { fsPackagesContract } from '../shared/ipc/fs-packages.contract';
+import type { runtimeProvenanceContract } from '../shared/ipc/runtime-provenance.contract';
+import type { entityReconcileContract } from '../shared/ipc/entity-reconcile.contract';
+import type { SaveAllResult } from '../shared/save-all-result';
 export type { GenomeOpenIntent, GenomeOpenSource, GenomeSessionShell, GenomeTrackDescriptor };
 
 export interface GenomeTileRequest {
@@ -535,15 +544,16 @@ export interface ElectronAPI {
   administration: ClientOf<typeof administrationContract>;
   importReview: ClientOf<typeof importReviewContract>;
   entityDiscovery: ClientOf<typeof entityDiscoveryContract>;
+  entityReconcile: ClientOf<typeof entityReconcileContract>;
   notebook: ClientOf<typeof notebookContract>;
   terminal: import('../shared/terminal-port').TerminalPort;
   startup: ClientOf<typeof startupContract>;
   platform: NodeJS.Platform;
   sequenceWheel: import('../shared/sequence-wheel-ownership').SequenceWheelBridge;
   runtime: ClientOf<typeof runtimeContract> &
-    ClientOf<typeof runtimeMemoryPressureOverrideContract> & {
+    ClientOf<typeof runtimeMemoryPressureOverrideContract> &
+    ClientOf<typeof runtimeProvenanceContract> & {
       getProfile(): RuntimeProfile;
-      getProvenance(): Promise<RuntimeProvenance>;
     };
   molecularCatalog: ClientOf<typeof molecularCatalogContract>;
   molecularData: ClientOf<typeof molecularDataContract>;
@@ -555,58 +565,20 @@ export interface ElectronAPI {
   >;
   fileAssociations: ClientOf<typeof fileAssociationsContract>;
 
-  db: ClientOf<typeof dbContract> & {
-    select<T>(sql: string, params?: SqliteIpcValue[]): Promise<T>;
-    createChatTurnWithUserMessage(input: CreateChatTurnWithUserMessageRequest): Promise<void>;
-    commitChatTurnTerminalState(
-      input: CommitChatTurnTerminalStateRequest
-    ): Promise<CommitChatTurnTerminalStateResult>;
-    deleteConversation(id: string): Promise<void>;
-    deleteMessage(id: string): Promise<void>;
-  };
+  db: ClientOf<typeof dbContract>;
 
   lims: ClientOf<typeof limsContract> & ClientOf<typeof primerArtifactContract>;
 
   fs: ClientOf<typeof sequenceAlignmentHistoryContract> &
     ClientOf<typeof fsContract> &
-    ClientOf<typeof fsInlineReferenceTargetContract> & {
+    ClientOf<typeof fsInlineReferenceTargetContract> &
+    ClientOf<typeof fsPackagesContract> & {
       writeWorkspaceBinaryFileAtomic(
         input: WorkspaceBinaryFileAtomicWriteInput
       ): Promise<WorkspaceTextFileAtomicWriteResult>;
       writeWorkspaceTextFileAtomic(
         input: WorkspaceTextFileAtomicWriteInput
       ): Promise<WorkspaceTextFileAtomicWriteResult>;
-      publishNotebookPackageV2InMain(
-        input: SerializablePublishNotebookPackageInput
-      ): Promise<PublishNotebookPackageResult>;
-      migrateNotebookPackageAtPathInMain(
-        input: MigrateNotebookPackageAtPathInput
-      ): Promise<PublishNotebookPackageResult | null>;
-      prepareNotebookPackageRenameInMain(
-        input: Omit<PrepareNotebookPackageRenameInput, 'now'>
-      ): Promise<void>;
-      recoverNotebookPackageRenameIfNeededInMain(
-        input: RecoverNotebookPackageRenameInput
-      ): Promise<PublishNotebookPackageResult | null>;
-      packageSequenceFile?(
-        filePath: string,
-        options?: { overwritePackageRoot?: string }
-      ): Promise<{
-        productPath: string;
-        packageRoots: string[];
-        converted: boolean;
-        skippedReason: string | null;
-      }>;
-      createPackageScratch?(
-        packageRoot: string,
-        mutationToken?: string
-      ): Promise<PackageScratchLeaseSet>;
-      removePackageScratch?(cleanupToken: string): Promise<void>;
-      renamePackageScratchMember?(
-        cleanupToken: string,
-        oldPath: string,
-        newPath: string
-      ): Promise<void>;
     };
 
   pdf: ClientOf<typeof pdfContract>;
@@ -626,7 +598,7 @@ export interface ElectronAPI {
   trackViewCommands: ClientOf<
     typeof import('../shared/ipc/track-view-commands.contract').trackViewCommandsContract
   >;
-  trackViews: TrackViewsBridge;
+  trackViews: ClientOf<typeof trackViewsContract>;
   comparisonSources: ClientOf<
     typeof import('../shared/ipc/comparison-sources.contract').comparisonSourcesContract
   >;
@@ -637,8 +609,8 @@ export interface ElectronAPI {
     typeof import('../shared/ipc/sequence-data-layers.contract').sequenceDataLayersContract
   >;
   molecularDocuments: ClientOf<typeof molecularDocumentsContract>;
-  trackStore: TrackStoreBridge;
-  referenceAssets: ReferenceAssetsBridge;
+  trackStore: ClientOf<typeof trackStoreContract>;
+  referenceAssets: ClientOf<typeof referenceAssetsContract>;
 
   workspace: ClientOf<typeof originalProjectContract> &
     ClientOf<typeof workspaceBrowserContract> &
@@ -653,15 +625,16 @@ export interface ElectronAPI {
 
   tracing: ClientOf<typeof tracingContract>;
 
-  shell: ClientOf<typeof shellContract> & {
-    getGitReadLifecycleSnapshot(): Promise<GitReadLifecycleSnapshot>;
-  };
+  shell: ClientOf<typeof shellContract>;
 
   clipboard: ClientOf<typeof clipboardContract>;
   googleSheets: ClientOf<typeof googleSheetsContract>;
 
   genome: {
     open(source: GenomeOpenSource): Promise<GenomeSessionShell>;
+    closeSession(
+      sessionId: string
+    ): Promise<import('../shared/indexed-genome').GenomeSessionReleaseResult>;
     upgradeSessionCapabilities(
       sessionId: string,
       source: GenomeOpenSource
@@ -793,6 +766,10 @@ export interface ElectronAPI {
     respond(requestId: string, response: LargeFileImportDialogResponse): void;
   };
 
+  app: ClientOf<typeof appDirtyStateContract> & {
+    saveAllDone(requestId: string, result?: SaveAllResult): void;
+  };
+
   keyring: ClientOf<typeof keyringContract>;
 
   genomeCredentials: ClientOf<typeof genomeCredentialsContract>;
@@ -801,13 +778,7 @@ export interface ElectronAPI {
 
   auth: ClientOf<typeof authContract>;
 
-  hostedAi: HostedAllowancePort & {
-    prepareContribution(
-      request: HostedAiContributionGateRequest
-    ): Promise<HostedAiContributionGateResult>;
-    getRouteAvailability(): Promise<HostedAiRouteAvailabilityResult>;
-    requestRawTraceDeletion(): Promise<HostedAiRawTraceDeletionResult>;
-  };
+  hostedAi: HostedAllowancePort & ClientOf<typeof hostedAiGatewayContract>;
 
   hostedCodex: ClientOf<typeof hostedCodexContract>;
 
@@ -824,10 +795,6 @@ export interface ElectronAPI {
       onReplicaLifecycle(
         callback: (event: WorkspaceSyncReplicaLifecycleEvent) => void | Promise<void>
       ): () => void;
-      listWorkspaceHistory(
-        remoteWorkspaceId: string,
-        options?: WorkspaceSyncHistoryOptions
-      ): Promise<WorkspaceSyncVersionHistory>;
     };
 
   benchlingMigration: ClientOf<typeof benchlingMigrationContract> & {
@@ -846,25 +813,7 @@ export interface ElectronAPI {
 
   agentAttachments: ClientOf<typeof agentAttachmentsContract>;
 
-  agentSdk: ClientOf<typeof agentSdkContract> &
-    ClientOf<typeof agentSdkMcpHttpListenerContract> & {
-      detect(pathOverrides?: AgentCliPathOverridesShape): Promise<AgentSdkDetectionShape>;
-      getHelperLifecycleSnapshot(): Promise<AgentHelperLifecycleSnapshot>;
-      getExternalMcpRegistration(): Promise<ExternalMcpRegistrationSnapshot>;
-      refreshExternalMcpRegistration(): Promise<ExternalMcpRegistrationSnapshot>;
-      probeMatrix(): Promise<AgentProviderProbeShape[]>;
-      cancelQuery(queryId: string): Promise<AgentCancelQueryResultShape>;
-      authenticate(
-        transport: AgentTransport,
-        options?: AgentAuthOptionsShape
-      ): Promise<AgentAuthResultShape>;
-      query(
-        transport: AgentTransport,
-        prompt: string,
-        options?: AgentQueryOptionsShape
-      ): Promise<AgentQueryResultShape>;
-      getMcpBridgeLaunchForTest?(): Promise<AgentMcpServerLaunchShape>;
-    };
+  agentSdk: ClientOf<typeof agentSdkContract> & ClientOf<typeof agentSdkMcpHttpListenerContract>;
 
   agentSession: ClientOf<typeof agentSessionContract>;
 

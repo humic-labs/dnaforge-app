@@ -1838,18 +1838,24 @@ describe(' cold-start reload bridge', () => {
   });
 
   it('is installed only inside the existing App DEV/test exposure boundary', () => {
-    const source = readFileSync(`${process.cwd()}/src/App.tsx`, 'utf8');
-    const normalizedSource = source.replace(/\s+/g, ' ');
-    const devBoundary = normalizedSource.indexOf(
+    const appSource = readFileSync(`${process.cwd()}/src/App.tsx`, 'utf8').replace(/\s+/g, ' ');
+    const devBoundary = appSource.indexOf(
       "if ( (import.meta.env.DEV === true || import.meta.env.MODE === 'test') && import.meta.env.MODE !== 'hosted' && getDevTestWindow() )"
     );
-    const installer = normalizedSource.indexOf('installColdStartReloadBridge');
+    const bridgeLoader = appSource.indexOf("import('./test/app-dev-bridge')");
     expect(devBoundary).toBeGreaterThanOrEqual(0);
-    expect(installer).toBeGreaterThan(devBoundary);
-    expect(normalizedSource.slice(devBoundary, installer)).toContain(
-      "import('./test/scenarios/apply-dev')"
-    );
-    expect(normalizedSource.slice(installer, installer + 1_600)).toContain(
+    expect(bridgeLoader).toBeGreaterThan(devBoundary);
+    expect(appSource).not.toContain('installColdStartReloadBridge');
+
+    const bridgeSource = readFileSync(
+      `${process.cwd()}/src/test/app-dev-bridge.ts`,
+      'utf8'
+    ).replace(/\s+/g, ' ');
+    const applyDevImport = bridgeSource.indexOf("import('./scenarios/apply-dev')");
+    const installer = bridgeSource.indexOf('installColdStartReloadBridge');
+    expect(applyDevImport).toBeGreaterThanOrEqual(0);
+    expect(installer).toBeGreaterThan(applyDevImport);
+    expect(bridgeSource.slice(installer, installer + 1_600)).toContain(
       'mod.applyDevScenarioPreset'
     );
   });

@@ -21,15 +21,15 @@ import {
   hasStructureCodingBounds,
   type StructureCodingBounds,
   type StructureLinkEntry,
-} from '../../../../structure-drawer/public/state/use-structure-link-registry';
+} from '../../../../structure-drawer/state/use-structure-link-registry';
 import {
   bpToCodonIndex,
   codonToBpRange,
-} from '../../../../structure-drawer/public/utils/codon-residue-mapping';
+} from '../../../../structure-drawer/utils/codon-residue-mapping';
 import {
   linkedResidueIndexForStructureResidue,
   structureResiduesForLinkedResidueIndex,
-} from '../../../../structure-drawer/public/utils/residue-target-mapping';
+} from '../../../../structure-drawer/utils/residue-target-mapping';
 import type { ResidueLocation } from '../types';
 
 export type ResidueSelectionLink = Pick<

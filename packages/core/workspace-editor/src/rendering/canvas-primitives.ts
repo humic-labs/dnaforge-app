@@ -1,5 +1,5 @@
 export { buildChevronStripOuterPath } from '@waypoint/platform';
-import { CODON_CHEVRON_DEPTH_RATIO } from '@waypoint/platform';
+import { CODON_CHEVRON_DEPTH_RATIO } from '@waypoint/sequence-utils/rendering';
 import type { SequenceDrawingContext } from './drawing-context';
 
 import { getCanvasTheme } from '../canvas-theme';

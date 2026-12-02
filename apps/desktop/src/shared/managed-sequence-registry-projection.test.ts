@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSequencePackageDocument,
   serializeSequencePackageDocument,
-} from '../db/sequence-package';
+} from './sequence-package';
 import { projectManagedSequenceRegistry } from './managed-sequence-registry-projection';
 
 const digest = (text: string) => `sha256:${createHash('sha256').update(text).digest('hex')}`;

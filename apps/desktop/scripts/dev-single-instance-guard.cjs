@@ -1363,26 +1363,23 @@ async function stopWorktreeStack(state) {
     const acceptsConnections = pids.length > 0 ? null : await tcpPortAcceptsConnections(port);
     if (pids.length > 0 || acceptsConnections) bound.push({ name, port, pids, acceptsConnections });
   }
-  if (bound.length) {
-    const ports = [];
-    for (const observation of bound) {
-      const { name, port } = observation;
-      ports.push({
-        name,
-        port,
-        initial: observation,
-        processes: pidsAt(port).map((pid) => ({
-          pid,
-          alive: pidIsAlive(pid),
-          cwd: processCwd(pid) ?? null,
-          previouslyVerified: verified.has(pid),
-        })),
-        acceptsConnections: await tcpPortAcceptsConnections(port),
-      });
-    }
+  const ports = [];
+  for (const observation of bound) {
+    const { name, port } = observation;
+    const processes = pidsAt(port).map((pid) => ({
+      pid,
+      alive: pidIsAlive(pid),
+      cwd: processCwd(pid) ?? null,
+      previouslyVerified: verified.has(pid),
+    }));
+    const acceptsConnections = await tcpPortAcceptsConnections(port);
+    if (processes.length || acceptsConnections)
+      ports.push({ name, port, initial: observation, processes, acceptsConnections });
+  }
+  if (ports.length) {
     console.error(`ELECTRON_DEV_TEARDOWN_INCOMPLETE ${JSON.stringify({ ports })}`);
     throw new Error(
-      `Worktree teardown incomplete: ${bound.map(({ name, port }) => `${name}:${port}`).join(', ')}`
+      `Worktree teardown incomplete: ${ports.map(({ name, port }) => `${name}:${port}`).join(', ')}`
     );
   }
   console.log('ELECTRON_DEV_STOPPED');

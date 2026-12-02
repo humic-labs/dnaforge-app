@@ -1,13 +1,13 @@
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import nativeAuthoringContract from '../../../../../../packages/core/agent-tools/native-authoring-contract.json';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { projectAuthorizedCanvas } from '../../canvas/public/project-authorized-canvas';
 import { useWorkspaceStore, workspaceScopeFromState } from '../../../stores/workspaceStore';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import type { AgentProjectScope } from '../../../shared/agent-project-scope';
-import { normalizePathForBoundary } from '../../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { projectTabStripTab } from '../../canvas/public/tab-menu-presentation';
 
 export const GET_WORKSPACE_DESCRIPTION =

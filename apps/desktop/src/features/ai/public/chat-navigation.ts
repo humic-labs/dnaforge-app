@@ -1,4 +1,4 @@
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 
 let navigationGeneration = 0;
 

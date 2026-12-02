@@ -21,10 +21,6 @@ import type {
 } from './agent-tools-ipc';
 import type { GenomeSessionUpdate } from './indexed-genome';
 import type {
-  ReferenceAssetHostedInstallProgressV1,
-  ReferenceAssetPreparationProgressV1,
-} from './reference-assets-ipc';
-import type {
   LargeFileImportDialogResponse,
   LargeFileImportDialogResponseChannel,
 } from './large-file-import-dialog';
@@ -102,10 +98,6 @@ interface EventEntry<Args extends unknown[]> {
 export interface RendererSendContract {
   'file-association:native-drop': EventEntry<[path: string]>;
   'benchling-migration:render-validation-ready': EventEntry<[ready: boolean]>;
-  'diagnostics:renderer-error': EventEntry<
-    [payload: { errorClass: string; source: 'error' | 'unhandledrejection' }]
-  >;
-  'diagnostics:breadcrumbs': EventEntry<[lines: string[]]>;
   'app:saveAllDone': EventEntry<[requestId: string, result?: SaveAllResult]>;
   'cloudSync:replicaAppliedAck': EventEntry<[ack: WorkspaceSyncReplicaDeliveryAck]>;
   'workspace:mutationAck': EventEntry<[ack: WorkspaceRendererMutationAck]>;
@@ -140,12 +132,6 @@ export interface MainSendContract {
   'menu:search': EventEntry<[]>;
   'menu:settings': EventEntry<[]>;
   'menu:undo': EventEntry<[]>;
-  'referenceAssets:hostedInstallProgress': EventEntry<
-    [progress: ReferenceAssetHostedInstallProgressV1]
-  >;
-  'referenceAssets:preparationProgress': EventEntry<
-    [progress: ReferenceAssetPreparationProgressV1]
-  >;
   'sidecar:status': EventEntry<
     [status: 'starting' | 'ready' | 'stopped' | 'error' | 'timeout' | 'restarting']
   >;

@@ -3,7 +3,7 @@ import { migratePersistedCanvasState, partializeCanvasState, useCanvasStore } fr
 import { resolveTabEditor } from './tab-editor';
 import { projectTabStripTab } from './tab-menu-presentation';
 import { saveTargetForTab } from './artifact-document-lifecycle';
-import type { SequenceDocumentRef } from '../../shared/managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { Tab, TabType } from './types';
 
 type Identity =

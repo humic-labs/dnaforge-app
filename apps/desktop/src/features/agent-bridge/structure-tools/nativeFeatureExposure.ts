@@ -3,7 +3,7 @@ import { Vec2, Vec3, Vec4 } from 'molstar/lib/mol-math/linear-algebra';
 import { Bond, Unit, type StructureElement } from 'molstar/lib/mol-model/structure';
 import type { Representation } from 'molstar/lib/mol-repr/representation';
 import type { StructureRepresentationState } from 'molstar/lib/mol-repr/structure/representation';
-import type { MolstarPlugin } from '../../page/public/embeds/structure3d/viewerCache';
+import type { MolstarPlugin } from '../../page/embeds/structure3d/viewerCache';
 
 export const FEATURE_EXPOSURE_SAMPLE_BUDGET = 512;
 export const FEATURE_EXPOSURE_NOTES =

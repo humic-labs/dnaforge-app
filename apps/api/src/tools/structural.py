@@ -414,9 +414,9 @@ def detect_structural_regions(
 
 
 def reverse_complement(sequence: str) -> str:
-    """Return reverse complement of DNA sequence."""
-    complement = {"A": "T", "T": "A", "G": "C", "C": "G", "N": "N", "-": "-"}
-    return "".join(complement.get(b.upper(), "N") for b in reversed(sequence))
+    from dnaforge_annotation.iupac import reverse_complement as iupac_reverse_complement
+
+    return iupac_reverse_complement(sequence.upper())
 
 
 def extract_ungapped(sequence: str) -> str:

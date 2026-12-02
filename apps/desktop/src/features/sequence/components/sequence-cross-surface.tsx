@@ -27,13 +27,13 @@ import {
   HoveredResidueProvider,
   useCreateHoveredResidueStore,
   type HoveredResidueStore,
-} from '../../structure-drawer/public/state/hovered-residue-store';
-import { useResolvedHover } from '../../structure-drawer/public/hooks/useResolvedHover';
-import { useSequenceCodonResidueBridge } from '../../structure-drawer/public/hooks/useSequenceCodonResidueBridge';
-import { useProteinSequenceWebGLOverlaySync } from '../../structure-drawer/public/hooks/useProteinSequenceWebGLOverlaySync';
-import { registerWorkspaceResidueStore } from '../../structure-drawer/public/state/hovered-residue-registry';
-import { registerWorkspaceCodonStore } from '../../structure-drawer/public/state/hovered-codon-registry';
-import { registerWorkspaceResidueSelectionsStore } from '../../structure-drawer/public/state/selected-codon-registry';
+} from '../../structure-drawer/state/hovered-residue-store';
+import { useResolvedHover } from '../../structure-drawer/hooks/useResolvedHover';
+import { useSequenceCodonResidueBridge } from '../../structure-drawer/hooks/useSequenceCodonResidueBridge';
+import { useProteinSequenceWebGLOverlaySync } from '../../structure-drawer/hooks/useProteinSequenceWebGLOverlaySync';
+import { registerWorkspaceResidueStore } from '../../structure-drawer/state/hovered-residue-registry';
+import { registerWorkspaceCodonStore } from '../../structure-drawer/state/hovered-codon-registry';
+import { registerWorkspaceResidueSelectionsStore } from '../../structure-drawer/state/selected-codon-registry';
 import {
   buildHoveredAnnotationFeatureIndex,
   createDeferredWebGLHoverSync,

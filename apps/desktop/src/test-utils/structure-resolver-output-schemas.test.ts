@@ -12,11 +12,11 @@ import {
   buildFeatureIdentity,
   buildProteinSequenceIdentity,
   makeIdentityEvidence,
-} from '../features/structure-drawer/public/api/protein-identity';
+} from '../features/structure-drawer/api/protein-identity';
 import type {
   ResolverResult,
   StructureDrawerRequest,
-} from '../features/structure-drawer/public/types/structure-drawer';
+} from '../features/structure-drawer/types/structure-drawer';
 
 const providers = vi.hoisted(() => ({ rcsb: vi.fn(), alphafold: vi.fn() }));
 vi.mock('../features/structure-drawer/api/sidecar-client', async (original) => ({

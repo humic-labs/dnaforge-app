@@ -4,7 +4,7 @@ import {
   log2Enrichment,
   measurementColor,
   residueMeasurementSchema,
-} from '../page/public/embeds/structure3d/residueMeasurement';
+} from '../page/embeds/structure3d/utils/residueMeasurement';
 
 const measurement = residueMeasurementSchema.parse({
   id: 'test',

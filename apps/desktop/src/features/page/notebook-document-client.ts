@@ -17,8 +17,8 @@ import { canonicalNotebookJson } from '../../db/notebook-markdown-codec';
 import {
   registerNativeDocumentClientFlush,
   waitForNativeFileDocumentReadiness,
-} from '../workspace/public/file-document-client';
-import { readAllUnsavedDrafts, deleteUnsavedDraft } from '../../shared/unsaved-draft-recovery';
+} from '../workspace/file-document-client';
+import { readAllUnsavedDrafts, deleteUnsavedDraft } from '../../lib/unsaved-draft-recovery';
 import { useToastStore } from '../../stores/toast-store';
 import { NotebookDocumentModel } from './notebook-document-model';
 import {

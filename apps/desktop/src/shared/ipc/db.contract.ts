@@ -1,6 +1,11 @@
-import type { SqliteIpcValue } from '../sqlite-ipc';
+import type { SqliteIpcRow, SqliteIpcValue } from '../sqlite-ipc';
+import type {
+  CommitChatTurnTerminalStateRequest,
+  CommitChatTurnTerminalStateResult,
+  CreateChatTurnWithUserMessageRequest,
+} from '../chat-turn-ipc';
 import type { PrimerLegacyProjectionInput } from '../primer-projection-ipc';
-import { defineGroup, invoke } from './contract';
+import { defineGroup, invoke, invokeGeneric } from './contract';
 
 export interface DatabaseHealth {
   ok: boolean;
@@ -167,4 +172,12 @@ export const dbContract = defineGroup('db', {
     ],
     void
   >(),
+  select: invokeGeneric<<T = SqliteIpcRow[]>(sql: string, params?: SqliteIpcValue[]) => Promise<T>>(),
+  createChatTurnWithUserMessage: invoke<[input: CreateChatTurnWithUserMessageRequest], void>(),
+  commitChatTurnTerminalState: invoke<
+    [input: CommitChatTurnTerminalStateRequest],
+    CommitChatTurnTerminalStateResult
+  >(),
+  deleteConversation: invoke<[id: string], void>(),
+  deleteMessage: invoke<[id: string], void>(),
 });

@@ -43,7 +43,7 @@ import {
   serializeEntityArtifact,
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   type EntityArtifactV2,
-} from '../../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { verifyLimsAuditHashChainInDb } from '../lims-projection-rebuild';
 import * as publication from '../native-catalog-publication';
 import {

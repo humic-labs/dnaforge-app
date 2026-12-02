@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef } from 'react';
 import { platform } from '../../platform';
@@ -5,7 +6,7 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import {
   DNA_SEQUENCE_IMPORT_FILE_FILTERS,
   WORKSPACE_IMPORT_FILE_FILTERS,
-} from '../workspace-loader/public/import-file-filters';
+} from '../workspace-loader/import-file-filters';
 import { useToastStore } from '../../stores/toast-store';
 import { attachImportedFilesToChat } from './chat-attachment-handoff';
 import { buildImportWizardState } from './build-import-wizard-state';
@@ -19,13 +20,13 @@ import type {
   EntityImportDestination,
   EntityImportRequest,
 } from './entity-import-intent';
-import { openLimsImportFromSharedPicker } from '../lims/public/lims-import-launch-store';
-import { emitLimsRegistryChanged } from '../lims/public/events';
+import { openLimsImportFromSharedPicker } from '../lims/lims-import-launch-store';
+import { emitLimsRegistryChanged } from '../lims/events';
 import { isBrowserOnly } from '../../utils/environment';
 import { findWorkspaceRootForPath } from '../../db/workspace-catalog';
-import { applyLimsImportReview } from '../lims/public/import-review-client';
+import { applyLimsImportReview } from '../lims/import-review-client';
 import { ImportPackageSession } from './import-package-session';
-import type { ImportWizardState } from '../workspace-loader/public/import-wizard-state';
+import type { ImportWizardState } from '../workspace-loader/import-wizard-state';
 
 export interface ImportWizardController {
   openEntityImport: (request: EntityImportRequest) => Promise<void>;
@@ -64,11 +65,7 @@ export function useImportWizard(): ImportWizardController {
             platform().workspace.previewSequenceImport({ sourcePath }),
         });
         if (useImportWizardStore.getState().request !== activeRequest) return;
-        window.dispatchEvent(
-          new CustomEvent('waypoint:import-wizard-add-items', {
-            detail: { requestId: activeRequest.id, items: addedState.items },
-          })
-        );
+        emitDesktopEvent("waypoint:import-wizard-add-items", { requestId: activeRequest.id, items: addedState.items });
         return;
       }
 
@@ -159,17 +156,13 @@ export function useImportWizard(): ImportWizardController {
               : [];
           const roots = [...new Set(destinations.map(owningRoot))];
           if (primary) {
-            window.dispatchEvent(
-              new CustomEvent('waypoint:workspace-files-changed', {
-                detail: {
+            emitDesktopEvent("waypoint:workspace-files-changed", {
                   workspaceRoot: primary,
                   workspaceRoots: roots,
                   createdNewWorkspace: result.createdNewWorkspace ?? false,
                   createdWorkspaceName: result.createdWorkspaceName ?? null,
                   revealPaths: result.written.map((written) => written.destPath),
-                },
-              })
-            );
+                });
           }
         },
 

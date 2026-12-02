@@ -34,7 +34,7 @@ import {
   assertCanonicalSequenceSourceInDb,
   ensureSequenceIndexInDb,
 } from '../sequence-index-command';
-import { handleGroup, mainIpc } from '../../shared/ipc-contract';
+import { handleGroup } from '../../shared/ipc-contract';
 import { app, BrowserWindow, dialog } from 'electron';
 import type Database from 'better-sqlite3';
 import { openSqliteConnection } from '../sqlite-connection';
@@ -541,54 +541,47 @@ function assertRendererSqlAllowed(database: Database.Database, sql: string): voi
 }
 
 export function registerDatabaseHandlers(resolveDatabase: () => Database.Database = getDb): void {
-  mainIpc.handle('db:select', (event, sql: string, params?: unknown[]) => {
-    const database = resolveDatabase();
-    return withRendererDatabaseRead(database, event.sender, () =>
-      withRendererEntitySql(database, sql, () => {
-        assertRendererSqlAllowed(database, sql);
-        const stmt = database.prepare(sql);
-        if (!stmt.reader || !stmt.readonly) {
-          throw new Error('db:select only accepts read-only queries');
-        }
-        if (params && params.length > 0) {
-          return stmt.all(...params) as SqliteIpcRow[];
-        }
-        return stmt.all() as SqliteIpcRow[];
-      })
-    );
-  });
-
-  mainIpc.handle(
-    'db:createChatTurnWithUserMessage',
-    (event, input: CreateChatTurnWithUserMessageRequest) => {
+  handleGroup(dbContract, {
+    select: (event, sql: string, params?: unknown[]) => {
+      const database = resolveDatabase();
+      return withRendererDatabaseRead(database, event.sender, () =>
+        withRendererEntitySql(database, sql, () => {
+          assertRendererSqlAllowed(database, sql);
+          const stmt = database.prepare(sql);
+          if (!stmt.reader || !stmt.readonly) {
+            throw new Error('db:select only accepts read-only queries');
+          }
+          if (params && params.length > 0) {
+            return stmt.all(...params) as SqliteIpcRow[];
+          }
+          return stmt.all() as SqliteIpcRow[];
+        })
+      );
+    },
+    createChatTurnWithUserMessage: (event, input: CreateChatTurnWithUserMessageRequest) => {
       const database = resolveDatabase();
       return withRendererDatabaseStatement(database, event.sender, () => {
         createChatTurnWithUserMessageInDb(database, input);
       });
-    }
-  );
-  mainIpc.handle(
-    'db:commitChatTurnTerminalState',
-    (event, input: CommitChatTurnTerminalStateRequest) => {
+    },
+    commitChatTurnTerminalState: (event, input: CommitChatTurnTerminalStateRequest) => {
       const database = resolveDatabase();
       return withRendererDatabaseStatement(database, event.sender, () =>
         commitChatTurnTerminalStateInDb(database, input)
       );
-    }
-  );
-  mainIpc.handle('db:deleteConversation', (event, conversationId: string) => {
-    const database = resolveDatabase();
-    return withRendererDatabaseStatement(database, event.sender, () => {
-      deleteConversationInDb(database, conversationId);
-    });
-  });
-  mainIpc.handle('db:deleteMessage', (event, messageId: string) => {
-    const database = resolveDatabase();
-    return withRendererDatabaseStatement(database, event.sender, () => {
-      deleteMessageInDb(database, messageId);
-    });
-  });
-  handleGroup(dbContract, {
+    },
+    deleteConversation: (event, conversationId: string) => {
+      const database = resolveDatabase();
+      return withRendererDatabaseStatement(database, event.sender, () => {
+        deleteConversationInDb(database, conversationId);
+      });
+    },
+    deleteMessage: (event, messageId: string) => {
+      const database = resolveDatabase();
+      return withRendererDatabaseStatement(database, event.sender, () => {
+        deleteMessageInDb(database, messageId);
+      });
+    },
     savedRowRecoveryGenerations: (event) =>
       withRendererDatabaseRead(resolveDatabase(), event.sender, () =>
         savedRowRecoveryGenerations(resolveDatabase())

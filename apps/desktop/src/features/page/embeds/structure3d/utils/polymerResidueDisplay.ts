@@ -2,7 +2,7 @@ import type { ChainSequence, ResidueLocation, Structure3dAttrs } from '../types'
 import {
   canonicalJsonWithArrays,
   sha256Hex,
-} from '../../../../structure-drawer/public/api/protein-identity';
+} from '../../../../structure-drawer/api/protein-identity';
 import {
   mapChainResiduesToExpectedSequence,
   selectExtractedQueryChainsForStructure,

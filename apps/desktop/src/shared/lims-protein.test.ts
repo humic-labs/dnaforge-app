@@ -12,7 +12,7 @@ import {
   validateProteinSequenceRef,
   type AminoAcidSequenceRef,
   type ProteinSequenceRef,
-} from './lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('protein LIMS entity kind ', () => {
   it('registers "protein" in LIMS_ENTITY_KINDS and its id scheme', () => {

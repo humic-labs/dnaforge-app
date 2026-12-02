@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import type { ImportItem, ImportWizardState } from '../workspace-loader/public/import-wizard-state';
-import type { ImportDestination } from '../workspace-loader/public/resolve-import-destination';
+import type { ImportItem, ImportWizardState } from '../workspace-loader/import-wizard-state';
+import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 import type { TabularImportEntry } from './tabular-import';
 
 export interface ImportWizardOutcome {

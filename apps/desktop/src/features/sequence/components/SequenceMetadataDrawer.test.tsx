@@ -55,12 +55,12 @@ vi.mock('../managed-sequence-repository', () => ({
 }));
 
 vi.mock('../../assembly/accepted-reopen', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../assembly/public/accepted-reopen')>()),
+  ...(await importOriginal<typeof import('../../assembly/accepted-reopen')>()),
   parseAcceptedAssemblyPayload: mocks.parseAcceptedAssemblyPayload,
 }));
 
-vi.mock('../../lims/public/operations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lims/public/operations')>()),
+vi.mock('../../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/operations')>()),
   getLimsSchemas: mocks.getLimsSchemas,
   getLimsEntityHistory: vi.fn().mockResolvedValue([]),
   queryLimsPendingRefs: vi.fn().mockResolvedValue([]),

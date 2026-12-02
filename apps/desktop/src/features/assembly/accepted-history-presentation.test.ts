@@ -7,7 +7,7 @@ import {
 import {
   getAssemblyBackboneProvenanceStyleForRegion,
   getAssemblySpacerProvenanceStyle,
-} from '../design/public/colors';
+} from '../design/colors';
 
 function savedAssembly() {
   const regions = [

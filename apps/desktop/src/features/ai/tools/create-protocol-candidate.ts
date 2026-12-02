@@ -1,12 +1,12 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool } from './paper-tool-result';
 import { z } from 'zod';
 
 import { scientificPackageMetaPath } from '../../../shared/scientific-package';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { parseScientificDocument } from '../../scientific-document/public/model';
-import { createNativePaperProtocolPackage } from '../../scientific-document/public/native-package';
-import { sha256PaperProtocolPayload } from '../../scientific-document/public/paper-protocol-model';
+import { parseScientificDocument } from '../../scientific-document/model';
+import { createNativePaperProtocolPackage } from '../../scientific-document/native-package';
+import { sha256PaperProtocolPayload } from '../../scientific-document/paper-protocol-model';
 import { capturePaperSourceText } from './capture-paper-source';
 import { resolveMultiRootPath } from './path-utils';
 

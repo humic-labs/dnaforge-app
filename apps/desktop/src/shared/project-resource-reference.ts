@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { EntityColorContext } from './entity-color-family';
-import { isSafeWorkspaceRelativePath } from './path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const identity = z
   .string()

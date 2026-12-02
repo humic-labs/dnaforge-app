@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../shared/desktop-event-bus';
 import { platform } from '../platform';
 import type { JSONContent } from '@tiptap/core';
 import { trackRendererEvent } from '../lib/analytics';
@@ -26,7 +27,7 @@ import {
   type DBCatalogEntity,
 } from './workspace-catalog';
 import { scopedProjectionId, stripWorkspaceScope } from '../shared/workspace-scoped-identity';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   WORKSPACE_FILE_RELOCATED_EVENT,
   type WorkspaceFileRelocatedDetail,
@@ -1709,14 +1710,10 @@ export async function writeNotebookArtifactSnapshot(
   });
 
   if (migratedLegacyPath && typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: {
+    emitDesktopEvent("waypoint:workspace-files-changed", {
           path: packageRoot,
           workspaceRoot,
-        },
-      })
-    );
+        });
   }
 
   return {

@@ -15,7 +15,7 @@ import {
   resolveCapturedMigrationAttachmentPath,
 } from './migration-attachment';
 import { platform } from '../../../../platform';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 import { useWorkspaceStore } from '../../../../stores/workspaceStore';
 import { findNotebookFileByPageId } from '../../../../db/find-notebook-file-by-page-id';
 import { useOptionalReferenceContext } from '../../entity-ref/reference-context';

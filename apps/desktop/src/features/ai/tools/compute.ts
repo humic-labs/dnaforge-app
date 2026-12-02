@@ -1,5 +1,5 @@
 import { userMessage, userMessageWithValues, userMessageValue, userEntityLabel, userToolLabel } from '@waypoint/user-messages';
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 
 export * from './compute-output-schemas';

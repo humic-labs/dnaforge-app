@@ -5,7 +5,7 @@ import type {
   OwnedPrimerBindingMutation,
 } from './primer-artifact-owner';
 import type { createPrimerApplicationOwner } from './primer-application-owner';
-import type { BoundPrimer, Primer } from './types';
+import type { BoundPrimer, Primer } from '@waypoint/scientific-artifacts/shared/primers/types';
 import type {
   PrimerBindingOwnership,
   PrimerBindingOwnershipStore,

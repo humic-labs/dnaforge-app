@@ -20,14 +20,14 @@ import type {
   EntityProjectionSourceKey,
   SettleEntityProjectionSourceInput,
 } from '../shared/entity-projection-source';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { notebookProjectionFingerprint } from '../shared/notebook-projection';
 import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   isEntityArtifactPath,
   parseEntityArtifact,
-} from '../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import {
   entityArtifactProjectionFingerprint,
   entityArtifactProjectionContent,
@@ -35,7 +35,7 @@ import {
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { sequenceEntityProjectionContent } from '../shared/sequence-package-projection';
 import { contentFingerprint } from '../shared/content-fingerprint';
 import {
@@ -54,7 +54,7 @@ import {
   trackViewProjectionFields,
   trackViewProjectionOwnership,
 } from '../shared/track-view-projection';
-import { limsEntityFromRow, type LimsEntityRow, type LimsRegistrationStatus } from '../shared/lims';
+import { limsEntityFromRow, type LimsEntityRow, type LimsRegistrationStatus } from '@waypoint/scientific-artifacts/shared/lims';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { developerImportSourceRootsInDb } from './registry-source-eligibility';
 import { canonicalWorkspacePath } from './primer-artifact-files';
@@ -63,7 +63,7 @@ import { getLimsRegistryPreviewInDb } from './lims-registry-projection';
 import {
   entitySchemaRevisionContent,
   type ProjectableEntitySchemaRevisionSnapshot,
-} from '../shared/entity-schema';
+} from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { findKnownWorkspaceRoot } from './workspace-sync-mutation-lease';
 import { writeEntityProjectionReceiptInDb } from './entity-projection-receipt-store';
 

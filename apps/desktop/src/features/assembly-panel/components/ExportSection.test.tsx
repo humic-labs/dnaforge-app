@@ -13,7 +13,7 @@ import {
   type CatalogFileBindingRequest,
   type CatalogFileBindingRow,
 } from '../../../shared/catalog-binding';
-import { BUILTIN_PLASMID_SCHEMA_SNAPSHOT } from '../../../shared/sequence-entity-schema';
+import { BUILTIN_PLASMID_SCHEMA_SNAPSHOT } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import type { CatalogEntityRegistrationRequest } from '../../../shared/catalog-registration';
 import type {
   CatalogEntityLinkInput,
@@ -21,11 +21,11 @@ import type {
   CatalogEventInput,
 } from '../../../shared/catalog-associations';
 import type { SequenceIndexRequest } from '../../../shared/sequence-index-command';
-import type { LimsEntity, LimsRegisterEntityInput } from '../../../shared/lims';
+import type { LimsEntity, LimsRegisterEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
 import { clearMockData, MockDatabaseModule, seedMockData } from '../../../test/platform-mocks';
 import { ExportSection } from './ExportSection';
 import { platform } from '../../../platform';
-import * as primerArtifacts from '../../assembly/public/primer-artifacts';
+import * as primerArtifacts from '../../assembly/primer-artifacts';
 
 const fsState = vi.hoisted(() => ({
   files: new Map<string, string>(),

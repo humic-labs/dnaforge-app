@@ -15,7 +15,7 @@ import { publishNotebookPackageV2InMain } from './__tests__/publish-notebook-fix
 import { replaceNotebookProjectionFromFileInMain } from './notebook-projection-authority';
 import { notebookPackagePaths } from '../db/notebook-package';
 import { notebookProjectionFingerprint } from '../shared/notebook-projection';
-import { createSequenceEntityMetadataForSchema } from '../shared/sequence-entity-schema';
+import { createSequenceEntityMetadataForSchema } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import { listLimsEntitySchemasInDb } from './lims-engine-core';
 import { readEntitySchemaSnapshotInDb } from './entity-schema-snapshot';
 

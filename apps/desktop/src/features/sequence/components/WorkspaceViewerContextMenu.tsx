@@ -11,7 +11,7 @@ import { structureViewDisabledReason } from '../adapters';
 import { canOfferReindexHere } from './useSequenceViewTransformActions';
 import { isHostedCapabilityShown } from '../../../hosted/capabilities';
 import type { SequenceContextMenuState } from './useSequenceContextMenuState';
-import type { ActiveOverlaySnapshot } from '../../ai/public/selection-descriptor/active-overlays';
+import type { ActiveOverlaySnapshot } from '../../ai/selection-descriptor/active-overlays';
 import type { AnnotationDraft } from '../types';
 
 type SourceMapper = {

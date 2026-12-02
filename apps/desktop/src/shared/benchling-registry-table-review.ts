@@ -1,4 +1,4 @@
-import { isSafeWorkspaceRelativePath } from './path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export type RegistryTableReviewSource = Readonly<{
   archiveSha256: string;

@@ -7,7 +7,7 @@ import {
   pageMolecularChains,
 } from '../../../shared/molecular-tool-readback';
 import { canonicalEncodedMolecule } from '../../../shared/encoded-molecule';
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { attachCatalogToInspection } from '../../structure-drawer/public/inspection-catalog';
 import { loadCatalogStructure, openCatalogStructure, registerCatalogStructure } from '../../compute/public/molecular-catalog';
 
@@ -78,7 +78,7 @@ export function createMolecularStructuresTool() {
         return toolSuccess({ documentId: input.documentId, observationId: input.observationId, chainKey: input.chainKey });
       }
       const opened = await openCatalogStructure(input.observationId, input.chainKey);
-      const { describeStructureOpen } = await import('../../agent-bridge/public/structure-tools');
+      const { describeStructureOpen } = await import('../../agent-bridge/structure-tools/index');
       const readiness = await describeStructureOpen(opened.tabId);
       return toolSuccess({
         observationId: input.observationId,

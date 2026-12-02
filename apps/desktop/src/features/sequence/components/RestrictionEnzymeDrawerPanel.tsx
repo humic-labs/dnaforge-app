@@ -2,11 +2,11 @@ import type { Annotation } from '@waypoint/sequence-utils';
 import type { CutSitesActions, CutSitesState } from '@waypoint/workspace-editor';
 import { RestrictionEnzymeDropdown } from '@waypoint/ui-components';
 import { SequenceDrawer } from './SequenceDrawer';
-import { VirtualDigestPanel } from '../../assembly-panel/public/components/VirtualDigestPanel';
+import { VirtualDigestPanel } from '../../assembly-panel/components/VirtualDigestPanel';
 import type {
   VirtualDigestFragment,
   VirtualDigestResult,
-} from '../../assembly-panel/public/hooks/useVirtualDigest';
+} from '../../assembly-panel/hooks/useVirtualDigest';
 
 type DigestPanelSection = 'enzymes' | 'digest';
 

@@ -16,8 +16,8 @@ import { platform } from '../platform';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   type ManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 
 export interface ReconciledSequencePackageCatalogEntity {

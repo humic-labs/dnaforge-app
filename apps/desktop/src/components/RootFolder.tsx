@@ -36,7 +36,7 @@ import {
 } from './icons';
 import { FileTreeItem } from './FileTreeItem';
 import { Tooltip } from '../shared/components/Tooltip';
-import { isPathInsideBoundary, pathRelativeToBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useShallow } from 'zustand/react/shallow';
 import { hostedWorkspaceById } from '../hosted/workspace-roster';
 import { parseHostedFsPath } from '../hosted/paths';

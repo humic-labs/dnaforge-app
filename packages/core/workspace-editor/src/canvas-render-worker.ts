@@ -1,5 +1,5 @@
 import { setCanvasTheme } from './canvas-theme';
-import { JETBRAINS_MONO_FONT_NAME, loadSequenceFonts } from '@waypoint/platform';
+import { JETBRAINS_MONO_FONT_NAME, loadSequenceFonts } from '@waypoint/sequence-utils/rendering';
 import { renderSequence } from './canvas-renderer';
 import type { RenderSequenceParams } from './canvas-renderer';
 import type { PrecomputedLinePosition } from './hooks/usePrecomputedLayout';

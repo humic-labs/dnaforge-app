@@ -4,9 +4,9 @@ import {
   parsePrimerArtifact,
   validatePrimerArtifactPath,
   PRIMER_ARTIFACT_SCHEMA,
-} from './primer-artifact';
-import { parseEntityArtifact } from '../entity-artifact';
-import { isEntityRecordArtifactProjection } from '../registry-file-types';
+} from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
+import { parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
+import { isEntityRecordArtifactProjection } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import type { OriginalDefaultProjectResolution } from '../first-project';
 import type { PrimerRecoveryDependencies } from './primer-recovery-port';
 type FileLocationReason = 'primer.recoveryFileMissing' | 'primer.recoveryFileOutside';

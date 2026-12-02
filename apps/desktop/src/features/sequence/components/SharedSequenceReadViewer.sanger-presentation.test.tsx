@@ -179,7 +179,7 @@ import type {
   SequenceDocumentSnapshot,
 } from '../../../shared/sequence-document';
 import { useFileWatcher } from '../hooks/useFileWatcher';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useSequenceViewState } from '../view-state/useSequenceViewState';
 import {
   clearSequenceViewMemory,

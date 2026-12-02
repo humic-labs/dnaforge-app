@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSequencePackageDocument } from '../../../db/sequence-package';
 import { SequenceMetadataDrawer } from './SequenceMetadataDrawer';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { peekEntityDetailsSession } from '../../entity-details/public/session';
 
 vi.mock('../../workspace-loader/project-edit-folders', async (importOriginal) => ({
@@ -32,8 +32,8 @@ vi.mock('../managed-sequence-repository', () => ({
   managedSequenceRepository: mocks,
 }));
 
-vi.mock('../../lims/public/operations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lims/public/operations')>()),
+vi.mock('../../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/operations')>()),
   getLimsSchemas: vi.fn().mockResolvedValue([]),
   getLimsRegistryPreview: vi.fn().mockRejectedValue(new Error('No Registry projection')),
   getLimsEntityHistory: vi.fn().mockResolvedValue([]),

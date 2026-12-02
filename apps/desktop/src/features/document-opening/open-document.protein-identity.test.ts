@@ -27,7 +27,7 @@ import { openDocument, resolveFileDocumentKindFromSource } from './open-document
 import { getTabTypeForFile } from '../../utils/fileTypes';
 import { resolveExactNativeCatalogDestination } from '../../services/native-catalog-destination';
 import { openSelectedDocument } from './open-selected-document';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,

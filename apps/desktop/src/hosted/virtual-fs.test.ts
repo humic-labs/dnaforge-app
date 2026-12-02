@@ -28,7 +28,7 @@ import { createHostedWorkspaceRuntime, type HostedWorkspaceRuntimeDependencies }
 import { hostedAbsolutePath } from './paths';
 import { createHostedVirtualFs, HostedCapabilityError } from './virtual-fs';
 import { FileDocumentDraft } from '../features/workspace/public/file-document-draft';
-import { deleteWorkspaceFile } from '../features/workspace/public/file-lifecycle-commands';
+import { deleteWorkspaceFile } from '../features/workspace/file-lifecycle-commands';
 import { hostedBrowserBridge } from '../platform/hosted';
 import * as environment from '../utils/environment';
 import * as documentGuards from '../features/workspace/workspace-document-guards';

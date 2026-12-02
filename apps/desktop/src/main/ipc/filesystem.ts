@@ -1,3 +1,13 @@
+import { getDb } from './database';
+import { managedRootDir } from './workspace-git';
+import {
+  assertInsideKnownWorkspace,
+  assertSameKnownWorkspaceRoot,
+} from '../workspace-git/known-workspace-scope';
+import {
+  assertExistingPlasmidPackageRoot,
+  materializeImportedSequencePackages,
+} from '../workspace-git/sequence-package-import';
 import { retainSequencePackage } from '../retain-sequence-package';
 import { writeWithBoundFileRetention } from '../saved-file-publication';
 import { appendProjectMemoryEventInMain } from '../project-memory';
@@ -7,6 +17,8 @@ import { assertWorkspaceContentPublicationWritable } from './workspace-content-p
 import { nativeDocuments } from '../features/native-documents';
 
 import { handleGroup, mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
+import { fsPackagesContract } from '../../shared/ipc/fs-packages.contract';
+import { convertFileSrcContract } from '../../shared/ipc/convert-file-src.contract';
 import { sequenceAlignmentHistoryContract } from '../../shared/ipc/sequence-alignment-history.contract';
 import { app, BrowserWindow } from 'electron';
 
@@ -15,7 +27,7 @@ import { createHash } from 'node:crypto';
 import { assertWorkspaceMigrationActionsSettled } from '../workspace-migration-admission';
 import { open, readFile, writeFile, readdir, mkdir, lstat, stat, access } from 'fs/promises';
 import { createReadStream, watch, watchFile, unwatchFile, type FSWatcher } from 'fs';
-import { basename, isAbsolute, join } from 'path';
+import { isAbsolute, join } from 'path';
 import { HARD_CAP_BYTES, OversizedFileError } from '../../shared/oversized-guard';
 import { planMoveIntoDirectory } from '../move-path';
 import { movePathWithoutReplacement, renamePathWithoutReplacement } from '../move-path-exclusively';
@@ -178,7 +190,6 @@ export function registerFilesystemHandlers(): void {
         }
         const workspaceRoot = await assertSafePath(input.workspaceRoot);
         const targetPath = await withSafeWritablePath(input.path, async (path) => path);
-        const { getDb } = await import('./database');
         const db = getDb();
         assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
         return await withDeclaredRendererFilesystemMutation({
@@ -226,7 +237,6 @@ export function registerFilesystemHandlers(): void {
       try {
         const workspaceRoot = await assertSafePath(input.workspaceRoot);
         const targetPath = await withSafeWritablePath(input.path, async (path) => path);
-        const { getDb } = await import('./database');
         const db = getDb();
         const assertCurrent = () =>
           assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
@@ -292,12 +302,13 @@ export function registerFilesystemHandlers(): void {
     }
   );
 
-  mainIpc.handle(
-    'fs:publishNotebookPackageV2',
-    async (event, input: SerializablePublishNotebookPackageInput) => {
+  handleGroup(fsPackagesContract, {
+    publishNotebookPackageV2InMain: async (
+      event,
+      input: SerializablePublishNotebookPackageInput
+    ) => {
       const workspaceRoot = await assertSafePath(input.workspaceRoot, { requireAbsolute: true });
       const packageRoot = await withSafeWritablePath(input.packageRoot, async (path) => path);
-      const { getDb } = await import('./database');
       const db = getDb();
       assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
       return withDeclaredRendererFilesystemMutation({
@@ -317,17 +328,15 @@ export function registerFilesystemHandlers(): void {
             );
           }),
       });
-    }
-  );
-
-  mainIpc.handle(
-    'fs:migrateNotebookPackageAtPath',
-    async (event, input: MigrateNotebookPackageAtPathInput) => {
+    },
+    migrateNotebookPackageAtPathInMain: async (
+      event,
+      input: MigrateNotebookPackageAtPathInput
+    ) => {
       const workspaceRoot = await assertSafePath(input.workspaceRoot, { requireAbsolute: true });
       const packageRoot = await withSafeWritablePath(input.packageRoot, async (path) => path, {
         requireAbsolute: true,
       });
-      const { getDb } = await import('./database');
       return withDeclaredRendererFilesystemMutation({
         fileWrite: true,
         db: getDb(),
@@ -346,18 +355,16 @@ export function registerFilesystemHandlers(): void {
             { requireAbsolute: true }
           ),
       });
-    }
-  );
-
-  mainIpc.handle(
-    'fs:prepareNotebookPackageRename',
-    async (event, input: Omit<PrepareNotebookPackageRenameInput, 'now'>) => {
+    },
+    prepareNotebookPackageRenameInMain: async (
+      event,
+      input: Omit<PrepareNotebookPackageRenameInput, 'now'>
+    ) => {
       const workspaceRoot = await assertSafePath(input.workspaceRoot, { requireAbsolute: true });
       const [packageRoot, nextPackageRoot] = await withSafeWritablePaths(
         [{ path: input.packageRoot }, { path: input.nextPackageRoot }],
         async (paths) => paths
       );
-      const { getDb } = await import('./database');
       const db = getDb();
       assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
       return withDeclaredRendererFilesystemMutation({
@@ -385,17 +392,15 @@ export function registerFilesystemHandlers(): void {
             }
           ),
       });
-    }
-  );
-
-  mainIpc.handle(
-    'fs:recoverNotebookPackageRenameIfNeeded',
-    async (event, input: RecoverNotebookPackageRenameInput) => {
+    },
+    recoverNotebookPackageRenameIfNeededInMain: async (
+      event,
+      input: RecoverNotebookPackageRenameInput
+    ) => {
       const workspaceRoot = await assertSafePath(input.workspaceRoot, { requireAbsolute: true });
       const packageRoot = await withSafeWritablePath(input.packageRoot, async (path) => path, {
         requireAbsolute: true,
       });
-      const { getDb } = await import('./database');
       return withDeclaredRendererFilesystemMutation({
         fileWrite: true,
         db: getDb(),
@@ -418,12 +423,8 @@ export function registerFilesystemHandlers(): void {
             { requireAbsolute: true }
           ),
       });
-    }
-  );
-
-  mainIpc.handle(
-    'fs:packageSequenceFile',
-    async (
+    },
+    packageSequenceFile: async (
       event,
       filePath: string,
       options?: {
@@ -433,10 +434,6 @@ export function registerFilesystemHandlers(): void {
     ) => {
       const safeFilePath = await assertSafePath(filePath);
 
-      const { assertInsideKnownWorkspace, assertSameKnownWorkspaceRoot } =
-        await import('../workspace-git/known-workspace-scope');
-      const { getDb } = await import('./database');
-      const { managedRootDir } = await import('./workspace-git');
       const workspaceScope = {
         db: getDb(),
         managedRootDir: managedRootDir(),
@@ -453,8 +450,6 @@ export function registerFilesystemHandlers(): void {
         assertSameKnownWorkspaceRoot(sourceWorkspaceRoot, overwriteWorkspaceRoot);
       }
       await withSafeWritablePath(sourceWorkspaceRoot, async () => undefined);
-      const { materializeImportedSequencePackages } =
-        await import('../workspace-git/sequence-package-import');
       return withWorkspaceMutation(sourceWorkspaceRoot, () =>
         withSafeWritablePath(sourceWorkspaceRoot, async () => {
           await assertUnversionedRendererFilesystemMutationAllowed(
@@ -491,12 +486,8 @@ export function registerFilesystemHandlers(): void {
           };
         })
       );
-    }
-  );
-
-  mainIpc.handle(
-    'fs:createPackageScratch',
-    async (event, packageRoot: string, mutationToken?: string) => {
+    },
+    createPackageScratch: async (event, packageRoot: string, mutationToken?: string) => {
       const rendererGeneration = mutationRendererLifecycle.register(event.sender);
       const assertRendererCurrent = (): void =>
         mutationRendererLifecycle.assertCurrent(event.sender, rendererGeneration);
@@ -504,12 +495,6 @@ export function registerFilesystemHandlers(): void {
         requireAbsolute: true,
         errorPrefix: 'fs:createPackageScratch',
       });
-      const { assertInsideKnownWorkspace } =
-        await import('../workspace-git/known-workspace-scope');
-      const { assertExistingPlasmidPackageRoot } =
-        await import('../workspace-git/sequence-package-import');
-      const { getDb } = await import('./database');
-      const { managedRootDir } = await import('./workspace-git');
       const workspaceRoot = await assertInsideKnownWorkspace(safePackageRoot, {
         db: getDb(),
         managedRootDir: managedRootDir(),
@@ -573,30 +558,28 @@ export function registerFilesystemHandlers(): void {
         releaseWorkspaceMutation?.();
         throw error;
       }
-    }
-  );
-
-  mainIpc.handle('fs:removePackageScratch', async (event, cleanupToken: string) => {
-    const mutationPath = packageScratchCapabilities.mutationPathForOwnedLease(
-      cleanupToken,
-      event.sender.id
-    );
-    return withSafeWritablePath(mutationPath, async () => {
-      const { getDb } = await import('./database');
-      await assertUnversionedRendererFilesystemMutationAllowed(getDb(), event.sender.id, [
-        mutationPath,
-      ]);
-      return packageScratchCapabilities.remove(cleanupToken, event.sender.id);
-    });
-  });
-
-  mainIpc.handle(
-    'fs:renamePackageScratchMember',
-    async (event, cleanupToken: string, oldPath: string, newPath: string) => {
+    },
+    removePackageScratch: async (event, cleanupToken: string) => {
+      const mutationPath = packageScratchCapabilities.mutationPathForOwnedLease(
+        cleanupToken,
+        event.sender.id
+      );
+      return withSafeWritablePath(mutationPath, async () => {
+        await assertUnversionedRendererFilesystemMutationAllowed(getDb(), event.sender.id, [
+          mutationPath,
+        ]);
+        return packageScratchCapabilities.remove(cleanupToken, event.sender.id);
+      });
+    },
+    renamePackageScratchMember: async (
+      event,
+      cleanupToken: string,
+      oldPath: string,
+      newPath: string
+    ) => {
       return withSafeWritablePaths(
         [{ path: oldPath }, { path: newPath }],
         async ([safeOldPath, safeNewPath]) => {
-          const { getDb } = await import('./database');
           await assertUnversionedRendererFilesystemMutationAllowed(getDb(), event.sender.id, [
             safeOldPath,
             safeNewPath,
@@ -609,12 +592,14 @@ export function registerFilesystemHandlers(): void {
           );
         }
       );
-    }
-  );
+    },
+  });
 
-  mainIpc.handle('fs:convertFileSrc', async (_event, filePath: string) => {
-    await assertSafePath(filePath);
-    return `file://${filePath}`;
+  handleGroup(convertFileSrcContract, {
+    convertFileSrc: async (_event, filePath: string) => {
+      await assertSafePath(filePath);
+      return `file://${filePath}`;
+    },
   });
 
   const activeWatchers = new Map<string, FSWatcher>();
@@ -663,7 +648,6 @@ export function registerFilesystemHandlers(): void {
     appendProjectMemoryEvent: async (event, input) => {
       const generation = mutationRendererLifecycle.register(event.sender);
       const workspaceRoot = await assertSafePath(input.workspaceRoot, { requireAbsolute: true });
-      const { getDb } = await import('./database');
       const db = getDb();
       const assertCurrent = () => {
         mutationRendererLifecycle.assertCurrent(event.sender, generation);
@@ -767,7 +751,6 @@ export function registerFilesystemHandlers(): void {
       return result;
     },
     canonicalPath: async (_event, path: string) => {
-      const { getDb } = await import('./database');
       return resolveRegisteredProjectPath(path, {
         db: getDb(),
         admit: (candidate) =>
@@ -804,9 +787,6 @@ export function registerFilesystemHandlers(): void {
         requireAbsolute: true,
         errorPrefix: 'fs:beginWorkspaceMutation',
       });
-      const { assertInsideKnownWorkspace } = await import('../workspace-git/known-workspace-scope');
-      const { getDb } = await import('./database');
-      const { managedRootDir } = await import('./workspace-git');
       const db = getDb();
       const knownRoot = await assertInsideKnownWorkspace(workspaceRoot, {
         db,
@@ -976,7 +956,6 @@ export function registerFilesystemHandlers(): void {
                   if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
                 }
                 assertCurrent();
-                const { getDb } = await import('./database');
                 await writeWithBoundFileRetention(
                   getDb(),
                   {
@@ -1023,7 +1002,6 @@ export function registerFilesystemHandlers(): void {
                 packageScratchCapabilities.validateGeneratedWrite(path, event.sender.id, {
                   content: input.content,
                 });
-                const { getDb } = await import('./database');
                 await writeWithBoundFileRetention(
                   getDb(),
                   { path, content: input.content },
@@ -1149,7 +1127,6 @@ export function registerFilesystemHandlers(): void {
                   }
                   // workspace-entity-move: raw primitive; product callers use workspace:relocateEntityFile.
                   await nativeDocuments.fileDocuments.assertClean(safeOldPath);
-                  const { getDb } = await import('./database');
                   await assertUnversionedRendererFilesystemMutationAllowed(
                     getDb(),
                     event.sender.id,
@@ -1220,7 +1197,6 @@ export function registerFilesystemHandlers(): void {
                     );
                   }
                   // workspace-entity-move: raw primitive with no feature caller or reference-index update.
-                  const { getDb } = await import('./database');
                   await movePathWithoutReplacement(safeSourcePath, destPath, assertCurrent, () =>
                     assertUnversionedRendererFilesystemMutationAllowed(
                       getDb(),
@@ -1297,7 +1273,6 @@ export function registerFilesystemHandlers(): void {
     ): Promise<string> => {
       if (!input || typeof input !== 'object' || !input.packageRoot)
         throw new Error('Alignment history request is malformed.');
-      const { getDb } = await import('./database');
       const db = getDb();
       const root = findKnownWorkspaceRoot(db, input.packageRoot);
       if (!root || root !== findKnownWorkspaceRoot(db, input.workspaceRoot))
@@ -1325,7 +1300,6 @@ async function withKnownWorkspaceMutation<T>(
   operation: (assertCurrent: () => void) => Promise<T>,
   mutationToken?: string
 ): Promise<T> {
-  const { getDb } = await import('./database');
   const db = getDb();
   assertCommittedDatabaseReadAllowed(db);
   const roots = [...new Set(paths.map((path) => findKnownWorkspaceRoot(db, path)))].filter(

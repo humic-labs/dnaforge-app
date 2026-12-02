@@ -25,7 +25,7 @@ import {
   mutateNativeCatalogSequence,
 } from './native-sequence-classification';
 import { getEntityRowById } from './lims-engine-core';
-import { limsEntityFromRow, parseLimsSchemaFields } from '../shared/lims';
+import { limsEntityFromRow, parseLimsSchemaFields } from '@waypoint/scientific-artifacts/shared/lims';
 import * as publication from './native-catalog-publication';
 import { recoverNativeCatalogRecordPublications } from './native-catalog-record-mutations';
 import { reconcileNativeCatalogRecordsFromFile } from './native-catalog-record-reconcile';

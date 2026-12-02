@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import type { SourceObject, SourceRelationship } from '../../shared/benchling-migration';
-import { isExactProviderStableId } from '../../shared/provider-object-reference';
+import { isExactProviderStableId } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { canonicalExportSuffixSourceId } from './benchling-canonical-filename';
 import {
   inspectNativeExportArchive,

@@ -5,7 +5,7 @@ import type {
 import { MAX_PROTEIN_EXPERIMENT_FIXTURES } from '../../shared/protein-experiment-workers';
 import { initPlatform } from '../../platform';
 import { useWorkspaceStore, workspaceScopeFromState } from '../../stores/workspaceStore';
-import { installRendererAgentBridge } from '../agent-bridge/public/install-renderer-agent-bridge';
+import { installRendererAgentBridge } from '../agent-bridge/install-renderer-agent-bridge';
 import { molecularRenderProfileSelectionSchema } from '../page/public/embeds/structure3d/molstar/molecularRenderProfile';
 import {
   createMolecularExperimentViewer,

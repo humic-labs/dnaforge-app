@@ -3,7 +3,7 @@ import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import type Database from 'better-sqlite3';
 import { parseSequenceFile } from '@waypoint/sequence-utils';
-import { limsEntityFromRow, type LimsEntity } from '../shared/lims';
+import { limsEntityFromRow, type LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   assessOligoClassification,
   parseOligoClassificationEvidence,

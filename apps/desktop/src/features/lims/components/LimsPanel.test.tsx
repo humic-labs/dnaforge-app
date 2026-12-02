@@ -35,7 +35,7 @@ import type {
   LimsRegisterEntityInput,
   LimsUpdateEntityInput,
   LimsUndoImportBatchInput,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { compareRegistrySummaries } from '../../../shared/lims-registry';
 import type { PlatformBridge } from '../../../platform/index';
 import {
@@ -57,7 +57,7 @@ import { useLimsImportLaunchStore } from '../lims-import-launch-store';
 import { resetLimsImportServiceForTests } from '../lims-import-service';
 import { useLimsOverlayStore } from '../lims-overlay-store';
 import { subscribeRegistryOpen } from '../../../shared/registry-events';
-import type { ResolvedSequenceDocument } from '../../sequence/public/sequence-document-repository';
+import type { ResolvedSequenceDocument } from '../../sequence/sequence-document-repository';
 import type { ImportDoorKind } from './LimsImportWizard';
 
 vi.mock('../../../main/auth/session-store', () => ({
@@ -267,9 +267,9 @@ const ops = (): PlatformBridge['lims'] => {
   if (!mocks.bridge) throw new Error('mocks.bridge not initialized — set in beforeEach');
   return mocks.bridge;
 };
-vi.mock('../../sequence/public/sequence-document-repository', async (importOriginal) => {
+vi.mock('../../sequence/sequence-document-repository', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('../../sequence/public/sequence-document-repository')>();
+    await importOriginal<typeof import('../../sequence/sequence-document-repository')>();
   return {
     ...actual,
     resolveSequenceDocumentById: (documentId: string, roots: readonly string[]) =>

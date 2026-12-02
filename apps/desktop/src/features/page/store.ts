@@ -21,7 +21,7 @@ import {
   observeNotebookSaveFailure,
 } from './notebook-workflow';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { resolveActiveImportRoot } from '../workspace-loader/public/resolve-import-root';
+import { resolveActiveImportRoot } from '../workspace-loader/resolve-import-root';
 import { repairPageReferences } from './entity-ref/repair-page-references';
 import { resolveOwningRootForPage } from './entity-ref/resolve-owning-root-for-page';
 import { getCurrentCatalogFileForEntity, resolveWorkspaceScope } from '../../db/workspace-catalog';

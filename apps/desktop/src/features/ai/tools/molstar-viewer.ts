@@ -1,5 +1,5 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
-import type * as StructureOperations from '../../agent-bridge/public/structure-tools';
+import { resultTool } from '../../agent-bridge/tool-result';
+import type * as StructureOperations from '../../agent-bridge/structure-tools/index';
 import { z } from 'zod';
 
 import {
@@ -9,7 +9,7 @@ import {
   molSetColorSchema,
   molSetRepresentationSchema,
   molSetSideChainsSchema,
-} from '../../agent-bridge/public/structure-tools/contracts';
+} from '../../agent-bridge/structure-tools/contracts';
 
 export {
   molGetStateSchema,
@@ -36,19 +36,19 @@ export interface MolstarViewerToolDependencies {
 
 const defaultDependencies: MolstarViewerToolDependencies = {
   listStructures: async (input) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolListStructures(input),
+    (await import('../../agent-bridge/structure-tools/index')).handleMolListStructures(input),
   getState: async (input) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolGetState(input),
+    (await import('../../agent-bridge/structure-tools/index')).handleMolGetState(input),
   selectResidues: async (input) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolSelectResidues(input),
+    (await import('../../agent-bridge/structure-tools/index')).handleMolSelectResidues(input),
   setRepresentation: async (input) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolSetRepresentation(input),
+    (await import('../../agent-bridge/structure-tools/index')).handleMolSetRepresentation(input),
   setColor: async (input) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolSetColor(input),
+    (await import('../../agent-bridge/structure-tools/index')).handleMolSetColor(input),
   setSideChains: async (input) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolSetSideChains(input),
+    (await import('../../agent-bridge/structure-tools/index')).handleMolSetSideChains(input),
   focus: async (input) =>
-    (await import('../../agent-bridge/public/structure-tools')).handleMolFocus(input),
+    (await import('../../agent-bridge/structure-tools/index')).handleMolFocus(input),
 };
 
 export function createMolListStructuresTool(
