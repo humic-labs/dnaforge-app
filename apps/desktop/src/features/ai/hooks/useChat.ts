@@ -41,7 +41,6 @@ export {
   type PendingChatMessage,
   type QueuedChatMessage,
 } from '../orchestration/chat-store-types';
-export { inferInitialDirectToolStep } from '../orchestration/tool-policy';
 export {
   expandReferences,
   expandReferencesFromIds,

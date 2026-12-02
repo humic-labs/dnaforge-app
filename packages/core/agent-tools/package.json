@@ -12,6 +12,7 @@
       "default": "./src/index.ts"
     },
     "./manifest/renderer": "./renderer-tool-manifest.json",
+    "./manifest/renderer-metadata": "./renderer-tool-metadata.json",
     "./manifest/workflows": "./workflow-manifest.json",
     "./manifest/toolflow-coverage": "./toolflow-coverage-manifest.json",
     "./manifest/native-authoring": "./native-authoring-contract.json",

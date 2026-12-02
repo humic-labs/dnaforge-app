@@ -24,12 +24,7 @@ import {
 } from './chat-runtime';
 import { EMPTY_CONV_STATE } from './chat-store-types';
 import type { ChatMessage } from './chat-types';
-import { inferInitialDirectToolStep, type DirectToolName } from './tool-policy';
-import {
-  createHostedPolicyTools,
-  toCanonicalHostedToolName,
-  toHostedProviderToolName,
-} from './hosted-policy-tools';
+import { createHostedPolicyTools, toCanonicalHostedToolName } from './hosted-policy-tools';
 import {
   isHostedToolExecutionDenied,
   isHostedToolExecutionFailure,
@@ -89,11 +84,6 @@ export function projectHostedToolResult(toolPart: HostedToolResultPart): {
   }
   return { input: toolPart.input, output, isError: false };
 }
-
-type HostedInitialToolStep = {
-  toolChoice: 'required' | { type: 'tool'; toolName: string };
-  activeTools?: string[];
-};
 
 function completedNonMolecularReferenceStep({
   steps,
@@ -217,29 +207,6 @@ export async function executeHostedTurn({
     turnId,
     toolNameFormat: 'provider-safe',
   });
-  const canonicalInitialToolStep = inferInitialDirectToolStep(
-    content,
-    Object.keys(tools).map(toCanonicalHostedToolName) as DirectToolName[],
-    workspacePath != null
-  );
-  const initialToolStep: HostedInitialToolStep | undefined = canonicalInitialToolStep
-    ? {
-        toolChoice:
-          canonicalInitialToolStep.toolChoice === 'required'
-            ? canonicalInitialToolStep.toolChoice
-            : {
-                ...canonicalInitialToolStep.toolChoice,
-                toolName: toHostedProviderToolName(canonicalInitialToolStep.toolChoice.toolName),
-              },
-        ...(canonicalInitialToolStep.activeTools
-          ? {
-              activeTools: canonicalInitialToolStep.activeTools.map((toolName) =>
-                toHostedProviderToolName(toolName)
-              ),
-            }
-          : {}),
-      }
-    : undefined;
   const routeCapabilities = ASSISTANT_ROUTE_CAPABILITIES.provider;
 
   let textBuffer = '';
@@ -402,12 +369,6 @@ export async function executeHostedTurn({
     system: systemPrompt,
     messages: modelMessages,
     tools,
-    ...(initialToolStep
-      ? {
-          prepareStep: ({ stepNumber }: { stepNumber: number }) =>
-            stepNumber === 0 ? initialToolStep : undefined,
-        }
-      : {}),
     stopWhen: routeCapabilities.terminalReferenceFallbackSupported
       ? [stepCountIs(MAX_TOOL_STEPS), completedNonMolecularReferenceStep]
       : stepCountIs(MAX_TOOL_STEPS),

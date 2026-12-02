@@ -8,6 +8,7 @@ import {
   wrapRendererOutputSchema,
 } from './tool-json-schema';
 import rendererToolManifest from '../../../../../packages/core/agent-tools/renderer-tool-manifest.json';
+import rendererToolMetadata from '../../../../../packages/core/agent-tools/renderer-tool-metadata.json';
 
 const { mockPlatform } = vi.hoisted(() => ({
   mockPlatform: {
@@ -108,6 +109,32 @@ describe('Guard 0 — checked-in manifest is an exact catalog projection', () =>
       defaultMode: 'inspect-only',
       tools: historyTools,
     });
+    expect(rendererToolMetadata.providerToolNames).toEqual(providerToolNames);
+    expect(rendererToolMetadata.historyPolicy).toEqual({
+      defaultMode: 'inspect-only',
+      tools: historyTools,
+    });
+  });
+
+  it('keeps the lightweight metadata manifest in sync without bundling full JSON schemas', () => {
+    const metadataByName = new Map(
+      (rendererToolMetadata.tools as Array<Record<string, unknown>>).map((entry) => [
+        String(entry.name),
+        entry,
+      ])
+    );
+    expect(metadataByName.size).toBe(manifestTools.length);
+    for (const fullEntry of manifestTools) {
+      const meta = metadataByName.get(fullEntry.name);
+      expect(meta, `${fullEntry.name} missing from metadata manifest`).toBeDefined();
+      expect(meta).not.toHaveProperty('inputSchema');
+      expect(meta).not.toHaveProperty('outputSchema');
+      expect(meta).not.toHaveProperty('description');
+      expect(meta?.effects).toEqual(fullEntry.effects);
+      expect(meta?.requiresWorkspace).toBe(fullEntry.requiresWorkspace);
+      expect(meta?.workspaceGrounding).toBe(fullEntry.workspaceGrounding);
+      expect(meta?.exposure).toEqual(fullEntry.exposure);
+    }
   });
 });
 
