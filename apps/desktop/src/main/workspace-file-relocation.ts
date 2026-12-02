@@ -308,26 +308,37 @@ export function createWorkspaceFileRelocator(options: {
       { path: input.newPath },
       ...(input.workspaceRoot ? [{ path: input.workspaceRoot }] : []),
     ];
-    return withSafeWritablePaths(requests, ([oldPath, newPath, canonicalWorkspaceRoot]) => {
-      const canonicalInput: RelocateEntityFileInput = {
-        ...input,
-        oldPath,
-        newPath,
-        workspaceRoot: input.workspaceRoot ? canonicalWorkspaceRoot : null,
-      };
-      if (
-        canonicalInput.workspaceRoot &&
-        canonicalInput.oldPath !== canonicalInput.newPath &&
-        !pathIsAtOrUnder(canonicalInput.newPath, canonicalInput.workspaceRoot)
-      ) {
-        throw new Error(
-          `RELOCATE_CROSS_WORKSPACE: "${canonicalInput.newPath}" is outside its workspace ("${canonicalInput.workspaceRoot}"). ` +
-            `Moving a registry file to a different workspace isn't supported yet.`
-        );
-      }
+    const [oldPath, newPath, canonicalWorkspaceRoot] = await withSafeWritablePaths(
+      requests,
+      async (paths) => paths
+    );
+    const canonicalInput: RelocateEntityFileInput = {
+      ...input,
+      oldPath,
+      newPath,
+      workspaceRoot: input.workspaceRoot ? canonicalWorkspaceRoot : null,
+    };
+    if (
+      canonicalInput.workspaceRoot &&
+      canonicalInput.oldPath !== canonicalInput.newPath &&
+      !pathIsAtOrUnder(canonicalInput.newPath, canonicalInput.workspaceRoot)
+    ) {
+      throw new Error(
+        `RELOCATE_CROSS_WORKSPACE: "${canonicalInput.newPath}" is outside its workspace ("${canonicalInput.workspaceRoot}"). ` +
+          `Moving a registry file to a different workspace isn't supported yet.`
+      );
+    }
 
-      return withRelocationAuthority(canonicalInput, rendererOwnerId, relocateEntityFileLocked);
-    });
+    return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) =>
+      withSafeWritablePaths(requests, ([lockedOldPath, lockedNewPath, lockedWorkspaceRoot]) =>
+        relocateEntityFileLocked({
+          ...lockedInput,
+          oldPath: lockedOldPath,
+          newPath: lockedNewPath,
+          workspaceRoot: input.workspaceRoot ? lockedWorkspaceRoot : null,
+        })
+      )
+    );
   }
 
   async function relocateEntityFileLocked(
@@ -540,25 +551,36 @@ export function createWorkspaceFileRelocator(options: {
       { path: input.newPath },
       ...(input.workspaceRoot ? [{ path: input.workspaceRoot }] : []),
     ];
-    return withSafeWritablePaths(requests, ([oldPath, newPath, canonicalWorkspaceRoot]) => {
-      const canonicalInput: RelocateEntityFileInput = {
-        ...input,
-        oldPath,
-        newPath,
-        workspaceRoot: input.workspaceRoot ? canonicalWorkspaceRoot : null,
-      };
-      if (
-        canonicalInput.workspaceRoot &&
-        canonicalInput.oldPath !== canonicalInput.newPath &&
-        !pathIsAtOrUnder(canonicalInput.newPath, canonicalInput.workspaceRoot)
-      ) {
-        throw new Error(
-          `RELOCATE_CROSS_WORKSPACE: "${canonicalInput.newPath}" is outside its workspace ("${canonicalInput.workspaceRoot}"). ` +
-            `Moving a registry file to a different workspace isn't supported yet.`
-        );
-      }
-      return withRelocationAuthority(canonicalInput, rendererOwnerId, relinkMovedEntityFileLocked);
-    });
+    const [oldPath, newPath, canonicalWorkspaceRoot] = await withSafeWritablePaths(
+      requests,
+      async (paths) => paths
+    );
+    const canonicalInput: RelocateEntityFileInput = {
+      ...input,
+      oldPath,
+      newPath,
+      workspaceRoot: input.workspaceRoot ? canonicalWorkspaceRoot : null,
+    };
+    if (
+      canonicalInput.workspaceRoot &&
+      canonicalInput.oldPath !== canonicalInput.newPath &&
+      !pathIsAtOrUnder(canonicalInput.newPath, canonicalInput.workspaceRoot)
+    ) {
+      throw new Error(
+        `RELOCATE_CROSS_WORKSPACE: "${canonicalInput.newPath}" is outside its workspace ("${canonicalInput.workspaceRoot}"). ` +
+          `Moving a registry file to a different workspace isn't supported yet.`
+      );
+    }
+    return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) =>
+      withSafeWritablePaths(requests, ([lockedOldPath, lockedNewPath, lockedWorkspaceRoot]) =>
+        relinkMovedEntityFileLocked({
+          ...lockedInput,
+          oldPath: lockedOldPath,
+          newPath: lockedNewPath,
+          workspaceRoot: input.workspaceRoot ? lockedWorkspaceRoot : null,
+        })
+      )
+    );
   }
 
   async function relinkMovedEntityFileLocked(

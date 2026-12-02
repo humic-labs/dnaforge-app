@@ -168,20 +168,28 @@ export function registerWorkspaceGitHandlers(): void {
       });
       return inspectLooseSequenceFile(workspaceRoot, join(sourceDir, basename(request.sourcePath)));
     },
-    convert: async (_event, request) =>
-      withSafeWritablePaths(
+    convert: async (_event, request) => {
+      const [candidateWorkspaceRoot, candidateSourceDir] = await withSafeWritablePaths(
         [
           { path: request.workspaceRoot, options: { requireAbsolute: true } },
           { path: dirname(request.sourcePath), options: { requireAbsolute: true } },
         ],
-        ([workspaceRoot, sourceDir]) => {
-          const sourcePath = join(sourceDir, basename(request.sourcePath));
-          return withDeclaredWorkspaceMutation(
-            getDb(),
-            workspaceRoot,
-            [workspaceRoot, sourcePath],
-            () =>
-              withManagedWorkspaceMutationLock(workspaceRoot, async () => {
+        async (paths) => paths
+      );
+      const candidateSourcePath = join(candidateSourceDir, basename(request.sourcePath));
+      return withDeclaredWorkspaceMutation(
+        getDb(),
+        candidateWorkspaceRoot,
+        [candidateWorkspaceRoot, candidateSourcePath],
+        () =>
+          withSafeWritablePaths(
+            [
+              { path: request.workspaceRoot, options: { requireAbsolute: true } },
+              { path: dirname(request.sourcePath), options: { requireAbsolute: true } },
+            ],
+            ([workspaceRoot, sourceDir]) => {
+              const sourcePath = join(sourceDir, basename(request.sourcePath));
+              return withManagedWorkspaceMutationLock(workspaceRoot, async () => {
                 const db = getDb();
                 const admission = captureSequenceMigrationAdmission(db, workspaceRoot, {
                   requireWritable: true,
@@ -211,7 +219,12 @@ export function registerWorkspaceGitHandlers(): void {
                   withCleanPaths: createCleanMigrationPaths(),
                 });
                 for (const packageRoot of result.packageRoots)
-                  await retainSequencePackage(db, { workspaceRoot, packageRoot }, undefined, admission.assertCurrent);
+                  await retainSequencePackage(
+                    db,
+                    { workspaceRoot, packageRoot },
+                    undefined,
+                    admission.assertCurrent
+                  );
                 if (request.automatic && result.converted && expectedHead) {
                   admission.assertCurrent();
                   const paths = result.mutatedGitFiles ?? [];
@@ -232,23 +245,29 @@ export function registerWorkspaceGitHandlers(): void {
                   reason: result.reason,
                   disposition: result.disposition,
                 };
-              })
-          );
-        }
-      ),
+              });
+            }
+          )
+      );
+    },
   });
   handleGroup(workspaceContract, {
-    migrateLegacyProjectFiles: async (event, request) =>
-      withSafeWritablePath(
+    migrateLegacyProjectFiles: async (event, request) => {
+      const candidateRepoPath = await withSafeWritablePath(
         request.repoPath,
-        (repoPath) =>
-          withDeclaredRendererWorkspaceMutation({
-            db: getDb(),
-            ownerId: event.sender.id,
-            workspaceRoot: repoPath,
-            mutationPaths: [repoPath],
-            mutationToken: request.mutationToken,
-            operation: () =>
+        async (repoPath) => repoPath,
+        { requireAbsolute: true }
+      );
+      return withDeclaredRendererWorkspaceMutation({
+        db: getDb(),
+        ownerId: event.sender.id,
+        workspaceRoot: candidateRepoPath,
+        mutationPaths: [candidateRepoPath],
+        mutationToken: request.mutationToken,
+        operation: () =>
+          withSafeWritablePath(
+            request.repoPath,
+            (repoPath) =>
               withManagedWorkspaceMutationLock(repoPath, async () => {
                 const db = getDb();
                 const admission = captureSequenceMigrationAdmission(db, repoPath, {
@@ -266,9 +285,10 @@ export function registerWorkspaceGitHandlers(): void {
                   migrationIssues: migrated.migrationIssues,
                 };
               }),
-          }),
-        { requireAbsolute: true }
-      ),
+            { requireAbsolute: true }
+          ),
+      });
+    },
     rootStatus: async () => listWorkspaceRootStatus(getDb()),
     relinkRoot: async (_event, request) => {
       await assertSafePath(request.selectedPath);

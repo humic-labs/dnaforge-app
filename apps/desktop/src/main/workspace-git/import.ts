@@ -121,14 +121,14 @@ async function withQuickLookWorkspacePublicationLock<T>(
   mutationRoot: string,
   operation: () => Promise<T>
 ): Promise<T> {
-  const releaseRendererMutations = await beginQuickLookRendererMutationBlock(mutationRoot);
-  try {
-    return await withKnownWorkspacePathMutation(db, [mutationRoot], () =>
-      withManagedWorkspaceMutationLock(mutationRoot, operation)
-    );
-  } finally {
-    releaseRendererMutations();
-  }
+  return withKnownWorkspacePathMutation(db, [mutationRoot], async () => {
+    const releaseRendererMutations = await beginQuickLookRendererMutationBlock(mutationRoot);
+    try {
+      return await withManagedWorkspaceMutationLock(mutationRoot, operation);
+    } finally {
+      releaseRendererMutations();
+    }
+  });
 }
 
 export {
