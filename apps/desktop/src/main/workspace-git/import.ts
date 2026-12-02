@@ -2259,14 +2259,7 @@ interface NativeSequenceImportOptions {
   requireConverted: boolean;
   reportCommitFailure: boolean;
   replacementRelPath?: string;
-}
-
-let sequenceImportBeforeClaimForTest: ((logicalPath: string) => Promise<void>) | undefined;
-
-export function setSequenceImportBeforeClaimForTest(
-  observer: ((logicalPath: string) => Promise<void>) | undefined
-): void {
-  sequenceImportBeforeClaimForTest = observer;
+  beforeClaim?: (logicalPath: string) => Promise<void>;
 }
 
 function importSequenceRefused(
@@ -2702,7 +2695,7 @@ class NativeSequenceImportTransaction {
   async run(): Promise<ImportSequenceContentResult> {
     try {
       await this.stageSource();
-      await sequenceImportBeforeClaimForTest?.(this.plan.logicalPath);
+      await this.options.beforeClaim?.(this.plan.logicalPath);
       await this.claimDestination();
       if (this.plan.kind === 'replace-package')
         await retainImportedPackages(this.deps, this.request.targetRoot, [this.plan.packageRoot]);
