@@ -15,3 +15,28 @@ export type FinishChatTurn = (
 ) => Promise<void>;
 
 export type TrackShadowLedgerAppend = (pending: Promise<unknown>, label: string) => void;
+
+export interface IsolatedTurnEventQueue {
+  enqueue(task: () => void | Promise<void>): void;
+  drain(): Promise<void>;
+}
+
+export function createIsolatedTurnEventQueue(
+  onError: (error: unknown) => void
+): IsolatedTurnEventQueue {
+  let chain: Promise<void> = Promise.resolve();
+  return {
+    enqueue(task) {
+      chain = chain
+        .then(async () => {
+          await task();
+        })
+        .catch((error) => {
+          onError(error);
+        });
+    },
+    drain() {
+      return chain;
+    },
+  };
+}

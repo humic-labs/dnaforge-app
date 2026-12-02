@@ -76,13 +76,16 @@ import type { ChatMessage } from './chat-types';
 import { recoverInterruptedChatTurns } from './chat-turn-repository';
 import { createChatTurnLifecycle, type ChatTurnLifecycle } from './chat-turn-lifecycle';
 import { assembleTurnModelMessages } from './assemble-turn-context';
-import { executeCliTurn } from './execute-cli-turn';
-import { executeHostedTurn, HostedStopTerminalError } from './execute-hosted-turn';
+import {
+  defaultAgentTurnEngine,
+  type AgentTurnCommonContext,
+} from './agent-turn-engine';
+import { HostedStopTerminalError } from './execute-hosted-turn';
 import { CHAT_TURN_MATERIALIZED_EVENT } from '../../../shared/conversation-ledger-ipc';
 import { createCliTranscriptAccumulator, materializeCliToolBlocks } from '../transports/cli';
 import { hostedTurnEventType } from '../transports/hosted';
 import { hostedCodexBridge, prepareHostedCodexContribution } from '../hosted-gateway';
-import { executeHostedCodexTurn, HostedCodexTurnExecutionError } from './execute-hosted-codex-turn';
+import { HostedCodexTurnExecutionError } from './execute-hosted-codex-turn';
 import type { AgentCapabilityControl } from '../../../shared/agent-capability-controls';
 import { requireFreshMolecularTrialConversation } from '../molecular-trial-admission';
 import { readMolecularPromptTrial } from '../molecular-prompt-trials';
@@ -886,8 +889,30 @@ export async function runChatTurn(
       ? null
       : await readAgentPresentationPreferences();
 
+    const commonTurnContext: AgentTurnCommonContext = {
+      set,
+      get,
+      conversationId: convId,
+      turnId,
+      folders: turnExecutionFolders,
+      content,
+      expandedMessages,
+      allowedExistingReferenceIds: exposedReferenceIds,
+      workspaceScope: inlineReferenceWorkspaceScope,
+      isWorkspaceScopeCurrent: isInlineReferenceWorkspaceScopeCurrent,
+      workspacePath: turnWorkspacePath,
+      additionalAgentInstructions: buildAgentExecutionInstructions(
+        settings.additionalAgentInstructions,
+        agentPresentationPreferences
+      ),
+      controller,
+      queueTerminalMessage,
+      queueProposedEntityReference,
+      queueMaterializedEntityReference,
+      finishTurn,
+    };
+
     if (agentTransport) {
-      const folders = turnExecutionFolders;
       const permissionMode: AgentCliPermissionMode =
         turnRouteSnapshot.permissionMode ?? DEFAULT_CLI_PERMISSION_MODE;
       const customHarness =
@@ -896,18 +921,13 @@ export async function runChatTurn(
           : null;
       const binaryPathOverride =
         customHarness?.executablePath ?? settings.cliExecutablePathOverrides?.[agentTransport];
-      await executeCliTurn({
-        set,
-        conversationId: convId,
-        turnId,
+      await defaultAgentTurnEngine.executeTurn({
+        kind: 'cli',
+        common: commonTurnContext,
         transport: agentTransport,
         ...(binaryPathOverride ? { binaryPathOverride } : {}),
         permissionMode,
         permissions: turnPermissions,
-        additionalAgentInstructions: buildAgentExecutionInstructions(
-          settings.additionalAgentInstructions,
-          agentPresentationPreferences
-        ),
         cliModelSettings:
           molecularTrialReasoningEffort === undefined
             ? cliModelSettings
@@ -916,23 +936,11 @@ export async function runChatTurn(
                 model: cliModelSettings?.model ?? null,
                 reasoningEffort: molecularTrialReasoningEffort,
               },
-        folders,
-        expandedMessages,
-        content,
         stagedReferenceIds,
-        allowedExistingReferenceIds: exposedReferenceIds,
-        workspaceScope: inlineReferenceWorkspaceScope,
-        isWorkspaceScopeCurrent: isInlineReferenceWorkspaceScopeCurrent,
-        workspacePath: turnWorkspacePath,
-        controller,
         transcript: cliTranscript,
-        queueTerminalMessage,
-        queueProposedEntityReference,
-        queueMaterializedEntityReference,
         capability: resolvedCapability,
         capabilitySelection: options?.capabilitySelection,
         attachments: userMsg.attachments,
-        finishTurn,
       });
       controller = null;
       return 'started';
@@ -941,33 +949,15 @@ export async function runChatTurn(
     if (hostedTier) {
       const fixedBridge = hostedCodexBridge();
       if (!fixedBridge) throw new Error('DNAForge AI is unavailable in this environment.');
-      const folders = turnExecutionFolders;
       hostedTurnPrepared = false;
-      await executeHostedCodexTurn({
-        permissions: turnPermissions,
+      await defaultAgentTurnEngine.executeTurn({
+        kind: 'hosted-codex',
+        common: commonTurnContext,
         bridge: fixedBridge,
-        set,
-        get,
-        conversationId: convId,
-        turnId,
         tier: hostedTier,
-        folders,
-        expandedMessages,
+        permissions: turnPermissions,
         currentUserMessageId: userMsg.id,
         stagedReferenceIds,
-        allowedExistingReferenceIds: exposedReferenceIds,
-        workspaceScope: inlineReferenceWorkspaceScope,
-        isWorkspaceScopeCurrent: isInlineReferenceWorkspaceScopeCurrent,
-        workspacePath: turnWorkspacePath,
-        additionalAgentInstructions: buildAgentExecutionInstructions(
-          settings.additionalAgentInstructions,
-          agentPresentationPreferences
-        ),
-        controller,
-        queueTerminalMessage,
-        queueProposedEntityReference,
-        queueMaterializedEntityReference,
-        finishTurn,
       });
       controller = null;
       return 'started';
@@ -985,31 +975,13 @@ export async function runChatTurn(
       return 'started';
     }
 
-    const folders = turnExecutionFolders;
-    await executeHostedTurn({
-      set,
-      get,
-      conversationId: convId,
-      turnId,
+    await defaultAgentTurnEngine.executeTurn({
+      kind: 'byok',
+      common: commonTurnContext,
       provider,
       modelName,
       apiKey,
-      folders,
       modelMessages,
-      content,
-      allowedExistingReferenceIds: exposedReferenceIds,
-      workspaceScope: inlineReferenceWorkspaceScope,
-      isWorkspaceScopeCurrent: isInlineReferenceWorkspaceScopeCurrent,
-      workspacePath: turnWorkspacePath,
-      additionalAgentInstructions: buildAgentExecutionInstructions(
-        settings.additionalAgentInstructions,
-        agentPresentationPreferences
-      ),
-      controller,
-      queueTerminalMessage,
-      queueProposedEntityReference,
-      queueMaterializedEntityReference,
-      finishTurn,
       trackShadowLedgerAppend,
     });
     controller = null;
