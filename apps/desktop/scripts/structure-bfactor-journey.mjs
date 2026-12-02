@@ -60,39 +60,56 @@ try {
         if (!plugin) return null;
         const renderers = await Promise.all(capture.map((url) => import(url)));
         const components = plugin.managers.structure.hierarchy.current.structures[0].components;
-        for (const component of components) {
-          const cell = component.representations.find(
-            (r) => r.cell.params?.values.type.name === 'cartoon'
-          )?.cell;
-          if (!cell) continue;
-          const representation = cell.obj.data.repr;
-          const structure = component.cell.obj.data;
-          const atoms = {};
-          for (const unit of structure.units) {
-            if (unit.kind !== 0) continue;
-            const h = unit.model.atomicHierarchy;
-            for (const element of unit.elements) {
-              if (h.atoms.label_atom_id.value(element) !== 'CA') continue;
-              if (h.chains.auth_asym_id.value(h.chainAtomSegments.index[element]) !== 'A') continue;
-              const residue = h.residues.auth_seq_id.value(h.residueAtomSegments.index[element]);
-              if (residue !== 37 && residue !== 99) continue;
-              atoms[residue] = {
-                value: unit.model.atomicConformation.B_iso_or_equiv.value(element),
-                color: representation.theme.color.color(
-                  { kind: 'element-location', structure, unit, element },
-                  false
-                ),
-              };
-            }
+        const polymer = components.find((component) =>
+          component.cell.transform.tags?.includes('structure-component-static-polymer')
+        );
+        if (!polymer) return null;
+        const nativeDrawing = polymer.representations
+          .filter(
+            ({ cell }) => cell.obj.data.repr.state.visible && cell.obj.data.repr.props.alpha > 0
+          )
+          .map(({ cell }) => [cell.params.values.type.name, cell.params.values.colorTheme.name]);
+        const { renderer, postprocessing } = plugin.canvas3d.props;
+        const summary = {
+          nativeDrawing,
+          extensionDrawing: renderers.some((renderer) => renderer.extensionOwnsDrawing(plugin)),
+          lighting: [
+            postprocessing.outline.name,
+            postprocessing.occlusion.name,
+            renderer.ambientIntensity,
+          ],
+          busy: plugin.isBusy || plugin.behaviors.state.isUpdating.value,
+        };
+        const cell = polymer.representations.find(
+          ({ cell }) => cell.params?.values.type.name === 'cartoon'
+        )?.cell;
+        if (!cell) return summary;
+        const representation = cell.obj.data.repr;
+        const structure = polymer.cell.obj.data;
+        const atoms = {};
+        for (const unit of structure.units) {
+          if (unit.kind !== 0) continue;
+          const h = unit.model.atomicHierarchy;
+          for (const element of unit.elements) {
+            if (h.atoms.label_atom_id.value(element) !== 'CA') continue;
+            if (h.chains.auth_asym_id.value(h.chainAtomSegments.index[element]) !== 'A') continue;
+            const residue = h.residues.auth_seq_id.value(h.residueAtomSegments.index[element]);
+            if (residue !== 37 && residue !== 99) continue;
+            atoms[residue] = {
+              value: unit.model.atomicConformation.B_iso_or_equiv.value(element),
+              color: representation.theme.color.color(
+                { kind: 'element-location', structure, unit, element },
+                false
+              ),
+            };
           }
-          return {
-            extensionDrawing: renderers.some((renderer) => renderer.extensionOwnsDrawing(plugin)),
-            visible: representation.state.visible,
-            theme: cell.params.values.colorTheme.name,
-            atoms,
-          };
         }
-        return null;
+        return {
+          ...summary,
+          visible: representation.state.visible,
+          theme: cell.params.values.colorTheme.name,
+          atoms,
+        };
       },
       { cache: [...modules.cache], capture: [...modules.capture] }
     );
@@ -141,6 +158,57 @@ try {
   await expect(view).not.toContainText('Klimt');
   if (out) await writeFile(path.join(out, 'ribbon.json'), JSON.stringify(result, null, 2));
   console.log('1L63 chain A', result.atoms);
+  const selectView = async (id) => {
+    await view.click();
+    await page.locator(`[data-menu-item-id="${id}"]`).click();
+  };
+  let extensionLighting;
+  for (const [id, primary] of [
+    ['cartoon', 'cartoon'],
+    ['surface', 'molecular-surface'],
+    ['ball-and-stick', 'ball-and-stick'],
+    ['spacefill', 'spacefill'],
+    ['illustrative', 'spacefill'],
+    ['hybrid', 'cartoon'],
+  ]) {
+    await selectView(id);
+    await expect.poll(ribbon).toMatchObject({
+      extensionDrawing: false,
+      busy: false,
+      nativeDrawing: expect.arrayContaining([[primary, expect.any(String)]]),
+    });
+    const native = await ribbon();
+    await selectView('org.molart.klimt');
+    await expect(view).toContainText('Klimt');
+    try {
+      await expect
+        .poll(ribbon, { message: `Klimt must own the protein after ${id}` })
+        .toMatchObject({ extensionDrawing: true, busy: false, nativeDrawing: [] });
+      const active = await ribbon();
+      extensionLighting ??= active.lighting;
+      assert.deepEqual(active.lighting, extensionLighting, `Klimt inherited lighting from ${id}`);
+    } finally {
+      if (out) await page.screenshot({ path: path.join(out, `${id}-to-klimt.png`) });
+    }
+    await selectView(id);
+    await expect.poll(ribbon, { message: `Restore ${id} after Klimt` }).toMatchObject({
+      extensionDrawing: false,
+      busy: false,
+      nativeDrawing: native.nativeDrawing,
+      lighting: native.lighting,
+    });
+    console.log(`Verified ${id} → Klimt → ${id}`);
+  }
+  await selectView('org.molart.klimt');
+  await selectView('surface');
+  await selectView('cartoon');
+  await expect(view).toHaveText('Cartoon');
+  await expect.poll(ribbon).toMatchObject({
+    busy: false,
+    extensionDrawing: false,
+    visible: true,
+    nativeDrawing: [['cartoon', expect.any(String)]],
+  });
 } finally {
   await browser.close();
 }

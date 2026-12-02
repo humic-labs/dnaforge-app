@@ -4,6 +4,8 @@ import type { MolstarPlugin } from '../molstar/cache';
 import { useProteinExtensionView } from './useProteinExtensionView';
 
 const handlers = vi.hoisted(() => ({
+  install: vi.fn(),
+  uninstall: vi.fn(),
   available: vi.fn(),
   list: vi.fn(),
   run: vi.fn(),
@@ -11,6 +13,8 @@ const handlers = vi.hoisted(() => ({
   release: vi.fn(),
 }));
 vi.mock('../installed-protein-extensions', () => ({
+  installProteinExtension: handlers.install,
+  uninstallProteinExtension: handlers.uninstall,
   supportsProteinExtensions: handlers.available,
   listInstalledProteinExtensions: handlers.list,
   runProteinExtension: handlers.run,
@@ -71,6 +75,35 @@ describe('installed protein views', () => {
     expect(other.result.current.active).toBeNull();
     expect(handlers.activate).toHaveBeenCalledTimes(2);
     other.unmount();
+  });
+
+  it('keeps the newest native choice when installing an extension finishes late', async () => {
+    let finish!: (value: {id: string; label: string}) => void;
+    handlers.install.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const { result } = renderHook(() => useProteinExtensionView(viewer, 'late-install'));
+    await waitFor(() => expect(result.current.installed).toHaveLength(1));
+    let installation!: Promise<void>;
+    act(() => { installation = result.current.install(new File([], 'extension.json')); });
+    act(() => result.current.select(null));
+    await act(async () => { finish({ id, label: 'Protein' }); await installation; });
+    expect(result.current.selectedId).toBeNull();
+    expect(handlers.activate).not.toHaveBeenCalled();
+  });
+
+  it('keeps a newer extension when an earlier uninstall completes', async () => {
+    const second = 'vendor.other';
+    handlers.list.mockResolvedValue([{ id, label: 'First' }, { id: second, label: 'Second' }]);
+    let finish!: () => void;
+    handlers.uninstall.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const { result } = renderHook(() => useProteinExtensionView(viewer, 'late-uninstall'));
+    act(() => result.current.select(id));
+    await waitFor(() => expect(result.current.active).toBe(id));
+    let removal!: Promise<void>;
+    act(() => { removal = result.current.uninstall(id); });
+    act(() => result.current.select(second));
+    await waitFor(() => expect(result.current.active).toBe(second));
+    await act(async () => { finish(); await removal; });
+    expect(result.current.active).toBe(second);
   });
 
   it('drops a late package result when the user switches back to a built-in view', async () => {
