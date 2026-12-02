@@ -370,10 +370,20 @@ export function openWorkspaceMigrationStore(
   const dataPath = migrationDataPath(workspacePath);
   mkdirSync(dataPath, { recursive: true });
   const database = new Database(join(dataPath, MIGRATION_DATABASE_NAME));
+  database.pragma('busy_timeout = 5000');
   database.pragma('journal_mode = WAL');
   database.pragma('synchronous = FULL');
   database.pragma('foreign_keys = ON');
   return new MigrationStore(database, true, {}, telemetry);
+}
+
+export function openWorkspaceMigrationStoreReadOnly(workspacePath: string): MigrationStore {
+  const database = new Database(migrationDatabasePath(workspacePath), {
+    readonly: true,
+    fileMustExist: true,
+  });
+  database.pragma('busy_timeout = 5000');
+  return new MigrationStore(database, true, {}, null, { readOnly: true });
 }
 
 export class MigrationStore {
@@ -381,15 +391,18 @@ export class MigrationStore {
     private readonly db: Database.Database,
     private readonly ownsDatabase = false,
     _instrumentation: Record<string, never> = {},
-    private readonly telemetry: Pick<BenchlingMigrationTelemetry, 'captureOrigin'> | null = null
+    private readonly telemetry: Pick<BenchlingMigrationTelemetry, 'captureOrigin'> | null = null,
+    options: { readOnly?: boolean } = {}
   ) {
-    if (this.db.name !== ':memory:') this.db.pragma('synchronous = FULL');
-    this.db.pragma('recursive_triggers = ON');
-    if (this.db.pragma('recursive_triggers', { simple: true }) !== 1) {
-      throw new Error('Benchling migration SQLite recursive triggers are required.');
+    if (!options.readOnly) {
+      if (this.db.name !== ':memory:') this.db.pragma('synchronous = FULL');
+      this.db.pragma('recursive_triggers = ON');
+      if (this.db.pragma('recursive_triggers', { simple: true }) !== 1) {
+        throw new Error('Benchling migration SQLite recursive triggers are required.');
+      }
+      this.initialize();
+      this.migrateRecoveryCaptureOccurrences();
     }
-    this.initialize();
-    this.migrateRecoveryCaptureOccurrences();
   }
 
   private migrateRecoveryCaptureOccurrences(): void {
@@ -726,23 +739,45 @@ export class MigrationStore {
     const recoveredRun = recoverMigrationRun(expectedRun, event);
     assertImmutableRunFields(expectedRun, recoveredRun);
     assertProviderTaskPrivacySafe(recoveredRun, 'migration run');
-    const restored = this.db
-      .prepare(
-        `UPDATE migration_run
-           SET state = ?, body_json = ?, updated_at = ?
-         WHERE singleton = 1 AND id = ? AND state = ? AND body_json = ?`
-      )
-      .run(
-        recoveredRun.state,
-        JSON.stringify(recoveredRun),
-        recoveredRun.updatedAt,
-        recoveredRun.id,
-        expectedRun.state,
-        JSON.stringify(expectedRun)
-      );
-    if (restored.changes !== 1) {
-      throw new Error(`Migration recovery lost its ${expectedRun.state}-run compare-and-set.`);
-    }
+    const persist = () => {
+      const restored = this.db
+        .prepare(
+          `UPDATE migration_run
+             SET state = ?, body_json = ?, updated_at = ?
+           WHERE singleton = 1 AND id = ? AND state = ? AND body_json = ?`
+        )
+        .run(
+          recoveredRun.state,
+          JSON.stringify(recoveredRun),
+          recoveredRun.updatedAt,
+          recoveredRun.id,
+          expectedRun.state,
+          JSON.stringify(expectedRun)
+        );
+      if (restored.changes !== 1) {
+        throw new Error(`Migration recovery lost its ${expectedRun.state}-run compare-and-set.`);
+      }
+      if (
+        event.type === 'retry_preserved_local_zip' &&
+        recoveredRun.workspaceOrigin?.kind !== 'adopted_existing'
+      ) {
+        const sequenceRow = this.db
+          .prepare(
+            `SELECT COALESCE(MAX(attempt_sequence), 0) + 1 AS next_sequence
+               FROM migration_telemetry_attempt WHERE run_id = ?`
+          )
+          .get(recoveredRun.id) as { next_sequence: number };
+        this.ensureMigrationTelemetryAttempt({
+          runId: recoveredRun.id,
+          sourceAttemptReference: `initial_import:${recoveredRun.attempt}:retry:${sequenceRow.next_sequence}`,
+          operation: 'initial_import',
+          startedAt: recoveredRun.updatedAt,
+          accepted: true,
+        });
+      }
+    };
+    if (this.db.inTransaction) persist();
+    else this.db.transaction(persist)();
     return recoveredRun;
   }
 

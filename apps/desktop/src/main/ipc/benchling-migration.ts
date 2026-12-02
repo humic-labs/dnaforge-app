@@ -93,6 +93,10 @@ export type BenchlingMigrationCoordinatorProgress = {
   warnings?: readonly string[];
 };
 
+export type BenchlingMigrationLifecycleEvent =
+  | { kind: 'progress'; progress: BenchlingMigrationCoordinatorProgress }
+  | { kind: 'discarded'; runId: string };
+
 export interface BenchlingMigrationCoordinator {
   getActiveRun(): Promise<MigrationRun | null>;
   listRuns(): Promise<MigrationRun[]>;
@@ -149,6 +153,7 @@ export interface BenchlingMigrationCoordinator {
     runId: string,
     listener: (progress: BenchlingMigrationCoordinatorProgress) => void
   ): () => void;
+  subscribeLifecycle?(listener: (event: BenchlingMigrationLifecycleEvent) => void): () => void;
 }
 
 export interface RegisterBenchlingMigrationHandlersDeps {
@@ -787,8 +792,8 @@ export function registerBenchlingMigrationHandlers({
     if (!managedPreparedArchives.has(archivePath)) return;
     unclaimedPreparedArchives.delete(archivePath);
     let unsubscribe: (() => void) | null = null;
-    let fallbackPoll: NodeJS.Timeout | null = null;
     let released = false;
+    const trackedRunIds = new Set<string>([initialRun.id]);
     const hasPendingFallback = (run: MigrationRun) =>
       run.state === 'failed' &&
       Array.isArray(run.lastError?.details?.bestEffortFallbackEntryPaths) &&
@@ -796,49 +801,61 @@ export function registerBenchlingMigrationHandlers({
     const release = () => {
       if (released) return;
       released = true;
-      if (fallbackPoll) clearInterval(fallbackPoll);
       unsubscribe?.();
       unsubscribe = null;
       void releasePreparedArchive(archivePath);
     };
-    const inspectDurableResult = async () => {
-      if (released) return;
-      const runs = await coordinator.listRuns();
-      const successor = runs.find(
-        (run) =>
-          run.localBestEffortFallback?.rootRunId === initialRun.id ||
-          run.localBestEffortFallback?.priorRunId === initialRun.id
+    const isTrackedSuccessor = (run: MigrationRun) => {
+      const fallback = run.localBestEffortFallback;
+      if (!fallback) return false;
+      return (
+        fallback.rootRunId === initialRun.id ||
+        fallback.priorRunId === initialRun.id ||
+        trackedRunIds.has(fallback.priorRunId)
       );
-      if (successor) {
-        if (
-          successor.state === 'unlocked' ||
-          (successor.state === 'failed' && !hasPendingFallback(successor))
-        ) {
-          release();
-        }
-      } else {
-        const original = runs.find((run) => run.id === initialRun.id);
-        if (original) inspect(original);
-        else release();
-      }
     };
     const inspect = (run: MigrationRun) => {
-      if (run.localExportArtifact || (run.externalZipSource && run.state === 'unlocked')) {
+      if (released) return;
+      if (run.id === initialRun.id) {
+        if (run.localExportArtifact || (run.externalZipSource && run.state === 'unlocked')) {
+          release();
+        } else if (run.state === 'failed' && !hasPendingFallback(run)) {
+          release();
+        } else if (run.state === 'discarded') {
+          trackedRunIds.delete(run.id);
+          if (trackedRunIds.size === 0) release();
+        }
+        return;
+      }
+      if (!isTrackedSuccessor(run)) return;
+      trackedRunIds.add(run.id);
+      if (
+        run.state === 'unlocked' ||
+        (run.state === 'failed' && !hasPendingFallback(run))
+      ) {
         release();
-      } else if (run.state === 'failed') {
-        if (!hasPendingFallback(run)) release();
+      } else if (run.state === 'discarded') {
+        trackedRunIds.delete(run.id);
+        if (trackedRunIds.size === 0) release();
       }
     };
     inspect(initialRun);
-    if (!managedPreparedArchives.has(archivePath)) return;
-    unsubscribe = coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
-    void coordinator.getRun(initialRun.id).then(inspect, () => undefined);
-    fallbackPoll = setInterval(() => {
-      void inspectDurableResult().catch((error) => {
-        console.warn('[benchling-migration] prepared folder cleanup deferred', error);
-      });
-    }, 1_000);
-    fallbackPoll.unref();
+    if (released || !managedPreparedArchives.has(archivePath)) return;
+    unsubscribe = coordinator.subscribeLifecycle
+      ? coordinator.subscribeLifecycle((event) => {
+          if (event.kind === 'progress') {
+            inspect(event.progress.run);
+            return;
+          }
+          if (!trackedRunIds.has(event.runId)) return;
+          trackedRunIds.delete(event.runId);
+          if (trackedRunIds.size === 0) release();
+        })
+      : coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
+    void coordinator.getRun(initialRun.id).then(inspect, () => {
+      trackedRunIds.delete(initialRun.id);
+      if (trackedRunIds.size === 0) release();
+    });
   }
 
   function watchPreparedArchivesUntilAttemptFinishes(
@@ -849,17 +866,29 @@ export function registerBenchlingMigrationHandlers({
     if (managedPaths.length === 0) return;
     managedPaths.forEach((path) => unclaimedPreparedArchives.delete(path));
     let unsubscribe: (() => void) | null = null;
-    const inspect = (run: MigrationRun) => {
-      const state = run.linkedItemRecovery?.state;
-      if (state !== 'completed' && state !== 'failed') return;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
       unsubscribe?.();
       unsubscribe = null;
       void Promise.all(managedPaths.map(releasePreparedArchive));
     };
+    const inspect = (run: MigrationRun) => {
+      if (released || run.id !== initialRun.id) return;
+      const state = run.linkedItemRecovery?.state;
+      if (state !== 'completed' && state !== 'failed' && run.state !== 'discarded') return;
+      release();
+    };
     inspect(initialRun);
-    if (!managedPaths.some((path) => managedPreparedArchives.has(path))) return;
-    unsubscribe = coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
-    void coordinator.getRun(initialRun.id).then(inspect, () => undefined);
+    if (released || !managedPaths.some((path) => managedPreparedArchives.has(path))) return;
+    unsubscribe = coordinator.subscribeLifecycle
+      ? coordinator.subscribeLifecycle((event) => {
+          if (event.kind === 'progress') inspect(event.progress.run);
+          else if (event.runId === initialRun.id) release();
+        })
+      : coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
+    void coordinator.getRun(initialRun.id).then(inspect, release);
   }
 
   async function cleanupUnclaimedPreparedArchives(

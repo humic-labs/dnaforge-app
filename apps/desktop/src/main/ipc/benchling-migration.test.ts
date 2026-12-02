@@ -1012,4 +1012,96 @@ describe('Benchling migration ZIP-only IPC boundary', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it('releases prepared folder archives from lifecycle events without polling listRuns', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'benchling-ipc-lifecycle-'));
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+    try {
+      const archivePath = join(root, 'prepared-lifecycle.zip');
+      await writeFile(archivePath, 'zip-data');
+      const listeners = new Set<
+        (event: { kind: 'progress'; progress: { run: MigrationRun } } | { kind: 'discarded'; runId: string }) => void
+      >();
+      const initialRun: MigrationRun = {
+        ...run(),
+        id: 'migration-run-root',
+        state: 'parsing',
+        localExportArtifact: undefined,
+        externalZipSource: {
+          schema: 'dnaforge.benchling.external-zip-source.v1',
+          originalPath: archivePath,
+          logicalFilename: 'prepared-lifecycle.zip',
+          zipSha256: `sha256:${'1'.repeat(64)}`,
+          sizeBytes: 8,
+          selectedAt: '2026-07-17T00:00:00.000Z',
+        },
+      };
+      const localCoordinator = coordinator();
+      localCoordinator.importLocalBundle = vi.fn(async () => initialRun);
+      localCoordinator.getRun = vi.fn(async () => initialRun);
+      localCoordinator.subscribeLifecycle = vi.fn((listener) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      });
+      const prepareLocalExportSource = vi.fn(async () => ({
+        archivePath,
+        sourceDisplayName: 'Folder export',
+        managed: true,
+      }));
+      assertSafePathMock.mockResolvedValue('/Users/test/Downloads/FolderExport.zip');
+
+      registerBenchlingMigrationHandlers({
+        coordinator: localCoordinator,
+        prepareLocalExportSource,
+      });
+
+      const intervalsBefore = setIntervalSpy.mock.calls.length;
+      const imported = await invoke(BENCHLING_MIGRATION_IPC_CHANNELS.importLocalBundle, {
+        sourcePath: '/Users/test/Downloads/FolderExport.zip',
+      });
+      expect(imported).toMatchObject({ run: { id: initialRun.id } });
+      expect(setIntervalSpy.mock.calls.length).toBe(intervalsBefore);
+      expect(localCoordinator.listRuns).not.toHaveBeenCalled();
+
+      const failedRoot: MigrationRun = {
+        ...initialRun,
+        state: 'failed',
+        lastError: {
+          code: 'validation_failed',
+          message: 'One file failed',
+          blocking: true,
+          details: { bestEffortFallbackEntryPaths: ['Lab/bad.gb'] },
+        },
+      };
+      for (const listener of listeners) {
+        listener({ kind: 'progress', progress: { run: failedRoot } });
+      }
+      await expect(access(archivePath)).resolves.toBeUndefined();
+
+      const successorUnlocked: MigrationRun = {
+        ...initialRun,
+        id: 'migration-run-successor',
+        state: 'unlocked',
+        unlockedAt: '2026-07-17T00:02:00.000Z',
+        localBestEffortFallback: {
+          zipSha256: initialRun.externalZipSource!.zipSha256,
+          entryPaths: ['Lab/bad.gb'],
+          priorRunId: initialRun.id,
+          rootRunId: initialRun.id,
+        },
+      };
+      for (const listener of listeners) {
+        listener({ kind: 'progress', progress: { run: successorUnlocked } });
+      }
+      await vi.waitFor(async () => {
+        await expect(access(archivePath)).rejects.toMatchObject({ code: 'ENOENT' });
+      });
+      expect(localCoordinator.listRuns).not.toHaveBeenCalled();
+    } finally {
+      setIntervalSpy.mockRestore();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
