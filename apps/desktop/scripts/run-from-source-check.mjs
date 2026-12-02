@@ -368,9 +368,9 @@ const summary = JSON.stringify({
   pileupPerformanceStatus: pileupPerformance?.status ?? null,
   evidenceDirectory,
 });
-if (failure) {
-  console.error(`RUN_FROM_SOURCE_FAILED ${failure} ${summary}`);
-  process.exit(1);
-}
-console.log(`RUN_FROM_SOURCE_OK ${summary}`);
-process.exit(0);
+const resultStream = failure ? process.stderr : process.stdout;
+const resultLine = failure
+  ? `RUN_FROM_SOURCE_FAILED ${failure} ${summary}`
+  : `RUN_FROM_SOURCE_OK ${summary}`;
+const exitCode = failure ? 1 : 0;
+resultStream.write(`${resultLine}\n`, (error) => process.exit(error ? 1 : exitCode));

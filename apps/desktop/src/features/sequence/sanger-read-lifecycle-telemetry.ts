@@ -136,6 +136,7 @@ interface ViewProperties {
 
 interface AcceptedRead {
   current(): boolean;
+  canCarryPendingView(): boolean;
   emit(stage: SangerReadStage, reason?: SangerReadReason, view?: ViewProperties): void;
 }
 
@@ -192,15 +193,17 @@ export function beginSangerRead(origin: FileReadOrigin) {
     const eligible = isAnalyticsCaptureReady();
     let phase: 'requested' | 'parsing' | 'ready' | 'ended' = 'requested';
     let parseStartedAt: number | undefined;
+    let presentedView = false;
+    const captureIsCurrent = () =>
+      eligible &&
+      isAnalyticsCaptureReady() &&
+      captureGeneration === getAnalyticsCaptureGeneration();
+    const canCarryPendingView = () => !presentedView && captureIsCurrent();
 
     const emit = (stage: SangerReadStage, reason?: SangerReadReason, view?: ViewProperties) => {
       try {
-        if (
-          !eligible ||
-          !isAnalyticsCaptureReady() ||
-          captureGeneration !== getAnalyticsCaptureGeneration()
-        )
-          return;
+        if (!captureIsCurrent()) return;
+        if (stage === 'first_viewport_presented') presentedView = true;
         trackRendererEvent('sanger_read_stage', {
           feature_area: 'file',
           operation_id: operationId,
@@ -234,7 +237,7 @@ export function beginSangerRead(origin: FileReadOrigin) {
         }
         phase = 'ready';
         emit('parsed');
-        publishSangerReadBinding(sequence, { current, emit });
+        publishSangerReadBinding(sequence, { current, canCarryPendingView, emit });
       },
       revisionReady(
         format: SequenceFormat | undefined,
@@ -249,7 +252,7 @@ export function beginSangerRead(origin: FileReadOrigin) {
         }
         phase = 'ready';
         emit('revision_ready');
-        publishSangerReadBinding(sequence, { current, emit });
+        publishSangerReadBinding(sequence, { current, canCarryPendingView, emit });
       },
       end(stage: 'read_failed' | 'read_cancelled' | 'read_superseded', reason: SangerReadReason) {
         if (phase === 'ended' || phase === 'ready') return;
