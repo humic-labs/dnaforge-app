@@ -10,18 +10,18 @@ import {
   type CatalogReferenceCandidate,
 } from '../../db/catalog-reference-search';
 import { platform } from '../../platform';
-import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   fragmentToRegion,
   sourceAnnotationsToDesignAnnotations,
-} from '../assembly-panel/utils/fragmentToRegion';
+} from './fragment-to-region';
 import { ENZYME_SPECS, type DesignRegion } from './types';
 import { resolveSequenceDocument } from '../sequence/sequence-document-repository';
 import {
   computeVirtualDigest,
   toDigestSourceAnnotations,
   type VirtualDigestFragment,
-} from '../assembly-panel/hooks/useVirtualDigest';
+} from './virtual-digest';
 import {
   classifyGoldenGateCandidate,
   type GoldenGateAssemblySchema,

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useVerificationStore } from '../../alignment-manager/store';
 import type { VerificationTrack } from '../../alignment-manager/types';
-import { sequenceDocumentKey } from '../../../shared/managed-sequence-document';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 const REF_SOURCE_PATH = '/workspace/references/pUC19-GFP.gb';
 const REF_DOCUMENT_ID = sequenceDocumentKey({

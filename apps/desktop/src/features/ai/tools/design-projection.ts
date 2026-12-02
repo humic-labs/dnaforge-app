@@ -5,7 +5,7 @@ import {
   projectAssemblySlots,
 } from '../../design/slot-projection';
 import { getComposedSequenceForDesign } from '../../design/restriction-digest';
-import { resolveTmModelWithSource } from '../../../shared/primer-thermodynamics/tm-service';
+import { resolveTmModelWithSource } from '@waypoint/scientific-artifacts/shared/primers/tm/tm-service';
 import { savedPrimerLinkFor } from '../../design/saved-primer-links';
 import type { TmModel } from '../../../shared/primer-thermodynamics/tm-model';
 import { useSettingsStore } from '../../junction-workbench/settings';

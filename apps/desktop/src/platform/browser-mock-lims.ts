@@ -14,9 +14,9 @@ import {
   type LimsRegistrySummary,
   type LimsRegistrySummaryPage,
   type ProteinSequenceRef,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { LIMS_ENTITY_QUERY_HARD_MAX, compareRegistrySummaries } from '../shared/lims-registry';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../shared/entity-schema';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { resolveEntityRecordFieldValues } from '../shared/entity-record';
 import { createRegistryQuery } from '../shared/registry-query';
 import type { PlatformBridge } from './types';

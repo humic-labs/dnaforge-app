@@ -19,7 +19,7 @@ import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { queryLimsEntities } from '../../lims/operations';
 import { resolveAminoAcidSequence } from '../../lims/protein-sequence';
-import type { AminoAcidSequenceRef } from '../../../shared/lims';
+import type { AminoAcidSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 
 export const runMsaSchema = z
   .object({

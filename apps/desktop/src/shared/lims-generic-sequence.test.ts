@@ -8,7 +8,7 @@ import {
   LIMS_ENTITY_KINDS,
   limsKindRequiresResolvedSequence,
   validateLimsEntityFields,
-} from './lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('generic molecular sequence LIMS primitives', () => {
   it.each(['dna_sequence', 'rna_sequence'] as const)(

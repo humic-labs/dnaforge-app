@@ -12,9 +12,9 @@ import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { EditIcon } from '../../../components/icons';
 import { Button } from '../../../components/ui';
 import { UI_FIELD_CLASS, UI_INLINE_FIELD_HINT_CLASS } from '../../../components/ui/styles';
-import { calculateGcContent } from '../../../shared/primer-thermodynamics/tm-calculator';
+import { calculateGcContent } from '@waypoint/scientific-artifacts/shared/primers/tm/tm-calculator';
 import { usePrimerTm } from '../hooks/usePrimerTm';
-import { useSettingsStore } from '../../junction-workbench/settings';
+import { useSettingsStore } from '../../../shared/cloning/pcr-settings';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { validatePrimerSequence } from '../primer-validation';
 import { LIBRARY_PRIMER_COLOR } from '../types';
@@ -35,9 +35,9 @@ import type { CreatePrimerInput, PrimerDirection } from '../types';
 import type { PrimerDisplay, OligoMismatch } from '@waypoint/workspace-editor';
 import { manualPrimerCreationServices } from '../primer-services';
 import { getLimsSchemas } from '../../lims/operations';
-import { isLimsFieldType, type LimsFieldDefinition } from '../../../shared/lims';
+import { isLimsFieldType, type LimsFieldDefinition } from '@waypoint/scientific-artifacts/shared/lims';
 import { safeFocus } from '../../../shared/utils/safeFocus';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   builtinPrimerSchemaView,
   editablePrimerSchemaFields,
@@ -53,7 +53,7 @@ import {
 import { preparePrimerSaveInput, type HostPrimerBinding } from '../primer-save-preparation';
 import { primerSaveErrorMessage } from '../primer-save-error';
 import type { PrimerEntitySchemaSnapshot } from '../primer-artifact';
-import type { LimsSchemaDefinitionView } from '../../../shared/lims';
+import type { LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
 import { metadataValuesEqual } from '../../../shared/metadata-values';
 import { MetadataSaveButton } from '../../../shared/components/MetadataSaveButton';
 import { useMetadataEditRequest } from '../../canvas/public/use-metadata-edit-request';

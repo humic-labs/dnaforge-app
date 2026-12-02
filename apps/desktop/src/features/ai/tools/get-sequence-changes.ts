@@ -17,7 +17,7 @@ import {
   computeAnnotationDiff,
 } from '../../sequence/diff/sequence-diff';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { loadSequenceDocumentBiologyFile } from './path-utils';
 import { sequenceResourceUri } from './get-sequence';
 

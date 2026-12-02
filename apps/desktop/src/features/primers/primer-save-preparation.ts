@@ -8,8 +8,8 @@ import {
   type UserMessage,
 } from '@waypoint/user-messages';
 import { firstOligoErrorUserMessage, primerSequenceUserMessage } from './oligo-user-messages';
-import type { LimsSchemaDefinitionView } from '../../shared/lims';
-import { validateLimsEntityFields } from '../../shared/lims';
+import type { LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
+import { validateLimsEntityFields } from '@waypoint/scientific-artifacts/shared/lims';
 import { computeBindingPositions } from './primer-3prime-extension';
 import { primerArtifactPathInDir, validatePrimerArtifactPath } from './primer-artifact';
 import {
@@ -20,7 +20,7 @@ import {
 import type { ParsedIdtOligoNotation, OligoOrderType } from './oligo-modifications';
 import { validatePrimerSequence } from './primer-validation';
 import type { CreatePrimerInput, PrimerDirection } from './types';
-import { normalizePathForBoundary } from '../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 type PreparationResult<T> = { ok: true; value: T } | { ok: false; error: UserMessage };
 

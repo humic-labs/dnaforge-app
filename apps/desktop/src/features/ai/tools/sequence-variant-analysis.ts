@@ -12,7 +12,7 @@ import { useCanvasStore } from '../../canvas/store';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
-import { isPathInsideBoundary } from '../../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { managedOperations } from '../../../services/managed-operations';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {

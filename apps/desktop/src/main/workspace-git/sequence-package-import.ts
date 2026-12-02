@@ -13,7 +13,7 @@ import {
   sequenceFileTypeForPath,
   MANAGED_DNA_FILE_EXTENSIONS,
 } from '@waypoint/sequence-utils/sequence-file-types';
-import { createDefaultSequenceEntityMetadata } from '../../shared/sequence-entity-schema';
+import { createDefaultSequenceEntityMetadata } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import {
   SEQUENCE_PRODUCT_EXTENSIONS,
   buildSequencePackageDocument,

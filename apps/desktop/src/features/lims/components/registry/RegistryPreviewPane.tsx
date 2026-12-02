@@ -1,6 +1,6 @@
-import type { LimsRegistryPreview, LimsRegistrySummary } from '../../../../shared/lims';
+import type { LimsRegistryPreview, LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 import type { TabViewState } from '../../../canvas/types';
-import type { ExternalProviderSourceRequest } from '../../../../shared/benchling-migration-raw-source';
+import type { ExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import { EntityDetails } from '../../../entity-details/public/EntityDetails';
 
 export interface RegistryPreviewPaneProps {

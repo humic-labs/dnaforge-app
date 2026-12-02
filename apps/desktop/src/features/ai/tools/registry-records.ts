@@ -17,7 +17,7 @@ import {
   EntityArtifactCreationProjectionError,
 } from '../../lims/record-entity-artifact';
 import { getWorkspaceRootById } from '../../../db/workspace-catalog';
-import { LIMS_REGISTRATION_STATUSES } from '../../../shared/lims';
+import { LIMS_REGISTRATION_STATUSES } from '@waypoint/scientific-artifacts/shared/lims';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import {
   resolveExplicitProjectRoot,

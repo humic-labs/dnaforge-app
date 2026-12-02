@@ -1,5 +1,5 @@
 import type { CanvasTheme } from './canvas-theme';
-import type { SequenceFontSources } from '@waypoint/platform';
+import type { SequenceFontSources } from '@waypoint/sequence-utils/rendering';
 import type {
   RenderSequenceParams,
   RenderSequenceResult,

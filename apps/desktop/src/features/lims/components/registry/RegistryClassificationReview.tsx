@@ -2,7 +2,7 @@ import { MenuNativeSelect } from '@waypoint/ui-components';
 import { toUserMessage, userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { useState } from 'react';
 import { platform } from '../../../../platform';
-import { LIMS_OLIGO_USES } from '../../../../shared/lims';
+import { LIMS_OLIGO_USES } from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   ApplyOligoClassificationRequest,
   AppliedOligoClassification,

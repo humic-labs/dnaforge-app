@@ -50,7 +50,7 @@ import {
   sequencePackagePaths,
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
-import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '../../shared/sequence-entity-schema';
+import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import * as atomic from '../primer-artifact-files';
 import { registerDatabaseHandlers } from '../ipc/database';
 import { workspaceMutationCapabilities } from '../ipc/workspace-mutation-capability';

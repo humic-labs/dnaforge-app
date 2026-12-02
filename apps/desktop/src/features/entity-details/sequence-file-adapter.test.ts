@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PARSER_DISPATCH_LIMITS } from '@waypoint/sequence-utils';
-import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '../../shared/sequence-entity-schema';
-import type { LimsRegistryPreview } from '../../shared/lims';
+import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import { loadEntityDetails } from './factory';
 import { managedSequenceRepository } from '../sequence/managed-sequence-repository';
 

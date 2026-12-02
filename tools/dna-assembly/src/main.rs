@@ -95,7 +95,10 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Command::SchemaVersion => {
-            println!("{{\"schema_version\": {SCHEMA_VERSION}}}");
+            println!(
+                "{{\"name\":\"dna-assembly\",\"version\":\"{}\",\"schema_version\":{SCHEMA_VERSION}}}",
+                env!("CARGO_PKG_VERSION")
+            );
         }
         Command::Bind { input } => run_bind(input)?,
         Command::ParseGenbank { input } => run_parse_genbank(input)?,

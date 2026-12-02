@@ -5,7 +5,7 @@ import type { OpenStructureFileOptions } from '../structure-files/openStructureF
 import type {
   SequenceDocumentRef,
   ManagedSequenceDocumentRef,
-} from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export type { OpenStrategy } from '../canvas/document-presentation';
 

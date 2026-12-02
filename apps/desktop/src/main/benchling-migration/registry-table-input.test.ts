@@ -4,7 +4,7 @@ import { parseRegistryTable, readLocalRegistryTableRows } from './registry-table
 import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
 import { inspectNativeExportArchive } from './native-export-archive';
 import { scientificSourceObjectSha256 } from './linked-item-recovery-decoder';
-import type { LimsFieldType } from '../../shared/lims';
+import type { LimsFieldType } from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('normalized registry table data', () => {
   it('preserves quoted commas, escaped quotes, Unicode and embedded newlines', () => {

@@ -343,7 +343,11 @@ async function inspectLocalReferenceSourcesForPreparation(
   const fastaProbe = fastaProbes[0];
   const gff3Probe = gff3Probes[0];
   if (!gff3Probe) {
-    return inspectCanonicalLocalReferenceSources(canonicalPaths);
+    const fastaSource = await inspectFastaSourceFile(fastaProbe.path, indexerBinary);
+    if (fastaSource.kind !== 'fasta') {
+      throw new Error('The selected sequence source changed while it was being inspected.');
+    }
+    return buildLocalReferenceSourceInspection(fastaSource);
   }
   const [fastaSource, preparationGff3] = await Promise.all([
     inspectFastaSourceFile(fastaProbe.path, indexerBinary),
@@ -472,6 +476,7 @@ async function inspectFastaSourceFile(
 }
 
 const INDEXER_INSPECTION_MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+const INDEXER_INSPECTION_TIMEOUT_MS = 120_000;
 
 async function inspectFastaWithIndexer(
   indexerBinary: string,
@@ -483,7 +488,12 @@ async function inspectFastaWithIndexer(
       execFile(
         indexerBinary,
         ['inspect-fasta', '--in', path],
-        { maxBuffer: INDEXER_INSPECTION_MAX_OUTPUT_BYTES, encoding: 'utf8' },
+        {
+          maxBuffer: INDEXER_INSPECTION_MAX_OUTPUT_BYTES,
+          encoding: 'utf8',
+          timeout: INDEXER_INSPECTION_TIMEOUT_MS,
+          killSignal: 'SIGKILL',
+        },
         (error, output) => (error ? reject(error) : resolveOutput(output))
       );
     });
@@ -730,6 +740,9 @@ class FastaStreamInspector {
     }
     if (normalized.includes('>')) {
       throw new Error('A FASTA header marker must begin a new line.');
+    }
+    if (normalized.includes('\x00') || normalized.includes('\x01')) {
+      throw new Error('FASTA sequence data must not contain control bytes.');
     }
     this.pendingSequence.push(normalized);
     this.pendingSequenceLength += normalized.length;

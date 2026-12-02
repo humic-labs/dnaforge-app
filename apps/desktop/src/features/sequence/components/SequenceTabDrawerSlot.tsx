@@ -17,11 +17,11 @@ import type {
   CreatePrimerInput,
   Primer,
   PrimerDirection,
-} from '../../../shared/primer-artifacts/types';
+} from '@waypoint/scientific-artifacts/shared/primers/types';
 import { StructureDrawerContent } from '../../structure-drawer/components/StructureDrawerContent';
 import { useCanvasStore } from '../../canvas/store';
 import { emitLimsRegistrationChanged } from '../../lims/events';
-import type { ManagedSequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { SequencePresentation } from '../../../shared/sequence-presentation';
 import type { SequencePackageDocument } from '../../../db/sequence-package';
 import type { GitLogEntry } from '../../workspace/public/git';

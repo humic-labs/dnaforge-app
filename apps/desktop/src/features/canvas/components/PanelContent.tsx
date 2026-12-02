@@ -38,7 +38,7 @@ import { PdfTab } from '../../pdf/PdfTab';
 import { HtmlViewerTab } from '../../../components/HtmlViewerTab';
 import { ScientificDocumentTab } from '../../scientific-document/ScientificDocumentTab';
 import { FullChatView } from '../../../components/FullChatView';
-import { DesignTab } from '../../design/components/DesignTab';
+import { DesignTab } from '../../assembly-panel/components/DesignTab';
 import { AssemblyPanelContent } from '../../assembly-panel';
 import { TabErrorBoundary } from './TabErrorBoundary';
 import { LoadingTab, DeferredSequenceTab, MissingFileTab, ErrorFileTab } from './load-states';
@@ -48,6 +48,7 @@ import { StructureFileTabContent } from '../../structure-files/StructureFileTabC
 import { ProteinSequenceTab } from '../../proteins/components/ProteinSequenceTab';
 import { ProteinCreationTab } from '../../proteins/components/ProteinCreationTab';
 import { PrimerCreationTab } from '../../primers/components/PrimerCreationTab';
+import '../../assembly/components/PrimerAssemblyUses';
 import { EntityRecordTab } from '../../lims/public/EntityRecordTab';
 import {
   fileBackedTabPath,

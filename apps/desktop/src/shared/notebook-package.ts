@@ -1,6 +1,6 @@
 import { stripWorkspaceScope } from './workspace-scoped-identity';
 import { markdownLabel, markdownLinkDestination } from './notebook-reference';
-import { isSafeWorkspaceRelativePath } from './path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isUnknownRecord } from './notebook-content-extension';
 import { savedReferenceHref, savedReferenceIdFromHref } from './saved-reference-url';
 import { nativeEntityReferenceHref } from './native-entity-reference';

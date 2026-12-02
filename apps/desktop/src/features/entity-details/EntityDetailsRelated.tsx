@@ -6,9 +6,9 @@ import {
   type LimsRegistrySummary,
   type LimsEntityHistoryEntry,
   type LimsPendingRef,
-} from '../../shared/lims';
-import type { ExternalProviderSourceRequest } from '../../shared/benchling-migration-raw-source';
-import { isExactProviderStableId } from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import type { ExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
+import { isExactProviderStableId } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { sourceFieldIsUnconnected } from '../lims/unconnected-registry';
 import {
   RegistryFailedTag,

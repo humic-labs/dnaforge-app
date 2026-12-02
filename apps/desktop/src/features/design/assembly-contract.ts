@@ -153,7 +153,7 @@ export interface DesignPrimer {
   name: string;
   manuallyEdited?: boolean;
   manuallyNamed?: boolean;
-  oligo?: import('../../shared/primer-artifacts/oligo-modifications').PrimerOligoCompositionV1;
+  oligo?: import('@waypoint/scientific-artifacts/shared/primers/oligo-modifications').PrimerOligoCompositionV1;
 
   sequence: string;
 

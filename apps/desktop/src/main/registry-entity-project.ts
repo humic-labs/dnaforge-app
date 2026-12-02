@@ -2,10 +2,10 @@ import type Database from 'better-sqlite3';
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { resolveOriginalDefaultProject } from './original-default-project';
-import { isEntityRecordArtifactProjection } from '../shared/registry-file-types';
-import { PRIMER_ARTIFACT_SCHEMA } from '../shared/primer-artifact-schema';
+import { isEntityRecordArtifactProjection } from '@waypoint/scientific-artifacts/shared/registry-file-types';
+import { PRIMER_ARTIFACT_SCHEMA } from '@waypoint/scientific-artifacts/shared/primer-artifact-schema';
 import { prepareCachedStatement } from './sqlite-statement-cache';
-import { resolveContainingPathBoundary } from '../shared/path-boundary';
+import { resolveContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

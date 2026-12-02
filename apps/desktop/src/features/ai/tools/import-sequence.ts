@@ -20,7 +20,7 @@ import {
   sequenceImportSourceSchema,
 } from './sequence-import-source';
 import { resolveMultiRootPath, hasNoUserWorkspace, NO_WORKSPACE_TOOL_MESSAGE } from './path-utils';
-import { pathRelativeToBoundary } from '../../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { defineBlob } from '@waypoint/workspace-revisions';
 import { readScientificNamespace } from '../../../services/read-scientific-namespace';
 import {

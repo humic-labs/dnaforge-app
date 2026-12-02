@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 const sourceOpen = vi.hoisted(() => ({ resolve: vi.fn(), open: vi.fn() }));
 vi.mock('../../sequence/sequence-document-repository', async (importOriginal) => ({

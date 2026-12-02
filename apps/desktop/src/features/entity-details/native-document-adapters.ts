@@ -4,7 +4,7 @@ import { useCanvasStore } from '../canvas/store';
 import { platform } from '../../platform';
 import { SavedDocumentCompletionError } from '../../services/saved-document-completion';
 import { getCurrentCatalogFileForEntity } from '../../db/workspace-catalog';
-import type { LimsRegistryPreview } from '../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import type { EntityDetailsDefinition, EntityDetailsValues } from './types';
 import { managedSequenceEditAccess } from '../lims/public/registry-record-edit-access';
 import {

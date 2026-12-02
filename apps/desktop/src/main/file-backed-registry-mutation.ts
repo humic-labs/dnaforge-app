@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { parseEntityArtifact } from '../shared/entity-artifact';
+import { parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { access } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -23,16 +23,16 @@ import {
   type LimsUpdateEntityInput,
   type LimsReplaceOutgoingRelationshipsInput,
   type LimsReplaceOutgoingRelationshipsResult,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { canonicalEntityArtifactValue } from '../shared/entity-artifact-projection';
-import { entitySchemaRevisionContent } from '../shared/entity-schema';
+import { entitySchemaRevisionContent } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { trackViewProjectionOwnership } from '../shared/track-view-projection';
-import { isEntityRecordArtifactProjection } from '../shared/registry-file-types';
+import { isEntityRecordArtifactProjection } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
-import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import type { EntityProjectionSourceKey } from '../shared/entity-projection-source';
 import {

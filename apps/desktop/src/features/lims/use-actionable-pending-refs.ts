@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { LimsPendingRef } from '../../shared/lims';
+import type { LimsPendingRef } from '@waypoint/scientific-artifacts/shared/lims';
 import { subscribeLimsRegistrationChanged } from './events';
 import { queryLimsPendingRefs } from './operations';
 import { actionablePendingRefs, unconnectedEntityIds } from './unconnected-registry';

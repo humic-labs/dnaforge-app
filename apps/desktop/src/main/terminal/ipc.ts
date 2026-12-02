@@ -23,7 +23,7 @@ import type {
   TerminalFileSearchRequest,
   TerminalFileSearchResult,
 } from '../../shared/terminal-ipc';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { terminalContract } from '../../shared/ipc/terminal.contract';
 
 export interface TerminalWorkspaceAccess {

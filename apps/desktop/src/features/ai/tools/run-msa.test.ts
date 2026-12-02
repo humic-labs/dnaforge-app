@@ -15,7 +15,7 @@ import { runMsaOutputSchema } from './sequence-output-schemas';
 const createRunMsaTool = checkedSequenceToolFactory(originalCreateRunMsaTool, runMsaOutputSchema);
 
 import { execTool } from './test-helpers';
-import type { LimsEntity } from '../../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 
 const tool = createRunMsaTool([], { subjectId: 'msa:action-1' });
 

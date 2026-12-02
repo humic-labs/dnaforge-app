@@ -9,12 +9,12 @@ import {
   parseWorkspacePath,
   type Result,
 } from '@waypoint/workspace-revisions';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import {
   buildPrimerArtifact,
   serializePrimerArtifact,
 } from '../features/primers/public/primer-artifact';
-import { parseIdtOligoNotation } from '../shared/primer-artifacts/oligo-modifications';
+import { parseIdtOligoNotation } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
 import { serializeEntityArtifact } from '../shared/entity-artifact';
 
 async function primer(notation = '/5Phos/acgtACGTacgtACGTacgt/3SpC3/') {

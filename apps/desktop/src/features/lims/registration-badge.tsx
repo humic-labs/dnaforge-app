@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import { platform } from '../../platform';
 import { getLimsRegistrationBadgeCandidates, logLimsTelemetry } from './operations';
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { subscribeLimsRegistrationChanged } from './events';
 
 export type LimsBadgeStatus =

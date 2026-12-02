@@ -39,7 +39,7 @@ import {
   type UpdatePrimerArtifactContentInput,
 } from '../../primers/primer-artifact-service';
 import type { Primer } from '../../primers/types';
-import type { LimsEntity } from '../../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { buildPrimerArtifact, serializePrimerArtifact } from '../../primers/public/primer-artifact';
 import { configurePrimerTmSchema, configurePrimerTmTool } from './configure-primer-tm';
 

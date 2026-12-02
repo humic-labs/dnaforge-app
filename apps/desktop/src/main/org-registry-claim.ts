@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, constants, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
-import { limsEntityFromRow, type LimsEntityRow } from '../shared/lims';
+import { limsEntityFromRow, type LimsEntityRow } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   parseOrganizationRegistryClaimPreparationRequest,
   type OrganizationRegistryClaimPreparationRequest,
@@ -12,7 +12,7 @@ import {
 import { readOrgRegistryCache } from './org-registry-sync-cache';
 import { registrySourceEligibilitySql } from './registry-source-eligibility';
 import { isWorkspaceSyncRemoteUuid } from './workspace-sync-remote-id';
-import { isEntityRecordArtifactProjection } from '../shared/registry-file-types';
+import { isEntityRecordArtifactProjection } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import { readCheckedEntityArtifactSnapshot } from './entity-artifact-mutations';
 import {
   orgRegistryRecordPublicationAuthority,
@@ -23,7 +23,7 @@ import { readCheckedManagedSequenceRegistrySnapshot } from './sequence-package-r
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   assertRendererDatabaseStatementAllowed,
   notifyRendererDatabaseStatementSettled,

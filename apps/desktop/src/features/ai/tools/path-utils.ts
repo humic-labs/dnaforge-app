@@ -5,7 +5,7 @@ import {
   findContainingPathBoundary,
   isAbsolutePathLike,
   pathRelativeToBoundary,
-} from '../../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useCanvasStore } from '../../canvas/store';
 import { useSequenceStore } from '../../sequence/store';
 import {

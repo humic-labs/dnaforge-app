@@ -11,7 +11,7 @@ import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { parseTextSequenceFileAsAnnotated } from '../../../shared/parse-sequence-file';
 import { validateTraceQuality } from '../../trace/public';
 import { resetWorkspaceSyncRendererGenerationsForTest } from '../../../services/workspace-sync-renderer-generation';
-import type { SequenceDocumentRef } from '../../../shared/managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { openSequenceFileResult } from '../openSequenceFile';
 
 const io = vi.hoisted(() => ({

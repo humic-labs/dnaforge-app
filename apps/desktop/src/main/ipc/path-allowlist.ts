@@ -6,7 +6,7 @@ import {
 } from '../admitted-project-roots';
 import { lstat, realpath } from 'fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
-import { isPathInsideAnyBoundary, isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideAnyBoundary, isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { AdmittedReadPathAdmission } from '../../shared/admitted-file-read';
 import { QUICK_LOOK_PACKAGE_STORE_DIRECTORY } from '../../shared/file-associations';
 import { resolveReferenceAssetCacheRoot } from '../reference-assets/reference-asset-cache-root';

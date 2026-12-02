@@ -6,12 +6,12 @@ import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { Button, TextField, TextArea } from '../../../components/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { WorkspaceFolderPicker } from '../../../components/WorkspaceFolderPicker';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   LIMS_BUILTIN_ENTITY_SCHEMAS,
   type LimsFieldDefinition,
   type LimsSchemaDefinitionView,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { getLimsSchemas } from '../operations';
 import type { RecordEntityArtifactInput } from '../record-entity-artifact';

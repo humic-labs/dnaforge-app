@@ -1,7 +1,7 @@
 import { navigateToRegistryEntity } from '../../lims/public/registry-presentation';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
-import { LIMS_REGISTRATION_STATUSES, LIMS_REGISTRY_SORTS } from '../../../shared/lims';
+import { LIMS_REGISTRATION_STATUSES, LIMS_REGISTRY_SORTS } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   getLimsRegistryPreview,
   queryLimsEntities,

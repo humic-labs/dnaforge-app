@@ -7,7 +7,7 @@ import {
   LIMS_ENTITY_KINDS,
   limsKindRequiresResolvedSequence,
   validateLimsEntityFields,
-} from './lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('notebook LIMS entity kind ', () => {
   it('registers notebook in LIMS_ENTITY_KINDS and its id scheme', () => {

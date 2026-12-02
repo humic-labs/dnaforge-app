@@ -16,7 +16,7 @@ import {
   resolveCanonicalPrimerReference,
 } from '../features/primers/primer-references';
 import { resolveExactNativeCatalogDestination } from './native-catalog-destination';
-import { parseLimsSchemaFields } from '../shared/lims';
+import { parseLimsSchemaFields } from '@waypoint/scientific-artifacts/shared/lims';
 
 export function referenceEntityIdentity(reference: DBEntityReference): string {
   const data = reference.data ? JSON.parse(reference.data) : null;

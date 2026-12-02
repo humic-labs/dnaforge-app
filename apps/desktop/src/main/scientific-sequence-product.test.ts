@@ -14,7 +14,7 @@ import {
   type Result,
 } from '@waypoint/workspace-revisions';
 import { composeSequenceProduct, type SequenceProductCreation } from '../shared/sequence-product';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import { validateScientificSequenceProductCreation } from './scientific-sequence-product';
 
 const must = <T, E>(result: Result<T, E>): T => {

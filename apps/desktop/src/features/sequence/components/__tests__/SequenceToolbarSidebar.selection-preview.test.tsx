@@ -6,7 +6,7 @@ import { useSequenceSelectionState } from '../useSequenceSelectionState';
 import { useSequenceClipboardActions } from '../useSequenceClipboardActions';
 import { DEFAULT_VIEWER_CONFIG } from '../../types';
 import type { SelectionRange } from '../../selection-state';
-import { calculateTmNN } from '../../../../shared/primer-thermodynamics/tm-calculator';
+import { calculateTmNN } from '@waypoint/scientific-artifacts/shared/primers/tm/tm-calculator';
 import { localTmRangeForModel } from '../../../design/algorithms/local-tm';
 import { formatSelectionTm } from '../format-selection-tm';
 import { useSettingsStore } from '../../../junction-workbench/settings';

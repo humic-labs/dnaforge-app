@@ -39,7 +39,7 @@ import { removalWouldLeaveNoWorkspace } from '../features/workspace-loader/works
 import { type WorkspaceProject } from '../features/workspace-loader/workspace-projects';
 import { SpinnerIcon } from './icons';
 import { ProjectSwitcherPopover } from './ProjectSwitcherPopover';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { platform } from '../platform';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../utils/environment';
 import { getTabTypeForFile } from '../utils/fileTypes';
@@ -98,7 +98,7 @@ import {
   dispatchViewOriginalNativeEntitySource,
 } from '../features/page/editor/native-entity-links';
 import { OriginalProviderSourceDialog } from '../features/lims/components/registry/OriginalProviderSourceDialog';
-import type { ExternalProviderSourceRequest } from '../shared/benchling-migration-raw-source';
+import type { ExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import { beginWorkflowAction, observeWorkflowAction } from '../lib/workflow-telemetry';
 import { fileTypeCategory } from '../features/sequence/file-open-telemetry';
 import type { FileEntry } from '../hooks/useFileBrowser';

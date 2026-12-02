@@ -21,7 +21,7 @@ import {
 } from './org-registry-record-sync';
 import { projectManagedSequenceRegistry } from '../shared/managed-sequence-registry-projection';
 import { readSequenceProductSummary } from '../db/entity-substrate/sequence-product-summary-runtime';
-import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '../shared/managed-sequence-document';
+import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { createRegisteredSequencePackagePublicationContext } from './sequence-package-registry-publication';
 import * as packageFiles from './primer-artifact-files';
 import { archiveLimsEntityInsideTx, revertLimsEntityInsideTx } from './lims-entity-lifecycle';

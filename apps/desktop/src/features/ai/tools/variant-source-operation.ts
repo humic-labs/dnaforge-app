@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { platform } from '../../../platform';
-import { isPathInsideBoundary } from '../../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { useCanvasStore } from '../../canvas/store';

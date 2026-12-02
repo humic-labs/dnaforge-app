@@ -7,7 +7,7 @@ import {
   pathRelativeToBoundary,
   rebasePath,
   stripTrailingSep,
-} from './path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export interface CatalogRelocationFile {
   id: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { limsOpenTargetOutputSchema } from '../features/ai/tools/lims-output-schemas';
-import type { LimsEntity } from './lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { registryRepresentationForEntity } from './registry-entity-opening';
 
 function legacySequence(documentId?: string): LimsEntity {

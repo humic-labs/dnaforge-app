@@ -1,5 +1,5 @@
 import type { Graphics } from 'pixi.js';
-import { cdsConnectorCenterOffset } from '@waypoint/platform';
+import { cdsConnectorCenterOffset } from '@waypoint/sequence-utils/rendering';
 import type { Feature, RenderState } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';
 import {

@@ -22,14 +22,14 @@ import {
   type LimsEntity,
   type LimsFieldDefinition,
   type LimsRegisterEntityInput,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { notebookDocumentModelSchema } from '../../shared/notebook-model/document';
 import {
   parseBinarySequenceFileAsAnnotated,
   parseTextSequenceFileAsAnnotated,
 } from '../../shared/parse-sequence-file';
 import { registryRepresentationForEntity } from '../../shared/registry-entity-opening';
-import { MOLECULAR_DOCUMENT_FILE_SUFFIX } from '../../shared/registry-file-types';
+import { MOLECULAR_DOCUMENT_FILE_SUFFIX } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   getStructureFileFormat,
   isSupportedSequencePath,

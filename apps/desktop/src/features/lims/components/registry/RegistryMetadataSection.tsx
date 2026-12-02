@@ -5,7 +5,7 @@ import type {
   LimsRegistryPreview,
   LimsUpdateEntityInput,
   ScientificStrainEditAuthority,
-} from '../../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   MetadataSection,
   type MetadataEditAction,

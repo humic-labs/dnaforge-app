@@ -23,7 +23,7 @@ import {
 } from '../../../../../shared/molecular-document';
 import { buildDefaultMolecularDocument } from '../../../../../shared/default-molecular-view';
 import { platform } from '../../../../../platform';
-import { isAbsolutePathLike } from '../../../../../shared/path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { MANAGED_WORKSPACE_MARKER } from '../../../../../shared/workspace-git-types';
 import { fetchStructureData, fetchStructureFromUrl } from './structureData';
 import { getMolstarPropsFromAttrs } from './molstarPropsUtils';

@@ -10,7 +10,7 @@ import {
   type DnaSequenceSourceFormat,
   type DnaSequenceTopology,
   type FileDnaSequenceRef,
-} from '../lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   parseBinarySequenceFileAsAnnotated,
   parseTextSequenceFileAsAnnotated,

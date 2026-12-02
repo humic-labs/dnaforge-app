@@ -10,7 +10,7 @@ import {
 import { buildImportItem } from '../workspace-loader/import-item-builder';
 import type { ImportItem, ImportWizardState } from '../workspace-loader/import-wizard-state';
 import type { DnaSequenceImportIntent } from './entity-import-intent';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { SequenceImportPreviewResult } from '../../shared/workspace-git-types';
 import { importItemSourcePath } from '../workspace-loader/import-wizard-state';
 import { externalFormatForPath } from '../../shared/external-preview';

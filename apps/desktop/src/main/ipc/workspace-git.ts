@@ -108,7 +108,7 @@ import {
 } from '../../shared/large-file-import-dialog';
 import { workspaceContract } from '../../shared/ipc/workspace.contract';
 import { admitProjectRootInMain, resolveProjectRootInMain } from '../project-filesystem-authority';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { withRendererDatabaseStatementWhenReady } from '../workspace-sync-database-fence';
 
 export function emptyWorkspaceRootDir(): string {

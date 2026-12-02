@@ -1,4 +1,4 @@
-import type { LimsEntity, LimsQueryEntitiesInput } from './lims';
+import type { LimsEntity, LimsQueryEntitiesInput } from '@waypoint/scientific-artifacts/shared/lims';
 import { LIMS_ENTITY_QUERY_HARD_MAX } from './lims-registry';
 
 interface EntityQueryCondition {

@@ -1,4 +1,4 @@
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { getCatalogEntityForFilePath } from '../../db/workspace-catalog';
 import { catalogIconContext } from '../../shared/catalog-icon-context';
 import { useWorkspaceStore } from '../../stores/workspaceStore';

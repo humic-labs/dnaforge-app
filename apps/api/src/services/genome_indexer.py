@@ -123,7 +123,13 @@ def _run_rust_indexer(
         )
     except DnaIndexerError as e:
         _raise_if_shellout_cancelled(e.code, e.message, e)
-        if e.code in {"GENBANK_PARSE_FAILED", "UNSUPPORTED_INPUT_FORMAT"}:
+        if e.code in {
+            "GENBANK_PARSE_FAILED",
+            "GFF3_PARSE_FAILED",
+            "FASTA_PARSE_FAILED",
+            "IO_FAILED",
+            "UNSUPPORTED_INPUT_FORMAT",
+        }:
             raise GenomeIndexerError(f"{e.code}: {e.message}") from e
         raise GenomeIndexerError(f"dna-indexer ({e.code}): {e.message}") from e
 

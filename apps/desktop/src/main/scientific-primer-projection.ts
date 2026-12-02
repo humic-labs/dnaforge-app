@@ -13,7 +13,7 @@ import {
   BUILTIN_PRIMER_SCHEMA_ID,
   BUILTIN_RNA_OLIGO_SCHEMA_ID,
 } from '../shared/primers/primer-artifact';
-import { limsEntityFromRow, type LimsEntityRow } from '../shared/lims';
+import { limsEntityFromRow, type LimsEntityRow } from '@waypoint/scientific-artifacts/shared/lims';
 import { registerLimsEntityInsideTx, updateLimsEntityInsideTx } from './lims-engine-core';
 import { archiveLimsEntityInsideTx, restoreLimsEntityInsideTx } from './lims-entity-lifecycle';
 import { replacePrimerLegacyProjectionInDb } from './primer-projection';

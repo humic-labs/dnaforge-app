@@ -8,7 +8,7 @@ import {
   findContainingPathBoundary,
   pathIsAtOrUnder,
   pathRelativeToBoundary,
-} from '../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { isBinarySequencePath, parseSequenceFileAsDocument } from '../shared/parse-sequence-file';
 import { loadCatalogManifestEntity } from './catalog-source-authority';

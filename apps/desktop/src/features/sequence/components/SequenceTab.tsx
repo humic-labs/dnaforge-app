@@ -168,7 +168,7 @@ import { platform } from '../../../platform';
 import { emitLimsRegistrationChanged } from '../../lims/events';
 import { trackToolOpened } from '../../../lib/analytics';
 import { beginWorkflowAction, observeWorkflowAction } from '../../../lib/workflow-telemetry';
-import { isPathInsideBoundary } from '../../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   ALIGNMENT_QUERY_FILE_FILTERS,
   pendingAlignmentFilesFromSelection,
@@ -182,7 +182,7 @@ import { commitVisibleFileOpen, failPendingFileOpen } from '../file-open-telemet
 import {
   sequenceDocumentKey,
   type SequenceDocumentRef,
-} from '../../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 import {
   boundPrimerForDisplay,

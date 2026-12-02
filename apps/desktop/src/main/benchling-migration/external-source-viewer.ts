@@ -8,8 +8,8 @@ import type { ExternalZipEntryEvidence, ExternalZipSource } from '../../shared/b
 import type {
   ExternalProviderSourceRequest,
   ExternalProviderSourceResult,
-} from '../../shared/benchling-migration-raw-source';
-import { isExactProviderStableId } from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
+import { isExactProviderStableId } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import {
   ExternalZipSourceError,
   externalZipDecoderSource,

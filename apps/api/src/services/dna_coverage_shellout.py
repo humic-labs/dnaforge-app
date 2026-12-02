@@ -12,10 +12,32 @@ import json
 import os
 import platform
 import subprocess
-import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import NotRequired, Optional, TypedDict
+
+try:
+    from .native_helpers import (
+        UnsupportedHelperPlatformError,
+        find_repo_root as _find_repo_root,
+        host_helper_suffix,
+        locate_helper_binary,
+        parse_schema_version_output,
+        runtime_tools_dir as _runtime_tools_dir,
+    )
+except ImportError:
+    import importlib.util as _importlib_util
+
+    _nh_path = Path(__file__).resolve().parent / "native_helpers.py"
+    _nh_spec = _importlib_util.spec_from_file_location("native_helpers", _nh_path)
+    _nh_mod = _importlib_util.module_from_spec(_nh_spec)  # type: ignore[arg-type]
+    _nh_spec.loader.exec_module(_nh_mod)  # type: ignore[union-attr]
+    UnsupportedHelperPlatformError = _nh_mod.UnsupportedHelperPlatformError
+    _find_repo_root = _nh_mod.find_repo_root
+    host_helper_suffix = _nh_mod.host_helper_suffix
+    locate_helper_binary = _nh_mod.locate_helper_binary
+    parse_schema_version_output = _nh_mod.parse_schema_version_output
+    _runtime_tools_dir = _nh_mod.runtime_tools_dir
 
 
 class DnaCoverageError(Exception):
@@ -69,99 +91,30 @@ REQUIRED_COMMAND_FLAGS = {
 
 
 def _host_suffix() -> str:
-    system = platform.system().lower()
-    machine = platform.machine().lower()
-    if system == "darwin":
-        if machine in ("arm64", "aarch64"):
-            return "aarch64-apple-darwin"
-        try:
-            proc = subprocess.run(
-                ["sysctl", "-n", "machdep.cpu.brand_string"],
-                capture_output=True,
-                text=True,
-                timeout=2,
-            )
-            if proc.returncode == 0 and "Apple" in proc.stdout:
-                return "aarch64-apple-darwin"
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        return "x86_64-apple-darwin"
-    if system == "linux":
-        return "x86_64-unknown-linux-musl"
-    raise DnaCoverageError(
-        "UNSUPPORTED_PLATFORM",
-        f"dna-coverage not built for {system}/{machine}",
-    )
-
-
-def _find_repo_root() -> Optional[Path]:
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        if (parent / "Cargo.toml").is_file() and (
-            parent / "tools" / "dna-coverage"
-        ).is_dir():
-            return parent
-    return None
-
-
-def _runtime_tools_dir(helper_suffix: str) -> Path:
-    if base := os.environ.get("WAYPOINT_DATA_DIR"):
-        root = Path(base)
-    elif sys.platform == "darwin":
-        root = Path.home() / "Library" / "Application Support" / "Waypoint"
-    elif os.name == "nt":
-        root = (
-            Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-            / "Waypoint"
+    try:
+        return host_helper_suffix(
+            platform.system(),
+            platform.machine(),
+            run_sysctl=subprocess.run,
         )
-    else:
-        root = (
-            Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-            / "waypoint"
-        )
-
-    suffixes = [helper_suffix]
-    if helper_suffix.endswith("-unknown-linux-musl"):
-        suffixes.append(
-            helper_suffix.replace("-unknown-linux-musl", "-unknown-linux-gnu")
-        )
-    for suffix in suffixes:
-        tools_dir = root / "tools" / suffix
-        if tools_dir.is_dir():
-            return tools_dir
-    return root / "tools" / suffixes[0]
+    except UnsupportedHelperPlatformError as exc:
+        raise DnaCoverageError("UNSUPPORTED_PLATFORM", str(exc)) from exc
 
 
 def find_dna_coverage_binary() -> Path:
-    if env := os.environ.get("DNA_COVERAGE_PATH"):
-        path = Path(env)
-        if path.is_file() and os.access(path, os.X_OK):
-            return path
-        raise DnaCoverageNotFoundError([path])
-
-    suffix = _host_suffix()
-    candidates: list[Path] = []
-    if helpers_dir := os.environ.get("DNAFORGE_HELPERS_DIR"):
-        candidates.append(Path(helpers_dir) / f"dna-coverage-{suffix}")
-
-    repo_root = _find_repo_root()
-    if repo_root is not None:
-        candidates.append(
-            repo_root
-            / "apps"
-            / "desktop"
-            / "resources"
-            / "helpers"
-            / f"dna-coverage-{suffix}"
+    try:
+        binary, searched = locate_helper_binary(
+            "dna-coverage",
+            env_var="DNA_COVERAGE_PATH",
+            tool_dir_name="dna-coverage",
+            suffix_resolver=_host_suffix,
+            repo_root_resolver=lambda: _find_repo_root(),
         )
-        candidates.append(repo_root / "target" / "release" / "dna-coverage")
-
-    candidates.append(_runtime_tools_dir(suffix) / "dna-coverage")
-
-    for candidate in candidates:
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return candidate
-    raise DnaCoverageNotFoundError(candidates)
+    except UnsupportedHelperPlatformError as exc:
+        raise DnaCoverageError("UNSUPPORTED_PLATFORM", str(exc)) from exc
+    if binary is None:
+        raise DnaCoverageNotFoundError(searched)
+    return binary
 
 
 def check_binary_compatibility(binary: Path) -> int:
@@ -176,15 +129,7 @@ def check_binary_compatibility(binary: Path) -> int:
             "BINARY_NOT_FOUND",
             f"dna-coverage schema-version exited {proc.returncode}: {proc.stderr.strip()}",
         )
-    parts = proc.stdout.strip().split()
-    schema = None
-    for i, token in enumerate(parts):
-        if token == "schema" and i + 1 < len(parts):
-            try:
-                schema = int(parts[i + 1])
-            except ValueError:
-                pass
-            break
+    schema = parse_schema_version_output(proc.stdout)
     if schema is None:
         raise DnaCoverageError(
             "VERSION_MISMATCH",

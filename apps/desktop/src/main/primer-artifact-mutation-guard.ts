@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import type Database from 'better-sqlite3';
-import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { primerArtifactRelocationWouldChange } from './relocate-primer-artifacts';
 import { workspaceMutationRootIdentity } from './workspace-sync-mutation-lease';
 

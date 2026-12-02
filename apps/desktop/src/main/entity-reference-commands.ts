@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ChatEntityReferenceIpcRow } from '../shared/chat-turn-ipc';
 import { canonicalJson } from '../shared/canonical-json';
-import { isAbsolutePathLike, pathIsAtOrUnder } from '../shared/path-boundary';
+import { isAbsolutePathLike, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveMolecularReference } from '../shared/molecular-reference';
 import {
   assertEntityReferenceMolecularTarget,
@@ -24,7 +24,7 @@ import { canonicalPrimerReferenceSnapshot } from '../shared/primers/primer-refer
 import { readCanonicalPrimerReferenceArtifactInDb } from './primer-projection';
 import { workspaceMutationRootIdentity } from './workspace-sync-mutation-lease';
 import { resolveCurrentCatalogFileSourceInDb } from './catalog-file-binding';
-import { parseLimsSchemaFields } from '../shared/lims';
+import { parseLimsSchemaFields } from '@waypoint/scientific-artifacts/shared/lims';
 
 function tableExists(db: Database.Database, table: string): boolean {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);

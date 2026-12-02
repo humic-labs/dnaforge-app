@@ -73,48 +73,60 @@ pub fn write_bundle_with_opts(
     let fai_tmp = with_tmp(&sequence_paths.fai);
     let gz_tmp = with_tmp(&gz_path);
     let tbi_tmp = with_tmp(&index_path);
+    let all_tmps = [&fa_tmp, &gzi_tmp, &fai_tmp, &gz_tmp, &tbi_tmp];
+    let mut renamed: Vec<&Path> = Vec::with_capacity(5);
 
-    let timer = crate::timing::span(format!("{basename}:emit_gff3"));
-    let gff3_text = emit_gff3_with_opts(record, basename, indexer_version, emit_opts);
-    drop(timer);
+    let outcome: Result<BundleOutcome> = (|| {
+        let timer = crate::timing::span(format!("{basename}:emit_gff3"));
+        let gff3_text = emit_gff3_with_opts(record, basename, indexer_version, emit_opts);
+        drop(timer);
 
-    let timer = crate::timing::span(format!("{basename}:write_fasta"));
-    write_bgzf_fasta(&fa_tmp, basename, &record.sequence)?;
-    write_gzi_for_bgzf(&fa_tmp, &gzi_tmp)?;
-    write_fai(&fai_tmp, basename, record.sequence.len())?;
-    drop(timer);
+        let timer = crate::timing::span(format!("{basename}:write_fasta"));
+        write_bgzf_fasta(&fa_tmp, basename, &record.sequence)?;
+        write_gzi_for_bgzf(&fa_tmp, &gzi_tmp)?;
+        write_fai(&fai_tmp, basename, record.sequence.len())?;
+        drop(timer);
 
-    let timer = crate::timing::span(format!("{basename}:write_gff3_index"));
-    let annotation_rows = write_bgzf_and_annotation_index(
-        &gff3_text,
-        &gz_tmp,
-        &tbi_tmp,
-        record.sequence.len() as u64,
-    )?;
-    drop(timer);
+        let timer = crate::timing::span(format!("{basename}:write_gff3_index"));
+        let annotation_rows = write_bgzf_and_annotation_index(
+            &gff3_text,
+            &gz_tmp,
+            &tbi_tmp,
+            record.sequence.len() as u64,
+        )?;
+        drop(timer);
 
-    rename_or_cleanup(
-        &fa_tmp,
-        &sequence_paths.fa_gz,
-        &[&gzi_tmp, &fai_tmp, &gz_tmp, &tbi_tmp],
-    )?;
-    rename_or_cleanup(
-        &gzi_tmp,
-        &sequence_paths.gzi,
-        &[&fai_tmp, &gz_tmp, &tbi_tmp],
-    )?;
-    rename_or_cleanup(&fai_tmp, &sequence_paths.fai, &[&gz_tmp, &tbi_tmp])?;
-    rename_or_cleanup(&gz_tmp, &gz_path, &[&tbi_tmp])?;
-    rename_or_cleanup(&tbi_tmp, &index_path, &[])?;
+        for (from, to) in [
+            (&fa_tmp, &sequence_paths.fa_gz),
+            (&gzi_tmp, &sequence_paths.gzi),
+            (&fai_tmp, &sequence_paths.fai),
+            (&gz_tmp, &gz_path),
+            (&tbi_tmp, &index_path),
+        ] {
+            rename_or_cleanup(from, to, &[])?;
+            renamed.push(to.as_path());
+        }
 
-    Ok(BundleOutcome {
-        fa_path: sequence_paths.fa_gz,
-        fai_path: sequence_paths.fai,
-        gzi_path: sequence_paths.gzi,
-        gz_path,
-        tbi_path: index_path,
-        annotation_rows,
-    })
+        Ok(BundleOutcome {
+            fa_path: sequence_paths.fa_gz.clone(),
+            fai_path: sequence_paths.fai.clone(),
+            gzi_path: sequence_paths.gzi.clone(),
+            gz_path: gz_path.clone(),
+            tbi_path: index_path.clone(),
+            annotation_rows,
+        })
+    })();
+
+    if outcome.is_err() {
+        for path in all_tmps {
+            let _ = fs::remove_file(path);
+        }
+        for path in renamed {
+            let _ = fs::remove_file(path);
+        }
+    }
+
+    outcome
 }
 
 pub fn write_sequence_bundle(
@@ -679,14 +691,25 @@ fn scan_bgzf_blocks(file: File) -> std::io::Result<Vec<(u64, u64, u64, u64)>> {
             field = field.get(4 + sub_len..).unwrap_or(&[]);
         }
         let block_size = block_size.ok_or_else(|| invalid("BGZF block has no BC field"))?;
-        let trailer_at = compressed + block_size - 4;
+        if block_size < 18 {
+            return Err(invalid("BGZF block_size below minimum 18 bytes"));
+        }
+        let next_compressed = compressed
+            .checked_add(block_size)
+            .ok_or_else(|| invalid("BGZF compressed offset overflow"))?;
+        if next_compressed > len {
+            return Err(invalid("BGZF block extends past end of file"));
+        }
+        let trailer_at = next_compressed - 4;
         reader.seek(SeekFrom::Start(trailer_at))?;
         let mut isize = [0u8; 4];
         reader.read_exact(&mut isize)?;
         let block_len = u32::from_le_bytes(isize) as u64;
         entries.push((compressed, uncompressed, block_len, block_size));
-        uncompressed += block_len;
-        compressed += block_size;
+        uncompressed = uncompressed
+            .checked_add(block_len)
+            .ok_or_else(|| invalid("BGZF uncompressed offset overflow"))?;
+        compressed = next_compressed;
     }
     Ok(entries)
 }
@@ -756,9 +779,53 @@ fn write_bgzf_and_annotation_index(
     }
 }
 
+#[cfg(test)]
 const BGZF_BLOCK_UNCOMPRESSED: u64 = 65_495;
 
-/// line by line through `bgzf::Writer` (pinned by a test below).
+fn virtual_position_from_blocks(
+    blocks: &[(u64, u64, u64, u64)],
+    offset: u64,
+) -> Result<bgzf::VirtualPosition> {
+    let data_blocks: Vec<(u64, u64, u64, u64)> =
+        blocks.iter().copied().filter(|block| block.2 > 0).collect();
+    let total_uncompressed = data_blocks.last().map_or(0, |b| b.1 + b.2);
+    if offset == total_uncompressed {
+        if let Some(&last) = data_blocks.last() {
+            let full_block_len = if data_blocks.len() > 1 {
+                data_blocks[0].2
+            } else {
+                65_495
+            };
+            if last.2 < full_block_len {
+                let within = u16::try_from(last.2)
+                    .map_err(|_| anyhow!("BGZF block offset exceeds u16 for offset {offset}"))?;
+                return bgzf::VirtualPosition::try_from((last.0, within))
+                    .map_err(|e| anyhow!("virtual position for tail offset {offset}: {e}"));
+            }
+        }
+        let eof_compressed = blocks
+            .iter()
+            .find(|b| b.2 == 0)
+            .map_or_else(
+                || blocks.last().map_or(0, |last| last.0 + last.3),
+                |eof| eof.0,
+            );
+        return bgzf::VirtualPosition::try_from((eof_compressed, 0))
+            .map_err(|e| anyhow!("virtual position for EOF offset {offset}: {e}"));
+    }
+    if offset > total_uncompressed {
+        return Err(anyhow!(
+            "virtual position offset {offset} exceeds uncompressed BGZF length {total_uncompressed}"
+        ));
+    }
+    let idx = data_blocks.partition_point(|block| block.1 + block.2 <= offset);
+    let (compressed, uncompressed, _, _) = data_blocks[idx];
+    let within = u16::try_from(offset - uncompressed)
+        .map_err(|_| anyhow!("BGZF block offset exceeds u16 for offset {offset}"))?;
+    bgzf::VirtualPosition::try_from((compressed, within))
+        .map_err(|e| anyhow!("virtual position for offset {offset}: {e}"))
+}
+
 fn write_indexed_gff3_bgzf<F>(gff3_text: &str, gz_path: &Path, mut on_record: F) -> Result<()>
 where
     F: FnMut(&str, Position, Position, Chunk) -> Result<()>,
@@ -785,25 +852,7 @@ where
 
     let blocks = scan_bgzf_blocks(File::open(gz_path).map_err(|e| bgzf_failed("reopen", &e))?)
         .map_err(|e| bgzf_failed("scan", &e))?;
-    let data_blocks = blocks.iter().filter(|block| block.2 != 0).count();
-    if blocks[..data_blocks.saturating_sub(1)]
-        .iter()
-        .any(|block| block.2 != BGZF_BLOCK_UNCOMPRESSED)
-    {
-        return Err(anyhow!(
-            "BGZF writer block size is not {BGZF_BLOCK_UNCOMPRESSED}; chunk offsets would be wrong"
-        ));
-    }
-    let virtual_position = |offset: u64| -> Result<bgzf::VirtualPosition> {
-        let index = (offset / BGZF_BLOCK_UNCOMPRESSED) as usize;
-        let compressed = blocks.get(index).map_or_else(
-            || blocks.last().map_or(0, |last| last.0 + last.3),
-            |block| block.0,
-        );
-        let within = (offset % BGZF_BLOCK_UNCOMPRESSED) as u16;
-        bgzf::VirtualPosition::try_from((compressed, within))
-            .map_err(|e| anyhow!("virtual position for offset {offset}: {e}"))
-    };
+    let virtual_position = |offset: u64| virtual_position_from_blocks(&blocks, offset);
 
     let mut offset = 0u64;
     for line in gff3_text.split_inclusive('\n') {
@@ -1756,5 +1805,57 @@ mod tests {
         fs::set_permissions(&fai, permissions).unwrap();
         let outcome = compress_plain_fasta_file(&fasta).expect("readonly source");
         assert_eq!(read_bgzf_to_string(&outcome.fa_path).as_bytes(), body);
+    }
+
+    #[test]
+    fn scan_bgzf_blocks_rejects_corrupt_block_size_without_underflow() {
+        let out_dir = tmpdir("corrupt_bgzf_block_size");
+        fs::create_dir_all(&out_dir).unwrap();
+        let bad_path = out_dir.join("bad.bgz");
+        let mut bytes = vec![
+            0x1f, 0x8b, 0x08, 0x04, 0, 0, 0, 0, 0, 0xff, 6, 0, b'B', b'C', 2, 0, 0, 0,
+        ];
+        bytes.extend_from_slice(&[0u8; 16]);
+        fs::write(&bad_path, &bytes).unwrap();
+        let err = scan_bgzf_blocks(File::open(&bad_path).unwrap()).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("minimum 18"));
+
+        let truncated_path = out_dir.join("truncated.bgz");
+        let bytes = vec![
+            0x1f, 0x8b, 0x08, 0x04, 0, 0, 0, 0, 0, 0xff, 6, 0, b'B', b'C', 2, 0, 99, 0,
+        ];
+        fs::write(&truncated_path, &bytes).unwrap();
+        let err = scan_bgzf_blocks(File::open(&truncated_path).unwrap()).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("past end of file"));
+    }
+
+    #[test]
+    fn virtual_position_from_blocks_supports_variable_block_sizes() {
+        let blocks = vec![
+            (0u64, 0u64, 32_768u64, 9_500u64),
+            (9_500u64, 32_768u64, 1_000u64, 420u64),
+            (9_920u64, 33_768u64, 0u64, 28u64),
+        ];
+        let p0 = virtual_position_from_blocks(&blocks, 0).unwrap();
+        assert_eq!((p0.compressed(), p0.uncompressed()), (0, 0));
+        let p1 = virtual_position_from_blocks(&blocks, 32_767).unwrap();
+        assert_eq!((p1.compressed(), p1.uncompressed()), (0, 32_767));
+        let p2 = virtual_position_from_blocks(&blocks, 32_768).unwrap();
+        assert_eq!((p2.compressed(), p2.uncompressed()), (9_500, 0));
+        let p3 = virtual_position_from_blocks(&blocks, 33_268).unwrap();
+        assert_eq!((p3.compressed(), p3.uncompressed()), (9_500, 500));
+        let tail = virtual_position_from_blocks(&blocks, 33_768).unwrap();
+        assert_eq!((tail.compressed(), tail.uncompressed()), (9_500, 1_000));
+        assert!(virtual_position_from_blocks(&blocks, 33_769).is_err());
+
+        let exact_blocks = vec![
+            (0u64, 0u64, 32_768u64, 9_500u64),
+            (9_500u64, 32_768u64, 32_768u64, 9_500u64),
+            (19_000u64, 65_536u64, 0u64, 28u64),
+        ];
+        let eof = virtual_position_from_blocks(&exact_blocks, 65_536).unwrap();
+        assert_eq!((eof.compressed(), eof.uncompressed()), (19_000, 0));
     }
 }

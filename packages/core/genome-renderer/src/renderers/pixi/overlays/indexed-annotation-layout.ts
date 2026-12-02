@@ -11,7 +11,7 @@ import {
 import { ARROW_HEIGHT_RATIO, ARROW_MAX_WIDTH } from '../shared/theme';
 import { retainedOverviewAnnotationStyle } from '../overview/retained-overview-style';
 import { smoothstep } from './annotation-lod-policy';
-import { CDS_GLYPH_STYLE, indexedCdsBodyHeight } from '@waypoint/platform';
+import { CDS_GLYPH_STYLE, indexedCdsBodyHeight } from '@waypoint/sequence-utils/rendering';
 
 export const CDS_LINE_HEIGHT = CDS_GLYPH_STYLE.replacementTopEdgeHeight;
 export const RETAINED_TRANSCRIPT_VERTICAL_CULL_MARGIN_PX = ANNOTATION_LANE_TOTAL;

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import { parseNativeWorkspaceMigrationSource } from '../shared/native-workspace-manifest';
-import type { ExternalProviderSourceRequest } from '../shared/benchling-migration-raw-source';
+import type { ExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import type { ReviewedRegistryTableRowRef } from '../shared/benchling-registry-table-review';
 import { reviewedTableRowId } from './benchling-migration/reviewed-table-source';
 

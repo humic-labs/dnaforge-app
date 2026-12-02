@@ -1,5 +1,5 @@
 import { listFinalizedAssemblyConstructIds } from '../../db/workspace-catalog';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { AssemblyMethod, DesignPrimer } from '../design/assembly-contract';
 import { acceptedAssemblyVersionFromSidecar } from './accepted-reopen';
 import {

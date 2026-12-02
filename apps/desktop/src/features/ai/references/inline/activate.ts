@@ -6,7 +6,7 @@ import {
   type UserMessage,
 } from '@waypoint/user-messages';
 import type { DBEntityReference } from '../../../../db/entity-references';
-import { pathRelativeToBoundary } from '../../../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   InlineReferenceTargetFailureCode,
   ResolveInlineReferenceTargetRequest,

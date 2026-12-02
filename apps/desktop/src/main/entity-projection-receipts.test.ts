@@ -28,7 +28,7 @@ import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   entityArtifactSchemaSnapshot,
   serializeEntityArtifact,
-} from '../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { entityArtifactProjectionFingerprint } from '../shared/entity-artifact-projection';
 import { molecularDocumentFixture } from '../test/fixtures/molecular-documents';
 import { serializeMolecularDocument } from '../shared/molecular-document';
@@ -50,9 +50,9 @@ import {
   type LimsEntityRow,
   type LimsRegisterEntityInput,
   type LimsUpdateEntityInput,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { readEntitySchemaSnapshotInDb } from './entity-schema-snapshot';
-import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '../shared/managed-sequence-document';
+import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 let fixture: ReturnType<typeof createFileTestDb>;
 let db: Database.Database;

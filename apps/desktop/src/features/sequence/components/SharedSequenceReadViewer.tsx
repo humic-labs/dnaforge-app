@@ -26,7 +26,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ComponentProps, PointerEvent as ReactPointerEvent } from 'react';
-import type { ResolvedDataColor } from '@waypoint/platform';
+import type { ResolvedDataColor } from '@waypoint/sequence-utils/rendering';
 import type { CoordinateSpace, AnnotationStateIdentity } from '@waypoint/workspace-editor';
 import type { AnnotatedSequence, Annotation } from '@waypoint/sequence-utils';
 import {

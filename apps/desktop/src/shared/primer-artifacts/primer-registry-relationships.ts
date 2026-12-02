@@ -1,8 +1,8 @@
-import { limsLinkFromRow, type LimsLinkRow } from '../lims';
+import { limsLinkFromRow, type LimsLinkRow } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   parsePrimerRegistryRelationships,
   type PrimerRegistryRelationship,
-} from '../primer-registry-relationships';
+} from '@waypoint/scientific-artifacts/shared/primer-registry-relationships';
 import type { PrimerRecoveryDependencies } from './primer-recovery-port';
 export function createPrimerRelationshipReader(dependencies: PrimerRecoveryDependencies) {
   const platform = dependencies.io;

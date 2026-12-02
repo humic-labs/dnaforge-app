@@ -8,7 +8,7 @@ import {
   buildFileDnaSequenceSnapshot,
   resolveDnaSequence,
 } from './dna-sequence';
-import { normalizeInlineDnaSequenceRef, type FileDnaSequenceRef } from '../../shared/lims';
+import { normalizeInlineDnaSequenceRef, type FileDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 
 const mocks = vi.hoisted(() => ({
   fs: {

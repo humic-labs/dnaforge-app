@@ -6,7 +6,7 @@ import {
 import { FolderIcon } from '../../../components/icons';
 import { MenuTrigger } from '@waypoint/ui-components';
 import { SETTINGS_SURFACE_CLASS } from '../../../components/SettingsSubsection';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 type PrimerSaveLocationPickerProps = Pick<
   WorkspaceFolderPickerProps,

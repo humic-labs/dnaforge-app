@@ -1,7 +1,7 @@
 import type { AcceptedAssemblyVersion } from '../assembly/accepted-types';
 import type { DesignPrimer } from '../design/public/types';
 import { archiveLimsEntity, queryLimsEntities } from './operations';
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   assemblyPrimerAnnealing,
   assemblyPrimerArtifactStem,
@@ -14,7 +14,7 @@ import { sequencePackageEntityAdapter } from '../../db/entity-substrate/sequence
 import { reconcileEntitySnapshot } from '../../db/entity-substrate/adapter';
 import { sequencePackageProjectionContent } from '../../shared/sequence-package-projection';
 import { canonicalEntityArtifactValue } from '../../shared/entity-artifact-projection';
-import { entitySchemaRevisionContent } from '../../shared/entity-schema';
+import { entitySchemaRevisionContent } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   recordPrimers,
   type RecordablePrimer,

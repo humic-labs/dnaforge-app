@@ -9,7 +9,7 @@ import {
   isExactProviderStableId,
   isSafeProviderCanonicalUrl,
   type ProviderObjectClass,
-} from '../../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { platform } from '../../../platform';
 import {
   dispatchReferenceEvent,

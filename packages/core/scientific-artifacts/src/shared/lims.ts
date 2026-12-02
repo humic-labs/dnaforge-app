@@ -7,12 +7,14 @@ import {
   PLASMID_SCHEMA_FIELD_DEFINITIONS,
   SEQUENCE_SCHEMA_V1_FIELD_DEFINITIONS,
 } from './sequence-entity-schema';
-import { parseWorkTime } from '@waypoint/scientific-objects';
+import {
+  parseWorkTime,
+  type ScientificAcceptedDocumentRevision,
+} from '@waypoint/scientific-objects';
 import type {
   EntitySchemaFieldSnapshot,
   ProjectableEntitySchemaRevisionSnapshot,
 } from './entity-schema';
-import type { ScientificAcceptedDocumentRevision } from '@waypoint/domain-services';
 import type { ProjectableRelationshipSchemaRevisionSnapshot } from './relationship-schema';
 import type { GeneticCodeSpec } from '@waypoint/sequence-utils';
 import {

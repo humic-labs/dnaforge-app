@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { LimsEntity } from '../../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { LIMS_ENTITY_QUERY_HARD_MAX } from '../../../shared/lims-registry';
 
 const { queryEntities, readTrackView } = vi.hoisted(() => ({

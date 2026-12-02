@@ -22,7 +22,7 @@ import {
   type ValidationLinkedItemRecoveryAttemptEvidence,
   type ValidationLinkedItemRecoveryEvidence,
 } from '../../shared/benchling-migration';
-import { isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   NATIVE_WORKSPACE_MANIFEST_PATH,
   parseNativeWorkspaceManifest,

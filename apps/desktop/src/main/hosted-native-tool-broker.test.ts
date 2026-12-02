@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { HostedAiNativeToolRequest } from '../shared/hosted-ai-gateway-ipc';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { canonicalizePath } from './agent-sdk/tool-permission-policy';
 import {
   HostedNativeToolBroker,

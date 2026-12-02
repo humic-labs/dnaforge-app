@@ -11,8 +11,8 @@ import { Button, UI_CARD_CLASS } from '../../components/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useToastStore } from '../../stores/toast-store';
-import { findContainingPathBoundary } from '../../shared/path-boundary';
-import type { LimsSchemaDefinitionView } from '../../shared/lims';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import type { LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
 import { StrainCreationForm } from '../lims/components/StrainCreationForm';
 import { getLimsSchemas } from '../lims/operations';
 import {

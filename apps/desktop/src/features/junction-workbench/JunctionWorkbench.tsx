@@ -72,7 +72,7 @@ import {
 import {
   buildAssemblyOptimizationInput,
   type AssemblyOptimizationInput,
-} from '../assembly/public/assembly-optimization-input';
+} from '../design/assembly-engine/assembly-optimization-input';
 import {
   assemblyProductIdentityOf,
   freshAssemblyDerived,
@@ -81,7 +81,7 @@ import {
 } from '../assembly/assembly-product-freshness';
 import { assemblyOptimizeSurface, type AssemblyOptimizeSurface } from './assemblyOptimizeSurface';
 import { AssemblyPcrTmConfigurator } from '../design/components/AssemblyPcrTmConfigurator';
-import { AssemblyRecipeStrip } from '../assembly-panel/components/AssemblyRecipeStrip';
+import { AssemblyRecipeStrip } from './components/AssemblyRecipeStrip';
 import {
   goldenGateOverhangLivePreviewForProductRow,
   goldenGateOverhangLivePrimersForRow,

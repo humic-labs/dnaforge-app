@@ -1,5 +1,5 @@
 import type { ComputeJobRecord } from '../../shared/compute-jobs-ipc';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { getStructureFileFormat } from '../../shared/scientific-file-types';
 import { MOLECULAR_DOCUMENT_SUFFIX } from '../../shared/molecular-document';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';

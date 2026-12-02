@@ -1,16 +1,4 @@
-import {
-  planCdsCompoundLabels,
-  crossfadeUnderlayAlpha,
-  retainedTopEdge,
-  morphBodyContour,
-  CDS_GLYPH_STYLE,
-  type CdsLabelRegion,
-  type CdsCompoundLabel,
-  unionOuterContours,
-  rectangleContour,
-  roundedRectangleContour,
-  type OutlinePoint,
-} from '@waypoint/platform';
+import { planCdsCompoundLabels, crossfadeUnderlayAlpha, retainedTopEdge, morphBodyContour, CDS_GLYPH_STYLE, type CdsLabelRegion, type CdsCompoundLabel, unionOuterContours, rectangleContour, roundedRectangleContour, type OutlinePoint } from '@waypoint/sequence-utils/rendering';
 import type { GeneticCodeSpec } from '@waypoint/sequence-utils';
 import type { ClassifiedCDS, WorkspaceEditorConfig } from './types';
 import type { SequenceDrawingContext } from './rendering/drawing-context';

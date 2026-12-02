@@ -1,4 +1,4 @@
-import type { PortableEntitySchemaRevisionSnapshot } from './entity-schema';
+import type { PortableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 
 export function mapPortableRecordRelationships(
   fields: Record<string, unknown>,

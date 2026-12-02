@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { LimsRegistryPreview } from '../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import { loadEntityDetails } from './factory';
 
 const mocks = vi.hoisted(() => ({ preview: null as LimsRegistryPreview | null }));

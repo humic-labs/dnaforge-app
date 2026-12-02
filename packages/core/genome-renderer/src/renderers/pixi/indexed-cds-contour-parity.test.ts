@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  buildChevronStripOuterPath,
-  cdsReplacementZoomPresentation,
-  cdsZoomBandCenterOffset,
-  CODON_CHEVRON_DEPTH_RATIO,
-  type OutlinePoint,
-} from '@waypoint/platform';
+import { buildChevronStripOuterPath, cdsReplacementZoomPresentation, cdsZoomBandCenterOffset, CODON_CHEVRON_DEPTH_RATIO, type OutlinePoint } from '@waypoint/sequence-utils/rendering';
 import { computeCodonCells } from '../../../../workspace-editor/src/codon-rendering';
 import { drawIndexedCdsZoomGlyph } from './overlays/indexed-cds-zoom-drawing';
 import type { ImmediateDrawHost } from './overlays/indexed-annotation-draw-host';

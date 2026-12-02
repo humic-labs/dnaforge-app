@@ -2,8 +2,8 @@ import type { RestrictionEnzyme } from '@waypoint/sequence-utils';
 import {
   computeVirtualDigest,
   type VirtualDigestFragment,
-} from '../assembly-panel/hooks/useVirtualDigest';
-import { fragmentToRegion } from '../assembly-panel/utils/fragmentToRegion';
+} from './virtual-digest';
+import { fragmentToRegion } from './fragment-to-region';
 import { classifyGoldenGateCandidate } from './golden-gate-schema';
 import { emptyDesignRegion, normalizeAssemblySlots } from './assembly-slots';
 import { getComposedSequenceForDesign } from './restriction-digest';

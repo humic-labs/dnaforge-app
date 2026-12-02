@@ -123,6 +123,10 @@ import {
   execDnaIndexerFile,
   runDnaIndexerAssemblyIngestProcess,
 } from './dna-indexer-process';
+import {
+  findExecutableNativeHelper,
+  parseHelperSchemaVersion,
+} from './native-helper-binary';
 
 export type ReferenceAssetPreparationCommand = 'status' | 'ensure' | 'verify';
 const REFERENCE_SOURCE_RECEIPT_FILE = LOCAL_PREPARED_REFERENCE_SOURCE_RECEIPT_FILE;
@@ -2020,49 +2024,19 @@ async function resolveDnaIndexerBinary(
   projectRoot: string,
   explicitBinary?: string
 ): Promise<string> {
-  const explicit = explicitBinary ?? process.env.DNA_INDEXER_PATH;
-  if (explicit) {
-    await access(explicit, fsConstants.X_OK);
-    return resolve(explicit);
-  }
-  const suffix =
-    process.platform === 'darwin' && process.arch === 'arm64'
-      ? 'aarch64-apple-darwin'
-      : process.platform === 'darwin' && process.arch === 'x64'
-        ? 'x86_64-apple-darwin'
-        : process.platform === 'linux' && process.arch === 'x64'
-          ? 'x86_64-unknown-linux-musl'
-          : process.platform === 'win32' && process.arch === 'x64'
-            ? 'x86_64-pc-windows-msvc'
-            : null;
-  if (!suffix)
-    throw new Error(`dna-indexer is unsupported on ${process.platform}/${process.arch}.`);
-  const helperName = `dna-indexer-${suffix}${process.platform === 'win32' ? '.exe' : ''}`;
-  const candidates = [
-    ...(process.env.DNAFORGE_HELPERS_DIR
-      ? [resolve(process.env.DNAFORGE_HELPERS_DIR, helperName)]
-      : []),
-    resolve(projectRoot, 'apps/desktop/resources/helpers', helperName),
-    resolve(
-      projectRoot,
-      'target/release',
-      `dna-indexer${process.platform === 'win32' ? '.exe' : ''}`
-    ),
-  ];
-  for (const candidate of candidates) {
-    try {
-      await access(candidate, fsConstants.X_OK);
-      return candidate;
-    } catch {}
-  }
-  throw new Error(`dna-indexer executable not found. Searched: ${candidates.join(', ')}`);
+  return findExecutableNativeHelper({
+    helperName: 'dna-indexer',
+    envVar: 'DNA_INDEXER_PATH',
+    explicitPath: explicitBinary,
+    repoRoot: projectRoot,
+  });
 }
 
 async function requireCompatibleDnaIndexer(binary: string): Promise<string> {
   const { stdout } = await execDnaIndexerFile(binary, ['--version'], 5_000);
-  const version = stdout.trim();
-  if (!new RegExp(`\\bschema ${DNA_INDEXER_SCHEMA}\\b`).test(version)) {
-    throw new Error(`Incompatible dna-indexer: ${version || 'missing version output'}`);
+  const parsed = parseHelperSchemaVersion(stdout);
+  if (!parsed || parsed.schemaVersion !== DNA_INDEXER_SCHEMA) {
+    throw new Error(`Incompatible dna-indexer: ${stdout.trim() || 'missing version output'}`);
   }
-  return version;
+  return parsed.raw;
 }

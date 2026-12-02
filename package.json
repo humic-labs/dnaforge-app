@@ -10,6 +10,7 @@
     "lint:fix": "eslint . --ext .ts,.tsx,.js,.jsx --fix",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "typecheck": "pnpm -r --if-present run typecheck",
     "test:registry-longevity": "pnpm --filter @waypoint/desktop test:registry-longevity",
     "test:reference-preparation:integration": "cargo build --release --manifest-path tools/dna-indexer/Cargo.toml && WAYPOINT_REFERENCE_PREPARATION_INTEGRATION=1 pnpm --filter @waypoint/desktop test -- --run src/main/reference-assets/reference-preparation-lifecycle.integration.test.ts",
     "api:generate": "orval && prettier --write \"packages/core/api-client/src/generated/**/*.ts\"",
@@ -152,14 +153,5 @@
       "@electron/asar@3.4.1": "patches/@electron__asar@3.4.1.patch",
       "@posthog/cli@0.19.0": "patches/@posthog__cli@0.19.0.patch"
     }
-  },
-  "overrides": {
-    "@types/react": "18.3.18",
-    "@types/react-dom": "18.3.7",
-    "@testing-library/react": {
-      "@types/react": "18.3.18",
-      "@types/react-dom": "18.3.7"
-    },
-    "vitest": "^4.1.12"
   }
 }
