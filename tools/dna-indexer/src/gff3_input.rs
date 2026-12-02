@@ -828,8 +828,7 @@ pub(crate) fn repair_reversed_circular_virtual_interval(
 pub(crate) struct Gff3RowHead<'a> {
     pub seqid: &'a str,
     pub feature_type: &'a str,
-    pub start: u64,
-    pub end: u64,
+    pub is_circular_region: bool,
 }
 
 pub(crate) fn validate_row(line: &str) -> Result<Gff3RowHead<'_>> {
@@ -844,12 +843,13 @@ pub(crate) fn validate_row(line: &str) -> Result<Gff3RowHead<'_>> {
     if count < 9 {
         return Err(anyhow!("expected 9 tab-separated columns, got {}", count));
     }
-    let (start, end) = validate_row_columns(&cols)?;
+    let _ = validate_row_columns(&cols)?;
+    let is_circular_region = matches!(cols[2], "region" | "chromosome")
+        && raw_attribute_value(cols[8], "Is_circular") == Some("true");
     Ok(Gff3RowHead {
         seqid: cols[0],
         feature_type: cols[2],
-        start,
-        end,
+        is_circular_region,
     })
 }
 

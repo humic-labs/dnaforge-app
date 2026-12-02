@@ -210,7 +210,7 @@ export function variantCallMutation(
   const type = !reference ? 'insertion' : !alternate ? 'deletion' : 'substitution';
   const mutation: Mutation = {
     id: call.id,
-    position: type === 'insertion' ? position - 1 : position,
+    position,
     type,
     referenceBase: reference,
     alternateBase: alternate,

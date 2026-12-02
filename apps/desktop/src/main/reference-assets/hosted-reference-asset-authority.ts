@@ -179,7 +179,8 @@ export interface CreateHostedReferenceAssetAuthorityInput {
   readonly inspectCachedPreparedBundle?: PortablePreparedReferenceHydrator['inspectCached'];
   readonly acquireWriterLease?: (
     assemblyCacheRoot: string,
-    helper: string
+    helper: string,
+    options?: Readonly<{ allowedCommitRoots?: readonly string[] }>
   ) => Promise<ReferenceAssetWriterLease>;
   readonly publishPreparedSource?: HostedPreparedSourcePublisher;
   readonly hydratePreparedView?: (input: {
@@ -679,7 +680,13 @@ export function createHostedReferenceAssetAuthority(
     hydration: PortablePreparedReferenceHydrationResult
   ): Promise<PreparedReferenceAssemblyEntryV1> => {
     const familyRoot = join(cacheRoot, definition.id);
-    const writerLease = await acquireWriterLease(familyRoot, input.indexerBinary);
+    const publicationFamilyRoot = join(publicationRoot, definition.id);
+    const writerLease =
+      publicationFamilyRoot === familyRoot
+        ? await acquireWriterLease(familyRoot, input.indexerBinary)
+        : await acquireWriterLease(familyRoot, input.indexerBinary, {
+            allowedCommitRoots: [publicationFamilyRoot],
+          });
     let publishedEntry: PreparedReferenceAssemblyEntryV1;
     try {
       publishedEntry = await publishPreparedSource({

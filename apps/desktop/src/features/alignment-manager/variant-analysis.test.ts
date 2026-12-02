@@ -74,12 +74,12 @@ describe('VCF mutation projection', () => {
       'no longer matches'
     );
   });
-  it('removes VCF indel anchors once, retaining the insertion-before convention', () => {
+  it('removes VCF indel anchors once, using the 1-based after-insertion anchor convention', () => {
     expect(
       variantCallMutation({ ...call, reference: 'GC', alternate: 'G' }, sequence)
     ).toMatchObject({ position: 5, referenceBase: 'C', alternateBase: '', type: 'deletion' });
     expect(
       variantCallMutation({ ...call, reference: 'G', alternate: 'GCCC' }, sequence)
-    ).toMatchObject({ position: 4, referenceBase: '', alternateBase: 'CCC', type: 'insertion' });
+    ).toMatchObject({ position: 5, referenceBase: '', alternateBase: 'CCC', type: 'insertion' });
   });
 });

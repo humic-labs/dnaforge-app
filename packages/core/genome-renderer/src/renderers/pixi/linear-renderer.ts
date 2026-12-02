@@ -8,6 +8,11 @@ import {
   type ComparisonHit,
 } from '../../comparison-projection';
 import { ComparisonProjectionPainter } from './comparison-projection-painter';
+import {
+  PixiSequenceReadTrackRenderer,
+  type SequenceReadPaintReceipt,
+  type SequenceReadTrackData,
+} from './linear-tracks/sequence-read-track-renderer';
 import { cdsZoomBandCenterOffset, dataColor } from '@waypoint/platform';
 import {
   contactCellRect,
@@ -905,6 +910,20 @@ export class PixiLinearRenderer {
     const renderer = this.trackRenderers.get(track.type);
     if (!container || !renderer?.getReadPresentationSnapshot) return null;
     return renderer.getReadPresentationSnapshot(container);
+  }
+
+  getSequenceReadPaintReceipt(
+    trackId: string,
+    expectedData: SequenceReadTrackData
+  ): SequenceReadPaintReceipt | null {
+    const track = this.trackInstancesById.get(trackId);
+    if (!track?.visible || this.trackDataStore.get(trackId) !== expectedData) return null;
+    const container = this.trackContainers.get(trackId);
+    const renderer = this.trackRenderers.get(track.type);
+    if (!container || container.destroyed || !(renderer instanceof PixiSequenceReadTrackRenderer)) {
+      return null;
+    }
+    return renderer.getPaintReceipt(container, expectedData);
   }
 
   getColdGestureSnapshot(trackId: string): PixiLinearRendererColdGestureSnapshot {
@@ -2319,12 +2338,11 @@ export class PixiLinearRenderer {
         : null;
       if (!preparedCoding && !biologicalRange && !referenceFeature) continue;
 
-      const featureEnd =
-        feature.start +
-        (feature.end > feature.start
-          ? feature.end - feature.start
-          : this.genome.length - feature.start + feature.end);
-      if (featureEnd < viewStartBp || feature.start > viewEndBp) continue;
+      const wrapsOrigin = feature.end < feature.start;
+      const inViewport = wrapsOrigin
+        ? viewEndBp >= feature.start || viewStartBp <= feature.end
+        : feature.end >= viewStartBp && feature.start <= viewEndBp;
+      if (!inViewport) continue;
 
       if (!codonCarrierIntersectsViewport(codingRange, viewStartBp, viewEndBp)) continue;
 
@@ -2576,6 +2594,7 @@ export class PixiLinearRenderer {
           viewportBpRange,
           viewportWidthPx: state.width,
           viewportHeightPx: state.height,
+          contentClipTopPx: track.zone === 'above-legacy' ? 0 : this.scrollingBounds.y,
           layoutEntry: entry,
           containerTopPx,
           data: this.trackDataStore.get(track.id),
@@ -3252,10 +3271,11 @@ export class PixiLinearRenderer {
   }
 
   screenToBp(screenX: number, _screenY: number, state: RenderState): number {
-    return Math.max(
-      0,
-      Math.min(this.genome.length - 1, this.screenToBoundaryBp(screenX, _screenY, state))
-    );
+    const bpPerPixel = this.genome.length / (state.width * state.zoom);
+    const scrollBp = state.viewOffset * this.genome.length;
+    const xOffset = linearGenomeXOffset(state.width, state.zoom);
+    const bp = scrollBp + (screenX - xOffset) * bpPerPixel;
+    return Math.max(0, Math.min(this.genome.length - 1, Math.floor(bp)));
   }
 
   screenToBoundaryBp(screenX: number, _screenY: number, state: RenderState): number {

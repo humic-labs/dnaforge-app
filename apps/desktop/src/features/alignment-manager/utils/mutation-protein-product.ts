@@ -104,8 +104,9 @@ export function deriveMutationProteinProduct({
   let removeLength: number;
   if (mutation.type === 'insertion') {
     if (reference || !alternate) return unresolved('The insertion has invalid allele bases.');
-    const left = coordinates.indexOf(start);
-    const right = coordinates.indexOf(start + 1);
+    const previous = start > 0 ? start - 1 : sequence.circular ? genome.length - 1 : -1;
+    const left = coordinates.indexOf(previous);
+    const right = coordinates.indexOf(start);
     if (left < 0 || right < 0 || Math.abs(left - right) !== 1)
       return unresolved('The insertion crosses a coding boundary or untranslated gap.');
     editOffset = Math.max(left, right);

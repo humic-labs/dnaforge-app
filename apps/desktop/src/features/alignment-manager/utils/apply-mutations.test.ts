@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { applyMutationsToSequence } from './apply-mutations';
-import { cdsToProteinSpliced } from '@waypoint/sequence-utils';
+import { applyMutationsToSequence, buildMutationEditLineage } from './apply-mutations';
+import {
+  cdsToProteinSpliced,
+  deriveSequenceEditTransition,
+  mapAnnotationThroughSequenceEditTransition,
+} from '@waypoint/sequence-utils';
 import type { Mutation } from '../types';
 import type { Annotation } from '@waypoint/workspace-editor';
 
@@ -253,4 +257,232 @@ describe('circular mutation insertion membership', () => {
       });
     }
   }
+
+  it('preserves origin-spanning annotations and updates segments when applying a deletion', () => {
+    const annotation = makeAnnotation({
+      start: 10,
+      end: 3,
+      direction: 1,
+      segments: [
+        { start: 10, end: 12 },
+        { start: 1, end: 3 },
+      ],
+      qualifiers: {
+        _locationString: ['join(10..12,1..3)'],
+      },
+    });
+    const result = applyMutationsToSequence(
+      'AAACCCCCCATG',
+      [annotation],
+      [
+        makeMutation({
+          id: 'del-middle',
+          position: 5,
+          type: 'deletion',
+          referenceBase: 'CC',
+          alternateBase: '',
+          length: 2,
+        }),
+      ]
+    );
+    expect(result.sequence).toBe('AAACCCCATG');
+    expect(result.annotations).toEqual([
+      {
+        ...annotation,
+        start: 8,
+        end: 3,
+        segments: [
+          { start: 8, end: 10 },
+          { start: 1, end: 3 },
+        ],
+        qualifiers: {},
+      },
+    ]);
+  });
+
+  it('updates multi-segment annotations and clears _locationString on deletion', () => {
+    const annotation = makeAnnotation({
+      start: 2,
+      end: 12,
+      segments: [
+        { start: 2, end: 4 },
+        { start: 9, end: 12 },
+      ],
+      qualifiers: {
+        _locationString: ['join(2..4,9..12)'],
+      },
+    });
+    const result = applyMutationsToSequence(
+      'ATCGATCGATCG',
+      [annotation],
+      [
+        makeMutation({
+          id: 'del-intron',
+          position: 6,
+          type: 'deletion',
+          referenceBase: 'TC',
+          alternateBase: '',
+          length: 2,
+        }),
+      ]
+    );
+    expect(result.sequence).toBe('ATCGAGATCG');
+    expect(result.annotations).toEqual([
+      {
+        ...annotation,
+        start: 2,
+        end: 10,
+        segments: [
+          { start: 2, end: 4 },
+          { start: 7, end: 10 },
+        ],
+        qualifiers: {},
+      },
+    ]);
+  });
+
+  it('adjusts sequence and annotations on unequal-length substitutions', () => {
+    const downstream = makeAnnotation({ start: 6, end: 8 });
+    const expanded = applyMutationsToSequence(
+      'ATCGATCG',
+      [downstream],
+      [
+        makeMutation({
+          id: 'sub-expand',
+          position: 2,
+          type: 'substitution',
+          referenceBase: 'TC',
+          alternateBase: 'GGGG',
+          length: 4,
+        }),
+      ]
+    );
+    expect(expanded.sequence).toBe('AGGGGGATCG');
+    expect(expanded.annotations[0]).toMatchObject({ start: 8, end: 10 });
+
+    const shrunk = applyMutationsToSequence(
+      'ATCGATCG',
+      [downstream],
+      [
+        makeMutation({
+          id: 'sub-shrink',
+          position: 2,
+          type: 'substitution',
+          referenceBase: 'TCG',
+          alternateBase: 'A',
+          length: 3,
+        }),
+      ]
+    );
+    expect(shrunk.sequence).toBe('AAATCG');
+    expect(shrunk.annotations[0]).toMatchObject({ start: 4, end: 6 });
+  });
+});
+
+describe('buildMutationEditLineage', () => {
+  it('emits per-mutation edit markers that preserve downstream annotation lineage', () => {
+    const baseline = 'ATCGATCGATCG';
+    const mutations: Mutation[] = [
+      makeMutation({
+        id: 'mut-sub',
+        position: 2,
+        type: 'substitution',
+        referenceBase: 'T',
+        alternateBase: 'G',
+        length: 1,
+      }),
+      makeMutation({
+        id: 'mut-ins',
+        position: 6,
+        type: 'insertion',
+        alternateBase: 'NN',
+        length: 2,
+      }),
+      makeMutation({
+        id: 'mut-del',
+        position: 10,
+        type: 'deletion',
+        referenceBase: 'TC',
+        length: 2,
+      }),
+    ];
+    const applied = applyMutationsToSequence(baseline, [], mutations);
+    const lineage = buildMutationEditLineage(baseline, applied.sequence, mutations);
+    const transition = deriveSequenceEditTransition({
+      baselineSequence: baseline,
+      cleanSequence: applied.sequence,
+      ...lineage,
+    });
+    expect(transition).toEqual({
+      beforeLength: 12,
+      afterLength: 12,
+      operations: [
+        { kind: 'substitute', start: 1, end: 2 },
+        { kind: 'insert', at: 5, length: 2 },
+        { kind: 'delete', start: 9, end: 11 },
+      ],
+    });
+
+    const unaffected = mapAnnotationThroughSequenceEditTransition(
+      makeAnnotation({ start: 7, end: 9 }),
+      transition
+    );
+    expect(unaffected).toEqual({
+      annotation: makeAnnotation({ start: 9, end: 11 }),
+      substitutionOverlap: false,
+    });
+
+    const snpOnly = applyMutationsToSequence(baseline, [], [mutations[0]]);
+    const snpLineage = buildMutationEditLineage(baseline, snpOnly.sequence, [mutations[0]]);
+    const snpTransition = deriveSequenceEditTransition({
+      baselineSequence: baseline,
+      cleanSequence: snpOnly.sequence,
+      ...snpLineage,
+    });
+    expect(snpTransition.operations).toEqual([{ kind: 'substitute', start: 1, end: 2 }]);
+    expect(
+      mapAnnotationThroughSequenceEditTransition(makeAnnotation({ start: 7, end: 12 }), snpTransition)
+    ).toEqual({
+      annotation: makeAnnotation({ start: 7, end: 12 }),
+      substitutionOverlap: false,
+    });
+  });
+
+  it('handles unequal-length substitutions and same-position insertion plus substitution', () => {
+    const baseline = 'ATCGATCG';
+    const mutations: Mutation[] = [
+      makeMutation({
+        id: 'same-pos-ins',
+        position: 3,
+        type: 'insertion',
+        alternateBase: 'GG',
+        length: 2,
+      }),
+      makeMutation({
+        id: 'same-pos-sub',
+        position: 3,
+        type: 'substitution',
+        referenceBase: 'CG',
+        alternateBase: 'T',
+        length: 2,
+      }),
+    ];
+    const applied = applyMutationsToSequence(baseline, [], mutations);
+    expect(applied.sequence).toBe('ATGGTATCG');
+    const lineage = buildMutationEditLineage(baseline, applied.sequence, mutations);
+    const transition = deriveSequenceEditTransition({
+      baselineSequence: baseline,
+      cleanSequence: applied.sequence,
+      ...lineage,
+    });
+    expect(transition).toEqual({
+      beforeLength: 8,
+      afterLength: 9,
+      operations: [
+        { kind: 'insert', at: 2, length: 2 },
+        { kind: 'substitute', start: 2, end: 3 },
+        { kind: 'delete', start: 3, end: 4 },
+      ],
+    });
+  });
 });

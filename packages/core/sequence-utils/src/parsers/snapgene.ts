@@ -257,14 +257,16 @@ function parseFeaturesPacket(view: DataView, packet: Packet): Annotation[] {
 
     if (standardSegments.length === 0) continue;
 
-    const orderedSegments =
-      direction === -1 ? [...standardSegments].reverse() : [...standardSegments];
-    const segments = orderedSegments.map((segment) => segment.range);
-    const singleWrap = segments.length === 1 && segments[0].start > segments[0].end;
-    const start = singleWrap
+    const segments = standardSegments.map((segment) => segment.range);
+    const spansOrigin =
+      segments.some((segment) => segment.start > segment.end) ||
+      segments.some((segment, index) => index > 0 && segment.start < segments[index - 1].end);
+    const start = spansOrigin
       ? segments[0].start
       : Math.min(...segments.map((segment) => segment.start));
-    const end = singleWrap ? segments[0].end : Math.max(...segments.map((segment) => segment.end));
+    const end = spansOrigin
+      ? segments[segments.length - 1].end
+      : Math.max(...segments.map((segment) => segment.end));
 
     const qualifiers = parseQualifiers(feature);
     const segmentParts = standardSegments

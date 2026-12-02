@@ -6,10 +6,10 @@ structure viewer and a lab notebook. Projects are folders on your own disk. It
 is an Electron app (`apps/desktop`) with a Python sidecar (`apps/api`) and Rust
 helper programs (`tools/`).
 
-This repository is the source of truth for product development. Contributions
-target `main`; see [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and pull
-requests, and [MAINTAINING.md](MAINTAINING.md) for the maintainer landing and
-release process.
+This repository is the source of truth for product development. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the development branch, local checks and
+pull requests, and [MAINTAINING.md](MAINTAINING.md) for the maintainer landing
+and release process.
 
 ## Requirements
 
@@ -131,6 +131,11 @@ This repository builds the community distribution
   consent notice the app shows. In the EU, the EEA, the UK and Switzerland, and
   where the app cannot tell the region, they stay off until you agree. Elsewhere
   they are on until you turn them off.
+- On macOS, opening an optional download link in a compatible official app with
+  an explicit analytics grant sends the download ID and the existing profile’s
+  installation ID to DNAForge. An offline receipt can retry for up to seven
+  days. Turning sharing off clears pending opens. This receipt records a link
+  open. Installation, successful startup and sign-in have separate evidence.
 - The official Windows installer reports install progress to DNAForge: the step
   reached, the app version, a random ID for that install attempt and, when the
   installer carries one, a download ID (`apps/desktop/resources/installer.nsh`).

@@ -18,7 +18,6 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
-import type { CatalogRecordPresentationKind } from '../shared/catalog-entity';
 import { useWorkspaceStore, type WorkspaceFolder } from '../stores/workspaceStore';
 import { formatImportProgress } from '../features/workspace-loader/format-import-progress';
 import { confirmDialog } from './confirm-dialog-store';
@@ -90,6 +89,9 @@ import type {
   PendingArtifactKind,
   WorkspaceCreateHandler,
   WorkspaceCreationContext,
+  FilesystemContextMenuState,
+  CatalogContextMenuState,
+  ContextMenuState,
 } from './fileBrowserTypes';
 import {
   dispatchOpenNativeEntityReference,
@@ -99,9 +101,7 @@ import { OriginalProviderSourceDialog } from '../features/lims/components/regist
 import type { ExternalProviderSourceRequest } from '../shared/benchling-migration-raw-source';
 import { beginWorkflowAction, observeWorkflowAction } from '../lib/workflow-telemetry';
 import { fileTypeCategory } from '../features/sequence/public/file-open-telemetry';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
 import type { FileEntry } from '../hooks/useFileBrowser';
-import type { DocumentPackageKind } from '../shared/document-package';
 import { fileMenuPathActions } from './file-menu-path-actions';
 import { beginSequenceEntryRename } from './sequence-entry-rename';
 import { openFileBrowserFile } from './open-file-browser-file';
@@ -159,37 +159,6 @@ function defaultArtifactFileName(kind: PendingArtifactKind): string {
   if (kind === 'folder') return 'New Folder';
   return 'Untitled.txt';
 }
-
-interface FilesystemContextMenuState {
-  kind: 'filesystem';
-  x: number;
-  y: number;
-  entryId: string;
-  path: string;
-  relativePath: string | null;
-  displayName: string;
-  isDirectory: boolean;
-  isNotebookPackage?: boolean;
-  packageKind?: DocumentPackageKind;
-  sequenceDocument?: ManagedSequenceDocumentRef;
-  isRootFolder: boolean;
-  pinned: boolean;
-}
-
-interface CatalogContextMenuState {
-  kind: 'catalog';
-  x: number;
-  y: number;
-  entryId: string;
-  workspaceId: number;
-  entityId: string;
-  sourceRecordId: string | null;
-  displayName: string;
-  presentationKind: CatalogRecordPresentationKind;
-  workspaceRoot: string;
-}
-
-type ContextMenuState = FilesystemContextMenuState | CatalogContextMenuState;
 
 interface AddPickerLaunch {
   anchorPoint: { x: number; y: number };
@@ -987,6 +956,7 @@ export function FileBrowser({
         action: 'move',
         fileTypeCategory: fileTypeCategory(source),
       });
+      let fileChangeCommitted = false;
       try {
         const sourceRoot = findWorkspaceRootForPath(folders, source);
         const base = source.replace(/\/+$/, '').split('/').pop() ?? source;
@@ -998,6 +968,7 @@ export function FileBrowser({
             newPath,
             mutationToken,
           });
+          fileChangeCommitted = true;
           await recordWorkspaceArtifactFileRenameInProjectMemory({
             oldPath: source,
             newPath: relocated.newPath,
@@ -1007,26 +978,39 @@ export function FileBrowser({
           return relocated.newPath;
         });
         const destRoot = findWorkspaceRootForPath(folders, destPath);
-        for (const root of new Set([sourceRoot, destRoot].filter(Boolean) as string[])) {
-          notifyGitStatusChanged(root);
-          void Promise.resolve(onWorkspaceChanged?.(root));
+        const refreshes = await Promise.allSettled(
+          [...new Set([sourceRoot, destRoot].filter(Boolean) as string[])].map(async (root) => {
+            notifyGitStatusChanged(root);
+            await onWorkspaceChanged?.(root);
+          })
+        );
+        for (const refresh of refreshes) {
+          if (refresh.status === 'rejected') throw refresh.reason;
         }
         setRefreshTrigger((prev) => prev + 1);
         telemetry.complete({ status: 'updated' });
       } catch (err) {
         telemetry.fail('move_failed');
         const raw = err instanceof Error ? err.message : '';
-        useToastStore.getState().addToast(
-          raw.replace(/^MOVE_[A-Z_]+:\s*/, '')
-            ? toUserMessage(raw.replace(/^MOVE_[A-Z_]+:\s*/, ''), 'operation.failed')
-            : userMessageWithValues('notice.couldn-t-move-value', {
-                value0: userMessageValue(source.split('/').pop() ?? source),
-              }),
-          {
-            definition: 'file-browser-move-item-into-dir',
-            variant: raw.startsWith('MOVE_NOOP') ? 'info' : 'error',
-          }
-        );
+        if (fileChangeCommitted) {
+          useToastStore
+            .getState()
+            .addToast(userMessage('notice.file-change-saved-project-update-incomplete'), {
+              definition: 'workspace-refresh-warning',
+            });
+        } else {
+          useToastStore.getState().addToast(
+            raw.replace(/^MOVE_[A-Z_]+:\s*/, '')
+              ? toUserMessage(raw.replace(/^MOVE_[A-Z_]+:\s*/, ''), 'operation.failed')
+              : userMessageWithValues('notice.couldn-t-move-value', {
+                  value0: userMessageValue(source.split('/').pop() ?? source),
+                }),
+            {
+              definition: 'file-browser-move-item-into-dir',
+              variant: raw.startsWith('MOVE_NOOP') ? 'info' : 'error',
+            }
+          );
+        }
         console.error('[FileBrowser] Failed to move:', err);
       }
     },
@@ -1428,6 +1412,7 @@ export function FileBrowser({
         action: 'rename',
         fileTypeCategory: fileTypeCategory(oldPath),
       });
+      let fileChangeCommitted = false;
       try {
         const parentDir = oldPath.substring(0, oldPath.lastIndexOf('/'));
         const newPath = `${parentDir}/${newName}`;
@@ -1441,6 +1426,7 @@ export function FileBrowser({
             .getState()
             .renamePageArtifact(binding.entity_id, newName);
           if (!renamed) throw new UserMessageError('document.saveFailed');
+          fileChangeCommitted = true;
         } else {
           await withRendererWorkspaceMutation(workspaceRoot, async (mutationToken) => {
             const relocated = await relocateRegistryFile({
@@ -1449,6 +1435,7 @@ export function FileBrowser({
               newPath,
               mutationToken,
             });
+            fileChangeCommitted = true;
             await recordWorkspaceArtifactFileRenameInProjectMemory({
               oldPath,
               newPath: relocated.newPath,
@@ -1459,12 +1446,19 @@ export function FileBrowser({
         }
         if (workspaceRoot) {
           notifyGitStatusChanged(workspaceRoot);
-          void Promise.resolve(onWorkspaceChanged?.(workspaceRoot));
+          await onWorkspaceChanged?.(workspaceRoot);
         }
         setRefreshTrigger((prev) => prev + 1);
         telemetry.complete({ status: 'updated' });
       } catch (err) {
         telemetry.fail('rename_failed');
+        if (fileChangeCommitted) {
+          useToastStore
+            .getState()
+            .addToast(userMessage('notice.file-change-saved-project-update-incomplete'), {
+              definition: 'workspace-refresh-warning',
+            });
+        }
         console.error('[FileBrowser] Failed to rename:', err);
       }
     },

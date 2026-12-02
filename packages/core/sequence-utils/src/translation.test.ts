@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   cdsToProtein,
+  isFullCDS,
   isStartCodon,
   isStopCodon,
   translateCodon,
@@ -111,5 +112,22 @@ describe('cdsToProtein', () => {
 
   it('returns the same protein as a full-record translation roundtrip', () => {
     expect(cdsToProtein(1, 12, 1, 'ATGGCTGAATAA', undefined)).toBe('MAE');
+  });
+});
+
+describe('isFullCDS', () => {
+  it('does not wrap across the end of a linear sequence to find a stop codon at base 1', () => {
+    const seq = 'TAACCCATGCCC';
+    expect(isFullCDS(7, 12, seq, 1)).toBe(false);
+    expect(isFullCDS(7, 12, seq, 1, seq.length, undefined, false)).toBe(false);
+    expect(isFullCDS(7, 12, seq, 1, seq.length, undefined, true)).toBe(true);
+  });
+
+  it('rejects non-multiple-of-3 CDS lengths on both strands', () => {
+    expect(isFullCDS(1, 7, 'ATGAAATAA', 1)).toBe(false);
+    expect(isFullCDS(1, 5, 'ATGAATAAG', 1)).toBe(false);
+    expect(isFullCDS(1, 11, 'TTAACCGTCAT', -1)).toBe(false);
+    expect(isFullCDS(1, 9, 'ATGAAATAA', 1)).toBe(true);
+    expect(isFullCDS(1, 6, 'ATGAAATAA', 1)).toBe(true);
   });
 });

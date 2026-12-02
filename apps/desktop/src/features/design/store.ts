@@ -1,4 +1,3 @@
-import { userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { create, type StateCreator } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
@@ -24,7 +23,7 @@ import type {
   AssemblyWorkbenchDesignState,
   HomologyTemplateBasis,
 } from './types';
-import { getComposedSequence } from './types';
+import { ENZYME_SPECS, getComposedSequence } from './types';
 import {
   emptyDesignRegion,
   normalizeAssemblySlots,
@@ -71,11 +70,11 @@ import {
   computeOverhangSequence,
   computePbsSequence,
   forwardSpacerIsSeparateCargo,
+  computeGoldenGateJunctions,
   computeGoldenGatePrimers,
   isGoldenGateJunctionOffsetLocked,
   reverseComplement,
   spacerContributesToAnnealing,
-  isPalindrome,
   identifyJunctions,
   getHomologyTemplateBasis,
 } from './algorithms/draft-assembly';
@@ -690,18 +689,21 @@ function hydrateGoldenGateDesign(
     computedJunctionPositions.set(i, junctionPos);
   }
 
+  const overhangLength = ENZYME_SPECS[design.goldenGateConfig.enzyme].overhangLength;
+  const halfLeft = Math.floor(overhangLength / 2);
+
   const goldenGateJunctions = design.goldenGateJunctions.map((jxn) => {
     const junctionPosition =
       computedJunctionPositions.get(jxn.junctionIndex) ?? jxn.junctionPosition;
 
     const storedOffset = typeof jxn.offset === 'number' ? jxn.offset : 0;
-    const offset = jxn.source?.type === 'rd-fixed' ? 2 : storedOffset;
+    const offset = jxn.source?.type === 'rd-fixed' ? halfLeft : storedOffset;
 
-    const overhangStart = junctionPosition - 2 + offset;
-    const overhangEnd = overhangStart + 4;
+    const overhangStart = junctionPosition - halfLeft + offset;
+    const overhangEnd = overhangStart + overhangLength;
 
     let overhang = '';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < overhangLength; i++) {
       const idx = (((overhangStart + i) % seqLen) + seqLen) % seqLen;
       overhang += composedSequence[idx];
     }
@@ -2217,58 +2219,23 @@ export const useDesignStore = create<DesignState & DesignActions>()(
           );
           if (!targetJunction || isGoldenGateJunctionOffsetLocked(targetJunction)) return state;
 
-          const composedSequence = getComposedSequence(design.regions, design.spacers);
-          const seqLen = composedSequence.length;
-
-          const updatedJunctions = design.goldenGateJunctions.map((junction) => {
-            if (junction.junctionIndex !== junctionIndex) return junction;
-
-            const junctionPos = junction.junctionPosition;
-            const overhangStart = junctionPos - 2 + newOffset;
-            const overhangEnd = overhangStart + 4;
-
-            let overhang = '';
-            for (let i = 0; i < 4; i++) {
-              const idx = (((overhangStart + i) % seqLen) + seqLen) % seqLen;
-              overhang += composedSequence[idx];
-            }
-
-            return {
-              ...junction,
-              offset: newOffset,
-              overhangStart,
-              overhangEnd,
-              overhang,
-            };
-          });
-
-          const usedOverhangs = new Set<string>();
-          const goldenGateJunctions = updatedJunctions.map((junction) => {
-            let validationError: string | undefined;
-            let isValid = true;
-
-            if (usedOverhangs.has(junction.overhang)) {
-              validationError = userMessageWithValues(
-                'assembly.overhang.duplicate-overhang-value0',
-                { value0: userMessageValue(junction.overhang) }
+          const offsetOverrides = new Map<number, number>();
+          for (const junction of design.goldenGateJunctions) {
+            if (!isGoldenGateJunctionOffsetLocked(junction)) {
+              offsetOverrides.set(
+                junction.junctionIndex,
+                junction.junctionIndex === junctionIndex ? newOffset : junction.offset
               );
-              isValid = false;
-            } else if (isPalindrome(junction.overhang)) {
-              validationError = userMessageWithValues(
-                'assembly.overhang.palindromic-overhang-value0-risk-of-self-ligation',
-                { value0: userMessageValue(junction.overhang) }
-              );
-              isValid = false;
             }
+          }
 
-            usedOverhangs.add(junction.overhang);
-
-            return {
-              ...junction,
-              isValid,
-              validationError,
-            };
-          });
+          const goldenGateJunctions = computeGoldenGateJunctions(
+            design.regions,
+            design.topology,
+            design.spacers,
+            design.goldenGateConfig.enzyme,
+            offsetOverrides
+          );
 
           const existingPbsLengths = new Map<string, number>();
           for (const pair of design.designPrimers) {

@@ -6,6 +6,7 @@ Streamlit dependency removed. Caching removed (sidecar requests are independent)
 UI progress bars removed. Error handling converted to exceptions/safe defaults.
 """
 
+import bisect
 import glob
 import os
 import signal
@@ -177,27 +178,17 @@ def _space_free_alias_root(
 
 
 def _safe_db_path(db_loc, temp_dir=None):
-    """Return a space-free path to a BLAST/Diamond database.
-
-    BLAST+ cannot memory-map database files whose paths contain spaces
-    (e.g. macOS "Application Support"). When a space is detected we create
-    symlinks in a temp directory that point back to the real files. On Windows,
-    non-admin users often cannot create symlinks, so copy the small database file
-    set instead.
-
-    Returns (resolved_path, cleanup_dir_or_None).
-    Caller must clean up the temp dir when done.
-    """
-    if " " not in str(db_loc):
-        return str(db_loc), None
+    db_loc_str = str(db_loc)
+    if not any(character.isspace() for character in db_loc_str):
+        return db_loc_str, None
 
     alias_root = _space_free_alias_root(temp_dir)
     tmpdir = tempfile.mkdtemp(prefix="blast_db_", dir=alias_root)
-    base = os.path.basename(str(db_loc))
+    base = os.path.basename(db_loc_str)
     link_prefix = os.path.join(tmpdir, base)
 
-    for real_file in glob.glob(str(db_loc) + "*"):
-        ext = real_file[len(str(db_loc)) :]
+    for real_file in glob.glob(glob.escape(db_loc_str) + "*"):
+        ext = real_file[len(db_loc_str) :]
         dest = link_prefix + ext
         if os.name == "nt":
             shutil.copy2(real_file, dest)
@@ -487,6 +478,50 @@ def calculate(inDf, is_linear):
     return inDf
 
 
+def _circular_closed_intervals(
+    start: int, end: int, seq_len: int
+) -> tuple[tuple[int, int], ...]:
+    if seq_len <= 0:
+        return ()
+    if start <= end:
+        lo = max(0, start)
+        hi = min(seq_len - 1, end)
+        return ((lo, hi),) if lo <= hi else ()
+    intervals: list[tuple[int, int]] = []
+    hi_left = min(seq_len - 1, end)
+    if 0 <= hi_left:
+        intervals.append((0, hi_left))
+    lo_right = max(0, start)
+    if lo_right <= seq_len - 1:
+        intervals.append((lo_right, seq_len - 1))
+    return tuple(intervals)
+
+
+def _intervals_overlap_sorted(
+    intervals: list[tuple[int, int]], start: int, end: int, seq_len: int
+) -> bool:
+    if not intervals:
+        return False
+    idx = bisect.bisect_right(intervals, (start, seq_len))
+    if idx > 0 and intervals[idx - 1][1] >= start:
+        return True
+    return idx < len(intervals) and intervals[idx][0] <= end
+
+
+def _add_interval_sorted(
+    intervals: list[tuple[int, int]], start: int, end: int, seq_len: int
+) -> None:
+    idx = bisect.bisect_right(intervals, (start, seq_len))
+    left = idx - 1 if idx > 0 and intervals[idx - 1][1] + 1 >= start else idx
+    merged_start = min(start, intervals[left][0]) if left < idx else start
+    merged_end = max(end, intervals[left][1]) if left < idx else end
+    right = idx
+    while right < len(intervals) and intervals[right][0] <= merged_end + 1:
+        merged_end = max(merged_end, intervals[right][1])
+        right += 1
+    intervals[left:right] = [(merged_start, merged_end)]
+
+
 def clean(inDf):
     inDf["qstart_dup"] = inDf["qstart"]
     inDf["qend_dup"] = inDf["qend"]
@@ -518,8 +553,7 @@ def clean(inDf):
         inDf = pd.DataFrame(columns=DF_COLS)
         return inDf
 
-    seqSpace = []
-    end = int(inDf["qlen"][0])
+    seq_len = int(inDf["qlen"].iloc[0])
 
     string_cols = {"sseqid", "qseq"}
     for col in inDf.columns:
@@ -530,45 +564,33 @@ def clean(inDf):
         except (ValueError, TypeError):
             pass
 
-    for i in inDf.index:
-        wstart = int(inDf.loc[i]["wstart"])
-        wend = int(inDf.loc[i]["wend"])
-
-        sseqid = [inDf.loc[i]["sseqid"]]
-
-        if wend < wstart:
-            left = (wend + 1) * [inDf.loc[i]["kind"]]
-            center = (wstart - wend - 1) * [None]
-            right = (end - wstart + 0) * [inDf.loc[i]["kind"]]
-        else:
-            left = wstart * [None]
-            center = (wend - wstart + 1) * [inDf.loc[i]["kind"]]
-            right = (end - wend - 1) * [None]
-
-        seqSpace.append(sseqid + left + center + right)
-
-    seqSpace = pd.DataFrame(seqSpace, columns=["sseqid"] + list(range(0, end)))
-    seqSpace = seqSpace.set_index([seqSpace.index, "sseqid"])
-    toDrop = set()
-    for i in range(len(seqSpace)):
-        if seqSpace.iloc[i].name in toDrop:
+    kept_by_kind: dict[object, list[tuple[int, int]]] = {}
+    kept_indices: list[int] = []
+    for idx in inDf.index:
+        row = inDf.loc[idx]
+        kind = row["kind"]
+        wstart = int(row["wstart"])
+        wend = int(row["wend"])
+        w_intervals = _circular_closed_intervals(wstart, wend, seq_len)
+        existing = kept_by_kind.get(kind)
+        if existing and any(
+            _intervals_overlap_sorted(existing, lo, hi, seq_len)
+            for lo, hi in w_intervals
+        ):
             continue
 
-        end = int(inDf["qlen"][0])
-        qstart = int(inDf.loc[seqSpace.iloc[i].name[0]]["qstart"])
-        qend = int(inDf.loc[seqSpace.iloc[i].name[0]]["qend"])
-        kind = inDf.loc[seqSpace.iloc[i].name[0]]["kind"]
-
-        if qstart < qend:
-            columnSlice = list(range(qstart + 1, qend + 1))
+        kept_indices.append(idx)
+        qstart = int(row["qstart"])
+        qend = int(row["qend"])
+        if int(row["qend_dup"]) - int(row["qstart_dup"]) + 1 >= seq_len:
+            q_intervals: tuple[tuple[int, int], ...] = ((0, seq_len - 1),) if seq_len > 0 else ()
         else:
-            columnSlice = list(range(0, qend + 1)) + list(range(qstart, end))
+            q_intervals = _circular_closed_intervals(qstart, qend, seq_len)
+        target = kept_by_kind.setdefault(kind, [])
+        for lo, hi in q_intervals:
+            _add_interval_sorted(target, lo, hi, seq_len)
 
-        rowSlice = (seqSpace[columnSlice] == kind).any(axis=1)
-        toDrop = toDrop | set(seqSpace[rowSlice].loc[i + 1 :].index)
-
-    seqSpace = seqSpace.drop(toDrop)
-    inDf = inDf.loc[seqSpace.index.get_level_values(0)]
+    inDf = inDf.loc[kept_indices]
     inDf = inDf.reset_index(drop=True)
 
     return inDf
@@ -604,11 +626,11 @@ def get_details(inDf, yaml_file_loc, runtime=None):
 
     database = databases[database_name]
 
-    sseqids = inDf.loc[inDf["db"] == database_name]["sseqid"].tolist()
-    sseqids = [_ for _ in sseqids if _]
-
     problem_name = r"pdb\|(.*)\|"
     inDf["sseqid"] = inDf["sseqid"].str.replace(problem_name, r"\1", regex=True)
+
+    sseqids = inDf.loc[inDf["db"] == database_name]["sseqid"].tolist()
+    sseqids = [_ for _ in sseqids if _]
 
     db_details = database["details"]
 
@@ -828,9 +850,24 @@ def annotate(
 
     blastDf["qend"] = blastDf["qend"] + 1
 
+    protein_dbs = {"swissprot", "fpbase"}
+    try:
+        configured = (
+            get_yaml(yaml_file, runtime=runtime)
+            if runtime is not None
+            else get_yaml(yaml_file)
+        )
+        protein_dbs.update(
+            name for name, cfg in configured.items() if cfg.get("method") == "diamond"
+        )
+    except Exception:
+        pass
+
     blastDf["qseq"] = blastDf.apply(
         lambda x: (
-            reverse_complement(str(x["qseq"])) if x["sframe"] == -1 else x["qseq"]
+            reverse_complement(str(x["qseq"]))
+            if x["sframe"] == -1 and str(x.get("db", "")) not in protein_dbs
+            else x["qseq"]
         ),
         axis=1,
     )

@@ -10,13 +10,19 @@ description:
 
 For window and divider resizing with a wrapped sequence above its plasmid map,
 follow the [split sequence viewer checks](features/split-sequence-map.md).
+For native document delivery, preview and import, follow the
+[external files workflow](features/external-files.md).
 
 Notebook repair claims also use the focused
 [notebook verification skill](../verify-notebook-authoring/SKILL.md), which separates
 component results from real app acceptance and lists the reported regressions.
 
+For document tab reordering and moves between panes, follow the
+[tab drag checks](features/document-tab-drag.md).
 For release and usage analytics notices, follow the
 [desktop relaunch checks](features/desktop-notices.md).
+For Files Move and Rename completion, follow the
+[project refresh map](features/file-browser-refresh.md).
 
 Choose the [saved pileup map](features/saved-pileup.md) for read loading,
 annotations, zoom transitions and performance. Its source-start command owns

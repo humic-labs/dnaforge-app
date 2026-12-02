@@ -403,4 +403,30 @@ describe('findCutSites — circular origin-straddling sites  C2)', () => {
     expect(circular).toHaveLength(1);
     expect(circular[0].strand).toBe('reverse');
   });
+
+  it('finds overlapping recognition sites on both strands and in countCutSites', () => {
+    const ApeKI = enzyme({
+      name: 'ApeKI',
+      recognition_sequence: 'GCWGC',
+      cut_position_top: 1,
+      cut_position_bottom: 4,
+    });
+    const hits = findCutSites('GCAGCAGC', ApeKI);
+    expect(hits.map((h) => h.recognitionStart)).toEqual([0, 3]);
+    expect(countCutSites('GCAGCAGC', ApeKI)).toBe(2);
+  });
+
+  it('filters out-of-bounds Type IIS cut positions on linear DNA while allowing circular wraps', () => {
+    expect(findCutSites('AAAGGTCTCAA', BSA_I)).toEqual([]);
+    expect(countCutSites('AAAGGTCTCAA', BSA_I)).toBe(0);
+    expect(findCutSites('AAGAGACCAAA', BSA_I)).toEqual([]);
+    expect(countCutSites('AAGAGACCAAA', BSA_I)).toBe(0);
+    expect(findCutSites('AAAGGTCTCAA', BSA_I, { circular: true })).toHaveLength(1);
+    expect(countCutSites('AAAGGTCTCAA', BSA_I, { circular: true })).toBe(1);
+  });
+
+  it('propagates circular option in findAllCutSites and countCutSites', () => {
+    expect(findAllCutSites(straddling, [BSA_I], { circular: true })).toHaveLength(1);
+    expect(countCutSites(straddling, BSA_I, { circular: true })).toBe(1);
+  });
 });

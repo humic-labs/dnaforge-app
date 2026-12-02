@@ -184,6 +184,44 @@ describe('Tab — icon per tab type ', () => {
 describe('Tab title extension default ', () => {
   afterEach(() => cleanup());
 
+  it('describes external preview tabs without adding visible text beside the filename', () => {
+    renderTab({
+      type: 'file',
+      label: 'collection.fasta',
+      sourceFileView: { path: '/lab/collection.fasta', format: 'fasta', location: 'external' },
+    });
+    const tab = screen.getByRole('tab');
+    expect(tab).toHaveAccessibleDescription('Read-only preview. Not imported.');
+    expect(tab.textContent).toBe(screen.getByTestId('tab-label-t1').textContent);
+  });
+
+  it.each([true, false])(
+    'puts the document preview icon in the close button when active is %s',
+    (isActive) => {
+      const onClose = vi.fn();
+      renderTab(
+        {
+          type: 'file',
+          label: 'collection.fasta',
+          sourceFileView: { path: '/lab/collection.fasta', format: 'fasta', location: 'external' },
+        },
+        { isActive, onClose }
+      );
+      const close = screen.getByRole('button', { name: 'Close collection.fasta' });
+      expect(close.querySelector('[data-icon="document-preview"]')).toHaveAttribute(
+        'aria-hidden',
+        'true'
+      );
+      fireEvent.click(close);
+      expect(onClose).toHaveBeenCalledWith('t1');
+    }
+  );
+
+  it('omits the document preview icon on a saved file', () => {
+    renderTab({ type: 'file', label: 'collection.fasta' });
+    expect(screen.getByRole('tab').querySelector('[data-icon="document-preview"]')).toBeNull();
+  });
+
   it('hides a recognized extension on any tab type that does not opt out', () => {
     renderTab({ type: 'structure', label: '1FS0.pdb' });
     expect(screen.getByTestId('tab-label-t1')).toHaveTextContent(/^1FS0$/);

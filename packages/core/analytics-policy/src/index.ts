@@ -976,7 +976,9 @@ export function acceptIdentityContext(
 }
 
 function categorizeWebPath(pathname: string): string {
-  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  let end = pathname.length;
+  while (end > 0 && pathname[end - 1] === '/') end -= 1;
+  const normalized = pathname.length === 1 ? pathname : pathname.slice(0, end);
   if (/^\/designs\/[^/]+(?:\/.*)?$/.test(normalized)) return '/designs/:id';
   if (/^\/auth(?:\/|$)/.test(normalized)) return '/auth/*';
   if (/^\/admin(?:\/|$)/.test(normalized)) return '/admin/*';

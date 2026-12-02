@@ -832,7 +832,11 @@ export async function runReferenceAssetPreparation(
         }))
       : null;
   const writerLease = indexer
-    ? await acquireReferenceAssetWriterLock(workspaceRoot, indexer.binary)
+    ? publicationWorkspaceRoot === workspaceRoot
+      ? await acquireReferenceAssetWriterLock(workspaceRoot, indexer.binary)
+      : await acquireReferenceAssetWriterLock(workspaceRoot, indexer.binary, {
+          allowedCommitRoots: [publicationWorkspaceRoot],
+        })
     : null;
   try {
     const sourceBuildFingerprint = input.sourceBuildFingerprint;

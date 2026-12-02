@@ -1,3 +1,4 @@
+import { readableTrackIdPart } from './track-id-label';
 import type {
   AdmittedTrackSource,
   ScientificTrackKind,
@@ -102,9 +103,7 @@ export function createUcscTrackId(input: {
   readonly hubUrl?: string;
   readonly remoteUrl?: string;
 }): string {
-  const readable = `${input.ucscGenome}-${input.track}`
-    .replace(/[^a-zA-Z0-9._-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  const readable = readableTrackIdPart(`${input.ucscGenome}-${input.track}`);
   if (input.sourceKind === 'ucsc-native') return `ucsc:${readable}`;
   const sourceUrl = input.hubUrl ?? input.remoteUrl ?? '';
   return `ucsc:${readable}-${fnv1a32(`${input.sourceKind}\u0000${sourceUrl}`)}`;

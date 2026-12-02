@@ -2679,12 +2679,17 @@ describe('LIMS panel workflows', () => {
     const defaultRegister = nativeSequenceImport.registerImportedSequenceFromContent;
     const registration = vi.spyOn(nativeSequenceImport, 'registerImportedSequenceFromContent');
     restoreNativeRegistration = () => registration.mockRestore();
+    const registrationSettled = Promise.withResolvers<void>();
     registration.mockImplementationOnce(async (...args) => {
-      const result = await defaultRegister(...args);
-      mocks.queryRegistryOverride = async () => {
-        throw new Error('simulated registry refresh outage');
-      };
-      return result;
+      try {
+        const result = await defaultRegister(...args);
+        mocks.queryRegistryOverride = async () => {
+          throw new Error('simulated registry refresh outage');
+        };
+        return result;
+      } finally {
+        registrationSettled.resolve();
+      }
     });
 
     const fixturePath = resolve(
@@ -2719,6 +2724,7 @@ describe('LIMS panel workflows', () => {
       'Previous destination'
     );
     fireEvent.click(await screen.findByTestId('lims-import-apply'));
+    await act(() => registrationSettled.promise);
 
     const errorText = await screen.findByText(userMessage('registry.refreshFailed'));
     const bar = errorText.closest('div');

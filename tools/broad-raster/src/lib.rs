@@ -100,6 +100,8 @@ pub struct Sections<'a> {
 pub enum RasterError {
     PrefixOutOfRange,
     GlyphOutOfRange,
+    RoleOutOfRange,
+    InvalidBufferSize,
 }
 
 struct Glyph {
@@ -120,30 +122,41 @@ impl Sections<'_> {
         if index >= self.prefix_count {
             return Err(RasterError::PrefixOutOfRange);
         }
-        let at = self.prefix_offset + index * 4;
-        Ok(u32::from_le_bytes([
-            self.payload[at],
-            self.payload[at + 1],
-            self.payload[at + 2],
-            self.payload[at + 3],
-        ]) as usize)
+        let at = index
+            .checked_mul(4)
+            .and_then(|offset| self.prefix_offset.checked_add(offset))
+            .ok_or(RasterError::PrefixOutOfRange)?;
+        let end = at.checked_add(4).ok_or(RasterError::PrefixOutOfRange)?;
+        let bytes = self
+            .payload
+            .get(at..end)
+            .ok_or(RasterError::PrefixOutOfRange)?;
+        Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize)
     }
 
-    fn record(&self, record: usize) -> &[u8] {
-        let base = self.glyph_offset + record * GLYPH_STRIDE_BYTES;
-        &self.payload[base..base + GLYPH_STRIDE_BYTES]
-    }
-
-    fn glyph_start_bp(&self, record: usize) -> f64 {
-        let r = self.record(record);
-        f32_at(r, 0) * BP_COORDINATE_CHUNK_SIZE + f32_at(r, 4)
-    }
-
-    fn glyph(&self, record: usize) -> Result<Glyph, RasterError> {
+    fn record(&self, record: usize) -> Result<&[u8], RasterError> {
         if record >= self.glyph_count {
             return Err(RasterError::GlyphOutOfRange);
         }
-        let p = self.record(record);
+        let base = record
+            .checked_mul(GLYPH_STRIDE_BYTES)
+            .and_then(|offset| self.glyph_offset.checked_add(offset))
+            .ok_or(RasterError::GlyphOutOfRange)?;
+        let end = base
+            .checked_add(GLYPH_STRIDE_BYTES)
+            .ok_or(RasterError::GlyphOutOfRange)?;
+        self.payload
+            .get(base..end)
+            .ok_or(RasterError::GlyphOutOfRange)
+    }
+
+    fn glyph_start_bp(&self, record: usize) -> Result<f64, RasterError> {
+        let r = self.record(record)?;
+        Ok(f32_at(r, 0) * BP_COORDINATE_CHUNK_SIZE + f32_at(r, 4))
+    }
+
+    fn glyph(&self, record: usize) -> Result<Glyph, RasterError> {
+        let p = self.record(record)?;
         let base = 0;
         Ok(Glyph {
             start_bp: f32_at(p, base) * BP_COORDINATE_CHUNK_SIZE + f32_at(p, base + 4),
@@ -159,16 +172,24 @@ impl Sections<'_> {
         })
     }
 
-    fn lower_bound_glyph_start(&self, mut lower: usize, mut upper: usize, target: f64) -> usize {
+    fn lower_bound_glyph_start(
+        &self,
+        mut lower: usize,
+        mut upper: usize,
+        target: f64,
+    ) -> Result<usize, RasterError> {
+        if lower > upper || upper > self.glyph_count {
+            return Err(RasterError::GlyphOutOfRange);
+        }
         while lower < upper {
             let middle = lower + (upper - lower) / 2;
-            if self.glyph_start_bp(middle) < target {
+            if self.glyph_start_bp(middle)? < target {
                 lower = middle + 1;
             } else {
                 upper = middle;
             }
         }
-        lower
+        Ok(lower)
     }
 }
 
@@ -213,6 +234,23 @@ pub fn rasterize_cell(
     surface: &Surface,
     target: &mut Target,
 ) -> Result<(u32, bool), RasterError> {
+    let required_bytes = surface
+        .width_px
+        .checked_mul(surface.height_px)
+        .and_then(|pixels| pixels.checked_mul(RGBA))
+        .ok_or(RasterError::InvalidBufferSize)?;
+    if target.pixels.len() < required_bytes {
+        return Err(RasterError::InvalidBufferSize);
+    }
+    if let Some(accumulator) = target.accumulator.as_deref() {
+        if accumulator.len() < required_bytes {
+            return Err(RasterError::InvalidBufferSize);
+        }
+    }
+    let last_lane_exclusive = cell
+        .first_lane_row
+        .checked_add(cell.source_lane_row_count)
+        .ok_or(RasterError::PrefixOutOfRange)?;
     let scale_x = surface.tile_physical_width_px / cell.tile_span_bp;
     let guard_bp = surface.guard_px / scale_x;
     let sample_start_bp = cell.nominal_start_bp - guard_bp;
@@ -223,22 +261,40 @@ pub fn rasterize_cell(
         if partition.max_end_bp <= sample_start_bp || partition.min_start_bp >= sample_end_bp {
             continue;
         }
-        let last_lane_exclusive = cell.first_lane_row + cell.source_lane_row_count;
         for lane in cell.first_lane_row..last_lane_exclusive {
             if lane + 1 >= partition.lane_prefix_count {
                 continue;
             }
-            let first = sections.prefix(partition.lane_prefix_offset + lane)?;
-            let end = sections.prefix(partition.lane_prefix_offset + lane + 1)?;
-            let lane_first_record = partition.first_instance + first;
-            let lane_end_record = partition.first_instance + end;
+            let prefix_start = partition
+                .lane_prefix_offset
+                .checked_add(lane)
+                .ok_or(RasterError::PrefixOutOfRange)?;
+            let prefix_end = prefix_start
+                .checked_add(1)
+                .ok_or(RasterError::PrefixOutOfRange)?;
+            let first = sections.prefix(prefix_start)?;
+            let end = sections.prefix(prefix_end)?;
+            let lane_first_record = partition
+                .first_instance
+                .checked_add(first)
+                .ok_or(RasterError::GlyphOutOfRange)?;
+            let lane_end_record = partition
+                .first_instance
+                .checked_add(end)
+                .ok_or(RasterError::GlyphOutOfRange)?;
+            if lane_first_record > lane_end_record || lane_end_record > sections.glyph_count {
+                return Err(RasterError::GlyphOutOfRange);
+            }
             let first_candidate = sections.lower_bound_glyph_start(
                 lane_first_record,
                 lane_end_record,
                 sample_start_bp - sections.max_primitive_span_bp,
-            );
-            let end_candidate =
-                sections.lower_bound_glyph_start(first_candidate, lane_end_record, sample_end_bp);
+            )?;
+            let end_candidate = sections.lower_bound_glyph_start(
+                first_candidate,
+                lane_end_record,
+                sample_end_bp,
+            )?;
             for record in first_candidate..end_candidate {
                 let glyph = sections.glyph(record)?;
                 if glyph.end_bp <= sample_start_bp || glyph.start_bp >= sample_end_bp {
@@ -251,16 +307,22 @@ pub fn rasterize_cell(
                     }
                 }
                 if let Some(roles) = target.roles {
-                    target.role = roles
+                    let role = roles
                         .get(record)
                         .copied()
                         .ok_or(RasterError::GlyphOutOfRange)?
                         as usize;
+                    if role >= RGBA {
+                        return Err(RasterError::RoleOutOfRange);
+                    }
+                    target.role = role;
                 }
                 let local_lane = (lane - cell.first_lane_row) as f64;
                 wrote_pixel = rasterize_glyph(cell, surface, target, &glyph, local_lane, scale_x)
                     || wrote_pixel;
-                rasterized += 1;
+                rasterized = rasterized
+                    .checked_add(1)
+                    .ok_or(RasterError::InvalidBufferSize)?;
             }
         }
     }
@@ -572,6 +634,9 @@ fn source_over(pixels: &mut [u8], offset: usize, color: &[f64; 3], alpha: f64) -
     }
     let sa = source_alpha as u32;
     let inverse = 255 - sa;
+    if offset.checked_add(RGBA).is_none_or(|end| end > pixels.len()) {
+        return false;
+    }
     let pixel: &mut [u8; 4] = (&mut pixels[offset..offset + RGBA])
         .try_into()
         .expect("pixel");
@@ -585,6 +650,9 @@ fn source_over(pixels: &mut [u8], offset: usize, color: &[f64; 3], alpha: f64) -
 }
 
 fn role_over(accumulator: &mut [f64], offset: usize, role: usize, alpha: f64) -> bool {
+    if role >= RGBA || offset.checked_add(RGBA).is_none_or(|end| end > accumulator.len()) {
+        return false;
+    }
     if js_round(clamp01(alpha) * 255.0) == 0.0 {
         return false;
     }
@@ -709,10 +777,27 @@ mod wasm {
         roles: *const u8,
         accumulator: *mut f64,
     ) -> i32 {
+        let Some(pixel_bytes) = width_px
+            .checked_mul(height_px)
+            .and_then(|count| count.checked_mul(RGBA))
+        else {
+            return -4;
+        };
+        if (glyph_count > 0 && roles.is_null()) || (pixel_bytes > 0 && accumulator.is_null()) {
+            return -4;
+        }
         let role_weights = unsafe {
             (
-                std::slice::from_raw_parts(roles, glyph_count),
-                std::slice::from_raw_parts_mut(accumulator, width_px * height_px * RGBA),
+                if glyph_count == 0 {
+                    &[][..]
+                } else {
+                    std::slice::from_raw_parts(roles, glyph_count)
+                },
+                if pixel_bytes == 0 {
+                    &mut [][..]
+                } else {
+                    std::slice::from_raw_parts_mut(accumulator, pixel_bytes)
+                },
             )
         };
         cell_into(
@@ -742,6 +827,13 @@ mod wasm {
         )
     }
 
+    fn f64_to_usize(value: f64) -> Option<usize> {
+        if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value > usize::MAX as f64 {
+            return None;
+        }
+        Some(value as usize)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn cell_into(
         payload: *const u8,
@@ -768,23 +860,57 @@ mod wasm {
         pixels: *mut u8,
         role_weights: Option<(&[u8], &mut [f64])>,
     ) -> i32 {
+        let Some(partition_floats) = partition_count.checked_mul(5) else {
+            return -4;
+        };
+        let Some(pixel_bytes) = width_px
+            .checked_mul(height_px)
+            .and_then(|count| count.checked_mul(RGBA))
+        else {
+            return -4;
+        };
+        if (payload_len > 0 && payload.is_null())
+            || (partition_floats > 0 && partitions.is_null())
+            || (pixel_bytes > 0 && pixels.is_null())
+        {
+            return -4;
+        }
         let (payload, partition_values, pixels) = unsafe {
             (
-                std::slice::from_raw_parts(payload, payload_len),
-                std::slice::from_raw_parts(partitions, partition_count * 5),
-                std::slice::from_raw_parts_mut(pixels, width_px * height_px * RGBA),
+                if payload_len == 0 {
+                    &[][..]
+                } else {
+                    std::slice::from_raw_parts(payload, payload_len)
+                },
+                if partition_floats == 0 {
+                    &[][..]
+                } else {
+                    std::slice::from_raw_parts(partitions, partition_floats)
+                },
+                if pixel_bytes == 0 {
+                    &mut [][..]
+                } else {
+                    std::slice::from_raw_parts_mut(pixels, pixel_bytes)
+                },
             )
         };
-        let partitions: Vec<Partition> = partition_values
-            .chunks_exact(5)
-            .map(|values| Partition {
-                first_instance: values[0] as usize,
+        let mut parsed_partitions = Vec::with_capacity(partition_count);
+        for values in partition_values.chunks_exact(5) {
+            let (Some(first_instance), Some(lane_prefix_offset), Some(lane_prefix_count)) = (
+                f64_to_usize(values[0]),
+                f64_to_usize(values[3]),
+                f64_to_usize(values[4]),
+            ) else {
+                return -4;
+            };
+            parsed_partitions.push(Partition {
+                first_instance,
                 min_start_bp: values[1],
                 max_end_bp: values[2],
-                lane_prefix_offset: values[3] as usize,
-                lane_prefix_count: values[4] as usize,
-            })
-            .collect();
+                lane_prefix_offset,
+                lane_prefix_count,
+            });
+        }
         let sections = Sections {
             payload,
             glyph_offset,
@@ -813,13 +939,18 @@ mod wasm {
             Some((roles, accumulator)) => Target::role_weights(pixels, roles, accumulator),
             None => Target::rgba(pixels),
         };
-        match rasterize_cell(&sections, &partitions, &cell, &surface, &mut target) {
-            Ok((count, wrote)) => {
-                unsafe { LAST_WROTE = u32::from(wrote) };
-                count as i32
-            }
+        match rasterize_cell(&sections, &parsed_partitions, &cell, &surface, &mut target) {
+            Ok((count, wrote)) => match i32::try_from(count) {
+                Ok(count) => {
+                    unsafe { LAST_WROTE = u32::from(wrote) };
+                    count
+                }
+                Err(_) => -4,
+            },
             Err(RasterError::PrefixOutOfRange) => -1,
             Err(RasterError::GlyphOutOfRange) => -2,
+            Err(RasterError::RoleOutOfRange) => -3,
+            Err(RasterError::InvalidBufferSize) => -4,
         }
     }
 }
@@ -858,5 +989,184 @@ mod tests {
         assert!(js_min(-0.0, 0.0).is_sign_negative());
         assert_eq!(js_max(1.0, 2.0), 2.0);
         assert_eq!(js_min(1.0, 2.0), 1.0);
+    }
+
+    fn encode_glyph(start_bp: f32, end_bp: f32, half_h: f32, color: [f32; 4]) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(GLYPH_STRIDE_BYTES);
+        for v in [
+            0.0f32, start_bp, 0.0f32, end_bp, 0.0f32, half_h, 0.0f32, 0.0f32, color[0], color[1],
+            color[2], color[3],
+        ] {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        bytes
+    }
+
+    fn test_surface() -> Surface {
+        Surface {
+            tile_physical_width_px: 8.0,
+            guard_px: 0.0,
+            dpr: 1.0,
+            lane_row_stride_px: 8.0,
+            lane_row_tail_gutter_px: 0.0,
+            width_px: 8,
+            height_px: 8,
+        }
+    }
+
+    fn test_cell() -> Cell {
+        Cell {
+            tile_span_bp: 100.0,
+            nominal_start_bp: 0.0,
+            nominal_end_bp_exclusive: 100.0,
+            first_lane_row: 0,
+            source_lane_row_count: 1,
+        }
+    }
+
+    #[test]
+    fn truncated_prefix_payload_returns_error_instead_of_panicking() {
+        let payload = vec![0u8; 2];
+        let sections = Sections {
+            payload: &payload,
+            glyph_offset: 0,
+            glyph_count: 0,
+            prefix_offset: 0,
+            prefix_count: 2,
+            max_primitive_span_bp: 10.0,
+        };
+        let partitions = [Partition {
+            first_instance: 0,
+            min_start_bp: 0.0,
+            max_end_bp: 100.0,
+            lane_prefix_offset: 0,
+            lane_prefix_count: 2,
+        }];
+        let mut pixels = vec![0u8; 8 * 8 * RGBA];
+        let mut target = Target::rgba(&mut pixels);
+        let result = rasterize_cell(
+            &sections,
+            &partitions,
+            &test_cell(),
+            &test_surface(),
+            &mut target,
+        );
+        assert_eq!(result, Err(RasterError::PrefixOutOfRange));
+    }
+
+    #[test]
+    fn out_of_range_or_inverted_lane_prefix_returns_error_before_binary_search() {
+        let mut payload = encode_glyph(10.0, 50.0, 4.0, [1.0, 0.0, 0.0, 1.0]);
+        let prefix_offset = payload.len();
+        payload.extend_from_slice(&0u32.to_le_bytes());
+        payload.extend_from_slice(&5u32.to_le_bytes());
+        let sections = Sections {
+            payload: &payload,
+            glyph_offset: 0,
+            glyph_count: 1,
+            prefix_offset,
+            prefix_count: 2,
+            max_primitive_span_bp: 50.0,
+        };
+        let partitions = [Partition {
+            first_instance: 0,
+            min_start_bp: 0.0,
+            max_end_bp: 100.0,
+            lane_prefix_offset: 0,
+            lane_prefix_count: 2,
+        }];
+        let mut pixels = vec![0u8; 8 * 8 * RGBA];
+        let mut target = Target::rgba(&mut pixels);
+        let result = rasterize_cell(
+            &sections,
+            &partitions,
+            &test_cell(),
+            &test_surface(),
+            &mut target,
+        );
+        assert_eq!(result, Err(RasterError::GlyphOutOfRange));
+    }
+
+    #[test]
+    fn out_of_range_role_index_returns_error_instead_of_corrupting_accumulator() {
+        let mut payload = encode_glyph(10.0, 90.0, 4.0, [1.0, 0.0, 0.0, 1.0]);
+        let prefix_offset = payload.len();
+        payload.extend_from_slice(&0u32.to_le_bytes());
+        payload.extend_from_slice(&1u32.to_le_bytes());
+        let sections = Sections {
+            payload: &payload,
+            glyph_offset: 0,
+            glyph_count: 1,
+            prefix_offset,
+            prefix_count: 2,
+            max_primitive_span_bp: 80.0,
+        };
+        let partitions = [Partition {
+            first_instance: 0,
+            min_start_bp: 0.0,
+            max_end_bp: 100.0,
+            lane_prefix_offset: 0,
+            lane_prefix_count: 2,
+        }];
+        let mut pixels = vec![0u8; 8 * 8 * RGBA];
+        let roles = [9u8];
+        let mut accumulator = vec![0.0f64; 8 * 8 * RGBA];
+        let mut target = Target::role_weights(&mut pixels, &roles, &mut accumulator);
+        let result = rasterize_cell(
+            &sections,
+            &partitions,
+            &test_cell(),
+            &test_surface(),
+            &mut target,
+        );
+        assert_eq!(result, Err(RasterError::RoleOutOfRange));
+    }
+
+    #[test]
+    fn inverted_lane_prefix_and_undersized_pixel_buffer_return_errors() {
+        let mut payload = encode_glyph(10.0, 50.0, 4.0, [1.0, 0.0, 0.0, 1.0]);
+        let prefix_offset = payload.len();
+        payload.extend_from_slice(&1u32.to_le_bytes());
+        payload.extend_from_slice(&0u32.to_le_bytes());
+        let sections = Sections {
+            payload: &payload,
+            glyph_offset: 0,
+            glyph_count: 1,
+            prefix_offset,
+            prefix_count: 2,
+            max_primitive_span_bp: 50.0,
+        };
+        let partitions = [Partition {
+            first_instance: 0,
+            min_start_bp: 0.0,
+            max_end_bp: 100.0,
+            lane_prefix_offset: 0,
+            lane_prefix_count: 2,
+        }];
+        let mut pixels = vec![0u8; 8 * 8 * RGBA];
+        let mut target = Target::rgba(&mut pixels);
+        assert_eq!(
+            rasterize_cell(
+                &sections,
+                &partitions,
+                &test_cell(),
+                &test_surface(),
+                &mut target,
+            ),
+            Err(RasterError::GlyphOutOfRange)
+        );
+
+        let mut short_pixels = vec![0u8; 16];
+        let mut short_target = Target::rgba(&mut short_pixels);
+        assert_eq!(
+            rasterize_cell(
+                &sections,
+                &partitions,
+                &test_cell(),
+                &test_surface(),
+                &mut short_target,
+            ),
+            Err(RasterError::InvalidBufferSize)
+        );
     }
 }

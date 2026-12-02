@@ -73,6 +73,7 @@ export { scanAllStreaming, scanEnzymeStreaming } from './cut-site-stream';
 export {
   GOLDEN_GATE_ENZYME_CAPABILITIES,
   GOLDEN_GATE_ENZYME_NAMES,
+  GOLDEN_GATE_ENZYME_SPECS,
   GOLDEN_GATE_JUNCTION_VISUAL,
   canonicalGoldenGateEnzymeName,
   getGoldenGateEnzymeCapability,
@@ -84,6 +85,7 @@ export {
 export type {
   CanonicalGoldenGateEnzyme,
   GoldenGateEnzymeCapability,
+  GoldenGateEnzymeSpec,
   GoldenGateJunctionVisualModel,
   GoldenGateJunctionVisualSource,
 } from './golden-gate';
