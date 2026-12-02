@@ -1,71 +1,39 @@
 import { useEffect } from 'react';
 
 import { platform } from '../../../platform';
-import { useAgentUserInputStore } from './agent-user-input-store';
-import { useDestructiveConfirmStore } from './destructive-confirm-store';
+import {
+  selectPendingApplicationPrompt,
+  useApprovalPromptQueueStore,
+} from './approval-prompt-queue';
 import { SafeAgentApprovalDialog } from '../../../components/SafeAgentApprovalDialog';
 
 export function AgentConfirmController() {
-  const present = useDestructiveConfirmStore((state) => state.present);
-  const clear = useDestructiveConfirmStore((state) => state.clear);
-  const presentUserInput = useAgentUserInputStore((state) => state.present);
-  const clearUserInput = useAgentUserInputStore((state) => state.clear);
-  const userInput = useAgentUserInputStore((state) => state.request);
+  const enqueueDestructive = useApprovalPromptQueueStore((state) => state.enqueueDestructive);
+  const enqueueUserInput = useApprovalPromptQueueStore((state) => state.enqueueUserInput);
+  const remove = useApprovalPromptQueueStore((state) => state.remove);
+  const userInput = useApprovalPromptQueueStore((state) =>
+    selectPendingApplicationPrompt(state.queue)
+  );
 
   useEffect(() => {
     const confirm = platform().agentConfirm;
     if (!confirm?.onRequest) return;
     const unsubscribeRequest = confirm.onRequest((incoming) => {
-      const pendingUserInput = useAgentUserInputStore.getState().request;
-      if (pendingUserInput) {
-        confirm.respondUserInput?.(pendingUserInput.requestId, {
-          outcome: 'cancelled',
-          answers: {},
-          reason: 'superseded',
-        });
-        clearUserInput();
-      }
-      const current = useDestructiveConfirmStore.getState().request;
-      if (current && current.requestId !== incoming.requestId) {
-        try {
-          confirm.respond(current.requestId, { allow: false });
-        } catch (error) {
-          console.error('[AgentConfirm] Failed to deny superseded request:', error);
-        }
-      }
-      present(incoming);
+      enqueueDestructive(incoming);
     });
     const unsubscribeCancel =
       confirm.onCancel?.((requestId) => {
-        if (useDestructiveConfirmStore.getState().request?.requestId === requestId) {
-          clear();
-        }
+        const entry = useApprovalPromptQueueStore.getState().byRequestId[requestId];
+        if (entry?.kind === 'destructive') remove(requestId);
       }) ?? (() => {});
     const unsubscribeUserInputRequest =
       confirm.onUserInputRequest?.((incoming) => {
-        const currentApproval = useDestructiveConfirmStore.getState().request;
-        if (currentApproval) {
-          try {
-            confirm.respond(currentApproval.requestId, { allow: false });
-          } finally {
-            clear();
-          }
-        }
-        const currentQuestion = useAgentUserInputStore.getState().request;
-        if (currentQuestion && currentQuestion.requestId !== incoming.requestId) {
-          confirm.respondUserInput?.(currentQuestion.requestId, {
-            outcome: 'cancelled',
-            answers: {},
-            reason: 'superseded',
-          });
-        }
-        presentUserInput(incoming);
+        enqueueUserInput(incoming);
       }) ?? (() => {});
     const unsubscribeUserInputCancel =
       confirm.onUserInputCancel?.((requestId) => {
-        if (useAgentUserInputStore.getState().request?.requestId === requestId) {
-          clearUserInput();
-        }
+        const entry = useApprovalPromptQueueStore.getState().byRequestId[requestId];
+        if (entry?.kind === 'user-input') remove(requestId);
       }) ?? (() => {});
     return () => {
       unsubscribeRequest();
@@ -73,18 +41,19 @@ export function AgentConfirmController() {
       unsubscribeUserInputRequest();
       unsubscribeUserInputCancel();
     };
-  }, [clear, clearUserInput, present, presentUserInput]);
+  }, [enqueueDestructive, enqueueUserInput, remove]);
 
-  if (userInput?.provider !== 'application') return null;
+  if (!userInput) return null;
   const question = userInput.questions[0];
   if (!question) return null;
   const respond = (allow: boolean) => {
-    if (useAgentUserInputStore.getState().request?.requestId !== userInput.requestId) return;
+    const current = useApprovalPromptQueueStore.getState().byRequestId[userInput.requestId];
+    if (!current || current.kind !== 'user-input') return;
     platform().agentConfirm.respondUserInput?.(userInput.requestId, {
       outcome: allow ? 'submitted' : 'cancelled',
       answers: allow ? { [question.id]: { selectedOptionIds: ['confirm'] } } : {},
     });
-    clearUserInput();
+    remove(userInput.requestId);
   };
   return (
     <SafeAgentApprovalDialog
