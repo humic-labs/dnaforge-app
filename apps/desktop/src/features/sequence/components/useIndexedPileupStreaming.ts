@@ -422,6 +422,7 @@ export function useIndexedPileupStreaming({
   );
   const tileEngineReplayContextKeyRef = useRef<string | null>(null);
   tileEngineReplayContextKeyRef.current = tileEngineReplayContextKey;
+  const tileEngineDebugFnRef = useRef<(() => unknown) | null>(null);
   const tileEngineOwnedTrackIds = useMemo(
     () =>
       activeStressDatasets
@@ -1618,7 +1619,7 @@ export function useIndexedPileupStreaming({
           });
           if (typeof window !== 'undefined') {
             const w = tileEngineWindow();
-            w.__tileEngineDebug = () => {
+            const debugFn = () => {
               const out: Record<string, unknown> = {};
               const currentRange = webglRef.current?.getViewportRange?.() ?? null;
               const currentDataRange = normalizeTileEngineDataRange(
@@ -1677,6 +1678,8 @@ export function useIndexedPileupStreaming({
               }
               return out;
             };
+            tileEngineDebugFnRef.current = debugFn;
+            w.__tileEngineDebug = debugFn;
             w.__tileEngineDriver = {
               built: (w.__tileEngineDriver?.built ?? 0) + 1,
               baseUrl,
@@ -2218,6 +2221,13 @@ export function useIndexedPileupStreaming({
       drivers.clear();
       detachPresentedFrameSubscription();
       trackLifecycle.clear();
+      if (typeof window !== 'undefined' && tileEngineDebugFnRef.current) {
+        const w = tileEngineWindow();
+        if (w.__tileEngineDebug === tileEngineDebugFnRef.current) {
+          delete w.__tileEngineDebug;
+        }
+        tileEngineDebugFnRef.current = null;
+      }
     };
   }, [
     clearAllTrackRecovery,

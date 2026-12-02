@@ -4613,4 +4613,37 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     expect(driverMock.instances[0]!.options.baseUrl).toBe('http://localhost:8027');
     unmount();
   });
+
+  it('removes window.__tileEngineDebug on unmount so closed tabs are not pinned', async () => {
+    const renderer = fakeRenderer();
+    const webglRef = {
+      current: {
+        getLinearRenderer: () => renderer,
+        getViewportRange: () => ({ start: 0, end: 100_000 }),
+        requestRender: vi.fn(),
+      },
+    };
+    const dataset = pileupDataset({ bamPath: '/fixtures/unmount-debug-cleanup.bam' });
+    const { result, unmount } = renderHook(() =>
+      useIndexedPileupStreaming({
+        webglRef,
+        rendererAssembly: rendererAssembly(),
+        containerWidth: 1_000,
+        activeStressDatasets: [dataset],
+      })
+    );
+
+    act(() => {
+      result.current.streamPileupViaTileEngine({ start: 0, end: 100_000 });
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const w = window as unknown as { __tileEngineDebug?: () => unknown };
+    expect(w.__tileEngineDebug).toBeTypeOf('function');
+
+    unmount();
+    expect(w.__tileEngineDebug).toBeUndefined();
+  });
 });

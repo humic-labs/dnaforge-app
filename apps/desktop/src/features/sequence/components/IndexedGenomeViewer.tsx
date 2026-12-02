@@ -1805,6 +1805,7 @@ export function IndexedGenomeViewer({
     onTrackSelection: onSelectionChange,
     webglRef,
     rendererReadyEpoch,
+    isActive,
     rendererAssembly,
     manifestChrom: manifest.chrom,
     manifestChromLength: length,

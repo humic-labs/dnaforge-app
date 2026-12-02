@@ -7013,4 +7013,50 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     ).toBe(true);
     driver.dispose();
   });
+
+  it('evicts retained tiles and clears corridor and memo references on dispose', () => {
+    const driver = new TileEngineDriver({
+      assembly: twoChromAssembly(),
+      source: { bamPath: '/fake.bam' },
+      baseUrl: 'http://sidecar',
+      onFeed: () => {},
+      transport: seamDuplicateTransport(),
+    } as never);
+    const internals = driver as unknown as {
+      cache: {
+        set: (entry: unknown) => void;
+        setRetained: (keys: Iterable<unknown>) => void;
+        bytes: number;
+        size: number;
+        entries: () => unknown[];
+      };
+      verifiedCorridorFloorGpuAtlas: unknown;
+      verifiedCorridorFloor: unknown;
+      lastCoverageMemo: unknown;
+      coverageBandMemo: unknown;
+    };
+    const key = { sourceId: 'cov-asm:/fake.bam', level: 8, index: 0 };
+    internals.cache.set({
+      key,
+      state: 'ready',
+      epoch: 1,
+      byteSize: 1_048_576,
+      data: { key, state: 'ready', byteSize: 1_048_576, count: 1, payload: new Float32Array(256) },
+    });
+    internals.cache.setRetained([key]);
+    internals.verifiedCorridorFloorGpuAtlas = { depthBins: new Float32Array(64) };
+    internals.verifiedCorridorFloor = { levels: [] };
+    internals.lastCoverageMemo = { semanticKey: 'k' };
+    internals.coverageBandMemo = { authorityKey: 'a' };
+
+    driver.dispose();
+
+    expect(internals.cache.size).toBe(0);
+    expect(internals.cache.bytes).toBe(0);
+    expect(internals.cache.entries()).toHaveLength(0);
+    expect(internals.verifiedCorridorFloorGpuAtlas).toBeNull();
+    expect(internals.verifiedCorridorFloor).toBeNull();
+    expect(internals.lastCoverageMemo).toBeNull();
+    expect(internals.coverageBandMemo).toBeNull();
+  });
 });

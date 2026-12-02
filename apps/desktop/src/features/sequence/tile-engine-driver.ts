@@ -3472,13 +3472,25 @@ export class TileEngineDriver {
     this.cancelEmptyRegionSettlement?.();
     this.cancelEmptyRegionSettlement = null;
     this.cache.setPins([]);
+    this.cache.setRetained([]);
     this.coordinator.cancelPendingWhere(() => true);
     for (const entry of this.cache.entries()) this.cache.evict(entry.key);
+    this.cache.clear();
     this.chromSources.clear();
     this.residentCoverageByLevel.clear();
     this.exactCoverageTiles.clear();
     this.readCompositionCache.clear();
+    this.residentBaseLayer.clear();
+    this.residentPyramid.length = 0;
+    this.verifiedCorridorFloor = null;
+    this.verifiedCorridorFloorGpuAtlas = null;
+    this.corridorReadinessCache = null;
+    this.lastCoverageMemo = null;
+    this.coverageBandMemo = null;
+    this.depthPercentiles = null;
     this.lastPublishedFeed = null;
+    this.lastPublishedCorridorAtlasPresentation = undefined;
+    this.lastViewport = null;
     this.sources.length = 0;
   }
 }

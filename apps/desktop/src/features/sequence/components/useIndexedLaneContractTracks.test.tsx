@@ -1105,4 +1105,89 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     unmount();
   });
+
+  it('does not spin requestAnimationFrame or setInterval when renderer is null or tab is inactive', () => {
+    const rafSpy = vi.mocked(window.requestAnimationFrame);
+    rafSpy.mockClear();
+    const { rerender, unmount } = renderHook(
+      ({ isActive }: { isActive: boolean }) =>
+        useIndexedLaneContractTracks({
+          webglRef: {
+            current: {
+              getLinearRenderer: () => null,
+              getViewportRange: () => ({ start: 0, end: 1_000_000 }),
+              setViewport: vi.fn(),
+              setViewCenter: vi.fn(),
+            },
+          },
+          isActive,
+          rendererAssembly: rendererAssembly(),
+          manifestChrom: 'chr11',
+          activeStressDatasets: [quantitativeDataset('user-annotations')],
+          pileupStreaming: { streamPileupViaTileEngine: vi.fn(() => true) },
+          recordEvent: vi.fn(),
+        }),
+      { initialProps: { isActive: true } }
+    );
+
+    act(() => vi.advanceTimersByTime(5_000));
+    expect(rafSpy).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+
+    rerender({ isActive: false });
+    act(() => vi.advanceTimersByTime(5_000));
+    expect(rafSpy).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    unmount();
+  });
+
+  it('self-heals via renderer revision subscription without creating any setInterval timer', () => {
+    const base = fakeRenderer();
+    const listeners = new Set<() => void>();
+    const renderer = {
+      ...base,
+      subscribeLaneContractRevision: vi.fn((listener: () => void) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      }),
+      removeTrackInstanceAndNotify(trackId: string) {
+        base.removeTrackInstance(trackId);
+        for (const listener of [...listeners]) listener();
+      },
+    };
+    const dataset = pileupDataset();
+
+    const { unmount } = renderHook(() =>
+      useIndexedLaneContractTracks({
+        webglRef: {
+          current: {
+            getLinearRenderer: () => renderer,
+            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
+            setViewport: vi.fn(),
+            setViewCenter: vi.fn(),
+          },
+        },
+        rendererAssembly: rendererAssembly(),
+        manifestChrom: 'chr11',
+        activeStressDatasets: [dataset],
+        pileupStreaming: { streamPileupViaTileEngine: vi.fn(() => true) },
+        recordEvent: vi.fn(),
+      })
+    );
+
+    expect(renderer.subscribeLaneContractRevision).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(renderer.setTrackInstances).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      renderer.removeTrackInstanceAndNotify(dataset.trackId);
+    });
+    expect(renderer.setTrackInstances).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+
+    unmount();
+    expect(listeners.size).toBe(0);
+  });
 });
