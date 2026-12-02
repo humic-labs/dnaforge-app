@@ -1458,3 +1458,24 @@ a[data-benchling-link-destination='external']::after {
 [data-entity-color-family='neutral'] {
   color: var(--entity-icon-neutral) !important;
 }
+
+.track-divider-vertical,
+.track-divider-horizontal,
+.sequence-document:has(.track-divider-vertical) .sequence-info-row {
+  --track-divider-size: 3px;
+  --track-divider-color: hsl(var(--color-border) / 0.4);
+}
+
+.track-divider-vertical {
+  width: var(--track-divider-size);
+  background-color: var(--track-divider-color);
+}
+
+.track-divider-horizontal {
+  height: var(--track-divider-size);
+  background-color: var(--track-divider-color);
+}
+
+.sequence-document:has(.track-divider-vertical) .sequence-info-row {
+  border-bottom: var(--track-divider-size) solid var(--track-divider-color);
+}

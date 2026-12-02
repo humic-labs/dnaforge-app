@@ -28,7 +28,8 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, PointerEvent as ReactPointerEvent } from 'react';
+import { inputTargetAllows, subscribeInputRevocation } from '@waypoint/platform/input-ownership';
 import type { ResolvedDataColor } from '@waypoint/platform';
 import type { CoordinateSpace, AnnotationStateIdentity } from '@waypoint/workspace-editor';
 import {
@@ -61,6 +62,7 @@ import {
 } from './shared-sequence-read-model';
 import {
   IndexedGenomeTileNativeMap,
+  sameSelectionRow,
   type IndexedGenomeTileNativeMapHandle,
   type IndexedGenomeSelectedAnnotation,
   type IndexedGenomeContextMenuHandler,
@@ -1142,6 +1144,7 @@ export function SharedSequenceReadViewer({
       activePick?.columns ??
       exactColumnSelection ??
       (selectionAxis ? primaryColumnSelectionForBiological(selectionAxis, selection) : null);
+    mapRef.current?.setSelectionPreviewRow(undefined);
     mapRef.current?.setSelectionRow(activePick?.row);
     mapRef.current?.setSelection(columns?.start ?? null, columns?.end ?? null);
   }, [
@@ -1193,8 +1196,38 @@ export function SharedSequenceReadViewer({
     },
     [scene, comparison, sequencePresentation?.alignedQuery]
   );
+  const clearSelectionPreview = useCallback(
+    () => mapRef.current?.setSelectionPreviewRow(undefined),
+    []
+  );
+  useLayoutEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const releasePointer = subscribeInputRevocation(wrapper, clearSelectionPreview);
+    const releaseKeyboard = subscribeInputRevocation(wrapper, clearSelectionPreview, 'keyboard');
+    window.addEventListener('blur', clearSelectionPreview);
+    return () => {
+      releasePointer();
+      releaseKeyboard();
+      window.removeEventListener('blur', clearSelectionPreview);
+    };
+  }, [clearSelectionPreview]);
+
+  const pointerSelection = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const { row, lane } = rowAt(mapRef.current?.clientToCanvasY(event.clientY) ?? NaN);
+    const previous =
+      activePick?.row ?? (comparison && selectionSource === 'before' ? 'secondary' : 'forward');
+    const columns = mapRef.current?.getSelection();
+    const retained =
+      row && !sameSelectionRow(row, previous) && columns && !event.shiftKey
+        ? { start: columns[0], end: columns[1] }
+        : undefined;
+    return { row, lane, retained };
+  };
+
   const handleNativeContextMenu = useCallback<IndexedGenomeContextMenuHandler>(
     (event, context) => {
+      clearSelectionPreview();
       if (!scene) return;
       const featureId =
         context.featureId ??
@@ -1266,6 +1299,7 @@ export function SharedSequenceReadViewer({
     [
       scene,
       rowAt,
+      clearSelectionPreview,
       commitColumns,
       nativeComparison,
       comparison,
@@ -1346,6 +1380,7 @@ export function SharedSequenceReadViewer({
       data-comparison-source={selectionSource}
       data-native-annotation-change-count={annotationChangeDecorations.size}
       onKeyDownCapture={(event) => {
+        if (event.key === 'Shift' || event.key === 'Escape') clearSelectionPreview();
         if (
           activePick?.lane &&
           wrapperRef.current?.contains(event.target as Node) &&
@@ -1463,25 +1498,30 @@ export function SharedSequenceReadViewer({
         <div
           ref={wrapperRef}
           tabIndex={-1}
+          onPointerMoveCapture={(event) => {
+            if (
+              event.buttons ||
+              !(event.target instanceof HTMLCanvasElement) ||
+              !mapRef.current?.getSelection() ||
+              !inputTargetAllows(event.target, 'keyboard') ||
+              !inputTargetAllows(event.target, 'pointer', event.nativeEvent)
+            ) {
+              clearSelectionPreview();
+              return;
+            }
+            const { row, retained } = pointerSelection(event);
+            mapRef.current?.setSelectionPreviewRow(retained ? row : undefined);
+          }}
+          onPointerLeave={clearSelectionPreview}
+          onPointerCancel={clearSelectionPreview}
           onPointerDownCapture={(event) => {
+            clearSelectionPreview();
             if (event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
             dismissColumnSelection();
-            const { row, lane } = rowAt(mapRef.current?.clientToCanvasY(event.clientY) ?? NaN);
+            const pick = pointerSelection(event);
+            const { row, lane, retained } = pick;
             const source = row === 'secondary' && comparison ? 'before' : 'after';
-            const previous =
-              activePick?.row ??
-              (comparison && selectionSource === 'before' ? 'secondary' : 'forward');
-            const changedRow =
-              row !== undefined &&
-              (typeof row === 'object'
-                ? typeof previous !== 'object' || previous.trackId !== row.trackId
-                : row !== previous);
-            const columns = mapRef.current?.getSelection();
-            const retained =
-              changedRow && columns && !event.shiftKey
-                ? { start: columns[0], end: columns[1] }
-                : undefined;
-            pointerRow.current = { lane, row, retained };
+            pointerRow.current = pick;
             selectionSourceRef.current = source;
             if (comparison) onSelectionSourceChange?.(source);
             event.currentTarget.focus({ preventScroll: true });

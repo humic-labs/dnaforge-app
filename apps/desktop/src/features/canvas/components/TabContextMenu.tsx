@@ -74,19 +74,32 @@ export function TabContextMenu({
       },
       disabled: false,
     },
-    {
-      id: 'rename',
-      label: 'Rename',
-      onSelect: () => {
-        if (canRenameInMetadata) {
-          onSelectTab?.(tabId);
-          onRenameManagedSequence?.(tabId);
-        } else {
-          onStartRename?.(tabId);
-        }
-      },
-      disabled: !canRename,
-    },
+    ...(!tab.isReadTrackView || canRenameInMetadata
+      ? [
+          {
+            id: 'rename',
+            label: 'Rename',
+            onSelect: () => {
+              if (canRenameInMetadata) {
+                onSelectTab?.(tabId);
+                onRenameManagedSequence?.(tabId);
+              } else {
+                onStartRename?.(tabId);
+              }
+            },
+            disabled: !canRename,
+          },
+        ]
+      : []),
+    ...(tab.isReadTrackView && onStartRename
+      ? [
+          {
+            id: 'rename-track-view',
+            label: 'Rename track view',
+            onSelect: () => onStartRename(tabId),
+          },
+        ]
+      : []),
     {
       id: 'reveal-in-sidebar',
       label: 'Show in Project',

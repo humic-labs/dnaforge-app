@@ -80,6 +80,15 @@ export type IndexedGenomeSelectionChangeHandler = NonNullable<
   UseIndexedPixiMapOptions['onSelectionChange']
 >;
 
+export function sameSelectionRow(
+  left: RenderState['highlightRow'],
+  right: RenderState['highlightRow']
+): boolean {
+  return typeof left === 'object' && typeof right === 'object'
+    ? left.trackId === right.trackId
+    : left === right;
+}
+
 export interface IndexedGenomeTileNativeMapHandle {
   getComparisonCamera: PixiMapHandle['getComparisonCamera'];
   setComparisonCamera: PixiMapHandle['setComparisonCamera'];
@@ -103,6 +112,7 @@ export interface IndexedGenomeTileNativeMapHandle {
 
   setSelectionRow: (row: RenderState['highlightRow'], retainRangeOnTap?: boolean) => void;
 
+  setSelectionPreviewRow: (row: RenderState['highlightRow']) => void;
   clientToCanvasY: (clientY: number) => number | null;
   getSelection: () => readonly [number, number] | null;
 
@@ -970,6 +980,12 @@ export const IndexedGenomeTileNativeMap = memo(
             if (!state) return;
             state.highlightRow = row;
             if (retainRangeOnTap !== undefined) state.retainRangeOnPointerTap = retainRangeOnTap;
+            handle.requestRender();
+          },
+          setSelectionPreviewRow: (row) => {
+            const state = handle.getState();
+            if (!state || sameSelectionRow(state.selectionPreviewRow, row)) return;
+            state.selectionPreviewRow = row;
             handle.requestRender();
           },
           clientToCanvasY: (clientY) => {

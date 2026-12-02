@@ -32,11 +32,11 @@ export const GUTTER_DEFAULT_WIDTH = 220;
 export const GUTTER_COLLAPSED_WIDTH = 28;
 export const GUTTER_STYLE = {
   bg: UI_TRACK_GUTTER_BACKGROUND_CLASS,
-  edgeLine: 'w-[3px] bg-border/40',
+  edgeLine: 'track-divider-vertical',
   rowDivider: '',
   resizeLine: 'h-px bg-transparent',
   headerLabel: 'text-sm font-semibold text-fg-muted',
-  toolbarRule: 'h-[3px] bg-border/40',
+  toolbarRule: 'track-divider-horizontal',
   addRowRule: '',
 } as const;
 const GUTTER_BG_CLASS = GUTTER_STYLE.bg;

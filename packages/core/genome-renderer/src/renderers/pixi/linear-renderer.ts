@@ -2602,16 +2602,20 @@ export class PixiLinearRenderer {
         }
         this.lastTrackContainerTops.set(track.id, containerTopPx);
 
+        const selected =
+          typeof state.highlightRow === 'object' && state.highlightRow.trackId === track.id;
+        const preview =
+          typeof state.selectionPreviewRow === 'object' &&
+          state.selectionPreviewRow.trackId === track.id;
         renderer.paint({
           container,
           pathMapper: path,
           viewportBpRange,
           viewportWidthPx: state.width,
           viewportHeightPx: state.height,
+          selectionPreview: preview && !selected,
           selectionSegments:
-            typeof state.highlightRow === 'object' &&
-            state.highlightRow.trackId === track.id &&
-            state.highlightRange
+            (selected || preview) && state.highlightRange
               ? selectionSegments(state.highlightRange, this.genome.length)
               : undefined,
           contentClipTopPx: track.zone === 'above-legacy' ? 0 : this.scrollingBounds.y,
@@ -2953,29 +2957,29 @@ export class PixiLinearRenderer {
 
     if (state.highlightRange) {
       const [rawStart, rawEnd] = state.highlightRange;
-      const segments =
-        typeof state.highlightRow === 'object'
-          ? []
-          : selectionSegments(state.highlightRange, this.genome.length);
       const edgeBoundaries = [rawStart, Math.min(rawEnd + 1, this.genome.length)];
-
-      const bounds = this.selectionRowBounds(state.highlightRow, layout, hlTop, hlBot);
-      for (const [start, endBoundary] of segments) {
-        if (!bounds) continue;
-        const hlX1 = (start - viewStartBp) / bpPerPixel;
-        const hlX2 = (endBoundary - viewStartBp) / bpPerPixel;
-        if (hlX2 < -50 || hlX1 > state.width + 50) continue;
-        this.selectionGraphics.rect(
-          hlX1,
-          bounds.top,
-          Math.max(1, hlX2 - hlX1),
-          bounds.bottom - bounds.top
-        );
-        this.selectionGraphics.fill({
-          color: theme.selectionFill,
-          alpha: theme.selectionFillAlpha,
-        });
-      }
+      const drawBand = (
+        row: RenderState['highlightRow'],
+        fill: { color: number; alpha: number }
+      ) => {
+        if (typeof row === 'object') return;
+        const bounds = this.selectionRowBounds(row, layout, hlTop, hlBot);
+        if (!bounds) return;
+        for (const [start, endBoundary] of selectionSegments(
+          [rawStart, rawEnd],
+          this.genome.length
+        )) {
+          const left = (start - viewStartBp) / bpPerPixel;
+          const right = (endBoundary - viewStartBp) / bpPerPixel;
+          if (right < -50 || left > state.width + 50) continue;
+          this.selectionGraphics
+            .rect(left, bounds.top, Math.max(1, right - left), bounds.bottom - bounds.top)
+            .fill(fill);
+        }
+      };
+      drawBand(state.highlightRow, { color: theme.selectionFill, alpha: theme.selectionFillAlpha });
+      if (state.selectionPreviewRow && state.selectionPreviewRow !== state.highlightRow)
+        drawBand(state.selectionPreviewRow, theme.selectionPreviewFill);
 
       g.setStrokeStyle({ width: 2, color: theme.selectionStroke, alpha: 1.0 });
       for (const boundary of edgeBoundaries) {

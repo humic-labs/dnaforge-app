@@ -26,7 +26,6 @@ type ReadViewEdit = {
   length: number;
   workspaceRoot?: string;
   updatedAt: string;
-  name?: string;
 };
 
 const sessions = new Map<string, ReturnType<typeof newSession>>();
@@ -36,6 +35,7 @@ function newSession(tabId: string, saved?: SavedTrackView) {
   const id = saved?.document.id ?? `track-view-${crypto.randomUUID()}`;
   const createdAt = saved?.document.createdAt ?? new Date().toISOString();
   let requestedName: string | undefined;
+  let lastEdit: ReadViewEdit | undefined;
   let firstRequest: { request: SaveTrackViewRequest; edit: ReadViewEdit } | undefined;
   const queue = createTrackViewAutosave<ReadViewEdit>(
     async (edit) => {
@@ -97,15 +97,26 @@ function newSession(tabId: string, saved?: SavedTrackView) {
       })
   );
   return {
+    rename(name: string) {
+      const document = saved?.document;
+      if (!document?.sequenceView) return;
+      const edit = lastEdit ?? {
+        state: document.sequenceView,
+        referenceName: document.reference.name,
+        length: document.reference.chromosomes[0].length,
+      };
+      requestedName = name;
+      queue.commit({ ...edit, updatedAt: new Date().toISOString() });
+    },
     commit(edit: ReadViewEdit) {
-      if (edit.name) requestedName = edit.name;
+      lastEdit = edit;
       queue.commit(edit);
     },
     flush: queue.flush,
   };
 }
 
-export function commitReadTrackView(tabId: string, edit: Omit<ReadViewEdit, 'updatedAt'>) {
+function readViewSession(tabId: string) {
   const owner = findReadViewTab(tabId);
   if (!owner) return;
   let session = sessions.get(tabId);
@@ -137,7 +148,15 @@ export function commitReadTrackView(tabId: string, edit: Omit<ReadViewEdit, 'upd
       void finish();
     });
   }
-  session.commit({ ...edit, updatedAt: new Date().toISOString() });
+  return session;
+}
+
+export function renameReadTrackView(tabId: string, name: string) {
+  readViewSession(tabId)?.rename(name);
+}
+
+export function commitReadTrackView(tabId: string, edit: Omit<ReadViewEdit, 'updatedAt'>) {
+  readViewSession(tabId)?.commit({ ...edit, updatedAt: new Date().toISOString() });
 }
 
 export function flushReadTrackView(tabId: string) {

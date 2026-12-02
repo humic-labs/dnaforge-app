@@ -29,6 +29,7 @@ export interface TrackPaintArgs<TData = unknown> {
   viewportBpRange: BpRange;
   viewportWidthPx: number;
   viewportHeightPx: number;
+  selectionPreview?: boolean;
   selectionSegments?: ReadonlyArray<readonly [number, number]>;
   contentClipTopPx?: number;
   layoutEntry: TrackLayoutEntry;

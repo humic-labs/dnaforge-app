@@ -107,6 +107,7 @@ describe('tab menu projection', () => {
         label: 'pBR322 Follow-up',
         isDirty: false,
         canRenameManagedSequence: true,
+        isReadTrackView: false,
         canRevealInWorkspace: true,
       },
     ]);

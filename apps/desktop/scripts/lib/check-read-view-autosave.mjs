@@ -38,10 +38,13 @@ export async function checkReadViewAutosave({ page, stage, workspace, receipt, r
   await capture('02-dated-view', created);
   await gain.press('ArrowUp');
   await expect.poll(() => gainValue(readDocument())).toBeGreaterThan(gainValue(created));
-  await expect(page.getByRole('button', { name: 'Rename Track view' })).toHaveText(created.name);
-  await page.getByRole('button', { name: 'Rename Track view' }).click();
-  await page.getByRole('textbox', { name: 'Track view name' }).fill('Clone A');
-  await page.getByRole('button', { name: 'Rename', exact: true }).click();
+  const tab = page.getByTestId(`tab-${tabId}`);
+  await expect(tab).toContainText(created.name);
+  await tab.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename track view' }).click();
+  const name = page.getByRole('textbox', { name: 'Track view name' });
+  await name.fill('Clone A');
+  await name.press('Enter');
   await expect.poll(() => readDocument().name).toBe('Clone A');
   const edited = readDocument();
   assert.equal(edited.id, created.id);
@@ -67,7 +70,7 @@ export async function checkReadViewAutosave({ page, stage, workspace, receipt, r
     'aria-valuetext',
     new RegExp('^' + Number(gainValue(edited).toFixed(2)).toString().replace('.', '\\.') + '×')
   );
-  await expect(page.getByRole('button', { name: 'Rename Track view' })).toHaveText('Clone A');
+  await expect(page.getByRole('tab', { selected: true })).toContainText('Clone A');
   await capture('04-reopened-view', readDocument());
   assert.deepEqual(readDocument(), edited);
   receipt.workspace = workspace;

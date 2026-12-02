@@ -42,6 +42,7 @@ export interface WebGLRenderTheme {
   rulerLine: number;
   selectionFill: number;
   selectionFillAlpha: number;
+  selectionPreviewFill: { color: number; alpha: number };
   selectionStroke: number;
   viewportRange: number;
   digestFocusMask: number;
@@ -58,6 +59,7 @@ const LIGHT_WEBGL_THEME: WebGLRenderTheme = {
   rulerLine: RULER_LINE_COLOR,
   selectionFill: CANVAS2D_SELECTION_FILL_COLOR,
   selectionFillAlpha: CANVAS2D_SELECTION_FILL_ALPHA,
+  selectionPreviewFill: { color: 0x000000, alpha: 0.08 },
   selectionStroke: 0x000000,
   viewportRange: 0x000000,
   digestFocusMask: 0xffffff,
@@ -74,6 +76,7 @@ const DARK_WEBGL_THEME: WebGLRenderTheme = {
   rulerLine: 0x5a5248,
   selectionFill: SEQUENCE_SELECTION_FILL.dark.color,
   selectionFillAlpha: SEQUENCE_SELECTION_FILL.dark.alpha,
+  selectionPreviewFill: { color: 0xffffff, alpha: 0.12 },
   selectionStroke: 0xf5e58a,
   viewportRange: 0xeee8dd,
   digestFocusMask: 0x1e1c1a,

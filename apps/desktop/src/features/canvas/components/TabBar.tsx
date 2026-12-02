@@ -13,6 +13,7 @@ import { pathRelativeToBoundary } from '../../../shared/path-boundary';
 import { findContainingPathBoundary } from '../../../shared/path-boundary';
 import { soleWritableProjectRoot } from '../../../shared/project-root-selection';
 import { CanvasTabStrip } from './CanvasTabStrip';
+import { renameReadTrackView } from '../../sequence/public/read-track-view';
 import { requestManagedSequenceRename } from '../../sequence/public/managed-sequence-rename';
 import { projectTabStripTab } from '../tab-menu-presentation';
 import { useSequenceStore } from '../../sequence/public/store';
@@ -104,7 +105,9 @@ export const TabBar = React.memo(function TabBar({
       }
 
       void (async () => {
-        if (tab.type === 'page' && tab.entityId) {
+        if (tab.trackView?.document.sequenceView) {
+          renameReadTrackView(tabId, newLabel);
+        } else if (tab.type === 'page' && tab.entityId) {
           try {
             const artifact = await renamePageArtifact(tab.entityId, newLabel);
             const effectiveLabel = usePageStore.getState().pages[tab.entityId]?.title ?? newLabel;

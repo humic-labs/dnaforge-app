@@ -117,7 +117,7 @@ export function useSequenceTrackView(
   }, [ownerId, viewId, sourceId, filePath, alignmentOwnerId, restoreAttempt]);
 
   const commit = useCallback(
-    (layout?: ReadTrackLayout, name?: string, alignmentChanged = false) => {
+    (layout?: ReadTrackLayout, alignmentChanged = false) => {
       if (!length || reference.kind === 'indexed-sequence') return;
       const owner = findReadViewTab(tabId);
       if (!owner) return;
@@ -156,7 +156,7 @@ export function useSequenceTrackView(
         layout:
           layout ?? owner.tab.viewState?.sequenceReadTrackLayout ?? previous?.layout ?? emptyLayout,
       };
-      commitReadTrackView(tabId, { state, referenceName, length, workspaceRoot, name });
+      commitReadTrackView(tabId, { state, referenceName, length, workspaceRoot });
     },
     [
       tabId,
@@ -185,8 +185,7 @@ export function useSequenceTrackView(
       if (restoreError) setRestoreAttempt((attempt) => attempt + 1);
       if (saveError) void flushReadTrackView(tabId);
     },
-    rename: (name: string) => commit(undefined, name),
-    commitAlignment: () => commit(undefined, undefined, true),
+    commitAlignment: () => commit(undefined, true),
     controls: {
       attachmentOwnerId: ownerId,
       readTrackLayout: tab?.viewState?.sequenceReadTrackLayout ?? savedState?.layout,

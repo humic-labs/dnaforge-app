@@ -13,7 +13,7 @@ export const UI_DOCUMENT_PREVIEW_LABEL_CLASS =
 export const UI_TAB_CLOSE_SLOT_CLASS =
   'relative flex h-4 w-4 shrink-0 items-center justify-center [&>[data-preview-close]]:opacity-100';
 export const UI_SEQUENCE_INFO_ROW_CLASS =
-  'flex min-h-9 shrink-0 items-center gap-x-3 border-b border-border-hover bg-bg px-3 py-0 text-xs text-fg-muted';
+  'sequence-info-row flex min-h-9 shrink-0 items-center gap-x-3 border-b border-border-hover bg-bg px-3 py-0 text-xs text-fg-muted';
 export const UI_PROSE_WRAP_CLASS = 'min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]';
 export const UI_ENTITY_REFERENCE_CHIP_CLASS =
   'px-[calc(0.3em+1px)] py-[calc(0.1em+1px)] text-[0.875rem] font-medium leading-[1.25rem] [transition:background-color_0.15s_ease]';

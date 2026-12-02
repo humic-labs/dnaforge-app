@@ -254,10 +254,14 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       const left = Math.max(0, args.pathMapper.bpLeftX(start));
       const right = Math.min(width, args.pathMapper.bpLeftX(end));
       if (right > left)
-        background.rect(left, 0, right - left, height).fill({
-          color: args.theme.selectionFill,
-          alpha: args.theme.selectionFillAlpha,
-        });
+        background.rect(left, 0, right - left, height).fill(
+          args.selectionPreview
+            ? args.theme.selectionPreviewFill
+            : {
+                color: args.theme.selectionFill,
+                alpha: args.theme.selectionFillAlpha,
+              }
+        );
     }
     background.rect(0, height - 1, width, 1).fill({ color: dark ? 0x334155 : 0xe2e8f0 });
     state.label.text = data.label;
