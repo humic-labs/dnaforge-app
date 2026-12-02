@@ -4,7 +4,7 @@ import {
   type WorkAgendaBucket,
   type WorkResolvedDate,
 } from '@waypoint/domain-services';
-import { Button } from '../../components/shared/Button';
+import { Button } from '../../shared/components/Button';
 import { WorkCalendar } from './WorkCalendar';
 import { createWorkTask, openWorkTask } from './task-presentation';
 import { describeDate } from './task-form';

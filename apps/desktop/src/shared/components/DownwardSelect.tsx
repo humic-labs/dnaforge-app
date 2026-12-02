@@ -1,8 +1,8 @@
 import { toUserMessage, type UserMessage } from '@waypoint/user-messages';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { MenuRow, MenuSearchInput, MenuTrigger, useMenu } from '@waypoint/ui-components';
-import { PortalMenu } from '../PortalMenu';
-import { safeFocus } from '../../shared/utils/safeFocus';
+import { PortalMenu } from '../../components/PortalMenu';
+import { safeFocus } from '../utils/safeFocus';
 
 export type DownwardSelectOption<T extends string> = {
   value: T;

@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
-import { EntityMetadataFieldEditor } from '../../../../components/shared/entity-metadata/EntityMetadataFieldEditor';
-import { useMetadataFieldEditing } from '../../../../components/shared/entity-metadata/MetadataEditing';
+import { EntityMetadataFieldEditor } from '../../../../shared/components/entity-metadata/EntityMetadataFieldEditor';
+import { useMetadataFieldEditing } from '../../../../shared/components/entity-metadata/MetadataEditing';
 import { registryFieldIsEditable } from './registry-field-values';
 import { RegistryEntityLinkField } from './RegistryEntityLinkField';
 

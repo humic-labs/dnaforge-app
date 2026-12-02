@@ -1,4 +1,4 @@
-import { UI_SURFACE_CLASS } from '../ui/styles';
+import { UI_SURFACE_CLASS } from '../../components/ui/styles';
 
 export function SchemaOriginBadge({ builtin }: { builtin: boolean }) {
   return (

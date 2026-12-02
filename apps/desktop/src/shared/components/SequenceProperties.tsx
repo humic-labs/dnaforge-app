@@ -1,4 +1,4 @@
-import { SEQUENCE_DERIVED_PROPERTY_DEFINITIONS } from '../../shared/sequence-entity-schema';
+import { SEQUENCE_DERIVED_PROPERTY_DEFINITIONS } from '../sequence-entity-schema';
 import { MetadataRow, MetadataList } from './MetadataSection';
 
 export function SequenceProperties({

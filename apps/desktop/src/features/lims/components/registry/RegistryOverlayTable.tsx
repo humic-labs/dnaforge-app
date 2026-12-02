@@ -1,4 +1,4 @@
-import { Button } from '../../../../components/shared/Button';
+import { Button } from '../../../../shared/components/Button';
 import { useRegistryTaskSelection } from './useRegistryTaskSelection';
 import { toUserMessage } from '@waypoint/user-messages';
 import { useRef } from 'react';

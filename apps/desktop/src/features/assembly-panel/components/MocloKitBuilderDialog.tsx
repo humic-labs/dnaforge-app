@@ -40,7 +40,7 @@ import {
 import { FilterableSelect } from './FilterableSelect';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { metadataValuesEqual } from '../../../shared/metadata-values';
-import { MetadataSaveButton } from '../../../components/shared/MetadataSaveButton';
+import { MetadataSaveButton } from '../../../shared/components/MetadataSaveButton';
 
 export interface MocloKitBuilderDialogProps {
   projectRoot: string;

@@ -6,7 +6,7 @@ import {
   usePresentationListener,
 } from '../../presentation/PresentationSurface';
 import { toUserMessage, userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
-import { SchemaOriginBadge } from '../../components/shared/SchemaOriginBadge';
+import { SchemaOriginBadge } from '../../shared/components/SchemaOriginBadge';
 import { Button, UI_CARD_CLASS } from '../../components/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { useWorkspaceStore } from '../../stores/workspaceStore';

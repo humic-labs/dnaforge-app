@@ -55,7 +55,7 @@ import { getCurrentCatalogFileForEntity } from '../../../db/workspace-catalog';
 import { platform } from '../../../platform';
 import { isProviderObjectClass } from '../../../shared/provider-object-reference';
 import { useOwningReferenceContext } from '../entity-ref/useOwningReferenceContext';
-import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
 import type { PageEditorProps } from '../types';
 import {
   dispatchOpenNativeEntityReference,

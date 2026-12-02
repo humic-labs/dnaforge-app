@@ -9,7 +9,7 @@ import type {
 import {
   MetadataSection,
   type MetadataEditAction,
-} from '../../../../components/shared/MetadataSection';
+} from '../../../../shared/components/MetadataSection';
 import { registryMetadataEditCapability } from '../../registry-metadata-edit-capability';
 import { editRegistryMetadata } from '../../edit-registry-metadata';
 import {

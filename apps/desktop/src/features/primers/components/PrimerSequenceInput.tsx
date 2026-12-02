@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom';
 import { CompactFilterMultiSelect } from '../../../components/CompactFilterMultiSelect';
 import { PortalMenu } from '../../../components/PortalMenu';
 import { OpenExternalIcon } from '../../../components/icons';
-import { Tooltip } from '../../../components/shared/Tooltip';
+import { Tooltip } from '../../../shared/components/Tooltip';
 import { safeFocus, scrollIntoNearestScrollContainer } from '../../../shared/utils/safeFocus';
 import {
   IDT_VENDOR_DEFINITION,

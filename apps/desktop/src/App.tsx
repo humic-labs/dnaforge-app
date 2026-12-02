@@ -168,7 +168,7 @@ import { QuickLookImportHost } from './components/QuickLookImportHost';
 import { EntityCreationHost } from './features/entity-creation/EntityCreationHost';
 import { openEntityCreation } from './features/entity-creation/entity-creation-store';
 import { useSidebar } from './hooks/useSidebar';
-import { DevConsoleCapture } from './components/shared';
+import { DevConsoleCapture } from './shared/components';
 import { trackRendererEvent, trackToolOpened } from './lib/analytics';
 import { installTelemetryEpisodeCorrelationBridge } from './lib/telemetry-correlation';
 import { installWorkflowTelemetryObservers } from './lib/workflow-telemetry-observers';

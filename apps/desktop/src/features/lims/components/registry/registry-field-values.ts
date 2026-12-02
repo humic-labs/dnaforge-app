@@ -4,4 +4,4 @@ export {
   registryFieldDraftText,
   registryFieldIsEditable,
   registryFieldText,
-} from '../../../../components/shared/entity-metadata/metadata-field-values';
+} from '../../../../shared/components/entity-metadata/metadata-field-values';

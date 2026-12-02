@@ -9,7 +9,7 @@ import { confirmDialog } from '../../components/confirm-dialog-store';
 import { Button } from '../../components/ui';
 import { OpenExternalIcon } from '../../components/icons';
 import { platform } from '../../platform';
-import { Tooltip } from '../../components/shared/Tooltip';
+import { Tooltip } from '../../shared/components/Tooltip';
 import type { DeepSharePublishOk, DeepShareReview } from '../../shared/deep-share-ipc';
 import { useAuthStore } from '../../stores/auth-store';
 import { useSequenceEditModeStore } from '../../stores/sequence-edit-mode-store';

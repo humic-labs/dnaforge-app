@@ -248,7 +248,7 @@ function setPressure(level: 'normal' | 'moderate' | 'critical'): void {
   });
 }
 
-vi.mock('../../../../components/shared/ErrorBoundary', () => ({
+vi.mock('../../../../shared/components/ErrorBoundary', () => ({
   ErrorBoundary: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 

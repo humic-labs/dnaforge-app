@@ -8,7 +8,7 @@ import { getFragmentHexForRegion } from '../../design/colors';
 import { useAssemblyColorScheme } from '../../design/color-scheme-store';
 import { ProductSegmentCard } from '../../assembly-panel/public/components/ProductSegmentCard';
 import { Button } from '../../../components/ui';
-import { MetadataList, MetadataRow } from '../../../components/shared/MetadataSection';
+import { MetadataList, MetadataRow } from '../../../shared/components/MetadataSection';
 import { JunctionWorkbench } from '../../junction-workbench/public';
 import {
   acceptedAssemblyVersionFromSidecar,

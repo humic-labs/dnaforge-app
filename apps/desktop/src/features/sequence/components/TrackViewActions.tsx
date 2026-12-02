@@ -2,7 +2,7 @@ import { toUserMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, TextField } from '../../../components/ui';
 import { EllipsisIcon } from '../../../components/icons';
-import { IconButton } from '../../../components/shared/IconButton';
+import { IconButton } from '../../../shared/components/IconButton';
 import { ActionMenu } from '../../../components/ActionMenu';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { COMMAND_IDS, COMMAND_SCOPES, useCommandHandler } from '../../../commands';

@@ -518,7 +518,7 @@ vi.mock('./services/workspace-operations', () => ({
   },
 }));
 
-vi.mock('./components/shared', () => ({
+vi.mock('./shared/components', () => ({
   DevConsoleCapture: () => null,
 }));
 

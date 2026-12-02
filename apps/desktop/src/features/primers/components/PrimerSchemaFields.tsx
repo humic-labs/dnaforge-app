@@ -1,4 +1,4 @@
-import { RegistryTemporalInput } from '../../../components/shared/RegistryTemporalInput';
+import { RegistryTemporalInput } from '../../../shared/components/RegistryTemporalInput';
 import { useMemo } from 'react';
 import {
   SETTINGS_FIELD_CLASS,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { workDatePart, type WorkSchedule } from '@waypoint/domain-services';
 import { platform } from '../../platform';
-import { Button } from '../../components/shared/Button';
+import { Button } from '../../shared/components/Button';
 import type { WorkRecordDate, WorkTaskRecord } from '../../shared/work-tasks-ipc';
 import { openWorkRecordDate } from './WorkRecordDates';
 import { openWorkTask } from './task-presentation';

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Button } from '../ui';
-import { EditIcon } from '../icons';
+import { Button } from '../../components/ui';
+import { EditIcon } from '../../components/icons';
 import {
   MetadataFieldRow,
   MetadataValue as MetadataLayoutValue,

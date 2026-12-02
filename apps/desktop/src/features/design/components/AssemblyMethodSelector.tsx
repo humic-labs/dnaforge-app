@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { AssemblyMethod, DesignRegion, GoldenGateEnzyme } from '../types';
 import { ENZYME_SPECS } from '../types';
-import { DownwardSelect } from '../../../components/shared/DownwardSelect';
+import { DownwardSelect } from '../../../shared/components/DownwardSelect';
 import { InternalCutSiteBadge } from './InternalCutSiteBadge';
 import {
   countInternalSites,

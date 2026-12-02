@@ -8,8 +8,8 @@ import {
 import type { LimsEntityHistoryEntry } from '../../shared/lims';
 import { metadataValuesEqual, metadataFieldDraftValue } from '../../shared/metadata-values';
 import { resolvedEntitySchemaFields } from '../../shared/sequence-entity-schema';
-import type { StoredMetadataFieldDraft } from '../../components/shared/entity-metadata/EntityMetadataFieldEditor';
-import { createMetadataEditingCoordinator } from '../../components/shared/entity-metadata/metadata-editing-coordinator';
+import type { StoredMetadataFieldDraft } from '../../shared/components/entity-metadata/EntityMetadataFieldEditor';
+import { createMetadataEditingCoordinator } from '../../shared/components/entity-metadata/metadata-editing-coordinator';
 import type {
   EntityDetailsDefinition,
   EntityDetailsPorts,

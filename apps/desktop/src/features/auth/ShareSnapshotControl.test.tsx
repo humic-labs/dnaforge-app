@@ -54,7 +54,7 @@ vi.mock('../../platform', () => ({
   }),
 }));
 
-vi.mock('../../components/shared/Tooltip', () => ({
+vi.mock('../../shared/components/Tooltip', () => ({
   Tooltip: ({ children }: { children: React.ReactNode }) => children,
 }));
 

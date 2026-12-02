@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { safeFocus } from '../../../shared/utils/safeFocus';
+import { safeFocus } from '../../utils/safeFocus';
 import {
   createMetadataEditingCoordinator,
   type MetadataEditingCoordinator,

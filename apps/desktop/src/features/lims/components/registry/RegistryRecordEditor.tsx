@@ -1,7 +1,7 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { assertLimsTemporalEdits } from '@waypoint/scientific-artifacts/shared/lims-temporal';
 import { requireSupportedLimsFieldDefinitions } from '../../../../shared/lims';
-import { RegistryTemporalInput } from '../../../../components/shared/RegistryTemporalInput';
+import { RegistryTemporalInput } from '../../../../shared/components/RegistryTemporalInput';
 import { temporalFieldValue, temporalFieldDraft } from '../../../../shared/registry-temporal-input';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -24,8 +24,8 @@ import { RegistryRecordFields, RegistryRecordValue } from './RegistryRecordField
 import { RegistryRelationshipInput } from './RegistryRelationshipInput';
 import { getWorkspaceRootById } from '../../../../db/workspace-catalog';
 import { Button, TextField, TextArea } from '../../../../components/ui';
-import { MetadataSection } from '../../../../components/shared/MetadataSection';
-import { MetadataSaveButton } from '../../../../components/shared/MetadataSaveButton';
+import { MetadataSection } from '../../../../shared/components/MetadataSection';
+import { MetadataSaveButton } from '../../../../shared/components/MetadataSaveButton';
 import { metadataValuesEqual, metadataFieldDraftValue } from '../../../../shared/metadata-values';
 
 type Draft = {

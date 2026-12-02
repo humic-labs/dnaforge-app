@@ -1,6 +1,6 @@
 import { forwardRef, type ComponentProps, type ReactNode } from 'react';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
-import { EditIcon } from '../icons';
+import { EditIcon } from '../../components/icons';
 
 export const InlineEditableValue = forwardRef<
   HTMLButtonElement,

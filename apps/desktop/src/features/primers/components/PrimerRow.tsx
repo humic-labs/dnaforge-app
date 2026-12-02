@@ -1,6 +1,6 @@
 import type { BoundPrimer } from '../types';
 import { savedPrimerModificationMarkers } from '../adapters';
-import { Tooltip } from '../../../components/shared/Tooltip';
+import { Tooltip } from '../../../shared/components/Tooltip';
 
 const STATUS_COLORS: Record<string, string> = {
   designed: 'bg-neutral-500/20 text-neutral-400',

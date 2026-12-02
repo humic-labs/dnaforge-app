@@ -6,7 +6,7 @@ import { useSequenceEditModeStore } from '../../stores/sequence-edit-mode-store'
 import { useToastStore } from '../../stores/toast-store';
 import { confirmDialog } from '../../components/confirm-dialog-store';
 import { OpenExternalIcon } from '../../components/icons';
-import { Tooltip } from '../../components/shared/Tooltip';
+import { Tooltip } from '../../shared/components/Tooltip';
 import type { WorkspaceSyncCopyShareLinkOk } from '../../shared/workspace-sync-ipc';
 import { copyPublishedShareLink } from '../../lib/copy-published-share-link';
 import {

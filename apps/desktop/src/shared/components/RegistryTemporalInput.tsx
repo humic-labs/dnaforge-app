@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { TextField, UI_FIELD_CLASS } from '../ui';
+import { TextField, UI_FIELD_CLASS } from '../../components/ui';
 import {
   encodeClockInput,
   registryClockChoices,
   temporalControlState,
   type TemporalFieldType,
   type RegistryClockInput,
-} from '../../shared/registry-temporal-input';
+} from '../registry-temporal-input';
 
 export function RegistryTemporalInput({
   type,

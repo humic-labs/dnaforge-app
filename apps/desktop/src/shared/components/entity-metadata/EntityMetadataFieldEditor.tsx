@@ -8,8 +8,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Button, TextArea, TextField } from '../../ui';
-import type { EntitySchemaFieldSnapshot } from '../../../shared/entity-schema';
+import { Button, TextArea, TextField } from '../../../components/ui';
+import type { EntitySchemaFieldSnapshot } from '../../entity-schema';
 import {
   parseRegistryFieldDraft,
   registryFieldDraftText,

@@ -2,7 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { forwardRef } from 'react';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 
-import { ChevronRotatableIcon, SpinnerIcon } from '../../icons';
+import { ChevronRotatableIcon, SpinnerIcon } from '../../../components/icons';
 
 export interface TreeRowProps extends HTMLAttributes<HTMLDivElement> {
   depth: number;

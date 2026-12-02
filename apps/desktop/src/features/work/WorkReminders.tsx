@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { WorkTaskRecord, WorkProject } from '../../shared/work-tasks-ipc';
-import { Button } from '../../components/shared/Button';
+import { Button } from '../../shared/components/Button';
 import { fieldClass } from './DateField';
 import { useWorkReminders } from './use-work-reminders';
 import { useWorkQuery } from './use-work-query';

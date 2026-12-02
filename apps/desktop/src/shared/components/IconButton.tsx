@@ -1,6 +1,6 @@
 import { forwardRef } from 'react';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
-import { cn } from '../../shared/lib/cn';
+import { cn } from '../lib/cn';
 import { Tooltip } from './Tooltip';
 
 export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {

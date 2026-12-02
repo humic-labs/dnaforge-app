@@ -1,7 +1,7 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { temporalFieldValue } from '../../shared/registry-temporal-input';
 import { assertLimsTemporalEdits } from '@waypoint/scientific-artifacts/shared/lims-temporal';
-import { RegistryTemporalInput } from '../../components/shared/RegistryTemporalInput';
+import { RegistryTemporalInput } from '../../shared/components/RegistryTemporalInput';
 import { schemaEntityTypeLabel } from '@waypoint/scientific-artifacts/shared/entity-types';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { Button, TextField, TextArea } from '../../components/ui';

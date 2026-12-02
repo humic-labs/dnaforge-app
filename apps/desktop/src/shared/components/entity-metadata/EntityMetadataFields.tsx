@@ -1,4 +1,4 @@
-import { temporalFieldDisplay } from '../../../shared/registry-temporal-input';
+import { temporalFieldDisplay } from '../../registry-temporal-input';
 import { geneticCodeLabel, type GeneticCodeSpec } from '@waypoint/sequence-utils';
 
 export function RegistryRecordValue({ type, value }: { type: string; value: unknown }) {

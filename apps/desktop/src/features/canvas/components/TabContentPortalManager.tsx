@@ -5,7 +5,7 @@ import { PresentationHost } from '../../../presentation/PresentationSurface';
 import { debugLog } from '../../../utils/debug-log';
 import type { Tab } from '../types';
 import { PanelContent } from './PanelContent';
-import { ErrorBoundary } from '../../../components/shared/ErrorBoundary';
+import { ErrorBoundary } from '../../../shared/components/ErrorBoundary';
 import type { AssistantHostId } from '../../ai/assistant-hosts';
 import { HiddenMapIdlePolicyContext } from '@waypoint/genome-renderer/react';
 import {

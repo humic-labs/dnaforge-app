@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { ErrorBoundary } from './ErrorBoundary';
-import { sanitizeClosedBetaProperties } from '../../shared/analytics-allowlist';
+import { sanitizeClosedBetaProperties } from '../analytics-allowlist';
 
 const { trackRendererEventMock } = vi.hoisted(() => ({ trackRendererEventMock: vi.fn() }));
 vi.mock('../../lib/analytics', () => ({ trackRendererEvent: trackRendererEventMock }));

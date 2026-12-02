@@ -1,4 +1,4 @@
-import { Tooltip } from '../../../components/shared/Tooltip';
+import { Tooltip } from '../../../shared/components/Tooltip';
 import type { ResolverResult, StructureCandidate } from '../types/structure-drawer';
 import {
   candidateTitle,

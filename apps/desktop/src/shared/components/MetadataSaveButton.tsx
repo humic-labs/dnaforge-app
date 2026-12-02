@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Button } from '../ui';
+import { Button } from '../../components/ui';
 
 export function MetadataSaveButton({
   hasChanges,

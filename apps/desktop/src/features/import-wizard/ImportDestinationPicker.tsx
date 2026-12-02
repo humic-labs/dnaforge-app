@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, ReactNode } from 'react';
 import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 import { FolderIcon } from '../../components/icons';
-import { TreeRow } from '../../components/shared/tree/TreeRow';
+import { TreeRow } from '../../shared/components/tree/TreeRow';
 import { safeFocus } from '../../shared/utils/safeFocus';
 
 export interface DestinationRoot {

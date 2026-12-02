@@ -3,7 +3,7 @@ import {
   temporalFieldValue,
   temporalFieldDraft,
   temporalFieldDisplay,
-} from '../../../shared/registry-temporal-input';
+} from '../../registry-temporal-input';
 import { withUserMessage, userMessagePayload, userMessageValue } from '@waypoint/user-messages';
 import {
   geneticCodeLabel,
@@ -12,8 +12,8 @@ import {
   type GeneticCodeSpec,
   GENETIC_CODES,
 } from '@waypoint/sequence-utils';
-import type { EntitySchemaFieldSnapshot } from '../../../shared/entity-schema';
-import { classifyLimsEntityFieldIssues, isLimsFieldType } from '../../../shared/lims';
+import type { EntitySchemaFieldSnapshot } from '../../entity-schema';
+import { classifyLimsEntityFieldIssues, isLimsFieldType } from '../../lims';
 
 export const EMPTY_REGISTRY_FIELD_TEXT = '-';
 

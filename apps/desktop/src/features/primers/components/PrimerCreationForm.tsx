@@ -55,7 +55,7 @@ import { primerSaveErrorMessage } from '../primer-save-error';
 import type { PrimerEntitySchemaSnapshot } from '../primer-artifact';
 import type { LimsSchemaDefinitionView } from '../../../shared/lims';
 import { metadataValuesEqual } from '../../../shared/metadata-values';
-import { MetadataSaveButton } from '../../../components/shared/MetadataSaveButton';
+import { MetadataSaveButton } from '../../../shared/components/MetadataSaveButton';
 import { useMetadataEditRequest } from '../../canvas/public/use-metadata-edit-request';
 
 const MIN_PRIMER_LENGTH = 10;

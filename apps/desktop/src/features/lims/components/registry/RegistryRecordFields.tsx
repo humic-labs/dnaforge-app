@@ -1,11 +1,11 @@
 import { persistedSchemaEntityTypeLabel } from '@waypoint/scientific-artifacts/shared/entity-types';
 import type { ReactNode } from 'react';
-import { RegistryRecordValue as MetadataRecordValue } from '../../../../components/shared/entity-metadata/EntityMetadataFields';
+import { RegistryRecordValue as MetadataRecordValue } from '../../../../shared/components/entity-metadata/EntityMetadataFields';
 import {
   MetadataFieldList,
   MetadataFieldRow,
   MetadataValue,
-} from '../../../../components/shared/entity-metadata/MetadataLayout';
+} from '../../../../shared/components/entity-metadata/MetadataLayout';
 import type {
   EntitySchemaFieldSnapshot,
   PortableEntitySchemaRevisionSnapshot,

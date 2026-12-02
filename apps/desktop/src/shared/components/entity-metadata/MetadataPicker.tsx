@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Select } from '../../ui';
+import { Select } from '../../../components/ui';
 
 export function MetadataPicker({
   ariaLabel,

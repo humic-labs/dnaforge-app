@@ -17,7 +17,7 @@ import {
 
 import type { TrackPresentationDrag } from '@waypoint/genome-renderer/pure';
 import { cn } from '../../../shared/lib/cn';
-import { Tooltip } from '../../../components/shared/Tooltip';
+import { Tooltip } from '../../../shared/components/Tooltip';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { SettingsIcon, TrashIcon } from '../../../components/icons';
 import type { AnnotationTrackDefinition } from '../annotation-track-registry';

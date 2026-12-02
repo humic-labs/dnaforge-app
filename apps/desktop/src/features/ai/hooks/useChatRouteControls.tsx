@@ -5,7 +5,7 @@ import {
   userMessage,
 } from '@waypoint/user-messages';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button } from '../../../components/shared/Button';
+import { Button } from '../../../shared/components/Button';
 import { ConnectComputeProviderChip } from '../../compute';
 import {
   ChatComposerNestedOptionsMenu,

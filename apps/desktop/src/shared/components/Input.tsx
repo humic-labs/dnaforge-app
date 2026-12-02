@@ -1,6 +1,6 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { forwardRef } from 'react';
-import { cn } from '../../shared/lib/cn';
+import { cn } from '../lib/cn';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;

@@ -11,7 +11,7 @@ import {
 import { type AnnotatedSequence } from '@waypoint/sequence-utils';
 import { OpenExternalIcon } from '../../components/icons';
 import { UI_DISCLOSURE_SUMMARY_CLASS, UI_PROSE_WRAP_CLASS } from '../../components/ui/styles';
-import { Button } from '../../components/shared/Button';
+import { Button } from '../../shared/components/Button';
 import { safeFocus } from '../../shared/utils/safeFocus';
 import { useSequenceStore } from '../sequence/store';
 import { useDesignStore } from '../design/public/store';

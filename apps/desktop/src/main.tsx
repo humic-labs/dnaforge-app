@@ -43,7 +43,7 @@ import { initPlatform, platform } from './platform';
 import App from './App';
 import { StartupSurface, type StartupStage } from './startup/StartupSurface';
 import { prepareSequenceFonts } from './startup/sequence-fonts';
-import { ErrorBoundary } from './components/shared/ErrorBoundary';
+import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { isBrowserOnly } from './utils/environment';
 import {
   MacTeamIdCutoverBlocker,

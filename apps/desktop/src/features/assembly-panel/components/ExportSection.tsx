@@ -13,7 +13,7 @@ import {
   serializePrimerRowsTsv,
 } from '../../assembly/primer-artifacts';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { Button } from '../../../components/shared/Button';
+import { Button } from '../../../shared/components/Button';
 import {
   AssemblySaveLocationPicker,
   type AssemblySaveLocationPickerHandle,

@@ -18,7 +18,7 @@ import {
   namedEntityTypePresentation,
   resolveNamedEntityType,
 } from '@waypoint/scientific-artifacts/shared/entity-types';
-import { DEFAULT_TOOLTIP_DELAY_MS } from '../shared/Tooltip';
+import { DEFAULT_TOOLTIP_DELAY_MS } from '../../shared/components/Tooltip';
 import { usePresentationEligibility } from '../../presentation/PresentationSurface';
 import { iconForEntityKind, referenceIconPresentation } from '../icons/entity-icon-registry';
 import type { EntityColorContext } from '../../shared/entity-color-family';

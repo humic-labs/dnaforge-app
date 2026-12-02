@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { UI_LIST_CLASS } from '../../ui/styles';
+import { UI_LIST_CLASS } from '../../../components/ui/styles';
 
 export function MetadataValue({
   children,

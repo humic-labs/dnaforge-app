@@ -1,5 +1,5 @@
-import { DownwardSelect } from '../../../components/shared/DownwardSelect';
-import { MetadataPicker } from '../../../components/shared/entity-metadata/MetadataPicker';
+import { DownwardSelect } from '../../../shared/components/DownwardSelect';
+import { MetadataPicker } from '../../../shared/components/entity-metadata/MetadataPicker';
 import {
   LOCAL_SELECT_VALUE,
   NEB_TM_OPTIONS,

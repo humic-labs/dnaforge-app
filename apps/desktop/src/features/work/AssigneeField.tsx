@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { WorkAssignee } from '@waypoint/domain-services';
 import type { WorkAssigneeListing } from '../../shared/work-tasks-ipc';
 import { platform } from '../../platform';
-import { Button } from '../../components/shared/Button';
+import { Button } from '../../shared/components/Button';
 import { fieldClass } from './DateField';
 
 function key(member: WorkAssignee) {
