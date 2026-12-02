@@ -242,6 +242,22 @@
   background-color: #fff;
 }
 
+.document-pane-divider {
+  outline: none;
+}
+
+.document-pane-divider:focus-visible {
+  background-color: hsl(var(--color-fg-muted));
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .document-pane-divider:focus-visible {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+}
+
 .pane-zoom-slider {
   --zoom-slider-track: hsl(var(--color-fg-muted) / 0.34);
   --zoom-slider-thumb: hsl(var(--color-accent) / 0.22);

@@ -24,14 +24,14 @@ describe('unconverted sequence notice ', () => {
 
   it('names one file in the singular', () => {
     expect(unconvertedSequenceMessage([file('nested/enzyme.fasta')])).toBe(
-      '1 sequence file was kept as plain files: enzyme.fasta. Open one to see why and convert it.'
+      'Kept enzyme.fasta as a plain file in Files.'
     );
   });
 
   it('names the first three files and counts the rest', () => {
     reportUnconvertedSequenceFiles(['a.fa', 'b/b.fa', 'c.fa', 'd.fa', 'e.fa'].map(file));
     expect(addToast).toHaveBeenCalledWith(
-      '5 sequence files were kept as plain files: a.fa, b.fa, c.fa and 2 more. Open one to see why and convert it.',
+      'Kept 5 sequence files as plain files in Files (a.fa, b.fa, c.fa and 2 more).',
       { definition: 'workspace-loader-unconverted-sequence-files' }
     );
   });

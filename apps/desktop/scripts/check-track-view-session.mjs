@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
+import { automationUserDataPath } from '../src/main/automation-profile.cjs';
+import { watchTrackReload } from './lib/track-reload-observer.mjs';
 import { reloadNativePage } from './lib/native-journey-readiness.mjs';
 import { finalizeJourneyRecording } from './lib/native-journey-recording.mjs';
 
@@ -117,7 +119,9 @@ try {
   assert.notEqual(copy.viewId, saved.viewId);
   assert.equal(JSON.parse(readFileSync(copy.path, 'utf8')).name, 'Independent copy');
   await step('agent-created-independent-copy', { copy });
+  const profile = automationUserDataPath([], process.env, appDir);
   await reloadNativePage(page, {
+    watchMain: profile ? (options) => watchTrackReload(profile, options) : undefined,
     timeoutMs: 30000,
     observe: (observation) => receipt.reloadStartup.push(observation),
   });

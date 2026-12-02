@@ -796,6 +796,10 @@ export const USER_MESSAGES = {
   'assistant.hostedRateLimited':
     'DNAForge AI is temporarily rate limited. Please retry in a moment.',
   'assistant.hostedAllowanceExhausted': 'This account has used its current DNAForge AI allowance.',
+  'assistant.nativeRequestLimit':
+    'The selected provider refused the size of this request. Shorten the request or start a new chat with less history.',
+  'assistant.nativeContextLimit':
+    'The selected model reached its context limit. Shorten the request or start a new chat with less history.',
   'assistant.hostedContextTooLarge':
     'This request contains more conversation or project context than DNAForge AI can process. Start a new chat or reduce the request.',
   'assistant.hostedRequestTooLarge':
@@ -901,6 +905,21 @@ export const USER_MESSAGES = {
   'file.moveDestinationExists': 'An item with that name already exists in that folder.',
   'document.quickLookTooLarge': 'The file is too large for Quick Look.',
   'document.openFailed': 'We couldn’t open this file. Try again.',
+  'document.readUnknown': 'DNAForge couldn’t open this file.',
+  'document.readDamaged': 'This file is damaged or incomplete. Try another copy.',
+  'document.readCoordinates':
+    'The saved coordinates could not be loaded. Try another copy of the structure.',
+  'document.readScene': 'The saved view could not be loaded. Try another copy of this document.',
+  'document.readMissingAsset':
+    'A file this document needs is missing. Ask for a complete copy.',
+  'document.readTooLarge': 'This file is larger than DNAForge can open.',
+  'document.readNewer': 'This file needs a newer or compatible version of DNAForge.',
+  'document.readUnsupported': 'This format cannot be opened in DNAForge.',
+  'document.readPassword': 'This file is password-protected.',
+  'document.readRuntimeUnavailable': 'A component needed to open this file is unavailable.',
+  'document.readProjectUnavailable':
+    'This project is unavailable. Open the project or ask for access, then try again.',
+  'document.readChanged': 'The file changed while it was being checked. Try again.',
   'document.saveFailed': 'We couldn’t save your changes. Keep this file open and try again.',
   'document.renderFailed': 'We couldn’t display this sequence. Try opening it again.',
   'hosted.unavailable': 'This action is not available in the web app yet.',
@@ -913,6 +932,28 @@ export const USER_MESSAGES = {
   'failure.could-not-open-protein-run-comparison': 'Could not open protein run comparison.',
   'failure.copy-accepted':
     'We couldn’t finish copying the file. Check the destination before trying again.',
+  'assistant.nativeExecutableUnavailable':
+    'The assistant executable is unavailable. Check its installation and path in Settings.',
+  'assistant.nativeDnsFailure':
+    'The assistant could not resolve the provider’s hostname. Check your network connection and try again.',
+  'assistant.nativeRequestRejected':
+    'The provider rejected this request. Check the selected model and request, then try again.',
+  'assistant.nativeAdmissionRejected':
+    'The assistant could not start this request. Check the selected model or choose the provider default.',
+  'assistant.nativeCapacity':
+    'The provider is at capacity or rate-limiting requests. Wait a moment and try again.',
+  'assistant.nativeProviderError': 'The provider reported an error. Try again shortly.',
+  'assistant.nativeTimeout': 'The provider timed out. Try the request again.',
+  'assistant.nativeProcessExit':
+    'The assistant process exited before the turn finished. Try the request again.',
+  'assistant.nativeNoResponse': 'The assistant returned no response. Try the request again.',
+  'assistant.nativeCancelled': 'The provider cancelled this turn.',
+  'assistant.nativeStopped': 'The assistant stopped at your request.',
+  'assistant.nativeStopUnconfirmed': 'Stop was requested. The assistant did not confirm it.',
+  'assistant.nativeConnectionLost':
+    'The assistant lost its connection to the provider. Check your connection and try again.',
+  'assistant.nativeToolFailed':
+    'A required assistant tool did not complete. Try the request again.',
   'assistant.failed': 'The assistant could not complete that action. Try again.',
   'failure.could-not-target-this-reference': 'Could not target this reference.',
   'failure.could-not-open-this-reference': 'Could not open this reference.',
@@ -2524,9 +2565,9 @@ export const USER_MESSAGE_TEMPLATES = {
   'assistant.providerApi': '{provider} API',
   'assistant.routeTitle': '{route} / {detail}',
   'sequenceImport.plainFile':
-    '1 sequence file was kept as plain files: {names}. Open one to see why and convert it.',
+    'Kept {names} as a plain file in Files.',
   'sequenceImport.plainFiles':
-    '{count} sequence files were kept as plain files: {names}{more}. Open one to see why and convert it.',
+    'Kept {count} sequence files as plain files in Files ({names}{more}).',
   'sequenceImport.additionalFiles': ' and {count} more',
   'importResult.summary': '{summary}',
   'importResult.summaryIntoProject': '{summary} into "{project}"',

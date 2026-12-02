@@ -117,6 +117,7 @@ describe('useSequenceViewportSync', () => {
             );
           }
           if (nextLayout.rendererVisibility !== 'sequence') {
+            expect(setViewCenter).toHaveBeenCalledTimes(1);
             expect(setViewCenter).toHaveBeenLastCalledWith(expectedCenter - 1);
           }
           expect(result.current.lastViewportCenterRef.current).toBe(expectedCenter);
@@ -833,7 +834,7 @@ describe('useSequenceViewportSync', () => {
     expect(testState.workspaceViewer).toBeUndefined();
   });
 
-  it('publishes a positive WebGL restore lifecycle until all replay frames settle', () => {
+  it('settles the saved camera once when the map is ready', () => {
     (window as unknown as { __test: Record<string, unknown> }).__test = {};
     const callbacks: FrameRequestCallback[] = [];
     vi.stubGlobal(

@@ -23,7 +23,7 @@ import type {
   TrustedAssemblyAnnotationSceneV4,
 } from './types';
 import { createReferenceAssetsPlatformBridge } from './reference-assets';
-import { forwardGroup, type ClientOf } from '../shared/ipc/contract';
+import { forwardGroup } from '../shared/ipc/contract';
 import {
   packMolecularDocument,
   packedMolecularDocumentByteLength,

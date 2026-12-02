@@ -1,6 +1,6 @@
 import type { AnnotationRecord } from '@waypoint/genome-data';
 
-import { writePackedBpCoordinate } from '../overview/bp-coordinate-packing';
+import { bpCoordinateChunk, bpCoordinateDelta } from '../overview/bp-coordinate-packing';
 
 export interface AnnotationRecordVertices {
   bpStartChunk: Float32Array;
@@ -240,13 +240,21 @@ export function advanceAnnotationRecordVerticesJob(
       continue;
     }
     const recColor = colorForRecord?.(r, recIdx) ?? r.color ?? defaultColor;
+    const startBp = r.start;
+    const endBp = r.end;
+    const startChunk = bpCoordinateChunk(startBp);
+    const startDelta = bpCoordinateDelta(startBp);
+    const endChunk = bpCoordinateChunk(endBp);
+    const endDelta = bpCoordinateDelta(endBp);
     const recR = ((recColor >> 16) & 0xff) / 255;
     const recG = ((recColor >> 8) & 0xff) / 255;
     const recB = (recColor & 0xff) / 255;
     const center = lane * laneHeightPx + laneHeightPx / 2;
     for (let i = 0; i < 6; i++) {
-      writePackedBpCoordinate(r.start, bpStartChunk, bpStartDelta, vertex);
-      writePackedBpCoordinate(r.end, bpEndChunk, bpEndDelta, vertex);
+      bpStartChunk[vertex] = startChunk;
+      bpStartDelta[vertex] = startDelta;
+      bpEndChunk[vertex] = endChunk;
+      bpEndDelta[vertex] = endDelta;
       offsetCenter[vertex] = center;
       halfH[vertex] = halfHeightPx;
       xSide[vertex] = X_CORNERS[i];

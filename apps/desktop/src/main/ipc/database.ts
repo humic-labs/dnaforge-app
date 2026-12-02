@@ -1,4 +1,5 @@
 import { settleNativeChatMetrics } from '../agent-session/chat-completion-telemetry';
+import { takePreparedCatalogFile } from '../prepared-loose-catalog-files';
 import { withCatalogFileSource } from '../catalog-file-source-retention';
 import {
   listSavedEntityRowVersions,
@@ -767,7 +768,17 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
             withRendererDatabaseStatement(database, event.sender, () =>
               registerWorkspaceFileInDb(database, { ...input, contentHash }, sequenceFingerprint, admissionWitness)
             ),
-          (row) => row.id,()=>withRendererDatabaseStatement(database,event.sender,()=>{})
+          (row) => row.id,
+          () => withRendererDatabaseStatement(database, event.sender, () => {}),
+          input.metadata?.discoveredFrom === 'workspace-main-projection'
+            ? takePreparedCatalogFile(
+                database,
+                mutationToken,
+                input.workspaceRoot,
+                input.path,
+                input.fileKind
+              )
+            : undefined
         );
       };
       if (!input.workspaceRoot) {

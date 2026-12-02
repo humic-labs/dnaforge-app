@@ -14,7 +14,10 @@ export async function waitForInitialWorkspaceIndexing(page, paths) {
   }, paths);
 }
 
-export async function reloadNativePage(page, { timeoutMs = 60000, observe = () => {} } = {}) {
+export async function reloadNativePage(
+  page,
+  { timeoutMs = 60000, observe = () => {}, watchMain } = {}
+) {
   assert.ok(Number.isFinite(timeoutMs) && timeoutMs > 0, 'Reload needs a finite deadline');
   const startedAtMs = Date.now();
   const deadline = startedAtMs + timeoutMs;
@@ -37,6 +40,8 @@ export async function reloadNativePage(page, { timeoutMs = 60000, observe = () =
     return state;
   };
   let startup = null;
+  let main;
+  const controller = new AbortController();
   try {
     startup = await read();
     const previousLoadId = startup?.loadId;
@@ -45,23 +50,33 @@ export async function reloadNativePage(page, { timeoutMs = 60000, observe = () =
       'Native reload needs the current load identity'
     );
     await observe({ phase: 'before', startup });
+    main = watchMain?.({ previousLoadId, startedAtMs, deadline });
     await page.reload({ waitUntil: 'commit', timeout: remaining() });
-    while (true) {
-      remaining();
-      startup = await read();
-      remaining();
-      if (
-        typeof startup?.loadId === 'string' &&
-        startup.loadId.length > 0 &&
-        startup.loadId !== previousLoadId &&
-        startup.pageLoaded === true &&
-        startup.shellReady === true
-      ) {
-        await observe({ phase: 'after', startup });
-        return startup;
+    const pollRenderer = async () => {
+      while (!controller.signal.aborted) {
+        remaining();
+        const snapshot = await read();
+        if (controller.signal.aborted) return;
+        startup = snapshot;
+        remaining();
+        if (
+          typeof startup?.loadId === 'string' &&
+          startup.loadId.length > 0 &&
+          startup.loadId !== previousLoadId &&
+          startup.pageLoaded === true &&
+          startup.shellReady === true
+        )
+          return { startup };
+        main?.expectLoad(startup?.loadId);
+        await delay(Math.min(50, remaining()), undefined, { signal: controller.signal });
       }
-      await delay(Math.min(50, remaining()));
-    }
+    };
+    const observations = [pollRenderer(), expired];
+    if (main) observations.push(main.ready);
+    const result = await Promise.race(observations);
+    remaining();
+    await observe({ phase: 'after', ...result });
+    return result.startup;
   } catch (error) {
     await observe({
       phase: 'failed',
@@ -72,6 +87,8 @@ export async function reloadNativePage(page, { timeoutMs = 60000, observe = () =
     });
     throw error;
   } finally {
+    controller.abort();
+    main?.close();
     clearTimeout(timer);
   }
 }

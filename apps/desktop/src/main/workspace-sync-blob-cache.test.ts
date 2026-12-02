@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   captureWorkspaceSyncBlob,
+  prepareWorkspaceSyncBlob,
   materializeWorkspaceSyncFile,
   receiveWorkspaceSyncBlob,
   workspaceSyncBlobPath,
@@ -33,6 +34,45 @@ afterEach(async () => {
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
 describe('durable workspace sync blob cache', () => {
+  it('prepares private bytes and publishes only under current ownership', async () => {
+    const { root, cacheRoot } = await fixture();
+    const path = join(root, 'source');
+    await writeFile(path, 'valid');
+    const stage = await prepareWorkspaceSyncBlob(path, { cacheRoot, maxBytes: 5 });
+    const destination = await workspaceSyncBlobPath(stage.identity.sha256, cacheRoot);
+    await expect(lstat(destination)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(
+      stage.publish(() => {
+        throw new Error('ownership changed');
+      })
+    ).rejects.toThrow('ownership changed');
+    stage.discard();
+    expect(await readdir(cacheRoot)).toEqual([]);
+    const current = await prepareWorkspaceSyncBlob(path, { cacheRoot, maxBytes: 5 });
+    await current.publish(() => {});
+    current.discard();
+    expect(await readFile(destination, 'utf8')).toBe('valid');
+  });
+
+  it.each(['source', 'private copy'] as const)(
+    'refuses a replaced %s before publishing',
+    async (replaced) => {
+      const { root, cacheRoot } = await fixture();
+      const path = join(root, 'source');
+      await writeFile(path, 'valid');
+      const stage = await prepareWorkspaceSyncBlob(path, { cacheRoot, maxBytes: 5 });
+      const tmp = (await readdir(cacheRoot)).find((name) => name.startsWith('.capture-'))!;
+      const changed = replaced === 'source' ? path : join(cacheRoot, tmp);
+      await rm(changed);
+      await writeFile(changed, 'valid');
+      await expect(stage.publish(() => {})).rejects.toThrow('changed before publication');
+      stage.discard();
+      await expect(
+        lstat(await workspaceSyncBlobPath(stage.identity.sha256, cacheRoot))
+      ).rejects.toMatchObject({ code: 'ENOENT' });
+    }
+  );
+
   it('captures independent immutable bytes when a redundant streamed copy would fail', async () => {
     const { root, cacheRoot } = await fixture();
     const source = join(root, 'large.bin');

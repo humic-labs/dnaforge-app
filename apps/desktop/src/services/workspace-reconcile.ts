@@ -62,6 +62,7 @@ interface WorkspaceReconcileOptions {
 }
 
 interface ManagedWorkspaceReconcileMutationOptions {
+  prepareLooseSources?: boolean;
   signal?: AbortSignal;
   mutationToken?: string;
   waitForMutationAvailability?: boolean;
@@ -119,7 +120,7 @@ export async function withManagedWorkspaceReconcileMutation<T>(
       rootPath,
       (mutationToken) => operation(mutationToken, managedRepo),
       undefined,
-      { waitForAvailability: options.waitForMutationAvailability }
+      { waitForAvailability: options.waitForMutationAvailability, prepareLooseSources: !managedRepo && options.prepareLooseSources }
     );
   }
   return operation(options.mutationToken, managedRepo);

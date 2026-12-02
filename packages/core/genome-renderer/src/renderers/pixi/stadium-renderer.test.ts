@@ -1584,6 +1584,46 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     }
   });
 
+  it('keeps the on-screen bottom of a circular plasmid when a document divider narrows its pane', async () => {
+    const genome = { ...createGenome(), length: 2686, sequence: 'A'.repeat(2686) };
+    const state = {
+      ...createState(),
+      width: 1800,
+      height: 1778,
+      geometryHeight: 600,
+      centerStadiumOverview: true,
+      morph: 1,
+      zoom: 2.6117,
+      viewOffset: 0.03239,
+    };
+    const renderer = new PixiStadiumRenderer();
+    const app = {
+      stage: new Container(),
+      canvas: document.createElement('canvas'),
+    } as unknown as Application;
+    await renderer.init(app, genome, () => state);
+
+    for (const width of [1800, 877, 720, 1800]) {
+      state.width = width;
+      renderer.render(state);
+      const path = renderer.getCurrentPathMapper()!;
+      const opposite = (state.viewOffset + 0.5) * genome.length;
+      const bottom = path.backboneAt(opposite);
+      expect(bottom.x).toBeGreaterThan(0);
+      expect(bottom.x).toBeLessThan(width);
+      expect(bottom.y).toBeGreaterThan(0);
+      expect(bottom.y).toBeLessThan(state.height);
+      expect
+        .soft(path.viewEndBp - path.viewStartBp, 'visible annotation range at width ' + width)
+        .toBeGreaterThanOrEqual(genome.length);
+      expect
+        .soft(renderer.getRendererDebugSnapshot(), 'drawn ruler at width ' + width)
+        .toMatchObject({
+          ruler: { usedAnalyticCircle: true, window: { windowBp: genome.length } },
+        });
+    }
+  });
+
   it('draws a full circular ruler with an analytic circle instead of polygon chords', async () => {
     const state = createState();
     state.width = 800;
