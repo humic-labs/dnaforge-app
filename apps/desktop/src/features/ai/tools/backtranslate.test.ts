@@ -3,7 +3,10 @@ import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const opsMock = vi.hoisted(() => ({ queryLimsEntities: vi.fn() }));
-vi.mock('../../lims/operations', () => opsMock);
+vi.mock('../../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/operations')>()),
+  ...opsMock,
+}));
 
 const seqMock = vi.hoisted(() => ({ resolveAminoAcidSequence: vi.fn() }));
 vi.mock('../../lims/protein-sequence', () => seqMock);

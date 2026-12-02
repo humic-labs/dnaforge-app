@@ -16,7 +16,8 @@ const mocks = vi.hoisted(() => ({
   openLimsEntity: vi.fn(),
   navigateToRegistryEntity: vi.fn(),
 }));
-vi.mock('../../lims/operations', () => ({
+vi.mock('../../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/operations')>()),
   queryLimsEntities: mocks.queryLimsEntities,
   queryLimsRegistrySummaries: mocks.queryLimsRegistrySummaries,
   getLimsRegistryPreview: mocks.getLimsRegistryPreview,

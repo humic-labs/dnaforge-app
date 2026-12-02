@@ -13,7 +13,7 @@ describe('editable tab registration coverage', () => {
         (path) =>
           /\.tsx?$/.test(path) &&
           !/\.(test|spec)\./.test(path) &&
-          path !== 'shared/use-document-lifecycle.ts'
+          path !== 'hooks/use-document-lifecycle.ts'
       )
       .filter((path) =>
         /\b(?:useDocumentLifecycle|documentLifecycle\.register)\s*\(/.test(

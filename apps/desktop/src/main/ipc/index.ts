@@ -1,4 +1,5 @@
 import { registerEntityDiscoveryHandlers } from './entity-discovery';
+import { registerEntityReconcileHandlers } from './entity-reconcile';
 import { recoverComputeResult } from '../workspace-git/compute-result-recovery';
 import { configContract } from '../../shared/ipc/config.contract';
 import { registerGoogleSheetsHandlers } from './google-sheets';
@@ -191,6 +192,7 @@ export function registerAllIpcHandlers(deps: RegisterAllIpcHandlersDeps = {}): v
 
   registerDatabaseHandlers();
   registerEntityDiscoveryHandlers();
+  registerEntityReconcileHandlers();
   registerFilesystemHandlers();
   registerScientificDocumentHandlers();
   registerScientificObjectHandlers();

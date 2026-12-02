@@ -55,7 +55,8 @@ vi.mock('../../alignment-manager/public/variant-protein-measurement', async () =
     applyVariantProteinMeasurement: vi.fn(),
   };
 });
-vi.mock('../../structure-drawer/api/protein-identity', () => ({
+vi.mock('../../structure-drawer/api/protein-identity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../structure-drawer/api/protein-identity')>()),
   sha256Hex: () => 'reference-sha',
 }));
 vi.mock('../../structure-drawer/state/selected-codon-registry', () => ({

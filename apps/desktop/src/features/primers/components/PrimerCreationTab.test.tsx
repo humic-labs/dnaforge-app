@@ -87,7 +87,8 @@ vi.mock('../../../components/confirm-dialog-store', () => ({
   confirmDialog: commandMocks.confirmDialog,
 }));
 
-vi.mock('../../lims/operations', () => ({
+vi.mock('../../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/operations')>()),
   getLimsSchemas: commandMocks.listSchemas,
   getLimsEntityHistory: async () => [],
   queryLimsPendingRefs: async () => [],

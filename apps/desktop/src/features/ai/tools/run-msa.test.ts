@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const opsMock = vi.hoisted(() => ({ queryLimsEntities: vi.fn() }));
-vi.mock('../../lims/operations', () => opsMock);
+vi.mock('../../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/operations')>()),
+  ...opsMock,
+}));
 
 const seqMock = vi.hoisted(() => ({ resolveAminoAcidSequence: vi.fn() }));
 vi.mock('../../lims/protein-sequence', () => seqMock);

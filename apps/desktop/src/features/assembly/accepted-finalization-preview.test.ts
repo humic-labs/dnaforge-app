@@ -37,7 +37,8 @@ vi.mock('../../platform', () => ({
   platform: () => ({ fs: mockFs }),
 }));
 
-vi.mock('../lims/operations', () => ({
+vi.mock('../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lims/operations')>()),
   getLimsSchemas: vi.fn().mockResolvedValue([
     {
       schemaId: 'schema-entity-plasmid',

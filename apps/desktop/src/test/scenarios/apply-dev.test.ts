@@ -212,7 +212,8 @@ vi.mock('../reference-assembly-entry', () => ({
   referenceAssemblyEntryForTest: referenceAssemblyEntryForTestMock,
 }));
 
-vi.mock('../../features/ai/tools/compose-indexed-track-view', () => ({
+vi.mock('../../features/ai/tools/compose-indexed-track-view', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../features/ai/tools/compose-indexed-track-view')>()),
   composeIndexedTrackView: composeIndexedTrackViewMock,
 }));
 
