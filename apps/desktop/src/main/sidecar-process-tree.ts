@@ -36,7 +36,29 @@ function processTreePids(pid: number): number[] {
 }
 
 const ownedTrees = new WeakMap<ChildProcess, Map<number, string>>();
+const ownedWindowsChildren = new WeakSet<ChildProcess>();
 const activeStops = new WeakMap<ChildProcess, Promise<void>>();
+
+export function recordOwnedChildProcessTree(child: ChildProcess): void {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    ownedWindowsChildren.add(child);
+    return;
+  }
+  if (ownedTrees.has(child)) return;
+  const identities = new Map<number, string>();
+  try {
+    const pids = processTreePids(child.pid);
+    const current = processIdentities(pids);
+    for (const pid of pids) {
+      const identity = current.get(pid);
+      if (identity) identities.set(pid, identity);
+    }
+  } catch {
+    return;
+  }
+  ownedTrees.set(child, identities);
+}
 
 function processIdentities(pids: readonly number[]): Map<number, string> {
   if (pids.length === 0) return new Map();
@@ -60,6 +82,23 @@ function processIdentities(pids: readonly number[]): Map<number, string> {
 function sidecarProcessTree(child: ChildProcess): number[] {
   const original = ownedTrees.get(child);
   if (original) {
+    if (child.pid && child.exitCode === null && child.signalCode === null) {
+      const rootIdentity = original.get(child.pid);
+      if (rootIdentity) {
+        const currentRoot = processIdentities([child.pid]).get(child.pid);
+        if (currentRoot === rootIdentity) {
+          const discovered = processTreePids(child.pid);
+          const missing = discovered.filter((pid) => !original.has(pid));
+          if (missing.length > 0) {
+            const missingIdentities = processIdentities(missing);
+            for (const pid of missing) {
+              const identity = missingIdentities.get(pid);
+              if (identity) original.set(pid, identity);
+            }
+          }
+        }
+      }
+    }
     const current = processIdentities([...original.keys()]);
     return [...original.keys()].filter((pid) => current.get(pid) === original.get(pid));
   }
@@ -117,6 +156,7 @@ async function stopProcessTree(
       return;
     }
     if (child.exitCode !== null || child.signalCode !== null) {
+      if (ownedWindowsChildren.has(child)) return;
       throw new Error('[Sidecar] Cannot prove Windows process-tree shutdown after parent exit');
     }
     try {

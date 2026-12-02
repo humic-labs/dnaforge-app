@@ -29,6 +29,7 @@ export function parseEnvFile(content: string): Record<string, string> {
 }
 
 let _config: Record<string, string> | null = null;
+let _explicitApiPort = false;
 
 export interface RuntimeSidecarAuthority {
   readonly kind: 'e2e-owned';
@@ -111,11 +112,13 @@ export function loadConfig(
         `  Using defaults. If in a worktree, run: gw <task-name>`
     );
     _config = applyRuntimeSidecarAuthority({}, options?.runtimeSidecarAuthority);
+    _explicitApiPort = Boolean(_config.API_PORT);
     return _config;
   }
 
   const content = readFileSync(envLocalPath, 'utf8');
   _config = applyRuntimeSidecarAuthority(parseEnvFile(content), options?.runtimeSidecarAuthority);
+  _explicitApiPort = Boolean(_config.API_PORT);
   console.log(
     `[Config] Loaded from ${envLocalPath}:`,
     Object.keys(_config)
@@ -128,33 +131,71 @@ export function loadConfig(
 
 export function resetConfig(): void {
   _config = null;
+  _explicitApiPort = false;
   _portPromise = null;
+}
+
+export function isExplicitApiPort(): boolean {
+  return _explicitApiPort;
 }
 
 let _portPromise: Promise<void> | null = null;
 
-export function ensureApiPort(): Promise<void> {
+function allocateFreeLoopbackPort(): Promise<number> {
+  return new Promise<number>((resolve, reject) => {
+    const srv = createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const p = addr && typeof addr === 'object' ? addr.port : 0;
+      srv.close(() => (p ? resolve(p) : reject(new Error('[Config] could not get a free port'))));
+    });
+  });
+}
+
+export async function reallocateEphemeralApiPort(): Promise<boolean> {
+  if (!_config) {
+    throw new Error('[Config] loadConfig() must be called before reallocateEphemeralApiPort()');
+  }
+  if (_explicitApiPort) return false;
+  const port = await allocateFreeLoopbackPort();
+  _config.API_PORT = String(port);
+  console.log(`[Config] Reallocated ephemeral sidecar port ${port}`);
+  return true;
+}
+
+export function ensureApiPort(options?: { forceReallocate?: boolean }): Promise<void> {
+  if (options?.forceReallocate) {
+    if (!_config) {
+      return Promise.reject(
+        new Error('[Config] loadConfig() must be called before ensureApiPort()')
+      );
+    }
+    if (_explicitApiPort) return Promise.resolve();
+    const reallocation = reallocateEphemeralApiPort().then(() => undefined);
+    _portPromise = reallocation.catch((err) => {
+      if (_portPromise === reallocation) _portPromise = null;
+      throw err;
+    });
+    return _portPromise;
+  }
   if (_portPromise) return _portPromise;
-  _portPromise = (async () => {
+  const pending = (async () => {
     if (!_config) {
       throw new Error('[Config] loadConfig() must be called before ensureApiPort()');
     }
     if (_config.API_PORT) return;
-    const port = await new Promise<number>((resolve, reject) => {
-      const srv = createServer();
-      srv.once('error', reject);
-      srv.listen(0, '127.0.0.1', () => {
-        const addr = srv.address();
-        const p = addr && typeof addr === 'object' ? addr.port : 0;
-        srv.close(() => (p ? resolve(p) : reject(new Error('[Config] could not get a free port'))));
-      });
-    });
+    const port = await allocateFreeLoopbackPort();
     _config.API_PORT = String(port);
     console.log(
       `[Config] Per-instance sidecar port ${port} (no explicit API_PORT; ` +
         `eliminates fixed-:8000 cross-instance contention)`
     );
   })();
+  _portPromise = pending.catch((err) => {
+    if (_portPromise === pending) _portPromise = null;
+    throw err;
+  });
   return _portPromise;
 }
 
