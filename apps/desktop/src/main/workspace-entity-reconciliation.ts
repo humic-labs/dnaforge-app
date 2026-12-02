@@ -20,6 +20,7 @@ import {
   type SequencePackageDocument,
 } from '../db/sequence-package';
 import { readSequenceProductSummary } from '../db/entity-substrate/sequence-product-summary-runtime';
+import { PAGE_LOCATOR_PREFIX } from '../shared/catalog-projection-refs';
 import { contentFingerprint } from '../shared/content-fingerprint';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import {
@@ -346,14 +347,42 @@ async function reconcileNotebookFile(
 
   const outcome = runDatabase(() =>
     db.transaction(() => {
+      const locator = `${PAGE_LOCATOR_PREFIX}${id}`;
+      const previous = db
+        .prepare('SELECT locator, metadata FROM catalog_entities WHERE id = ?')
+        .get(id) as { locator: string; metadata: string | null } | undefined;
+      const metadata = previous?.metadata
+        ? JSON.parse(previous.metadata)
+        : { schema: NOTEBOOK_PACKAGE_SCHEMA };
+      if (
+        previous?.locator === `entity://notebook/${id}` &&
+        metadata?.schema === NOTEBOOK_PACKAGE_SCHEMA &&
+        readSynchronizedBase(db, sourceKey) !== null
+      ) {
+        db.prepare(
+          `UPDATE catalog_entities SET locator = @locator, storage_type = 'database'
+           WHERE id = @id AND type = 'notebook' AND workspace_id IS @workspaceId
+             AND storage_type = 'file' AND locator = @previousLocator
+             AND (@workspaceId IS NULL OR EXISTS (SELECT 1 FROM catalog_entity_files
+               WHERE entity_id = @id AND workspace_id = @workspaceId AND path = @packagePath
+                 AND file_kind = 'waypoint-notebook' AND status = 'current'))
+             AND NOT EXISTS (SELECT 1 FROM catalog_entities WHERE locator = @locator)`
+        ).run({
+          id,
+          locator,
+          previousLocator: previous.locator,
+          workspaceId: owner.id,
+          packagePath,
+        });
+      }
       const existingCatalog = registerCatalogEntityInDb(db, {
         id,
         type: 'notebook',
         name: doc.title,
-        locator: `entity://notebook/${id}`,
-        storageType: 'file',
+        locator,
+        storageType: 'database',
         workspaceRoot: owner.id != null ? workspaceRoot : null,
-        metadata: { schema: NOTEBOOK_PACKAGE_SCHEMA },
+        metadata,
       });
       if (owner.id != null) {
         bindCatalogEntityFileInDb(db, {
