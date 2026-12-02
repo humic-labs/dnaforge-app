@@ -52,7 +52,10 @@ import type { DestructiveFileConfirmRequest } from '../../shared/agent-confirm-t
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { RequestAgentUserInput } from './agent-user-input-adapters';
 import { answerClaudeAskUserQuestion, answerClaudePlanDecision } from './agent-user-input-adapters';
-import type { AgentShellSupervision } from '../../shared/agent-runtime-ipc';
+import type {
+  AgentProviderInputLimit,
+  AgentShellSupervision,
+} from '../../shared/agent-runtime-ipc';
 import {
   claudeSessionPermissionMode,
   codexProfile,
@@ -76,6 +79,8 @@ import {
 } from './local-codex-app-server';
 import { collectCodexModelCatalog, validateModelSelection } from './model-catalog';
 import { createGrokSessionTraceProjector, openGrokAcpClient, runGrokAcpTurn } from './grok-acp';
+import { AppServerSupervisorError } from '../hosted-codex/app-server-supervisor';
+import { isProviderContextError } from './provider-input-limit';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -106,6 +111,7 @@ export interface QueryResult {
   error?: string;
   failureReason?: 'admission_rejected';
   failure?: NativeTurnFailure;
+  providerInputLimit?: AgentProviderInputLimit;
   durationMs: number;
   stopState?: 'completed' | 'failed' | 'cancelled' | 'stop_requested';
   providerConversationId?: string;
@@ -463,6 +469,7 @@ export async function queryClaudeCode(
   let terminalFailure: { failure: NativeTurnFailure; error: string } | undefined;
   let completedTool = false;
   const { query } = await import('@anthropic-ai/claude-agent-sdk');
+  let contextExceeded = false;
   let confinement: AgentProcessConfinement | null = null;
   try {
     confinement = await prepareManagedAgentProcessConfinement({
@@ -772,6 +779,14 @@ export async function queryClaudeCode(
           }
         }
       }
+      if (message.type === 'result') {
+        contextExceeded ||=
+          message.terminal_reason === 'prompt_too_long' ||
+          (message.is_error &&
+            (message.subtype === 'success' ? [message.result] : (message.errors ?? [])).some(
+              isProviderContextError
+            ));
+      }
       if (m.type === 'result') {
         receivedResult = true;
         if (typeof m.result === 'string' && m.result.trim().length > 0) resultText.push(m.result);
@@ -797,19 +812,24 @@ export async function queryClaudeCode(
         ok: false,
         text: '',
         ...terminalFailure,
+        ...(contextExceeded ? { providerInputLimit: 'context-window' as const } : {}),
         durationMs: Date.now() - start,
         stopState: 'failed',
         providerConversationId,
       };
     }
     const failed = failedTraceEvent(traceEvents);
-    if (failed) {
+    const failureMessage = contextExceeded
+      ? 'The request exceeds the Claude model context window.'
+      : (failed?.display.text ?? failed?.display.title);
+    if (failureMessage) {
       return {
         transport: 'claude-agent-sdk',
+        ...(contextExceeded ? { providerInputLimit: 'context-window' as const } : {}),
         ok: false,
         text: '',
-        error: failed.display.text ?? failed.display.title,
-        failure: claudeTurnError(assistantError, failed.diagnostic ?? ''),
+        error: failureMessage,
+        failure: claudeTurnError(assistantError, failed?.diagnostic ?? failureMessage),
         durationMs: Date.now() - start,
         stopState: 'failed',
         ...(providerConversationId ? { providerConversationId } : {}),
@@ -840,16 +860,20 @@ export async function queryClaudeCode(
         providerConversationId ?? options.providerConversationId
       );
     }
+    const error = err instanceof Error ? err.message : String(err);
     return {
       transport: 'claude-agent-sdk',
       ok: false,
       text: '',
-      error: terminalFailure?.error ?? (err instanceof Error ? err.message : String(err)),
+      error: contextExceeded ? error : (terminalFailure?.error ?? error),
       failure:
         terminalFailure?.failure ??
         (assistantError
           ? claudeTurnError(assistantError, err instanceof Error ? err.message : '')
           : nativeProviderError(err, stage)),
+      ...(contextExceeded || isProviderContextError(error)
+        ? { providerInputLimit: 'context-window' as const }
+        : {}),
       durationMs: Date.now() - start,
       stopState: 'failed',
       ...(providerConversationId ? { providerConversationId } : {}),
@@ -1166,6 +1190,7 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
             text: '',
             error: result.error ?? 'The Codex turn failed.',
             failure: result.failure ?? codexProviderError(result.error, 'provider_stream'),
+            ...(result.providerInputLimit ? { providerInputLimit: result.providerInputLimit } : {}),
             durationMs: Date.now() - start,
             stopState: 'failed',
             providerConversationId,
@@ -1305,6 +1330,9 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
           text: '',
           error: streamedFailure?.error ?? failed.display.text ?? failed.display.title,
           failure: streamedFailure?.failure ?? codexProviderError(failed.diagnostic, stage),
+          ...(isProviderContextError(failed.diagnostic)
+            ? { providerInputLimit: 'context-window' as const }
+            : {}),
           durationMs: Date.now() - start,
           stopState: 'failed',
           ...(providerConversationId ? { providerConversationId } : {}),
@@ -1347,6 +1375,11 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       error: streamedFailure?.error ?? (err instanceof Error ? err.message : String(err)),
       failure: streamedFailure?.failure ?? codexProviderError(err, stage),
       durationMs: Date.now() - start,
+      ...(err instanceof AppServerSupervisorError && err.inputTooLarge
+        ? { providerInputLimit: 'request-size' as const }
+        : isProviderContextError(err instanceof Error ? err.message : null)
+          ? { providerInputLimit: 'context-window' as const }
+          : {}),
       stopState: 'failed',
       ...(providerConversationId ? { providerConversationId } : {}),
     };

@@ -13,12 +13,19 @@ const { readChatComposerDraft, writeChatComposerDraft } = vi.hoisted(() => ({
 
 vi.mock('../../db/chat-composer-draft', () => ({ readChatComposerDraft, writeChatComposerDraft }));
 
-function DraftHarness({ conversationId }: { conversationId: string }) {
+function DraftHarness({
+  conversationId,
+  ...refusal
+}: Pick<
+  Parameters<typeof useConversationComposerDraft>[0],
+  'refusedMessage' | 'refusedReferenceIds' | 'referenceMap'
+> & { conversationId: string }) {
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<AttachedFile[]>([]);
   const [references, setReferences] = useState<DBEntityReference[]>([]);
   useConversationComposerDraft({
     conversationId,
+    ...refusal,
     text,
     attachments,
     references,
@@ -75,6 +82,108 @@ describe('useConversationComposerDraft', () => {
       resolveRead({ text: 'Old', references: [], attachments: [] });
     });
     expect(input).toHaveValue('Newer typing');
+  });
+
+  it('preserves a newer saved draft when a previous refusal hydrates before disk', async () => {
+    let resolveRead!: (draft: unknown) => void;
+    readChatComposerDraft.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRead = resolve;
+        })
+    );
+    const before = {
+      id: 'refusal',
+      role: 'user' as const,
+      createdAt: 1,
+      content: 'Refused original',
+    };
+    render(
+      <DraftHarness
+        conversationId="restart"
+        refusedMessage={before}
+        refusedReferenceIds={[]}
+        referenceMap={new Map()}
+      />
+    );
+    await act(async () => {
+      resolveRead({ text: 'Newer saved edit', attachments: [], references: [] });
+    });
+    expect(screen.getByTestId('draft-input')).toHaveValue('Newer saved edit');
+    expect(
+      writeChatComposerDraft.mock.calls.some(([, draft]) => draft?.text === before.content)
+    ).toBe(false);
+  });
+
+  it('recovers a refusal when switching from another conversation with a draft', async () => {
+    const first = render(<DraftHarness conversationId="first" />);
+    fireEvent.change(screen.getByTestId('draft-input'), { target: { value: 'Independent edit' } });
+    const rejected = {
+      id: 'other-refusal',
+      role: 'user' as const,
+      createdAt: 1,
+      content: 'Refused second input',
+    };
+    first.rerender(
+      <DraftHarness
+        conversationId="second"
+        refusedMessage={rejected}
+        refusedReferenceIds={[]}
+        referenceMap={new Map()}
+      />
+    );
+    await waitFor(() => expect(screen.getByTestId('draft-input')).toHaveValue(rejected.content));
+    expect(useChatStore.getState().composerDrafts.get('first')?.text).toBe('Independent edit');
+  });
+
+  it('recovers refused input with its reference and attachment after hydration and yields to edits', () => {
+    const refused = {
+      id: 'refused-user',
+      role: 'user' as const,
+      createdAt: 1,
+      content: '  雪' + 'Δ'.repeat(33_000) + ' fin  ',
+      attachments: [
+        { id: 'file-1', name: 'note.txt', path: '/test/note.txt', size: 2, content: 'hi' },
+      ],
+    };
+    const ref = {
+      id: 'ref-1',
+      entity_type: 'sequence',
+      display_label: 'My selection',
+      locator: 'test',
+      data: null,
+      deep_link_params: null,
+      source: 'test',
+      status: 'created',
+      workspace_scope: null,
+      created_at: 1,
+      updated_at: 1,
+    } satisfies DBEntityReference;
+    const normal = <DraftHarness conversationId="one" />;
+    const recovered = (
+      <DraftHarness
+        conversationId="one"
+        refusedMessage={refused}
+        refusedReferenceIds={[ref.id]}
+        referenceMap={new Map([[ref.id, ref]])}
+      />
+    );
+    const first = render(normal);
+    first.rerender(recovered);
+    expect(screen.getByTestId('draft-input')).toHaveValue(refused.content);
+    expect(screen.getByTestId('reference-labels')).toHaveTextContent(ref.display_label);
+    expect(screen.getByTestId('attachment-names')).toHaveTextContent('note.txt');
+    first.unmount();
+    useChatStore.setState(useChatStore.getInitialState(), true);
+    const restarted = render(<StrictMode>{recovered}</StrictMode>);
+    expect(screen.getByTestId('draft-input')).toHaveValue(refused.content);
+    restarted.unmount();
+    useChatStore.setState(useChatStore.getInitialState(), true);
+    const withNewerInput = render(normal);
+    fireEvent.change(screen.getByTestId('draft-input'), { target: { value: 'a newer draft' } });
+    withNewerInput.rerender(recovered);
+    expect(screen.getByTestId('draft-input')).toHaveValue('a newer draft');
+    expect(screen.getByTestId('reference-labels')).toBeEmptyDOMElement();
   });
 
   it('restores drafts without a Strict Mode cleanup erasing them', async () => {

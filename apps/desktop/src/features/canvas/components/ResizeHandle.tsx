@@ -9,8 +9,12 @@ export function ResizeHandle({ direction }: ResizeHandleProps) {
 
   return (
     <Separator
+      onPointerDown={(event) => {
+        if (event.isPrimary && event.button === 0)
+          event.currentTarget.setPointerCapture(event.pointerId);
+      }}
       className={`
-        group relative
+        document-pane-divider group relative
         ${isHorizontal ? 'h-1 cursor-row-resize' : 'w-1 cursor-col-resize'}
         bg-border hover:bg-accent/50 active:bg-accent
         transition-colors duration-150

@@ -32,6 +32,7 @@ import { getDb } from '../ipc/database';
 import type { DestructiveFileConfirmRequest } from '../../shared/agent-confirm-types';
 import type { RequestAgentUserInput } from '../agent-sdk/agent-user-input-adapters';
 import type {
+  AgentProviderInputLimit,
   AgentScheduleCancelResultShape,
   AgentScheduleRecordShape,
   AgentSessionCancelResultShape,
@@ -114,8 +115,6 @@ import type {
   RuntimeReleaseChannel,
 } from './types';
 
-export const AGENT_SESSION_PROMPT_BYTE_CAP = 64 * 1024;
-
 type QueryExecutor = (
   prompt: string,
   options: QueryOptions
@@ -124,6 +123,8 @@ type QueryExecutor = (
   text: string;
   error?: string;
   failure?: NativeTurnFailure;
+  failureReason?: 'admission_rejected';
+  providerInputLimit?: AgentProviderInputLimit;
   durationMs: number;
   stopState?: ProviderTerminalState;
   providerConversationId?: string;
@@ -436,6 +437,17 @@ export class AgentSessionManager {
 
   recoverInterruptedSessions(): number {
     const now = this.now();
+    this.db
+      .prepare(
+        `
+          UPDATE chat_turns
+          SET status = 'interrupted',
+              terminal_reason = 'App restarted before the turn completed.',
+              completed_at = COALESCE(completed_at, ?)
+          WHERE status = 'running'
+        `
+      )
+      .run(now);
     const staleSessions = this.db
       .prepare(
         `SELECT id, turn_id, provider, status, provider_conversation_id, started_at,
@@ -536,19 +548,6 @@ export class AgentSessionManager {
     }
     if (typeof request.prompt !== 'string' || request.prompt.length === 0) {
       throw new Error('agentSession:start requires a non-empty prompt.');
-    }
-    if (Buffer.byteLength(request.prompt, 'utf8') > AGENT_SESSION_PROMPT_BYTE_CAP) {
-      throw new Error(
-        `agentSession:start prompt exceeds ${AGENT_SESSION_PROMPT_BYTE_CAP}-byte cap.`
-      );
-    }
-    if (
-      request.continuationPrompt &&
-      Buffer.byteLength(request.continuationPrompt, 'utf8') > AGENT_SESSION_PROMPT_BYTE_CAP
-    ) {
-      throw new Error(
-        `agentSession:start continuationPrompt exceeds ${AGENT_SESSION_PROMPT_BYTE_CAP}-byte cap.`
-      );
     }
     if (
       request.workspaceGrounding !== 'required' &&
@@ -1045,6 +1044,9 @@ export class AgentSessionManager {
         text: result.text,
         error: failure && isGenuineFailure ? nativeFailureMessage(failure) : userError,
         ...(failure ? { failure } : {}),
+        ...(isGenuineFailure && result.providerInputLimit
+          ? { providerInputLimit: result.providerInputLimit }
+          : {}),
         durationMs: result.durationMs,
         stopState: terminal,
         lastTraceSequence,

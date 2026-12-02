@@ -29,6 +29,7 @@ import {
   toolbarToggleClass,
   UI_PRIMARY_BUTTON_CLASS,
   UI_PROSE_WRAP_CLASS,
+  UI_RANGE_INPUT_CLASS,
   UI_READONLY_FIELD_CLASS,
   UI_SECONDARY_BUTTON_CLASS,
   UI_COMPACT_SECONDARY_BUTTON_CLASS,
@@ -107,6 +108,19 @@ export const TextField = forwardRef<
     />
   );
 });
+
+export function RangeInput(
+  props: Omit<ComponentPropsWithoutRef<'input'>, 'type' | 'className' | 'style'>
+) {
+  return (
+    <input
+      {...withoutAppearance(props)}
+      type="range"
+      data-ui-control="range"
+      className={UI_RANGE_INPUT_CLASS}
+    />
+  );
+}
 
 export function TextArea({
   monospace = false,

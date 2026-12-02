@@ -17,6 +17,11 @@ import type {
 } from '../native-dirty-documents';
 import type { LegacySequenceDraft, LegacySequenceDraftRetention } from '../sequence-document';
 import type { AdmittedTextFileReadRequest } from '../admitted-file-read';
+import type {
+  IndexedFastaSourcePositionRequest,
+  SequenceTextRangeRequest,
+  SequenceTextRangeResult,
+} from '../sequence-text-range';
 import type { TextFileAtomicWriteInput } from '../text-file-atomic';
 import type {
   SequenceDocumentHistoryInput,
@@ -88,6 +93,8 @@ export const fsContract = defineGroup('fs', {
   >(),
   readFile: invoke<[path: string], Uint8Array>(),
   readFileBounded: invoke<[path: string, maxBytes: number], Uint8Array>(),
+  readSequenceTextRange: invoke<[input: SequenceTextRangeRequest], SequenceTextRangeResult>(),
+  mapIndexedFastaSourcePosition: invoke<[input: IndexedFastaSourcePositionRequest], number | null>(),
   sha256File: invoke<[path: string], string>(),
   writeTextFile: invoke<
     [path: string, content: string, options?: { append?: boolean }, mutationToken?: string],

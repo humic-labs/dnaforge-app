@@ -64,6 +64,7 @@ export interface FilesystemContextMenuState {
   isNotebookPackage?: boolean;
   packageKind?: DocumentPackageKind;
   sequenceDocument?: ManagedSequenceDocumentRef;
+  documentAvailability?: FileEntry['documentAvailability'];
   isRootFolder: boolean;
   pinned: boolean;
 }
