@@ -20,7 +20,7 @@ import {
 import { supportsMolecularDocumentExtension } from '../shared/molecular-document-extensions';
 import { readMolecularDocumentContent } from '../shared/molecular-document-reader';
 import { DocumentReadError } from '../shared/document-read-failure';
-import { isMolecularDocumentFile } from '../shared/document-availability';
+import { isMolecularDocumentFile } from '../utils/fileTypes';
 import { inspectBoundedWorkspaceFile } from './benchling-migration/bounded-workspace-file';
 import {
   canonicalWorkspacePath,

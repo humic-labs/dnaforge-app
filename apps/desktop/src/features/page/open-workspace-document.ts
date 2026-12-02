@@ -5,7 +5,7 @@ import { withWorkspaceArtifactOpen } from '../../services/workspace-artifact-ope
 import { isWorkspaceMutationBusyError } from '../../services/workspace-mutation-transaction';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { documentReadError, documentReadReason } from '../../shared/document-read-failure';
-import { typedDocumentKindForPath } from '../../shared/document-availability';
+import { typedDocumentKindForPath } from '../../utils/fileTypes';
 import { usePageStore } from './store';
 import { openDesignDocument } from '../design/open-design-document';
 import { presentDocument } from '../canvas/present-document';

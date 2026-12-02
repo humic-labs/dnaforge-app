@@ -1,5 +1,6 @@
 import { TABULAR_DATA_EXTENSIONS } from '../shared/tabular-file-types';
 import {
+  ENTITY_RECORD_ARTIFACT_SUFFIX,
   TRACK_VIEW_FILE_SUFFIX,
   MOLECULAR_DOCUMENT_FILE_SUFFIX,
   TREE_HIDDEN_COMPOUND_SUFFIXES,
@@ -11,6 +12,8 @@ import {
 } from '../shared/scientific-file-types';
 import { scientificPackageKindForMetaPath } from '../shared/scientific-package';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
+import { SEQUENCE_PACKAGE_META_ALIASES } from '../shared/sequence-package-contract';
+import type { TypedDocumentKind } from '../shared/document-availability';
 
 export { getStructureFileFormat, type StructureFileFormat } from '../shared/scientific-file-types';
 
@@ -217,6 +220,46 @@ export function getTabTypeForFile(path: string) {
   }
 
   return 'text';
+}
+
+export function isMolecularDocumentFile(path: string): boolean {
+  return path.toLowerCase().endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX);
+}
+
+export function typedDocumentKindForPath(path: string): TypedDocumentKind | undefined {
+  const normalized = path.toLowerCase().replace(/\\/g, '/');
+  if (isMolecularDocumentFile(normalized)) return 'molecular-document';
+  if (normalized.endsWith(ENTITY_RECORD_ARTIFACT_SUFFIX)) return 'entity';
+  if (normalized.endsWith(TRACK_VIEW_FILE_SUFFIX)) return 'track-view';
+  if (normalized.endsWith('.wpselection.json')) return 'selection';
+  if (normalized.endsWith('.dnaforge-protocol-run.json')) return 'protocol-run';
+  if (normalized.endsWith('.dnaforge-protocol.json')) return 'protocol';
+  const scientific = scientificPackageKindForMetaPath(normalized);
+  if (scientific) return scientific;
+  if (isForgePackageMetaPath(normalized, 'table.json')) return 'table-package';
+  if (SEQUENCE_PACKAGE_META_ALIASES.some((name) => isForgePackageMetaPath(normalized, name)))
+    return 'sequence-package';
+  const tab = getTabTypeForFile(normalized);
+  switch (tab) {
+    case 'page':
+      return 'notebook';
+    case 'design':
+    case 'primer':
+    case 'structure':
+    case 'sequence':
+    case 'protein':
+    case 'pdf':
+    case 'image':
+    case 'table':
+    case 'html':
+      return tab;
+    default:
+      return undefined;
+  }
+}
+
+export function isTypedDocumentCandidate(path: string): boolean {
+  return typedDocumentKindForPath(path) !== undefined;
 }
 
 export function isBiologyFile(path: string): boolean {

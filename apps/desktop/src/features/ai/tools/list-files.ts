@@ -20,10 +20,10 @@ import { checkDocumentOpen } from '../../document-opening/public/availability';
 import { detectDocumentPackage } from '../../../shared/document-package';
 import {
   documentAvailabilitySchema,
-  isTypedDocumentCandidate,
   type DocumentAvailability,
   type DocumentAvailabilityRequest,
 } from '../../../shared/document-availability';
+import { isTypedDocumentCandidate } from '../../../utils/fileTypes';
 
 const BIOLOGY_EXTENSIONS = new Set(['gb', 'gbk', 'genbank', 'fasta', 'fa', 'fas', 'fna', 'seq']);
 const MAX_BIOLOGY_SEARCH_BYTES = 256 * 1024;

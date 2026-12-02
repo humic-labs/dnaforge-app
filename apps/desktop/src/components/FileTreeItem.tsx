@@ -15,7 +15,7 @@ import {
   iconForEntityKind,
 } from './icons/entity-icon-registry';
 import { TreeRow } from '../shared/components/tree/TreeRow';
-import { getFileIconCategory, getTabTypeForFile } from '../utils/fileTypes';
+import { getFileIconCategory, getTabTypeForFile, isTypedDocumentCandidate } from '../utils/fileTypes';
 import { TREE_HIDDEN_COMPOUND_SUFFIXES } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import type { FileSelectionIntent } from './fileBrowserTypes';
 import type { FileBrowserTreeEntry } from './fileBrowserTypes';
@@ -24,7 +24,7 @@ import { isApplePlatform } from './menuShortcuts';
 import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isHostedBrowserRuntime } from '../utils/environment';
 import { isSupportedSequencePath } from '../shared/scientific-file-types';
-import { canOpenDocument, isTypedDocumentCandidate } from '../shared/document-availability';
+import { canOpenDocument } from '../shared/document-availability';
 import { useDocumentAvailability } from '../features/document-opening/useDocumentAvailability';
 
 interface FileTreeItemProps {

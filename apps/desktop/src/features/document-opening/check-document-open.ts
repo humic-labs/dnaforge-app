@@ -1,12 +1,12 @@
 import { platform } from '../../platform';
 import { findWorkspaceRootForPath } from '../../db/workspace-catalog';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import {
-  isTypedDocumentCandidate,
-  type DocumentAvailability,
-  type DocumentAvailabilityRequest,
-  type LiteralDocumentKind,
+import type {
+  DocumentAvailability,
+  DocumentAvailabilityRequest,
+  LiteralDocumentKind,
 } from '../../shared/document-availability';
+import { isTypedDocumentCandidate } from '../../utils/fileTypes';
 import {
   blockedDocument,
   DocumentReadError,

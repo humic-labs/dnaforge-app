@@ -1,6 +1,10 @@
 import { isSourceDocumentMarkerPath } from '../../shared/source-document-package';
 import { isFastaSource, isPreservedFasta } from '../../shared/preserved-fasta';
-import { getTabTypeForFile } from '../../utils/fileTypes';
+import {
+  getTabTypeForFile,
+  isMolecularDocumentFile,
+  typedDocumentKindForPath,
+} from '../../utils/fileTypes';
 import { isAdoptableMarkdownPath } from '../../shared/markdown-notebook';
 import { platform } from '../../platform';
 import { findWorkspaceRootForPath } from '../../db/workspace-catalog';
@@ -19,11 +23,7 @@ import type { OpenDocumentRequest, OpenFileDocumentRequest } from './types';
 import { registerPendingReadableContent } from '../../lib/readable-content-telemetry';
 import { beginPdfRead } from '../pdf/public/telemetry';
 import { TRACK_VIEW_SUFFIX } from '../../shared/track-view';
-import {
-  isLiteralDocumentKind,
-  isMolecularDocumentFile,
-  typedDocumentKindForPath,
-} from '../../shared/document-availability';
+import { isLiteralDocumentKind } from '../../shared/document-availability';
 import {
   documentReadError,
   documentReadReason,

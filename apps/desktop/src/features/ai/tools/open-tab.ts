@@ -13,7 +13,7 @@ import { resolveMultiRootPath } from './path-utils';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { openTabSchema, type OpenTabInput } from './open-tab-schema';
 import { looksLikeWorkspacePath } from '../../../shared/resolve-entity-path';
-import { isMolecularDocumentFile, isTypedDocumentCandidate } from '../../../shared/document-availability';
+import { isMolecularDocumentFile, isTypedDocumentCandidate } from '../../../utils/fileTypes';
 import { checkDocumentOpen } from '../../document-opening/public/availability';
 import { findWorkspaceRootForPath } from '../../../db/workspace-catalog';
 import { userMessage } from '@waypoint/user-messages';

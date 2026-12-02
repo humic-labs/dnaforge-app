@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REGISTRY_FILE_TYPES } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import { SUPPORTED_SEQUENCE_EXTENSIONS } from './scientific-file-types';
-import { typedDocumentKindForPath } from './document-availability';
+import { typedDocumentKindForPath } from '../utils/fileTypes';
 import { blockedDocument, DocumentReadError } from './document-read-failure';
 
 describe('document opening inventory', () => {

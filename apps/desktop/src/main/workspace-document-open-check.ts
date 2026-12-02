@@ -2,7 +2,6 @@ import type Database from 'better-sqlite3';
 import { readdir } from 'node:fs/promises';
 import { dirname, extname } from 'node:path';
 import {
-  typedDocumentKindForPath,
   isLiteralDocumentKind,
   type DocumentAvailabilityProbe,
   type DocumentAvailabilityRequest,
@@ -12,7 +11,7 @@ import { blockedDocument, DocumentReadError } from '../shared/document-read-fail
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
 import { isLargeFastqForTextPreview } from '../shared/text-file-limits';
-import { isBinaryContent } from '../utils/fileTypes';
+import { isBinaryContent, typedDocumentKindForPath } from '../utils/fileTypes';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { isFastaSource, isPreservedFasta } from '../shared/preserved-fasta';
 import { createDocumentOpenSource, documentOpenPath } from './document-open-source';

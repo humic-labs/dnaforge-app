@@ -2,7 +2,7 @@ import type { FilesystemStat } from '../../shared/filesystem-stat';
 import { isLargeFastqForTextPreview } from '../../shared/text-file-limits';
 import { detectDocumentPackage, type DocumentPackageIo } from '../../shared/document-package';
 import type { DocumentTarget } from './types';
-import { typedDocumentKindForPath } from '../../shared/document-availability';
+import { typedDocumentKindForPath } from '../../utils/fileTypes';
 
 interface FilesystemDocumentIo extends DocumentPackageIo {
   stat(path: string): Promise<Pick<FilesystemStat, 'isFile' | 'isDirectory' | 'size'>>;
