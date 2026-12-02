@@ -1076,7 +1076,12 @@ export async function stopCadence(page, expectedDeltaY) {
   }, expectedDeltaY);
 }
 
-async function wheelGesture(page, cdp, { deltaY, modifiers = 0 }, collector = {}) {
+async function wheelGesture(
+  page,
+  cdp,
+  { deltaY, modifiers = 0, captureInputReplies = false },
+  collector = {}
+) {
   Object.assign(collector, {
     clock: 'nodeMonotonicMs',
     lastDispatchMs: null,
@@ -1091,19 +1096,33 @@ async function wheelGesture(page, cdp, { deltaY, modifiers = 0 }, collector = {}
   const inputStartEpochMs = await startCadence(page);
   const started = performance.now();
   const requests = [];
+  const dispatches = captureInputReplies ? [] : null;
+  if (dispatches) {
+    collector.nodeTimeOriginEpochMs = performance.timeOrigin;
+    collector.dispatches = dispatches;
+  }
   let finalInput = started;
   for (let index = 0; index < 120; index += 1) {
     const scheduled = started + index * 10;
     if (performance.now() < scheduled) await delay(scheduled - performance.now());
     finalInput = performance.now();
+    const reply = cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x,
+      y,
+      deltaX: 0,
+      deltaY,
+      modifiers,
+    });
+    if (!dispatches) {
+      requests.push(reply);
+      continue;
+    }
+    const dispatch = { sentMs: finalInput, repliedMs: null };
+    dispatches.push(dispatch);
     requests.push(
-      cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseWheel',
-        x,
-        y,
-        deltaX: 0,
-        deltaY,
-        modifiers,
+      reply.finally(() => {
+        dispatch.repliedMs = performance.now();
       })
     );
   }
@@ -1305,6 +1324,9 @@ export async function runPileupPerformanceJourney({
       }
       const inputRetention = { label };
       report.diagnostics.inputs.push(inputRetention);
+      if (activeTrace?.token?.captureInputReplies) {
+        options = { ...options, captureInputReplies: true };
+      }
       return wheelGesture(page, cdp, options, inputRetention);
     };
     const finishInput = async (input) => {

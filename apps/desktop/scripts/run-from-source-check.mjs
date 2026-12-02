@@ -174,14 +174,15 @@ try {
     let diagnosticSession;
     let actionTracingContext;
     let runtimeApplicationRoot;
+    const diagnosticPhase = 'pan-44000bp-return';
     const instrumentation =
       process.env.PILEUP_PERFORMANCE_DIAGNOSTICS === '1' || process.env.RUNNER_DEBUG === '1'
         ? {
             qualification: false,
             cpuSamplingIntervalUs: 1000,
-            tracePhases: ['cold-open-4000bp', 'zoom-26612bp'],
-            traceStartup: 'after-fixture-admission-before-cold-open',
-            traceCategories: ['CPU', 'GC', 'GPU', 'compositor'],
+            tracePhases: [diagnosticPhase],
+            traceStartup: 'before-selected-wheel-gesture',
+            traceCategories: ['input', 'CPU', 'GC', 'GPU', 'compositor'],
             networkScope: 'whole-journey',
             actionabilityScope: 'whole-journey-call-log-only',
           }
@@ -258,6 +259,7 @@ try {
           const trace = createPileupNativeTrace({
             output: path.join(evidenceDirectory, 'diagnostic'),
             diagnosticOnly: true,
+            diagnosticPhase,
           });
           nativeTrace = Object.fromEntries(
             ['beginJourney', 'start', 'stop', 'finishJourney'].map((method) => [

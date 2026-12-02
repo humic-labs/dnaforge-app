@@ -18,6 +18,7 @@ async function fixture({
   dataLossOccurred = false,
   missingMarker = false,
   diagnosticOnly = false,
+  diagnosticPhase,
 } = {}) {
   const output = await mkdtemp(path.join(tmpdir(), 'pileup-trace-lifecycle-'));
   directories.push(output);
@@ -59,7 +60,7 @@ async function fixture({
       return cdp.now;
     },
   };
-  const capture = createPileupNativeTrace({ output, refreshHz: 120, diagnosticOnly });
+  const capture = createPileupNativeTrace({ output, refreshHz: 120, diagnosticOnly, diagnosticPhase });
   async function gesture(label, droppedAt = null) {
     const token = await capture.start({ label, cdp, page });
     if (!token) return null;
@@ -196,6 +197,29 @@ test('prearms the bounded first-zoom diagnostic before input without per-gesture
   assert.equal(f.cdp.calls.filter((call) => call.method === 'Profiler.start').length, 1);
   assert.equal(result.status, 'unqualified');
   assert.ok(result.failures.includes('diagnostic-only-no-declared-display-target'));
+});
+
+test('captures input and native frames only for a selected diagnostic pan', async () => {
+  const label = 'pan-44000bp-return';
+  const f = await fixture({ diagnosticOnly: true, diagnosticPhase: label });
+  await f.capture.beginJourney(f);
+  assert.equal(await f.gesture('zoom-26612bp'), null);
+  assert.equal(await f.gesture('pan-44000bp-away'), null);
+  assert.equal(f.cdp.calls.length, 0);
+  const result = await f.gesture(label);
+  await f.capture.finishJourney(f);
+  const starts = f.cdp.calls.filter((call) => call.method === 'Tracing.start');
+  assert.equal(starts.length, 1);
+  assert.ok(starts[0].args.categories.split(',').includes('input'));
+  assert.equal(result.status, 'unqualified');
+  assert.deepEqual(result.diagnosticFiles, [
+    `${label}.trace.json.gz`,
+    `${label}.cpuprofile`,
+    `${label}.diagnostic.json`,
+  ]);
+  const metadata = JSON.parse(await readFile(path.join(f.output, `${label}.diagnostic.json`)));
+  assert.equal(metadata.label, label);
+  assert.equal(metadata.token.captureInputReplies, true);
 });
 
 test('finalizes prearmed diagnostics when cold opening fails before the first zoom', async () => {
