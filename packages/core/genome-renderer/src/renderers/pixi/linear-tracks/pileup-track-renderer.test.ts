@@ -5052,6 +5052,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('does not let incoming source metadata authorize a stale resident read mesh', async () => {
+    const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    onTestFinished(() => preparationClock.mockRestore());
     const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
     const r = new PixiPileupTrackRenderer({
       type: 'pileup-test',
