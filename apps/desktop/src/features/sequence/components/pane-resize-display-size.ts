@@ -72,3 +72,15 @@ export function resolveSequencePaneHeightDuringMapResize(input: {
   const available = layoutHeight - mapHeight - handleHeight;
   return Math.max(minSequenceHeight, Math.round(available));
 }
+
+const paneExtentBlock = 128;
+
+export function roundedSequencePaneExtent(required: number): number {
+  return Math.ceil(required / paneExtentBlock) * paneExtentBlock;
+}
+
+export function reserveSequencePaneExtent(required: number, previous: number): number {
+  if (required <= 0) return previous;
+  if (required <= previous && previous - required < 3 * paneExtentBlock) return previous;
+  return roundedSequencePaneExtent(required) + paneExtentBlock;
+}
