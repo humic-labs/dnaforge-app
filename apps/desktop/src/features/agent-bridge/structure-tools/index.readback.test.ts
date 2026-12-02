@@ -30,6 +30,7 @@ import {
   handleMolCaptureScreenshot,
   handleMolSelectStoryStep,
 } from './index';
+import * as documentTargets from './document-targets';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import { pageMolecularConnections } from '../../page/public/embeds/structure3d/molstar/molecularConnectionReadback';
 import {
@@ -713,6 +714,46 @@ describe('molecular MCP readback integration', () => {
       }
     }
   );
+
+  it('returns the next revision when saving an open document by its pinned reference', async () => {
+    allowSuccessfulCapture();
+    const previous = {
+      kind: 'molecular-document' as const,
+      version: 1 as const,
+      projectId: 'readback-workspace',
+      documentId: savedDocumentId,
+      revisionId: '4654c460-fba8-4f5d-b1b5-8b724967abda',
+      revisionSha256: 'b'.repeat(64),
+    };
+    const entityId = `molecular-document:${previous.projectId}::${previous.documentId}`;
+    const tabId = registerView(entityId);
+    const store = useStructure3dStore.getState();
+    const attrs = {
+      ...store.expandedStructures[entityId].data,
+      molecularDocumentId: previous.documentId,
+      molecularDocumentProjectId: previous.projectId,
+      molecularDocumentReference: previous,
+      molecularDocumentPath: '/readback-workspace/Saved view.molview.json',
+      molecularDocumentRevision: 'a'.repeat(64),
+      molecularDocumentSavedReferenceId: previous.revisionId,
+    };
+    store.updateStructureData(entityId, attrs);
+    useCanvasStore.getState().updateTab('main', tabId, { initialStructureAttrs: attrs });
+    const resolution = vi.spyOn(documentTargets, 'requireMolecularDocumentTarget');
+    try {
+      resolution.mockResolvedValueOnce(previous);
+      const result = await handleMolSaveView({
+        documentReference: previous,
+        title: 'Saved view',
+        caption: '',
+        evidence: [],
+      });
+      expect(savedReferences.create).toHaveBeenCalledOnce();
+      expect(result).toMatchObject({ ok: true, revisionId: savedRevisionId });
+    } finally {
+      resolution.mockRestore();
+    }
+  });
 
   it('reports the durable saved reference when the view changes after persistence', async () => {
     allowSuccessfulCapture();

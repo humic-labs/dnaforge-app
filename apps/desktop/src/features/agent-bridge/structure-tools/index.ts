@@ -165,6 +165,10 @@ import {
   requireRetainedInteractionContacts,
   requireConstructedInteractionGuides,
 } from '../../page/public/embeds/structure3d/molstar/molecularInteractionContext';
+import {
+  molecularDocumentReferenceHref,
+  type MolecularDocumentReference,
+} from '../../../shared/molecular-document-reference';
 import { toolFailure, toolSuccess } from '../tool-result';
 import { planMolecularAlignment } from '../../page/public/embeds/structure3d/molstar/molecularAlignment';
 import { representedSelectionCoverage } from './representedSelectionCoverage';
@@ -1847,7 +1851,7 @@ type SceneTargetOptions = {
   readOnly?: boolean;
   copy?: boolean;
   inspectsDocumentBinding?: boolean;
-  retargetsTabOnSave?: boolean;
+  savedDocumentReference?: () => MolecularDocumentReference | undefined;
 };
 
 async function withSceneTarget<T>(
@@ -1933,8 +1937,8 @@ async function runSceneTarget<T>(
     `structure-panel:${found.registrationId}`
   );
 
-  const requireSameTarget = (allowSavedSourceChange = false) => {
-    const current = findRegisteredStructure(target);
+  const requireSameTarget = (allowSavedSourceChange = false, currentTarget = target) => {
+    const current = findRegisteredStructure(currentTarget);
     if (
       !current ||
       current.registrationId !== found.registrationId ||
@@ -1944,7 +1948,7 @@ async function runSceneTarget<T>(
     const currentHost = requireActiveStructureTab(
       current.registrationId,
       current.structureViewId,
-      target
+      currentTarget
     );
     if (currentHost?.tab.id !== host?.tab.id || currentHost?.panel.id !== host?.panel.id)
       throw new MolViewSpecSceneError('VIEW_CHANGED', 'The structure view moved or reopened.');
@@ -1982,8 +1986,9 @@ async function runSceneTarget<T>(
             );
         }
         const result = await operation(active);
+        const savedDocument = options.savedDocumentReference?.();
         const savedTab =
-          options.retargetsTabOnSave && host
+          savedDocument && host
             ? structureTabHosts().find(({ tab }) => tab.id === host.tab.id)
             : null;
         if (
@@ -1992,7 +1997,12 @@ async function runSceneTarget<T>(
           savedTab.panel.id !== host?.panel.id ||
           savedTab.panel.activeTabId !== savedTab.tab.id
         )
-          requireSameTarget(options.retargetsTabOnSave);
+          requireSameTarget(
+            Boolean(savedDocument),
+            documentReference && savedDocument
+              ? molecularDocumentReferenceHref(savedDocument)
+              : target
+          );
         return result;
       },
       host
@@ -2645,7 +2655,7 @@ export async function handleMolSaveView(
   options: { cameraPolicy?: MolViewSpecCameraPolicy } = {}
 ) {
   let writeAttempted = false;
-  let savedReferenceId: string | undefined;
+  let savedDocument: MolecularDocumentReference | undefined;
   try {
     const input = molSaveViewSchema.parse(args);
     const { retainPinnedInspectionView } =
@@ -2810,7 +2820,7 @@ export async function handleMolSaveView(
           destinationProject: input.destinationProject,
         });
         const reference = projectSave.revisionReference;
-        savedReferenceId = reference.id;
+        savedDocument = projectSave.documentReference;
         const savedSnapshot = molecularViewFromReferenceData(reference.data)!;
         const documentBinding = projectSave
           ? {
@@ -3018,15 +3028,15 @@ export async function handleMolSaveView(
             : 'Retained a clickable molecular result with pinned coordinates, appearance and camera in this chat. No project document or notebook was created; do not print its private locator or reference token.',
         });
       },
-      { copy: input.newPresentation, retargetsTabOnSave: true }
+      { copy: input.newPresentation, savedDocumentReference: () => savedDocument }
     );
   } catch (error) {
     const failure = sceneToolFailure(error);
-    return savedReferenceId
+    return savedDocument
       ? {
           ...failure,
           stateChanged: true as const,
-          partialEffects: [{ kind: 'saved-molecular-view', referenceId: savedReferenceId }],
+          partialEffects: [{ kind: 'saved-molecular-view', referenceId: savedDocument.revisionId }],
         }
       : writeAttempted && !(error instanceof MolecularStorageError)
         ? { ...failure, stateChanged: 'unknown' as const }
