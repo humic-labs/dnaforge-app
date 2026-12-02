@@ -62,6 +62,15 @@ async function refusalIdentity(path: string): Promise<string | null> {
   }
 }
 
+async function isRegularFile(path: string): Promise<boolean> {
+  try {
+    return (await fs.lstat(path)).isFile();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 function rememberRefusal(path: string, identity: string | null, reason: string): void {
   if (!identity) return;
   if (rememberedRefusals.size >= MAX_REMEMBERED_REFUSALS) rememberedRefusals.clear();
@@ -310,22 +319,19 @@ export async function convertLooseSequenceFile(
     ? [...(options.protectedPaths ?? []), ...(await declaredNativeMigrationPaths(rootDir))]
     : options.protectedPaths;
   if (options.automatic) {
-    if (
-      isFastaSource(sourcePath) &&
-      (await fs.lstat(await preservedFastaMarkerPath(sourcePath)).then(
-        (entry) => entry.isFile(),
-        (err: NodeJS.ErrnoException) => {
-          if (err.code === 'ENOENT') return false;
-          throw err;
-        }
-      ))
-    )
-      return {
-        converted: false,
-        packageRoots: [],
-        reason: 'This FASTA was imported as an original file.',
-        disposition: 'source-only',
-      };
+    if (isFastaSource(sourcePath)) {
+      const indexed = await isRegularFile(`${sourcePath}.fai`);
+      if (indexed || (await isRegularFile(await preservedFastaMarkerPath(sourcePath)))) {
+        return {
+          converted: false,
+          packageRoots: [],
+          reason: indexed
+            ? 'This FASTA has an adjacent index and was left unchanged.'
+            : 'This FASTA was imported as an original file.',
+          disposition: 'source-only',
+        };
+      }
+    }
     for (let directory = dirname(sourcePath); ; directory = dirname(directory)) {
       if (await isPackageRoot(directory, await fs.readdir(directory, { withFileTypes: true })))
         return {
@@ -585,6 +591,11 @@ async function collectConstructFiles(
         .filter((entry) => entry.isFile() && entry.name.startsWith(PRESERVED_FASTA_MARKER_PREFIX))
         .map((entry) => join(dirPath, entry.name))
     );
+    const fastaIndexes = new Set(
+      entries
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.fai'))
+        .map((entry) => entry.name)
+    );
     for (const entry of entries) {
       if (entry.isDirectory()) {
         if (isConversionSourceDirectoryName(entry.name)) {
@@ -605,9 +616,9 @@ async function collectConstructFiles(
       if (!entry.isFile() && !entry.isSymbolicLink()) continue;
       const path = join(dirPath, entry.name);
       if (
-        fastaMarkers.size > 0 &&
         isFastaSource(path) &&
-        fastaMarkers.has(await preservedFastaMarkerPath(path))
+        (fastaIndexes.has(`${entry.name}.fai`) ||
+          (fastaMarkers.size > 0 && fastaMarkers.has(await preservedFastaMarkerPath(path))))
       )
         continue;
       if (isConstructSequenceFile(entry.name) && !protectedFile(path)) found.push(path);
