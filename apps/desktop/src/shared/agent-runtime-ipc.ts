@@ -264,6 +264,7 @@ export interface AgentSessionStartRequestShape {
   conversationId?: string | null;
   turnId?: string | null;
   provider: AgentTransport;
+  requireCodexChatGptDefault?: true;
   binaryPathOverride?: string;
   authorityProfileId: string;
   prompt: string;

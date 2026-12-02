@@ -69,11 +69,13 @@ export interface AssistantRouteState {
   agentDetection?: AgentSdkDetectionShape | null;
   agentDetectError?: string | null;
   availableAgentTransports?: readonly AgentTransport[];
+  cliExecutablePathOverrides?: Partial<Record<AgentTransport, string | null>>;
   cliModelSettings?: Record<
     AgentTransport,
     {
       model: string | null;
       reasoningEffort: AgentCliModelReasoningEffort | null;
+      serviceTier?: string | null;
     }
   >;
   hostedRouteReadiness?: HostedRouteReadiness;

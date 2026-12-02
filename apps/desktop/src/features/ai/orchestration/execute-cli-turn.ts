@@ -60,6 +60,7 @@ export interface ExecuteCliTurnOptions {
   conversationId: string;
   turnId: string;
   transport: AgentTransport;
+  requireCodexChatGptDefault?: true;
   binaryPathOverride?: string;
   permissionMode: AgentCliPermissionMode;
   permissions: ResolvedAgentPermissions;
@@ -146,6 +147,7 @@ export async function executeCliTurn({
   conversationId,
   turnId,
   transport,
+  requireCodexChatGptDefault,
   binaryPathOverride,
   permissionMode,
   permissions,
@@ -405,6 +407,7 @@ export async function executeCliTurn({
       conversationId,
       turnId,
       provider: transport,
+      ...(requireCodexChatGptDefault ? { requireCodexChatGptDefault } : {}),
       ...(binaryPathOverride ? { binaryPathOverride } : {}),
       authorityProfileId: getCliAuthorityProfileId({
         kind: 'cli',

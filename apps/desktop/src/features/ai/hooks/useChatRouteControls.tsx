@@ -105,6 +105,7 @@ export function useChatRouteControls({
       providerStatuses,
       providerModels,
       cliModelSettings,
+      cliExecutablePathOverrides,
       agentDetection,
       agentDetectError,
       hostedRouteReadiness: effectiveHostedRouteReadiness,
@@ -114,6 +115,7 @@ export function useChatRouteControls({
       agentDetectError,
       agentTransport,
       assistantRoute,
+      cliExecutablePathOverrides,
       cliModelSettings,
       model,
       provider,
@@ -339,7 +341,7 @@ export function useChatRouteControls({
 
   useEffect(() => {
     if (!isOpen || hostedBrowserRuntime) return;
-    void refreshAgentDetection?.(undefined, { useCache: true });
+    void refreshAgentDetection?.();
   }, [hostedBrowserRuntime, isOpen, refreshAgentDetection]);
 
   useEffect(() => {
@@ -668,7 +670,9 @@ export function useChatRouteControls({
           className="inline-flex h-7 items-center rounded-md bg-warning/10 px-2 text-[11px] font-medium text-warning transition-colors hover:bg-warning/15 disabled:cursor-not-allowed disabled:opacity-60"
           title={
             isCli
-              ? 'Authenticate this CLI host before sending'
+              ? activeRouteFallbackNotice
+                ? 'Sign in to use this CLI host'
+                : 'Authenticate this CLI host before sending'
               : isHosted
                 ? `${activeHostedReadinessLabel ?? 'DNAForge AI is unavailable'}. Choose another route.`
                 : activeRouteUnavailable
@@ -704,6 +708,11 @@ export function useChatRouteControls({
                 ? 'No AI route'
                 : 'Add API key'}
         </button>
+        {activeRouteFallbackNotice && (
+          <span role="status" className="min-w-0 text-[11px] text-fg-subtle">
+            {activeRouteFallbackNotice}
+          </span>
+        )}
         {isCli && (cliAuthenticating || cliAuthFailed) && (
           <span
             className={`hidden max-w-[11rem] truncate text-[11px] leading-7 sm:inline ${

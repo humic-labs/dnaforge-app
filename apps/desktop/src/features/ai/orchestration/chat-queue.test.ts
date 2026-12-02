@@ -142,6 +142,8 @@ describe('provider-neutral chat queue coordination', () => {
           userMessageId: string;
           removeVisibleQueueRowOnAccept: boolean;
           onUserMessageAccepted?: () => void;
+          routeFallback?: QueuedChatMessage['routeFallback'];
+          onFallbackSent?: (route: NonNullable<QueuedChatMessage['routeFallback']>) => void;
         }
       ) => {
         acceptQueuedTurn(
@@ -152,6 +154,7 @@ describe('provider-neutral chat queue coordination', () => {
           options.removeVisibleQueueRowOnAccept
         );
         options.onUserMessageAccepted?.();
+        if (options.routeFallback) options.onFallbackSent?.(options.routeFallback);
       }
     );
   });
