@@ -1236,10 +1236,15 @@ export function planFloatingAnnotationLabels(
   obstacles: readonly FloatingAnnotationLabelObstacle[] = [],
   outlineLookup?: FloatingAnnotationLabelOutlineLookup
 ): FloatingAnnotationLabelPlan {
-  const ordered = [...candidates].sort(compareStableOrder);
+  const ordered = [...candidates];
+  for (let index = 1; index < ordered.length; index += 1) {
+    if (compareStableOrder(ordered[index - 1], ordered[index]) <= 0) continue;
+    ordered.sort(compareStableOrder);
+    break;
+  }
   const obstacleBuckets = bucketObstaclesByX(obstacles);
   const placedBuckets = new Map<number, FloatingAnnotationLabelObstacle[]>();
-  const decisionByIndex: Array<FloatingAnnotationLabelDecision | null> = ordered.map(() => null);
+  const decisionByIndex = new Array<FloatingAnnotationLabelDecision>(ordered.length);
 
   const attempt = (
     candidate: FloatingAnnotationLabelCandidate,
@@ -1447,11 +1452,7 @@ export function planFloatingAnnotationLabels(
         };
   }
 
-  return floatingAnnotationLabelPlanFromDecisions(
-    decisionByIndex.filter(
-      (decision): decision is FloatingAnnotationLabelDecision => decision !== null
-    )
-  );
+  return floatingAnnotationLabelPlanFromDecisions(decisionByIndex);
 }
 
 export function floatingAnnotationLabelPlanFromDecisions(
