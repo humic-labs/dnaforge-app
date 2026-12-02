@@ -13,6 +13,7 @@ import { syncDirectory } from './fs-durability';
 export class WorkspaceFilePreconditionError extends Error {
   override name = 'WorkspaceFilePreconditionError';
 }
+export class WorkspaceFileContentChangedError extends WorkspaceFilePreconditionError {}
 export class WorkspaceFilePublicationUncertainError extends Error {}
 
 function checkPublication(fsOps: { beforePublish?: (path: string) => void }, path: string): void {
