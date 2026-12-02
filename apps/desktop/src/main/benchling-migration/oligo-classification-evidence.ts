@@ -3,7 +3,7 @@ import { DOMParser } from 'linkedom';
 import {
   isExactProviderStableId,
   providerStableIdFromUrl,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { parseUniqueJson } from '../../shared/unique-json';
 import type {
   OligoClassificationEvidence,

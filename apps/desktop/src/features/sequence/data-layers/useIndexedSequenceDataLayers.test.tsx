@@ -4,7 +4,7 @@ import type { IndexedGenomeTabState } from '../../../shared/indexed-genome';
 import { sequenceDataLayerIndexedTargetId } from '../../../shared/sequence-data-layer-indexed-target';
 import type { PublishedSequenceDataLayer } from '../../../shared/sequence-data-layer';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useIndexedSequenceDataLayers } from './useIndexedSequenceDataLayers';
 
 const { run, load } = vi.hoisted(() => ({ run: vi.fn(), load: vi.fn() }));

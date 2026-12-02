@@ -190,4 +190,24 @@ describe('portable complete scientific authority', () => {
       'digest'
     );
   });
+  it('reads and verifies each closure blob once during export and validation', () => {
+    const f = history();
+    const exportReads = new Map<string, number>();
+    exportScientificHistory(f.graph, {
+      readBlob: (blob) => {
+        exportReads.set(blob.hash, (exportReads.get(blob.hash) ?? 0) + 1);
+        return f.blobs.get(blob.hash) ?? null;
+      },
+    });
+    expect([...exportReads.values()]).toEqual([1, 1]);
+
+    const validateReads = new Map<string, number>();
+    validateScientificHistory(f.envelope, {
+      readBlob: (blob) => {
+        validateReads.set(blob.hash, (validateReads.get(blob.hash) ?? 0) + 1);
+        return f.blobs.get(blob.hash) ?? null;
+      },
+    });
+    expect([...validateReads.values()]).toEqual([1, 1]);
+  });
 });

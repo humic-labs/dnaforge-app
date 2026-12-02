@@ -27,7 +27,7 @@ from .managed_operations_cli import (
 from .mcp_companion.options import CompanionOptions
 from .mcp_companion.runner import run_stdio_server
 from .mcp_companion.sidecar import SidecarClient, SidecarClientProtocol
-from .operation_connection import operation_runtime_directory
+from .operations.connection import operation_runtime_directory
 
 _ACTIVE_JOB_STATES = {"queued", "running"}
 _APP_START_TIMEOUT_SECONDS = 30.0

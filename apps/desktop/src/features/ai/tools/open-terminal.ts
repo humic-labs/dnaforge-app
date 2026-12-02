@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { platform } from '../../../platform';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { openTerminalView, TerminalOpeningError } from '../../terminal/public/open-terminal';
 
 export const OPEN_TERMINAL_DESCRIPTION =

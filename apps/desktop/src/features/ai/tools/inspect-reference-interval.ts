@@ -10,7 +10,7 @@ import {
   toolSuccess,
   toolFailure,
   type ToolFailure,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import {
   runReferenceIntervalAction,
@@ -23,7 +23,7 @@ import {
 } from '@waypoint/genome-data';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
-import { createPlatformIndexedGenomeDataSource } from '../../../shared/platform-indexed-genome-data-source';
+import { createPlatformIndexedGenomeDataSource } from '../../../lib/platform-indexed-genome-data-source';
 import {
   getUserFolders,
   hasNoUserWorkspace,

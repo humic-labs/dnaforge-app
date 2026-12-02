@@ -1,4 +1,4 @@
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { createStructureDrawerStore } from './use-structure-drawer-store';
 
 const sessions = new Map<string, Map<string, ReturnType<typeof createStructureDrawerStore>>>();

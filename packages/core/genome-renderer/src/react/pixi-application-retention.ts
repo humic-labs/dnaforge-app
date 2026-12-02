@@ -13,6 +13,7 @@ interface RetainedPixiApplication {
   application: Application;
   profileKey: string;
   releaseTimer: ReturnType<typeof setTimeout>;
+  detachContextLostListener: () => void;
 }
 
 const livePixiApplications = new Set<Application>();
@@ -38,6 +39,7 @@ function removeRetainedEntry(target: Application): void {
   const retained = retainedPixiApplications.get(target);
   if (!retained) return;
   clearTimeout(retained.releaseTimer);
+  retained.detachContextLostListener();
   retainedPixiApplications.delete(target);
 }
 
@@ -66,13 +68,25 @@ function detachPixiEventTarget(target: Application): void {
   } catch {}
 }
 
+function isPixiContextLost(target: Application): boolean {
+  const renderer = target.renderer as
+    | {
+        gl?: { isContextLost?: () => boolean } | null;
+        context?: { gl?: { isContextLost?: () => boolean } | null } | null;
+      }
+    | null
+    | undefined;
+  const gl = renderer?.gl ?? renderer?.context?.gl;
+  return typeof gl?.isContextLost === 'function' ? gl.isContextLost() : false;
+}
+
 function isReusablePixiApplication(target: Application): boolean {
   const stage = target.stage;
   return (
     !destroyedPixiApplications.has(target) &&
     target.renderer !== null &&
     target.renderer !== undefined &&
-    !('gl' in target.renderer && target.renderer.gl.isContextLost()) &&
+    !isPixiContextLost(target) &&
     stage !== null &&
     stage !== undefined &&
     !stage.destroyed &&
@@ -127,21 +141,31 @@ export function retainPixiApplication(
   target.canvas.parentNode?.removeChild(target.canvas);
   CanvasTextMetrics.clearMeasurementCache();
 
+  const canvas = target.canvas as HTMLCanvasElement | undefined;
+  const handleContextLost = (): void => {
+    if (!retainedPixiApplications.has(target)) return;
+    destroyPixiApplication(target);
+  };
+  canvas?.addEventListener?.('webglcontextlost', handleContextLost);
+  const detachContextLostListener = (): void => {
+    canvas?.removeEventListener?.('webglcontextlost', handleContextLost);
+  };
+
   const releaseTimer = setTimeout(() => {
-    retainedPixiApplications.delete(target);
+    removeRetainedEntry(target);
     destroyPixiApplication(target);
   }, PIXI_APPLICATION_RETENTION_MS);
   retainedPixiApplications.set(target, {
     application: target,
     profileKey: profileKey(profile),
     releaseTimer,
+    detachContextLostListener,
   });
 
   while (retainedPixiApplications.size > MAX_RETAINED_PIXI_APPLICATIONS) {
     const oldest = retainedPixiApplications.values().next().value;
     if (!oldest) break;
-    retainedPixiApplications.delete(oldest.application);
-    clearTimeout(oldest.releaseTimer);
+    removeRetainedEntry(oldest.application);
     destroyPixiApplication(oldest.application);
   }
   return true;
@@ -162,8 +186,7 @@ export function acquireRetainedPixiApplication(
 
 export function disposeRetainedPixiApplications(): void {
   for (const retained of Array.from(retainedPixiApplications.values())) {
-    retainedPixiApplications.delete(retained.application);
-    clearTimeout(retained.releaseTimer);
+    removeRetainedEntry(retained.application);
     destroyPixiApplication(retained.application);
   }
 }

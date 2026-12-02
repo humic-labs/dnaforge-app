@@ -3480,4 +3480,54 @@ describe('AssemblyCompiledBroadRasterLoaderV1', () => {
       vi.useRealTimers();
     }
   });
+
+  it('applies bounded exponential backoff to demand and renderer retries instead of spinning forever', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      h.manifest.value = await manifestResult();
+      const surface = h.manifest.value.surfaceManifest;
+      h.currentDemand.value = {
+        ...demand(surface, 'expanded', 1),
+        status: 'camera-required',
+        requiredCellAddresses: [],
+        missingRequiredCellAddresses: [],
+        prefetchCellAddresses: [],
+        missingPrefetchCellAddresses: [],
+        missingCellAddresses: [],
+      };
+      h.alternateDemand.value = demand(surface, 'canonical', 0);
+
+      await h.loader.reconcile(target());
+      let demandRetries = 0;
+      while (vi.getTimerCount() > 0 && demandRetries < 50) {
+        demandRetries += 1;
+        await vi.advanceTimersToNextTimerAsync();
+      }
+      expect(demandRetries).toBe(12);
+      expect(vi.getTimerCount()).toBe(0);
+
+      const rendererless = harness();
+      rendererless.getRenderer.mockReturnValue(null);
+      const delays: number[] = [];
+      rendererless.scheduleDelayedWork.mockImplementation((work: () => void, delayMs: number) => {
+        delays.push(delayMs);
+        return setTimeout(work, delayMs);
+      });
+      await rendererless.loader.reconcile(target('awaiting-renderer'));
+      let rendererRetries = 0;
+      while (vi.getTimerCount() > 0 && rendererRetries < 50) {
+        rendererRetries += 1;
+        await vi.advanceTimersToNextTimerAsync();
+      }
+      expect(rendererRetries).toBe(12);
+      expect(delays[0]).toBe(16);
+      expect(delays[1]).toBe(32);
+      expect(delays[2]).toBe(64);
+      expect(delays.at(-1)).toBe(1_000);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

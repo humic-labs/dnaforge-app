@@ -1,7 +1,7 @@
 import { FinalizationPreconditionError } from './finalization-error';
 import { computeChecksum, decodeSequenceDocument } from '@waypoint/sequence-utils';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { useSequenceStore } from '../sequence/public/store';
+import { useSequenceStore } from '../sequence/store';
 import { useDesignStore } from '../design/public/store';
 import type { SequenceDesign } from '../design/public/types';
 import type { AcceptedAssemblyPrimerOligo } from './accepted-types';
@@ -35,13 +35,13 @@ import {
   inspectAcceptedProductIntegrity,
 } from './accepted-product-integrity';
 import { platform } from '../../platform';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { soleWritableProjectRoot } from '../../shared/project-root-selection';
-import { loadSourceSequenceForKey } from '../junction-workbench/public/SourceContextRegistry';
-import { resolveSequenceDocumentById } from '../sequence/public/sequence-document-repository';
+import { loadSourceSequenceForKey } from '../design/workbench/SourceContextRegistry';
+import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
 import { readAcceptedScientificFile } from '../../services/read-accepted-scientific-file';
-import { getLimsSchemas } from '../lims/public/operations';
-import { createSequenceEntityMetadataForSchema } from '../../shared/sequence-entity-schema';
+import { getLimsSchemas } from '../lims/operations';
+import { createSequenceEntityMetadataForSchema } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 
 export class FinalizationProjectError extends Error {
   constructor(

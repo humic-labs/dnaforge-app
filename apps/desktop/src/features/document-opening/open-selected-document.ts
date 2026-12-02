@@ -7,13 +7,13 @@ import {
 } from '@waypoint/user-messages';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../../utils/environment';
 import { useToastStore } from '../../stores/toast-store';
-import type { TabType } from '../canvas/public/types';
-import { useCanvasStore } from '../canvas/public/store';
+import type { TabType } from '../canvas/types';
+import { useCanvasStore } from '../canvas/store';
 import {
   cancelledDocumentOpen,
   type DocumentOpenResult,
   type OpenStrategy,
-} from '../canvas/public/document-presentation';
+} from '../canvas/document-presentation';
 import {
   bindElectronWorkspaceSessionTab,
   closeElectronWorkspaceSessionFile,
@@ -89,7 +89,7 @@ export async function openSelectedDocument(
     return { status: 'blocked', message };
   }
   if (signal?.aborted || (pendingTrackView && !admitGenomeViewFileOpen(pendingTrackView))) {
-    if (sessionPath) closeElectronWorkspaceSessionFile(sessionPath);
+    if (sessionPath) closeElectronWorkspaceSessionFile(sessionPath, path);
     return cancelledDocumentOpen();
   }
   const result = trackViewOpening
@@ -107,10 +107,10 @@ export async function openSelectedDocument(
       pendingTrackView.id
     );
   if (result.status === 'presented') {
-    if (sessionPath) bindElectronWorkspaceSessionTab(result.tabId, sessionPath);
+    if (sessionPath) bindElectronWorkspaceSessionTab(result.tabId, sessionPath, path);
     return result;
   }
-  if (sessionPath) closeElectronWorkspaceSessionFile(sessionPath);
+  if (sessionPath) closeElectronWorkspaceSessionFile(sessionPath, path);
   if ('message' in result) {
     console.error('[openSelectedDocument] Document opening failed:', {
       path,

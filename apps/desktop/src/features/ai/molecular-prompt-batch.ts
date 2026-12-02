@@ -1,6 +1,6 @@
 import { getChatTurns, getMessageReferencesForMessages, getMessages } from '../../db';
 import { getEntityReferencesByIds } from '../../db/entity-references';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { rendererSidecarRequestAuthorityState } from '../../services/sidecar-session';
 import type { AgentCliModelReasoningEffort } from '../../platform';
@@ -46,7 +46,7 @@ import {
   molecularViewFromReferenceData,
   molecularViewSourceDigests,
   validateMolecularViewCoordinates,
-} from '../page/public/embeds/structure3d/molecularView';
+} from '../page/embeds/structure3d/utils/molecularView';
 import {
   molecularBenchmarkCase,
   type MolecularBenchmarkCaseId,
@@ -605,7 +605,7 @@ export async function runMolecularPromptBatch(input: MolecularBatchInput): Promi
   if (!workerApi) throw new Error('Background experiment workers require the current desktop app.');
   if ((await rendererSidecarRequestAuthorityState()) !== 'ready')
     throw new Error(
-      'The analysis engine is offline. Restart it before running the comparison. No agent was dispatched.'
+      'Local compute tools are offline. Restart them in Settings > About before running the comparison. No agent was dispatched.'
     );
   if (!useCanvasStore.getState().findTab('page', input.notebookPageId))
     throw new Error('Open the run notebook before starting a comparison.');

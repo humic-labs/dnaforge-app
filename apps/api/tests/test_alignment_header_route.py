@@ -97,7 +97,11 @@ def _managed_index_post(app, tmp_path: Path, monkeypatch, bam: Path):
         "DNAFORGE_SIDECAR_DB_PATH", str(tmp_path / "control-plane.sqlite3")
     )
     monkeypatch.setenv("DNAFORGE_OPERATION_SCOPE", f"index-test-{tmp_path.name}")
-    with TestClient(app) as client:
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "alignment-human-secret")
+    with TestClient(
+        app,
+        headers={"X-DNAForge-Operation-Authority": "alignment-human-secret"},
+    ) as client:
         return client.post("/tiles/alignment/index", json={"bamPath": str(bam)})
 
 

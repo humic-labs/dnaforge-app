@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { z } from 'zod';
-import { isSafeWorkspaceRelativePath, pathIsAtOrUnder, rebasePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathIsAtOrUnder, rebasePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { PRIMER_RELOCATION_SOURCE_EVENT } from '../shared/primer-artifacts/primer-source-history';
 import { readBoundPrimerArtifact } from '../shared/primers/primer-artifact';
 import {

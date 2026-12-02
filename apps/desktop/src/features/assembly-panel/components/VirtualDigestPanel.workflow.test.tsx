@@ -5,9 +5,9 @@ import { computeVirtualDigest } from '../hooks/useVirtualDigest';
 import { digestEnzyme, digestTelemetryHarness } from '../../../test/fixtures/digest-workflow';
 import { DIGEST_RESULT_MIME_TYPE } from '../digest-workflow';
 import { RD_FRAGMENT_MIME_TYPE, VirtualDigestPanel } from './VirtualDigestPanel';
-import { useRichSequenceClipboardStore } from '../../sequence-clipboard/public/store';
+import { useRichSequenceClipboardStore } from '../../sequence-clipboard/store';
 import { useDesignStore } from '../../design/public/store';
-import { emptyDesignRegion } from '../../design/public/assembly-slots';
+import { emptyDesignRegion } from '../../design/assembly-slots';
 import { AssemblyPartsSection } from './AssemblyPartsSection';
 
 const owners: Array<{ retire(): void }> = [];

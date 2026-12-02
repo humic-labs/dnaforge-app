@@ -8,6 +8,8 @@ description:
 
 # Verify DNAForge desktop workflows
 
+For the Ask Agent button on a local coordinate file, follow the [structure chat check](features/structure-chat.md).
+
 For native document delivery, preview and import, follow the
 [external files workflow](features/external-files.md).
 

@@ -1991,6 +1991,234 @@ describe('portable prepared reference hydrator', () => {
     expect(selected[0]!.record.encodedSha256).toBe(fixture.raster!.encodedSha256);
     expect(hydration.objectPaths.get('raster-manifest-2')).toContain('/raster-2/');
   });
+
+  it('isolates per-caller aborts and fans out progress across coalesced in-flight transfers', async () => {
+    const fixture = await publicationFixture({ realRaster: true, rasterOccupiedCellCount: 1 });
+    const cellKey = portablePreparedReferenceContentObjectKeyV1(fixture.raster!.encodedSha256);
+    const cellBytes = fixture.assets.get(cellKey)!;
+    const split = Math.max(1, Math.floor(cellBytes.byteLength / 2));
+
+    let fetchSignal: AbortSignal | undefined;
+    let releaseChunkTwo!: () => void;
+    const chunkTwoGate = new Promise<void>((resolve) => {
+      releaseChunkTwo = resolve;
+    });
+    let chunkOneSent!: () => void;
+    const chunkOneDelivered = new Promise<void>((resolve) => {
+      chunkOneSent = resolve;
+    });
+    let cellRequests = 0;
+
+    const fetchAsset = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const key = new URL(input).pathname.slice(1);
+      const bytes = fixture.assets.get(key);
+      if (!bytes) return new Response(null, { status: 404 });
+      if (key !== cellKey) return new Response(bytes);
+      cellRequests += 1;
+      fetchSignal = init?.signal ?? undefined;
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          controller.enqueue(bytes.subarray(0, split));
+          chunkOneSent();
+          await chunkTwoGate;
+          if (fetchSignal?.aborted) {
+            controller.error(new Error('aborted'));
+            return;
+          }
+          controller.enqueue(bytes.subarray(split));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'content-length': String(bytes.byteLength) },
+      });
+    });
+
+    const hydrator = createPortablePreparedReferenceHydrator({
+      cacheRoot: fixture.cacheRoot,
+      assetBaseUrl: new URL('https://assets.example.test/'),
+      fetchAsset,
+    });
+    const hydration = await hydrator.hydrate({
+      definition: fixture.definition,
+      tiers: ['view'],
+    });
+
+    const caller1Abort = new AbortController();
+    const caller2Abort = new AbortController();
+    const caller1Bytes: number[] = [];
+    const caller2Bytes: number[] = [];
+
+    const caller1 = hydrator.hydrateBroadRasterCells({
+      definition: fixture.definition,
+      hydration,
+      manifestObjectId: 'raster-manifest',
+      expectedSurfaceManifestFingerprint: fixture.raster!.surfaceManifestFingerprint,
+      addresses: [fixture.raster!.occupiedAddress],
+      signal: caller1Abort.signal,
+      onProgress: (update) => {
+        if (update.phase === 'objects') caller1Bytes.push(update.completedBytes);
+      },
+    });
+    await chunkOneDelivered;
+
+    const caller2 = hydrator.hydrateBroadRasterCells({
+      definition: fixture.definition,
+      hydration,
+      manifestObjectId: 'raster-manifest',
+      expectedSurfaceManifestFingerprint: fixture.raster!.surfaceManifestFingerprint,
+      addresses: [fixture.raster!.occupiedAddress],
+      signal: caller2Abort.signal,
+      onProgress: (update) => {
+        if (update.phase === 'objects') caller2Bytes.push(update.completedBytes);
+      },
+    });
+    await vi.waitFor(() => expect(caller2Bytes).toContain(split));
+    expect(caller1Bytes).toContain(split);
+
+    caller1Abort.abort();
+    await expect(caller1).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchSignal?.aborted).toBe(false);
+
+    releaseChunkTwo();
+    const result = await caller2;
+    expect(result[0]!.record.encodedSha256).toBe(fixture.raster!.encodedSha256);
+    expect(caller2Bytes).toContain(cellBytes.byteLength);
+    expect(cellRequests).toBe(1);
+  });
+
+  it('rejects an aborted secondary waiter immediately and aborts underlying fetch once all waiters cancel', async () => {
+    const fixture = await publicationFixture({ realRaster: true, rasterOccupiedCellCount: 1 });
+    const cellKey = portablePreparedReferenceContentObjectKeyV1(fixture.raster!.encodedSha256);
+
+    let fetchSignal: AbortSignal | undefined;
+    let fetchStarted!: () => void;
+    const onFetchStarted = new Promise<void>((resolve) => {
+      fetchStarted = resolve;
+    });
+
+    const fetchAsset = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const key = new URL(input).pathname.slice(1);
+      const bytes = fixture.assets.get(key);
+      if (!bytes) return new Response(null, { status: 404 });
+      if (key !== cellKey) return new Response(bytes);
+      fetchSignal = init?.signal ?? undefined;
+      fetchStarted();
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => {
+            const abortError = new Error('aborted');
+            abortError.name = 'AbortError';
+            reject(abortError);
+          },
+          { once: true }
+        );
+      });
+    });
+
+    const hydrator = createPortablePreparedReferenceHydrator({
+      cacheRoot: fixture.cacheRoot,
+      assetBaseUrl: new URL('https://assets.example.test/'),
+      fetchAsset,
+    });
+    const hydration = await hydrator.hydrate({
+      definition: fixture.definition,
+      tiers: ['view'],
+    });
+
+    const caller1Abort = new AbortController();
+    const caller2Abort = new AbortController();
+    const caller1 = hydrator.hydrateBroadRasterCells({
+      definition: fixture.definition,
+      hydration,
+      manifestObjectId: 'raster-manifest',
+      expectedSurfaceManifestFingerprint: fixture.raster!.surfaceManifestFingerprint,
+      addresses: [fixture.raster!.occupiedAddress],
+      signal: caller1Abort.signal,
+    });
+    await onFetchStarted;
+
+    const caller2 = hydrator.hydrateBroadRasterCells({
+      definition: fixture.definition,
+      hydration,
+      manifestObjectId: 'raster-manifest',
+      expectedSurfaceManifestFingerprint: fixture.raster!.surfaceManifestFingerprint,
+      addresses: [fixture.raster!.occupiedAddress],
+      signal: caller2Abort.signal,
+    });
+
+    caller2Abort.abort();
+    await expect(caller2).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchSignal?.aborted).toBe(false);
+
+    caller1Abort.abort();
+    await expect(caller1).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchSignal?.aborted).toBe(true);
+  });
+
+  it('keys in-flight transfers by assetBaseUrl so distinct origins do not share failures', async () => {
+    const fixture = await publicationFixture({ realRaster: true, rasterOccupiedCellCount: 1 });
+    const cellKey = portablePreparedReferenceContentObjectKeyV1(fixture.raster!.encodedSha256);
+    let releaseFailingOrigin!: () => void;
+    const failingOriginGate = new Promise<void>((resolve) => {
+      releaseFailingOrigin = resolve;
+    });
+    let failingOriginStarted!: () => void;
+    const onFailingOriginStarted = new Promise<void>((resolve) => {
+      failingOriginStarted = resolve;
+    });
+
+    const fetchAsset = vi.fn(async (input: string | URL) => {
+      const url = new URL(input);
+      const key = url.pathname.slice(1);
+      const bytes = fixture.assets.get(key);
+      if (!bytes) return new Response(null, { status: 404 });
+      if (key === cellKey && url.hostname === 'broken.example.test') {
+        failingOriginStarted();
+        await failingOriginGate;
+        return new Response(null, { status: 404 });
+      }
+      return new Response(bytes);
+    });
+
+    const brokenHydrator = createPortablePreparedReferenceHydrator({
+      cacheRoot: fixture.cacheRoot,
+      assetBaseUrl: new URL('https://broken.example.test/'),
+      fetchAsset,
+    });
+    const healthyHydrator = createPortablePreparedReferenceHydrator({
+      cacheRoot: fixture.cacheRoot,
+      assetBaseUrl: new URL('https://healthy.example.test/'),
+      fetchAsset,
+    });
+    const hydration = await healthyHydrator.hydrate({
+      definition: fixture.definition,
+      tiers: ['view'],
+    });
+
+    const brokenCall = brokenHydrator.hydrateBroadRasterCells({
+      definition: fixture.definition,
+      hydration,
+      manifestObjectId: 'raster-manifest',
+      expectedSurfaceManifestFingerprint: fixture.raster!.surfaceManifestFingerprint,
+      addresses: [fixture.raster!.occupiedAddress],
+    });
+    await onFailingOriginStarted;
+
+    const healthyResult = await healthyHydrator.hydrateBroadRasterCells({
+      definition: fixture.definition,
+      hydration,
+      manifestObjectId: 'raster-manifest',
+      expectedSurfaceManifestFingerprint: fixture.raster!.surfaceManifestFingerprint,
+      addresses: [fixture.raster!.occupiedAddress],
+    });
+    expect(healthyResult[0]!.record.encodedSha256).toBe(fixture.raster!.encodedSha256);
+
+    releaseFailingOrigin();
+    await expect(brokenCall).rejects.toThrow();
+  });
 });
 
 async function publicationFixture(options?: {

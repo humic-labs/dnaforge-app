@@ -6,7 +6,7 @@ import type {
   ProjectAuthority,
 } from '../../shared/project-lifecycle-telemetry';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { normalizePathForBoundary } from '../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { OpenWorkspaceOptions, WorkspaceInstance } from './types';
 import { trackRendererEvent } from '../../lib/analytics';
 import type { SafeFileCountBucket, SafeWorkspaceKind } from '@waypoint/analytics-policy';

@@ -27,10 +27,7 @@ export function importedTranscriptFeature(
   const firstCodingSegment =
     record.strand === '+' ? record.cds[0] : record.cds[record.cds.length - 1];
   if (!qualifiers.codon_start && firstCodingSegment?.phase !== undefined) {
-    const hasGenePredFrames =
-      record.extra?.exonFrames !== undefined || record.extra?.exon_frames !== undefined;
-    const skip = hasGenePredFrames ? (3 - firstCodingSegment.phase) % 3 : firstCodingSegment.phase;
-    qualifiers.codon_start = String(skip + 1);
+    qualifiers.codon_start = String(firstCodingSegment.phase + 1);
   }
   return {
     id,

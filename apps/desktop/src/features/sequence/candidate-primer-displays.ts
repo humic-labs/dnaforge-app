@@ -1,5 +1,5 @@
 import type { PrimerDisplay } from '@waypoint/workspace-editor';
-import type { PrimerSearchResult } from '../primers/public/primer-search-service';
+import type { PrimerSearchResult } from '../primers/primer-search-service';
 
 const MAX_CANDIDATE_PRIMER_DISPLAYS = 50;
 

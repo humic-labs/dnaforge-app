@@ -184,10 +184,9 @@ export class SidecarSessionAuthority {
   }
 
   markRestarting(): void {
-    if (this.state !== 'stopped') {
-      this.state = 'restarting';
-      this.publish();
-    }
+    if (this.state === 'stopped' || this.state === 'restarting') return;
+    this.state = 'restarting';
+    this.publish();
   }
 
   prepareManagedSpawn(reason: SidecarSpawnReason): SidecarSessionSnapshot {
@@ -205,8 +204,10 @@ export class SidecarSessionAuthority {
 
   markReady(generation: number): boolean {
     if (generation !== this.generation || this.state === 'stopped') return false;
-    this.state = 'ready';
-    this.publish();
+    if (this.state !== 'ready') {
+      this.state = 'ready';
+      this.publish();
+    }
     const snapshot = this.snapshot();
     for (const waiter of this.readyWaiters) {
       waiter.resolve(snapshot);
@@ -217,15 +218,19 @@ export class SidecarSessionAuthority {
 
   markFailed(generation: number, state: 'error' | 'timeout'): boolean {
     if (generation !== this.generation || this.state === 'stopped') return false;
-    this.state = state;
-    this.publish();
+    if (this.state !== state) {
+      this.state = state;
+      this.publish();
+    }
     this.rejectReadyWaiters();
     return true;
   }
 
   markStopped(): void {
-    this.state = 'stopped';
-    this.publish();
+    if (this.state !== 'stopped') {
+      this.state = 'stopped';
+      this.publish();
+    }
     this.rejectReadyWaiters();
   }
 

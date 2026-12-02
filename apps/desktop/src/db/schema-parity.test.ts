@@ -16,6 +16,13 @@ import * as drizzleSchema from './schema';
 import { SQLITE_TABLE_DATA_STORES } from './data-stores-manifest';
 
 const INTENTIONALLY_UNMAPPED: Record<string, string[]> = {};
+const INTENTIONALLY_UNMIRRORED_TABLES = new Set<string>([
+  'catalog_entity_name_fts',
+  'catalog_entity_name_fts_config',
+  'catalog_entity_name_fts_data',
+  'catalog_entity_name_fts_docsize',
+  'catalog_entity_name_fts_idx',
+]);
 
 let db: Database.Database;
 
@@ -99,6 +106,17 @@ describe('Drizzle mirror ↔ main/schema.ts parity', () => {
     expect(
       missing,
       `Drizzle declares table(s) the authoritative SQL never creates: ${missing.join(', ')}`
+    ).toEqual([]);
+  });
+
+  it('every non-virtual SQL table is mirrored in Drizzle', () => {
+    const mirrored = new Set(drizzleTables().map((t) => t.sqlName));
+    const missing = appSqlTables().filter(
+      (table) => !mirrored.has(table) && !INTENTIONALLY_UNMIRRORED_TABLES.has(table)
+    );
+    expect(
+      missing,
+      `SQLite table(s) missing from db/schema.ts Drizzle mirror: ${missing.join(', ')}`
     ).toEqual([]);
   });
 

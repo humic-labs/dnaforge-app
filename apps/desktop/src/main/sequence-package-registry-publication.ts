@@ -26,8 +26,8 @@ import {
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
-import { limsEntityFromRow, type LimsEntity } from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { limsEntityFromRow, type LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { parseLimsEntitySnapshot } from '../shared/lims-entity-snapshot';
 import { canonicalWorkspacePath } from './primer-artifact-files';
 import { canonicalNativeMutationRequest } from './native-mutation-request';

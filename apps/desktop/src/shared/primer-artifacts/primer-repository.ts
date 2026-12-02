@@ -35,9 +35,9 @@ export async function readPrimerById(
 }
 import type { CatalogNumberAllocator } from '../artifact-operation-ports';
 import type { ArtifactIO } from '../artifact-io';
-import { calculateGcContent } from '../primer-thermodynamics/tm-calculator';
+import { calculateGcContent } from '@waypoint/scientific-artifacts/shared/primers/tm/tm-calculator';
 import type { PrimerTmCalculationService } from '../primer-tm-contract';
-import { validatePrimerSequence } from './primer-validation';
+import { validatePrimerSequence } from '@waypoint/scientific-artifacts/shared/primers/primer-validation';
 
 import type { SqliteIpcValue } from '../sqlite-ipc';
 import type {
@@ -52,7 +52,7 @@ import type {
   DbBoundPrimerRow,
   DeleteResult,
   ImportBatchResult,
-} from './types';
+} from '@waypoint/scientific-artifacts/shared/primers/types';
 export interface PrimerRepositoryDependencies {
   database: Pick<ArtifactIO['db'], 'select' | 'execute'>;
   primerTmCalculationService: PrimerTmCalculationService;

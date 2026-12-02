@@ -6,13 +6,13 @@ import {
 } from '@waypoint/sequence-utils';
 import type { DesignRegion } from '../design/public/types';
 import type { AcceptedAssemblySourceProvenanceSnapshot } from './accepted-types';
-import { useCanvasStore } from '../canvas/public/store';
-import { useSequenceStore } from '../sequence/public/store';
+import { useCanvasStore } from '../canvas/store';
+import { useSequenceStore } from '../sequence/store';
 import {
   resolveSequenceDocumentById,
   type ResolvedSequenceDocument,
-} from '../sequence/public/sequence-document-repository';
-import { openDocument } from '../document-opening/public/open-document';
+} from '../sequence/sequence-document-repository';
+import { openDocument } from '../document-opening/open-document';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { platform } from '../../platform';
 import { isBinarySequencePath } from '../../shared/parse-sequence-file';

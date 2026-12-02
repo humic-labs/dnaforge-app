@@ -2,17 +2,17 @@ import { z } from 'zod';
 import { parseTrackAdmissionRequestV1, type TrackAdmissionRequestV1 } from '@waypoint/genome-data';
 
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import {
   assemblyIdFromIndexedGenome,
   assemblyReferencesFromIndexedGenome,
-} from '../../sequence/public/attach-indexed-bigwig';
+} from '../../sequence/attach-indexed-bigwig';
 import {
   importGenomeSources,
   type GenomeSourceImportOutcome,
-} from '../../sequence/public/import-genome-sources';
-import { useLaneContractStore } from '../../sequence/public/lane-contract-store';
-import { resultTool, toolFailure, toolSuccess, type ToolFailure } from '../../agent-bridge/public/tool-result';
+} from '../../sequence/import-genome-sources';
+import { useLaneContractStore } from '../../sequence/lane-contract-store';
+import { resultTool, toolFailure, toolSuccess, type ToolFailure } from '../../agent-bridge/tool-result';
 import { findOpenIndexedTab, type IndexedTab } from './indexed-current-view';
 import { hasNoUserWorkspace, NO_WORKSPACE_TOOL_MESSAGE, resolveMultiRootPath } from './path-utils';
 

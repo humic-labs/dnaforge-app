@@ -16,7 +16,7 @@ import {
   upsertProviderBinding,
 } from '../catalog-provider-bindings';
 import { resolveProviderReference } from '../benchling-migration/provider-reference-resolver';
-import type { ProviderObjectReference } from '../../shared/provider-object-reference';
+import type { ProviderObjectReference } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 
 const INTENDED = 'seq_DemoSeq004';
 const TWIN = 'seq_DEMOSQ0004';

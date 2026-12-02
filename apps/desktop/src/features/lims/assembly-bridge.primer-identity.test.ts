@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AcceptedAssemblyVersion } from '../assembly/public/accepted-types';
+import type { AcceptedAssemblyVersion } from '../assembly/accepted-types';
 import type { DesignPrimer } from '../design';
 import { sha256Hex } from '../primers/public/primer-artifact';
 

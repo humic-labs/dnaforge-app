@@ -69,7 +69,7 @@ def test_main_returns_0_when_all_assays_pass(probe, monkeypatch, capsys):
         return fake_assays
 
     monkeypatch.setattr(
-        "src.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
+        "tests.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
         stub_assays,
     )
 
@@ -87,7 +87,7 @@ def test_main_returns_0_when_all_assays_pass(probe, monkeypatch, capsys):
 def test_main_returns_1_when_any_assay_fails(probe, monkeypatch, capsys):
     monkeypatch.setattr(probe, "_wait_for_health", lambda url, timeout_s=30.0: True)
     monkeypatch.setattr(
-        "src.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
+        "tests.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
         lambda *args, **kwargs: [
             {"name": "external_fetch_smoke", "outcome": "passed", "checks": []},
             {"name": "external_xref_smoke", "outcome": "failed", "checks": []},
@@ -158,7 +158,7 @@ def test_probe_inherits_existing_dnaforge_session_token(probe, monkeypatch):
         return []
 
     monkeypatch.setattr(
-        "src.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
+        "tests.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
         stub_assays,
     )
 
@@ -172,11 +172,11 @@ def test_probe_grants_the_sidecar_the_scopes_the_assays_request(probe, monkeypat
     With `DNAFORGE_MCP_GRANT_CAPABILITIES` unset the grant is empty and
     /external/fetch answers 403 for every accession, so the probe reports
     provider drift it never reached the network to see."""
-    from src.agent_workflow_harness.external_resources_assays import REQUESTED_CAPABILITIES
     from src.routes.mcp_auth import (
         effective_capabilities_for_session_request,
         parse_capabilities,
     )
+    from tests.agent_workflow_harness.external_resources_assays import REQUESTED_CAPABILITIES
 
     monkeypatch.setattr(probe, "_wait_for_health", lambda url, timeout_s=30.0: True)
     captured: dict[str, Any] = {}
@@ -189,7 +189,7 @@ def test_probe_grants_the_sidecar_the_scopes_the_assays_request(probe, monkeypat
 
     monkeypatch.setattr(probe, "_start_sidecar", stub_start_sidecar)
     monkeypatch.setattr(
-        "src.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
+        "tests.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
         lambda *args, **kwargs: [],
     )
 

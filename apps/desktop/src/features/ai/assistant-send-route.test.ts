@@ -87,15 +87,6 @@ function state(overrides: Partial<AssistantRouteState> = {}): AssistantRouteStat
   };
 }
 
-function fallback(
-  resolution: AssistantSendRouteResolution
-): Extract<AssistantSendRouteResolution, { status: 'fallback' }> {
-  if (resolution.status !== 'fallback') {
-    throw new Error(`expected fallback, got ${resolution.status}`);
-  }
-  return resolution;
-}
-
 describe('resolveAssistantSendRoute', () => {
   it('sends through the stored route whenever it is ready', () => {
     expect(resolveAssistantSendRoute(state({ assistantRoute: CLAUDE_ROUTE }), false, CORE)).toEqual(
@@ -103,7 +94,7 @@ describe('resolveAssistantSendRoute', () => {
     );
   });
 
-  it('falls back to the best READY route when the stored route is signed out', () => {
+  it('fails closed when the stored CLI route is signed out instead of crossing vendor boundaries', () => {
     const resolution = resolveAssistantSendRoute(
       state({
         assistantRoute: CLAUDE_ROUTE,
@@ -113,15 +104,13 @@ describe('resolveAssistantSendRoute', () => {
       CORE
     );
     expect(resolution).toEqual({
-      status: 'fallback',
-      route: CODEX_ROUTE,
+      status: 'blocked',
       preferred: CLAUDE_ROUTE,
-      preferredReadiness: 'needs-login',
     });
   });
 
-  it('falls back when the stored CLI is not installed', () => {
-    const resolution = fallback(
+  it('fails closed when the stored CLI is not installed', () => {
+    expect(
       resolveAssistantSendRoute(
         state({
           assistantRoute: CODEX_ROUTE,
@@ -130,23 +119,24 @@ describe('resolveAssistantSendRoute', () => {
         false,
         CORE
       )
-    );
-    expect(resolution.route).toEqual(CLAUDE_ROUTE);
-    expect(resolution.preferredReadiness).toBe('missing');
+    ).toEqual({ status: 'blocked', preferred: CODEX_ROUTE });
   });
 
-  it('falls back from a Direct API route with no key, and keeps registry order', () => {
-    const resolution = fallback(
+  it('fails closed from a Direct API route with no key instead of crossing into CLI', () => {
+    const providerRoute: AssistantRouteSelection = {
+      kind: 'provider',
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-6',
+    };
+    expect(
       resolveAssistantSendRoute(
         state({
-          assistantRoute: { kind: 'provider', provider: 'anthropic', model: 'claude-sonnet-4-6' },
+          assistantRoute: providerRoute,
         }),
         false,
         CORE
       )
-    );
-    expect(resolution.route).toEqual(CODEX_ROUTE);
-    expect(resolution.preferredReadiness).toBe('needs-key');
+    ).toEqual({ status: 'blocked', preferred: providerRoute });
   });
 
   it('never falls back to a route that itself needs setup', () => {
@@ -175,16 +165,22 @@ describe('resolveAssistantSendRoute', () => {
     ).toEqual({ status: 'selected', route: CLAUDE_ROUTE });
   });
 
-  it('does not fall back while a route ranked ahead of the ready ones is still checking', () => {
-    const resolution = resolveAssistantSendRoute(
-      state({
-        assistantRoute: { kind: 'provider', provider: 'anthropic', model: 'claude-sonnet-4-6' },
-        agentDetection: null,
-      }),
-      false,
-      CORE
-    );
-    expect(resolution).toEqual({ status: 'unresolved' });
+  it('fails closed when an explicit Direct API route has no key even while CLI detection is pending', () => {
+    const providerRoute: AssistantRouteSelection = {
+      kind: 'provider',
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-6',
+    };
+    expect(
+      resolveAssistantSendRoute(
+        state({
+          assistantRoute: providerRoute,
+          agentDetection: null,
+        }),
+        false,
+        CORE
+      )
+    ).toEqual({ status: 'blocked', preferred: providerRoute });
   });
 
   it('does not fall back from a Hosted route whose readiness is still being checked', () => {
@@ -198,19 +194,18 @@ describe('resolveAssistantSendRoute', () => {
     ).toEqual({ status: 'blocked', preferred: hosted });
   });
 
-  it('falls back from an unavailable Hosted route to a ready CLI', () => {
-    const resolution = fallback(
+  it('fails closed from an unavailable Hosted route instead of silently crossing to local CLI', () => {
+    const hosted: AssistantRouteSelection = { kind: 'hosted', tier: 'auto' };
+    expect(
       resolveAssistantSendRoute(
         state({
-          assistantRoute: { kind: 'hosted', tier: 'auto' },
+          assistantRoute: hosted,
           hostedRouteReadiness: 'gateway-unavailable',
         }),
         true,
         WITH_HOSTED
       )
-    );
-    expect(resolution.route).toEqual(CODEX_ROUTE);
-    expect(resolution.preferredReadiness).toBe('gateway-unavailable');
+    ).toEqual({ status: 'blocked', preferred: hosted });
   });
 
   it('is still "unresolved" for a first-run profile whose routes are being checked', () => {
@@ -232,16 +227,12 @@ describe('resolveAssistantSendRoute', () => {
 
 describe('fallback notice text', () => {
   it('names both routes and the provider the message went to', () => {
-    const resolution = fallback(
-      resolveAssistantSendRoute(
-        state({
-          assistantRoute: CLAUDE_ROUTE,
-          agentDetection: detection(codex(), claude({ auth: 'unauthenticated' })),
-        }),
-        false,
-        CORE
-      )
-    );
+    const resolution: Extract<AssistantSendRouteResolution, { status: 'fallback' }> = {
+      status: 'fallback',
+      preferred: CLAUDE_ROUTE,
+      preferredReadiness: 'needs-login',
+      route: CODEX_ROUTE,
+    };
     expect(describeAssistantRouteFallback(resolution)).toBe(
       'Claude Code is signed out — sent with Codex CLI (OpenAI)'
     );

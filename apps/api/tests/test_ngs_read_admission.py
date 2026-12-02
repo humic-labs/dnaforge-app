@@ -4,7 +4,7 @@ import gzip
 
 import pytest
 
-from src.ngs_read_analysis_contract import (
+from src.operation_kinds.ngs_read_analysis.contract import (
     NgsReadAnalysisRequest,
     prepare_ngs_read_input,
 )

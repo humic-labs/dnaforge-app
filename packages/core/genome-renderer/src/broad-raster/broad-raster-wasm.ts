@@ -65,13 +65,9 @@ interface BroadRasterExports {
 }
 
 let compiled: object | null = null;
-let sharedExports: BroadRasterExports | null = null;
-function broadRasterExports(): BroadRasterExports {
-  if (!sharedExports) {
-    const instance = new wasmApi.Instance(broadRasterModule(), { env: { js_pow: Math.pow } });
-    sharedExports = instance.exports as BroadRasterExports;
-  }
-  return sharedExports;
+function createBroadRasterExports(): BroadRasterExports {
+  const instance = new wasmApi.Instance(broadRasterModule(), { env: { js_pow: Math.pow } });
+  return instance.exports as BroadRasterExports;
 }
 function broadRasterModule(): object {
   if (!compiled) {
@@ -120,6 +116,7 @@ export class WasmBroadRasterizerV1 {
   readonly #payloadLength: number;
   readonly #pixels: number;
   readonly #pixelBytes: number;
+  readonly #pixelSnapshot: Uint8Array;
   readonly #partitions = new Map<readonly BroadRasterPartitionV1[], number>();
   readonly #roles = new Map<Uint8Array, number>();
   #accumulator = 0;
@@ -127,14 +124,20 @@ export class WasmBroadRasterizerV1 {
   readonly #heightPx: number;
 
   constructor(payload: Uint8Array, widthPx: number, heightPx: number) {
-    this.#exports = broadRasterExports();
+    this.#exports = createBroadRasterExports();
     this.#widthPx = widthPx;
     this.#heightPx = heightPx;
     this.#pixelBytes = widthPx * heightPx * 4;
+    this.#pixelSnapshot = new Uint8Array(this.#pixelBytes);
     this.#payloadLength = payload.byteLength;
     this.#payload = this.#exports.broad_raster_alloc(payload.byteLength);
-    new Uint8Array(this.#exports.memory.buffer, this.#payload, payload.byteLength).set(payload);
-    this.#pixels = this.#exports.broad_raster_alloc(this.#pixelBytes);
+    try {
+      new Uint8Array(this.#exports.memory.buffer, this.#payload, payload.byteLength).set(payload);
+      this.#pixels = this.#exports.broad_raster_alloc(this.#pixelBytes);
+    } catch (error) {
+      this.#exports.broad_raster_free(this.#payload, this.#payloadLength);
+      throw error;
+    }
   }
 
   dispose(): void {
@@ -156,7 +159,11 @@ export class WasmBroadRasterizerV1 {
   #disposed = false;
 
   pixels(): Uint8Array {
-    return new Uint8Array(this.#exports.memory.buffer, this.#pixels, this.#pixelBytes);
+    if (this.#disposed) throw new Error('compiled broad surface rasterizer was disposed');
+    this.#pixelSnapshot.set(
+      new Uint8Array(this.#exports.memory.buffer, this.#pixels, this.#pixelBytes)
+    );
+    return this.#pixelSnapshot;
   }
 
   rasterize(input: WasmBroadRasterCellInputV1): { primitiveCount: number; wrotePixel: boolean } {
@@ -200,6 +207,9 @@ export class WasmBroadRasterizerV1 {
     );
     if (count === -1) throw new Error('compiled broad surface lane prefix index is invalid');
     if (count === -2) throw new Error('compiled broad surface glyph index is outside its section');
+    if (count === -3) throw new Error('compiled broad surface role index is out of range');
+    if (count === -4) throw new Error('compiled broad surface buffer size is invalid');
+    if (count < 0) throw new Error(`compiled broad surface rasterization failed (${count})`);
     return { primitiveCount: count, wrotePixel: this.#exports.broad_raster_last_wrote() === 1 };
   }
 

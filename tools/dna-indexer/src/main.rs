@@ -108,6 +108,8 @@ enum Command {
         #[arg(long = "in")]
         input: PathBuf,
     },
+    /// Print the unified JSON schema-version handshake.
+    SchemaVersion,
     /// Hold the machine-local reference-asset writer lock and commit its
     /// publication pointer on command. This private protocol lets the Node
     /// asset tool use the OS file lock without a native Node addon.
@@ -116,14 +118,28 @@ enum Command {
         /// Stable lock-file path inside the machine-local assembly cache.
         #[arg(long)]
         lock_path: PathBuf,
+        #[arg(long = "allowed-commit-root")]
+        allowed_commit_roots: Vec<PathBuf>,
     },
 }
 
 fn main() {
     let cli = Cli::parse();
 
-    if let Some(Command::ReferenceAssetLock { lock_path }) = &cli.command {
-        match run_reference_asset_lock(lock_path) {
+    if matches!(&cli.command, Some(Command::SchemaVersion)) {
+        println!(
+            "{{\"name\":\"dna-indexer\",\"version\":\"{}\",\"schema_version\":{SCHEMA_VERSION}}}",
+            env!("CARGO_PKG_VERSION")
+        );
+        std::process::exit(0);
+    }
+
+    if let Some(Command::ReferenceAssetLock {
+        lock_path,
+        allowed_commit_roots,
+    }) = &cli.command
+    {
+        match run_reference_asset_lock(lock_path, allowed_commit_roots) {
             Ok(ReferenceAssetLockOutcome::Released) => std::process::exit(0),
             Ok(ReferenceAssetLockOutcome::Busy) => std::process::exit(3),
             Err(error) => {
@@ -145,6 +161,12 @@ fn main() {
             }
         }
     }
+
+    let fallback_kind = match &cli.command {
+        Some(Command::IngestGff3 { .. }) | Some(Command::IngestGff3Assembly { .. }) => "gff3",
+        Some(Command::IngestFastaAssembly { .. }) | Some(Command::CompressFasta { .. }) => "fasta",
+        _ => "genbank",
+    };
 
     let outcome = match cli.command {
         Some(Command::Index {
@@ -177,7 +199,9 @@ fn main() {
             out_dir,
         }) => run_ingest_fasta_assembly(&input_fasta, &contig_map, &out_dir),
         Some(Command::CompressFasta { input }) => run_compress_fasta(&input),
-        Some(Command::ReferenceAssetLock { .. }) | Some(Command::InspectFasta { .. }) => {
+        Some(Command::ReferenceAssetLock { .. })
+        | Some(Command::InspectFasta { .. })
+        | Some(Command::SchemaVersion) => {
             unreachable!("handled above")
         }
         None => {
@@ -200,7 +224,20 @@ fn main() {
             let typed = e
                 .downcast_ref::<IndexerError>()
                 .cloned()
-                .unwrap_or_else(|| IndexerError::GenbankParseFailed(format!("{:#}", e)));
+                .unwrap_or_else(|| {
+                    let message = format!("{:#}", e);
+                    match fallback_kind {
+                        "gff3" => IndexerError::Gff3ParseFailed(message),
+                        "fasta" => {
+                            if e.downcast_ref::<std::io::Error>().is_some() {
+                                IndexerError::IoFailed(message)
+                            } else {
+                                IndexerError::FastaParseFailed(message)
+                            }
+                        }
+                        _ => IndexerError::GenbankParseFailed(message),
+                    }
+                });
             error::to_json_stderr(&typed, &ctx);
 
             emit_terminal_status(&TerminalStatus {
@@ -236,10 +273,22 @@ enum ReferenceAssetLockOutcome {
     Busy,
 }
 
-fn run_reference_asset_lock(lock_path: &Path) -> Result<ReferenceAssetLockOutcome> {
-    if let Some(parent) = lock_path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("while creating lock parent {}", parent.display()))?;
+fn run_reference_asset_lock(
+    lock_path: &Path,
+    allowed_commit_roots: &[PathBuf],
+) -> Result<ReferenceAssetLockOutcome> {
+    let lock_parent = lock_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .context("reference-asset lock path has no parent directory")?;
+    std::fs::create_dir_all(lock_parent)
+        .with_context(|| format!("while creating lock parent {}", lock_parent.display()))?;
+    let canonical_lock_root = std::fs::canonicalize(lock_parent)
+        .with_context(|| format!("while resolving lock parent {}", lock_parent.display()))?;
+    let mut allowed_roots = Vec::with_capacity(1 + allowed_commit_roots.len());
+    allowed_roots.push(canonical_lock_root);
+    for root in allowed_commit_roots {
+        allowed_roots.push(root.clone());
     }
     let lock_file = OpenOptions::new()
         .read(true)
@@ -269,7 +318,7 @@ fn run_reference_asset_lock(lock_path: &Path) -> Result<ReferenceAssetLockOutcom
                 temporary_path,
                 pointer_path,
             } => {
-                commit_reference_asset_pointer(&temporary_path, &pointer_path)?;
+                commit_reference_asset_pointer(&temporary_path, &pointer_path, &allowed_roots)?;
                 emit_reference_asset_lock_event("committed");
             }
             ReferenceAssetLockCommand::Release => {
@@ -284,7 +333,11 @@ fn run_reference_asset_lock(lock_path: &Path) -> Result<ReferenceAssetLockOutcom
     Ok(ReferenceAssetLockOutcome::Released)
 }
 
-fn commit_reference_asset_pointer(temporary_path: &Path, pointer_path: &Path) -> Result<()> {
+fn commit_reference_asset_pointer(
+    temporary_path: &Path,
+    pointer_path: &Path,
+    allowed_roots: &[PathBuf],
+) -> Result<()> {
     let temporary_parent = temporary_path
         .parent()
         .context("temporary publication pointer has no parent")?;
@@ -293,6 +346,29 @@ fn commit_reference_asset_pointer(temporary_path: &Path, pointer_path: &Path) ->
         .context("publication pointer has no parent")?;
     if temporary_parent != pointer_parent {
         anyhow::bail!("publication pointer temporary file must be a sibling of the pointer");
+    }
+    let parent_meta = std::fs::symlink_metadata(pointer_parent)
+        .with_context(|| format!("while inspecting {}", pointer_parent.display()))?;
+    if parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir() {
+        anyhow::bail!("publication pointer parent must be a real directory");
+    }
+    let canonical_pointer_parent = std::fs::canonicalize(pointer_parent)
+        .with_context(|| format!("while resolving {}", pointer_parent.display()))?;
+    let canonical_temporary_parent = std::fs::canonicalize(temporary_parent)
+        .with_context(|| format!("while resolving {}", temporary_parent.display()))?;
+    if canonical_temporary_parent != canonical_pointer_parent {
+        anyhow::bail!("publication pointer temporary file must be a sibling of the pointer");
+    }
+    let within_allowed_root = allowed_roots.iter().any(|root| {
+        std::fs::canonicalize(root)
+            .ok()
+            .is_some_and(|canonical_root| canonical_pointer_parent.starts_with(&canonical_root))
+    });
+    if !within_allowed_root {
+        anyhow::bail!(
+            "publication pointer parent {} is outside the allowed lock roots",
+            canonical_pointer_parent.display()
+        );
     }
     let pointer_name = pointer_path
         .file_name()
@@ -306,25 +382,49 @@ fn commit_reference_asset_pointer(temporary_path: &Path, pointer_path: &Path) ->
     {
         anyhow::bail!("temporary publication pointer has an invalid name");
     }
-    let metadata = std::fs::symlink_metadata(temporary_path)
-        .with_context(|| format!("while inspecting {}", temporary_path.display()))?;
+    let resolved_temporary_path = canonical_pointer_parent.join(temporary_name);
+    let resolved_pointer_path = canonical_pointer_parent.join(pointer_name);
+    let metadata = std::fs::symlink_metadata(&resolved_temporary_path)
+        .with_context(|| format!("while inspecting {}", resolved_temporary_path.display()))?;
     if !metadata.file_type().is_file() {
         anyhow::bail!("temporary publication pointer must be a regular file");
+    }
+    if let Ok(pointer_meta) = std::fs::symlink_metadata(&resolved_pointer_path) {
+        if pointer_meta.file_type().is_symlink() || !pointer_meta.file_type().is_file() {
+            anyhow::bail!("publication pointer target must be a regular file");
+        }
     }
     OpenOptions::new()
         .read(true)
         .write(true)
-        .open(temporary_path)
-        .with_context(|| format!("while opening {}", temporary_path.display()))?
+        .open(&resolved_temporary_path)
+        .with_context(|| format!("while opening {}", resolved_temporary_path.display()))?
         .sync_all()
-        .with_context(|| format!("while syncing {}", temporary_path.display()))?;
-    std::fs::rename(temporary_path, pointer_path).with_context(|| {
+        .with_context(|| format!("while syncing {}", resolved_temporary_path.display()))?;
+    std::fs::rename(&resolved_temporary_path, &resolved_pointer_path).with_context(|| {
         format!(
             "while publishing {} to {}",
-            temporary_path.display(),
-            pointer_path.display()
+            resolved_temporary_path.display(),
+            resolved_pointer_path.display()
         )
     })?;
+    #[cfg(unix)]
+    {
+        File::open(&canonical_pointer_parent)
+            .with_context(|| {
+                format!(
+                    "while opening {} for directory sync",
+                    canonical_pointer_parent.display()
+                )
+            })?
+            .sync_all()
+            .with_context(|| {
+                format!(
+                    "while syncing directory {}",
+                    canonical_pointer_parent.display()
+                )
+            })?;
+    }
     Ok(())
 }
 
@@ -644,23 +744,6 @@ struct TerminalStatus {
     semantic_candidates: Option<AssemblySemanticCandidatesStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
     annotation_rows: Option<u64>,
-}
-
-impl TerminalStatus {
-    fn not_implemented(msg: &str) -> Self {
-        TerminalStatus {
-            ok: false,
-            code: Some("NOT_IMPLEMENTED".to_string()),
-            message: Some(msg.to_string()),
-            length: 0,
-            feature_count: 0,
-            topology: None,
-            paths: None,
-            bundles: None,
-            semantic_candidates: None,
-            annotation_rows: None,
-        }
-    }
 }
 
 #[derive(Debug, Serialize)]

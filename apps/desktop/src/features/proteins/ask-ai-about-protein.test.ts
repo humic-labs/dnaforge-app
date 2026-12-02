@@ -16,7 +16,7 @@ vi.mock('../ai/hooks/useChat', () => ({
 }));
 
 import { askAiAboutProtein } from './ask-ai-about-protein';
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 
 const ENTITY = { id: 'aa-uuid-1', name: 'mioC' } as LimsEntity;
 

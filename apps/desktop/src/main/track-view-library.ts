@@ -10,7 +10,7 @@ import {
   WorkspaceFilePreconditionError,
   writeWorkspaceTextFileAtomicInMain,
 } from './primer-artifact-files';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   TRACK_VIEW_SUFFIX,
   parseTrackViewDocument,

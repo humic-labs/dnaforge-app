@@ -34,14 +34,14 @@
   },
   "license": "GPL-3.0-only",
   "dependencies": {
-    "@waypoint/sequence-utils": "workspace:*",
-    "react": "^18.0.0 || ^19.0.0"
+    "@waypoint/sequence-utils": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "18.3.18",
     "@types/react-dom": "18.3.7",
     "esbuild": "^0.27.3",
     "jsdom": "^29.0.1",
+    "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "typescript": "^5.8.3",
     "vitest": "^4.0.18"

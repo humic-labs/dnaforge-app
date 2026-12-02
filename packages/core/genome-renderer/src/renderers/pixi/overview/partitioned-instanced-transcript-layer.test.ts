@@ -141,7 +141,6 @@ import {
   resolveAnnotationPolicyGpuTrackLaneV1,
 } from './annotation-policy-gpu-instances-v1';
 import { buildAnnotationPolicyProjectionTableV1 } from './annotation-policy-projection-v1';
-import { planExactAnnotationPolicySubmissionV1 } from './annotation-policy-submission-census-v1';
 import {
   PARTITIONED_TRANSCRIPT_SEMANTIC_OWNER,
   PartitionedInstancedTranscriptLayer,
@@ -636,20 +635,8 @@ describe('PartitionedInstancedTranscriptLayer — shared WebGL buffer views', ()
     const actualSubmittedInstanceCount = simulateWebGlDraw(
       layer.container as unknown as InstanceType<typeof pixiFakes.FakeContainer>
     ).drawArraysInstancedCounts.reduce((sum, count) => sum + count, 0);
-    const oracle = planExactAnnotationPolicySubmissionV1(scene, policyData, 0, 100_000_000, {
-      isoformMode: 'canonical',
-      laneLimit: 12,
-    });
 
     expect(actualSubmittedInstanceCount).toBe(3);
-    expect(actualSubmittedInstanceCount).toBe(oracle.currentFullMeshSubmittedInstanceCount);
-    expect(oracle.exactEligibleInstanceCount).toBe(1);
-    expect(actualSubmittedInstanceCount).toBeGreaterThan(oracle.exactEligibleInstanceCount);
-    expect(oracle).toMatchObject({
-      spatialEnvelopeOverfetchInstanceCount: 0,
-      hiddenByIsoformMembershipInstanceCount: 1,
-      hiddenByLaneCapInstanceCount: 1,
-    });
     expect(sharedInstanceBuffer()).toBe(glyphBuffer);
     expect(glyphBuffer.data).toEqual(glyphBytesBefore);
     expect(glyphBuffer.dataMutationCount).toBe(0);

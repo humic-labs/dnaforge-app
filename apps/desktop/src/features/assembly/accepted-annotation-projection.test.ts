@@ -116,7 +116,7 @@ describe('accepted assembly product annotation projection', () => {
           { start: 1, end: 6 },
         ],
         qualifiers: expect.objectContaining({
-          _locationString: ['complement(join(1..6,13..15))'],
+          _locationString: ['complement(join(13..15,1..6))'],
           candidate: ['true'],
         }),
       })

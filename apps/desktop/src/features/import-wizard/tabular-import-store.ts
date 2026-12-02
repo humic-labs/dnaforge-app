@@ -1,37 +1,31 @@
-import { create } from 'zustand';
 import type { TabularImportEntry } from './tabular-import';
+import {
+  openTabularImportWizard,
+  useImportWizardStore,
+  type TabularImportRequest,
+} from './import-wizard-store';
 
-interface TabularImportRequest {
-  entries: TabularImportEntry[];
-  resolve: (confirmed: TabularImportEntry[] | null) => void;
-}
-
-interface TabularImportStore {
+export interface TabularImportStore {
   request: TabularImportRequest | null;
   openTabularImportWizard: (entries: TabularImportEntry[]) => Promise<TabularImportEntry[] | null>;
   resolveCurrent: (confirmed: TabularImportEntry[] | null) => void;
 }
 
-export const useTabularImportStore = create<TabularImportStore>((set, get) => ({
-  request: null,
-
-  openTabularImportWizard: (entries) =>
-    new Promise<TabularImportEntry[] | null>((resolve) => {
-      const prev = get().request;
-      if (prev) prev.resolve(null);
-      set({ request: { entries, resolve } });
-    }),
-
-  resolveCurrent: (confirmed) => {
-    const current = get().request;
-    if (!current) return;
-    set({ request: null });
-    current.resolve(confirmed);
-  },
-}));
-
-export function openTabularImportWizard(
-  entries: TabularImportEntry[]
-): Promise<TabularImportEntry[] | null> {
-  return useTabularImportStore.getState().openTabularImportWizard(entries);
+function projectTabularStore(
+  state: ReturnType<typeof useImportWizardStore.getState>
+): TabularImportStore {
+  return {
+    request: state.tabularRequest,
+    openTabularImportWizard: state.openTabularImportWizard,
+    resolveCurrent: state.resolveTabularCurrent,
+  };
 }
+
+export function useTabularImportStore<T>(selector: (state: TabularImportStore) => T): T {
+  return useImportWizardStore((state) => selector(projectTabularStore(state)));
+}
+
+useTabularImportStore.getState = (): TabularImportStore =>
+  projectTabularStore(useImportWizardStore.getState());
+
+export { openTabularImportWizard };

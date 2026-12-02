@@ -1,4 +1,4 @@
-import type { SequenceDocumentRef } from './managed-sequence-document';
+import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export interface ResolvedSequenceDocument {
   ref: SequenceDocumentRef;

@@ -4,7 +4,7 @@ import {
   assertLimsTemporalEdits,
   parseLimsTemporalField,
 } from '@waypoint/scientific-artifacts/shared/lims-temporal';
-import type { LimsEntity } from './lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { createRegistryQuery } from './registry-query';
 
 const field = { key: 'review', label: 'Review date', type: 'date' as const };

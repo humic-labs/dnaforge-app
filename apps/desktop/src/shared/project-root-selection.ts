@@ -1,4 +1,4 @@
-import { normalizePathForBoundary } from './path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export interface ProjectRootRef {
   path: string;

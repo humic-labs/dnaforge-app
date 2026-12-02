@@ -4,7 +4,7 @@ import { Buffer } from 'node:buffer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseAb1 } from '@waypoint/sequence-utils';
 import type { getFileSystem } from '../../../hooks/useMockedFileSystem';
-import type { callPairwiseCircularAware } from '../../alignment-manager/public/utils/circular-alignment';
+import type { callPairwiseCircularAware } from '../../alignment-manager/utils/circular-alignment';
 import { attachReadToReference } from './attach-read-to-reference';
 import { useAttachedReadsStore } from './attached-reads-store';
 
@@ -22,7 +22,7 @@ vi.mock('../../../hooks/useMockedFileSystem', () => ({
       exists: async () => true,
     }) satisfies Awaited<ReturnType<typeof getFileSystem>>,
 }));
-vi.mock('../../alignment-manager/public/utils/circular-alignment', () => ({
+vi.mock('../../alignment-manager/utils/circular-alignment', () => ({
   callPairwiseCircularAware: io.align,
 }));
 

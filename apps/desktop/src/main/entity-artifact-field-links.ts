@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
-import type { EntityArtifactRelationshipV1, EntityArtifactV2 } from '../shared/entity-artifact';
+import type { EntityArtifactRelationshipV1, EntityArtifactV2 } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import {
   entityRelationshipKey,
   isSchemaFieldRelationship,
@@ -13,7 +13,7 @@ import {
   type LimsLink,
   type LimsLinkRow,
   type LimsUpdateEntityInput,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   assertRelationshipTypeExists,
   insertAuditEvent,

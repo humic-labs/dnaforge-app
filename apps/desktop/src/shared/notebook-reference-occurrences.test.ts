@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
-import { parseNotebookMarkdown, serializeNotebookMarkdown } from '../db/notebook-markdown-codec';
+import { parseNotebookMarkdown, serializeNotebookMarkdown } from './notebook-markdown-codec';
 import {
   extractNotebookReferenceOccurrences,
   inspectNotebookReferenceOccurrences,

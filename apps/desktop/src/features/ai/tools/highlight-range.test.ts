@@ -8,7 +8,8 @@ const { mockOpenSequenceDocument, mockResolveSequenceDocument } = vi.hoisted(() 
 vi.mock('../../document-opening/compat', () => ({
   openSequenceDocument: mockOpenSequenceDocument,
 }));
-vi.mock('../../sequence/sequence-document-repository', () => ({
+vi.mock('../../sequence/sequence-document-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../sequence/sequence-document-repository')>()),
   resolveSequenceDocumentById: mockResolveSequenceDocument,
 }));
 import { highlightRangeOutputSchema, createHighlightRangeTool as uncheckedcreateHighlightRangeTool } from './highlight-range';

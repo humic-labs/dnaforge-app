@@ -21,7 +21,7 @@ import {
   serializeSequencePackageDocument,
 } from '../db/sequence-package';
 import { SEQUENCE_PACKAGE_METADATA_TRANSACTION_NAME } from '../db/sequence-package-contract';
-import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '../shared/managed-sequence-document';
+import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { createNativeSequenceDocumentResolver } from './native-sequence-document-resolver';
 import * as boundedRead from './ipc/bounded-file-read';
 import { createNativeSequenceWorkingCopies } from './native-sequence-working-copies';

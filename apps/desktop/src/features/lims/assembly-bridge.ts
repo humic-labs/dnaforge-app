@@ -1,11 +1,11 @@
-import type { AcceptedAssemblyVersion } from '../assembly/public/accepted-types';
+import type { AcceptedAssemblyVersion } from '../assembly/accepted-types';
 import type { DesignPrimer } from '../design/public/types';
 import { archiveLimsEntity, queryLimsEntities } from './operations';
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   assemblyPrimerAnnealing,
   assemblyPrimerArtifactStem,
-} from '../assembly/public/primer-artifacts';
+} from '../assembly/primer-artifacts';
 import type { SequencePackageDocument } from '../../db/sequence-package';
 import { resolveWorkspaceId, resolveWorkspaceScope } from '../../db/workspace-catalog';
 import { platform } from '../../platform';
@@ -14,12 +14,12 @@ import { sequencePackageEntityAdapter } from '../../db/entity-substrate/sequence
 import { reconcileEntitySnapshot } from '../../db/entity-substrate/adapter';
 import { sequencePackageProjectionContent } from '../../shared/sequence-package-projection';
 import { canonicalEntityArtifactValue } from '../../shared/entity-artifact-projection';
-import { entitySchemaRevisionContent } from '../../shared/entity-schema';
+import { entitySchemaRevisionContent } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   recordPrimers,
   type RecordablePrimer,
   type RecordPrimersResult,
-} from '../primers/public/record-primers';
+} from '../primers/record-primers';
 
 function recordableAssemblyPrimers(acceptedVersion: AcceptedAssemblyVersion): DesignPrimer[] {
   return acceptedVersion.projectionInput.designPrimers

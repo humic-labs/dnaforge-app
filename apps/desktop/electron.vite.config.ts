@@ -80,6 +80,27 @@ function sequenceWheelNative(): Plugin {
   };
 }
 
+function hostedReferenceCatalogAssets(): Plugin {
+  const dataDir = resolve(__dirname, 'src/main/reference-assets/catalog-data');
+  const files = [
+    'hosted-reference-rollout-sources.v1.json',
+    'hosted-reference-prepared-publications.v1.json',
+  ];
+  return {
+    name: 'hosted-reference-catalog-assets',
+    generateBundle() {
+      for (const file of files) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `reference-catalog/${file}`,
+          originalFileName: `src/main/reference-assets/catalog-data/${file}`,
+          source: readFileSync(resolve(dataDir, file)),
+        });
+      }
+    },
+  };
+}
+
 function fixtureEnzymeModule(): Plugin {
   const source = resolve(__dirname, 'public/data/rebase/merged-enzymes.json');
   const moduleId = '\0dnaforge-fixture-enzymes';
@@ -485,6 +506,7 @@ export default defineConfig(({ mode, command }) => {
       plugins: [
         appBuildIdentityPlugin(appBuildIdentity),
         sequenceWheelNative(),
+        hostedReferenceCatalogAssets(),
         patchSentryRITM(),
         injectDirnameShim(),
         ...(mode === 'development' || mode === 'test' ? [] : [disableInternalFixtureMainIpc()]),
@@ -612,6 +634,19 @@ export default defineConfig(({ mode, command }) => {
         include: [...MOLSTAR_OPTIMIZE_DEPS, ...INDEXED_TRACK_DEV_OPTIMIZE_DEPS],
       },
       plugins: [
+        ...(command === 'serve'
+          ? [
+              {
+                name: 'dev-renderer-csp',
+                transformIndexHtml(html: string) {
+                  return html.replace(
+                    "script-src 'self' 'wasm-unsafe-eval'",
+                    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' http://127.0.0.1:* http://localhost:*"
+                  );
+                },
+              } satisfies Plugin,
+            ]
+          : []),
         fixtureEnzymeModule(),
         react(),
         moduleGraph('renderer'),

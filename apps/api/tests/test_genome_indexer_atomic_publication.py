@@ -246,3 +246,171 @@ def test_receipt_swap_to_symlink_is_rejected_at_the_open_boundary(
             source_identity=source_receipt,
             cancel_check=None,
         )
+
+
+def test_bundle_publication_and_readback_support_csi_annotation_index(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "large.gb"
+    source.write_text("source-csi")
+    source_receipt = _source_identity(source)
+    output = tmp_path / "derived" / "chr1-csi"
+    output.parent.mkdir()
+    staging = output.parent / ".chr1.csi.staging"
+    staging.mkdir()
+    (staging / "chr1.fa.gz").write_text(">chr1\nACGT\n")
+    (staging / "chr1.fa.gz.fai").write_text("chr1\t4\t7\t4\t5\n")
+    (staging / "chr1.fa.gz.gzi").write_bytes(b"gzi-csi")
+    (staging / "chr1.gff3.gz").write_bytes(b"gff-csi")
+    (staging / "chr1.gff3.gz.csi").write_bytes(b"csi-index")
+
+    published = _publish(
+        staging=staging,
+        output=output,
+        source=source,
+        source_identity=source_receipt,
+    )
+
+    assert published.tbi_path == output / "chr1.gff3.gz.csi"
+    receipt = json.loads((output / "chr1.waypoint-bundle.json").read_text())
+    assert receipt["members"]["tbi"]["file"] == "chr1.gff3.gz.csi"
+
+    committed = _read_committed_bundle(
+        output_dir=output,
+        name="chr1",
+        source_identity=source_receipt,
+        cancel_check=None,
+    )
+    assert committed.tbi_path == output / "chr1.gff3.gz.csi"
+
+
+@pytest.mark.parametrize("mode", ["gff3", "genbank"])
+def test_index_genome_accepts_csi_annotation_index_from_indexer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    from src.services import dna_indexer_shellout
+    from src.services.genome_indexer import index_genome
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    if mode == "gff3":
+        input_path = workspace / "huge.gff3"
+        input_path.write_text("##gff-version 3\n")
+        (workspace / "huge.fa").write_text(">chr1\nACGT\n")
+    else:
+        input_path = workspace / "huge.gb"
+        input_path.write_text("LOCUS       chr1\nORIGIN\n//\n")
+
+    fake_indexer = workspace / "csi-indexer"
+    fake_indexer.write_text(
+        "#!/usr/bin/env python3\n"
+        "import gzip, json, pathlib, sys\n"
+        "out_dir = pathlib.Path(sys.argv[sys.argv.index('--out-dir') + 1])\n"
+        "name = sys.argv[sys.argv.index('--name') + 1]\n"
+        "fa = out_dir / f'{name}.fa.gz'\n"
+        "fai = out_dir / f'{name}.fa.gz.fai'\n"
+        "gzi = out_dir / f'{name}.fa.gz.gzi'\n"
+        "gff = out_dir / f'{name}.gff3.gz'\n"
+        "csi = out_dir / f'{name}.gff3.gz.csi'\n"
+        "fa.write_text('>chr1\\nACGT\\n')\n"
+        "fai.write_text('chr1\\t4\\t6\\t4\\t5\\n')\n"
+        "gzi.write_bytes(b'test-gzi')\n"
+        "with gzip.open(gff, 'wt') as handle:\n"
+        "    handle.write('##gff-version 3\\n')\n"
+        "    handle.write('##dna-indexer-topology linear\\n')\n"
+        "    handle.write('chr1\\ttest\\tgene\\t1\\t4\\t.\\t+\\t.\\tID=g1\\n')\n"
+        "csi.write_bytes(b'test-csi-index')\n"
+        "print(json.dumps({\n"
+        "    'ok': True,\n"
+        "    'length': 600000000,\n"
+        "    'feature_count': 1,\n"
+        "    'annotation_rows': 1,\n"
+        "    'topology': 'linear',\n"
+        "    'paths': {\n"
+        "        'fa': str(fa),\n"
+        "        'fai': str(fai),\n"
+        "        'gzi': str(gzi),\n"
+        "        'gff3_gz': str(gff),\n"
+        "        'tbi': str(csi),\n"
+        "    },\n"
+        "}))\n"
+    )
+    fake_indexer.chmod(0o755)
+    monkeypatch.setattr(
+        dna_indexer_shellout, "find_dna_indexer_binary", lambda: fake_indexer
+    )
+
+    output_dir = workspace / "derived"
+    result = index_genome(
+        input_path=input_path,
+        output_dir=output_dir,
+        name="chr1",
+        workspace_root=workspace,
+    )
+
+    assert result.tbi_path == output_dir / "chr1.gff3.gz.csi"
+    assert result.tbi_path.is_file()
+    assert not (output_dir / "chr1.gff3.gz.tbi").exists()
+
+
+def test_zero_feature_index_unlinks_stale_csi_annotation_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.services import dna_indexer_shellout
+    from src.services.genome_indexer import index_genome
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    input_path = workspace / "empty.gb"
+    input_path.write_text("LOCUS       chr1\nORIGIN\n//\n")
+
+    fake_indexer = workspace / "empty-csi-indexer"
+    fake_indexer.write_text(
+        "#!/usr/bin/env python3\n"
+        "import gzip, json, pathlib, sys\n"
+        "out_dir = pathlib.Path(sys.argv[sys.argv.index('--out-dir') + 1])\n"
+        "name = sys.argv[sys.argv.index('--name') + 1]\n"
+        "fa = out_dir / f'{name}.fa.gz'\n"
+        "fai = out_dir / f'{name}.fa.gz.fai'\n"
+        "gzi = out_dir / f'{name}.fa.gz.gzi'\n"
+        "gff = out_dir / f'{name}.gff3.gz'\n"
+        "csi = out_dir / f'{name}.gff3.gz.csi'\n"
+        "fa.write_text('>chr1\\nACGT\\n')\n"
+        "fai.write_text('chr1\\t4\\t6\\t4\\t5\\n')\n"
+        "gzi.write_bytes(b'test-gzi')\n"
+        "with gzip.open(gff, 'wt') as handle:\n"
+        "    handle.write('##gff-version 3\\n')\n"
+        "csi.write_bytes(b'empty-csi')\n"
+        "print(json.dumps({\n"
+        "    'ok': True,\n"
+        "    'length': 4,\n"
+        "    'feature_count': 0,\n"
+        "    'annotation_rows': 0,\n"
+        "    'topology': 'linear',\n"
+        "    'paths': {\n"
+        "        'fa': str(fa),\n"
+        "        'fai': str(fai),\n"
+        "        'gzi': str(gzi),\n"
+        "        'gff3_gz': str(gff),\n"
+        "        'tbi': str(csi),\n"
+        "    },\n"
+        "}))\n"
+    )
+    fake_indexer.chmod(0o755)
+    monkeypatch.setattr(
+        dna_indexer_shellout, "find_dna_indexer_binary", lambda: fake_indexer
+    )
+
+    output_dir = workspace / "derived"
+    result = index_genome(
+        input_path=input_path,
+        output_dir=output_dir,
+        name="chr1",
+        workspace_root=workspace,
+    )
+
+    assert result.gff_path is None
+    assert result.tbi_path is None
+    assert not (output_dir / "chr1.gff3.gz").exists()
+    assert not (output_dir / "chr1.gff3.gz.csi").exists()
+    assert not (output_dir / "chr1.gff3.gz.tbi").exists()

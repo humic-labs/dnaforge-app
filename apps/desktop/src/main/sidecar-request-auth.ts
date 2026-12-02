@@ -9,6 +9,11 @@ function isOperationPath(url: URL): boolean {
   return (
     url.pathname === '/operations' ||
     url.pathname.startsWith('/operations/') ||
+    url.pathname === '/agent-grants' ||
+    url.pathname.startsWith('/agent-grants/') ||
+    url.pathname === '/tiles/coverage/precompute' ||
+    url.pathname === '/tiles/variants/prepare' ||
+    url.pathname === '/tiles/alignment/index' ||
     url.pathname.startsWith('/external/credential-broker/') ||
     url.pathname === '/toolbox/retry/annotation'
   );

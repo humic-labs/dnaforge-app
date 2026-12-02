@@ -1,7 +1,4 @@
-import {
-  COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2,
-  resolveAnnotationTrackIdentity,
-} from '@waypoint/genome-renderer';
+import { resolveAnnotationTrackIdentity } from '@waypoint/genome-renderer';
 import { compiledBroadSurfaceOwnsViewportV2 } from '@waypoint/genome-renderer/pure';
 
 import {
@@ -28,14 +25,6 @@ export type RetainedAssemblyAnnotationSourceIdentity = {
   sourceScopeKey: string;
   sourceIdentity: string | null;
 };
-
-export function firstPresent<T>(
-  primary: T | null | undefined,
-  secondary: T | null | undefined,
-  fallback: T
-): T {
-  return primary ?? secondary ?? fallback;
-}
 
 export function admittedAnnotationSceneSourceIdentity(
   request: object | null | undefined
@@ -90,42 +79,6 @@ export function nextRetainedAnnotationSourceIdentity(
   };
 }
 
-export function isCompiledBroadOwnedAssembly(
-  rendererAssembly: object | null | undefined,
-  compiledBroadSurfaceRequirement: object | null | undefined
-): boolean {
-  return Boolean(rendererAssembly && compiledBroadSurfaceRequirement);
-}
-
-export function isIndexedGenomeAssemblyRoutingEnabled(
-  rendererAssembly: object | null | undefined,
-  assemblySessionConfigs: ReadonlyArray<unknown> | undefined
-): boolean {
-  return Boolean(rendererAssembly && assemblySessionConfigs && assemblySessionConfigs.length > 0);
-}
-
-export function suppliedOrLocalAnnotationMapperPolicy<T>(
-  controlled: T | undefined,
-  uncontrolled: T
-): T {
-  return controlled ?? uncontrolled;
-}
-
-export function compiledBroadMaxSupportedFiniteLaneLimit(
-  compiledBroadSurfaceRequirement: object | null | undefined
-): number | null {
-  return compiledBroadSurfaceRequirement ? COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2 : null;
-}
-
-export function pendingAnnotationTargetCache<TPolicy, TCache>(
-  pendingAnnotationMapperPolicy: { policy: TPolicy } | null,
-  cacheForAnnotationPolicy: (policy: TPolicy) => TCache
-): TCache | null {
-  return pendingAnnotationMapperPolicy
-    ? cacheForAnnotationPolicy(pendingAnnotationMapperPolicy.policy)
-    : null;
-}
-
 export function isExactMrnaLayerContract(
   compiledBroadSurfaceRequirement: object | null | undefined,
   rendererEffectiveVisibleLayerTypes: readonly string[]
@@ -167,13 +120,6 @@ export function compiledBroadSelectedTargetRosterKey(
         .map(({ trackType, receipt }) => `${trackType}:${receipt!.targetIdentityKey}`)
         .join('\n')
     : null;
-}
-
-export function overviewAnnotationAuthorityComplete(
-  overviewFeaturesComplete: boolean,
-  assemblyColdInteractionReady: boolean
-): boolean {
-  return overviewFeaturesComplete || assemblyColdInteractionReady;
 }
 
 export function viewerDevicePixelRatio(
@@ -239,30 +185,6 @@ export function createIndexedGenomeViewerInstanceId(
     : `indexed-genome-${Math.random().toString(36).slice(2)}`;
 }
 
-export function stickyTrue(previous: boolean, next: boolean): boolean {
-  return next ? true : previous;
-}
-
-export function stickyActivatedTick(hasBeenActive: boolean): number {
-  return hasBeenActive ? 1 : 0;
-}
-
-export function laneAssemblyId(
-  trackAssemblyId: string | undefined,
-  rendererAssemblyId: string | undefined,
-  manifestChrom: string
-): string {
-  return trackAssemblyId ?? rendererAssemblyId ?? manifestChrom;
-}
-
-export function assemblyDisplayName(
-  assemblyDefinitionDisplayName: string | undefined,
-  rendererAssemblyDisplayName: string | undefined,
-  fallback: string
-): string {
-  return assemblyDefinitionDisplayName ?? rendererAssemblyDisplayName ?? fallback;
-}
-
 export function isPendingAnnotationRasterReady(input: {
   pendingAnnotationMapperPolicy: {
     requestId: number;
@@ -323,26 +245,42 @@ export function compiledBroadRasterThemeMode(
 }
 
 export function retainCompiledBroadTrackMountTypes(
-  current: { scopeKey: string; trackTypes: Set<string> },
+  current: { scopeKey: string; trackTypes: ReadonlySet<string> },
   scopeKey: string,
   visibleLayerTypes: readonly string[],
   bootstrapTrackType: string | null
 ): { scopeKey: string; trackTypes: Set<string> } {
-  const next =
-    current.scopeKey === scopeKey ? current : { scopeKey, trackTypes: new Set<string>() };
+  const baseTrackTypes = current.scopeKey === scopeKey ? current.trackTypes : new Set<string>();
+  const additions: string[] = [];
   for (const trackType of visibleLayerTypes) {
-    next.trackTypes.add(trackType);
+    if (!baseTrackTypes.has(trackType)) additions.push(trackType);
   }
-  if (!bootstrapTrackType) return next;
-  const mountedBootstrap = resolveAnnotationTrackIdentity(
-    bootstrapTrackType,
-    next.trackTypes,
-    (mountedTrackType) => mountedTrackType
-  );
-  if (mountedBootstrap.status === 'missing') {
-    next.trackTypes.add(bootstrapTrackType);
+  const candidateTrackTypes =
+    additions.length > 0 || current.scopeKey !== scopeKey
+      ? new Set<string>([...baseTrackTypes, ...additions])
+      : baseTrackTypes;
+  let needsBootstrap = false;
+  if (bootstrapTrackType) {
+    const mountedBootstrap = resolveAnnotationTrackIdentity(
+      bootstrapTrackType,
+      candidateTrackTypes,
+      (mountedTrackType) => mountedTrackType
+    );
+    needsBootstrap = mountedBootstrap.status === 'missing';
   }
-  return next;
+  if (
+    current.scopeKey === scopeKey &&
+    additions.length === 0 &&
+    !needsBootstrap &&
+    current.trackTypes instanceof Set
+  ) {
+    return current as { scopeKey: string; trackTypes: Set<string> };
+  }
+  const nextTrackTypes = new Set<string>(candidateTrackTypes);
+  if (needsBootstrap && bootstrapTrackType) {
+    nextTrackTypes.add(bootstrapTrackType);
+  }
+  return { scopeKey, trackTypes: nextTrackTypes };
 }
 
 export function pendingAnnotationRasterCommitted(input: {
@@ -681,10 +619,6 @@ export function indexedGenomeMapSequenceWindow<T>(
   return (assemblyRoutingEnabled ? assemblySequenceWindow : sequenceWindow) ?? undefined;
 }
 
-export function indexedGenomeMapCanvasWidth(containerWidth: number): number {
-  return containerWidth || 800;
-}
-
 export function annotationSummarySourceRecordCount(state: {
   sourceRecordCount?: number;
   tileFeatures: ReadonlyArray<unknown>;
@@ -729,12 +663,4 @@ export function compiledBroadBootstrapTrackType(
   if (!candidate) return null;
   if (!admittedTrackTypes) return candidate;
   return admittedTrackTypes.some((admitted) => admitted.trim() === candidate) ? candidate : null;
-}
-
-export function optionalRequirement<T>(value: T | null | undefined): T | undefined {
-  return value ?? undefined;
-}
-
-export function optionalFiniteLaneLimit(value: number | null): number | undefined {
-  return value ?? undefined;
 }

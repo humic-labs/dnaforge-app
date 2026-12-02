@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MVSData } from 'molstar/lib/extensions/mvs/mvs-data';
-import { useCanvasStore } from '../../canvas/public/store';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { useCanvasStore } from '../../canvas/store';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import {
   DEFAULT_MOLECULAR_RENDER_PROFILE,
   currentMolecularRenderProfile,
@@ -17,12 +17,12 @@ async function handleMolApplyScene(input: unknown) {
   if (result.ok) assertMcpOutput(molApplySceneOutputSchema, result);
   return result;
 }
-import { resolveMolecularDisplayGroups } from '../../page/public/embeds/structure3d/molstar/molecularDisplayGroups';
+import { resolveMolecularDisplayGroups } from '../../page/embeds/structure3d/molstar/molecularDisplayGroups';
 
 const renderer = vi.hoisted(() => ({ scene: '', apply: vi.fn(), enterQueue: vi.fn() }));
 
-vi.mock('../../page/public/embeds/structure3d/viewerCache', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../page/public/embeds/structure3d/viewerCache')>()),
+vi.mock('../../page/embeds/structure3d/viewerCache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../page/embeds/structure3d/viewerCache')>()),
   withActivePlugin: vi.fn(async (_id, operation) =>
     operation({
       plugin: { managers: { structure: { hierarchy: { current: { structures: [] } } } } },

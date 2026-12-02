@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
+import { contractEntries } from '../../shared/ipc/contract';
+import { runtimeProvenanceContract } from '../../shared/ipc/runtime-provenance.contract';
 
 const mainIndex = readFileSync(resolve(__dirname, '../index.ts'), 'utf8');
 const preloadIndex = readFileSync(resolve(__dirname, '../../preload/index.ts'), 'utf8');
+const preloadDts = readFileSync(resolve(__dirname, '../../preload/index.d.ts'), 'utf8');
 
 describe('preload runtime profile arguments', () => {
   it('passes narrow E2E runtime markers from main to the sandboxed preload', () => {
@@ -26,7 +29,14 @@ describe('preload runtime profile arguments', () => {
   });
 
   it('exposes main-process runtime provenance through preload IPC', () => {
-    expect(preloadIndex).toContain('getProvenance: (): Promise<RuntimeProvenance>');
-    expect(preloadIndex).toContain("rendererIpc.invoke('runtime:getProvenance')");
+    expect(preloadIndex).toContain('...createClient(runtimeProvenanceContract)');
+    expect(preloadDts).toContain('ClientOf<typeof runtimeProvenanceContract>');
+    expect(contractEntries(runtimeProvenanceContract)).toContainEqual(
+      expect.objectContaining({
+        method: 'getProvenance',
+        kind: 'invoke',
+        channel: 'runtime:getProvenance',
+      })
+    );
   });
 });

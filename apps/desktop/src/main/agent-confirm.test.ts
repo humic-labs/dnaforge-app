@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const ledger = vi.hoisted(() => vi.fn().mockResolvedValue(null));
@@ -29,16 +30,19 @@ interface Sent {
 }
 function fakeWindow(opts: { destroyed?: boolean; throwOnSend?: boolean } = {}) {
   const sent: Sent[] = [];
+  const webContents = Object.assign(new EventEmitter(), {
+    isDestroyed: () => opts.destroyed ?? false,
+    send: (channel: string, payload: { requestId: string }) => {
+      if (opts.throwOnSend) throw new Error('send failed');
+      sent.push({ channel, payload });
+    },
+  });
   return {
     win: {
       isDestroyed: () => opts.destroyed ?? false,
-      webContents: {
-        send: (channel: string, payload: { requestId: string }) => {
-          if (opts.throwOnSend) throw new Error('send failed');
-          sent.push({ channel, payload });
-        },
-      },
+      webContents,
     },
+    webContents,
     sent,
   };
 }
@@ -115,6 +119,40 @@ describe('confirmDestructiveFileWithRenderer (fail-closed transport)', () => {
       payload: { requestId },
     });
     expect(listeners.has(agentConfirmResponseChannel(requestId))).toBe(false);
+  });
+
+  it.each([
+    ['destroyed', (wc: EventEmitter) => wc.emit('destroyed')],
+    ['render-process-gone', (wc: EventEmitter) => wc.emit('render-process-gone', {}, { reason: 'crashed' })],
+    [
+      'main-frame did-start-navigation',
+      (wc: EventEmitter) =>
+        wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false }),
+    ],
+  ])('fails closed immediately on renderer %s without waiting for timeout', async (_label, trigger) => {
+    const { win, webContents, sent } = fakeWindow();
+    const pending = confirmDestructiveFileWithRenderer(win as never, req, 30 * 60_000);
+    const requestId = sent[0].payload.requestId;
+
+    trigger(webContents);
+
+    await expect(pending).resolves.toBe('deny');
+    expect(listeners.has(agentConfirmResponseChannel(requestId))).toBe(false);
+    expect(webContents.listenerCount('destroyed')).toBe(0);
+    expect(webContents.listenerCount('render-process-gone')).toBe(0);
+    expect(webContents.listenerCount('did-start-navigation')).toBe(0);
+  });
+
+  it('ignores subframe and same-document navigations while awaiting confirmation', async () => {
+    const { win, webContents, sent } = fakeWindow();
+    const pending = confirmDestructiveFileWithRenderer(win as never, req, 30 * 60_000);
+    const requestId = sent[0].payload.requestId;
+
+    webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false });
+    webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+    listeners.get(agentConfirmResponseChannel(requestId))?.(null, { allow: true });
+
+    await expect(pending).resolves.toBe('once');
   });
 });
 
@@ -209,6 +247,32 @@ describe('requestAgentUserInputWithRenderer', () => {
       payload: { requestId },
     });
     expect(listeners.has(agentUserInputResponseChannel(requestId))).toBe(false);
+  });
+
+  it.each([
+    ['destroyed', (wc: EventEmitter) => wc.emit('destroyed')],
+    ['render-process-gone', (wc: EventEmitter) => wc.emit('render-process-gone', {}, { reason: 'crashed' })],
+    [
+      'main-frame did-start-navigation',
+      (wc: EventEmitter) =>
+        wc.emit('did-start-navigation', {}, 'app://reload', false, true),
+    ],
+  ])('cancels user input immediately on renderer %s and cleans up listeners', async (_label, trigger) => {
+    const { win, webContents, sent } = fakeWindow();
+    const pending = requestAgentUserInputWithRenderer(win as never, question, 30 * 60_000);
+    const requestId = sent[0].payload.requestId;
+
+    trigger(webContents);
+
+    await expect(pending).resolves.toEqual({
+      outcome: 'cancelled',
+      answers: {},
+      reason: 'renderer_unavailable',
+    });
+    expect(listeners.has(agentUserInputResponseChannel(requestId))).toBe(false);
+    expect(webContents.listenerCount('destroyed')).toBe(0);
+    expect(webContents.listenerCount('render-process-gone')).toBe(0);
+    expect(webContents.listenerCount('did-start-navigation')).toBe(0);
   });
 });
 

@@ -49,7 +49,12 @@ vi.mock('./modelDiscovery', () => ({
 
 import { getSetting, setSetting } from '../../db';
 
-import { useAISettingsStore, KEYRING_SERVICE, looksLikeRealKey } from './settings';
+import {
+  useAISettingsStore,
+  KEYRING_SERVICE,
+  looksLikeRealKey,
+  resetRouteReadinessCacheForTest,
+} from './settings';
 import type { ProviderStatus, ProviderModelState } from './settings';
 import { getDefaultModel, getProviderMeta, replaceCustomProviderDefinitions } from './providers';
 import { replaceCustomCliHarnessDefinitions } from './custom-cli-harnesses';
@@ -679,7 +684,6 @@ describe('AI Settings Store', () => {
       await useAISettingsStore.getState().setAgentTransport('codex-sdk');
     });
 
-    expect(setSetting).toHaveBeenCalledWith('ai_agent_transport', 'codex-sdk');
     expect(setSetting).toHaveBeenCalledWith(
       'ai_assistant_route',
       JSON.stringify({
@@ -709,7 +713,6 @@ describe('AI Settings Store', () => {
       });
     });
 
-    expect(setSetting).toHaveBeenCalledWith('ai_agent_transport', 'codex-sdk');
     expect(setSetting).toHaveBeenCalledWith(
       'ai_assistant_route',
       JSON.stringify({
@@ -748,9 +751,17 @@ describe('AI Settings Store', () => {
       });
     });
 
-    expect(setSetting).toHaveBeenCalledWith('ai_provider', 'openai');
-    expect(setSetting).toHaveBeenCalledWith('ai_agent_transport', '');
-    expect(setSetting).toHaveBeenCalledWith('ai_model', 'gpt-4o-mini');
+    expect(setSetting).toHaveBeenCalledWith(
+      'ai_assistant_route',
+      JSON.stringify({
+        version: 1,
+        selection: {
+          kind: 'provider',
+          provider: 'openai',
+          model: 'gpt-4o-mini',
+        },
+      })
+    );
     expect(useAISettingsStore.getState().provider).toBe('openai');
     expect(useAISettingsStore.getState().model).toBe('gpt-4o-mini');
     expect(useAISettingsStore.getState().agentTransport).toBeNull();
@@ -762,7 +773,17 @@ describe('AI Settings Store', () => {
       await useAISettingsStore.getState().setProvider('openai');
     });
 
-    expect(setSetting).toHaveBeenCalledWith('ai_provider', 'openai');
+    expect(setSetting).toHaveBeenCalledWith(
+      'ai_assistant_route',
+      JSON.stringify({
+        version: 1,
+        selection: {
+          kind: 'provider',
+          provider: 'openai',
+          model: 'gpt-4o',
+        },
+      })
+    );
     expect(useAISettingsStore.getState().provider).toBe('openai');
   });
 
@@ -773,7 +794,17 @@ describe('AI Settings Store', () => {
       await useAISettingsStore.getState().setProvider('openai');
     });
 
-    expect(setSetting).toHaveBeenCalledWith('ai_agent_transport', '');
+    expect(setSetting).toHaveBeenCalledWith(
+      'ai_assistant_route',
+      JSON.stringify({
+        version: 1,
+        selection: {
+          kind: 'provider',
+          provider: 'openai',
+          model: 'gpt-4o',
+        },
+      })
+    );
     expect(useAISettingsStore.getState().agentTransport).toBeNull();
     expect(useAISettingsStore.getState().isConfigured).toBe(false);
   });
@@ -784,7 +815,17 @@ describe('AI Settings Store', () => {
     });
 
     expect(useAISettingsStore.getState().model).toBe('gemini-3.5-flash');
-    expect(setSetting).toHaveBeenCalledWith('ai_model', 'gemini-3.5-flash');
+    expect(setSetting).toHaveBeenCalledWith(
+      'ai_assistant_route',
+      JSON.stringify({
+        version: 1,
+        selection: {
+          kind: 'provider',
+          provider: 'google',
+          model: 'gemini-3.5-flash',
+        },
+      })
+    );
   });
 
   it('persists model change to SQLite', async () => {
@@ -792,7 +833,17 @@ describe('AI Settings Store', () => {
       await useAISettingsStore.getState().setModel('gpt-4o-mini');
     });
 
-    expect(setSetting).toHaveBeenCalledWith('ai_model', 'gpt-4o-mini');
+    expect(setSetting).toHaveBeenCalledWith(
+      'ai_assistant_route',
+      JSON.stringify({
+        version: 1,
+        selection: {
+          kind: 'provider',
+          provider: 'anthropic',
+          model: 'gpt-4o-mini',
+        },
+      })
+    );
     expect(useAISettingsStore.getState().model).toBe('gpt-4o-mini');
   });
 
@@ -956,9 +1007,9 @@ describe('AI Settings Store', () => {
     const p1 = useAISettingsStore.getState().setProvider('anthropic');
     const p2 = useAISettingsStore.getState().setProvider('google');
 
-    await p2;
+    expect(useAISettingsStore.getState().provider).toBe('google');
     resolveFirst!();
-    await p1;
+    await Promise.all([p1, p2]);
 
     expect(useAISettingsStore.getState().provider).toBe('google');
     expect(useAISettingsStore.getState().isConfigured).toBe(false);
@@ -1165,7 +1216,6 @@ describe('AI Settings Store', () => {
       provider: 'google',
       model: 'gemini-3.5-flash',
     });
-    expect(setSetting).toHaveBeenCalledWith('ai_model', 'gemini-3.5-flash');
     expect(setSetting).toHaveBeenCalledWith(
       'ai_assistant_route',
       JSON.stringify({
@@ -1201,7 +1251,6 @@ describe('AI Settings Store', () => {
       provider: 'anthropic',
       model: 'claude-sonnet-4-6',
     });
-    expect(setSetting).toHaveBeenCalledWith('ai_model', 'claude-sonnet-4-6');
     expect(setSetting).toHaveBeenCalledWith(
       'ai_assistant_route',
       JSON.stringify({
@@ -1454,6 +1503,82 @@ describe('AI Settings Store', () => {
     const { providerModels } = useAISettingsStore.getState();
     expect(providerModels.openai.fetchStatus).toBe('idle');
     expect(providerModels.openai.models).toEqual([]);
+  });
+  it('does not hijack an active CLI or Hosted route when editing a custom provider', async () => {
+    const customId = await useAISettingsStore.getState().addCustomProvider(
+      {
+        label: 'Lab Gateway',
+        baseUrl: 'https://lab.example/v1',
+        defaultModel: 'lab-v1',
+      },
+      'sk-custom-key'
+    );
+    await useAISettingsStore.getState().setAssistantRoute({
+      kind: 'provider',
+      provider: customId,
+      model: 'lab-v1',
+    });
+    await useAISettingsStore.getState().setAssistantRoute({
+      kind: 'cli',
+      transport: 'codex-sdk',
+      permissionMode: 'native-cli',
+    });
+
+    await useAISettingsStore.getState().updateCustomProvider(customId, {
+      label: 'Lab Gateway Updated',
+      baseUrl: 'https://lab.example/v2',
+      defaultModel: 'lab-v2',
+    });
+
+    expect(useAISettingsStore.getState().assistantRoute).toEqual({
+      kind: 'cli',
+      transport: 'codex-sdk',
+      permissionMode: 'native-cli',
+    });
+    expect(useAISettingsStore.getState().agentTransport).toBe('codex-sdk');
+  });
+
+  it('derives isConfigured accurately for Hosted readiness across provider mutations and caches TTL probes', async () => {
+    resetRouteReadinessCacheForTest();
+    useAISettingsStore.setState({
+      activeRoute: { kind: 'hosted', tier: 'auto' },
+      assistantRoute: { kind: 'hosted', tier: 'auto' },
+      hostedRouteReadiness: 'ready',
+      isConfigured: true,
+    });
+
+    await useAISettingsStore.getState().refreshProviderStatuses();
+    expect(useAISettingsStore.getState().isConfigured).toBe(true);
+
+    await useAISettingsStore.getState().deleteApiKey('anthropic');
+    expect(useAISettingsStore.getState().isConfigured).toBe(true);
+
+    const detected = {
+      codex: {
+        cli: 'installed' as const,
+        path: '/usr/local/bin/codex',
+        auth: 'authenticated' as const,
+        defaultModel: 'gpt-5.5',
+      },
+      claudeCode: {
+        cli: 'missing' as const,
+        path: null,
+        auth: 'unknown' as const,
+        defaultModel: null,
+      },
+      grok: {
+        cli: 'missing' as const,
+        path: null,
+        auth: 'unknown' as const,
+        defaultModel: null,
+      },
+    };
+    mockPlatform.agentSdk.detect.mockClear();
+    mockPlatform.agentSdk.detect.mockResolvedValue(detected);
+
+    await useAISettingsStore.getState().refreshAgentDetection(undefined, { useCache: true });
+    await useAISettingsStore.getState().refreshAgentDetection(undefined, { useCache: true });
+    expect(mockPlatform.agentSdk.detect).toHaveBeenCalledTimes(1);
   });
 });
 

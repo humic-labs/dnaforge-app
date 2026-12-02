@@ -5,7 +5,7 @@ import { comparisonProjectionViewStateSchema } from './comparison-source';
 import { contactProjectionViewStateSchema } from './contact-source';
 import { z } from 'zod';
 import { isRemoteSshTarget } from './remote-ssh-target';
-import { TRACK_VIEW_FILE_SUFFIX } from './registry-file-types';
+import { TRACK_VIEW_FILE_SUFFIX } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   createIndexedBbiTrackId,
   MAX_QUANTITATIVE_SMOOTHING_SIGMA_BINS,

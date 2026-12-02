@@ -46,7 +46,7 @@ import {
 import { assertScientificTaskCommandAuthority } from './scientific-work-task-slots';
 import { ScientificObjectStore } from './scientific-object-store';
 import { ensureScientificEnrollmentCheckpoint } from './scientific-migration-recovery';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import { expandScientificNativeEntries } from './scientific-native-workspace';
 import {
   materializeScientificWorkspace,

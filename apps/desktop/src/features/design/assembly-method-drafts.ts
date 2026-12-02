@@ -9,7 +9,7 @@ import {
   deriveAssemblyIssues,
   issueBlocksGate,
   issuesToValidationErrors,
-} from '../assembly/public/issues/assembly-issues';
+} from './assembly-engine/assembly-issues';
 
 export function switchAssemblyMethodPreservingDraft(input: {
   design: SequenceDesign;

@@ -16,8 +16,8 @@ import {
   referenceNavigationLinks,
   resolveEntityNavigationTarget,
 } from '../../../services/entity-navigation';
-import { resolveCanonicalPrimerReference } from '../../primers/public/primer-references';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resolveCanonicalPrimerReference } from '../../primers/primer-references';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 
 export const GET_ENTITY_LINK_DESCRIPTION =
   'Return a working external DNAForge hyperlink and foreground shell-open command for a stable entityId. DNAForge determines the entity type and view; callers use the same contract for sequences, primers, assembly drafts, notebooks and other entities. Specify workspace or projectId when ownership is ambiguous. Optional referenceId preserves an exact saved interval, primer attachment or molecular selection. Does not open or activate the app.';

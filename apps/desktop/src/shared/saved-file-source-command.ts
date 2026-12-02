@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isSafeWorkspaceRelativePath } from './path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const entityId = z.string().min(1).max(2048);
 const destination = z

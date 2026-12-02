@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { LimsRegistrySummary } from '../../../../shared/lims';
+import type { LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 import { createWorkTask, useWorkAccount } from '../../../work/public/work';
 import { getLimsRegistryPreview } from '../../operations';
 

@@ -220,6 +220,47 @@ def test_execute_unknown_tool_returns_404(monkeypatch):
     response = client.post("/api/tools/nope/execute", json={}, headers=auth_headers())
 
     assert response.status_code == 404
+    assert response.json()["error"]["code"] == "UNKNOWN_TOOL"
+
+
+def test_execute_rejects_invalid_tool_input_with_400(tmp_path, monkeypatch):
+    initialize_control_plane(tmp_path / "control.sqlite3")
+    monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/tools/workflow.prepare_run/execute",
+        json={"args": {}},
+        headers=auth_headers(**{"X-DNAForge-Agent-Capabilities": "read-workspace"}),
+    )
+
+    assert response.status_code == 400
+    body = response.json()
+    assert body["ok"] is False
+    assert body["error"]["code"] == "INVALID_TOOL_INPUT"
+    assert body["error"]["details"]["stateChanged"] is False
+
+
+def test_execute_and_mcp_call_reject_non_string_parent_action_id(tmp_path, monkeypatch):
+    initialize_control_plane(tmp_path / "control.sqlite3")
+    monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
+    client = TestClient(app)
+
+    agent_resp = client.post(
+        "/api/tools/echo/execute",
+        json={"args": {"message": "hi"}, "parent_action_id": 12345},
+        headers=auth_headers(**{"X-DNAForge-Agent-Capabilities": "debug.echo"}),
+    )
+    mcp_resp = client.post(
+        "/mcp/call",
+        json={"tool_name": "echo", "args": {"message": "hi"}, "parent_action_id": 12345},
+        headers=auth_headers(**{"X-DNAForge-Agent-Capabilities": "debug.echo"}),
+    )
+
+    assert agent_resp.status_code == 400
+    assert agent_resp.json()["error"]["code"] == "BAD_INPUT"
+    assert mcp_resp.status_code == 400
+    assert mcp_resp.json()["error"]["code"] == "BAD_INPUT"
 
 
 def test_sidecar_status_has_pool_stats(monkeypatch):

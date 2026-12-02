@@ -13,7 +13,7 @@ import {
   type MolecularPromptTrialSiblingStructure,
   type MolecularPromptTrialVersion,
 } from '../../../../db/molecular-prompt-trials';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 import {
   molecularViewAttrs,
   molecularViewFromReferenceData,

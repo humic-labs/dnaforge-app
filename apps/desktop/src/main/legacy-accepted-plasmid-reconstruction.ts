@@ -24,15 +24,15 @@ import {
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   limsEntityFromRow,
   parseLimsSchemaFields,
   type LimsEntityRow,
   type LimsSchemaRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
-import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
 import { MAX_WORKSPACE_BINARY_WRITE_BYTES } from '../shared/workspace-file-atomic';
 import { readFileBoundedFromHandle } from './ipc/bounded-file-read';

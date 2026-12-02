@@ -463,6 +463,7 @@ export const USER_MESSAGES = {
   'assistant.needsLogin': 'Needs login',
   'assistant.installCli': 'Install CLI',
   'assistant.editorHost': 'Editor agent host',
+  'reference.sequenceChanged': 'The reference sequence has changed since this view was saved.',
   'reference.preparedOpenFailed': 'The reference was prepared but could not be opened.',
   'reference.assemblyInput': 'Paste an assembly link or a reference assembly accession.',
   'reference.dropInput': 'Drop one FASTA file, one NCBI Datasets ZIP, or one reference folder.',
@@ -694,6 +695,8 @@ export const USER_MESSAGES = {
   'protein.destinationOutsideProject': 'Protein sequences must be saved inside the owning project.',
   'protein.nativeDnaSource':
     'This FASTA source is not available in the protein view. Open its current native destination.',
+  'molecular.readOnlyViewChat':
+    'Save a copy of this molecular view in a writable project to attach its current appearance to chat.',
   'molecular.projectRequired':
     'Open a writable project before saving. Your result remains in chat.',
   'molecular.destinationRequired':
@@ -727,6 +730,8 @@ export const USER_MESSAGES = {
   'import.nothing': 'Nothing to import',
   'import.chooseDestination': 'Choose a destination',
   'import.selectAtLeastOneFile': 'Select at least one file',
+  'import.chatAttachFailed':
+    'Imported files were saved, but could not be attached to chat automatically.',
   'import.nothingImportable': 'Nothing importable',
   'import.alreadyImported':
     'These files are already imported. Choose Import anyway to add another copy.',
@@ -1145,7 +1150,8 @@ export const USER_MESSAGES = {
   'failure.the-saved-presentation-is-unavailable': 'The saved presentation is unavailable.',
   'failure.saved-structure-data-could-not-be-verified':
     'Saved structure data could not be verified.',
-  'failure.could-not-open-agent-chat': 'Could not open agent chat.',
+  'failure.could-not-open-agent-chat':
+    'DNAForge could not attach this structure to chat. Reopen its tab and choose Ask Agent again.',
   'failure.this-selection-is-not-ready-to-attach-wait-for-the-structure-to-finish':
     'This selection is not ready to attach. Wait for the structure to finish loading.',
   'failure.the-notebook-table-view-could-not-update': 'The notebook table view could not update.',
@@ -2065,6 +2071,22 @@ export const USER_MESSAGES = {
   'dialog.recover-saved-history-and-drafts': 'Recover saved history and drafts',
   'dialog.recover': 'Recover',
   'dialog.enable-cloud-backup-to-share': 'Enable cloud backup to share?',
+  'dialog.enable-cloud-backup': 'Enable cloud backup?',
+  'dialog.enable-cloud-backup-action': 'Enable cloud backup',
+  'dialog.remove-cloud-copy': 'Remove cloud copy?',
+  'dialog.remove-cloud-copy-message':
+    'Remove the cloud copy for this project? Local files stay on this device, share links stop working, and cloud backup will pause.',
+  'dialog.remove-cloud-copy-action': 'Remove cloud copy',
+  'dialog.upload-local-version': 'Upload local version?',
+  'dialog.upload-local-changes-as-new-cloud-version':
+    'Upload local changes as the new cloud version?',
+  'dialog.upload-local-version-action': 'Upload local changes',
+  'dialog.discard-import-changes': 'Discard import changes?',
+  'dialog.discard-changes-to-this-import': 'Discard changes to this import?',
+  'dialog.discard-changes-to-this-import-plan': 'Discard changes to this import plan?',
+  'dialog.discard-changes': 'Discard changes',
+  'dialog.undo-import': 'Undo import?',
+  'dialog.undo-import-action': 'Undo import',
   'dialog.enable-continue': 'Enable & continue',
   'dialog.update-an-attached-primer': 'Update an attached primer?',
   'dialog.update-sequence': 'Update sequence',
@@ -2785,6 +2807,8 @@ export const USER_MESSAGE_TEMPLATES = {
   'dialog.switch-to-value': 'Switch to {value0}?',
   'dialog.free-port-value': 'Free port {value0}?',
   'dialog.value-without-saving': '{value0} Without Saving',
+  'dialog.enable-cloud-backup-for-project': 'Enable cloud backup for this project?\n\n{value0}',
+  'dialog.undo-import-from-source': 'Undo import from {value0}?',
 } as const;
 
 declare const userMessageBrand: unique symbol;
@@ -2871,10 +2895,19 @@ export function userToolLabel(
   });
 }
 
-function hasInternalDiagnostic(value: string): boolean {
-  return /\b(?:VITE_|NEXT_PUBLIC_|DNAFORGE_|WAYPOINT_|SUPABASE_|DATABASE_URL|API_URL)[A-Z0-9_]*\b|\b(?:platform|electronAPI|lims|db)\.[\w$.]+|\b[A-Za-z_$][\w$]*\.[a-zA-Z_$][\w$]*\(|\b[A-Z]\w*(?:Error|Exception)\b|\bat \S+ \([^\n]+:\d+:\d+\)|[\r\n]/u.test(
-    value
-  );
+const KNOWN_USER_FILENAME =
+  /\b[\w.-]+\.(?:bigwig|bigbed|gb|gbk|gbff|genbank|fasta|fa|fna|faa|fastq|fq|bam|cram|gff|gff3|gtf|bed|bcf|vcf|pdb|cif|md|txt|json|csv|tsv|xlsx|xls|pdf|png|svg|zip|tar|gz|bgz|dna|xdna|sbd|ab1|scf|ntpx|ntx|ipynb)(?:\.(?:gz|bgz|bai|crai|csi|tbi|gzi|fai))?\b/giu;
+
+const INTERNAL_DIAGNOSTIC_LINE =
+  /\b(?:VITE_|NEXT_PUBLIC_|DNAFORGE_|WAYPOINT_|SUPABASE_|DATABASE_URL|API_URL)[A-Z0-9_]*\b|\b(?:platform|electronAPI|lims|db)\.[\w$.]+|\b[A-Za-z_$][\w$]*\.[a-zA-Z_$][\w$]*\(|\b[A-Z]\w*(?:Error|Exception)\b|\bat \S+ \([^\n]+:\d+:\d+\)/u;
+
+function hasInternalDiagnosticLine(line: string): boolean {
+  return INTERNAL_DIAGNOSTIC_LINE.test(line.replace(KNOWN_USER_FILENAME, 'document'));
+}
+
+function hasInternalDiagnostic(value: string, options?: { allowMultiline?: boolean }): boolean {
+  if (!options?.allowMultiline && /[\r\n]/u.test(value)) return true;
+  return value.split(/\r?\n/u).some(hasInternalDiagnosticLine);
 }
 
 export function userMessageValue(value: unknown): UserMessageValue {
@@ -2886,7 +2919,7 @@ export function userMessageValue(value: unknown): UserMessageValue {
         : '';
   return (
     (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) &&
-    !hasInternalDiagnostic(text) &&
+    !hasInternalDiagnostic(text, { allowMultiline: true }) &&
     !internalEntityId.test(text.trim())
       ? text
       : userMessage('document.untitled')
@@ -2902,12 +2935,20 @@ export function userMessageWithValues<K extends TemplateKey>(
   const message = template.replace(/\{([^}]+)\}/gu, (_match, name: keyof typeof values) =>
     userMessageValue(values[name])
   );
-  if (issuedTexts.size >= 2048) issuedTexts.delete(issuedTexts.values().next().value!);
-  issuedTexts.add(message);
+  recordIssuedText(message);
   return message as UserMessage;
 }
 
-// ES2020-compatible Object.hasOwn .
+function recordIssuedText(message: string): void {
+  if (issuedTexts.has(message)) {
+    issuedTexts.delete(message);
+  } else if (issuedTexts.size >= 2048) {
+    const oldest = issuedTexts.values().next().value;
+    if (oldest !== undefined) issuedTexts.delete(oldest);
+  }
+  issuedTexts.add(message);
+}
+
 function hasOwn(target: object, key: PropertyKey): boolean {
   return Object.prototype.hasOwnProperty.call(target, key);
 }
@@ -2915,8 +2956,6 @@ function hasOwn(target: object, key: PropertyKey): boolean {
 export class UserMessageError extends Error {
   readonly userMessageKey: UserMessageKey;
 
-  // ES2020-compatible : consumers compile with lib ES2020, so no
-  // ErrorOptions / two-arg Error. `cause` is defined like the native one.
   constructor(key: UserMessageKey, options?: { cause?: unknown }) {
     super(userMessage(key));
     if (options && 'cause' in options) {
@@ -2937,11 +2976,24 @@ export function toUserMessage(
   fallback: UserMessageKey = 'operation.failed'
 ): UserMessage {
   if (typeof failure === 'string') {
-    if (publicTexts.has(failure) || issuedTexts.has(failure)) return failure as UserMessage;
+    if (publicTexts.has(failure)) return failure as UserMessage;
+    if (issuedTexts.has(failure)) {
+      recordIssuedText(failure);
+      return failure as UserMessage;
+    }
   }
   try {
-    if (failure instanceof Error && 'userMessagePayload' in failure) {
-      return renderUserMessagePayload(failure.userMessagePayload as UserMessagePayload);
+    if (isUserMessagePayload(failure)) {
+      return renderUserMessagePayload(failure, fallback);
+    }
+    if (failure !== null && typeof failure === 'object' && 'userMessagePayload' in failure) {
+      const payload = (failure as { userMessagePayload: unknown }).userMessagePayload;
+      if (isUserMessagePayload(payload)) {
+        return renderUserMessagePayload(payload, fallback);
+      }
+      if (payload !== undefined) {
+        return userMessage(fallback);
+      }
     }
     if (failure !== null && typeof failure === 'object' && 'userMessageKey' in failure) {
       const key = (failure as { userMessageKey: unknown }).userMessageKey;
@@ -3071,20 +3123,22 @@ export function resolveUserMessage(
 export function userMessagePayloadFromError(failure: unknown): UserMessagePayload | null {
   try {
     if (!(failure instanceof Error)) return null;
+    if ('userMessagePayload' in failure && failure.userMessagePayload !== undefined) {
+      const payload = failure.userMessagePayload;
+      if (!isUserMessagePayload(payload)) return null;
+      if (isUserMessageKey(payload.key) && payload.values === undefined)
+        return userMessagePayload(payload.key);
+      if (!hasOwn(USER_MESSAGE_TEMPLATES, payload.key) || !payload.values) return null;
+      return {
+        key: payload.key,
+        values: Object.fromEntries(
+          Object.entries(payload.values).map(([key, value]) => [key, userMessageValue(value)])
+        ),
+      } as unknown as UserMessagePayload;
+    }
     if ('userMessageKey' in failure && isUserMessageKey(failure.userMessageKey))
       return userMessagePayload(failure.userMessageKey);
-    if (!('userMessagePayload' in failure)) return null;
-    const payload = failure.userMessagePayload;
-    if (!isUserMessagePayload(payload)) return null;
-    if (isUserMessageKey(payload.key) && payload.values === undefined)
-      return userMessagePayload(payload.key);
-    if (!hasOwn(USER_MESSAGE_TEMPLATES, payload.key) || !payload.values) return null;
-    return {
-      key: payload.key,
-      values: Object.fromEntries(
-        Object.entries(payload.values).map(([key, value]) => [key, userMessageValue(value)])
-      ),
-    } as unknown as UserMessagePayload;
+    return null;
   } catch {
     return null;
   }
@@ -3103,10 +3157,13 @@ export function withUserMessage<T extends Error>(
   failure: T,
   message: UserMessageKey | UserMessagePayload
 ): T {
-  Object.defineProperty(
-    failure,
-    typeof message === 'string' ? 'userMessageKey' : 'userMessagePayload',
-    { value: message, configurable: true }
-  );
+  const activeProp = typeof message === 'string' ? 'userMessageKey' : 'userMessagePayload';
+  const competingProp = activeProp === 'userMessageKey' ? 'userMessagePayload' : 'userMessageKey';
+  if (competingProp in failure) {
+    if (!Reflect.deleteProperty(failure, competingProp)) {
+      Object.defineProperty(failure, competingProp, { value: undefined, configurable: true });
+    }
+  }
+  Object.defineProperty(failure, activeProp, { value: message, configurable: true });
   return failure;
 }

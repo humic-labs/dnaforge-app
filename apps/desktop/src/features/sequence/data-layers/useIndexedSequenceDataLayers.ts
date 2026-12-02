@@ -8,8 +8,8 @@ import {
   sequenceDataLayerSelectionFromSaved,
 } from '../../../shared/saved-sequence-data-layers';
 import type { IndexedGenomeTabState } from '../../../shared/indexed-genome';
-import type { Tab } from '../../canvas/public/types';
-import { useCanvasStore } from '../../canvas/public/store';
+import type { Tab } from '../../canvas/types';
+import { useCanvasStore } from '../../canvas/store';
 import { SEQUENCE_DATA_LAYERS_CHANGED } from '../../../shared/sequence-data-layer';
 import type { SequenceDataLayerViewSelection } from '../../../shared/sequence-data-layer';
 import {

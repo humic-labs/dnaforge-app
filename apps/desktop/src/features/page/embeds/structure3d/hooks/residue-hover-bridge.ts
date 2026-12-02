@@ -1,4 +1,4 @@
-import type { HoveredResidueKey } from '../../../../structure-drawer/public/state/hovered-residue-store';
+import type { HoveredResidueKey } from '../../../../structure-drawer/state/hovered-residue-store';
 import type { ResidueLocation } from '../types';
 
 export const STRUCTURE_HOVER_SYNC_DELAY_MS = 32;

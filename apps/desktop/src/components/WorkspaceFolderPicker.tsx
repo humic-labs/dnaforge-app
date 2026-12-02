@@ -22,7 +22,7 @@ import { safeFocus, scrollIntoNearestScrollContainer } from '../shared/utils/saf
 import { withPendingArtifacts, findFileEntryByPath } from './fileBrowserTreeUtils';
 import type { PendingArtifactCreate } from './fileBrowserTypes';
 import { nextAvailableFolderName, createFolderArtifact } from './folder-create';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../shared/path-boundary';
+import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const EMPTY_PATHS = new Set<string>();
 const noop = () => {};

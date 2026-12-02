@@ -40,6 +40,7 @@ export interface MainFeature {
   readonly startAgentTools?: (context: MainAgentToolsContext) => Promise<void>;
   readonly registerIpc?: () => () => void;
   readonly onMainWindow?: (window: BrowserWindow, context: MainFeatureContext) => void;
+  readonly onMainWindowRecreated?: (window: BrowserWindow, context: MainFeatureContext) => void;
   readonly onProtocolUrl?: (url: string, context: MainProtocolUrlContext) => boolean;
   readonly findProtocolUrlInArgv?: (argv: readonly string[]) => string | null;
   readonly protocolRoutes?: readonly MainProtocolRoute[];

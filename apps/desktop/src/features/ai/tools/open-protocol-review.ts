@@ -1,9 +1,9 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool, type PaperToolEffects } from './paper-tool-result';
 import { z } from 'zod';
 import { scientificPackageKindForMetaPath } from '../../../shared/scientific-package';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { resolveMultiRootPath } from './path-utils';
 
 export const openProtocolReviewSchema = z

@@ -170,6 +170,7 @@ export interface RemoteAlignmentMaterializationV1 {
   readonly locator: RemoteAlignmentLocatorV1;
   readonly runtimeStatus?: RemoteGenomicsRuntimeStatusV1;
   readonly bamUrl: string;
+  readonly nativeBamUrl?: string;
   readonly tileBaseUrl?: string;
   readonly indexPath: string;
   readonly bigWigUrl?: string;

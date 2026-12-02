@@ -62,26 +62,26 @@
                                                     
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import { useDesignStore } from '../../design/public/store';
-import { isGoldenGateJunctionOffsetLocked } from '../../design/public/algorithms/draft-assembly';
+import { isGoldenGateJunctionOffsetLocked } from '../../design/algorithms/draft-assembly';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../../junction-workbench/public/AssemblyWorkbenchReducer';
-import { goldenGateOffsetLimitBp } from '../../junction-workbench/public/AssemblyWorkbenchContract';
+} from '../../junction-workbench/AssemblyWorkbenchReducer';
+import { goldenGateOffsetLimitBp } from '../../junction-workbench/AssemblyWorkbenchContract';
 import {
   planGoldenGateAutoOptimization,
   type GoldenGateAutoOptimizePlan,
   type GoldenGateOptimizationCombination,
-} from '../../junction-workbench/public/AssemblyWorkbenchAutoOptimizer';
+} from '../../junction-workbench/AssemblyWorkbenchAutoOptimizer';
 import {
   getGoldenGateFidelityDataset,
   getGoldenGateFidelitySource,
   type GoldenGateSetFidelityScore,
-} from '../../junction-workbench/public/golden-gate-fidelity/GoldenGateFidelityDataset';
+} from '../../junction-workbench/golden-gate-fidelity/GoldenGateFidelityDataset';
 import { buildAssemblyOptimizationInput } from '../../assembly/public/assembly-optimization-input';
 import type {
   GoldenGateEnzyme,

@@ -131,6 +131,11 @@ This repository builds the community distribution
   consent notice the app shows. In the EU, the EEA, the UK and Switzerland, and
   where the app cannot tell the region, they stay off until you agree. Elsewhere
   they are on until you turn them off.
+- On macOS, opening an optional download link in a compatible official app with
+  an explicit analytics grant sends the download ID and the existing profile’s
+  installation ID to DNAForge. An offline receipt can retry for up to seven
+  days. Turning sharing off clears pending opens. This receipt records a link
+  open. Installation, successful startup and sign-in have separate evidence.
 - The official Windows installer reports install progress to DNAForge: the step
   reached, the app version, a random ID for that install attempt and, when the
   installer carries one, a download ID (`apps/desktop/resources/installer.nsh`).

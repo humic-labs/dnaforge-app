@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { platform } from '../../../platform';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { fastaKindClassificationSchema, fastaKindSchema } from '../../../shared/fasta-kind';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { resolveWorkspaceEntry } from './workspace-entry';
 
 const fastaPathSchema = z

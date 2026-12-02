@@ -1,29 +1,29 @@
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { resolveMocloFactoryWorkspaceRoot } from '../../design/public/materialize-design-artifact';
+import { resolveMocloFactoryWorkspaceRoot } from '../../design/materialize-design-artifact';
 import {
   createMocloFactoryStageSelection,
   findMocloKitStage,
   schemaForMocloStage,
   mocloAssemblySchemaOptions,
   type MocloKitDefinition,
-} from '../../design/public/moclo-kit-definition';
+} from '../../design/moclo-kit-definition';
 import {
   loadMocloSchemaDefinitions,
   saveMocloSchema,
-} from '../../design/public/moclo-schema-catalog';
+} from '../../design/moclo-schema-catalog';
 import {
   loadMocloCatalogCandidates,
   rankMocloCatalogCandidates,
   type LoadMocloCatalogCandidatesInput,
   type LoadMocloCatalogCandidatesResult,
-} from '../../design/public/moclo-part-catalog';
+} from '../../design/moclo-part-catalog';
 import { useDesignStore } from '../../design/public/store';
-import { reconcileMocloFactoryStageOutputsNow } from '../../design/public/moclo-stage-output-live';
-import { projectAssemblySlots } from '../../design/public/slot-projection';
-import { regionForSchemaSlot } from '../../design/public/assembly-slots';
+import { reconcileMocloFactoryStageOutputsNow } from '../../design/moclo-stage-output-live';
+import { projectAssemblySlots } from '../../design/slot-projection';
+import { regionForSchemaSlot } from '../../design/assembly-slots';
 import type { SequenceDesign } from '../../design/public/types';
 import { createDesignMutationClaim } from './agent-mutation';
 import { sequenceResourceUri } from './get-sequence';

@@ -294,6 +294,13 @@ function projectProviderEvent(event: ConversationLedgerEvent, turn: TurnAccumula
   }
 }
 
+function extractCliAssistantTextDelta(payload: Record<string, unknown>): string | null {
+  const display = asRecord(payload.display as JsonSafeValue | undefined);
+  if (display?.kind !== 'assistant_text' || display.textDelta !== true) return null;
+  const text = asString(display.text);
+  return text && text.length > 0 ? text : null;
+}
+
 function extractCliAssistantText(payload: Record<string, unknown>): string | null {
   const display = asRecord(payload.display as JsonSafeValue | undefined);
   if (display?.kind !== 'assistant_text') return null;
@@ -402,29 +409,31 @@ function projectCliEvent(event: ConversationLedgerEvent, turn: TurnAccumulator):
   const rawPayload = asRecord(event.payload);
   if (!rawPayload) return;
 
-  const assistantText = extractCliAssistantText(rawPayload);
-  if (assistantText) {
+  const assistantDelta = extractCliAssistantTextDelta(rawPayload);
+  const assistantText =
+    assistantDelta !== null ? assistantDelta : extractCliAssistantText(rawPayload);
+  if (assistantText !== null) {
     const providerItemId = asString(rawPayload.providerItemId);
     const key = providerItemId ?? `seq:${event.event_seq}`;
-    const next: ProjectedLedgerMessage = {
-      conversation_id: event.conversation_id,
-      turn_id: event.turn_id,
-      role: 'assistant',
-      content: assistantText,
-      tool_name: null,
-      tool_call_id: null,
-      first_event_seq: event.event_seq,
-      last_event_seq: event.event_seq,
-    };
     const existingIndex = turn.cliAssistantIndexes.get(key);
     if (existingIndex === undefined) {
       turn.cliAssistantIndexes.set(key, turn.messages.length);
-      pushMessage(turn, next);
+      pushMessage(turn, {
+        conversation_id: event.conversation_id,
+        turn_id: event.turn_id,
+        role: 'assistant',
+        content: assistantText,
+        tool_name: null,
+        tool_call_id: null,
+        first_event_seq: event.event_seq,
+        last_event_seq: event.event_seq,
+      });
     } else {
       const previous = turn.messages[existingIndex];
       turn.messages[existingIndex] = {
-        ...next,
-        first_event_seq: previous.first_event_seq,
+        ...previous,
+        content: assistantDelta !== null ? `${previous.content}${assistantDelta}` : assistantText,
+        last_event_seq: event.event_seq,
       };
     }
     return;
@@ -444,6 +453,17 @@ function projectCliEvent(event: ConversationLedgerEvent, turn: TurnAccumulator):
         projectedTraceToolCalls(previousPayload),
         projectedTraceToolCalls(payload)
       );
+      const currentDisplay = asRecord(payload.display as JsonSafeValue | undefined);
+      const previousDisplay = asRecord(previousPayload.display as JsonSafeValue | undefined);
+      if (currentDisplay?.textDelta === true && typeof currentDisplay.text === 'string') {
+        payload = {
+          ...payload,
+          display: {
+            ...currentDisplay,
+            text: `${asString(previousDisplay?.text) ?? ''}${currentDisplay.text}`,
+          },
+        };
+      }
       if (toolCalls) payload = { ...payload, toolCalls };
     }
     turn.cliTracePayloads.set(traceKey, payload);

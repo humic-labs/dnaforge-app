@@ -10,7 +10,7 @@ import {
   molSaveViewSchema,
   molAlignStructuresSchema,
 } from './molstar-scenes';
-import { toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { registerMolecularHydrogenRequest } from '../molecular-hydrogen-request';
 
 const options = { toolCallId: 'scene-test', messages: [] };

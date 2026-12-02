@@ -1,6 +1,6 @@
 import { reportSaveFailure } from '../lib/report-save-failure';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
-import { useDocumentLifecycle } from '../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { captureWorkspaceSessionIntent } from '../features/workspace-session/public/electron-session';
 import { isHostedBrowserRuntime } from '../utils/environment';
@@ -27,7 +27,7 @@ import {
   failReadableContent,
   type ReadableContentOwner,
 } from '../lib/readable-content-telemetry';
-import { fingerprintText, useUnsavedDraftRecovery } from '../shared/unsaved-draft-recovery';
+import { fingerprintText, useUnsavedDraftRecovery } from '../lib/unsaved-draft-recovery';
 import {
   FileDocumentDraft,
   saveCurrentFileEdits,
@@ -36,7 +36,7 @@ import {
 import {
   FileDocumentClient,
   getFileDocumentClient,
-} from '../features/workspace/public/file-document-client';
+} from '../features/workspace/file-document-client';
 import { isBrowserOnly } from '../utils/environment';
 
 const MAX_TABULAR_FILE_BYTES = 20 * 1024 * 1024;

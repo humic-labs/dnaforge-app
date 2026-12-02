@@ -149,6 +149,40 @@ test('navigation and IPC reads must both fit within the original deadline', asyn
   assert.deepEqual(f.observations.map((event) => event.phase), ['before', 'failed']);
 });
 
+test('reload failure timestamps the last completed IPC read even if the next read hangs', async (t) => {
+  const start = Date.UTC(2026, 0, 1);
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: start });
+  const blocked = Promise.withResolvers();
+  const observations = [];
+  let initial = true;
+  const page = {
+    async evaluate() {
+      if (initial) {
+        initial = false;
+        t.mock.timers.tick(4);
+        return ready('old');
+      }
+      blocked.resolve();
+      return new Promise(() => {});
+    },
+    async reload() {},
+  };
+  const attempt = subject.reloadNativePage(page, {
+    timeoutMs: 30000,
+    observe: (observation) => observations.push(observation),
+  });
+  await blocked.promise;
+  t.mock.timers.tick(29996);
+  await assert.rejects(attempt, /Native reload readiness timed out/);
+  assert.deepEqual(observations.at(-1), {
+    phase: 'failed',
+    startup: ready('old'),
+    startedAtMs: start,
+    lastReadElapsedMs: 4,
+    failedElapsedMs: 30000,
+  });
+});
+
 test('a navigation that exhausts the deadline cannot qualify even if a fresh state is available', async (t) => {
   const reload = operation();
   const f = fixture(t, [ready('new')], { reloadElapsed: 101 });

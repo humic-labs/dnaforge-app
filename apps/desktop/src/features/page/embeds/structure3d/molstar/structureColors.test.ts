@@ -7,6 +7,9 @@ import { Structure, StructureElement } from 'molstar/lib/mol-model/structure';
 import type { Unit } from 'molstar/lib/mol-model/structure';
 import type { PluginContext } from 'molstar/lib/mol-plugin/context';
 import { Color } from 'molstar/lib/mol-util/color';
+import { Column } from 'molstar/lib/mol-data/db';
+import { colorKeysForThemes } from './molViewSpecLegend';
+import { ColorLegend } from '../components/ColorLegend';
 import { ColorTheme } from 'molstar/lib/mol-theme/color';
 import {
   observeStructureColorChanges,
@@ -621,6 +624,43 @@ describe('native molecular color projection', () => {
     expect(resolveStructureColorLegends(plugin).map(({ legend }) => legend)).toEqual([legend]);
     representation.state.overpaint.layers.push({ loci, color: 0x00ff00, clear: false });
     expect(resolveStructureColorLegends(plugin).map(({ legend }) => legend)).toEqual([]);
+  });
+
+  it.each([
+    { values: [0, 0, 0, 0], source: 'file', note: 'All reported B factors are 0 Å².' },
+    { values: [9, null, 9, 9], source: 'pdb', note: 'All reported B factors are 9 Å².' },
+    { values: [null, null, null, null], source: 'file', note: 'No B factors were reported.' },
+    { values: [1, 4, 10, 80], source: 'file', note: null },
+    { values: [90, 90, 90, 90], source: 'alphafold', note: null },
+  ])('explains the B-factor colors for $source values $values', ({ values, source, note }) => {
+    const { plugin, representation, component, unit } = nativeFixture();
+    Object.assign(unit.model, {
+      atomicConformation: {
+        B_iso_or_equiv: Column.ofLambda({
+          rowCount: values.length,
+          schema: Column.Schema.float,
+          value: (i) => values[i] ?? 0,
+          valueKind: (i) =>
+            values[i] === null ? Column.ValueKind.Unknown : Column.ValueKind.Present,
+        }),
+      },
+    });
+    Object.assign(component.representations[0].cell.params.values, {
+      colorTheme: { name: 'uncertainty' },
+    });
+    Object.assign(representation.theme.color, {
+      legend: {
+        kind: 'scale-legend',
+        minLabel: '0',
+        maxLabel: '100',
+        colors: [Color(0), Color(0xffffff)],
+      },
+    });
+    const keys = colorKeysForThemes(resolveStructureColorLegends(plugin), source);
+    const { container } = render(createElement(ColorLegend, { legends: [], colorKeys: keys }));
+    expect(container.textContent).toContain(source === 'alphafold' ? 'pLDDT' : 'B-factor (Å²)');
+    if (note) expect(container.textContent).toContain(note);
+    else expect(container.textContent).not.toMatch(/reported/i);
   });
 
   it('does not present a uniform theme name as a scientific color key', () => {

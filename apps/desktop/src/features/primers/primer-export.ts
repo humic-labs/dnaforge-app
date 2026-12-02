@@ -1,5 +1,5 @@
 import type { Primer } from './types';
-import { primerIdtOrderText } from '../sequence-clipboard/public/primer-clipboard';
+import { primerIdtOrderText } from '../sequence-clipboard/primer-clipboard';
 import type { OligoOrderType } from './oligo-modifications';
 import { oligoOrderTypeFromOriginDetails } from './oligo-order-type';
 

@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
-import { LIMS_REGISTRATION_STATUSES, limsEntityFromRow, type LimsEntityRow } from '../shared/lims';
+import { LIMS_REGISTRATION_STATUSES, limsEntityFromRow, type LimsEntityRow } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type {
   OrganizationRegistrySavedRecordReview,
   OrganizationRegistrySavedRecordVersion,

@@ -1,15 +1,12 @@
-export const WORKSPACE_RECONCILED_EVENT = 'waypoint:workspace-reconciled';
+import {
+  DESKTOP_EVENTS,
+  emitDesktopEvent,
+  type WorkspaceReconciledEventDetail,
+} from '../shared/desktop-event-bus';
 
-export interface WorkspaceReconciledEventDetail {
-  path: string | null;
-  workspaceRoot: string;
-}
+export const WORKSPACE_RECONCILED_EVENT = DESKTOP_EVENTS.workspaceReconciled;
+export type { WorkspaceReconciledEventDetail };
 
 export function notifyWorkspaceReconciled(workspaceRoot: string, path: string | null = null): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent<WorkspaceReconciledEventDetail>(WORKSPACE_RECONCILED_EVENT, {
-      detail: { path, workspaceRoot },
-    })
-  );
+  emitDesktopEvent('waypoint:workspace-reconciled', { path, workspaceRoot });
 }

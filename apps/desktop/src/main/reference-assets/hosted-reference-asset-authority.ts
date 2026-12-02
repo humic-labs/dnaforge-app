@@ -8,7 +8,7 @@ import { REFERENCE_PREPARATION_PIPELINE_REVISION } from './reference-preparation
 import { createHash, randomUUID } from 'node:crypto';
 import type { FileHandle } from 'node:fs/promises';
 import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import type {
   HostedReferenceCatalogEntryV1,
@@ -111,7 +111,9 @@ export interface HostedReferenceAssetAuthority {
     readonly catalogId: string;
     readonly themeMode: ReferenceAssetThemeModeV1;
     readonly onProgress: (progress: ReferenceAssetPreparationProgressUpdateV1) => void;
+    readonly forceVerify?: boolean;
   }): Promise<PreparedReferenceAssemblyEntryV1>;
+  invalidateGeneration?(generationRoot: string): void;
 }
 
 export type HostedReferencePreparationResult = ReferenceAssetPreparationReceipt;
@@ -179,7 +181,8 @@ export interface CreateHostedReferenceAssetAuthorityInput {
   readonly inspectCachedPreparedBundle?: PortablePreparedReferenceHydrator['inspectCached'];
   readonly acquireWriterLease?: (
     assemblyCacheRoot: string,
-    helper: string
+    helper: string,
+    options?: Readonly<{ allowedCommitRoots?: readonly string[] }>
   ) => Promise<ReferenceAssetWriterLease>;
   readonly publishPreparedSource?: HostedPreparedSourcePublisher;
   readonly hydratePreparedView?: (input: {
@@ -254,37 +257,101 @@ export function createHostedReferenceAssetAuthority(
       },
     },
   });
-  const installedVersions = new Map<
-    string,
-    Promise<Awaited<ReturnType<typeof inspectInstalledHostedReference>>>
-  >();
+  type HostedListingInspection = readonly [
+    HostedReferenceCatalogEntryV1['cacheStatus'],
+    HostedReferenceCatalogEntryV1['cacheStatusReason']?,
+  ];
+  type InstalledVersionResult = Awaited<ReturnType<typeof inspectInstalledHostedReference>>;
+  type PortableViewHydrationOutcome =
+    | Readonly<{ status: 'ready'; entry: PreparedReferenceAssemblyEntryV1 }>
+    | Readonly<{ status: 'failed' }>;
+  interface CatalogRuntimeState {
+    installedVersion: Promise<InstalledVersionResult> | null;
+    installedOpening: Promise<PreparedReferenceAssemblyEntryV1 | null> | null;
+    portableViewHydration: Promise<PortableViewHydrationOutcome> | null;
+    listingInspection: { key: string; result: Promise<HostedListingInspection> } | null;
+    familyInstallTail: Promise<void> | null;
+    readonly backgroundInstalls: Map<
+      ReferenceAssetThemeModeV1,
+      Promise<PreparedReferenceAssemblyEntryV1>
+    >;
+    readonly preparationStatusByTheme: Map<
+      ReferenceAssetThemeModeV1,
+      ReferenceAssetHostedPreparationStatusV1
+    >;
+  }
+  const catalogStates = new Map<string, CatalogRuntimeState>();
+  const catalogStateFor = (catalogId: string): CatalogRuntimeState => {
+    let state = catalogStates.get(catalogId);
+    if (!state) {
+      state = {
+        installedVersion: null,
+        installedOpening: null,
+        portableViewHydration: null,
+        listingInspection: null,
+        familyInstallTail: null,
+        backgroundInstalls: new Map(),
+        preparationStatusByTheme: new Map(),
+      };
+      catalogStates.set(catalogId, state);
+    }
+    return state;
+  };
+  const invalidateCatalogState = (
+    catalogId: string,
+    options: Readonly<{ includeAnnotationReady?: boolean }> = {}
+  ): void => {
+    const state = catalogStates.get(catalogId);
+    if (!state) return;
+    state.installedVersion = null;
+    state.installedOpening = null;
+    state.portableViewHydration = null;
+    state.listingInspection = null;
+    for (const theme of ['light', 'dark'] as const) {
+      if (state.backgroundInstalls.has(theme)) continue;
+      const status = state.preparationStatusByTheme.get(theme);
+      if (
+        status?.status === 'ready' ||
+        (options.includeAnnotationReady && status?.status === 'annotation-ready')
+      ) {
+        state.preparationStatusByTheme.delete(theme);
+      }
+    }
+  };
   const inspectInstalledVersion = input.inspectInstalledVersion ?? inspectInstalledHostedReference;
   const getInstalledVersion = (definition: HostedReferenceCatalogDefinitionV1) => {
-    let pending = installedVersions.get(definition.id);
-    if (!pending) {
-      pending = inspectInstalledVersion({
+    const state = catalogStateFor(definition.id);
+    if (!state.installedVersion) {
+      const pending = inspectInstalledVersion({
         cacheRoot,
         publicationRoot,
         fallbackPublicationRoot,
         definition,
         hydrator: portableHydrator,
-      }).then(async (previous) => {
-        if (!previous) return null;
-        const source = await inspectSourcePublication({
-          entry: previous.entry,
-          cacheRoot,
-          publicationRoot,
-          fallbackPublicationRoot,
-          expectedSource: {
-            fastaSha256: previous.expectedSource.fastaSha256,
-            gffSha256: previous.expectedSource.gffSha256 ?? '',
-          },
+      })
+        .then(async (previous) => {
+          if (!previous) return null;
+          const source = await inspectSourcePublication({
+            entry: previous.entry,
+            cacheRoot,
+            publicationRoot,
+            fallbackPublicationRoot,
+            expectedSource: {
+              fastaSha256: previous.expectedSource.fastaSha256,
+              gffSha256: previous.expectedSource.gffSha256 ?? '',
+            },
+          });
+          return source.status === 'ready' ? previous : null;
+        })
+        .catch((error) => {
+          if (state.installedVersion === pending) {
+            state.installedVersion = null;
+          }
+          throw error;
         });
-        return source.status === 'ready' ? previous : null;
-      });
-      installedVersions.set(definition.id, pending);
+      state.installedVersion = pending;
     }
-    return pending;
+    return state.installedVersion;
   };
   const hydratePreparedBundle: HostedPreparedBundleHydrator =
     input.hydratePreparedBundle ??
@@ -358,13 +425,12 @@ export function createHostedReferenceAssetAuthority(
     const history = await readReferenceVersionHistory(familyRoot);
     return history.length > 0 ? { ...entry, referenceVersionHistory: history } : entry;
   };
-  const installedOpenings = new Map<string, Promise<PreparedReferenceAssemblyEntryV1 | null>>();
   const openInstalledVersion = (
     definition: HostedReferenceCatalogDefinitionV1
   ): Promise<PreparedReferenceAssemblyEntryV1 | null> => {
-    let pending = installedOpenings.get(definition.id);
-    if (!pending) {
-      pending = (async () => {
+    const state = catalogStateFor(definition.id);
+    if (!state.installedOpening) {
+      const pending = (async () => {
         const previous = await getInstalledVersion(definition);
         if (!previous) return null;
         const source = await inspectSourcePublication({
@@ -404,26 +470,17 @@ export function createHostedReferenceAssetAuthority(
           },
           previous.definition
         );
-      })();
-      installedOpenings.set(definition.id, pending);
+      })().catch((error) => {
+        if (state.installedOpening === pending) {
+          state.installedOpening = null;
+        }
+        throw error;
+      });
+      state.installedOpening = pending;
     }
-    return pending;
+    return state.installedOpening;
   };
-  const backgroundInstalls = new Map<string, Promise<PreparedReferenceAssemblyEntryV1>>();
-  const familyInstallTails = new Map<string, Promise<void>>();
-  const preparationStatusByInstallKey = new Map<string, ReferenceAssetHostedPreparationStatusV1>();
-  const portableViewHydrations = new Map<
-    string,
-    Promise<
-      | Readonly<{ status: 'ready'; entry: PreparedReferenceAssemblyEntryV1 }>
-      | Readonly<{ status: 'failed' }>
-    >
-  >();
 
-  const installKey = (
-    definition: HostedReferenceCatalogDefinitionV1,
-    themeMode: ReferenceAssetThemeModeV1
-  ): string => `${definition.id}\u0000${themeMode}`;
   const preparingStatus = (
     definition: HostedReferenceCatalogDefinitionV1,
     themeMode: ReferenceAssetThemeModeV1,
@@ -519,16 +576,19 @@ export function createHostedReferenceAssetAuthority(
     definition: HostedReferenceCatalogDefinitionV1,
     themeMode: ReferenceAssetThemeModeV1,
     onProgress: (progress: ReferenceAssetPreparationProgressUpdateV1) => void,
-    options: Readonly<{ skipPreparedBundle?: boolean }> = {}
+    options: Readonly<{ skipPreparedBundle?: boolean; forceVerify?: boolean }> = {}
   ): Promise<PreparedReferenceAssemblyEntryV1> => {
-    const key = installKey(definition, themeMode);
-    const admitted = preparationStatusByInstallKey.get(key);
+    const state = catalogStateFor(definition.id);
+    if (options.forceVerify && !state.backgroundInstalls.has(themeMode)) {
+      invalidateCatalogState(definition.id, { includeAnnotationReady: true });
+    }
+    const admitted = state.preparationStatusByTheme.get(themeMode);
     if (admitted?.status === 'ready') {
       return Promise.resolve(admitted.entry);
     }
-    let pending = backgroundInstalls.get(key);
+    let pending = state.backgroundInstalls.get(themeMode);
     if (!pending) {
-      const previousFamilyInstall = familyInstallTails.get(definition.id) ?? Promise.resolve();
+      const previousFamilyInstall = state.familyInstallTail ?? Promise.resolve();
       let terminalReadyProgress: ReferenceAssetPreparationProgressUpdateV1 | null = null;
       const observation = beginHostedReferenceInstallObservation(input.observeInstall);
       const publishInstallProgress = (
@@ -539,15 +599,18 @@ export function createHostedReferenceAssetAuthority(
           terminalReadyProgress = progress;
           return;
         }
-        const current = preparationStatusByInstallKey.get(key);
+        const current = state.preparationStatusByTheme.get(themeMode);
         if (current?.status !== 'annotation-ready') {
-          preparationStatusByInstallKey.set(key, preparingStatus(definition, themeMode, progress));
+          state.preparationStatusByTheme.set(
+            themeMode,
+            preparingStatus(definition, themeMode, progress)
+          );
         }
         onProgress(progress);
       };
       if (admitted?.status !== 'annotation-ready') {
-        preparationStatusByInstallKey.set(
-          key,
+        state.preparationStatusByTheme.set(
+          themeMode,
           preparingStatus(definition, themeMode, {
             phase: 'queued-hosted-reference',
             label: `Waiting to prepare ${definition.name}`,
@@ -563,9 +626,9 @@ export function createHostedReferenceAssetAuthority(
             : undefined;
           try {
             if (previous) await openInstalledVersion(definition);
-            if (preparationStatusByInstallKey.get(key)?.status !== 'annotation-ready') {
-              preparationStatusByInstallKey.set(
-                key,
+            if (state.preparationStatusByTheme.get(themeMode)?.status !== 'annotation-ready') {
+              state.preparationStatusByTheme.set(
+                themeMode,
                 preparingStatus(definition, themeMode, {
                   phase: 'resolving-hosted-reference',
                   label: `Checking ${definition.name}`,
@@ -584,7 +647,7 @@ export function createHostedReferenceAssetAuthority(
                   entry,
                   sourcePublicationId
                 );
-                preparationStatusByInstallKey.set(key, status);
+                state.preparationStatusByTheme.set(themeMode, status);
                 observation.annotationReady();
                 onProgress({
                   phase: 'detail-ready',
@@ -600,9 +663,11 @@ export function createHostedReferenceAssetAuthority(
         })
         .then(async (entry) => {
           const status = await readyStatus(definition, themeMode, entry);
-          preparationStatusByInstallKey.set(key, status);
-          installedVersions.delete(definition.id);
-          installedOpenings.delete(definition.id);
+          state.preparationStatusByTheme.set(themeMode, status);
+          state.installedVersion = null;
+          state.installedOpening = null;
+          state.portableViewHydration = null;
+          state.listingInspection = null;
           onProgress(
             terminalReadyProgress ?? {
               phase: 'ready',
@@ -619,10 +684,10 @@ export function createHostedReferenceAssetAuthority(
         })
         .catch((error) => {
           const detail = error instanceof Error ? error.message : String(error);
-          const current = preparationStatusByInstallKey.get(key);
+          const current = state.preparationStatusByTheme.get(themeMode);
           observation.failed(current?.phase, current?.status === 'annotation-ready');
-          preparationStatusByInstallKey.set(
-            key,
+          state.preparationStatusByTheme.set(
+            themeMode,
             current?.status === 'annotation-ready'
               ? {
                   ...current,
@@ -638,19 +703,19 @@ export function createHostedReferenceAssetAuthority(
           throw error;
         })
         .finally(() => {
-          if (backgroundInstalls.get(key) === pending) {
-            backgroundInstalls.delete(key);
+          if (state.backgroundInstalls.get(themeMode) === pending) {
+            state.backgroundInstalls.delete(themeMode);
           }
         });
-      backgroundInstalls.set(key, pending);
+      state.backgroundInstalls.set(themeMode, pending);
       const familyTail = pending.then(
         () => undefined,
         () => undefined
       );
-      familyInstallTails.set(definition.id, familyTail);
+      state.familyInstallTail = familyTail;
       void familyTail.finally(() => {
-        if (familyInstallTails.get(definition.id) === familyTail) {
-          familyInstallTails.delete(definition.id);
+        if (state.familyInstallTail === familyTail) {
+          state.familyInstallTail = null;
         }
       });
     }
@@ -666,7 +731,7 @@ export function createHostedReferenceAssetAuthority(
     const pending = getOrStartInstall(definition, themeMode, onProgress, options);
     void pending.catch((error) => {
       const detail = error instanceof Error ? error.message : String(error);
-      const current = preparationStatusByInstallKey.get(installKey(definition, themeMode));
+      const current = catalogStateFor(definition.id).preparationStatusByTheme.get(themeMode);
       onProgress({
         phase: 'background-preparation-failed',
         label: current?.label ?? `${definition.name} detail is unavailable: ${detail}`,
@@ -679,7 +744,13 @@ export function createHostedReferenceAssetAuthority(
     hydration: PortablePreparedReferenceHydrationResult
   ): Promise<PreparedReferenceAssemblyEntryV1> => {
     const familyRoot = join(cacheRoot, definition.id);
-    const writerLease = await acquireWriterLease(familyRoot, input.indexerBinary);
+    const publicationFamilyRoot = join(publicationRoot, definition.id);
+    const writerLease =
+      publicationFamilyRoot === familyRoot
+        ? await acquireWriterLease(familyRoot, input.indexerBinary)
+        : await acquireWriterLease(familyRoot, input.indexerBinary, {
+            allowedCommitRoots: [publicationFamilyRoot],
+          });
     let publishedEntry: PreparedReferenceAssemblyEntryV1;
     try {
       publishedEntry = await publishPreparedSource({
@@ -1081,14 +1152,6 @@ export function createHostedReferenceAssetAuthority(
     }
   }
 
-  type HostedListingInspection = readonly [
-    HostedReferenceCatalogEntryV1['cacheStatus'],
-    HostedReferenceCatalogEntryV1['cacheStatusReason']?,
-  ];
-  const hostedListingInspections = new Map<
-    string,
-    { key: string; result: Promise<HostedListingInspection> }
-  >();
   const publicationPointerIdentity = (
     local: PreparedReferenceAssemblyEntryV1
   ): Promise<readonly (readonly [number, number, number] | null)[]> =>
@@ -1150,14 +1213,21 @@ export function createHostedReferenceAssetAuthority(
       const localById = new Map(localEntries.map((entry) => [entry.id, entry]));
       return Promise.all(
         catalog.map(async (definition) => {
+          const state = catalogStateFor(definition.id);
           const catalogEntry = (
             cacheStatus: HostedReferenceCatalogEntryV1['cacheStatus'],
+            installed: InstalledVersionResult,
             cacheStatusReason?: HostedReferenceCatalogEntryV1['cacheStatusReason']
           ): HostedReferenceCatalogEntryV1 => {
+            if (cacheStatus !== 'cached') {
+              invalidateCatalogState(definition.id, {
+                includeAnnotationReady: cacheStatusReason !== 'prepared-files-incomplete',
+              });
+            }
             const latest = (['light', 'dark'] as const)
               .map((theme) => ({
-                key: installKey(definition, theme),
-                status: preparationStatusByInstallKey.get(installKey(definition, theme)),
+                theme,
+                status: state.preparationStatusByTheme.get(theme),
               }))
               .filter((candidate) => candidate.status)
               .sort((a, b) => b.status!.updatedAtMs - a.status!.updatedAtMs)[0];
@@ -1172,7 +1242,7 @@ export function createHostedReferenceAssetAuthority(
                       status: preparation.status,
                       phase: preparation.phase,
                       label: preparation.label,
-                      active: backgroundInstalls.has(latest.key),
+                      active: state.backgroundInstalls.has(latest.theme),
                     },
                   }
                 : {}),
@@ -1180,19 +1250,24 @@ export function createHostedReferenceAssetAuthority(
           };
           const installed = await getInstalledVersion(definition);
           const local = localById.get(definition.id);
-          if (!local) return catalogEntry('not-cached');
+          if (!local) return catalogEntry('not-cached', installed);
           if (!preparedEntryMatchesHostedDefinition(local, definition)) {
-            return catalogEntry('stale', 'reference-definition-changed');
+            return catalogEntry('stale', installed, 'reference-definition-changed');
           }
           const listingKey = JSON.stringify([local, await publicationPointerIdentity(local)]);
-          let listing = hostedListingInspections.get(definition.id);
+          let listing = state.listingInspection;
           if (!listing || listing.key !== listingKey) {
-            listing = { key: listingKey, result: inspectHostedListing(definition, local) };
-            hostedListingInspections.set(definition.id, listing);
+            const result = inspectHostedListing(definition, local).catch((error) => {
+              if (state.listingInspection?.result === result) {
+                state.listingInspection = null;
+              }
+              throw error;
+            });
+            listing = { key: listingKey, result };
+            state.listingInspection = listing;
           }
           const [cacheStatus, cacheStatusReason] = await listing.result;
-          if (cacheStatus !== 'cached') hostedListingInspections.delete(definition.id);
-          return catalogEntry(cacheStatus, cacheStatusReason);
+          return catalogEntry(cacheStatus, installed, cacheStatusReason);
         })
       );
     },
@@ -1202,17 +1277,17 @@ export function createHostedReferenceAssetAuthority(
       if (!definition) {
         throw new Error(`Unknown hosted reference catalog ID: ${catalogId}`);
       }
-      const key = installKey(definition, themeMode);
-      if (backgroundInstalls.has(key)) {
+      const state = catalogStateFor(definition.id);
+      if (state.backgroundInstalls.has(themeMode)) {
         return (
-          preparationStatusByInstallKey.get(key) ??
+          state.preparationStatusByTheme.get(themeMode) ??
           preparingStatus(definition, themeMode, {
             phase: 'resolving-hosted-reference',
             label: `Checking ${definition.name}`,
           })
         );
       }
-      const current = preparationStatusByInstallKey.get(key);
+      const current = state.preparationStatusByTheme.get(themeMode);
       if (current?.status === 'ready' || current?.status === 'annotation-ready') return current;
 
       const published = (await listPreparedForProfile()).find(
@@ -1251,7 +1326,7 @@ export function createHostedReferenceAssetAuthority(
                 published,
                 sourcePublicationId
               );
-              preparationStatusByInstallKey.set(key, status);
+              state.preparationStatusByTheme.set(themeMode, status);
               return status;
             }
           }
@@ -1262,13 +1337,13 @@ export function createHostedReferenceAssetAuthority(
             themeMode,
             `${definition.name} readiness could not be checked: ${detail}`
           );
-          preparationStatusByInstallKey.set(key, status);
+          state.preparationStatusByTheme.set(themeMode, status);
           return status;
         }
       }
 
       if (current?.status === 'failed') return current;
-      preparationStatusByInstallKey.delete(key);
+      state.preparationStatusByTheme.delete(themeMode);
       return null;
     },
 
@@ -1277,7 +1352,8 @@ export function createHostedReferenceAssetAuthority(
       if (!definition) {
         throw new Error(`Unknown hosted reference catalog ID: ${catalogId}`);
       }
-      const admitted = preparationStatusByInstallKey.get(installKey(definition, themeMode));
+      const state = catalogStateFor(definition.id);
+      const admitted = state.preparationStatusByTheme.get(themeMode);
       if (admitted?.status === 'ready' || admitted?.status === 'annotation-ready') {
         onProgress({
           phase: 'view-ready',
@@ -1314,7 +1390,7 @@ export function createHostedReferenceAssetAuthority(
         });
         if (complete.status === 'ready') {
           const ready = await readyStatus(definition, themeMode, alreadyPublished);
-          preparationStatusByInstallKey.set(installKey(definition, themeMode), ready);
+          state.preparationStatusByTheme.set(themeMode, ready);
           onProgress({
             phase: 'view-ready',
             label: `${definition.name} cached view is ready`,
@@ -1334,8 +1410,8 @@ export function createHostedReferenceAssetAuthority(
           previous?.definition.preparedBundle?.manifest.sha256 ===
           definition.preparedBundle?.manifest.sha256;
         if (isCurrent && sourceReady && working.portableView?.searchReady) {
-          preparationStatusByInstallKey.set(
-            installKey(definition, themeMode),
+          state.preparationStatusByTheme.set(
+            themeMode,
             await readyStatus(definition, themeMode, working)
           );
         } else {
@@ -1370,7 +1446,7 @@ export function createHostedReferenceAssetAuthority(
           phase: 'checking-prepared-bundle',
           label: `Validating cached ${definition.name} view`,
         });
-        let portableViewHydration = portableViewHydrations.get(definition.id);
+        let portableViewHydration = state.portableViewHydration;
         if (!portableViewHydration) {
           portableViewHydration = (async () => {
             try {
@@ -1410,7 +1486,7 @@ export function createHostedReferenceAssetAuthority(
               return { status: 'failed' } as const;
             }
           })();
-          portableViewHydrations.set(definition.id, portableViewHydration);
+          state.portableViewHydration = portableViewHydration;
         }
         const outcome = await portableViewHydration;
         if (outcome.status === 'ready') {
@@ -1422,10 +1498,13 @@ export function createHostedReferenceAssetAuthority(
             sourceAdmission.publicationId === portableView.bundleFingerprint &&
             resolve(sourceAdmission.sourceGenerationRoot) === resolve(portableView.generationRoot)
           ) {
-            preparationStatusByInstallKey.set(
-              installKey(definition, themeMode),
+            state.preparationStatusByTheme.set(
+              themeMode,
               await readyStatus(definition, themeMode, outcome.entry, sourceAdmission.publicationId)
             );
+            if (state.portableViewHydration === portableViewHydration) {
+              state.portableViewHydration = null;
+            }
           } else {
             startBackgroundInstall(definition, themeMode, onProgress);
           }
@@ -1446,8 +1525,8 @@ export function createHostedReferenceAssetAuthority(
                 : outcome.entry,
           };
         }
-        if (portableViewHydrations.get(definition.id) === portableViewHydration) {
-          portableViewHydrations.delete(definition.id);
+        if (state.portableViewHydration === portableViewHydration) {
+          state.portableViewHydration = null;
         }
         return {
           status: 'view-ready',
@@ -1470,12 +1549,45 @@ export function createHostedReferenceAssetAuthority(
       };
     },
 
-    async installHosted({ catalogId, themeMode, onProgress }) {
+    async installHosted({ catalogId, themeMode, onProgress, forceVerify }) {
       const definition = catalogById.get(catalogId);
       if (!definition) {
         throw new Error(`Unknown hosted reference catalog ID: ${catalogId}`);
       }
-      return getOrStartInstall(definition, themeMode, onProgress);
+      return getOrStartInstall(definition, themeMode, onProgress, { forceVerify });
+    },
+
+    invalidateGeneration(generationRoot: string) {
+      const resolvedTarget = resolve(generationRoot);
+      const isAtOrUnder = (candidate: string, root: string): boolean => {
+        const rel = relative(resolve(root), resolve(candidate));
+        return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`));
+      };
+      for (const definition of catalog) {
+        const familyRoot = join(cacheRoot, definition.id);
+        const matchesFamily = isAtOrUnder(resolvedTarget, familyRoot);
+        const state = catalogStates.get(definition.id);
+        let matchesCachedEntry = false;
+        if (state) {
+          for (const status of state.preparationStatusByTheme.values()) {
+            const cachedGenRoot =
+              status.status === 'ready' || status.status === 'annotation-ready'
+                ? status.entry.portableView?.generationRoot
+                : undefined;
+            if (
+              cachedGenRoot &&
+              (isAtOrUnder(resolvedTarget, cachedGenRoot) ||
+                isAtOrUnder(cachedGenRoot, resolvedTarget))
+            ) {
+              matchesCachedEntry = true;
+              break;
+            }
+          }
+        }
+        if (matchesFamily || matchesCachedEntry) {
+          invalidateCatalogState(definition.id, { includeAnnotationReady: true });
+        }
+      }
     },
   };
 }

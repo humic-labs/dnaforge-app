@@ -1,6 +1,6 @@
 import { MIN_ZOOM, MAX_ZOOM } from '@waypoint/workspace-editor/zoom-math';
 import type { ViewportRange } from '@waypoint/workspace-editor';
-import type { TabViewState } from '../../canvas/public/types';
+import type { TabViewState } from '../../canvas/types';
 
 const MAP_ONLY_RANGE_PADDING_FACTOR = 1.25;
 

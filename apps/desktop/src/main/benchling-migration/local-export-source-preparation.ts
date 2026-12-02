@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { lstat, mkdir, readdir, unlink } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
-import { once } from 'node:events';
+import type { Writable } from 'node:stream';
 import { Zip, ZipPassThrough } from 'fflate';
 
 import { DEFAULT_NATIVE_EXPORT_ARCHIVE_LIMITS } from './native-export-archive';
@@ -29,6 +29,7 @@ type ExportFile = Readonly<{
 export async function prepareLocalBenchlingExportSource(input: {
   sourcePath: string;
   stagingRootDir: string;
+  createOutputStream?: (archivePath: string) => Writable;
 }): Promise<PreparedLocalBenchlingExportSource> {
   const sourcePath = resolve(input.sourcePath);
   const sourceStat = await lstat(sourcePath);
@@ -53,12 +54,39 @@ export async function prepareLocalBenchlingExportSource(input: {
   await mkdir(input.stagingRootDir, { recursive: true, mode: 0o700 });
   const archivePath = join(input.stagingRootDir, `${randomUUID()}.zip`);
   try {
-    await writeStoreOnlyZip(files, archivePath);
+    await writeStoreOnlyZip(files, archivePath, input.createOutputStream);
   } catch (error) {
     await unlink(archivePath).catch(() => undefined);
     throw error;
   }
   return { archivePath, sourceDisplayName: basename(sourcePath), managed: true };
+}
+
+export async function sweepStalePreparedLocalBenchlingExportSources(
+  stagingRootDir: string,
+  options: Readonly<{ retainPaths?: ReadonlySet<string> }> = {}
+): Promise<number> {
+  let entries;
+  try {
+    entries = await readdir(stagingRootDir, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return 0;
+    throw error;
+  }
+  const retained = new Set(
+    [...(options.retainPaths ?? [])].map((entryPath) => resolve(entryPath))
+  );
+  let removed = 0;
+  for (const entry of entries) {
+    if (!entry.isFile() || entry.isSymbolicLink() || !/\.zip$/iu.test(entry.name)) continue;
+    const candidatePath = resolve(stagingRootDir, entry.name);
+    if (retained.has(candidatePath)) continue;
+    try {
+      await unlink(candidatePath);
+      removed += 1;
+    } catch {}
+  }
+  return removed;
 }
 
 async function listExportFiles(rootPath: string): Promise<ExportFile[]> {
@@ -139,21 +167,84 @@ function hasControlCharacters(value: string): boolean {
   return false;
 }
 
-async function writeStoreOnlyZip(files: readonly ExportFile[], archivePath: string): Promise<void> {
-  const output = createWriteStream(archivePath, { flags: 'wx', mode: 0o600 });
+async function writeStoreOnlyZip(
+  files: readonly ExportFile[],
+  archivePath: string,
+  createOutputStream: (path: string) => Writable = (path) =>
+    createWriteStream(path, { flags: 'wx', mode: 0o600 })
+): Promise<void> {
+  const output = createOutputStream(archivePath);
   let outputError: Error | null = null;
-  let drain: Promise<unknown> = Promise.resolve();
+  let outputClosed = false;
+  let pendingDrain: Promise<void> | null = null;
+  let resolveDrain: (() => void) | null = null;
+  let rejectDrain: ((error: Error) => void) | null = null;
+
+  const recordOutputError = (error: unknown): Error => {
+    const normalized = error instanceof Error ? error : new Error(String(error));
+    if (!outputError) outputError = normalized;
+    if (rejectDrain) {
+      const reject = rejectDrain;
+      pendingDrain = null;
+      resolveDrain = null;
+      rejectDrain = null;
+      reject(outputError);
+    }
+    return outputError;
+  };
+
+  const onDrain = (): void => {
+    if (!resolveDrain) return;
+    const resolveWait = resolveDrain;
+    pendingDrain = null;
+    resolveDrain = null;
+    rejectDrain = null;
+    resolveWait();
+  };
+
+  output.on('drain', onDrain);
+
   const finished = new Promise<void>((resolveFinished, rejectFinished) => {
-    output.once('finish', resolveFinished);
-    output.once('error', rejectFinished);
+    output.once('finish', () => {
+      outputClosed = true;
+      resolveFinished();
+    });
+    output.once('close', () => {
+      outputClosed = true;
+      if (outputError) rejectFinished(outputError);
+      else resolveFinished();
+    });
+    output.once('error', (error: unknown) => {
+      outputClosed = true;
+      rejectFinished(recordOutputError(error));
+    });
   });
+  finished.catch(() => undefined);
+
+  const requestDrain = (): void => {
+    if (outputError || outputClosed || pendingDrain) return;
+    pendingDrain = new Promise<void>((resolveWait, rejectWait) => {
+      resolveDrain = resolveWait;
+      rejectDrain = rejectWait;
+    });
+    pendingDrain.catch(() => undefined);
+  };
+
+  const waitForDrain = async (): Promise<void> => {
+    if (outputError) throw outputError;
+    if (!pendingDrain) return;
+    await pendingDrain;
+    if (outputError) throw outputError;
+  };
+
   const zip = new Zip((error, chunk, final) => {
     if (error) {
-      outputError = error;
-      output.destroy(error);
+      const normalized = recordOutputError(error);
+      output.destroy(normalized);
       return;
     }
-    if (chunk.length > 0 && !output.write(chunk)) drain = once(output, 'drain');
+    if (outputError || outputClosed) return;
+    if (chunk.length > 0 && !output.write(chunk)) requestDrain();
     if (final) output.end();
   });
 
@@ -168,11 +259,13 @@ async function writeStoreOnlyZip(files: readonly ExportFile[], archivePath: stri
       const input = createReadStream(file.absolutePath);
       let bytesRead = 0;
       for await (const chunk of input) {
+        if (outputError) throw outputError;
         const bytes = chunk instanceof Buffer ? chunk : Buffer.from(chunk);
         bytesRead += bytes.length;
         entry.push(bytes, false);
-        await drain;
+        await waitForDrain();
       }
+      if (outputError) throw outputError;
       if (bytesRead !== file.size) {
         throw new Error(
           `The selected folder changed while DNAForge was reading ${file.archivePath}.`
@@ -193,14 +286,24 @@ async function writeStoreOnlyZip(files: readonly ExportFile[], archivePath: stri
         );
       }
       entry.push(new Uint8Array(0), true);
-      await drain;
+      await waitForDrain();
     }
+    if (outputError) throw outputError;
     zip.end();
     await finished;
     if (outputError) throw outputError;
   } catch (error) {
     zip.terminate();
     output.destroy();
-    throw error;
+    throw outputError ?? error;
+  } finally {
+    output.off('drain', onDrain);
+    if (rejectDrain && !outputClosed) {
+      const reject = rejectDrain;
+      pendingDrain = null;
+      resolveDrain = null;
+      rejectDrain = null;
+      reject(outputError ?? new Error('ZIP export stream aborted.'));
+    }
   }
 }

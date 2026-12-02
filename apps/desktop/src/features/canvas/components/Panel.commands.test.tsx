@@ -43,7 +43,7 @@ vi.mock('./PanelContent', () => ({
     <div data-testid={`body-${tab.id}`}>Synthetic document</div>
   ),
 }));
-vi.mock('../../page/public/embeds/structure3d/molstar/cache', () => ({
+vi.mock('../../page/embeds/structure3d/molstar/cache', () => ({
   getPaneRendererHostCacheKey: (key: string) => key,
   acquireCachedViewerLease: vi.fn(),
   releaseCachedViewerLease: vi.fn(),

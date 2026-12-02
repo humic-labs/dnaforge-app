@@ -6,11 +6,11 @@ const state = vi.hoisted(() => ({
   panels: {} as Record<string, { id: string; tabs: Array<Record<string, unknown>> }>,
 }));
 
-vi.mock('../../lims/public/open-entity', () => ({
+vi.mock('../../lims/open-entity', () => ({
   openLimsEntity: state.lims,
   isLimsEntityOpened: (result: { status: string }) => result.status.startsWith('opened'),
 }));
-vi.mock('../../canvas/public/store', () => ({
+vi.mock('../../canvas/store', () => ({
   useCanvasStore: { getState: () => ({ panels: state.panels }) },
 }));
 

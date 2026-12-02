@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isAbsolutePathLike } from './path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export const APP_FOLLOWING_PROJECT_BINDING = 'app-following';
 

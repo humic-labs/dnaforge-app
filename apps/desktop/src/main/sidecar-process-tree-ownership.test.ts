@@ -68,6 +68,29 @@ describe('process-tree ownership across overlapping and completed stops', () => 
     expect(signals).toEqual([]);
   });
 
+  it('stops cleanly when a tracked POSIX child exits before shutdown', async () => {
+    const { recordOwnedChildProcessTree, stopChildProcessTree } =
+      await import('./sidecar-process-tree');
+    const child = Object.assign(new ChildProcess(), { pid: 100, exitCode: null as number | null });
+    recordOwnedChildProcessTree(child);
+    child.exitCode = 0;
+    alive = false;
+    await expect(stopChildProcessTree(child)).resolves.toBeUndefined();
+    expect(signals).toEqual([]);
+  });
+
+  it('stops cleanly when a tracked Windows child exits before shutdown without invoking taskkill', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    const { recordOwnedChildProcessTree, stopChildProcessTree } =
+      await import('./sidecar-process-tree');
+    const child = Object.assign(new ChildProcess(), { pid: 100, exitCode: null as number | null });
+    recordOwnedChildProcessTree(child);
+    child.exitCode = 0;
+    await expect(stopChildProcessTree(child)).resolves.toBeUndefined();
+    expect(mocks.exec).not.toHaveBeenCalled();
+    expect(signals).toEqual([]);
+  });
+
   it('never invokes Windows taskkill against an exited child with a reusable PID', async () => {
     vi.stubGlobal('process', { ...process, platform: 'win32' });
     const { stopChildProcessTree } = await import('./sidecar-process-tree');

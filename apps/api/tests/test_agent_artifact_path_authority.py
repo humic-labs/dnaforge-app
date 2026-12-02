@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.agent_artifacts import normalize_artifact_args, register_agent_artifact
+from src.agent.artifacts import normalize_artifact_args, register_agent_artifact
 from src.concurrency.builtins import (
     create_analysis_run_handler,
     create_analysis_run_tool_spec,
@@ -15,13 +15,13 @@ from src.concurrency.tool_errors import ToolExecutionFailure
 from src.concurrency.tool_registry import ToolContext
 from src.control_plane import ControlPlaneStore
 
-SOURCE = Path(__file__).resolve().parents[1] / "src" / "agent_artifacts.py"
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "agent" / "artifacts.py"
 
 
 @pytest.mark.parametrize("cwd", [None, "src"])
 def test_relative_path_requires_explicit_absolute_context(monkeypatch, cwd):
-    monkeypatch.chdir(SOURCE.parent.parent)
-    args = {"kind": "file", "path": "agent_artifacts.py"}
+    monkeypatch.chdir(SOURCE.parent.parent.parent)
+    args = {"kind": "file", "path": SOURCE.name}
     if cwd is not None:
         args["provenance"] = {"cwd": cwd}
     with pytest.raises(ValueError, match="absolute.*provenance.cwd"):
@@ -62,7 +62,7 @@ def test_analysis_refuses_paths_then_links_actual_registered_bytes(
         parameters={},
     )
     monkeypatch.setattr(
-        "src.agent_analysis_runs.get_control_plane_store", lambda: store
+        "src.agent.analysis_runs.get_control_plane_store", lambda: store
     )
     context = ToolContext(
         job_id=action_id,

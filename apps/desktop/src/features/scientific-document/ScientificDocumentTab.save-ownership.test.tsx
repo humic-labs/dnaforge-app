@@ -17,7 +17,7 @@ vi.mock('../../db/workspace-catalog', () => ({
   getCatalogEntityForFilePath: async () => null,
   getCatalogWorkspaceRootForFilePath: async () => '/ws',
 }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: Object.assign(
     (select: (state: unknown) => unknown) =>
       select({ updateTabByEntityId: () => {}, openInFocusedPanel: () => {} }),
@@ -42,8 +42,8 @@ vi.mock('../../services/native-catalog-destination', () => ({
 vi.mock('../../services/legacy-migration-sequence-destination', () => ({
   resolveMigrationSequenceDestinationPath: () => {},
 }));
-vi.mock('../document-opening/public/compat', () => ({ openSequenceFile: () => {} }));
-vi.mock('../document-opening/public/open-document', () => ({ openDocument: () => {} }));
+vi.mock('../document-opening/compat', () => ({ openSequenceFile: () => {} }));
+vi.mock('../document-opening/open-document', () => ({ openDocument: () => {} }));
 vi.mock('./native-package', () => ({
   saveNativeScientificPackage: (...args: unknown[]) => h.save(...args),
 }));

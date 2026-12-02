@@ -5,7 +5,7 @@ import type {
   ResolverSource,
   StructureCandidate,
   StructureRef,
-} from '../../structure-drawer/public/types/structure-drawer';
+} from '../../structure-drawer/types/structure-drawer';
 import type {
   ExternalProteinMatch,
   FeatureIdentity,
@@ -13,7 +13,7 @@ import type {
   ProteinIdentityLedger,
   ProteinSequenceIdentity,
   StructureIdentity,
-} from '../../structure-drawer/public/api/protein-identity';
+} from '../../structure-drawer/api/protein-identity';
 
 const strings = z.array(z.string());
 const count = z.number().int().nonnegative();

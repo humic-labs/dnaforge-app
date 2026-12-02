@@ -60,13 +60,13 @@ import {
 } from '../../../main/primer-artifact-files';
 import { createClient } from '../../../shared/ipc-contract';
 import { dbContract } from '../../../shared/ipc/db.contract';
-import { callRendererTool, type RendererAuditRecord } from '../../agent-bridge/public/renderer-bridge';
+import { callRendererTool, type RendererAuditRecord } from '../../agent-bridge/renderer-bridge';
 import {
   ALLOWED_RENDERER_TOOLS,
   hostedToolNameForRenderer,
   rendererToolNameForHosted,
   resolveRendererToolAuthorization,
-} from '../../agent-bridge/public/renderer-tools';
+} from '../../agent-bridge/renderer-tools';
 import rendererManifest from '../../../../../../packages/core/agent-tools/renderer-tool-manifest.json';
 import { classifyFastaSchema, createClassifyFastaTool } from './fasta-kind';
 import { execOpts } from './test-helpers';

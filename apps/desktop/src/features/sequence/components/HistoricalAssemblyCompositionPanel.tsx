@@ -7,18 +7,18 @@ import {
   type HistoricalAssemblyCatalog,
   type HistoricalAssemblySelection,
   type HistoricalAssemblyTarget,
-} from '../../assembly/public/historical-component-composition';
+} from '../../assembly/historical-component-composition';
 import {
   inspectHistoricalAssemblyStageTarget,
   listHistoricalAssemblyComponents,
   previewHistoricalAssemblyComponentStage,
   type HistoricalAssemblyStageTarget,
   type StageHistoricalAssemblyComponentsInput,
-} from '../../assembly/public/historical-component-workflow';
+} from '../../assembly/historical-component-workflow';
 import {
   acceptedAssemblyVersionFromSidecar,
   parseAcceptedAssemblyPayload,
-} from '../../assembly/public/accepted-reopen';
+} from '../../assembly/accepted-reopen';
 
 type ChoiceKind = HistoricalAssemblyComponent['kind'];
 type ChoiceRow = {

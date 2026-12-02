@@ -1,5 +1,5 @@
 import { platform } from '../../platform';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { coordinateFileStem } from '../../shared/default-molecular-view';
 import { MOLECULAR_DOCUMENT_SUFFIX } from '../../shared/molecular-document';
 
@@ -14,7 +14,7 @@ export async function redirectTabToCoordinatePackage(
     coordinatePath.slice(slash + 1)
   )}${MOLECULAR_DOCUMENT_SUFFIX}`;
   if (!(await platform().fs.exists(packagePath))) return false;
-  const { readMolecularDocument } = await import('../molecular-documents/public/services');
+  const { readMolecularDocument } = await import('../molecular-documents/services');
   const saved = await readMolecularDocument(packagePath);
   if (
     !saved.document.history.some(

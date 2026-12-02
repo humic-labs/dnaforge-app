@@ -54,7 +54,7 @@ function rejectLocalWriteOnce(targetKey: string): void {
 }
 async function mount() {
   const { AppearanceSection } = await import('./AppearanceSettingsSection');
-  const { DarkModeProvider } = await import('../shared/context/DarkModeContext');
+  const { DarkModeProvider } = await import('../context/DarkModeContext');
   return render(
     <DarkModeProvider>
       <AppearanceSection />

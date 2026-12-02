@@ -1511,3 +1511,50 @@ async def test_list_xrefs_accepts_pdb_target_provider_alias(tmp_path):
         assert target is not None
         assert target["provider"] == "rcsb"
     await service.aclose()
+
+
+@pytest.mark.asyncio
+async def test_external_resources_service_composes_domain_services_without_mixins(
+    tmp_path,
+):
+    from src.external.public_http import PublicHttpBoundary
+    from src.external.service import (
+        JevDomainService,
+        NebDomainService,
+        PaperDomainService,
+        RcsbDomainService,
+        StructureDomainService,
+        UcscDomainService,
+        UniProtDomainService,
+    )
+
+    assert ExternalResourcesService.__bases__ == (object,)
+
+    transport = httpx.MockTransport(lambda r: httpx.Response(200))
+    client = httpx.AsyncClient(transport=transport)
+    store = ControlPlaneStore(tmp_path / "composition.sqlite3")
+    store.initialize()
+    service = ExternalResourcesService(store, client=client)
+
+    assert isinstance(service.public_http, PublicHttpBoundary)
+    assert isinstance(service.jev, JevDomainService)
+    assert isinstance(service.neb, NebDomainService)
+    assert isinstance(service.paper, PaperDomainService)
+    assert isinstance(service.uniprot, UniProtDomainService)
+    assert isinstance(service.rcsb, RcsbDomainService)
+    assert isinstance(service.structure, StructureDomainService)
+    assert isinstance(service.ucsc, UcscDomainService)
+    for domain in (
+        service.jev,
+        service.neb,
+        service.paper,
+        service.uniprot,
+        service.rcsb,
+        service.structure,
+        service.ucsc,
+    ):
+        assert domain._runtime.store is store
+        assert domain._runtime.public_http is service.public_http
+
+    await service.aclose()
+    store.close()

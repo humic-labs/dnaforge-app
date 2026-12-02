@@ -46,7 +46,13 @@ import {
 } from './assistant-route-memory';
 import { getHostedRouteReadiness, type HostedRouteReadiness } from './hosted-gateway';
 import { hostedAiEnabledInThisBuild } from './assistant-hosts';
-import { getCliSupportedReasoningEfforts } from './cli-host-capabilities';
+import {
+  getCliSupportedReasoningEfforts,
+  normalizeCliPersonalityForModel,
+  normalizeCliReasoningEffortForModel,
+  normalizeCliServiceTierForModel,
+} from './cli-host-capabilities';
+import { getDetectedCliDefaultModel, getDetectedCliModels } from './cli-model-catalog';
 import { KEYRING_SERVICE } from '../../shared/keyring-service';
 import {
   createCustomCliHarnessId,
@@ -547,6 +553,89 @@ async function persistCustomProviderDefinitions(
   await setSetting(CUSTOM_PROVIDERS_SETTING_KEY, JSON.stringify(definitions));
 }
 
+export type ActiveRoute = AssistantRouteSelection | null;
+
+export const ROUTE_READINESS_CACHE_TTL_MS = 15_000;
+
+export interface RefreshAgentDetectionOptions {
+  readonly useCache?: boolean;
+  readonly maxAgeMs?: number;
+}
+
+export interface RefreshHostedRouteReadinessOptions {
+  readonly useCache?: boolean;
+  readonly maxAgeMs?: number;
+  readonly authKey?: string;
+}
+
+export function deriveIsRouteConfigured(state: {
+  readonly assistantRoute: ActiveRoute;
+  readonly provider: ProviderName;
+  readonly providerStatuses: Readonly<Record<ProviderName, Pick<ProviderStatus, 'isConfigured'>>>;
+  readonly agentDetection: AgentSdkDetectionShape | null;
+  readonly hostedRouteReadiness: HostedRouteReadiness;
+}): boolean {
+  const route = state.assistantRoute;
+  if (route?.kind === 'hosted') {
+    return state.hostedRouteReadiness === 'ready';
+  }
+  if (route?.kind === 'cli') {
+    if (!state.agentDetection) return true;
+    const detection =
+      route.transport === 'claude-agent-sdk'
+        ? state.agentDetection.claudeCode
+        : route.transport === 'codex-sdk'
+          ? state.agentDetection.codex
+          : state.agentDetection.grok;
+    if (!detection) return false;
+    return detection.cli === 'installed' && detection.auth !== 'unauthenticated';
+  }
+  if (route?.kind === 'provider') {
+    return state.providerStatuses[route.provider]?.isConfigured === true;
+  }
+  if (route !== null) {
+    return true;
+  }
+  return state.providerStatuses[state.provider]?.isConfigured === true;
+}
+
+function projectRouteState(
+  route: ActiveRoute,
+  context: {
+    readonly provider: ProviderName;
+    readonly model: string;
+    readonly providerStatuses: Readonly<Record<ProviderName, ProviderStatus>>;
+    readonly agentDetection: AgentSdkDetectionShape | null;
+    readonly hostedRouteReadiness: HostedRouteReadiness;
+  }
+): {
+  activeRoute: ActiveRoute;
+  assistantRoute: ActiveRoute;
+  provider: ProviderName;
+  model: string;
+  agentTransport: AgentTransport | null;
+  isConfigured: boolean;
+} {
+  const provider = route?.kind === 'provider' ? route.provider : context.provider;
+  const model = route?.kind === 'provider' ? route.model : context.model;
+  const agentTransport = route?.kind === 'cli' ? route.transport : null;
+  const isConfigured = deriveIsRouteConfigured({
+    assistantRoute: route,
+    provider,
+    providerStatuses: context.providerStatuses,
+    agentDetection: context.agentDetection,
+    hostedRouteReadiness: context.hostedRouteReadiness,
+  });
+  return {
+    activeRoute: route,
+    assistantRoute: route,
+    provider,
+    model,
+    agentTransport,
+    isConfigured,
+  };
+}
+
 export interface CustomProviderInput {
   label: string;
   baseUrl: string;
@@ -555,6 +644,7 @@ export interface CustomProviderInput {
 
 interface AISettingsState {
   initializationStatus: 'pending' | 'loading' | 'ready' | 'error';
+  activeRoute: ActiveRoute;
   assistantRoute: AssistantRouteSelection | null;
   provider: ProviderName;
   model: string;
@@ -579,9 +669,12 @@ interface AISettingsState {
   initialize: () => Promise<void>;
   refreshProviderStatuses: () => Promise<void>;
   refreshAgentDetection: (
-    authentication?: AgentAuthResultShape
+    authentication?: AgentAuthResultShape,
+    options?: RefreshAgentDetectionOptions
   ) => Promise<AgentSdkDetectionShape | null>;
-  refreshHostedRouteReadiness: () => Promise<HostedRouteReadiness>;
+  refreshHostedRouteReadiness: (
+    options?: RefreshHostedRouteReadinessOptions
+  ) => Promise<HostedRouteReadiness>;
   setProvider: (provider: ProviderName) => Promise<void>;
   setAgentTransport: (transport: AgentTransport | null) => Promise<void>;
   setAssistantRoute: (route: AssistantRouteSelection) => Promise<void>;
@@ -633,10 +726,91 @@ let _providerRequestId = 0;
 let _assistantRouteRequestId = 0;
 let _agentDetectionRequestId = 0;
 let _hostedRouteReadinessRequestId = 0;
+let _lastAgentDetectionAt = 0;
+let _lastAgentDetectionOverridesKey = '';
+let _inFlightAgentDetection: {
+  overridesKey: string;
+  promise: Promise<AgentSdkDetectionShape | null>;
+} | null = null;
+let _lastHostedReadinessAt = 0;
+let _lastHostedReadinessAuthKey: string | undefined;
+let _inFlightHostedReadiness: {
+  authKey: string | undefined;
+  promise: Promise<HostedRouteReadiness>;
+} | null = null;
+
+export function resetRouteReadinessCacheForTest(): void {
+  _lastAgentDetectionAt = 0;
+  _lastAgentDetectionOverridesKey = '';
+  _inFlightAgentDetection = null;
+  _lastHostedReadinessAt = 0;
+  _lastHostedReadinessAuthKey = undefined;
+  _inFlightHostedReadiness = null;
+}
+
+function serializeOverridesKey(overrides: AgentCliPathOverridesShape): string {
+  return JSON.stringify(
+    AGENT_TRANSPORTS.map((transport) => [transport, overrides[transport] ?? null])
+  );
+}
+
+function normalizeCliSettingsAgainstDetection(
+  detection: AgentSdkDetectionShape,
+  get: () => AISettingsState
+): void {
+  const current = get().cliModelSettings;
+  for (const transport of AGENT_TRANSPORTS) {
+    const settings = current[transport] ?? DEFAULT_CLI_MODEL_SETTINGS[transport];
+    const models = getDetectedCliModels(detection, transport);
+    const selectedModel = settings.model ?? getDetectedCliDefaultModel(detection, transport);
+    const normalizedEffort = normalizeCliReasoningEffortForModel(
+      settings.reasoningEffort,
+      selectedModel,
+      models,
+      DEFAULT_CLI_REASONING_EFFORTS[transport],
+      transport
+    );
+    if (normalizedEffort !== settings.reasoningEffort) {
+      void get()
+        .setCliReasoningEffort(transport, normalizedEffort)
+        .catch((error) => {
+          console.error('[AI Settings] Failed to normalize CLI reasoning effort:', error);
+        });
+    }
+    if (models.length > 0) {
+      const normalizedTier = normalizeCliServiceTierForModel(
+        settings.serviceTier,
+        selectedModel,
+        models
+      );
+      if (normalizedTier !== settings.serviceTier) {
+        void get()
+          .setCliServiceTier(transport, normalizedTier)
+          .catch((error) => {
+            console.error('[AI Settings] Failed to normalize CLI service tier:', error);
+          });
+      }
+      const normalizedPersonality = normalizeCliPersonalityForModel(
+        settings.personality,
+        transport,
+        selectedModel,
+        models
+      );
+      if (normalizedPersonality !== settings.personality) {
+        void get()
+          .setCliPersonality(transport, normalizedPersonality)
+          .catch((error) => {
+            console.error('[AI Settings] Failed to normalize CLI personality:', error);
+          });
+      }
+    }
+  }
+}
 
 let settingsInitialization: Promise<void> | null = null;
 
 export const useAISettingsStore = create<AISettingsState>((set, get) => ({
+  activeRoute: null,
   assistantRoute: null,
   provider: 'anthropic',
   model: getDefaultModel('anthropic'),
@@ -718,12 +892,14 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
           }
         }
 
-        set({
-          assistantRoute,
-          provider: selectedProvider,
-          model: selectedModel,
-          agentTransport: assistantRoute?.kind === 'cli' ? assistantRoute.transport : null,
-          isConfigured: assistantRoute?.kind === 'cli' || statuses[selectedProvider].isConfigured,
+        set((state) => ({
+          ...projectRouteState(assistantRoute, {
+            provider: selectedProvider,
+            model: selectedModel,
+            providerStatuses: statuses,
+            agentDetection: state.agentDetection,
+            hostedRouteReadiness: state.hostedRouteReadiness,
+          }),
           providerStatuses: statuses,
           providerCredentialNames,
           providerModels: defaultProviderModels(),
@@ -736,7 +912,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
           initializationStatus: 'ready',
           isLoading: false,
           keyringError: null,
-        });
+        }));
 
         const adopted = get();
         const mirrorMismatch =
@@ -807,14 +983,18 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         } catch {}
       }
 
-      const { provider } = get();
-      const agentTransport = get().agentTransport;
-      set({
-        isConfigured: !!agentTransport || statuses[provider].isConfigured,
+      set((state) => ({
+        isConfigured: deriveIsRouteConfigured({
+          assistantRoute: state.assistantRoute,
+          provider: state.provider,
+          providerStatuses: statuses,
+          agentDetection: state.agentDetection,
+          hostedRouteReadiness: state.hostedRouteReadiness,
+        }),
         providerStatuses: statuses,
         providerModels: models,
         keyringError: keyringErr,
-      });
+      }));
 
       for (const p of getAllProviderMetas()) {
         if (statuses[p.name].isConfigured) {
@@ -826,23 +1006,49 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     }
   },
 
-  refreshAgentDetection: async (authentication) => {
+  refreshAgentDetection: async (authentication, options) => {
+    const overrides = get().cliExecutablePathOverrides;
+    const overridesKey = serializeOverridesKey(overrides);
+    const maxAgeMs =
+      options?.maxAgeMs ?? (options?.useCache ? ROUTE_READINESS_CACHE_TTL_MS : undefined);
+    if (!authentication && maxAgeMs !== undefined && maxAgeMs > 0) {
+      if (_inFlightAgentDetection && _inFlightAgentDetection.overridesKey === overridesKey) {
+        return _inFlightAgentDetection.promise;
+      }
+      const cached = get().agentDetection;
+      if (
+        cached &&
+        _lastAgentDetectionOverridesKey === overridesKey &&
+        Date.now() - _lastAgentDetectionAt < maxAgeMs
+      ) {
+        return cached;
+      }
+    }
+
     const requestId = ++_agentDetectionRequestId;
     const confirmed = authentication?.ok ? authentication.detection : undefined;
     if (confirmed) {
       const previous = get().agentDetection;
-      set({
-        agentDetection: {
-          claudeCode: { ...previous?.claudeCode, ...confirmed.claudeCode },
-          codex: { ...previous?.codex, ...confirmed.codex },
-          grok: { ...previous?.grok, ...confirmed.grok },
-        },
+      const mergedDetection: AgentSdkDetectionShape = {
+        claudeCode: { ...previous?.claudeCode, ...confirmed.claudeCode },
+        codex: { ...previous?.codex, ...confirmed.codex },
+        grok: { ...previous?.grok, ...confirmed.grok },
+      };
+      set((state) => ({
+        agentDetection: mergedDetection,
         agentDetectError: null,
-      });
+        isConfigured: deriveIsRouteConfigured({
+          assistantRoute: state.assistantRoute,
+          provider: state.provider,
+          providerStatuses: state.providerStatuses,
+          agentDetection: mergedDetection,
+          hostedRouteReadiness: state.hostedRouteReadiness,
+        }),
+      }));
     }
     const refresh = async () => {
       try {
-        const detection = await platform().agentSdk.detect(get().cliExecutablePathOverrides);
+        const detection = await platform().agentSdk.detect(overrides);
         if (requestId !== _agentDetectionRequestId) return detection;
         if (confirmed && authentication) {
           if (authentication.transport === 'claude-agent-sdk')
@@ -852,7 +1058,20 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
           else if (authentication.transport === 'grok-acp')
             detection.grok = { ...detection.grok, ...confirmed.grok };
         }
-        set({ agentDetection: detection, agentDetectError: null });
+        _lastAgentDetectionAt = Date.now();
+        _lastAgentDetectionOverridesKey = overridesKey;
+        set((state) => ({
+          agentDetection: detection,
+          agentDetectError: null,
+          isConfigured: deriveIsRouteConfigured({
+            assistantRoute: state.assistantRoute,
+            provider: state.provider,
+            providerStatuses: state.providerStatuses,
+            agentDetection: detection,
+            hostedRouteReadiness: state.hostedRouteReadiness,
+          }),
+        }));
+        normalizeCliSettingsAgainstDetection(detection, get);
         return detection;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -861,31 +1080,85 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         return null;
       }
     };
+    const promise = refresh().finally(() => {
+      if (_inFlightAgentDetection?.promise === promise) {
+        _inFlightAgentDetection = null;
+      }
+    });
+    _inFlightAgentDetection = { overridesKey, promise };
     if (confirmed) {
-      void refresh();
+      void promise;
       return get().agentDetection;
     }
-    return refresh();
+    return promise;
   },
 
-  refreshHostedRouteReadiness: async () => {
-    const requestId = ++_hostedRouteReadinessRequestId;
+  refreshHostedRouteReadiness: async (options) => {
     if (!hostedAiEnabledInThisBuild()) {
-      set({ hostedRouteReadiness: 'not-configured' });
+      set((state) => ({
+        hostedRouteReadiness: 'not-configured',
+        isConfigured: deriveIsRouteConfigured({
+          assistantRoute: state.assistantRoute,
+          provider: state.provider,
+          providerStatuses: state.providerStatuses,
+          agentDetection: state.agentDetection,
+          hostedRouteReadiness: 'not-configured',
+        }),
+      }));
       return 'not-configured';
     }
-    set({ hostedRouteReadiness: 'checking' });
-    const readiness = await getHostedRouteReadiness();
-    if (requestId !== _hostedRouteReadinessRequestId) return readiness;
+    const maxAgeMs =
+      options?.maxAgeMs ?? (options?.useCache ? ROUTE_READINESS_CACHE_TTL_MS : undefined);
+    const authKey = options?.authKey;
+    if (maxAgeMs !== undefined && maxAgeMs > 0) {
+      if (_inFlightHostedReadiness && _inFlightHostedReadiness.authKey === authKey) {
+        return _inFlightHostedReadiness.promise;
+      }
+      const currentReadiness = get().hostedRouteReadiness;
+      if (
+        currentReadiness !== 'checking' &&
+        _lastHostedReadinessAuthKey === authKey &&
+        Date.now() - _lastHostedReadinessAt < maxAgeMs
+      ) {
+        return currentReadiness;
+      }
+    }
+
+    const requestId = ++_hostedRouteReadinessRequestId;
     set((state) => ({
-      hostedRouteReadiness: readiness,
-      isConfigured:
-        state.assistantRoute?.kind === 'hosted'
-          ? readiness === 'ready'
-          : state.assistantRoute?.kind === 'cli' ||
-            state.providerStatuses[state.provider].isConfigured,
+      hostedRouteReadiness: 'checking',
+      isConfigured: deriveIsRouteConfigured({
+        assistantRoute: state.assistantRoute,
+        provider: state.provider,
+        providerStatuses: state.providerStatuses,
+        agentDetection: state.agentDetection,
+        hostedRouteReadiness: 'checking',
+      }),
     }));
-    return readiness;
+    const promise = getHostedRouteReadiness()
+      .then((readiness) => {
+        if (requestId !== _hostedRouteReadinessRequestId) return readiness;
+        _lastHostedReadinessAt = Date.now();
+        _lastHostedReadinessAuthKey = authKey;
+        set((state) => ({
+          hostedRouteReadiness: readiness,
+          isConfigured: deriveIsRouteConfigured({
+            assistantRoute: state.assistantRoute,
+            provider: state.provider,
+            providerStatuses: state.providerStatuses,
+            agentDetection: state.agentDetection,
+            hostedRouteReadiness: readiness,
+          }),
+        }));
+        return readiness;
+      })
+      .finally(() => {
+        if (_inFlightHostedReadiness?.promise === promise) {
+          _inFlightHostedReadiness = null;
+        }
+      });
+    _inFlightHostedReadiness = { authKey, promise };
+    return promise;
   },
 
   setProvider: async (provider: ProviderName) => {
@@ -904,21 +1177,17 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     if (requestId !== _providerRequestId || routeRequestId !== _assistantRouteRequestId) return;
 
     const nextRoute: AssistantRouteSelection = { kind: 'provider', provider, model };
-    set({
-      assistantRoute: nextRoute,
-      provider,
-      model,
-      agentTransport: null,
-      isConfigured: status.isConfigured,
+    set((state) => ({
+      ...projectRouteState(nextRoute, {
+        provider,
+        model,
+        providerStatuses: state.providerStatuses,
+        agentDetection: state.agentDetection,
+        hostedRouteReadiness: state.hostedRouteReadiness,
+      }),
       keyringError: null,
-    });
+    }));
 
-    await setSetting('ai_provider', provider);
-    if (routeRequestId !== _assistantRouteRequestId) return;
-    await setSetting('ai_model', model);
-    if (routeRequestId !== _assistantRouteRequestId) return;
-    await setSetting('ai_agent_transport', '');
-    if (routeRequestId !== _assistantRouteRequestId) return;
     await persistAssistantRoute(nextRoute, () => routeRequestId === _assistantRouteRequestId);
 
     if (requestId !== _providerRequestId) return;
@@ -930,18 +1199,19 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
 
   setAgentTransport: async (transport: AgentTransport | null) => {
     const routeRequestId = ++_assistantRouteRequestId;
-    const assistantRoute: AssistantRouteSelection | null = transport
+    const assistantRoute: AssistantRouteSelection = transport
       ? { kind: 'cli', transport, permissionMode: DEFAULT_CLI_PERMISSION_MODE }
       : { kind: 'provider', provider: get().provider, model: get().model };
-    const { provider, providerStatuses } = get();
-    set({
-      assistantRoute,
-      agentTransport: transport,
-      isConfigured: !!transport || providerStatuses[provider].isConfigured,
+    set((state) => ({
+      ...projectRouteState(assistantRoute, {
+        provider: state.provider,
+        model: state.model,
+        providerStatuses: state.providerStatuses,
+        agentDetection: state.agentDetection,
+        hostedRouteReadiness: state.hostedRouteReadiness,
+      }),
       keyringError: null,
-    });
-    await setSetting('ai_agent_transport', transport ?? '');
-    if (routeRequestId !== _assistantRouteRequestId) return;
+    }));
     await persistAssistantRoute(assistantRoute, () => routeRequestId === _assistantRouteRequestId);
   },
 
@@ -956,21 +1226,6 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     const routeRequestId = ++_assistantRouteRequestId;
     const normalizedRoute = normalizeAssistantRoute(restoredRoute);
     observeModelPreference(normalizedRoute, 'select', 'succeeded');
-    if (normalizedRoute.kind === 'cli') {
-      set({
-        assistantRoute: normalizedRoute,
-        agentTransport: normalizedRoute.transport,
-        isConfigured: true,
-        keyringError: null,
-      });
-      await setSetting('ai_agent_transport', normalizedRoute.transport);
-      if (routeRequestId !== _assistantRouteRequestId) return;
-      await persistAssistantRoute(
-        normalizedRoute,
-        () => routeRequestId === _assistantRouteRequestId
-      );
-      return;
-    }
     if (normalizedRoute.kind === 'provider') {
       const status = get().providerStatuses[normalizedRoute.provider] ?? DEFAULT_STATUSES.anthropic;
       const modelState = get().providerModels[normalizedRoute.provider] ?? DEFAULT_MODEL_STATE;
@@ -982,20 +1237,16 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         provider: normalizedRoute.provider,
         model,
       };
-      set({
-        assistantRoute: nextRoute,
-        provider: normalizedRoute.provider,
-        model,
-        agentTransport: null,
-        isConfigured: status.isConfigured,
+      set((state) => ({
+        ...projectRouteState(nextRoute, {
+          provider: normalizedRoute.provider,
+          model,
+          providerStatuses: state.providerStatuses,
+          agentDetection: state.agentDetection,
+          hostedRouteReadiness: state.hostedRouteReadiness,
+        }),
         keyringError: null,
-      });
-      await setSetting('ai_provider', normalizedRoute.provider);
-      if (routeRequestId !== _assistantRouteRequestId) return;
-      await setSetting('ai_model', model);
-      if (routeRequestId !== _assistantRouteRequestId) return;
-      await setSetting('ai_agent_transport', '');
-      if (routeRequestId !== _assistantRouteRequestId) return;
+      }));
       await persistAssistantRoute(nextRoute, () => routeRequestId === _assistantRouteRequestId);
       if (routeRequestId !== _assistantRouteRequestId) return;
       if (status.isConfigured && modelState.fetchStatus === 'idle') {
@@ -1003,30 +1254,16 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
       }
       return;
     }
-    if (normalizedRoute.kind === 'hosted') {
-      const readiness = get().hostedRouteReadiness;
-      set({
-        assistantRoute: normalizedRoute,
-        agentTransport: null,
-        isConfigured: readiness === 'ready',
-        keyringError: null,
-      });
-      await setSetting('ai_agent_transport', '');
-      if (routeRequestId !== _assistantRouteRequestId) return;
-      await persistAssistantRoute(
-        normalizedRoute,
-        () => routeRequestId === _assistantRouteRequestId
-      );
-      return;
-    }
-    set({
-      assistantRoute: normalizedRoute,
-      agentTransport: null,
-      isConfigured: true,
+    set((state) => ({
+      ...projectRouteState(normalizedRoute, {
+        provider: state.provider,
+        model: state.model,
+        providerStatuses: state.providerStatuses,
+        agentDetection: state.agentDetection,
+        hostedRouteReadiness: state.hostedRouteReadiness,
+      }),
       keyringError: null,
-    });
-    await setSetting('ai_agent_transport', '');
-    if (routeRequestId !== _assistantRouteRequestId) return;
+    }));
     await persistAssistantRoute(normalizedRoute, () => routeRequestId === _assistantRouteRequestId);
   },
 
@@ -1034,35 +1271,47 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     if (!model || !model.trim()) {
       throw new Error('Model name cannot be empty');
     }
-    if (isProviderModelRetired(get().provider, model)) {
-      throw new Error(`Model "${model}" is no longer available for ${get().provider}`);
+    const route = get().assistantRoute;
+    const currentProvider = route?.kind === 'provider' ? route.provider : get().provider;
+    if (isProviderModelRetired(currentProvider, model)) {
+      throw new Error(`Model "${model}" is no longer available for ${currentProvider}`);
     }
     const routeRequestId = ++_assistantRouteRequestId;
-    const route = get().assistantRoute;
     observeModelPreference(
       route,
       'select',
       'succeeded',
       'none',
       undefined,
-      get().providerModels[get().provider]?.models.includes(model) ? 'catalog' : 'custom'
+      get().providerModels[currentProvider]?.models.includes(model) ? 'catalog' : 'custom'
     );
     if (route?.kind === 'provider') {
       const nextRoute: AssistantRouteSelection = {
         kind: 'provider',
-        provider: get().provider,
+        provider: route.provider,
         model,
       };
-      set({ assistantRoute: nextRoute, model });
-      await setSetting('ai_model', model);
-      if (routeRequestId !== _assistantRouteRequestId) return;
+      set((state) => ({
+        ...projectRouteState(nextRoute, {
+          provider: route.provider,
+          model,
+          providerStatuses: state.providerStatuses,
+          agentDetection: state.agentDetection,
+          hostedRouteReadiness: state.hostedRouteReadiness,
+        }),
+      }));
       await persistAssistantRoute(nextRoute, () => routeRequestId === _assistantRouteRequestId);
       return;
     }
     set({ model });
-    await setSetting('ai_model', model);
-    if (routeRequestId !== _assistantRouteRequestId) return;
-    set({ model });
+    if (route === null) {
+      const nextRoute: AssistantRouteSelection = {
+        kind: 'provider',
+        provider: currentProvider,
+        model,
+      };
+      await persistAssistantRoute(nextRoute, () => routeRequestId === _assistantRouteRequestId);
+    }
   },
 
   setCliModel: async (transport: AgentTransport, model: string | null) => {
@@ -1231,15 +1480,20 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
       await persistCustomCliHarnesses(next);
       const route = get().assistantRoute;
       const removedActiveRoute = route?.kind === 'cli' && route.customHarnessId === id;
-      set({
+      set((state) => ({
         customCliHarnesses: next,
         ...(removedActiveRoute
-          ? { assistantRoute: null, agentTransport: null, isConfigured: false }
+          ? projectRouteState(null, {
+              provider: state.provider,
+              model: state.model,
+              providerStatuses: state.providerStatuses,
+              agentDetection: state.agentDetection,
+              hostedRouteReadiness: state.hostedRouteReadiness,
+            })
           : {}),
-      });
+      }));
       if (removedActiveRoute) {
         await setSetting(ASSISTANT_ROUTE_SETTING_KEY, '');
-        await setSetting('ai_agent_transport', '');
       }
     } catch (error) {
       replaceCustomCliHarnessDefinitions(previous);
@@ -1278,20 +1532,27 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
 
     await setSetting(providerCredentialNameKey(provider), normalizedCredentialName);
 
-    const { provider: currentProvider, providerStatuses, providerCredentialNames } = get();
-    const updates: Partial<AISettingsState> = {
-      providerStatuses: {
-        ...providerStatuses,
+    set((state) => {
+      const nextProviderStatuses: Record<ProviderName, ProviderStatus> = {
+        ...state.providerStatuses,
         [provider]: { isConfigured: true, keySource: 'keyring' },
-      },
-      providerCredentialNames: {
-        ...providerCredentialNames,
-        [provider]: normalizedCredentialName,
-      },
-      keyringError: null,
-    };
-    if (provider === currentProvider) updates.isConfigured = true;
-    set(updates);
+      };
+      return {
+        providerStatuses: nextProviderStatuses,
+        providerCredentialNames: {
+          ...state.providerCredentialNames,
+          [provider]: normalizedCredentialName,
+        },
+        isConfigured: deriveIsRouteConfigured({
+          assistantRoute: state.assistantRoute,
+          provider: state.provider,
+          providerStatuses: nextProviderStatuses,
+          agentDetection: state.agentDetection,
+          hostedRouteReadiness: state.hostedRouteReadiness,
+        }),
+        keyringError: null,
+      };
+    });
 
     get().fetchModels(provider);
   },
@@ -1316,23 +1577,24 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
       throw err;
     }
 
-    const { provider: currentProvider, providerStatuses, providerModels } = get();
-    const updates: Partial<AISettingsState> = {
-      providerStatuses: {
-        ...providerStatuses,
+    set((state) => {
+      const nextProviderStatuses: Record<ProviderName, ProviderStatus> = {
+        ...state.providerStatuses,
         [provider]: { isConfigured: false, keySource: 'none' },
-      },
-      providerModels: { ...providerModels, [provider]: { ...DEFAULT_MODEL_STATE } },
-      keyringError: null,
-    };
-    if (provider === currentProvider) {
-      const route = get().assistantRoute;
-      if (route?.kind === 'provider' && route.provider === provider) {
-        updates.assistantRoute = { kind: 'provider', provider, model: get().model };
-      }
-      updates.isConfigured = !!get().agentTransport;
-    }
-    set(updates);
+      };
+      return {
+        providerStatuses: nextProviderStatuses,
+        providerModels: { ...state.providerModels, [provider]: { ...DEFAULT_MODEL_STATE } },
+        isConfigured: deriveIsRouteConfigured({
+          assistantRoute: state.assistantRoute,
+          provider: state.provider,
+          providerStatuses: nextProviderStatuses,
+          agentDetection: state.agentDetection,
+          hostedRouteReadiness: state.hostedRouteReadiness,
+        }),
+        keyringError: null,
+      };
+    });
   },
 
   fetchModels: async (provider: ProviderName) => {
@@ -1417,7 +1679,9 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     }
 
     const meta = getProviderMeta(provider);
-    const isCurrentProvider = get().provider === provider;
+    const activeRoute = get().assistantRoute;
+    const isActiveCustomProvider =
+      activeRoute?.kind === 'provider' && activeRoute.provider === provider;
     set((state) => ({
       customProviders: nextDefinitions,
       providerModels: {
@@ -1429,7 +1693,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         [provider]: meta.credential.envVar,
       },
     }));
-    if (isCurrentProvider) {
+    if (isActiveCustomProvider) {
       await get().setAssistantRoute({
         kind: 'provider',
         provider,
@@ -1444,15 +1708,19 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     if (!previousDefinitions.some((definition) => definition.id === provider)) return;
 
     const route = get().assistantRoute;
-    if (
-      get().provider === provider ||
-      (route?.kind === 'provider' && route.provider === provider)
-    ) {
+    const isActiveCustomProvider = route?.kind === 'provider' && route.provider === provider;
+    if (isActiveCustomProvider) {
       const fallback =
         getAllProviderMetas().find(
           (meta) => meta.name !== provider && get().providerStatuses[meta.name]?.isConfigured
         )?.name ?? 'anthropic';
       await get().setProvider(fallback);
+    } else if (get().provider === provider) {
+      const fallback =
+        getAllProviderMetas().find(
+          (meta) => meta.name !== provider && get().providerStatuses[meta.name]?.isConfigured
+        )?.name ?? 'anthropic';
+      set({ provider: fallback, model: getDefaultModel(fallback) });
     }
     await get().deleteApiKey(provider);
 
@@ -1536,10 +1804,10 @@ async function _doFetchModels(
       : pickBestModel(provider, result.models, currentModel);
     if (bestModel !== currentModel) {
       updates.model = bestModel;
-      setSetting('ai_model', bestModel).catch(() => {});
       if (assistantRoute?.kind === 'provider' && assistantRoute.provider === provider) {
         const nextRoute: AssistantRouteSelection = { kind: 'provider', provider, model: bestModel };
         const routeRequestId = _assistantRouteRequestId;
+        updates.activeRoute = nextRoute;
         updates.assistantRoute = nextRoute;
         persistAssistantRoute(nextRoute, () => {
           const currentRoute = get().assistantRoute;

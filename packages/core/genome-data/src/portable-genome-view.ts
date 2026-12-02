@@ -18,7 +18,6 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 const SOURCE_FINGERPRINT = /^[0-9a-f]{24}$/;
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:@+-]*$/;
 const COLOR = /^#[0-9a-f]{6}$/;
-const EMBEDDED_URI_LOCATOR = /(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|(?:file|mailto|urn):|data:[^,\s]*,)/i;
 const SIGNED_URL_MARKER = /(?:^|[?&])(?:x-amz-signature|x-goog-signature|signature|sig)=/i;
 const WINDOWS_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;
 const EMBEDDED_WINDOWS_DRIVE_ABSOLUTE_PATH = /(?:^|[^A-Za-z0-9._-])[A-Za-z]:[\\/]/;
@@ -833,8 +832,29 @@ function rejectUnsafePortableContent(value: unknown, path: string): void {
   }
 }
 
+function hasEmbeddedUri(value: string): boolean {
+  if (!value.includes(':')) return false;
+  for (const word of value.split(/\s+/u)) {
+    const lastComma = word.lastIndexOf(',');
+    for (const match of word.matchAll(/[A-Za-z][A-Za-z0-9+.-]*/g)) {
+      const colon = match.index + match[0].length;
+      if (word[colon] !== ':') continue;
+      if (word.startsWith('//', colon + 1)) return true;
+      switch (match[0].toLowerCase()) {
+        case 'file':
+        case 'mailto':
+        case 'urn':
+          return true;
+        case 'data':
+          if (lastComma > colon) return true;
+      }
+    }
+  }
+  return false;
+}
+
 function rejectUnsafePortableString(value: string, path: string, locatorsAllowed: boolean): void {
-  if (!locatorsAllowed && EMBEDDED_URI_LOCATOR.test(value)) {
+  if (!locatorsAllowed && hasEmbeddedUri(value)) {
     throw new Error(`Portable genome view cannot contain a URL locator at ${path}.`);
   }
   if (

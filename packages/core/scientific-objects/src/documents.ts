@@ -10,7 +10,7 @@ import {
   type CanonicalValue,
   type ResourceState,
 } from '@waypoint/workspace-revisions';
-import { canonicalPayload, freezeJson } from './json';
+import { canonicalPayload, cloneCanonicalJson, freezeJson } from './json';
 import type { ScientificDocument } from './types';
 
 export interface DefinedScientificDocument {
@@ -56,7 +56,7 @@ export function defineScientificDocument(input: unknown): DefinedScientificDocum
 }
 
 export function parseScientificDocument(input: unknown): ScientificDocument {
-  const value: unknown = JSON.parse(canonicalPayload(input));
+  const value: unknown = cloneCanonicalJson(input);
   const document = object(value);
   if (document.formatVersion !== 1) fail('Unsupported scientific format version.');
   const kind = text(document.kind);

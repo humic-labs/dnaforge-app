@@ -1,4 +1,4 @@
-import type { LocalTmReadout } from '../../design/public/algorithms/local-tm';
+import type { LocalTmReadout } from '../../design/algorithms/local-tm';
 
 export interface SelectionTmDisplay {
   text: string | null;

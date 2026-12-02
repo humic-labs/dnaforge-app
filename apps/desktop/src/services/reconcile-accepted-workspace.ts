@@ -1,4 +1,4 @@
-import { stripTrailingSep } from '../shared/path-boundary';
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { deliverWorkspaceDisplayOutcome } from './workspace-display-participants';
 import { throwInjectedWorkspaceOperationFailure } from './workspace-operation-test-injection';

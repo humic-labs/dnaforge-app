@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openSqliteConnection } from './sqlite-connection';
 import {
   chmodSync,
   closeSync,
@@ -71,7 +72,8 @@ export interface DatabaseRecoveryDependencies {
   flushInstalledDirectory?: (directory: string) => void;
 }
 
-const openReadonlyDatabase: OpenReadonlyDatabase = (path, options) => new Database(path, options);
+const openReadonlyDatabase: OpenReadonlyDatabase = (path, options) =>
+  openSqliteConnection(path, options);
 
 export interface ParsedDatabaseBackupFilename {
   schemaVersion: number;

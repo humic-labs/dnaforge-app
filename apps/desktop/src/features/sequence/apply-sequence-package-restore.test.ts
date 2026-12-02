@@ -27,10 +27,10 @@ vi.mock('../../services/workspace-mutation-transaction', () => ({
 vi.mock('../../services/workspace-operations', () => ({
   runWorkspaceReconcileOperation: h.reconcile,
 }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: { getState: () => ({ panels: {} }) },
 }));
-vi.mock('./public/store', () => ({
+vi.mock('./store', () => ({
   useSequenceStore: { getState: () => ({ isDirty: () => h.dirty }) },
 }));
 vi.mock('../workspace/public/git', () => ({

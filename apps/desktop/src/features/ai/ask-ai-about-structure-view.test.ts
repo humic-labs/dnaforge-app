@@ -17,7 +17,7 @@ const { picker, capture, resolveDocument } = vi.hoisted(() => ({
 vi.mock('./hooks/useChat', () => ({
   useChatStore: { getState: () => ({ setPendingAskAiPicker: picker }) },
 }));
-vi.mock('../agent-bridge/public/structure-tools', () => ({ handleMolSaveView: capture }));
+vi.mock('../agent-bridge/structure-tools/index', () => ({ handleMolSaveView: capture }));
 vi.mock('../molecular-documents/public/references', () => ({
   resolveMolecularDocumentReference: resolveDocument,
   resolveLegacyMolecularDocumentReference: vi.fn(),
@@ -217,3 +217,37 @@ it('keeps view ownership and a resolvable selection ID together in model context
     payload.documentReference
   );
 });
+
+it.each([true, false])(
+  'opens chat for a local coordinate file without saving a document (pinned=%s)',
+  async (pinned) => {
+    const { useWorkspaceStore } = await import('../../stores/workspaceStore');
+    const previous = useWorkspaceStore.getState().folders;
+    useWorkspaceStore.setState({
+      folders: [{ path: '/structures', name: 'Structures', addedAt: 1, pinned }],
+    });
+    try {
+      const reference = await askAiAboutStructureView({
+        structureViewId: 'file-1TIM',
+        attrs: { source: 'file', sourceId: 'ATOM', label: '1TIM' },
+        selection: null,
+        workspaceRoot: '/structures',
+      });
+      expect(capture).not.toHaveBeenCalled();
+      expect(reference).toMatchObject({
+        entity_type: 'structure',
+        locator: 'entity://structure/file-1TIM',
+        workspace_root_path: '/structures',
+      });
+      expect(picker).toHaveBeenCalledWith(
+        expect.objectContaining({
+          reference,
+          contextKind: 'structure',
+          chatWorkspacePath: '/structures',
+        })
+      );
+    } finally {
+      useWorkspaceStore.setState({ folders: previous });
+    }
+  }
+);

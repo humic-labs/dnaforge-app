@@ -748,6 +748,9 @@ function helperPlatformSuffix(platform, arch) {
   if (platform === 'win32' && (arch === 'x64' || arch === 'x86_64' || arch === 'amd64')) {
     return 'x86_64-pc-windows-msvc';
   }
+  if (platform === 'win32' && (arch === 'arm64' || arch === 'aarch64')) {
+    return 'aarch64-pc-windows-msvc';
+  }
   throw new Error(`Unsupported helper platform: ${platform}/${arch}`);
 }
 

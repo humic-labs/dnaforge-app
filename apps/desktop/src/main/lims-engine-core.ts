@@ -18,7 +18,7 @@ import {
   pathRelativeToBoundary,
   rebasePath,
   stripTrailingSep,
-} from '../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   LIMS_BUILTIN_SCHEMAS,
   LIMS_DEFAULT_ID_SCHEMES,
@@ -55,21 +55,21 @@ import {
   type LimsSchemaKind,
   type LimsSetIdSchemeInput,
   type LimsUpdateEntityInput,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   isEntityRecordArtifactProjection,
   REGISTRY_ARTIFACT_SEARCH_PROJECTION_KEY,
-} from '../shared/registry-file-types';
+} from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import { registrySourceEligibilitySql } from './registry-source-eligibility';
 import {
   isPortableEntitySchemaRevisionSnapshot,
   type ProjectableEntitySchemaRevisionSnapshot,
-} from '../shared/entity-schema';
+} from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   isProjectableRelationshipSchemaRevisionSnapshot,
   type ProjectableRelationshipSchemaRevisionSnapshot,
-} from '../shared/relationship-schema';
-import { validateSequenceSchemaPropertyFields } from '../shared/sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/relationship-schema';
+import { validateSequenceSchemaPropertyFields } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import {
   BUILTIN_SEQUENCE_SCHEMA_ID,
   BUILTIN_SEQUENCE_SCHEMA_REVISION_ID,
@@ -77,7 +77,7 @@ import {
   SEQUENCE_SCHEMA_V2_FIELD_DEFINITIONS,
   SEQUENCE_SCHEMA_V2_REVISION_ID,
   SEQUENCE_SCHEMA_V1_REVISION_ID,
-} from '../shared/sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import { prepareCachedStatement } from './sqlite-statement-cache';
 
 export const LOCAL_ACTOR = 'local-user';

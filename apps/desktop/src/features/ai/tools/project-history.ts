@@ -1,4 +1,4 @@
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { projectHistoryAgentRequestSchema } from '../../../shared/project-history';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';

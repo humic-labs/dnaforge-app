@@ -7,11 +7,11 @@ import type {
   StructureScene,
   StructureSceneLayer,
   StructureSceneSourceRef,
-} from '../../page/public/embeds/structure3d/types';
+} from '../../page/embeds/structure3d/types';
 import {
   activeFocusForStructureMember,
   cloneStructureMemberSelection,
-} from '../../page/public/embeds/structure3d/utils/structureScene';
+} from '../../page/embeds/structure3d/utils/structureScene';
 import type {
   ResolverResult,
   StructureCandidate,

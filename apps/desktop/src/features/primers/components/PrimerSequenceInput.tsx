@@ -45,7 +45,7 @@ import {
 import {
   writePrimerIdtOrderClipboard,
   writePrimerNaturalBasesClipboard,
-} from '../../sequence-clipboard/public/primer-clipboard';
+} from '../../sequence-clipboard/primer-clipboard';
 
 const TEXT_METRICS = 'font-mono text-sm tracking-wide leading-5 break-all whitespace-pre-wrap';
 const PADDING = 'px-2 py-1.5';

@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 
 interface HighlightRange {
   start: number;

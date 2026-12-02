@@ -7,7 +7,7 @@ import {
   NOTEBOOK_PACKAGE_FORMAT_VERSION,
   serializeNotebookPackageMetadata,
 } from '../../db/notebook-package';
-import { assertToolOperationResult } from '../../features/agent-bridge/public/tool-result';
+import { assertToolOperationResult } from '../../features/agent-bridge/tool-result';
 import type { AppScenario } from './types';
 
 export const NOTEBOOK_AUTHORING_PRESET_ID = 'notebook-authoring-links';
@@ -97,7 +97,7 @@ export async function prepareNotebookAuthoringLinks(): Promise<void> {
     import('../../stores/workspaceStore'),
     import('../../features/page/store'),
     import('../../features/ai/tools/primer-lifecycle'),
-    import('../../features/page/public/open-workspace-document'),
+    import('../../features/page/open-workspace-document'),
   ]);
   await usePageStore.getState().initialize();
   const folders = useWorkspaceStore.getState().folders;

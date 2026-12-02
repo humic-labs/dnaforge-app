@@ -1,4 +1,4 @@
-import { cdsReplacementZoomPresentation } from '@waypoint/platform';
+import { cdsReplacementZoomPresentation } from '@waypoint/sequence-utils/rendering';
 export { cdsReplacementZoomPresentation };
 import type { SequenceLodLevel, WorkspaceEditorConfig } from './types';
 

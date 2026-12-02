@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
-import { classifyLimsEntityFieldIssues, type LimsFieldDefinition } from '../../shared/lims';
+import { classifyLimsEntityFieldIssues, type LimsFieldDefinition } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
   type NativeWorkspaceManifest,

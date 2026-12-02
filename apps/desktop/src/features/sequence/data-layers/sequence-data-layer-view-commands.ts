@@ -1,7 +1,7 @@
 import { sequenceDataLayerIndexedTargetId } from '../../../shared/sequence-data-layer-indexed-target';
 import { sequenceDataLayerSelectionFromSaved } from '../../../shared/saved-sequence-data-layers';
-import { useCanvasStore } from '../../canvas/public/store';
-import type { SequenceDataLayerViewSelection, Tab } from '../../canvas/public/types';
+import { useCanvasStore } from '../../canvas/store';
+import type { SequenceDataLayerViewSelection, Tab } from '../../canvas/types';
 import { visibleSequenceDataLayerIds } from './sequence-data-layer-selection';
 import {
   modelPatchToTabViewState,

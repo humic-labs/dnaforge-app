@@ -1,4 +1,4 @@
-import type { CatalogDatabase } from '../../db/catalog-repository';
+import type { CatalogDatabase } from '../catalog-repository';
 
 export const PRIMER_BINDING_OWNERSHIP_EVENT_TYPE = 'rich_paste_primer_binding_intent_v1';
 

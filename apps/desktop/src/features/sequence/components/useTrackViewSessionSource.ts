@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo } from 'react';
-import type { Tab } from '../../canvas/public/types';
+import type { Tab } from '../../canvas/types';
 import { getTrackViewSession } from '../track-view-control';
 import type { TrackViewSource } from '../track-view-session';
 import { useLaneContractStore } from '../lane-contract-store';

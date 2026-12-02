@@ -2,7 +2,9 @@ import hashlib
 import json
 from typing import Any
 
-from .agent_workspace_authority import agent_project_scope
+from .agent.mcp_discovery import has_required_capabilities
+from .agent.native_document_dispatch import dispatch_native_document_command
+from .agent.workspace_authority import agent_project_scope
 from .concurrency.renderer_bridge import RENDERER_TOOL_SPECS, _renderer_tool_spec
 from .concurrency.schema import ToolHome
 from .concurrency.tool_errors import ToolExecutionFailure
@@ -12,8 +14,6 @@ from .concurrency.tool_registry import (
     agent_tool_registry,
 )
 from .control_plane import get_control_plane_store
-from .mcp_discovery import has_required_capabilities
-from .native_document_dispatch import dispatch_native_document_command
 from .routes.mcp_auth import check_grant, resolve_identity_context
 
 _COMMANDS = {

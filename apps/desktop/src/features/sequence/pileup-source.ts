@@ -30,6 +30,7 @@ export interface PileupSource {
   remote?: {
     locator: RemoteAlignmentLocatorV1;
     sessionId?: string;
+    nativeBamUrl?: string;
     tileBaseUrl?: string;
     generation?: {
       alignment: RemoteFileReceiptV1;
@@ -44,7 +45,7 @@ export function remoteAlignmentHeaderSource(
   materialization: RemoteAlignmentMaterializationV1
 ): PileupSource {
   return {
-    bamPath: materialization.bamUrl,
+    bamPath: materialization.nativeBamUrl ?? materialization.bamUrl,
     indexPath: materialization.indexPath,
     ...(materialization.tileBaseUrl
       ? {
@@ -52,6 +53,10 @@ export function remoteAlignmentHeaderSource(
         }
       : {}),
   };
+}
+
+export function alignmentRequestPath(source: PileupSource): string {
+  return source.remote?.nativeBamUrl ?? source.bamPath;
 }
 
 export function pileupSourceRequestFields(source: PileupSource): Record<string, unknown> {
@@ -64,7 +69,7 @@ export function pileupSourceRequestFields(source: PileupSource): Record<string, 
         htsgetSourceIdentity: source.htsget.sourceIdentity,
         htsgetFormat: source.htsget.format,
       }
-    : { bamPath: source.bamPath };
+    : { bamPath: alignmentRequestPath(source) };
   if (!source.htsget && source.indexPath != null) fields.indexPath = source.indexPath;
   if (source.referencePath != null) fields.referencePath = source.referencePath;
   if (source.generation != null) fields.sourceGeneration = source.generation;

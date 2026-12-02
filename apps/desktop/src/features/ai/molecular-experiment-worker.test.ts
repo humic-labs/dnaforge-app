@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../platform', () => ({ initPlatform: vi.fn() }));
-vi.mock('../agent-bridge/public/install-renderer-agent-bridge', () => ({
+vi.mock('../agent-bridge/install-renderer-agent-bridge', () => ({
   installRendererAgentBridge: vi.fn(() => vi.fn()),
 }));
 vi.mock('./molecular-experiment-viewer', () => ({ createMolecularExperimentViewer: vi.fn() }));

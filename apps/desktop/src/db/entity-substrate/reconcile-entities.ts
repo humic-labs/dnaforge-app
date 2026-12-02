@@ -10,10 +10,11 @@ import {
 import { sequencePackageMetaPaths } from '../sequence-package';
 import {
   getEntityAdapterForPath,
-  reconcileEntityFile,
+  reconcileEntitySnapshot,
   type EntityReconcileContext,
   type EntityReconcileConflictReason,
 } from './adapter';
+import { announceProjectionUpdated } from './adapter-events';
 
 const EXCLUDED_DIRS = new Set(['.git', 'node_modules']);
 const MAX_DEPTH = 40;
@@ -51,6 +52,27 @@ export async function reconcileWorkspaceEntities(
   signal?.throwIfAborted();
   if (isDeveloperImportSourcePath(rootPath)) {
     return { scanned: 0, reconciled: 0, conflicts: 0, errors: [] };
+  }
+
+  const nativeReconcile = platform().entityReconcile?.reconcileWorkspace;
+  if (typeof nativeReconcile === 'function') {
+    const nativeResult = await nativeReconcile({
+      workspaceRoot: rootPath,
+      ...(candidatePaths !== undefined ? { candidatePaths } : {}),
+      ...(mutationToken !== undefined ? { mutationToken } : {}),
+      ...(options.acceptedPaths !== undefined ? { acceptedPaths: options.acceptedPaths } : {}),
+    });
+    signal?.throwIfAborted();
+    for (const notebookId of nativeResult.updatedNotebooks ?? []) {
+      announceProjectionUpdated('notebook', notebookId);
+    }
+    return {
+      scanned: nativeResult.scanned,
+      reconciled: nativeResult.reconciled,
+      conflicts: nativeResult.conflicts,
+      ...(nativeResult.conflictDetails ? { conflictDetails: nativeResult.conflictDetails } : {}),
+      errors: nativeResult.errors,
+    };
   }
 
   const [workspaceId, workspaceScope] = await Promise.all([
@@ -106,11 +128,13 @@ export async function reconcileWorkspaceEntities(
       ]);
       signal?.throwIfAborted();
 
-      const { id, outcome, conflictReason } = await reconcileEntityFile(
+      const parsedSource = adapter.parseSource
+        ? await adapter.parseSource(bytes, path, mtimeMs(stat), ctx)
+        : { document: await adapter.parse(bytes, path), fileMtimeMs: mtimeMs(stat) };
+      const { id, outcome, conflictReason } = await reconcileEntitySnapshot(
         adapter,
-        bytes,
+        parsedSource,
         path,
-        mtimeMs(stat),
         ctx,
         { catalogBindOk }
       );
@@ -137,8 +161,14 @@ export async function reconcileWorkspaceEntities(
             packagePath: notebookPackageRootFromAdapterPath(path),
             workspaceId: ctx.workspaceId,
             mutationToken: ctx.mutationToken,
+            throwOnError: true,
           });
-        } catch {}
+        } catch (err) {
+          result.errors.push({
+            path,
+            message: `lims: ${err instanceof Error ? err.message : String(err)}`,
+          });
+        }
       }
       if (
         adapter.reconcileRelationships &&
@@ -146,7 +176,12 @@ export async function reconcileWorkspaceEntities(
         outcome !== 'skipped-unbound' &&
         outcome !== 'skipped-import-source'
       ) {
-        relationshipPass.push({ adapter, doc: await adapter.parse(bytes, path), id, path });
+        relationshipPass.push({
+          adapter,
+          doc: parsedSource.document,
+          id,
+          path,
+        });
       }
     } catch (err) {
       result.errors.push({ path, message: err instanceof Error ? err.message : String(err) });

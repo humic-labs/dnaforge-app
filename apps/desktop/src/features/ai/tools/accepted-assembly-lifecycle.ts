@@ -3,27 +3,27 @@ import {
   toolSuccess,
   type ToolStateChange,
   type ToolFailure,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import { isSequencePackageFileKind } from '../../../db/sequence-package';
 import { getCurrentCatalogFileForEntity } from '../../../db/workspace-catalog';
-import { buildAcceptedAssemblyLineage } from '../../assembly/public/accepted-lineage';
+import { buildAcceptedAssemblyLineage } from '../../assembly/accepted-lineage';
 import {
   FinalizationProjectError,
   getStoredFinalizationPreview,
   prepareFinalizationCandidate,
   previewFinalizeDesignAssembly,
-} from '../../assembly/public/accepted-finalization-preview';
-import { finalizeAcceptedAssemblyWorkflow } from '../../assembly/public/accepted-finalization-workflow';
-import { reopenAcceptedAssemblyWorkflow } from '../../assembly/public/accepted-reopen-workflow';
+} from '../../assembly/accepted-finalization-preview';
+import { finalizeAcceptedAssemblyWorkflow } from '../../assembly/accepted-finalization-workflow';
+import { reopenAcceptedAssemblyWorkflow } from '../../assembly/accepted-reopen-workflow';
 import {
   resolveAcceptedAssemblyRecord,
   type AcceptedRecordSelector,
   type ResolvedAcceptedAssemblyRecord,
-} from '../../assembly/public/accepted-record-reader';
+} from '../../assembly/accepted-record-reader';
 import { useDesignStore } from '../../design/public/store';
-import { useSequenceStore } from '../../sequence/public/store';
+import { useSequenceStore } from '../../sequence/store';
 import { NativeArtifactPublicationPendingError } from '../../../services/publish-native-artifact';
 
 const acceptedRecordSelectorShape = {

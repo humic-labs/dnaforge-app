@@ -14,7 +14,7 @@ import { readScientificText } from '../scientific-document/public/read-scientifi
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import { reconcileAcceptedWorkspaceAfterFilesChanged } from '../../services/reconcile-accepted-workspace';
 import { gitCommitPaths } from '../workspace/public/git';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { AcceptedSequenceMetadataOwner } from './managed-sequence-repository-types';
 import { useSequenceStore } from './store';
 import { parseSequenceFileAsDocument } from '../../shared/parse-sequence-file';

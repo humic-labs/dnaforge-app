@@ -126,7 +126,7 @@ vi.mock('../../features/agent-integrations', () => ({
   ),
 }));
 
-vi.mock('../../shared/context/DarkModeContext', () => ({
+vi.mock('../../context/DarkModeContext', () => ({
   useDarkMode: vi.fn(() => ({
     themeMode: 'system',
     setThemeMode: vi.fn(),

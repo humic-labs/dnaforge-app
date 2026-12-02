@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LimsImportPlan, LimsImportPlanRecord } from '../../shared/lims';
+import type { LimsImportPlan, LimsImportPlanRecord } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   oligoImportSourceRowId,
   plannedPrimersForDestination,

@@ -1,12 +1,12 @@
-import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess, toolFailure } from '../../agent-bridge/tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';
 import {
   normalizeProteinSequence,
   proteinSequenceValidationError,
-} from '../../lims/public/protein-sequence';
-import { recordProtein, type RecordProteinInput } from '../../proteins/public/record-proteins';
+} from '../../lims/protein-sequence';
+import { recordProtein, type RecordProteinInput } from '../../proteins/record-proteins';
 import { getUserFolders, resolveWorkspacePath } from './path-utils';
 
 const optionalWorkspaceSchema = z

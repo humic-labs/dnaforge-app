@@ -1,7 +1,7 @@
 import { entityKindLabel } from '@waypoint/scientific-artifacts/shared/entity-types';
 import { iconForEntityKind } from '../../../components/icons';
 import { RegistryOpenButton } from './registry/RegistryOpenButton';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../../../shared/entity-schema';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   formatLimsRelationshipType,
   type InlineDnaSequenceRef,
@@ -12,7 +12,7 @@ import {
   type LimsRegistryOpenTarget,
   type LimsRegistrationStatus,
   type LimsRegistrySummary,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 const REGISTRY_UPDATED_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',

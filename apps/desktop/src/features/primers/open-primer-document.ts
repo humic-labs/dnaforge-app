@@ -1,13 +1,13 @@
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { getCatalogEntityForFilePath } from '../../db/workspace-catalog';
 import { catalogIconContext } from '../../shared/catalog-icon-context';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { presentDocument } from '../canvas/public/present-document';
+import { presentDocument } from '../canvas/present-document';
 import {
   cancelledDocumentOpen,
   type DocumentOpenResult,
-} from '../canvas/public/document-presentation';
-import type { OpenFileDocumentRequest } from '../document-opening/public/types';
+} from '../canvas/document-presentation';
+import type { OpenFileDocumentRequest } from '../document-opening/types';
 import {
   listProjectEditFolders,
   mergeProjectEditFolders,

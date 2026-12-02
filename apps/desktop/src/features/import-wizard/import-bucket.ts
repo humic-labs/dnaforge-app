@@ -1,4 +1,4 @@
-import type { ImportItem } from '../workspace-loader/public/import-wizard-state';
+import type { ImportItem } from '../workspace-loader/import-wizard-state';
 
 export type ImportBucket =
   | 'Sequences'

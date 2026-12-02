@@ -5,10 +5,10 @@ import type {
 } from '../../shared/file-association-ipc';
 import { projectSourceView, sourceViewerTabId } from '../../lib/open-external-preview';
 import { platform } from '../../platform';
-import { useCanvasStore } from '../canvas/public/store';
-import type { Tab } from '../canvas/public/types';
-import { managedSequenceRepository } from '../sequence/public/managed-sequence-repository';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { useCanvasStore } from '../canvas/store';
+import type { Tab } from '../canvas/types';
+import { managedSequenceRepository } from '../sequence/managed-sequence-repository';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export async function promotePreviewTab(
   receipt: ExternalPreviewReceipt,

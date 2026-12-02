@@ -1,17 +1,17 @@
-import { isTabDirty } from '../../canvas/public/artifact-document-lifecycle';
+import { isTabDirty } from '../../canvas/artifact-document-lifecycle';
    
                                                                     
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 export { observeAppStateOutputSchema } from './observe-app-state-output-schema';
 import { z } from 'zod';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useDesignStore } from '../../design/public/store';
-import { useSequenceStore } from '../../sequence/public/store';
+import { useSequenceStore } from '../../sequence/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { useStructureLinkRegistry } from '../../structure-drawer/public/state/use-structure-link-registry';
-import { usePaperProtocolReviewStore } from '../../paper-protocol-review/public/store';
+import { useStructureLinkRegistry } from '../../structure-drawer/state/use-structure-link-registry';
+import { usePaperProtocolReviewStore } from '../../paper-protocol-review/store';
 import { projectDesignHeader } from './design-projection';
 
 export const observeAppStateSchema = z

@@ -956,6 +956,47 @@ describe('defineAction — async schema handling', () => {
     expect(res.error.code).toBe('EXECUTION_FAILED');
     expect(res.error.details?.reason).toBe('output-schema-async-not-supported');
   });
+
+  it('surfaces synchronous input refine/transform throws as input-schema-error instead of async-schema-not-supported', async () => {
+    const throwingInput = z.object({ value: z.number() }).refine(() => {
+      throw new TypeError('sync refinement failure');
+    });
+    const action = defineAction({
+      name: 'design.addRegion',
+      description: 'x',
+      runtime: 'renderer',
+      inputSchema: throwingInput,
+      effects: ['read-only'],
+      handler: async () => ({}),
+    });
+    const res = await action.invoke({ value: 1 }, ctx());
+    expect(res.ok).toBe(false);
+    if (res.ok) throw new Error('unreachable');
+    expect(res.error.code).toBe('EXECUTION_FAILED');
+    expect(res.error.details?.reason).toBe('input-schema-error');
+    expect(res.error.message).toContain('sync refinement failure');
+  });
+
+  it('surfaces synchronous output refine/transform throws as output-schema-error instead of output-schema-async-not-supported', async () => {
+    const throwingOutput = z.object({ id: z.string() }).transform(() => {
+      throw new Error('sync transform failure');
+    });
+    const action = defineAction({
+      name: 'design.addRegion',
+      description: 'x',
+      runtime: 'renderer',
+      inputSchema: baseInput,
+      outputSchema: throwingOutput,
+      effects: ['read-only'],
+      handler: async () => ({ id: 'r1' }),
+    });
+    const res = await action.invoke({ value: 1 }, ctx());
+    expect(res.ok).toBe(false);
+    if (res.ok) throw new Error('unreachable');
+    expect(res.error.code).toBe('EXECUTION_FAILED');
+    expect(res.error.details?.reason).toBe('output-schema-error');
+    expect(res.error.message).toContain('sync transform failure');
+  });
 });
 
 describe('defineAction — BAD_INPUT issues cap', () => {
@@ -1193,6 +1234,72 @@ describe('defineAction — timeoutMs', () => {
     if (res.ok) throw new Error('unreachable');
     expect(res.error.details?.reason).toBe('aborted-before-execution');
     expect(preAborted).toBe(false);
+  });
+
+  it('does not produce unhandled rejections when a timed-out handler later rejects on abort', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const action = defineAction({
+        name: 'design.addRegion',
+        description: 'x',
+        runtime: 'renderer',
+        inputSchema: baseInput,
+        effects: ['mutating'],
+        timeoutMs: 10,
+        handler: (_input, c) =>
+          new Promise<never>((_resolve, reject) => {
+            c.abortSignal?.addEventListener(
+              'abort',
+              () => {
+                setTimeout(() => reject(new Error('late abort rejection')), 5);
+              },
+              { once: true }
+            );
+          }),
+      });
+      const res = await action.invoke({ value: 1 }, ctx());
+      expect(res.ok).toBe(false);
+      if (res.ok) throw new Error('unreachable');
+      expect(res.error.details?.reason).toBe('timeout');
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  it('removes abort listeners from caller-supplied abortSignal after completion', async () => {
+    const ac = new AbortController();
+    let added = 0;
+    let removed = 0;
+    const origAdd = ac.signal.addEventListener.bind(ac.signal);
+    const origRemove = ac.signal.removeEventListener.bind(ac.signal);
+    ac.signal.addEventListener = ((...args: Parameters<AbortSignal['addEventListener']>) => {
+      added += 1;
+      return origAdd(...args);
+    }) as AbortSignal['addEventListener'];
+    ac.signal.removeEventListener = ((...args: Parameters<AbortSignal['removeEventListener']>) => {
+      removed += 1;
+      return origRemove(...args);
+    }) as AbortSignal['removeEventListener'];
+
+    const action = defineAction({
+      name: 'design.addRegion',
+      description: 'x',
+      runtime: 'renderer',
+      inputSchema: baseInput,
+      effects: ['read-only'],
+      timeoutMs: 200,
+      handler: async () => ({ done: true }),
+    });
+    const res = await action.invoke({ value: 1 }, ctx({ abortSignal: ac.signal }));
+    expect(res.ok).toBe(true);
+    expect(added).toBe(1);
+    expect(removed).toBe(1);
   });
 });
 

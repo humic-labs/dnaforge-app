@@ -159,18 +159,29 @@ def test_resolve_index_path_none_is_passthrough():
     assert _resolve_index_path(None) is None
 
 
-def test_resolve_index_path_remote_passes_through():
-    url = "https://ftp-trace.ncbi.nlm.nih.gov/x/HG002.bam.bai"
-    assert _resolve_index_path(url) == url
+def test_resolve_index_path_allows_loopback_range_proxy_and_rejects_raw_remote():
+    admitted = (
+        "http://dnaforge-source:0123456789abcdef0123@127.0.0.1:8123"
+        "/external/range-proxy/source.bai"
+    )
+    assert _resolve_index_path(admitted) == admitted
+    with pytest.raises(ValueError, match="range-proxy"):
+        _resolve_index_path("https://ftp-trace.ncbi.nlm.nih.gov/x/HG002.bam.bai")
 
 
-def test_remote_bam_url_passes_through_unchanged():
+def test_remote_bam_url_allows_loopback_range_proxy_and_rejects_raw_remote():
+    admitted = (
+        "http://dnaforge-source:0123456789abcdef0123@127.0.0.1:8123"
+        "/external/range-proxy/source.cram"
+    )
+    assert _resolve_bam_path(admitted) == admitted
     for url in [
         "https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/x/NA12878.cram",
         "s3://giab/HG002.bam",
         "gs://genomics-public-data/x.bam",
     ]:
-        assert _resolve_bam_path(url) == url
+        with pytest.raises(ValueError, match="range-proxy"):
+            _resolve_bam_path(url)
 
 
 def test_coverage_region_bins_interval_depth(tmp_path):

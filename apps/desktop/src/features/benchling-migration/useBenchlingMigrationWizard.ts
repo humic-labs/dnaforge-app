@@ -1,9 +1,10 @@
 import { toUserMessage, type UserMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  BenchlingMigrationLinkedItemRecoveryLocationKind,
-  BenchlingMigrationRunView,
-} from '../../shared/benchling-migration-ipc';
+import {
+  isActiveLinkedItemRecoveryState,
+  isActiveProgressMigrationState,
+} from '../../shared/benchling-migration';
+import type { BenchlingMigrationLinkedItemRecoveryLocationKind } from '../../shared/benchling-migration-ipc';
 import type {
   BenchlingImportDestinationChoice,
   BenchlingImportDestinationSelection,
@@ -22,23 +23,7 @@ const EMPTY_VIEW: BenchlingMigrationWizardView = {
   createdObjects: [],
 };
 
-const POLLED_STATES = new Set<BenchlingMigrationRunView['state']>([
-  'export_pending',
-  'downloading',
-  'parsing',
-  'offline_resolution',
-  'targeted_reads',
-  'projecting',
-  'validating',
-]);
 const MIGRATION_RECONCILE_WATCHDOG_MS = 4_000;
-const ACTIVE_LINKED_ITEM_RECOVERY_STATES = new Set([
-  'copying',
-  'parsing',
-  'awaiting_conflict_resolution',
-  'reconciling',
-  'validating',
-]);
 const RECONCILE_BLOCKED_ACTIONS = new Set<MigrationWizardAction>([
   'unlock',
   'discard',
@@ -62,7 +47,7 @@ function preserveTransientLinkedItemWork(
     !nextRecovery ||
     currentRun.id !== nextRun.id ||
     currentRecovery.attemptId !== nextRecovery.attemptId ||
-    !ACTIVE_LINKED_ITEM_RECOVERY_STATES.has(nextRecovery.state)
+    !isActiveLinkedItemRecoveryState(nextRecovery.state)
   ) {
     return next;
   }
@@ -106,6 +91,9 @@ export function useBenchlingMigrationWizard(
 ) {
   const [view, setView] = useState<BenchlingMigrationWizardView>(EMPTY_VIEW);
   const [retryCreatedRunId, setRetryCreatedRunId] = useState<string | null>(null);
+  useEffect(() => {
+    setRetryCreatedRunId(null);
+  }, [selectedRunId, startFresh]);
   const effectiveSelectedRunId = retryCreatedRunId ?? selectedRunId;
   const [loading, setLoading] = useState(true);
   const [pendingAction, setPendingAction] = useState<MigrationWizardAction | null>(null);
@@ -116,6 +104,26 @@ export function useBenchlingMigrationWizard(
   const nextRequest = useRef(0);
   const lastAppliedRequest = useRef(0);
   const pendingActionRef = useRef<MigrationWizardAction | null>(null);
+  const pendingImportRef = useRef<BenchlingImportDestinationSelection | null>(null);
+  pendingImportRef.current = pendingImport;
+
+  const releasePreparedArchive = useCallback(
+    (archivePath: string | null | undefined) => {
+      if (!archivePath) return;
+      void bridge.releasePreparedLocalBundle?.(archivePath).catch(() => undefined);
+    },
+    [bridge]
+  );
+
+  useEffect(
+    () => () => {
+      if (pendingImportRef.current) {
+        releasePreparedArchive(pendingImportRef.current.sourcePath);
+        pendingImportRef.current = null;
+      }
+    },
+    [releasePreparedArchive]
+  );
 
   const applyRequest = useCallback(async (request: () => Promise<BenchlingMigrationWizardView>) => {
     const requestId = ++nextRequest.current;
@@ -171,15 +179,26 @@ export function useBenchlingMigrationWizard(
   const runId = view.run?.id ?? null;
   useEffect(() => {
     if (!runId) return;
+    let disposed = false;
     let reconcilePending = false;
+    let reconcileQueued = false;
     const reconcileOnce = () => {
-      if (reconcilePending) return;
+      if (disposed) return;
+      if (reconcilePending) {
+        reconcileQueued = true;
+        return;
+      }
       reconcilePending = true;
+      reconcileQueued = false;
       void reconcile(runId).finally(() => {
         reconcilePending = false;
+        if (!disposed && reconcileQueued) {
+          reconcileQueued = false;
+          reconcileOnce();
+        }
       });
     };
-    return bridge.subscribeProgress(
+    const unsubscribe = bridge.subscribeProgress(
       runId,
       (event) => {
         if (event.runId !== runId) return;
@@ -196,18 +215,19 @@ export function useBenchlingMigrationWizard(
         if (status === 'ready') reconcileOnce();
       }
     );
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
   }, [bridge, reconcile, runId]);
 
   const shouldWatchdog = view.run
-    ? POLLED_STATES.has(view.run.state) ||
+    ? isActiveProgressMigrationState(view.run.state) ||
       Boolean(view.run.bestEffortRecoveryPending) ||
       isFinalizingNativeZipImport(view.run) ||
       isCoordinatorDrivenLocalImport(view.run) ||
       (isLocalBundleRunView(view.run) && view.run.localBundleState === 'copying') ||
-      Boolean(
-        view.run.linkedItemRecovery &&
-        !['completed', 'failed'].includes(view.run.linkedItemRecovery.state)
-      )
+      isActiveLinkedItemRecoveryState(view.run.linkedItemRecovery?.state)
     : false;
   useEffect(() => {
     if (!shouldWatchdog) return;
@@ -296,16 +316,22 @@ export function useBenchlingMigrationWizard(
       const result = await runAction('create', () =>
         bridge.importPreparedLocalBundle(pendingImport, destination)
       );
-      if (result) setPendingImport(null);
+      if (result) {
+        pendingImportRef.current = null;
+        setPendingImport(null);
+      }
       return result;
     },
     [bridge, pendingImport, runAction]
   );
   const cancelPreparedLocalBundle = useCallback(() => {
     if (pendingActionRef.current !== null) return;
+    const cancelledPath = pendingImportRef.current?.sourcePath;
+    pendingImportRef.current = null;
     setPendingImport(null);
     setError(null);
-  }, []);
+    releasePreparedArchive(cancelledPath);
+  }, [releasePreparedArchive]);
 
   const importLocalBundle = useCallback(
     (selectedRunId?: string) => runAction('create', () => bridge.importLocalBundle(selectedRunId)),

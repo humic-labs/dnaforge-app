@@ -1,7 +1,8 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { readSequencePackageHistoryIndex } from '../../db/sequence-package-history-io';
 import { sequencePackagePaths } from '../../db/sequence-package';
 import { platform } from '../../platform';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   SequenceRestoreApplyRequest,
   SequenceRestoreApplyResult,
@@ -9,9 +10,9 @@ import type {
 import { assertWorkspaceEditorsSettled } from '../../services/workspace-editor-mutation-state';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import { runWorkspaceReconcileOperation } from '../../services/workspace-operations';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { gitCommitPaths, gitRepoRoot } from '../workspace/public/git';
-import { useSequenceStore } from './public/store';
+import { useSequenceStore } from './store';
 
 export interface SequenceRestoreDeliveredResult extends SequenceRestoreApplyResult {
   delivery: {
@@ -110,10 +111,6 @@ export async function applySequencePackageRestoreWithDelivery(
     { waitForAvailability: true }
   );
 
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-files-changed', {
-      detail: { path: request.packageRoot, revisionId: published.revisionId },
-    })
-  );
+  emitDesktopEvent("waypoint:workspace-files-changed", { path: request.packageRoot, revisionId: published.revisionId });
   return published;
 }

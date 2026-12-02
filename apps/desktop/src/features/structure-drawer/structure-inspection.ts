@@ -1,4 +1,4 @@
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { getWorkspaceResidueSelectionsStore } from './state/selected-codon-registry';
 import type { StructureDrawerRequest } from './types/structure-drawer';
 import type { ResidueSelection } from '@waypoint/workspace-editor';

@@ -1,6 +1,6 @@
 """Tests for the MCP agent status resource."""
 
-from src.agent_status import AGENT_STATUS_RESOURCE_URI, build_agent_status_resource
+from src.agent.status import AGENT_STATUS_RESOURCE_URI, build_agent_status_resource
 from src.concurrency import register_builtin_agent_tools
 from src.concurrency.tool_registry import agent_tool_registry
 from src.control_plane import initialize_control_plane

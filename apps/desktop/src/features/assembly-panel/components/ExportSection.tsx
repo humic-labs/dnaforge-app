@@ -11,7 +11,7 @@ import {
   buildPrimerArtifactRows,
   serializePrimerRowsCsv,
   serializePrimerRowsTsv,
-} from '../../assembly/public/primer-artifacts';
+} from '../../assembly/primer-artifacts';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { Button } from '../../../shared/components/Button';
 import {

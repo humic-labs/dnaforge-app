@@ -5,7 +5,7 @@ import { createEntityReference } from '../../../../db/entity-references';
 import { MVSData } from 'molstar/lib/extensions/mvs/mvs-data';
 import { createMolecularComparison } from '../structure3d/utils/molecularComparison';
 import { coordinateDigest, molecularViewSchema } from '../structure3d/utils/molecularView';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 import {
   applyProteinRunVersionToTab,
   applyProteinSavedViewReferenceToTab,

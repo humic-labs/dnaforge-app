@@ -79,13 +79,22 @@ export function ChatHistorySurface({
   onPinnedLayoutChange,
   onPause,
 }: ChatHistorySurfaceProps) {
-  const approvalConversationId = useDestructiveConfirmStore(
-    (state) => state.request?.conversationId ?? null
-  );
-  const questionConversationId = useAgentUserInputStore(
-    (state) => state.request?.conversationId ?? null
-  );
-  const waitingConversationId = questionConversationId || approvalConversationId;
+  const approvalQueue = useDestructiveConfirmStore((state) => state.queue);
+  const questionQueue = useAgentUserInputStore((state) => state.queue);
+  const waitingConversationIds = useMemo(() => {
+    const ids: string[] = [];
+    for (const item of questionQueue) {
+      if (item.conversationId && !ids.includes(item.conversationId)) ids.push(item.conversationId);
+    }
+    for (const item of approvalQueue) {
+      if (item.conversationId && !ids.includes(item.conversationId)) ids.push(item.conversationId);
+    }
+    return ids;
+  }, [approvalQueue, questionQueue]);
+  const waitingConversationId =
+    waitingConversationIds.find((id) => id !== viewConversationId) ??
+    waitingConversationIds[0] ??
+    null;
   const anotherChatIsWaiting = Boolean(
     waitingConversationId && waitingConversationId !== viewConversationId
   );

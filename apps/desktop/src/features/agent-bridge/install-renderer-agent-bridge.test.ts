@@ -353,4 +353,61 @@ describe('project presentation changes preserve caller authority', () => {
     });
     dispose();
   });
+
+  it('recovers after a rejected getApiUrl call and reads updated sidecar URLs on subsequent calls', async () => {
+    let deliver!: (payload: RendererAgentBridgePayload) => void;
+    const respond = vi.fn();
+    const getApiUrl = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error('sidecar starting'))
+      .mockResolvedValueOnce('http://127.0.0.1:41001')
+      .mockResolvedValueOnce('http://127.0.0.1:41002');
+    Object.defineProperty(window, 'electronAPI', {
+      configurable: true,
+      value: {
+        agentTools: {
+          onCall: (cb: (payload: RendererAgentBridgePayload) => void) => {
+            deliver = cb;
+            return () => {};
+          },
+          onCancel: () => () => {},
+          onResource: () => () => {},
+          respond,
+          respondResource: vi.fn(),
+        } satisfies Window['electronAPI']['agentTools'],
+        config: { getApiUrl },
+      },
+    });
+    mockCallRendererTool.mockResolvedValue({ ok: true, result: {}, audit_id: 'audit-1' });
+    const dispose = rendererAgentBridgeModule.installRendererAgentBridge();
+    const makePayload = (id: string): RendererAgentBridgePayload => ({
+      requestId: id,
+      sessionToken: 'session',
+      expectedSessionToken: 'session',
+      agentCapabilities: ['read-workspace'],
+      request: {
+        tool_name: 'get_workspace',
+        args: {},
+        agent_identity: 'local-in-app-chat',
+        action_id: id,
+      },
+    });
+
+    deliver(makePayload('req-fail'));
+    await vi.waitFor(() => expect(respond).toHaveBeenCalledTimes(1));
+    expect(respond.mock.calls[0][1]).toMatchObject({ ok: false });
+
+    deliver(makePayload('req-port-1'));
+    await vi.waitFor(() => expect(respond).toHaveBeenCalledTimes(2));
+    expect(mockCreateHttpRendererAuditSink).toHaveBeenLastCalledWith({
+      apiUrl: 'http://127.0.0.1:41001',
+    });
+
+    deliver(makePayload('req-port-2'));
+    await vi.waitFor(() => expect(respond).toHaveBeenCalledTimes(3));
+    expect(mockCreateHttpRendererAuditSink).toHaveBeenLastCalledWith({
+      apiUrl: 'http://127.0.0.1:41002',
+    });
+    dispose();
+  });
 });

@@ -12,7 +12,7 @@ import {
   isExactProviderStableId,
   isSafeProviderCanonicalUrl,
   providerObjectClassForStableId,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import type {
   NativeWorkspaceManifestSourceIdentity,
   NativeWorkspacePlacement,

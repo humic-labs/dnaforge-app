@@ -6,6 +6,7 @@ import type {
   DestructiveFileConfirmRequest,
 } from '../../../shared/agent-confirm-types';
 import { AgentConfirmController } from './AgentConfirmController';
+import { useApprovalPromptQueueStore } from './approval-prompt-queue';
 import { useAgentUserInputStore } from './agent-user-input-store';
 import { useDestructiveConfirmStore } from './destructive-confirm-store';
 
@@ -167,10 +168,11 @@ describe('AgentConfirmController cancellation', () => {
     expect(useAgentUserInputStore.getState().request).toBeNull();
   });
 
-  it('cancels a superseded question instead of leaving two prompt surfaces active', () => {
+  it('queues concurrent questions and destructive approvals in FIFO order without auto-denying', () => {
     render(<AgentConfirmController />);
-    const makeQuestion = (requestId: string): AgentUserInputRequest => ({
+    const makeQuestion = (requestId: string, conversationId?: string): AgentUserInputRequest => ({
       requestId,
+      conversationId,
       provider: 'claude-agent-sdk',
       questions: [
         {
@@ -184,14 +186,22 @@ describe('AgentConfirmController cancellation', () => {
       ],
     });
 
-    act(() => userInputRequestListener?.(makeQuestion('question-old')));
-    act(() => userInputRequestListener?.(makeQuestion('question-new')));
+    act(() => userInputRequestListener?.(makeQuestion('question-1', 'conv-1')));
+    act(() => userInputRequestListener?.(makeQuestion('question-2', 'conv-1')));
+    act(() => requestListener?.({ ...request('approval-1'), conversationId: 'conv-2' }));
 
-    expect(respondUserInput).toHaveBeenCalledWith('question-old', {
-      outcome: 'cancelled',
-      answers: {},
-      reason: 'superseded',
-    });
-    expect(useAgentUserInputStore.getState().request?.requestId).toBe('question-new');
+    expect(respondUserInput).not.toHaveBeenCalled();
+    expect(respond).not.toHaveBeenCalled();
+    expect(useApprovalPromptQueueStore.getState().queue.map((entry) => entry.requestId)).toEqual([
+      'question-1',
+      'question-2',
+      'approval-1',
+    ]);
+    expect(useAgentUserInputStore.getState().request?.requestId).toBe('question-1');
+    expect(useDestructiveConfirmStore.getState().request?.requestId).toBe('approval-1');
+
+    act(() => userInputCancelListener?.('question-1'));
+    expect(useAgentUserInputStore.getState().request?.requestId).toBe('question-2');
+    expect(useDestructiveConfirmStore.getState().request?.requestId).toBe('approval-1');
   });
 });

@@ -12,7 +12,7 @@ import {
   normalizePathForBoundary,
   pathIsAtOrUnder,
   resolveContainingPathBoundary,
-} from '../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   canonicalEntityArtifactValue,
   entityArtifactProjectionFingerprint,

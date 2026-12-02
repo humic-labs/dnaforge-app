@@ -11,6 +11,9 @@ description = "Windows Job Object guardian for bounded DNAForge subprocess trees
 name = "dna-process-guardian"
 path = "src/main.rs"
 
+[features]
+test-hooks = []
+
 [dependencies]
 anyhow.workspace = true
 

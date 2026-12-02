@@ -6,16 +6,16 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+from src.agent.managed_annotation_tools import (
+    managed_operation_audit_result,
+    register_managed_annotation_agent_tools,
+)
 from src.concurrency.renderer_bridge import (
     _persisted_renderer_outcome,
     call_renderer_bridge,
     register_renderer_agent_tools,
 )
 from src.concurrency.tool_registry import ToolContext, agent_tool_registry
-from src.managed_annotation_agent_tools import (
-    managed_operation_audit_result,
-    register_managed_annotation_agent_tools,
-)
 from src.managed_annotation_document_tools import (
     register_managed_annotation_document_tools,
 )

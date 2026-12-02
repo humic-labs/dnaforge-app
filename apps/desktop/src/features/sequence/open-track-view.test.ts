@@ -16,7 +16,7 @@ vi.mock('../../platform', () => ({
     referenceAssets: { listHosted: mocks.listHosted, installHosted: mocks.installHosted },
   }),
 }));
-vi.mock('../canvas/public/store', () => ({ useCanvasStore: { getState: () => ({ panels: {} }) } }));
+vi.mock('../canvas/store', () => ({ useCanvasStore: { getState: () => ({ panels: {} }) } }));
 vi.mock('./openAssembly', () => ({ openAssembly: mocks.openAssembly }));
 vi.mock('./track-view-library', () => ({ projectSavedTrackView: async () => undefined }));
 vi.mock('./recover-scenario-track-view', () => ({ recoverScenarioTrackView: mocks.recover }));

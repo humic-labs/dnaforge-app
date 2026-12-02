@@ -15,7 +15,7 @@ import {
   soleReadableProjectRoot,
   soleWritableProjectRoot,
 } from '../../shared/project-root-selection';
-import { normalizePathForBoundary, pathIsAtOrUnder } from '../../shared/path-boundary';
+import { normalizePathForBoundary, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { recordSampleRegistrationBreadcrumb } from '../../lib/renderer-breadcrumbs';
 
 export interface OpenWorkspaceContext {

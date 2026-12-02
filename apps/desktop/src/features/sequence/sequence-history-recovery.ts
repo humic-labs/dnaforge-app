@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { create } from 'zustand';
 import { platform } from '../../platform';
 import { beginWorkflowAction } from '../../lib/workflow-telemetry';
@@ -70,11 +71,7 @@ export function refreshSequenceHistoryDisplay(documentId: string): Promise<void>
         delete documents[documentId];
         return { documents };
       });
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-reconciled', {
-          detail: { path: recovery.input.sourcePath },
-        })
-      );
+      emitDesktopEvent("waypoint:workspace-reconciled", { path: recovery.input.sourcePath });
     })
     .catch(() => {})
     .finally(() => retries.delete(key));
@@ -150,11 +147,7 @@ export function retrySequenceHistory(documentId: string): Promise<void> {
         try {
           await refreshSavedSequenceSession(recovery.input);
           publish(null);
-          window.dispatchEvent(
-            new CustomEvent('waypoint:workspace-reconciled', {
-              detail: { path: recovery.input.sourcePath },
-            })
-          );
+          emitDesktopEvent("waypoint:workspace-reconciled", { path: recovery.input.sourcePath });
         } catch {
           publish({ ...recovery, status: 'delivery-pending' });
         }

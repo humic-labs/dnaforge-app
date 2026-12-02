@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { useToastStore } from '../stores/toast-store';
 import { reportPrimerRecoveryInventory } from './workspace-reconcile-report';
 
-vi.mock('../features/primers/public/primer-recovery-report', () => ({
+vi.mock('../features/primers/primer-recovery-report', () => ({
   getLatestPrimerRecoveryInventory: () => null,
 }));
 beforeEach(() => useToastStore.getState().clearToasts());

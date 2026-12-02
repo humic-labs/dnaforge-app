@@ -8,7 +8,14 @@ import {
   MANAGED_WORKSPACE_MARKER,
 } from '../shared/workspace-git-types';
 import { createTestDb } from './__tests__/test-db';
-import { resolveProjectRootInMain } from './project-filesystem-authority';
+import {
+  clearDialogGrantedPathsForTest,
+  registerDialogWritablePath,
+} from './admitted-project-roots';
+import {
+  assertProjectFilesystemMutationAllowed,
+  resolveProjectRootInMain,
+} from './project-filesystem-authority';
 import { ensureSchema } from './schema';
 
 const electronPaths = vi.hoisted(() => ({ home: '', userData: '' }));
@@ -132,5 +139,33 @@ describe('managed project root identity', () => {
     await expect(resolveProjectRootInMain({ path: repo }, { db, managedRootDir })).rejects.toThrow(
       'PROJECT_ROOT_INVALID: The project identity or repository structure is missing.'
     );
+  });
+
+  it('denies ungranted filesystem mutations outside registered projects and app scratch roots', async () => {
+    const unregisteredHomeFile = join(electronPaths.home, 'unregistered-note.txt');
+    await expect(
+      assertProjectFilesystemMutationAllowed(db, [unregisteredHomeFile], managedRootDir)
+    ).rejects.toThrow(/PROJECT_FILESYSTEM_AUTHORITY_REQUIRED/);
+
+    const scratchFile = join(electronPaths.userData, 'cli-scratch', 'temp.txt');
+    await expect(
+      assertProjectFilesystemMutationAllowed(db, [scratchFile], managedRootDir)
+    ).resolves.toBeUndefined();
+
+    const logsRoot = join(electronPaths.userData, 'logs');
+    const ipcWarmup = join(electronPaths.userData, '.ipc-warmup');
+    await expect(
+      assertProjectFilesystemMutationAllowed(db, [logsRoot, ipcWarmup], managedRootDir)
+    ).resolves.toBeUndefined();
+
+    const dialogTarget = join(electronPaths.home, 'exported-report.csv');
+    registerDialogWritablePath(dialogTarget);
+    try {
+      await expect(
+        assertProjectFilesystemMutationAllowed(db, [dialogTarget], managedRootDir)
+      ).resolves.toBeUndefined();
+    } finally {
+      clearDialogGrantedPathsForTest();
+    }
   });
 });

@@ -18,6 +18,7 @@ export interface DevelopmentSidecarLaunchInput {
   readonly apiDir: string;
   readonly apiPort: string;
   readonly ownerPid: number;
+  readonly guardianPath?: string;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -28,17 +29,27 @@ export interface DevelopmentSidecarLaunch extends PackagedSidecarLaunch {
 export function resolveDevelopmentSidecarLaunch(
   input: DevelopmentSidecarLaunchInput
 ): DevelopmentSidecarLaunch {
+  const platform = input.platform ?? process.platform;
+  const pythonArgs = [
+    join(input.apiDir, 'run_server.py'),
+    '--port',
+    input.apiPort,
+    '--host',
+    '127.0.0.1',
+    '--reload',
+  ];
+  const guardianPath = input.guardianPath?.trim();
+  if (platform === 'win32' && guardianPath) {
+    return {
+      executable: guardianPath,
+      args: ['--owner-pid', String(input.ownerPid), '--', input.pythonPath, ...pythonArgs],
+      ownerEnv: {},
+    };
+  }
   return {
     executable: input.pythonPath,
-    args: [
-      join(input.apiDir, 'run_server.py'),
-      '--port',
-      input.apiPort,
-      '--host',
-      '127.0.0.1',
-      '--reload',
-    ],
-    ownerEnv: packagedSidecarOwnerEnv(input.ownerPid, input.platform),
+    args: pythonArgs,
+    ownerEnv: packagedSidecarOwnerEnv(input.ownerPid, platform),
   };
 }
 

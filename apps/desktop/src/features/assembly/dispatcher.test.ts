@@ -1,7 +1,7 @@
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../junction-workbench/public/AssemblyWorkbenchReducer';
+} from '../junction-workbench/AssemblyWorkbenchReducer';
 import rad51 from '../../../../../test-fixtures/assembly/rad51-gibson.json';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SequenceDesign } from '../design/types';

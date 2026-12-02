@@ -1,7 +1,7 @@
 export type { PrimerRecordRecoveryResult } from './primer-recovery-report';
 import { canonicalEntityArtifactValue } from '../entity-artifact-projection';
 import { isDeveloperImportSourcePath } from '../developer-import-sources';
-import { limsEntityFromRow, type LimsEntity, type LimsEntityRow } from '../lims';
+import { limsEntityFromRow, type LimsEntity, type LimsEntityRow } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   buildPrimerArtifact,
   defaultPrimerArtifactPath,
@@ -12,11 +12,11 @@ import {
   validatePrimerArtifactPath,
   type PrimerArtifactV1,
   type PrimerEntitySchemaSnapshot,
-} from './primer-artifact';
-import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from './primer-schema-contract';
-import { parseIdtOligoNotation, type PrimerOligoCompositionV1 } from './oligo-modifications';
-import type { DbPrimerRow, PrimerApplication } from './types';
-import { PRIMER_ARTIFACT_SCHEMA } from '../primer-artifact-schema';
+} from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
+import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '@waypoint/scientific-artifacts/shared/primers/primer-schema-contract';
+import { parseIdtOligoNotation, type PrimerOligoCompositionV1 } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
+import type { DbPrimerRow, PrimerApplication } from '@waypoint/scientific-artifacts/shared/primers/types';
+import { PRIMER_ARTIFACT_SCHEMA } from '@waypoint/scientific-artifacts/shared/primer-artifact-schema';
 import {
   PrimerRecoveryFileError,
   primerRecoveryDiagnostic,

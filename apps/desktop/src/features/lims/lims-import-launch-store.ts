@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import { create } from 'zustand';
 import type { ImportDoorKind } from './components/LimsImportWizard';
 
@@ -13,9 +14,11 @@ interface LimsImportLaunchStore {
   consume: (requestId: number) => void;
 }
 
+let nextLaunchRequestId = 0;
+
 export const useLimsImportLaunchStore = create<LimsImportLaunchStore>((set) => ({
   request: null,
-  open: (request) => set({ request: { ...request, requestId: Date.now() } }),
+  open: (request) => set({ request: { ...request, requestId: ++nextLaunchRequestId } }),
   consume: (requestId) =>
     set((state) => (state.request?.requestId === requestId ? { request: null } : state)),
 }));
@@ -25,5 +28,5 @@ export function openLimsImportFromSharedPicker(
   destinationPath: string | null
 ): void {
   useLimsImportLaunchStore.getState().open({ kind, destinationPath });
-  window.dispatchEvent(new CustomEvent('waypoint:open-lims-registry'));
+  emitDesktopEvent("waypoint:open-lims-registry");
 }

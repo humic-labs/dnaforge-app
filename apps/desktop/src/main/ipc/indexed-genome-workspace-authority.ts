@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path';
 
-import { isPathInsideAnyBoundary } from '../../shared/path-boundary';
+import { isPathInsideAnyBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { INDEXED_GENOME_SOURCE_UNAVAILABLE_ERROR_CODE } from '../../shared/indexed-genome';
 import { resolveCanonicalPath } from './path-allowlist';
 

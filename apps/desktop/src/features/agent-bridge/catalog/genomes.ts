@@ -7,40 +7,40 @@ import {
   importGenomeSourcesOutputSchema,
   configureIndexedTrackOutputSchema,
   composeIndexedTrackViewOutputSchema,
-} from '../../ai/public/tools/genome-output-schemas';
+} from '../../ai/tools/genome-output-schemas';
 import {
   CREATE_REFERENCE_TOOL_DESCRIPTION,
   createCreateReferenceTool,
   createReferenceSchema,
-} from '../../ai/public/tools/create-reference';
+} from '../../ai/tools/create-reference';
 import {
   createInspectIndexedCurrentViewTool,
   inspectIndexedCurrentViewSchema,
-} from '../../ai/public/tools/inspect-indexed-current-view';
+} from '../../ai/tools/inspect-indexed-current-view';
 import {
   createInspectReferenceIntervalTool,
   inspectReferenceIntervalSchema,
-} from '../../ai/public/tools/inspect-reference-interval';
+} from '../../ai/tools/inspect-reference-interval';
 import {
   createSetIndexedCurrentViewTool,
   setIndexedCurrentViewSchema,
-} from '../../ai/public/tools/set-indexed-current-view';
+} from '../../ai/tools/set-indexed-current-view';
 import {
   addIndexedBigWigUrlSchema,
   createAddIndexedBigWigUrlTool,
-} from '../../ai/public/tools/add-indexed-bigwig-url';
+} from '../../ai/tools/add-indexed-bigwig-url';
 import {
   createImportGenomeSourcesTool,
   importGenomeSourcesSchema,
-} from '../../ai/public/tools/import-genome-sources';
+} from '../../ai/tools/import-genome-sources';
 import {
   configureIndexedTrackSchema,
   createConfigureIndexedTrackTool,
-} from '../../ai/public/tools/configure-indexed-track';
+} from '../../ai/tools/configure-indexed-track';
 import {
   composeIndexedTrackViewSchema,
   createComposeIndexedTrackViewTool,
-} from '../../ai/public/tools/compose-indexed-track-view';
+} from '../../ai/tools/compose-indexed-track-view';
 import { resultSdkRendererTool, defineRendererToolCatalog } from './types';
 import { createTrackViewsTool } from '../../ai/public/tools/track-views';
 import {

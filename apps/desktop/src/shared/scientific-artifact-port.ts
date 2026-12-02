@@ -4,8 +4,8 @@ import {
   type ScientificWorkspaceCatalog,
 } from '@waypoint/domain-services';
 import { defineBlob } from '@waypoint/workspace-revisions';
-import type { Primer } from './primer-artifacts/types';
-import { pathRelativeToBoundary } from './path-boundary';
+import type { Primer } from '@waypoint/scientific-artifacts/shared/primers/types';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export type ScientificArtifactPublicationInput = {
   workspaceRoot: string;

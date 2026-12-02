@@ -28,9 +28,14 @@ export function referenceAssetWriterLockPath(assemblyCacheRoot: string): string 
   return join(assemblyCacheRoot, REFERENCE_ASSET_WRITER_LOCK_FILE);
 }
 
+export interface ReferenceAssetWriterLockOptions {
+  readonly allowedCommitRoots?: readonly string[];
+}
+
 export async function acquireReferenceAssetWriterLock(
   assemblyCacheRoot: string,
-  helper: string | ReferenceAssetLockHelper
+  helper: string | ReferenceAssetLockHelper,
+  options?: ReferenceAssetWriterLockOptions
 ): Promise<ReferenceAssetWriterLease> {
   await mkdir(assemblyCacheRoot, { recursive: true });
   const lockPath = referenceAssetWriterLockPath(assemblyCacheRoot);
@@ -43,9 +48,19 @@ export async function acquireReferenceAssetWriterLock(
   if (!Number.isFinite(responseTimeoutMs) || responseTimeoutMs <= 0) {
     throw new Error('Reference asset lock helper response timeout must be positive.');
   }
+  const allowedCommitRootArgs = (options?.allowedCommitRoots ?? []).flatMap((root) => [
+    '--allowed-commit-root',
+    root,
+  ]);
   const child = spawn(
     resolvedHelper.executable,
-    [...(resolvedHelper.argsPrefix ?? []), 'reference-asset-lock', '--lock-path', lockPath],
+    [
+      ...(resolvedHelper.argsPrefix ?? []),
+      'reference-asset-lock',
+      '--lock-path',
+      lockPath,
+      ...allowedCommitRootArgs,
+    ],
     { stdio: ['pipe', 'pipe', 'pipe'] }
   );
   const protocol = new ReferenceAssetLockProtocol(child, responseTimeoutMs);

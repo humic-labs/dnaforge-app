@@ -12,7 +12,7 @@ vi.mock('./alignment-coverage-operation-client', () => ({
 }));
 
 import type { IndexedGenomeVariantSourceState } from '../../shared/indexed-genome';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { startAlignmentCoverageOperation } from './alignment-coverage-operation-client';
 import { commitVariantSourceToTab } from './attach-variant-request';
 import { genomeSourceImportFamily, importGenomeSources } from './import-genome-sources';

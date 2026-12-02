@@ -11,7 +11,7 @@ import {
   serializeNativeWorkspaceManifest,
   type NativeWorkspaceManifestV2,
 } from '../shared/native-workspace-manifest';
-import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const RECOVERY_RELATIVE_PATH =
   '.dnaforge/migration/native-workspace-manifest-move.v1.json' as const;

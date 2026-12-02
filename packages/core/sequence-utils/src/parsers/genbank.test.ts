@@ -488,6 +488,51 @@ describe('parseFeatureLocation', () => {
     expect(loc.segments).toHaveLength(2);
   });
 
+  it('parses per-segment join(complement(...),complement(...)) and single-base joins', () => {
+    const perSegAsc = parseFeatureLocation('join(complement(10..20),complement(30..40))');
+    expect(perSegAsc).toMatchObject({
+      start: 10,
+      end: 40,
+      complement: true,
+      segments: [
+        { start: 10, end: 20 },
+        { start: 30, end: 40 },
+      ],
+    });
+
+    const perSegDesc = parseFeatureLocation('join(complement(30..40),complement(10..20))');
+    expect(perSegDesc).toMatchObject({
+      start: 10,
+      end: 40,
+      complement: true,
+      segments: [
+        { start: 10, end: 20 },
+        { start: 30, end: 40 },
+      ],
+    });
+
+    const singleBaseJoin = parseFeatureLocation('join(10,20)');
+    expect(singleBaseJoin).toMatchObject({
+      start: 10,
+      end: 20,
+      complement: false,
+      segments: [
+        { start: 10, end: 10 },
+        { start: 20, end: 20 },
+      ],
+    });
+
+    const mixedJoin = parseFeatureLocation('join(10..20,25)');
+    expect(mixedJoin).toMatchObject({
+      start: 10,
+      end: 25,
+      segments: [
+        { start: 10, end: 20 },
+        { start: 25, end: 25 },
+      ],
+    });
+  });
+
   it('parses single position', () => {
     const loc = parseFeatureLocation('42');
     expect(loc).toMatchObject({ start: 42, end: 42, complement: false });

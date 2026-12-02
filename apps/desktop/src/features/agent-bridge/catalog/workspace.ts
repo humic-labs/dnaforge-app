@@ -1,10 +1,10 @@
-import { createGetWorkspaceTool } from '../../ai/public/tools/get-workspace';
-import { GET_WORKSPACE_DESCRIPTION } from '../../ai/public/tools/get-workspace';
+import { createGetWorkspaceTool } from '../../ai/tools/get-workspace';
+import { GET_WORKSPACE_DESCRIPTION } from '../../ai/tools/get-workspace';
 import {
   createAppViewsTool,
   appViewsSchema,
   appViewsOutputSchema,
-} from '../../ai/public/tools/app-views';
+} from '../../ai/tools/app-views';
 import {
   createNotebookDocumentTool,
   notebookDocumentSchema,
@@ -15,13 +15,13 @@ import {
   createWorkspaceProjectsTool,
   workspaceProjectsSchema,
   workspaceProjectsOutputSchema,
-} from '../../ai/public/tools/workspace-projects';
+} from '../../ai/tools/workspace-projects';
 import {
   createWorkspaceFilesTool,
   workspaceFilesSchema,
   workspaceFilesOutputSchema,
   WORKSPACE_FILES_DESCRIPTION,
-} from '../../ai/public/tools/workspace-files';
+} from '../../ai/tools/workspace-files';
 import {
   createFileDocumentTool,
   fileDocumentSchema,
@@ -37,40 +37,40 @@ import {
   manageRemoteHostOutputSchema,
   GET_REMOTE_HOSTS_DESCRIPTION,
   MANAGE_REMOTE_HOST_DESCRIPTION,
-} from '../../ai/public/tools/remote-hosts';
+} from '../../ai/tools/remote-hosts';
 import { agentFeedbackReceiptSchema } from '../../../shared/agent-feedback';
 import {
   closeTabSchema,
   closeTabOutputSchema,
   closeTabTool,
-} from '../../ai/public/tools/close-tab';
+} from '../../ai/tools/close-tab';
 import {
   createGetFileChangesTool,
   getFileChangesSchema,
   getFileChangesOutputSchema,
-} from '../../ai/public/tools/get-file-changes';
+} from '../../ai/tools/get-file-changes';
 import {
   createListFilesTool,
   listFilesSchema,
   listFilesOutputSchema,
-} from '../../ai/public/tools/list-files';
+} from '../../ai/tools/list-files';
 import {
   createReadFileTool,
   readFileSchema,
   readFileOutputSchema,
   READ_FILE_DESCRIPTION,
-} from '../../ai/public/tools/read-file';
+} from '../../ai/tools/read-file';
 import {
   createSearchSkillsTool,
   searchSkillsSchema,
   SEARCH_SKILLS_DESCRIPTION,
   searchSkillsOutputSchema,
-} from '../../ai/public/tools/search-skills';
+} from '../../ai/tools/search-skills';
 import {
   createReportAppFeedbackTool,
   agentFeedbackSchema,
   REPORT_APP_FEEDBACK_DESCRIPTION,
-} from '../../ai/public/tools/report-app-feedback';
+} from '../../ai/tools/report-app-feedback';
 import {
   configureExternalAgentAccessSchema,
   configureExternalAgentAccessOutputSchema,
@@ -78,32 +78,32 @@ import {
   createConfigureExternalAgentAccessTool,
   createGetExternalAgentAccessTool,
   getExternalAgentAccessSchema,
-} from '../../ai/public/tools/external-agent-access';
-import { getWorkspaceSchema, getWorkspaceOutputSchema } from '../../ai/public/tools/get-workspace';
+} from '../../ai/tools/external-agent-access';
+import { getWorkspaceSchema, getWorkspaceOutputSchema } from '../../ai/tools/get-workspace';
 import {
   createImportEntitiesTool,
   importEntitiesSchema,
   importEntitiesOutputSchema,
-} from '../../ai/public/tools/import-entities';
+} from '../../ai/tools/import-entities';
 import {
   externalFetchSchema,
   externalFetchOutputSchema,
-} from '../../ai/public/tools/external-fetch';
+} from '../../ai/tools/external-fetch';
 import {
   externalXrefSchema,
   externalXrefTool,
   externalXrefOutputSchema,
-} from '../../ai/public/tools/external-xref';
+} from '../../ai/tools/external-xref';
 import {
   observeAppStateSchema,
   observeAppStateOutputSchema,
   observeAppStateTool,
-} from '../../ai/public/tools/observe-app-state';
+} from '../../ai/tools/observe-app-state';
 import {
   createOpenTabTool,
   openTabSchema,
   openTabOutputSchema,
-} from '../../ai/public/tools/open-tab';
+} from '../../ai/tools/open-tab';
 import {
   createOpenTerminalTool,
   openTerminalSchema,
@@ -114,12 +114,12 @@ import {
   createGetSelectionBasesTool,
   getSelectionBasesSchema,
   getSelectionBasesOutputSchema,
-} from '../../ai/public/tools/selection-bases';
+} from '../../ai/tools/selection-bases';
 import {
   createHighlightRangeTool,
   highlightRangeSchema,
   highlightRangeOutputSchema,
-} from '../../ai/public/tools/highlight-range';
+} from '../../ai/tools/highlight-range';
 import { resultSdkRendererTool, customRendererTool, defineRendererToolCatalog } from './types';
 import {
   READ_ONLY_IDEMPOTENT_MCP_ANNOTATIONS,

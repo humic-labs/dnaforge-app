@@ -19,6 +19,24 @@ export type WorkspaceSessionControllerPhase =
   | 'restoring'
   | 'error';
 
+export type WorkspaceSessionLoadPhase = 'idle' | 'loading-index' | 'loading-workspace' | 'error';
+
+export type WorkspaceSessionMutationPhase =
+  | 'idle'
+  | 'committing'
+  | 'restoring'
+  | 'refreshing'
+  | 'error';
+
+export type WorkspaceSessionHistoryPhase = 'idle' | 'loading' | 'ready' | 'failed';
+
+export interface WorkspaceSessionOperationStates {
+  readonly workspaceLoad: WorkspaceSessionLoadPhase;
+  readonly mutation: WorkspaceSessionMutationPhase;
+  readonly history: WorkspaceSessionHistoryPhase;
+  readonly openingFiles: readonly string[];
+}
+
 export interface WorkspaceSessionOpenedFile {
   readonly file: WorkspaceSessionFile;
   readonly bytes: Uint8Array;
@@ -26,6 +44,7 @@ export interface WorkspaceSessionOpenedFile {
 
 export interface WorkspaceSessionControllerState {
   readonly phase: WorkspaceSessionControllerPhase;
+  readonly operations?: WorkspaceSessionOperationStates;
   readonly principal: WorkspaceSessionPrincipal | null;
   readonly workspaces: readonly WorkspaceSessionWorkspace[];
   readonly activeWorkspaceId: string | null;
@@ -37,8 +56,16 @@ export interface WorkspaceSessionControllerState {
   readonly refreshError: unknown | null;
 }
 
+const IDLE_OPERATIONS: WorkspaceSessionOperationStates = {
+  workspaceLoad: 'idle',
+  mutation: 'idle',
+  history: 'idle',
+  openingFiles: [],
+};
+
 const EMPTY_STATE: WorkspaceSessionControllerState = {
   phase: 'idle',
+  operations: IDLE_OPERATIONS,
   principal: null,
   workspaces: [],
   activeWorkspaceId: null,
@@ -61,10 +88,12 @@ export class WorkspaceSessionController {
   private readonly listeners = new Set<() => void>();
   private generation = 0;
   private workspaceEpoch = 0;
-  private historyOwner: { phase: 'idle' | 'loading' | 'ready' | 'failed' } = { phase: 'idle' };
+  private workspaceLoadPhase: WorkspaceSessionLoadPhase = 'idle';
+  private mutationPhase: WorkspaceSessionMutationPhase = 'idle';
+  private historyOwner: { phase: WorkspaceSessionHistoryPhase } = { phase: 'idle' };
   private fileSelection: FileSelectionOwner = { phase: 'none' };
   private readonly fileReads = new Map<string, FileSelectionOwner>();
-  private commitTail: Promise<void> = Promise.resolve();
+  private mutationTail: Promise<void> = Promise.resolve();
 
   constructor(private readonly adapter: WorkspaceSessionAdapter) {}
 
@@ -77,11 +106,13 @@ export class WorkspaceSessionController {
 
   async initialize(preferredWorkspaceId?: string | null): Promise<void> {
     this.workspaceEpoch += 1;
+    this.workspaceLoadPhase = 'loading-index';
+    this.mutationPhase = 'idle';
     this.historyOwner = { phase: 'idle' };
     this.fileSelection = { phase: 'none' };
     this.fileReads.clear();
     const generation = ++this.generation;
-    this.publish({ ...this.state, phase: 'loading-index', error: null });
+    this.publish({ ...this.state, error: null });
     try {
       const index = await this.adapter.listWorkspaces();
       if (generation !== this.generation) return;
@@ -89,8 +120,8 @@ export class WorkspaceSessionController {
         index.workspaces,
         preferredWorkspaceId ?? this.state.activeWorkspaceId ?? index.preferredWorkspaceId
       );
+      this.workspaceLoadPhase = activeWorkspaceId ? 'loading-workspace' : 'idle';
       this.publish({
-        phase: activeWorkspaceId ? 'loading-workspace' : 'idle',
         principal: index.principal ?? null,
         workspaces: [...index.workspaces],
         activeWorkspaceId,
@@ -104,7 +135,10 @@ export class WorkspaceSessionController {
       if (!activeWorkspaceId) return;
       await this.loadWorkspace(activeWorkspaceId, generation);
     } catch (error) {
-      this.fail(error, generation);
+      if (generation === this.generation) {
+        this.workspaceLoadPhase = 'error';
+        this.fail(error, generation);
+      }
       throw error;
     }
   }
@@ -115,13 +149,14 @@ export class WorkspaceSessionController {
     );
     if (!workspace) throw new Error(`Workspace is unavailable: ${workspaceId}.`);
     this.workspaceEpoch += 1;
+    this.workspaceLoadPhase = 'loading-workspace';
+    this.mutationPhase = 'idle';
     this.historyOwner = { phase: 'idle' };
     this.fileSelection = { phase: 'none' };
     this.fileReads.clear();
     const generation = ++this.generation;
     this.publish({
       ...this.state,
-      phase: 'loading-workspace',
       activeWorkspaceId: workspaceId,
       snapshot: null,
       openFiles: [],
@@ -132,7 +167,10 @@ export class WorkspaceSessionController {
     try {
       await this.loadWorkspace(workspaceId, generation);
     } catch (error) {
-      this.fail(error, generation);
+      if (generation === this.generation) {
+        this.workspaceLoadPhase = 'error';
+        this.fail(error, generation);
+      }
       throw error;
     }
   }
@@ -180,7 +218,6 @@ export class WorkspaceSessionController {
       this.fileSelection = { phase: 'selected', path };
       this.publish({
         ...this.state,
-        phase: this.state.phase === 'opening-file' ? 'idle' : this.state.phase,
         activeFilePath: path,
         error: null,
       });
@@ -190,7 +227,7 @@ export class WorkspaceSessionController {
     const owner: FileSelectionOwner = { phase: 'opening', path };
     this.fileSelection = owner;
     this.fileReads.set(path, owner);
-    this.publish({ ...this.state, phase: 'opening-file', error: null });
+    this.publish({ ...this.state, error: null });
     try {
       const opened = { file, bytes: await this.adapter.readFile({ snapshot, file }) };
       if (
@@ -206,14 +243,11 @@ export class WorkspaceSessionController {
             current.resourceId === file.resourceId
         )
       ) {
+        this.fileReads.delete(path);
         const activate = this.fileSelection === owner;
         if (activate) this.fileSelection = { phase: 'selected', path };
         this.publish({
           ...this.state,
-          phase:
-            this.state.phase === 'opening-file' && this.fileSelection.phase !== 'opening'
-              ? 'idle'
-              : this.state.phase,
           openFiles: [
             ...this.state.openFiles.filter((candidate) => candidate.file.path !== path),
             opened,
@@ -225,12 +259,20 @@ export class WorkspaceSessionController {
       return opened;
     } catch (error) {
       if (this.fileReads.get(path) === owner && this.fileSelection === owner) {
+        this.fileReads.delete(path);
         this.fileSelection = { phase: 'failed', path };
         this.fail(error, generation);
       }
       throw error;
     } finally {
-      if (this.fileReads.get(path) === owner) this.fileReads.delete(path);
+      if (this.fileReads.get(path) === owner) {
+        this.fileReads.delete(path);
+        const nextPhase = this.derivePhase(this.state.error);
+        const openingChanged = this.state.operations?.openingFiles.includes(path) ?? false;
+        if (nextPhase !== this.state.phase || openingChanged) {
+          this.publish({ ...this.state });
+        }
+      }
     }
   }
 
@@ -241,7 +283,6 @@ export class WorkspaceSessionController {
     this.fileSelection = { phase: 'selected', path };
     this.publish({
       ...this.state,
-      phase: this.state.phase === 'opening-file' ? 'idle' : this.state.phase,
       activeFilePath: path,
       error: null,
     });
@@ -252,26 +293,27 @@ export class WorkspaceSessionController {
     if (this.state.activeFilePath === null && this.state.phase !== 'opening-file') return;
     this.publish({
       ...this.state,
-      phase: this.state.phase === 'opening-file' ? 'idle' : this.state.phase,
       activeFilePath: null,
       error: null,
     });
   }
 
   closeFile(path: string): void {
-    this.fileReads.delete(path);
+    const hadRead = this.fileReads.delete(path);
     if (this.fileSelection.phase !== 'none' && this.fileSelection.path === path) {
       this.fileSelection = { phase: 'none' };
     }
     const openFiles = this.state.openFiles.filter((candidate) => candidate.file.path !== path);
-    const phase =
-      this.state.phase === 'opening-file' && this.fileSelection.phase !== 'opening'
-        ? 'idle'
-        : this.state.phase;
-    if (openFiles.length === this.state.openFiles.length && phase === this.state.phase) return;
+    const nextPhase = this.derivePhase(null);
+    if (
+      !hadRead &&
+      openFiles.length === this.state.openFiles.length &&
+      nextPhase === this.state.phase
+    ) {
+      return;
+    }
     this.publish({
       ...this.state,
-      phase,
       openFiles,
       activeFilePath:
         this.state.activeFilePath === path
@@ -281,28 +323,35 @@ export class WorkspaceSessionController {
     });
   }
 
-  async refreshActiveWorkspace(): Promise<WorkspaceSessionSnapshot | null> {
-    await this.commitTail;
-    const workspaceId = this.state.activeWorkspaceId;
-    if (!workspaceId) return null;
-    const workspace = this.state.workspaces.find(
-      (candidate) => candidate.workspaceId === workspaceId
-    );
-    if (!workspace) throw new Error(`Workspace is unavailable: ${workspaceId}.`);
-    const generation = ++this.generation;
-    this.publish({ ...this.state, phase: 'loading-workspace', error: null });
-    try {
-      const accepted = await this.adapter.loadWorkspace(workspace);
-      if (generation !== this.generation) return accepted;
-      await this.projectAcceptedSnapshot(accepted, generation, false);
-      return accepted;
-    } catch (error) {
-      this.fail(error, generation);
-      throw error;
-    }
+  refreshActiveWorkspace(): Promise<WorkspaceSessionSnapshot | null> {
+    const workspaceEpoch = this.workspaceEpoch;
+    return this.enqueueMutation(async () => {
+      if (workspaceEpoch !== this.workspaceEpoch) return null;
+      const workspaceId = this.state.activeWorkspaceId;
+      if (!workspaceId) return null;
+      const workspace = this.state.workspaces.find(
+        (candidate) => candidate.workspaceId === workspaceId
+      );
+      if (!workspace) throw new Error(`Workspace is unavailable: ${workspaceId}.`);
+      const generation = ++this.generation;
+      this.mutationPhase = 'refreshing';
+      this.publish({ ...this.state, error: null });
+      try {
+        const accepted = await this.adapter.loadWorkspace(workspace);
+        if (generation !== this.generation) return accepted;
+        await this.projectAcceptedSnapshot(accepted, generation, false);
+        return accepted;
+      } catch (error) {
+        if (generation === this.generation) {
+          this.mutationPhase = 'error';
+          this.fail(error, generation);
+        }
+        throw error;
+      }
+    });
   }
 
-  async commit(
+  commit(
     writes: readonly WorkspaceSessionFileWrite[],
     onProgress?: (sentBytes: number, totalBytes: number) => void,
     removePaths?: readonly string[],
@@ -310,10 +359,10 @@ export class WorkspaceSessionController {
     expectedSnapshot?: WorkspaceSessionSnapshot
   ): Promise<WorkspaceSessionSnapshot> {
     const workspaceId = this.state.snapshot?.workspaceId;
-    if (!workspaceId) throw new Error('No workspace snapshot is loaded.');
+    if (!workspaceId) return Promise.reject(new Error('No workspace snapshot is loaded.'));
     const workspaceEpoch = this.workspaceEpoch;
     const expectedAccountId = this.state.principal?.id;
-    const pending = this.commitTail.then(() => {
+    return this.enqueueMutation(() => {
       if (
         workspaceEpoch !== this.workspaceEpoch ||
         this.state.snapshot?.workspaceId !== workspaceId
@@ -331,11 +380,6 @@ export class WorkspaceSessionController {
         publicationCondition
       );
     });
-    this.commitTail = pending.then(
-      () => undefined,
-      () => undefined
-    );
-    return pending;
   }
 
   commitWorkspaceFiles(input: {
@@ -349,7 +393,7 @@ export class WorkspaceSessionController {
         throw new Error('The signed-in account changed before the project save.');
       }
     };
-    const pending = this.commitTail.then(async () => {
+    return this.enqueueMutation(async () => {
       assertAccount();
       const snapshot = await this.peekWorkspace(input.workspaceId);
       assertAccount();
@@ -362,11 +406,6 @@ export class WorkspaceSessionController {
         snapshot
       );
     });
-    this.commitTail = pending.then(
-      () => undefined,
-      () => undefined
-    );
-    return pending;
   }
 
   private async commitNow(
@@ -382,7 +421,11 @@ export class WorkspaceSessionController {
     const projectsIntoSelection =
       this.state.snapshot === snapshot && this.state.activeWorkspaceId === snapshot.workspaceId;
     const generation = projectsIntoSelection ? ++this.generation : this.generation;
-    if (projectsIntoSelection) this.publish({ ...this.state, phase: 'committing', error: null });
+    if (projectsIntoSelection) {
+      this.mutationPhase = 'committing';
+      this.historyOwner = { phase: 'idle' };
+      this.publish({ ...this.state, error: null });
+    }
     try {
       const accepted = await this.adapter.commit({
         snapshot,
@@ -396,7 +439,10 @@ export class WorkspaceSessionController {
       await this.projectAcceptedSnapshot(accepted, generation, true);
       return accepted;
     } catch (error) {
-      if (projectsIntoSelection) this.fail(error, generation);
+      if (projectsIntoSelection && generation === this.generation) {
+        this.mutationPhase = 'error';
+        this.fail(error, generation);
+      }
       throw error;
     }
   }
@@ -410,9 +456,9 @@ export class WorkspaceSessionController {
     );
     if (!workspace) throw new Error(`Workspace is unavailable: ${workspaceId}.`);
     const generation = this.generation;
-    const owner = { phase: 'loading' as const };
+    const owner = { phase: 'loading' as WorkspaceSessionHistoryPhase };
     this.historyOwner = owner;
-    this.publish({ ...this.state, phase: 'loading-history', error: null });
+    this.publish({ ...this.state, error: null });
     try {
       const history = [...(await this.adapter.listHistory(workspace))];
       if (
@@ -423,7 +469,6 @@ export class WorkspaceSessionController {
         this.historyOwner = { phase: 'ready' };
         this.publish({
           ...this.state,
-          phase: this.state.phase === 'loading-history' ? 'idle' : this.state.phase,
           history,
           error: null,
         });
@@ -432,49 +477,109 @@ export class WorkspaceSessionController {
     } catch (error) {
       if (this.historyOwner === owner) {
         this.historyOwner = { phase: 'failed' };
-        if (this.state.phase === 'loading-history') this.fail(error, generation);
+        if (generation === this.generation) {
+          const otherActive =
+            this.workspaceLoadPhase === 'loading-index' ||
+            this.workspaceLoadPhase === 'loading-workspace' ||
+            this.mutationPhase === 'committing' ||
+            this.mutationPhase === 'restoring' ||
+            this.mutationPhase === 'refreshing' ||
+            this.fileReads.size > 0;
+          if (!otherActive) this.fail(error, generation);
+          else this.publish({ ...this.state });
+        }
       }
       throw error;
+    } finally {
+      if (this.historyOwner === owner && this.historyOwner.phase === 'loading') {
+        this.historyOwner = { phase: 'idle' };
+        if (this.state.operations?.history === 'loading') {
+          this.publish({ ...this.state });
+        }
+      }
     }
   }
 
-  async restoreRevision(revisionId: string): Promise<WorkspaceSessionSnapshot> {
+  restoreRevision(revisionId: string): Promise<WorkspaceSessionSnapshot> {
     const snapshot = this.state.snapshot;
     const workspaceId = this.state.activeWorkspaceId;
-    if (!snapshot || !workspaceId) throw new Error('No workspace snapshot is loaded.');
-    if (!this.adapter.restoreRevision) throw new Error('Workspace restore is unavailable.');
+    if (!snapshot || !workspaceId) {
+      return Promise.reject(new Error('No workspace snapshot is loaded.'));
+    }
+    if (!this.adapter.restoreRevision) {
+      return Promise.reject(new Error('Workspace restore is unavailable.'));
+    }
     const workspace = this.state.workspaces.find(
       (candidate) => candidate.workspaceId === workspaceId
     );
-    if (!workspace) throw new Error(`Workspace is unavailable: ${workspaceId}.`);
+    if (!workspace) {
+      return Promise.reject(new Error(`Workspace is unavailable: ${workspaceId}.`));
+    }
     if (!this.state.history.some((revision) => revision.revisionId === revisionId)) {
-      throw new Error(`Workspace revision is unavailable: ${revisionId}.`);
+      return Promise.reject(new Error(`Workspace revision is unavailable: ${revisionId}.`));
     }
-    const generation = ++this.generation;
-    this.publish({ ...this.state, phase: 'restoring', error: null });
-    try {
-      const accepted = await this.adapter.restoreRevision({
-        workspace,
-        snapshot,
-        revisionId,
-        expectedAccountId: this.state.principal?.id,
-      });
-      if (generation !== this.generation) return accepted;
-      await this.projectAcceptedSnapshot(accepted, generation, true);
-      return accepted;
-    } catch (error) {
-      this.fail(error, generation);
-      throw error;
-    }
+    const workspaceEpoch = this.workspaceEpoch;
+    const expectedAccountId = this.state.principal?.id;
+    return this.enqueueMutation(async () => {
+      if (
+        workspaceEpoch !== this.workspaceEpoch ||
+        this.state.activeWorkspaceId !== workspaceId ||
+        this.state.snapshot?.workspaceId !== workspaceId ||
+        this.state.principal?.id !== expectedAccountId
+      ) {
+        throw new Error('Workspace changed before the queued restore could start.');
+      }
+      const currentSnapshot = this.state.snapshot;
+      const currentWorkspace = this.state.workspaces.find(
+        (candidate) => candidate.workspaceId === workspaceId
+      );
+      if (!currentSnapshot || !currentWorkspace) {
+        throw new Error(`Workspace is unavailable: ${workspaceId}.`);
+      }
+      const restore = this.adapter.restoreRevision;
+      if (!restore) throw new Error('Workspace restore is unavailable.');
+      const generation = ++this.generation;
+      this.mutationPhase = 'restoring';
+      this.historyOwner = { phase: 'idle' };
+      this.publish({ ...this.state, error: null });
+      try {
+        const accepted = await restore({
+          workspace: currentWorkspace,
+          snapshot: currentSnapshot,
+          revisionId,
+          expectedAccountId,
+        });
+        if (generation !== this.generation) return accepted;
+        await this.projectAcceptedSnapshot(accepted, generation, true);
+        return accepted;
+      } catch (error) {
+        if (generation === this.generation) {
+          this.mutationPhase = 'error';
+          this.fail(error, generation);
+        }
+        throw error;
+      }
+    });
   }
 
   reset(): void {
     this.workspaceEpoch += 1;
+    this.workspaceLoadPhase = 'idle';
+    this.mutationPhase = 'idle';
     this.historyOwner = { phase: 'idle' };
     this.fileSelection = { phase: 'none' };
     this.fileReads.clear();
     this.generation += 1;
     this.publish(EMPTY_STATE);
+  }
+
+  private enqueueMutation<T>(task: () => Promise<T>): Promise<T> {
+    const pending = this.mutationTail.then(task);
+    this.mutationTail = pending.then(
+      () => undefined,
+      () => undefined
+    );
+    return pending;
   }
 
   private async loadWorkspace(workspaceId: string, generation: number): Promise<void> {
@@ -484,9 +589,10 @@ export class WorkspaceSessionController {
     if (!workspace) throw new Error(`Workspace is unavailable: ${workspaceId}.`);
     const snapshot = await this.adapter.loadWorkspace(workspace);
     if (generation !== this.generation) return;
+    this.workspaceLoadPhase = 'idle';
     this.publish({
       ...this.state,
-      phase: 'idle',
+      workspaces: updateWorkspaceEntryFromSnapshot(this.state.workspaces, snapshot),
       activeWorkspaceId: workspaceId,
       snapshot,
       openFiles: [],
@@ -503,7 +609,8 @@ export class WorkspaceSessionController {
   ): Promise<void> {
     if (generation !== this.generation) return;
     const previousOpenFiles = this.state.openFiles;
-    this.publish({ ...this.state, snapshot: accepted });
+    const workspaces = updateWorkspaceEntryFromSnapshot(this.state.workspaces, accepted);
+    this.publish({ ...this.state, workspaces, snapshot: accepted });
     const openFiles: WorkspaceSessionOpenedFile[] = [];
     let refreshError: unknown | null = null;
     for (const opened of previousOpenFiles) {
@@ -524,9 +631,10 @@ export class WorkspaceSessionController {
       }
     }
     if (generation !== this.generation) return;
+    this.mutationPhase = 'idle';
     this.publish({
       ...this.state,
-      phase: 'idle',
+      workspaces: updateWorkspaceEntryFromSnapshot(this.state.workspaces, accepted),
       snapshot: accepted,
       ...this.reconcileOpenFiles(previousOpenFiles, openFiles),
       ...(resetHistory ? { history: [] } : {}),
@@ -552,12 +660,33 @@ export class WorkspaceSessionController {
     return { openFiles, activeFilePath };
   }
 
-  private fail(error: unknown, generation: number): void {
-    if (generation !== this.generation) return;
-    this.publish({ ...this.state, phase: 'error', error });
+  private derivePhase(error: unknown | null): WorkspaceSessionControllerPhase {
+    if (this.workspaceLoadPhase === 'loading-index') return 'loading-index';
+    if (this.workspaceLoadPhase === 'loading-workspace') return 'loading-workspace';
+    if (this.mutationPhase === 'committing') return 'committing';
+    if (this.mutationPhase === 'restoring') return 'restoring';
+    if (this.mutationPhase === 'refreshing') return 'loading-workspace';
+    if (this.fileReads.size > 0) return 'opening-file';
+    if (this.historyOwner.phase === 'loading') return 'loading-history';
+    if (error !== null) return 'error';
+    return 'idle';
   }
 
-  private publish(next: WorkspaceSessionControllerState): void {
+  private currentOperations(): WorkspaceSessionOperationStates {
+    return {
+      workspaceLoad: this.workspaceLoadPhase,
+      mutation: this.mutationPhase,
+      history: this.historyOwner.phase,
+      openingFiles: [...this.fileReads.keys()],
+    };
+  }
+
+  private fail(error: unknown, generation: number): void {
+    if (generation !== this.generation) return;
+    this.publish({ ...this.state, error });
+  }
+
+  private publish(next: Omit<WorkspaceSessionControllerState, 'phase' | 'operations'>): void {
     const stale = next.openFiles.some((opened) => {
       const accepted = next.snapshot?.files.find((file) => file.path === opened.file.path);
       return (
@@ -566,9 +695,38 @@ export class WorkspaceSessionController {
           accepted.resourceId !== opened.file.resourceId)
       );
     });
-    this.state = next.refreshError !== null && !stale ? { ...next, refreshError: null } : next;
+    const resolved: WorkspaceSessionControllerState = {
+      ...next,
+      phase: this.derivePhase(next.error),
+      operations: this.currentOperations(),
+      refreshError: next.refreshError !== null && !stale ? null : next.refreshError,
+    };
+    this.state = resolved;
     for (const listener of this.listeners) listener();
   }
+}
+
+function updateWorkspaceEntryFromSnapshot(
+  workspaces: readonly WorkspaceSessionWorkspace[],
+  snapshot: WorkspaceSessionSnapshot
+): readonly WorkspaceSessionWorkspace[] {
+  let changed = false;
+  const next = workspaces.map((workspace) => {
+    if (workspace.workspaceId !== snapshot.workspaceId) return workspace;
+    if (
+      workspace.latestRevisionId === snapshot.revisionId &&
+      workspace.latestRevisionNumber === snapshot.revisionNumber
+    ) {
+      return workspace;
+    }
+    changed = true;
+    return {
+      ...workspace,
+      latestRevisionId: snapshot.revisionId,
+      latestRevisionNumber: snapshot.revisionNumber,
+    };
+  });
+  return changed ? next : workspaces;
 }
 
 function selectWorkspaceId(

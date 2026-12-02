@@ -1,4 +1,5 @@
-import { useDocumentSaveCommand } from '../shared/use-document-lifecycle';
+import { emitDesktopEvent } from '../shared/desktop-event-bus';
+import { useDocumentSaveCommand } from './use-document-lifecycle';
 import { userMessageWithValues, userMessageValue, userMessage } from '@waypoint/user-messages';
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import type { ActivityView } from '../components/ActivityBar';
@@ -6,7 +7,7 @@ import type { SettingsPanelFocusTarget } from '../components/SettingsPanel';
 import type { OpenWorkspaceOptions, WorkspaceSource } from '../features/workspace-loader/types';
 import { useCanvasStore } from '../features/canvas';
 import { getTabTypeForFile } from '../utils/fileTypes';
-import { useKeyboard } from '../shared/hooks/useKeyboard';
+import { useKeyboard } from './useKeyboard';
 import {
   COMMAND_IDS,
   COMMAND_SCOPES,
@@ -179,7 +180,6 @@ export function useAppRuntimeCommands({
       handler: handleCpuProfileToggle,
       allowInInput: true,
     },
-    { key: 'r', cmd: true, handler: () => window.location.reload(), allowInInput: true },
     ...(adjacencyGraphAvailable
       ? [
           {
@@ -217,7 +217,7 @@ export function useAppRuntimeCommands({
     });
     const unsub4 = p.on('menu:check-for-updates', () => platform().update.checkManual());
     const unsub5 = p.on('menu:close-tab', () => {
-      window.dispatchEvent(new CustomEvent('waypoint:close-active-tab'));
+      emitDesktopEvent("waypoint:close-active-tab");
     });
     const unsub6 = p.on('menu:reopen-closed-tab', () => {
       useCanvasStore.getState().reopenLastClosedTab();

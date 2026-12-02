@@ -1,5 +1,5 @@
-import { useCanvasStore } from '../canvas/public/store';
-import type { Tab } from '../canvas/public/types';
+import { useCanvasStore } from '../canvas/store';
+import type { Tab } from '../canvas/types';
 import { trackRendererEvent } from '../../lib/analytics';
 import { workflowCountBucket } from '../../lib/workflow-telemetry';
 import { HOSTED_REFERENCE_UCSC_TRACK_TARGETS_V1 } from '../../shared/hosted-reference-ucsc-targets';

@@ -106,35 +106,19 @@ describe('AppBar', () => {
     expect(screen.queryByTestId('appbar-non-release-profile')).not.toBeInTheDocument();
   });
 
-  it('shows and hides the sidecar spinner from sidecar:status events', () => {
+  it('never shows sidecar status or offline controls in global chrome', () => {
     renderAppBar();
 
-    act(() => {
-      emitSidecarStatus('starting');
-    });
-    expect(screen.getByText('Starting analysis engine...')).toBeTruthy();
-
-    act(() => {
-      emitSidecarStatus('ready');
-    });
-    expect(screen.queryByText('Starting analysis engine...')).toBeNull();
-  });
-
-  it('shows a restart control when the sidecar fails and calls main-process restart', async () => {
-    renderAppBar();
-
-    act(() => {
-      emitSidecarStatus('error');
-    });
-
-    expect(screen.getByTestId('appbar-sidecar-offline')).toHaveTextContent(
-      'Analysis engine offline'
-    );
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
-    });
-
-    expect(mockRestartSidecar).toHaveBeenCalledTimes(1);
+    for (const status of ['starting', 'restarting', 'error', 'timeout', 'stopped', 'ready']) {
+      act(() => {
+        emitSidecarStatus(status);
+      });
+      expect(screen.queryByText(/analysis engine|local compute/i)).toBeNull();
+      expect(screen.queryByTestId('appbar-sidecar-offline')).toBeNull();
+      expect(screen.queryByRole('button', { name: /restart/i })).toBeNull();
+    }
+    expect(mockPlatform.on).not.toHaveBeenCalledWith('sidecar:status', expect.any(Function));
+    expect(mockPlatform.config.getSidecarStatus).not.toHaveBeenCalled();
   });
 
   it('right-aligns the Ask AI launcher immediately before feedback', () => {

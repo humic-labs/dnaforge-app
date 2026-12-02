@@ -1,4 +1,4 @@
-import { canvasCdsMetrics } from '@waypoint/platform';
+import { canvasCdsMetrics } from '@waypoint/sequence-utils/rendering';
 import {
   computeLayoutModel,
   bpLeftX as modelBpLeftX,

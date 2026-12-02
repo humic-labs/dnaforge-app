@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import type { LimsPendingRef } from '../../shared/lims';
+import type { LimsPendingRef } from '@waypoint/scientific-artifacts/shared/lims';
 import { sourceFieldIsUnconnected, unconnectedEntityIds } from './unconnected-registry';
 
 function ref(overrides: Partial<LimsPendingRef> & Pick<LimsPendingRef, 'status'>): LimsPendingRef {

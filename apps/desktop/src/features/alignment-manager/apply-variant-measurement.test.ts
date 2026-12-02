@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../canvas/public/store';
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
-import { structureInspectionId } from '../structure-drawer/public/structure-inspection';
+import { useCanvasStore } from '../canvas/store';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
+import { structureInspectionId } from '../structure-drawer/structure-inspection';
 import { applyVariantProteinMeasurement } from './apply-variant-measurement';
 const calls = vi.hoisted(() => ({
   apply: vi.fn(async (..._args: unknown[]) => ({ mappedResidues: [1], unmappedResidues: [] })),
@@ -10,7 +10,7 @@ vi.mock('./variant-analysis', () => ({ loadVariantAnalysis: async () => ({ docum
 vi.mock('./variant-protein-measurement', () => ({
   buildVariantProteinMeasurement: () => ({ id: 'measurement' }),
 }));
-vi.mock('../structure-drawer/public/apply-inspection-measurement', () => ({
+vi.mock('../structure-drawer/apply-inspection-measurement', () => ({
   applyInspectionMeasurement: calls.apply,
 }));
 it('targets the current inspection view instead of a retained reference with the same tab owner', async () => {

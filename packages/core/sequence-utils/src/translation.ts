@@ -155,15 +155,18 @@ export function isFullCDS(
   sequence: string,
   direction: number,
   sequenceLength?: number,
-  geneticCode?: GeneticCodeInput
+  geneticCode?: GeneticCodeInput,
+  circular?: boolean
 ): boolean {
   const code = resolveGeneticCode(geneticCode);
   const seqLen = sequenceLength || sequence.length;
+  if (seqLen <= 0) return false;
+  const isCircular = circular ?? sequenceLength !== undefined;
 
   const getCodonAt = (pos: number): string => {
     let codon = '';
     for (let i = 0; i < 3; i++) {
-      const idx = sequenceLength ? (((pos + i) % seqLen) + seqLen) % seqLen : pos + i;
+      const idx = isCircular ? (((pos + i) % seqLen) + seqLen) % seqLen : pos + i;
       if (idx >= 0 && idx < sequence.length) {
         codon += sequence[idx];
       }
@@ -173,30 +176,37 @@ export function isFullCDS(
 
   const start0 = cdsStart - 1;
   const end0 = cdsEnd - 1;
+  if (!isCircular && (start0 < 0 || end0 >= seqLen || start0 > end0)) {
+    return false;
+  }
+
+  const cdsLength = isCircular
+    ? (end0 - start0 + 1 + seqLen) % seqLen || seqLen
+    : end0 - start0 + 1;
+  if (cdsLength < 3 || cdsLength % 3 !== 0) {
+    return false;
+  }
 
   if (direction === 1) {
-    const cdsLength = (end0 - start0 + 1 + seqLen) % seqLen || seqLen;
-
-    const lastCodonStart = start0 + Math.floor((cdsLength - 1) / 3) * 3;
-    const lastCodon = getCodonAt(lastCodonStart % seqLen);
+    const lastCodonStart = isCircular
+      ? (start0 + cdsLength - 3) % seqLen
+      : start0 + cdsLength - 3;
+    const lastCodon = getCodonAt(lastCodonStart);
 
     if (lastCodon.length === 3 && isStopCodon(lastCodon, code)) {
       return true;
     }
 
-    const nextCodonStart = (end0 + 1) % seqLen;
+    const nextCodonStart = isCircular ? (end0 + 1) % seqLen : end0 + 1;
     const nextCodon = getCodonAt(nextCodonStart);
 
     if (nextCodon.length === 3 && isStopCodon(nextCodon, code)) {
       return true;
     }
   } else {
-    const _cdsLength = (end0 - start0 + 1 + seqLen) % seqLen || seqLen;
-
-    const _lastCodonEnd = start0 + 2;
     let lastCodon = '';
     for (let i = 2; i >= 0; i--) {
-      const idx = sequenceLength ? (((start0 + i) % seqLen) + seqLen) % seqLen : start0 + i;
+      const idx = isCircular ? (((start0 + i) % seqLen) + seqLen) % seqLen : start0 + i;
       if (idx >= 0 && idx < sequence.length) {
         lastCodon += complement(sequence[idx]);
       }
@@ -208,7 +218,7 @@ export function isFullCDS(
 
     let nextCodon = '';
     for (let i = 2; i >= 0; i--) {
-      const idx = sequenceLength ? (((start0 - 3 + i) % seqLen) + seqLen) % seqLen : start0 - 3 + i;
+      const idx = isCircular ? (((start0 - 3 + i) % seqLen) + seqLen) % seqLen : start0 - 3 + i;
       if (idx >= 0 && idx < sequence.length) {
         nextCodon += complement(sequence[idx]);
       }

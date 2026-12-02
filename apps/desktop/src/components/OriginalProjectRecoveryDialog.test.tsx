@@ -24,7 +24,7 @@ vi.mock('../services/workspace-reconcile-report', () => ({
   reportPrimerRecoveryInventory: vi.fn(),
   reportPrimerReconcileFailures: vi.fn(),
 }));
-vi.mock('../features/primers/public/primer-recovery-report', () => ({
+vi.mock('../features/primers/primer-recovery-report', () => ({
   refreshPrimerRecoveryInventory: async () => ({ entries: [] }),
 }));
 

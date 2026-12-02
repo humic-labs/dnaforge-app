@@ -16,6 +16,7 @@ import {
 } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { helperExecutableName } from './native-helper-binary';
 
 import {
   HUB_GENOME_PROVIDER_ASSEMBLY_HUB,
@@ -639,22 +640,12 @@ export function resolveDnaIndexerHelperPath(input: {
 
   const platform = input.platform ?? process.platform;
   const arch = input.arch ?? process.arch;
-  const suffix =
-    platform === 'darwin' && (arch === 'arm64' || arch === 'aarch64')
-      ? 'aarch64-apple-darwin'
-      : platform === 'darwin' && (arch === 'x64' || arch === 'x86_64')
-        ? 'x86_64-apple-darwin'
-        : platform === 'linux' && (arch === 'arm64' || arch === 'aarch64')
-          ? 'aarch64-unknown-linux-musl'
-          : platform === 'linux' && (arch === 'x64' || arch === 'x86_64')
-            ? 'x86_64-unknown-linux-musl'
-            : platform === 'win32' && (arch === 'x64' || arch === 'x86_64' || arch === 'amd64')
-              ? 'x86_64-pc-windows-msvc'
-              : null;
-  if (!suffix) {
+  let helperName: string;
+  try {
+    helperName = helperExecutableName('dna-indexer', platform, arch);
+  } catch {
     throw new Error(`dna-indexer is unsupported on ${platform}/${arch}.`);
   }
-  const helperName = `dna-indexer-${suffix}${platform === 'win32' ? '.exe' : ''}`;
   if (input.isPackaged) {
     return join(dirname(input.resourcesPath), 'Helpers', helperName);
   }

@@ -7,17 +7,17 @@ import type {
   LimsRegistryOpenTarget,
   LimsRegistrySummary,
   ProteinSequenceRef,
-} from './lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from './managed-sequence-document';
-import { isSafeWorkspaceRelativePath } from './path-boundary';
-import { PRIMER_ARTIFACT_SCHEMA } from './primer-artifact-schema';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { PRIMER_ARTIFACT_SCHEMA } from '@waypoint/scientific-artifacts/shared/primer-artifact-schema';
 import {
   ENTITY_RECORD_ARTIFACT_CURRENT_SCHEMA,
   ENTITY_RECORD_ARTIFACT_SUFFIX,
-} from './registry-file-types';
+} from '@waypoint/scientific-artifacts/shared/registry-file-types';
 
 type RegistryOpeningEntity = Pick<
   LimsEntity,

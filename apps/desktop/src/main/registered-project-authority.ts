@@ -3,7 +3,7 @@ import { lstatSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import type Database from 'better-sqlite3';
 import type { AgentProjectScope, AuthorizedProjectFolder } from '../shared/agent-project-scope';
-import { normalizePathForBoundary } from '../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import {

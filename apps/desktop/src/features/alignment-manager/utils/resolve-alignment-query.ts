@@ -1,6 +1,6 @@
 import { platform } from '../../../platform';
 import { isSequencePackageFileKind } from '../../../db/sequence-package-contract';
-import { pathIsAtOrUnder } from '../../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { fingerprintSequenceBytes } from '../../../shared/sequence-bytes-fingerprint';
 import { resolveSequencePackageProductPath } from '../../sequence/public/sequence-package-product';
 import { resolveAlignmentQueryPath } from './alignment-query-path';

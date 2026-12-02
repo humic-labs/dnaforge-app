@@ -5,7 +5,7 @@ import { platform } from '../../../platform';
 import { resolveWorkspaceScope } from '../../../db/workspace-catalog';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';
 import { submitScientificChangesSchema } from '../../../shared/scientific-file-submission';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { getUserFolders } from './path-utils';
 
 export { submitScientificChangesSchema };

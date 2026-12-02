@@ -1,4 +1,4 @@
-import type { LimsEntity, LimsRegistryOpenTarget } from '../../shared/lims';
+import type { LimsEntity, LimsRegistryOpenTarget } from '@waypoint/scientific-artifacts/shared/lims';
 import { queryLimsEntities } from './operations';
 import { registryRepresentationForEntity } from '../../shared/registry-entity-opening';
 

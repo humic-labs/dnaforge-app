@@ -141,6 +141,53 @@ describe('native retained source recovery', () => {
     );
     expect(await readFile(join(personal, 'recovered.json'))).toEqual(viewOriginal);
   });
+  it('registers a discovered sequence from its retained digest and rejects a replaced discovery', async () => {
+    const { discoverWorkspaceArtifacts } = await import('./workspace-artifact-discovery');
+    const source = join(root, 'sample.fasta');
+    const bytes = Buffer.from('>sample\nACGT\n');
+    await writeFile(source, bytes);
+    const discover = async () => {
+      const result = await discoverWorkspaceArtifacts({
+        rootPath: root,
+        knownFiles: [],
+        deferNewSequenceHashes: true,
+      });
+      const candidate = result.catalogProjection!.candidates.find((item) => item.path === source)!;
+      expect(candidate.contentHash).toBeNull();
+      expect(candidate.discoveryRevision).toBeTruthy();
+      return candidate;
+    };
+    const catalog = createNativeCatalogDatabase(profile.db, { assertCurrent: () => {} });
+    const stale = await discover();
+    const replacement = join(root, 'replacement');
+    await writeFile(replacement, bytes);
+    await rename(replacement, source);
+    await expect(catalog.registerWorkspaceFile({ ...stale, workspaceRoot: root })).rejects.toThrow(
+      /changed after workspace discovery/
+    );
+    expect(
+      profile.db
+        .prepare('SELECT COUNT(*) AS n FROM retained_file_source_revisions WHERE source_path=?')
+        .get(source)
+    ).toEqual({ n: 0 });
+    const current = await discover();
+    const blobDirectory = join(profile.tmpDir, 'retained-file-blobs', hash(bytes).slice(0, 2));
+    await mkdir(blobDirectory, { recursive: true });
+    await writeFile(join(blobDirectory, hash(bytes)), 'damaged cache');
+    const row = await catalog.registerWorkspaceFile({ ...current, workspaceRoot: root });
+    expect(
+      profile.db.prepare('SELECT content_hash FROM catalog_entity_files WHERE path=?').get(source)
+    ).toEqual({ content_hash: 'sha256:' + hash(bytes) });
+    await rm(source);
+    const destination = join(root, 'restored.fasta');
+    await restoreSavedFileSource(profile.db, {
+      workspaceId: row.workspace_id,
+      entityId: row.id,
+      destination,
+    });
+    expect(await readFile(destination)).toEqual(bytes);
+  });
+
   it('retains catalog imports, raw replacements and appends; rejects stale candidate promotion and can recover an older verified cache blob', async () => {
     const db = profile.db,
       catalog = createNativeCatalogDatabase(db, { assertCurrent: () => {} });

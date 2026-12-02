@@ -237,17 +237,7 @@ export async function activateExtensionRender(
     .map((copy) => makeRepresentation(structure, result, copy, groups, material))
     .filter((value) => !!value);
   if (!representations.length) throw new Error('No matching ribbon geometry for this assembly.');
-  const hidden = entry.components
-    .flatMap((component) => component.representations)
-    .filter((ref) => {
-      const native = ref.cell.obj?.data.repr;
-      return (
-        native?.state.visible &&
-        ['cartoon', 'backbone', 'putty'].includes(ref.cell.params?.values.type?.name ?? '')
-      );
-    });
   let releaseCaptureGuard: (() => void) | undefined;
-  let attached = false;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -258,16 +248,6 @@ export async function activateExtensionRender(
       canvas.remove(repr);
       repr.destroy();
     }
-    if (attached)
-      for (const ref of hidden) {
-        const native = ref.cell.obj?.data.repr;
-        if (
-          native &&
-          plugin.state.data.cells.get(ref.cell.transform.ref) === ref.cell &&
-          !ref.cell.state.isHidden
-        )
-          native.setState({ visible: true });
-      }
     canvas.syncVisibility();
     canvas.requestDraw();
   };
@@ -281,9 +261,7 @@ export async function activateExtensionRender(
     if (entry !== plugin.managers.structure.hierarchy.current.structures[0])
       throw new Error('The molecular view changed during extension activation.');
     for (const { repr } of representations) canvas.add(repr);
-    attached = true;
-    releaseCaptureGuard = markExtensionDrawing(plugin);
-    for (const ref of hidden) ref.cell.obj!.data.repr.setState({ visible: false });
+    releaseCaptureGuard = markExtensionDrawing(plugin, dispose);
     canvas.commit(true);
     canvas.syncVisibility();
     canvas.requestDraw();

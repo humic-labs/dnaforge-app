@@ -6,7 +6,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../../canvas/store';
 import { useDesignStore } from '../../design/store';
-import { useSequenceStore } from '../../sequence/public/store';
+import { useSequenceStore } from '../../sequence/store';
 import { registerWorkspaceEditorBlocker } from '../../../services/workspace-editor-mutation-state';
 import { acceptedAssemblyVersionFromSidecar } from '../accepted-reopen';
 import { useReopenAcceptedAssembly } from './useReopenAcceptedAssembly';

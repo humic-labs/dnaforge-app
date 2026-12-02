@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDocument, resolveFileDocumentKind } from './open-document';
-import { cancelledDocumentOpen } from '../canvas/public/document-presentation';
+import { cancelledDocumentOpen } from '../canvas/document-presentation';
 import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { finishGenomeViewFileOpen } from '../sequence/public/genome-view-open-request';

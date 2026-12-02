@@ -40,7 +40,7 @@ vi.mock('../stores/workspaceStore', () => ({
 vi.mock('../stores/toast-store', () => ({
   useToastStore: { getState: () => ({ addToast: vi.fn() }) },
 }));
-vi.mock('../features/page/public/create-notebook-command', () => notebook);
+vi.mock('../features/page/create-notebook-command', () => notebook);
 vi.mock('../services/workspace-mutation-transaction', () => ({
   withRendererWorkspaceMutation: async (_root: string, run: (token: string) => Promise<unknown>) =>
     run('mutation-token'),

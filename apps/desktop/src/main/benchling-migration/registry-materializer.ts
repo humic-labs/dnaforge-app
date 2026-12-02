@@ -6,7 +6,7 @@ import {
   type LimsEntityRow,
   type LimsLinkRow,
   type LimsSchemaRow,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   defineLimsSchemaInsideTx,
   linkLimsEntitiesOrExistingInsideTx,

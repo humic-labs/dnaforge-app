@@ -1,5 +1,3 @@
-"""Paper-source methods mixed into ExternalResourcesService."""
-
 from __future__ import annotations
 
 import asyncio
@@ -18,12 +16,16 @@ from .providers.paper_source import (
     PaperSourceResult,
     PaperSourceTooLarge,
 )
+from .service_runtime import ExternalServiceRuntime
 from .service_types import CapabilityDenied, CircuitOpen, UnknownProvider
 
 _PAPER_REQUIRED = [Capability.EXTERNAL_FETCH_PAPER.value]
 
 
-class PaperServiceMixin:
+class PaperDomainService:
+    def __init__(self, runtime: ExternalServiceRuntime) -> None:
+        self._runtime = runtime
+
     async def record_paper_reference_graph(
         self,
         *,
@@ -32,15 +34,13 @@ class PaperServiceMixin:
         traces: list[PaperReferenceTrace],
         source_metadata: dict[str, object],
     ) -> PaperReferenceRecordResult:
-        """Persist a validated local trace batch under the shared DAO lock."""
-        async with self._dao_lock:
-            return record_paper_reference_trace(
-                self._store,
-                workspace_id=workspace_id,
-                source_sha256=source_sha256,
-                traces=traces,
-                source_metadata=source_metadata,
-            )
+        return record_paper_reference_trace(
+            self._runtime.store,
+            workspace_id=workspace_id,
+            source_sha256=source_sha256,
+            traces=traces,
+            source_metadata=source_metadata,
+        )
 
     def query_paper_reference_graph(
         self,
@@ -50,9 +50,8 @@ class PaperServiceMixin:
         depth: int,
         max_nodes: int,
     ) -> PaperReferenceGraph:
-        """Read a bounded local graph; this never invokes a provider."""
         return get_paper_reference_graph(
-            self._store,
+            self._runtime.store,
             workspace_id=workspace_id,
             source_sha256=source_sha256,
             depth=depth,
@@ -67,7 +66,7 @@ class PaperServiceMixin:
         workspace_id: str | None = None,
         opts: FetchOptions | None = None,
     ) -> PaperSourceResult:
-        provider = self._providers.get("paper-source")
+        provider = self._runtime.providers.get("paper-source")
         if provider is None:
             raise UnknownProvider("no provider registered for 'paper-source'")
         if not isinstance(provider, PaperSourceProvider):
@@ -76,9 +75,11 @@ class PaperServiceMixin:
             )
         started = time.perf_counter()
         try:
-            self._check_required_capabilities(_PAPER_REQUIRED, granted_capabilities)
+            self._runtime.check_required_capabilities(
+                _PAPER_REQUIRED, granted_capabilities
+            )
         except CapabilityDenied as exc:
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=source_url,
                 granted=granted_capabilities,
@@ -96,13 +97,13 @@ class PaperServiceMixin:
 
         async def _do() -> PaperSourceResult:
             if provider._client is None:
-                provider._client = self._client
+                provider._client = self._runtime.client
             return await provider.capture_source(source_url, opts=request_opts)
 
         try:
             try:
                 async with asyncio.timeout(request_opts.total_timeout_s):
-                    result = await self._run_through_resilience(
+                    result = await self._runtime.run_through_resilience(
                         provider, request_opts, _do
                     )
             except TimeoutError as exc:
@@ -111,7 +112,7 @@ class PaperServiceMixin:
                     f"{request_opts.total_timeout_s}s"
                 ) from exc
         except (ProviderError, CircuitOpen, PaperSourceTooLarge) as exc:
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=source_url,
                 granted=granted_capabilities,
@@ -122,7 +123,7 @@ class PaperServiceMixin:
                 required_capabilities=_PAPER_REQUIRED,
             )
             raise
-        self._log_thin_call(
+        self._runtime.log_thin_call(
             provider=provider,
             endpoint=result.canonical_url,
             granted=granted_capabilities,

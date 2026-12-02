@@ -1287,9 +1287,9 @@ async def test_release_ucsc_policy_admits_an_encode_bigwig_delegated_by_the_cata
     assert grant.format == "bigwig"
     assert requests == [
         (
-            "https://1.1.1.1/2021/11/30/ebf9d085-b2ab-4c2c-bd6e-c6663c77de48/ENCFF230LAU.bigWig",
+            "https://encode-public.s3.amazonaws.com/2021/11/30/ebf9d085-b2ab-4c2c-bd6e-c6663c77de48/ENCFF230LAU.bigWig",
             "encode-public.s3.amazonaws.com",
-            "encode-public.s3.amazonaws.com",
+            None,
         )
     ]
     await client.aclose()
@@ -1331,13 +1331,13 @@ async def test_explicit_user_url_may_use_another_public_host_without_weakening_d
     (
         (
             "https://workflow.example.org:80/results/sample.bigWig",
-            "https://1.1.1.1:80/results/sample.bigWig",
+            "https://workflow.example.org:80/results/sample.bigWig",
             "workflow.example.org:80",
             80,
         ),
         (
             "http://workflow.example.org:443/results/sample.bigWig",
-            "http://1.1.1.1:443/results/sample.bigWig",
+            "http://workflow.example.org:443/results/sample.bigWig",
             "workflow.example.org:443",
             443,
         ),
@@ -1351,7 +1351,7 @@ async def test_explicit_nondefault_allowed_port_is_preserved_for_the_pinned_ip(
     expected_port: int,
 ):
     resolved_ports: list[int] = []
-    requests: list[tuple[str, str, str | None]] = []
+    requests: list[tuple[str, str]] = []
 
     async def resolver(
         _host: str, port: int, *, type: socket.SocketKind
@@ -1365,7 +1365,6 @@ async def test_explicit_nondefault_allowed_port_is_preserved_for_the_pinned_ip(
             (
                 str(request.url),
                 request.headers["host"],
-                request.extensions.get("sni_hostname"),
             )
         )
         return httpx.Response(
@@ -1388,7 +1387,7 @@ async def test_explicit_nondefault_allowed_port_is_preserved_for_the_pinned_ip(
     )
 
     assert resolved_ports == [expected_port]
-    assert requests == [(expected_connect_url, expected_host, "workflow.example.org")]
+    assert requests == [(expected_connect_url, expected_host)]
     assert grant.source_uri == source_url
     await client.aclose()
 
@@ -1770,4 +1769,85 @@ async def test_cancelled_waiter_keeps_pinned_snapshot_alive_until_producer_finis
             break
         await asyncio.sleep(0)
     assert not os.path.exists(snapshot_path)
+    await client.aclose()
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "AWSAccessKeyId=AKIAIOSFODNN7EXAMPLE",
+        "GoogleAccessId=service-account@project.iam.gserviceaccount.com",
+    ],
+)
+@pytest.mark.asyncio
+async def test_admit_rejects_aws_and_gcs_credential_query_keys_before_network(
+    query: str,
+) -> None:
+    called = False
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal called
+        called = True
+        return httpx.Response(206, content=BIGWIG_MAGIC + bytes(60))
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    service = RemoteRangeService(client, resolver=_public_resolver)
+
+    with pytest.raises(RemoteRangeSourceError, match="credential"):
+        await service.admit(
+            f"https://bucket.example.org/sample.bw?{query}",
+            expected_format="bigwig",
+            provenance_id="explicit-url",
+            allow_any_public_host=True,
+        )
+
+    assert called is False
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_admit_canonicalizes_idna_hosts_for_allowlist_and_rejects_invalid_idna() -> (
+    None
+):
+    resolved_hosts: list[str] = []
+
+    async def resolver(
+        host: str, port: int, *, type: socket.SocketKind
+    ) -> list[tuple]:
+        resolved_hosts.append(host)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("1.1.1.1", port))]
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            206,
+            content=BIGWIG_MAGIC + bytes(60),
+            headers={
+                "Content-Range": "bytes 0-63/100000",
+                "ETag": '"idna-v1"',
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    service = RemoteRangeService(
+        client,
+        resolver=resolver,
+        allowed_hosts=frozenset({"xn--bcher-kva.example.org"}),
+    )
+
+    grant = await service.admit(
+        "https://bücher.example.org/sample.bw",
+        expected_format="bigwig",
+        provenance_id="ucsc-idna",
+    )
+    assert grant.source_uri == "https://xn--bcher-kva.example.org/sample.bw"
+    assert resolved_hosts == ["xn--bcher-kva.example.org"]
+
+    with pytest.raises(RemoteRangeSourceError, match="host is invalid"):
+        await service.admit(
+            "https://bad\u200dhost.example.org/sample.bw",
+            expected_format="bigwig",
+            provenance_id="explicit-url",
+            allow_any_public_host=True,
+        )
+    assert resolved_hosts == ["xn--bcher-kva.example.org"]
     await client.aclose()
