@@ -926,4 +926,167 @@ describe('durable hosted synchronization', () => {
     expect(f.readHeadText('fileC.txt')).toBe('c-remote');
     expect(f.durable.getStatus('workspace')).toMatchObject({ state: 'conflict' });
   });
+
+  it('does not block a draining edit when a routine listWorkspaces refresh runs concurrently for the same account', async () => {
+    const f = fixture();
+    await f.controller.initialize();
+    const baseList = f.authority.listWorkspaces;
+    let releaseDrainList!: () => void;
+    let listCalls = 0;
+    f.authority.listWorkspaces = vi.fn(async () => {
+      listCalls += 1;
+      const index = await baseList();
+      if (listCalls === 1) {
+        await new Promise<void>((resolve) => {
+          releaseDrainList = resolve;
+        });
+      }
+      return index;
+    });
+
+    await f.save('concurrent refresh safe draft');
+    await vi.waitFor(() => expect(releaseDrainList).toBeTypeOf('function'));
+
+    await expect(f.durable.runtime.listWorkspaces()).resolves.toMatchObject({
+      principal: { id: 'alice' },
+    });
+    releaseDrainList();
+    await f.durable.flush('workspace');
+
+    expect((await f.store.load('alice', 'workspace'))?.operations).toEqual([]);
+    expect(f.durable.getStatus('workspace')).toMatchObject({ state: 'accepted', pendingCount: 0 });
+    expect(f.getHead().revisionNumber).toBe(2);
+  });
+
+  it('recovers IndexedDB open after onblocked instead of caching a permanently rejected promise', async () => {
+    const realFactory = new IDBFactory();
+    let blockFirstOpen = true;
+    const blockingFactory = {
+      open(name: string, version?: number) {
+        if (blockFirstOpen) {
+          blockFirstOpen = false;
+          const request = {} as IDBOpenDBRequest;
+          queueMicrotask(() => {
+            request.onblocked?.(new Event('blocked') as IDBVersionChangeEvent);
+          });
+          return request;
+        }
+        return realFactory.open(name, version);
+      },
+    } as unknown as IDBFactory;
+
+    const store = new HostedSyncStore('onblocked-recovery', blockingFactory);
+    cleanups.push(() => {
+      void store.close();
+    });
+    await expect(store.loadIndex()).rejects.toThrow(/blocked by another DNAForge tab/);
+    await expect(store.loadIndex()).resolves.toBeUndefined();
+    await store.saveIndex({
+      principal: { id: 'alice', label: 'Alice' },
+      workspaces: [],
+    });
+    await expect(store.loadIndex()).resolves.toMatchObject({ principal: { id: 'alice' } });
+  });
+
+  it('wipes account-scoped workspaces and cached bytes on signOut while preserving other accounts', async () => {
+    const f = fixture();
+    await f.controller.initialize();
+    const aliceBytes = new TextEncoder().encode('alice private file');
+    await f.store.saveBytes('alice', 'workspace', 'sha256:alice-rev', 'secret.txt', aliceBytes);
+    await f.store.saveBytes(
+      'bob',
+      'bob-workspace',
+      'sha256:bob-rev',
+      'bob.txt',
+      new TextEncoder().encode('bob file')
+    );
+    f.setOnline(false);
+    await f.save('alice unsynced draft');
+    await f.durable.flush('workspace');
+
+    expect(await f.store.load('alice', 'workspace')).toBeDefined();
+    expect(
+      await f.store.readBytes('alice', 'workspace', 'sha256:alice-rev', 'secret.txt')
+    ).toEqual(aliceBytes);
+
+    await f.durable.signOut();
+
+    expect(await f.store.loadIndex()).toBeNull();
+    expect(await f.store.load('alice', 'workspace')).toBeUndefined();
+    expect(
+      await f.store.readBytes('alice', 'workspace', 'sha256:alice-rev', 'secret.txt')
+    ).toBeUndefined();
+    expect(
+      await f.store.readBytes('bob', 'bob-workspace', 'sha256:bob-rev', 'bob.txt')
+    ).toEqual(new TextEncoder().encode('bob file'));
+  });
+
+  it('bounds acknowledgements history and evicts cached bytes beyond configured limits', async () => {
+    const factory = new IDBFactory();
+    const store = new HostedSyncStore('bounded-cache', factory, {
+      maxBytesCacheEntries: 3,
+      maxBytesCacheSize: 1024,
+    });
+    cleanups.push(() => {
+      void store.close();
+    });
+    for (let i = 1; i <= 5; i += 1) {
+      await store.saveBytes(
+        'alice',
+        'workspace',
+        `sha256:rev-${i}`,
+        `file-${i}.txt`,
+        new TextEncoder().encode(`payload-${i}`)
+      );
+    }
+    expect(await store.readBytes('alice', 'workspace', 'sha256:rev-1', 'file-1.txt')).toBeUndefined();
+    expect(await store.readBytes('alice', 'workspace', 'sha256:rev-2', 'file-2.txt')).toBeUndefined();
+    expect(await store.readBytes('alice', 'workspace', 'sha256:rev-5', 'file-5.txt')).toEqual(
+      new TextEncoder().encode('payload-5')
+    );
+
+    const f = fixture();
+    await f.controller.initialize();
+    for (let i = 0; i < 40; i += 1) {
+      await f.save(`version-${i}`);
+      await f.durable.flush('workspace');
+    }
+    const record = (await f.store.load('alice', 'workspace'))!;
+    expect(Object.keys(record.acknowledgements ?? {}).length).toBeLessThanOrEqual(32);
+  });
+
+  it('serializes runWorkspaceExclusive with in-flight drain operations on the same workspace actor', async () => {
+    const f = fixture();
+    await f.controller.initialize();
+    const order: string[] = [];
+    const baseCommit = f.authority.commit;
+    let releaseCommit!: () => void;
+    f.authority.commit = vi.fn(async (input) => {
+      order.push('drain-start');
+      await new Promise<void>((resolve) => {
+        releaseCommit = resolve;
+      });
+      const result = await baseCommit(input);
+      order.push('drain-end');
+      return result;
+    });
+
+    await f.save('queued before exclusive');
+    await vi.waitFor(() => expect(releaseCommit).toBeTypeOf('function'));
+
+    const exclusive = f.durable.runWorkspaceExclusive(
+      'workspace',
+      async () => {
+        order.push('exclusive-run');
+        return 'ok';
+      },
+      'alice'
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(order).toEqual(['drain-start']);
+
+    releaseCommit();
+    await expect(exclusive).resolves.toBe('ok');
+    expect(order).toEqual(['drain-start', 'drain-end', 'exclusive-run']);
+  });
 });

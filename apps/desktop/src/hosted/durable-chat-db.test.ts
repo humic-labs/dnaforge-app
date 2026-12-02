@@ -237,4 +237,46 @@ describe('hosted browser conversation durability', () => {
     const unavailable = createHostedDurableChatDb({ factory: null, getAccountId: () => ALICE });
     await expect(conversation(unavailable, 'not-durable')).rejects.toThrow(/storage.*unavailable/i);
   });
+
+  it('recovers after an onblocked IndexedDB open and succeeds on the next access', async () => {
+    const realFactory = new IDBFactory();
+    let blockFirstOpen = true;
+    const blockingFactory = {
+      open(name: string, version?: number) {
+        if (blockFirstOpen) {
+          blockFirstOpen = false;
+          const request = {} as IDBOpenDBRequest;
+          queueMicrotask(() => {
+            request.onblocked?.(new Event('blocked') as IDBVersionChangeEvent);
+          });
+          return request;
+        }
+        return realFactory.open(name, version);
+      },
+    } as unknown as IDBFactory;
+
+    const db = createHostedDurableChatDb({ factory: blockingFactory, getAccountId: () => ALICE });
+    await expect(db.select('SELECT * FROM conversations')).rejects.toThrow(/blocked by another tab/);
+    await expect(db.select('SELECT * FROM conversations')).resolves.toEqual([]);
+    await conversation(db, 'after-unblock');
+    await expect(db.select('SELECT id FROM conversations')).resolves.toEqual([
+      { id: 'after-unblock' },
+    ]);
+  });
+
+  it('completes async chat operations outside IndexedDB transactions and tolerates inactive abort', async () => {
+    const f = fixture();
+    const db = f.fresh();
+    await conversation(db, 'conv-1');
+    await expect(
+      db.execute('INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)', [
+        'orphan',
+        'missing-conv',
+        'user',
+        'invalid owner',
+        1,
+      ])
+    ).rejects.toThrow(/does not belong to the current account/);
+    await expect(db.select('SELECT id FROM conversations')).resolves.toEqual([{ id: 'conv-1' }]);
+  });
 });

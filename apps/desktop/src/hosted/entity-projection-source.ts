@@ -13,6 +13,7 @@ import { entitySchemaRevisionContent } from '../shared/entity-schema';
 import type { SettleEntityProjectionSourceInput } from '../shared/entity-projection-source';
 import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
+import { bindHostedLimsDatabase } from './lims';
 import { parseHostedFsPath } from './paths';
 
 interface HostedProjectionDb {
@@ -31,6 +32,7 @@ export function createHostedProjectionSourceCommands({
   lims: Pick<PlatformBridge['lims'], 'getRegistryPreview'>;
   settleNotebook: (input: SettleEntityProjectionSourceInput) => Promise<void>;
 }) {
+  bindHostedLimsDatabase(lims, db);
   return {
     async settleEntityProjectionSource(input: SettleEntityProjectionSourceInput): Promise<void> {
       const { key, fingerprint } = input;
