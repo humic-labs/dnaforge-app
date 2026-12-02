@@ -32,6 +32,11 @@ type ChatDb = Pick<
 > & {
   deleteConversation(id: string): Promise<void>;
   deleteMessage(id: string): Promise<void>;
+  toggleConversationPinned(
+    id: string
+  ): Promise<{ status: 'updated' | 'missing' | 'not_applied' | 'not_attested'; pinned: boolean }>;
+  addMessage(message: import('../shared/chat-turn-ipc').ChatMessageIpcRow): Promise<void>;
+  setMessageReferences(messageId: string, referenceIds: string[]): Promise<void>;
 };
 interface StoredChat {
   version: 1;
@@ -177,6 +182,60 @@ export function createHostedDurableChatDb(options: {
         await db.execute('DELETE FROM messages WHERE conversation_id = ?', [id]);
         await db.execute('DELETE FROM chat_turns WHERE conversation_id = ?', [id]);
         await db.execute('DELETE FROM conversations WHERE id = ?', [id]);
+      }),
+    toggleConversationPinned: (id: string) =>
+      run(true, async (db) => {
+        if (!id.trim()) throw new Error('Conversation id is required.');
+        const rows = await db.select<Array<{ pinned: number }>>(
+          'SELECT pinned FROM conversations WHERE id = ?',
+          [id]
+        );
+        if (rows.length === 0) return { status: 'missing' as const, pinned: false };
+        const newPinned = rows[0].pinned === 1 ? 0 : 1;
+        const result = await db.execute('UPDATE conversations SET pinned = ? WHERE id = ?', [
+          newPinned,
+          id,
+        ]);
+        return {
+          status:
+            result?.changes === 1
+              ? ('updated' as const)
+              : result?.changes === 0
+                ? ('not_applied' as const)
+                : ('not_attested' as const),
+          pinned: newPinned === 1,
+        };
+      }),
+    addMessage: (message: import('../shared/chat-turn-ipc').ChatMessageIpcRow) =>
+      run(true, async (db) => {
+        await db.execute(
+          'INSERT INTO messages (id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [
+            message.id,
+            message.conversation_id,
+            message.turn_id ?? null,
+            message.role,
+            message.content,
+            message.tool_name,
+            message.tool_call_id,
+            message.created_at,
+          ]
+        );
+        await db.execute('UPDATE conversations SET updated_at = ? WHERE id = ?', [
+          Date.now(),
+          message.conversation_id,
+        ]);
+      }),
+    setMessageReferences: (messageId: string, referenceIds: string[]) =>
+      run(true, async (db) => {
+        if (!messageId.trim()) throw new Error('Message id is required.');
+        await db.execute('DELETE FROM message_references WHERE message_id = ?', [messageId]);
+        for (let i = 0; i < referenceIds.length; i++) {
+          await db.execute(
+            'INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)',
+            [messageId, referenceIds[i], i]
+          );
+        }
       }),
   };
 }

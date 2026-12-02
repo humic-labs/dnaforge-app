@@ -134,6 +134,12 @@ export const dbContract = defineGroup('db', {
     [sql: string, params?: SqliteIpcValue[]],
     { changes: number; lastInsertRowid: number }
   >(),
+  toggleConversationPinned: invoke<
+    [id: string],
+    { status: 'updated' | 'missing' | 'not_applied' | 'not_attested'; pinned: boolean }
+  >(),
+  addMessage: invoke<[message: import('../chat-turn-ipc').ChatMessageIpcRow], void>(),
+  setMessageReferences: invoke<[messageId: string, referenceIds: string[]], void>(),
   allocatePrimerCatalogNumber: invoke<
     [workspaceId?: number, workspaceRoot?: string, mutationToken?: string],
     string

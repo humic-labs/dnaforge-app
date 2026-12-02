@@ -36,13 +36,15 @@ import {
 } from '../sequence-index-command';
 import { handleGroup, mainIpc } from '../../shared/ipc-contract';
 import { app, BrowserWindow, dialog } from 'electron';
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openSqliteConnection } from '../sqlite-connection';
 import { join } from 'path';
 import { execFileSync } from 'child_process';
 import { globSync } from 'glob';
 import { buildDatabaseErrorDialog } from '../native-module-error';
 import { validateTerminalReferenceProposals } from '../../shared/chat-turn-ipc';
 import type {
+  ChatMessageIpcRow,
   ChatTurnIpcStatus,
   CommitChatTurnTerminalStateRequest,
   CommitChatTurnTerminalStateResult,
@@ -150,7 +152,7 @@ export function getDb(options: { interactive?: boolean } = {}): Database.Databas
     console.log('[DB] Opening database at:', dbPath);
     let opened: Database.Database | undefined;
     try {
-      opened = new Database(dbPath);
+      opened = openSqliteConnection(dbPath);
       opened.pragma('journal_mode = WAL');
       opened.pragma('synchronous = FULL');
       opened.pragma('foreign_keys = ON');
@@ -349,6 +351,83 @@ export function deleteMessageInDb(database: Database.Database, messageId: string
     database.prepare('DELETE FROM messages WHERE id = ?').run(id);
   });
   remove(messageId);
+}
+
+export function toggleConversationPinnedInDb(
+  database: Database.Database,
+  conversationId: string
+): { status: 'updated' | 'missing' | 'not_applied' | 'not_attested'; pinned: boolean } {
+  if (typeof conversationId !== 'string' || conversationId.trim().length === 0) {
+    throw new Error('Conversation id is required.');
+  }
+  const toggle = database.transaction(
+    (
+      id: string
+    ): { status: 'updated' | 'missing' | 'not_applied' | 'not_attested'; pinned: boolean } => {
+      const row = database.prepare('SELECT pinned FROM conversations WHERE id = ?').get(id) as
+        | { pinned: number }
+        | undefined;
+      if (!row) return { status: 'missing', pinned: false };
+      const newPinned = row.pinned === 1 ? 0 : 1;
+      const result = database
+        .prepare('UPDATE conversations SET pinned = ? WHERE id = ?')
+        .run(newPinned, id);
+      return {
+        status: result.changes === 1 ? 'updated' : 'not_applied',
+        pinned: newPinned === 1,
+      };
+    }
+  );
+  return toggle.immediate(conversationId);
+}
+
+export function addMessageInDb(
+  database: Database.Database,
+  message: ChatMessageIpcRow,
+  now = Date.now
+): void {
+  const insert = database.transaction((row: ChatMessageIpcRow) => {
+    database
+      .prepare(
+        `INSERT INTO messages (
+          id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        row.id,
+        row.conversation_id,
+        row.turn_id ?? null,
+        row.role,
+        row.content,
+        row.tool_name,
+        row.tool_call_id,
+        row.created_at
+      );
+    database
+      .prepare('UPDATE conversations SET updated_at = ? WHERE id = ?')
+      .run(now(), row.conversation_id);
+  });
+  insert(message);
+}
+
+export function setMessageReferencesInDb(
+  database: Database.Database,
+  messageId: string,
+  referenceIds: string[]
+): void {
+  if (typeof messageId !== 'string' || messageId.trim().length === 0) {
+    throw new Error('Message id is required.');
+  }
+  const replace = database.transaction((id: string, refs: string[]) => {
+    database.prepare('DELETE FROM message_references WHERE message_id = ?').run(id);
+    const insert = database.prepare(
+      'INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)'
+    );
+    for (let i = 0; i < refs.length; i++) {
+      insert.run(id, refs[i], i);
+    }
+  });
+  replace(messageId, referenceIds);
 }
 
 export function commitChatTurnTerminalStateInDb(
@@ -771,6 +850,24 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
           return { changes: result.changes, lastInsertRowid: Number(result.lastInsertRowid) };
         })
       );
+    },
+    toggleConversationPinned: (event, conversationId: string) => {
+      const database = resolveDatabase();
+      return withRendererDatabaseStatement(database, event.sender, () =>
+        toggleConversationPinnedInDb(database, conversationId)
+      );
+    },
+    addMessage: (event, message: ChatMessageIpcRow) => {
+      const database = resolveDatabase();
+      return withRendererDatabaseStatement(database, event.sender, () => {
+        addMessageInDb(database, message);
+      });
+    },
+    setMessageReferences: (event, messageId: string, referenceIds: string[]) => {
+      const database = resolveDatabase();
+      return withRendererDatabaseStatement(database, event.sender, () => {
+        setMessageReferencesInDb(database, messageId, referenceIds);
+      });
     },
     bindCatalogEntityFile: async (
       event,

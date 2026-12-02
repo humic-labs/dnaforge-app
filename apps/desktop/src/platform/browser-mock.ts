@@ -804,6 +804,54 @@ export const browserMockBridge: PlatformBridge = {
       await db.execute(`DELETE FROM message_attachments WHERE message_id = ?`, [id]);
       await db.execute(`DELETE FROM messages WHERE id = ?`, [id]);
     },
+    toggleConversationPinned: async (id) => {
+      const db = await getMockDb();
+      const rows = await db.select<Array<{ pinned: number }>>(
+        `SELECT pinned FROM conversations WHERE id = ?`,
+        [id]
+      );
+      if (rows.length === 0) return { status: 'missing', pinned: false };
+      const newPinned = rows[0].pinned === 1 ? 0 : 1;
+      const result = await db.execute(`UPDATE conversations SET pinned = ? WHERE id = ?`, [
+        newPinned,
+        id,
+      ]);
+      return {
+        status:
+          result?.changes === 1 ? 'updated' : result?.changes === 0 ? 'not_applied' : 'not_attested',
+        pinned: newPinned === 1,
+      };
+    },
+    addMessage: async (message) => {
+      const db = await getMockDb();
+      await db.execute(
+        `INSERT INTO messages (id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          message.id,
+          message.conversation_id,
+          message.turn_id ?? null,
+          message.role,
+          message.content,
+          message.tool_name,
+          message.tool_call_id,
+          message.created_at,
+        ]
+      );
+      await db.execute(`UPDATE conversations SET updated_at = ? WHERE id = ?`, [
+        Date.now(),
+        message.conversation_id,
+      ]);
+    },
+    setMessageReferences: async (messageId, referenceIds) => {
+      const db = await getMockDb();
+      await db.execute(`DELETE FROM message_references WHERE message_id = ?`, [messageId]);
+      for (let i = 0; i < referenceIds.length; i++) {
+        await db.execute(
+          `INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)`,
+          [messageId, referenceIds[i], i]
+        );
+      }
+    },
   }),
   importReview: {
     call: async () => {

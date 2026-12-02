@@ -44,6 +44,7 @@ it('throws a noninteractive open failure without a dialog or cached broken conne
   expect(mocks.exit).not.toHaveBeenCalled();
   rmSync(file);
   const database = getDb({ interactive: false });
+  expect(database.pragma('busy_timeout', { simple: true })).toBe(5000);
   expect(database.pragma('journal_mode', { simple: true })).toBe('wal');
   expect(database.pragma('foreign_keys', { simple: true })).toBe(1);
 });
