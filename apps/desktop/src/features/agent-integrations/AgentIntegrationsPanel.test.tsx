@@ -1049,7 +1049,7 @@ describe('AgentIntegrationsPanel', () => {
 
     fireEvent.click(screen.getByTestId('agent-cli-model-codex-sdk-option-gpt-5-codex'));
     fireEvent.click(within(section).getByTestId('agent-cli-effort-codex-sdk'));
-    fireEvent.click(screen.getByRole('option', { name: 'High' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Low' }));
     fireEvent.click(within(section).getByTestId('agent-cli-service-tier-codex-sdk'));
     fireEvent.click(screen.getByRole('option', { name: 'Fast' }));
     fireEvent.click(within(section).getByTestId('agent-cli-personality-codex-sdk'));
@@ -1057,7 +1057,7 @@ describe('AgentIntegrationsPanel', () => {
 
     await waitFor(() => {
       expect(mockAISettingsState.setCliModel).toHaveBeenCalledWith('codex-sdk', 'gpt-5-codex');
-      expect(mockAISettingsState.setCliReasoningEffort).toHaveBeenCalledWith('codex-sdk', 'high');
+      expect(mockAISettingsState.setCliReasoningEffort).toHaveBeenCalledWith('codex-sdk', 'low');
       expect(mockAISettingsState.setCliServiceTier).toHaveBeenCalledWith('codex-sdk', 'priority');
       expect(mockAISettingsState.setCliPersonality).toHaveBeenCalledWith('codex-sdk', 'friendly');
     });

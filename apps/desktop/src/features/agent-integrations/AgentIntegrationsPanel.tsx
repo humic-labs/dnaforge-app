@@ -189,28 +189,6 @@ function AgentCliModelControls({
     selectedModel,
     availableModels ?? []
   );
-  useEffect(() => {
-    if (selectedEffort === reasoningEffort) return;
-    void onReasoningEffortChange(transport, selectedEffort).catch((error) => {
-      console.error('[AgentIntegrationsPanel] Failed to normalize CLI effort:', error);
-    });
-  }, [onReasoningEffortChange, reasoningEffort, selectedEffort, transport]);
-
-  useEffect(() => {
-    if (!availableModels?.length) return;
-    if (selectedServiceTier === serviceTier) return;
-    void onServiceTierChange(transport, selectedServiceTier).catch((error) => {
-      console.error('[AgentIntegrationsPanel] Failed to normalize CLI service tier:', error);
-    });
-  }, [availableModels, onServiceTierChange, selectedServiceTier, serviceTier, transport]);
-
-  useEffect(() => {
-    if (!availableModels?.length) return;
-    if (selectedPersonality === personality) return;
-    void onPersonalityChange(transport, selectedPersonality).catch((error) => {
-      console.error('[AgentIntegrationsPanel] Failed to normalize CLI personality:', error);
-    });
-  }, [availableModels, onPersonalityChange, personality, selectedPersonality, transport]);
 
   const saveModel = useCallback(
     (nextTransport: AgentTransport, nextModel: string | null) => {
@@ -1295,7 +1273,7 @@ function InitializedAssistantHostSettingsContent({
   const selectedCustomHarness = customCliHarnesses.find((harness) => harness.id === selectedHost);
 
   useEffect(() => {
-    void refreshAgentDetection();
+    void refreshAgentDetection(undefined, { useCache: true });
   }, [refreshAgentDetection]);
 
   const hostedSessionId =
@@ -1303,7 +1281,10 @@ function InitializedAssistantHostSettingsContent({
   useEffect(() => {
     if (!__DNAFORGE_HOSTED_AI_ENABLED__ || !authHydrated) return;
     if (authState.status !== 'signed-in' && authState.status !== 'signed-out') return;
-    void refreshHostedRouteReadiness();
+    void refreshHostedRouteReadiness({
+      useCache: true,
+      authKey: `${String(authHydrated)}:${authState.status}:${hostedSessionId ?? ''}`,
+    });
   }, [authHydrated, authState.status, hostedSessionId, refreshHostedRouteReadiness]);
 
   useEffect(() => {

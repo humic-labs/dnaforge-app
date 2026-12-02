@@ -34,6 +34,8 @@ import { isHostedBrowserRuntime } from '../../../utils/environment';
 import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
 import {
   buildAssistantTurnRouteSnapshot,
+  getAssistantRouteReadiness,
+  getAssistantRouteReadinessLabel,
   type AssistantRouteSelection,
   type AssistantTurnRouteSnapshot,
 } from '../assistant-routes';
@@ -254,6 +256,23 @@ export async function runChatTurn(
     releasePrestartClaim();
     return 'not_started';
   }
+  if (uncapturedRouteResolution?.status === 'blocked') {
+    const preferred = uncapturedRouteResolution.preferred;
+    if (!preferred) {
+      setNotStartedError(userMessage('assistant.routeUnavailable'));
+    } else if (preferred.kind === 'hosted') {
+      const readiness = getAssistantRouteReadiness(preferred, settings);
+      const label =
+        getAssistantRouteReadinessLabel(readiness) ?? userMessage('assistant.unavailable');
+      setNotStartedError(
+        userMessageWithValues('assistant.hostedNotReady', { reason: userMessageValue(label) })
+      );
+    } else {
+      setNotStartedError(userMessage('assistant.routeNotReady'));
+    }
+    releasePrestartClaim();
+    return 'not_started';
+  }
   let routeForTurn: AssistantRouteSelection;
   let turnRouteSnapshot: AssistantTurnRouteSnapshot;
   let resolvedCapability: AgentCapabilityControl | null = null;
@@ -272,9 +291,7 @@ export async function runChatTurn(
         uncapturedRouteResolution?.status === 'selected' ||
         uncapturedRouteResolution?.status === 'fallback'
           ? uncapturedRouteResolution.route
-          : uncapturedRouteResolution?.status === 'blocked'
-            ? uncapturedRouteResolution.preferred
-            : null;
+          : null;
       if (!activeRoute) {
         throw new Error('No executable AI route is available in this build.');
       }
