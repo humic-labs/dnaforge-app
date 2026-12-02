@@ -436,7 +436,7 @@ export async function gotoLimsWizardStep(step: WizardStep): Promise<void> {
           title: userMessage('dialog.discard-import-changes'),
           message: userMessage('dialog.discard-changes-to-this-import'),
           confirmLabel: userMessage('dialog.discard-changes'),
-          destructive: true,
+          tone: 'danger',
         });
       } finally {
         confirmingAction = false;
@@ -602,7 +602,7 @@ export async function closeLimsImportPlan(): Promise<void> {
         title: userMessage('dialog.discard-import-changes'),
         message: userMessage('dialog.discard-changes-to-this-import-plan'),
         confirmLabel: userMessage('dialog.discard-changes'),
-        destructive: true,
+        tone: 'danger',
       });
     } finally {
       confirmingAction = false;
@@ -1480,7 +1480,7 @@ export async function undoLastLimsImport(): Promise<void> {
         value0: userMessageValue(lastImportBatch.sourceName),
       }),
       confirmLabel: userMessage('dialog.undo-import-action'),
-      destructive: true,
+      tone: 'danger',
     });
   } finally {
     confirmingAction = false;

@@ -489,6 +489,12 @@ export const TOAST_DEFINITIONS = {
     type: 'info',
     message: userMessage('notice.project-import-is-available-in-the-desktop-app'),
   }),
+  'import-chat-attach-failed': defineToast({
+    category: 'Import Wizard',
+    source: 'features/import-wizard/chat-attachment-handoff.ts',
+    type: 'error',
+    message: userMessage('import.chatAttachFailed'),
+  }),
   'genetic-code-question': defineToast({
     category: 'use genetic code prompt',
     source: 'features/sequence/use-genetic-code-prompt.ts',
@@ -2098,12 +2104,6 @@ export const TOAST_DEFINITIONS = {
     source: 'features/sequence/sequence-document-client.ts',
     type: 'error',
     message: userMessage('notice.the-sequence-could-not-be-saved'),
-  }),
-  'native-notebook-reload-failed': defineToast({
-    category: 'Notebook',
-    source: 'features/page/components/PageEditor.tsx',
-    type: 'error',
-    message: userMessage('failure.the-notebook-could-not-reload'),
   }),
   'native-notebook-load-failed': defineToast({
     category: 'Notebook',

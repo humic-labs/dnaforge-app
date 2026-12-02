@@ -90,7 +90,6 @@ describe('chat-attachment-handoff', () => {
 
     expect(h.addToast).toHaveBeenCalledWith(userMessage('import.chatAttachFailed'), {
       definition: 'import-chat-attach-failed',
-      variant: 'error',
     });
     expect(drainPendingChatAttachments()).toEqual([]);
   });

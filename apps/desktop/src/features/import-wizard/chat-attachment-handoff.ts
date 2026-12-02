@@ -92,7 +92,6 @@ export function attachImportedFilesToChat(
     if (dropped.length > 0) {
       useToastStore.getState().addToast(userMessage('import.chatAttachFailed'), {
         definition: 'import-chat-attach-failed',
-        variant: 'error',
       });
     }
   }, timeoutMs);

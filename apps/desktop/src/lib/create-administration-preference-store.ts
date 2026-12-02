@@ -11,11 +11,12 @@ import {
 import {
   beginAppearanceObservation,
   observeAppearanceDecision,
-  type AppearanceAction,
-  type AppearanceObservation,
+  type AppearanceCategory,
   type AppearanceOrigin,
 } from './appearance-observation';
 import type { AppearanceResult } from './appearance-result';
+
+type AppearanceObservation = ReturnType<typeof beginAppearanceObservation>;
 
 export type AdministrationSettingKey = keyof AdministrationSettings;
 
@@ -60,7 +61,7 @@ export interface SyncAdministrationPreferenceConfig<
   TDerived = undefined,
 > {
   settingKey: TKey;
-  action: AppearanceAction;
+  action: AppearanceCategory;
   initialApplyPhase: 'applying' | 'saving';
   retryablePhases: readonly AppearanceResult['phase'][];
   getState: () => SyncPreferenceSnapshot<AdministrationSettings[TKey]>;
@@ -318,7 +319,7 @@ export interface AsyncPreferenceQueueRunner {
   getWrites(): Promise<void>;
   runHydration(
     work: (observation: AppearanceObservation) => Promise<void>,
-    action: AppearanceAction,
+    action: AppearanceCategory,
     canStart: () => boolean,
     onLoading: () => void,
     isRevisionCurrent: () => boolean
