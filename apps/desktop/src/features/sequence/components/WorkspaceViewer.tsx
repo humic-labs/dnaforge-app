@@ -2908,9 +2908,10 @@ function WorkspaceViewerInternal({
                     missingAnnotationColor={genomicMarkup.missingColor}
                     ref={setMinimapHandle}
                     plasmid={webglPlasmid}
-                    style={
-                      surface === 'sequence' && mapTopologyCircular ? { width: '100%' } : undefined
-                    }
+                    style={{
+                      width:
+                        surface === 'sequence' && mapTopologyCircular ? '100%' : mapContentWidth,
+                    }}
                     width={mapContentWidth}
                     height={webglMapGeometry.renderHeight}
                     geometryHeight={webglMapGeometry.geometryHeight}
