@@ -3864,6 +3864,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       const broadGeneration = broad.rowsMeshGenerationKey;
       const broadBuildCount = broad.rowsMeshBuildChunkCount;
 
+      const narrowFrameClock = vi.spyOn(performance, 'now').mockReturnValue(performance.now());
+      onTestFinished(() => narrowFrameClock.mockRestore());
       const narrowRecords = broadRecords.filter((record) => record.start >= 1_024);
       r.paint(
         paintArgsZoom(
