@@ -57,6 +57,12 @@ describe('SequenceContextMenu — "Ask AI about this selection" is selection-gat
     expect(document.activeElement).toBe(copy);
     fireEvent.keyDown(copy, { key: 'End' });
     expect(document.activeElement).toBe(ask);
+    expect(ask.dataset.active).toBe('true');
+    fireEvent.pointerMove(copy);
+    expect(screen.getByRole('menu').dataset.menuNavigation).toBe('pointer');
+    expect(ask.dataset.active).toBe('false');
+    expect(copy.tabIndex).toBe(0);
+    fireEvent.keyDown(copy, { key: 'End' });
     fireEvent.keyDown(ask, { key: 'Enter' });
     expect(onAskAI).toHaveBeenCalledTimes(1);
     expect(onCreate).not.toHaveBeenCalled();

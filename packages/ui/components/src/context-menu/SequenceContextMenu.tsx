@@ -222,6 +222,7 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
   const menuRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const menuId = useId();
+  const [keyboardNavigation, setKeyboardNavigation] = useState(false);
   const [adjustedPosition, setAdjustedPosition] = useState({ x, y });
   const sections = sequenceMenuSections(props);
   const actions = sections.flat();
@@ -313,7 +314,10 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
       density="compact"
       selection={false}
       shortcuts
-      onKeyDown={menu.handleKeyDown}
+      data-menu-navigation={keyboardNavigation ? 'keyboard' : 'pointer'}
+      onKeyDown={(event) => {
+        if (menu.handleKeyDown(event)) setKeyboardNavigation(true);
+      }}
       layout={{
         position: 'fixed',
         left: adjustedPosition.x,
@@ -339,7 +343,7 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
               role="menuitem"
               tabIndex={action.id === menu.activeId ? 0 : -1}
               disabled={action.disabled}
-              active={action.id === menu.activeId}
+              active={keyboardNavigation && action.id === menu.activeId}
               tone={action.intent === 'destructive' ? 'danger' : 'default'}
               title={action.title}
               data-testid={action.testId}
@@ -353,7 +357,14 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
                 </span>
               }
               onFocus={() => menu.point(action.id)}
+              onPointerMove={() => {
+                if (keyboardNavigation) {
+                  setKeyboardNavigation(false);
+                  menu.point(action.id);
+                }
+              }}
               onMouseEnter={() => {
+                setKeyboardNavigation(false);
                 menu.point(action.id);
                 action.onHoverChange?.(true);
               }}

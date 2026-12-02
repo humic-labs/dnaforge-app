@@ -66,6 +66,8 @@
 .wp-menu[data-menu-surface='inline-workspace'] .wp-menu-row {
   transition: none;
 }
+.wp-menu[data-menu-surface='context'][data-menu-navigation='keyboard']
+  .wp-menu-row[data-active='false']:hover,
 .wp-menu[data-menu-surface='inline-workspace'] .wp-menu-row[data-active='false']:hover {
   background: transparent;
 }
