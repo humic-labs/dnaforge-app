@@ -920,7 +920,7 @@ describe('Benchling migration ZIP-only IPC boundary', () => {
         removeListener: vi.fn(),
       };
       await handler(
-        { sender: owner },
+        { sender: owner, senderFrame: Reflect.get(owner, 'mainFrame') },
         { runId: 'migration-run-a', subscriptionId: `subscription-${index}` }
       );
     }
@@ -932,7 +932,7 @@ describe('Benchling migration ZIP-only IPC boundary', () => {
     };
     await expect(
       handler(
-        { sender: overflowOwner },
+        { sender: overflowOwner, senderFrame: Reflect.get(overflowOwner, 'mainFrame') },
         { runId: 'migration-run-a', subscriptionId: 'subscription-overflow' }
       )
     ).rejects.toThrow('Benchling progress subscription capacity is full');

@@ -3049,17 +3049,21 @@ describe('LIMS main-process operations', () => {
       const handlers = new Map(vi.mocked(ipcMain.handle).mock.calls);
       const seedDemo = handlers.get('lims:seedDemoDataset');
       const resetRegistry = handlers.get('lims:resetRegistry');
-      const event = () =>
-        ({
-          sender: Object.assign(new BrowserWindow(), { webContents: new EventEmitter() })
-            .webContents,
-          senderFrame: null,
+      const event = () => {
+        const mainFrame = { url: 'http://127.0.0.1:5173/' };
+        const sender = Object.assign(new BrowserWindow(), {
+          webContents: Object.assign(new EventEmitter(), { mainFrame }),
+        }).webContents;
+        return {
+          sender,
+          senderFrame: mainFrame,
           type: 'frame',
           frameId: 0,
           processId: 0,
           preventDefault: vi.fn(),
           defaultPrevented: false,
-        }) satisfies IpcMainInvokeEvent;
+        } as unknown as IpcMainInvokeEvent;
+      };
 
       expect(seedDemo).toBeDefined();
       expect(resetRegistry).toBeDefined();

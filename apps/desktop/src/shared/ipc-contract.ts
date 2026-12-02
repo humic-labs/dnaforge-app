@@ -329,7 +329,7 @@ function handleIpc<C extends StaticInvokeChannel>(
     InvokeContract[NoInfer<C>]['result']
   >
 ): void {
-  ipcMain.handle(channel, async (event, ...args) => {
+  ipcMain.handle(channel, (event, ...args) => {
     assertTrustedIpcSender(event, channel);
     return (listener as MainInvokeListener)(event, ...args);
   });

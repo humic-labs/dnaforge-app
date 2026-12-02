@@ -8,6 +8,7 @@ import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { scheduleSavedSourceMigration } from './backfill-saved-file-sources';
 import type Database from 'better-sqlite3';
 import {
+  getAdmittedProjectRoots,
   getDialogWritablePaths,
   registerAdmittedProjectRoot,
 } from './admitted-project-roots';
@@ -335,7 +336,9 @@ export async function assertProjectFilesystemMutationAllowed(
   const scratchRoots = ['cli-scratch', 'hosted-ai-scratch', 'logs', 'snapshots', 'scenarios'].map(
     (name) => join(appDataRoot, name)
   );
+  const ipcWarmupPath = workspaceMutationRootIdentity(join(appDataRoot, '.ipc-warmup'));
   const dialogWritableRoots = getDialogWritablePaths().map(workspaceMutationRootIdentity);
+  const admittedProjectRoots = getAdmittedProjectRoots().map(workspaceMutationRootIdentity);
   const extraRoots = (options?.allowedExtraRoots ?? []).map(workspaceMutationRootIdentity);
   const rows = projectRows(db).map((row) => ({
     ...row,
@@ -349,17 +352,23 @@ export async function assertProjectFilesystemMutationAllowed(
   for (const value of paths) {
     const path = workspaceMutationRootIdentity(value);
     const owners = rows.filter((row) => isPathInsideBoundary(path, row.root));
-    const insideAllowedScratch = scratchRoots.some(
+    const insideAllowedScratch =
+      path === ipcWarmupPath || scratchRoots.some((root) => isPathInsideBoundary(path, root));
+    const insideDialogGrant = dialogWritableRoots.some((root) => isPathInsideBoundary(path, root));
+    const insideAdmittedProject = admittedProjectRoots.some(
       (root) => path !== root && isPathInsideBoundary(path, root)
     );
-    const insideDialogGrant = dialogWritableRoots.some((root) => isPathInsideBoundary(path, root));
     const insideExtraRoot = extraRoots.some((root) => isPathInsideBoundary(path, root));
     if (
       isPathInsideBoundary(managedRoot, path) ||
       rows.some((row) => isPathInsideBoundary(row.root, path)) ||
       (isPathInsideBoundary(path, managedRoot) && owners.length !== 1) ||
       (isPathInsideBoundary(path, appDataRoot) && owners.length === 0 && !insideAllowedScratch) ||
-      (owners.length === 0 && !insideAllowedScratch && !insideDialogGrant && !insideExtraRoot)
+      (owners.length === 0 &&
+        !insideAllowedScratch &&
+        !insideDialogGrant &&
+        !insideAdmittedProject &&
+        !insideExtraRoot)
     )
       deny();
     for (const owner of owners) {

@@ -265,7 +265,7 @@ describe('handleGroup', () => {
     await expect(electron.handlers.get('demo:pair')!(subEvent, 'a', 'b')).rejects.toThrow(
       /main frame/i
     );
-    await expect(electron.handlers.get('app:getVersion')!(subEvent)).rejects.toThrow(/main frame/i);
+    expect(() => electron.handlers.get('app:getVersion')!(subEvent)).toThrow(/main frame/i);
 
     for (const listener of electron.mainListeners.get('demo:reported') ?? []) {
       listener(subEvent, true);
@@ -278,9 +278,7 @@ describe('handleGroup', () => {
     await expect(electron.handlers.get('demo:pair')!(mainEvent, 'a', 'b')).rejects.toThrow(
       /untrusted sender/i
     );
-    await expect(electron.handlers.get('app:getVersion')!(mainEvent)).rejects.toThrow(
-      /untrusted sender/i
-    );
+    expect(() => electron.handlers.get('app:getVersion')!(mainEvent)).toThrow(/untrusted sender/i);
 
     const trustedFrame = { url: 'https://trusted.local/' };
     const trustedEvent = {
@@ -288,7 +286,7 @@ describe('handleGroup', () => {
       senderFrame: trustedFrame,
     };
     await expect(electron.handlers.get('demo:pair')!(trustedEvent, 'x', 'y')).resolves.toBe('xy');
-    await expect(electron.handlers.get('app:getVersion')!(trustedEvent)).resolves.toBe('1.0.0');
+    expect(electron.handlers.get('app:getVersion')!(trustedEvent)).toBe('1.0.0');
   });
 });
 

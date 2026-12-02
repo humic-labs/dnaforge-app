@@ -12,6 +12,7 @@ import {
 import type { PixiPresentedFrame } from './types';
 
 import { useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import 'pixi.js/unsafe-eval';
 import { Application } from 'pixi.js';
 import {
   PixiStadiumRenderer,
