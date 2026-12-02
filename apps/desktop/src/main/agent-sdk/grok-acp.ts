@@ -701,9 +701,9 @@ export function grokSessionUpdateAsTraceEvent(
     visibility: 'diagnostic',
   };
   if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
-    display = { kind: 'assistant_text', title: 'Grok', text: update.content.text };
+    display = { kind: 'assistant_text', title: 'Grok', text: update.content.text, textDelta: true };
   } else if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
-    display = { kind: 'reasoning', title: 'Reasoning', text: update.content.text };
+    display = { kind: 'reasoning', title: 'Reasoning', text: update.content.text, textDelta: true };
   } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
     display = {
       kind: update.kind === 'execute' ? 'command' : update.kind === 'edit' ? 'file_change' : 'tool',
@@ -753,7 +753,6 @@ export function grokSessionUpdateAsTraceEvent(
 
 interface GrokTextRun {
   id: string;
-  text: string;
 }
 
 interface RememberedGrokTool {
@@ -786,12 +785,10 @@ export function createGrokSessionTraceProjector(
           'grok-message',
           messageRunNumber
         );
-        messageRun.text += update.content.text;
         const event = grokSessionUpdateAsTraceEvent(notification, sequence, versions);
         return {
           ...event,
           providerItemId: messageRun.id,
-          display: publicAgentTraceDisplay({ ...event.display, text: messageRun.text }),
         };
       }
       if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
@@ -801,12 +798,10 @@ export function createGrokSessionTraceProjector(
           'grok-thought',
           thoughtRunNumber
         );
-        thoughtRun.text += update.content.text;
         const event = grokSessionUpdateAsTraceEvent(notification, sequence, versions);
         return {
           ...event,
           providerItemId: thoughtRun.id,
-          display: publicAgentTraceDisplay({ ...event.display, text: thoughtRun.text }),
         };
       }
 
@@ -831,9 +826,9 @@ function continueGrokTextRun(
 ): GrokTextRun {
   const explicitId = messageId?.trim() || null;
   if (explicitId) {
-    return current?.id === explicitId ? current : { id: explicitId, text: '' };
+    return current?.id === explicitId ? current : { id: explicitId };
   }
-  return current ?? { id: `${prefix}-${runNumber}`, text: '' };
+  return current ?? { id: `${prefix}-${runNumber}` };
 }
 
 function rememberGrokTool(
