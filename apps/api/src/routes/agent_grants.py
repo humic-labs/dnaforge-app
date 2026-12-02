@@ -8,7 +8,7 @@ import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
 from pydantic import BaseModel, Field
@@ -17,6 +17,12 @@ from starlette.responses import JSONResponse
 from ..capability_policy import MANAGED_OPERATION_CAPABILITIES
 from ..concurrency.renderer_bridge import RENDERER_TOOL_SPECS
 from ..control_plane import get_control_plane_store, new_uuid7
+from ..control_plane.grant_classification import (
+    GrantKind,
+    GrantOrigin,
+    classify_grant_origin,
+    coerce_grant_kind,
+)
 from ..external.contract import Capability
 from ..external_access_observation import (
     committed_grant_observation,
@@ -38,9 +44,6 @@ router = APIRouter(
     dependencies=[Depends(require_human_operation_authority)],
 )
 
-GrantKind = Literal["in-app", "stdio-mcp", "http-api-key"]
-GrantOrigin = Literal["app", "tool-key", "local-mcp", "dev-test"]
-KNOWN_GRANT_ORIGINS: set[str] = {"app", "tool-key", "local-mcp", "dev-test"}
 DEFAULT_GRANT_PAGE_SIZE = 200
 LOCAL_MCP_GRANT_LIFETIME = timedelta(hours=12)
 
@@ -381,47 +384,20 @@ def _grant_from_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _coerce_kind(value: Any, grant_id: str) -> GrantKind:
-    if grant_id == os.environ.get("DNAFORGE_MCP_AGENT_IDENTITY"):
-        return "in-app"
-    if value in {"in-app", "stdio-mcp", "http-api-key"}:
-        return value
-    if grant_id.startswith("agent_http_"):
-        return "http-api-key"
-    return "stdio-mcp"
+    return coerce_grant_kind(
+        value,
+        grant_id,
+        managed_identity_id=os.environ.get("DNAFORGE_MCP_AGENT_IDENTITY"),
+    )
 
 
 def _coerce_origin(row: dict[str, Any], kind: GrantKind, grant_id: str) -> GrantOrigin:
-    value = row.get("origin")
-    if isinstance(value, str) and value in KNOWN_GRANT_ORIGINS:
-        return value
-    if _is_development_identity(row, kind, grant_id):
-        return "dev-test"
-    if kind == "in-app":
-        return "app"
-    if kind == "http-api-key":
-        return "tool-key"
-    return "local-mcp"
-
-
-def _is_development_identity(
-    row: dict[str, Any], kind: GrantKind, grant_id: str
-) -> bool:
-    if row.get("origin") == "dev-test":
-        return True
-    if kind in {"in-app", "http-api-key"}:
-        return False
-    label = row.get("label")
-    candidates = [grant_id.lower()]
-    if isinstance(label, str):
-        candidates.append(label.strip().lower())
-    exact = {"local-agent", "test-agent", "smoke-agent"}
-    prefixes = ("dna82-", "dna114-", "harness-", "smoke-", "test-")
-    needles = ("-e2e", "e2e", "harness", "smoke")
-    return any(
-        candidate in exact
-        or candidate.startswith(prefixes)
-        or any(needle in candidate for needle in needles)
-        for candidate in candidates
+    return classify_grant_origin(
+        grant_id,
+        label=row.get("label") if isinstance(row.get("label"), str) else None,
+        kind=kind,
+        origin=row.get("origin"),
+        managed_identity_id=os.environ.get("DNAFORGE_MCP_AGENT_IDENTITY"),
     )
 
 

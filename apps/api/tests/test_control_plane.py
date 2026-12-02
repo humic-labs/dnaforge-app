@@ -2,7 +2,16 @@
 
 import sqlite3
 
-from src.control_plane import ControlPlaneStore, new_uuid7
+from src.control_plane import (
+    CURRENT_SCHEMA_VERSION,
+    AgentActionAuditStore,
+    AgentGrantStore,
+    ControlPlaneStore,
+    ExternalResourceCacheStore,
+    ManagedOperationStore,
+    NativeDocumentJournalStore,
+    new_uuid7,
+)
 
 
 def test_control_plane_migrates_existing_agent_action_before_creating_job_index(
@@ -423,3 +432,54 @@ def test_uuid7_is_valid_uuid_string():
     value = new_uuid7()
     assert len(value) == 36
     assert value[14] == "7"
+
+
+def test_control_plane_uses_numbered_user_version_migrations_and_drops_plugin_identity(
+    tmp_path,
+):
+    database = tmp_path / "legacy-plugin.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.executescript("""
+        CREATE TABLE agent_identity (
+          id TEXT PRIMARY KEY,
+          parent_human_identity_id TEXT NOT NULL,
+          scope_json TEXT NOT NULL,
+          expires_at TEXT,
+          revoked INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE plugin_identity (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL
+        );
+        INSERT INTO agent_identity (id, parent_human_identity_id, scope_json, revoked)
+        VALUES ('smoke-legacy', 'local-human', '[]', 0);
+        """)
+    connection.commit()
+    connection.close()
+
+    store = ControlPlaneStore(database)
+    store.initialize()
+    assert store.schema_version() == CURRENT_SCHEMA_VERSION
+    assert isinstance(store.grants, AgentGrantStore)
+    assert isinstance(store.audit, AgentActionAuditStore)
+    assert isinstance(store.external_cache, ExternalResourceCacheStore)
+    assert isinstance(store.operations, ManagedOperationStore)
+    assert isinstance(store.native_documents, NativeDocumentJournalStore)
+
+    tables = {
+        row[0]
+        for row in store._conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+    assert "plugin_identity" not in tables
+
+    migrated_row = store.get_agent_identity("smoke-legacy")
+    assert migrated_row is not None
+    assert migrated_row["origin"] == "dev-test"
+
+    store.ensure_agent_identity("test-created", scope=["debug.echo"], kind="stdio-mcp")
+    created_row = store.get_agent_identity("test-created")
+    assert created_row is not None
+    assert created_row["origin"] == "dev-test"
+    store.close()
