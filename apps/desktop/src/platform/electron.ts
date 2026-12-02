@@ -49,6 +49,7 @@ import {
   conversationLedgerContract,
   dbContract,
   dialogContract,
+  entityReconcileContract,
   fileAssociationsContract,
   fsContract,
   fsInlineReferenceTargetContract,
@@ -839,6 +840,7 @@ export const electronBridge: PlatformBridge = {
   db: forwardGroup(dbContract, () => api().db),
   importReview: forwardGroup(importReviewContract, () => api().importReview),
   entityDiscovery: forwardGroup(entityDiscoveryContract, () => api().entityDiscovery),
+  entityReconcile: forwardGroup(entityReconcileContract, () => api().entityReconcile),
   notebook: forwardGroup(notebookContract, () => api().notebook),
   administration: forwardGroup(administrationContract, () => api().administration),
   lims: {

@@ -82,6 +82,7 @@ import { fsPackagesContract } from './fs-packages.contract';
 import { convertFileSrcContract } from './convert-file-src.contract';
 import { runtimeProvenanceContract } from './runtime-provenance.contract';
 import { diagnosticsContract } from './diagnostics.contract';
+import { entityReconcileContract } from './entity-reconcile.contract';
 
 export const ipcContracts = [
   comparisonSourcesContract,
@@ -167,6 +168,7 @@ export const ipcContracts = [
   convertFileSrcContract,
   runtimeProvenanceContract,
   diagnosticsContract,
+  entityReconcileContract,
 ] as const;
 export {
   comparisonSourcesContract,
@@ -238,6 +240,7 @@ export {
   convertFileSrcContract,
   runtimeProvenanceContract,
   diagnosticsContract,
+  entityReconcileContract,
 };
 export type IpcContracts = typeof ipcContracts;
 export type IpcContractsDeclareDisjointMethods = AssertTrue<DisjointGroups<IpcContracts>>;

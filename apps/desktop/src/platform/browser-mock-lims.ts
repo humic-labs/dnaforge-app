@@ -223,6 +223,10 @@ export function createBrowserMockLimsBridge(
       },
       getIdSchemes: async () => [],
       listSchemas: async () => [],
+      resetRegistry: async () => {
+        resetBrowserMockLimsState();
+        return { cleared: true, entityCount: 0 };
+      },
     }
   );
 }

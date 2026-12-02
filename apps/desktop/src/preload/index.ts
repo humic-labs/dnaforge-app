@@ -179,6 +179,7 @@ import { fsPackagesContract } from '../shared/ipc/fs-packages.contract';
 import { convertFileSrcContract } from '../shared/ipc/convert-file-src.contract';
 import { runtimeProvenanceContract } from '../shared/ipc/runtime-provenance.contract';
 import { diagnosticsContract } from '../shared/ipc/diagnostics.contract';
+import { entityReconcileContract } from '../shared/ipc/entity-reconcile.contract';
 
 const runtimeProfile: RuntimeProfile = Object.freeze(
   createElectronRuntimeProfile(process.argv, process.env)
@@ -298,6 +299,7 @@ const api = {
 
   importReview: createClient(importReviewContract),
   entityDiscovery: createClient(entityDiscoveryContract),
+  entityReconcile: createClient(entityReconcileContract),
   notebook: createClient(notebookContract),
   administration: createClient(administrationContract),
   lims: { ...createClient(limsContract), ...createClient(primerArtifactContract) },

@@ -541,6 +541,9 @@ export interface PlatformBridge {
   entityDiscovery: import('../shared/ipc/contract').ClientOf<
     typeof import('../shared/ipc/entity-discovery.contract').entityDiscoveryContract
   >;
+  entityReconcile?: import('../shared/ipc/contract').ClientOf<
+    typeof import('../shared/ipc/entity-reconcile.contract').entityReconcileContract
+  >;
   notebook: {
     migrateLegacyProjectFiles(request: {
       workspaceRoot: string;

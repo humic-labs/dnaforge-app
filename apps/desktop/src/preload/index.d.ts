@@ -320,6 +320,7 @@ import type { referenceAssetsContract } from '../shared/ipc/reference-assets.con
 import type { hostedAiGatewayContract } from '../shared/ipc/hosted-ai-gateway.contract';
 import type { fsPackagesContract } from '../shared/ipc/fs-packages.contract';
 import type { runtimeProvenanceContract } from '../shared/ipc/runtime-provenance.contract';
+import type { entityReconcileContract } from '../shared/ipc/entity-reconcile.contract';
 import type { SaveAllResult } from '../shared/save-all-result';
 export type { GenomeOpenIntent, GenomeOpenSource, GenomeSessionShell, GenomeTrackDescriptor };
 
@@ -543,6 +544,7 @@ export interface ElectronAPI {
   administration: ClientOf<typeof administrationContract>;
   importReview: ClientOf<typeof importReviewContract>;
   entityDiscovery: ClientOf<typeof entityDiscoveryContract>;
+  entityReconcile: ClientOf<typeof entityReconcileContract>;
   notebook: ClientOf<typeof notebookContract>;
   terminal: import('../shared/terminal-port').TerminalPort;
   startup: ClientOf<typeof startupContract>;
