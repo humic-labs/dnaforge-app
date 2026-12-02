@@ -12,6 +12,11 @@ import {
 } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon, SpinnerIcon } from '../../components/icons/glyphs';
+import {
+  isActiveLinkedItemRecoveryState,
+  isActiveProgressMigrationState,
+  isLocalImportFailureRun,
+} from '../../shared/benchling-migration';
 import type { BenchlingMigrationRunView } from '../../shared/benchling-migration-ipc';
 import {
   isProtectedImportReplacementPath,
@@ -34,30 +39,8 @@ import type { MigrationInitialView } from './migration-session-selection';
 import type { BenchlingMigrationWizardBridge } from './types';
 import { useBenchlingMigrationWizard } from './useBenchlingMigrationWizard';
 
-const ACTIVE_PROGRESS_STATES = new Set<BenchlingMigrationRunView['state']>([
-  'export_pending',
-  'downloading',
-  'parsing',
-  'offline_resolution',
-  'targeted_reads',
-  'projecting',
-  'validating',
-]);
-
-const ACTIVE_LINKED_ITEM_RECOVERY_STATES = new Set<
-  NonNullable<BenchlingMigrationRunView['linkedItemRecovery']>['state']
->(['copying', 'parsing', 'awaiting_conflict_resolution', 'reconciling', 'validating']);
-
 const BACKGROUND_MIGRATION_NOTICE =
   'Migration continues in the background and resumes automatically after DNAForge restarts. Track it in Settings → Migrations.';
-
-function isLocalImportFailure(run: BenchlingMigrationRunView | null): boolean {
-  return (
-    run?.scope.acquisition === 'local_bundle' &&
-    (run.state === 'failed' ||
-      (run.state === 'action_required' && run.lastError?.blocking === true))
-  );
-}
 
 export function BenchlingMigrationWizard({
   bridge,
@@ -89,7 +72,7 @@ export function BenchlingMigrationWizard({
   const { view, loading, pendingAction, error } = wizard;
   const run = view.run;
   const report = view.report;
-  const localImportFailure = isLocalImportFailure(run);
+  const localImportFailure = isLocalImportFailureRun(run);
   const [openingWorkspace, setOpeningWorkspace] = useState(false);
   const openingWorkspaceRef = useRef(false);
   const [openingError, setOpeningError] = useState<UserMessage | null>(null);
@@ -112,11 +95,7 @@ export function BenchlingMigrationWizard({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeRequestedRef = useRef(false);
   const addToast = useToastStore((state) => state.addToast);
-  const linkedItemImportIsActive =
-    run?.linkedItemRecovery !== null &&
-    run?.linkedItemRecovery !== undefined &&
-    run.linkedItemRecovery.state !== 'completed' &&
-    run.linkedItemRecovery.state !== 'failed';
+  const linkedItemImportIsActive = isActiveLinkedItemRecoveryState(run?.linkedItemRecovery?.state);
   const migrationWorkIsBlockingClose =
     pendingAction === 'create' ||
     pendingAction === 'retry_without_file' ||
@@ -126,12 +105,10 @@ export function BenchlingMigrationWizard({
     pendingAction === 'create' ||
     pendingAction === 'retry_without_file' ||
     (run !== null &&
-      (ACTIVE_PROGRESS_STATES.has(run.state) ||
+      (isActiveProgressMigrationState(run.state) ||
         isFinalizingNativeZipImport(run) ||
         (isLocalBundleRunView(run) && run.localBundleState === 'copying') ||
-        (run.linkedItemRecovery !== null &&
-          run.linkedItemRecovery !== undefined &&
-          ACTIVE_LINKED_ITEM_RECOVERY_STATES.has(run.linkedItemRecovery.state))));
+        isActiveLinkedItemRecoveryState(run.linkedItemRecovery?.state)));
   const closeLabel = migrationContinuesInBackground
     ? `Close migration details. ${BACKGROUND_MIGRATION_NOTICE}`
     : 'Close Benchling migration';
@@ -392,7 +369,7 @@ function WizardBody({
       />
     );
   }
-  if (isLocalImportFailure(run)) {
+  if (isLocalImportFailureRun(run)) {
     if (run.bestEffortRecoveryPending) return <ProgressStep run={run} canClose />;
     return <ImportFailureStep run={run} />;
   }
@@ -500,7 +477,7 @@ function WizardBody({
       />
     );
   }
-  if (ACTIVE_PROGRESS_STATES.has(run.state) || isFinalizingNativeZipImport(run)) {
+  if (isActiveProgressMigrationState(run.state) || isFinalizingNativeZipImport(run)) {
     return <ProgressStep run={run} report={view.report} canClose />;
   }
   if (run.state === 'action_required') {

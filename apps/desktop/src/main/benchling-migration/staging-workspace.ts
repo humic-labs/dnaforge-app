@@ -10,6 +10,7 @@ import {
   BENCHLING_MIGRATION_BUNDLE_VERSION,
   BENCHLING_MIGRATION_DESTINATION_INTEGRITY_VERSION,
   BENCHLING_MIGRATION_PROJECTION_VERSION,
+  doesLinkedItemRecoveryBlockUnlock,
   isValidationReportV2,
   isLocalNativeFolderZipInventory,
   migrationRunSourceIdentityHash,
@@ -286,8 +287,8 @@ export async function unlockMigrationWorkspace(input: {
     }
     const latestRecoveryAttempt = store.listLinkedItemRecoveryAttempts(run.id).at(-1);
     if (
-      (run.linkedItemRecovery && run.linkedItemRecovery.state !== 'completed') ||
-      (latestRecoveryAttempt && latestRecoveryAttempt.state !== 'completed')
+      doesLinkedItemRecoveryBlockUnlock(run.linkedItemRecovery?.state) ||
+      doesLinkedItemRecoveryBlockUnlock(latestRecoveryAttempt?.state)
     ) {
       throw new Error('Linked-item recovery must finish before this notebook can unlock.');
     }

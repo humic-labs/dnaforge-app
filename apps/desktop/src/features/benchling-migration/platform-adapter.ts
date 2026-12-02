@@ -1,4 +1,5 @@
 import type { PlatformBridge } from '../../platform';
+import { isActiveLinkedItemRecoveryState } from '../../shared/benchling-migration';
 import type {
   BenchlingMigrationReportView,
   BenchlingMigrationRunView,
@@ -284,13 +285,7 @@ export function createBenchlingMigrationWizardBridge(
 }
 
 function isActiveLinkedItemImport(run: BenchlingMigrationRunView): boolean {
-  const recovery = run.linkedItemRecovery;
-  return (
-    recovery !== null &&
-    recovery !== undefined &&
-    recovery.state !== 'completed' &&
-    recovery.state !== 'failed'
-  );
+  return isActiveLinkedItemRecoveryState(run.linkedItemRecovery?.state);
 }
 
 async function requireActiveRun(

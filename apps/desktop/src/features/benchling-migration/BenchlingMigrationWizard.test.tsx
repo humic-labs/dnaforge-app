@@ -1693,4 +1693,93 @@ describe('BenchlingMigrationWizard ZIP-only surface', () => {
     expect(screen.getByRole('button', { name: 'Cancel import' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Replace existing' })).not.toBeInTheDocument();
   });
+
+  it('queues a follow-up reconcile when a terminal progress event arrives during an in-flight reconcile', async () => {
+    const parsing = run('parsing');
+    const unlocked = run('unlocked', { unlockedAt: '2026-08-14T00:02:00.000Z' });
+    let notifyProgress: Parameters<BenchlingMigrationWizardBridge['subscribeProgress']>[1] = () =>
+      undefined;
+    let resolveSecondLoad!: (next: BenchlingMigrationWizardView) => void;
+    let loadCalls = 0;
+    const localBridge = bridge(view(parsing));
+    localBridge.load = vi.fn(async () => {
+      loadCalls += 1;
+      if (loadCalls === 1) return view(parsing);
+      if (loadCalls === 2) {
+        return new Promise<BenchlingMigrationWizardView>((resolve) => {
+          resolveSecondLoad = resolve;
+        });
+      }
+      return view(unlocked);
+    });
+    localBridge.subscribeProgress = vi.fn((_runId, callback) => {
+      notifyProgress = callback;
+      return () => undefined;
+    });
+
+    const { result } = renderHook(() => useBenchlingMigrationWizard(localBridge));
+    await waitFor(() => expect(result.current.view.run?.state).toBe('parsing'));
+
+    act(() => {
+      notifyProgress({
+        runId: parsing.id,
+        run: run('projecting'),
+        message: 'Projecting',
+        completedItems: 1,
+        totalItems: 2,
+        warnings: [],
+        sequence: 1,
+        emittedAt: 1,
+      });
+      notifyProgress({
+        runId: parsing.id,
+        run: unlocked,
+        message: 'Unlocked',
+        completedItems: 2,
+        totalItems: 2,
+        warnings: [],
+        sequence: 2,
+        emittedAt: 2,
+      });
+    });
+
+    await waitFor(() => expect(loadCalls).toBe(2));
+    act(() => {
+      resolveSecondLoad(view(run('projecting')));
+    });
+
+    await waitFor(() => expect(result.current.view.run?.state).toBe('unlocked'));
+    expect(loadCalls).toBe(3);
+  });
+
+  it('clears retryCreatedRunId when selectedRunId or startFresh changes', async () => {
+    const failed = run('failed', { id: 'run-failed' });
+    const retried = run('parsing', { id: 'run-retried' });
+    const other = run('unlocked', { id: 'run-other' });
+    const localBridge = bridge(view(failed));
+    localBridge.load = vi.fn(async (targetId?: string) => {
+      if (targetId === 'run-retried') return view(retried);
+      if (targetId === 'run-other') return view(other);
+      return view(failed);
+    });
+    localBridge.retryWithoutFailedFile = vi.fn(async () => view(retried));
+
+    const { result, rerender } = renderHook(
+      ({ selectedRunId, startFresh }: { selectedRunId?: string; startFresh?: boolean }) =>
+        useBenchlingMigrationWizard(localBridge, selectedRunId, startFresh),
+      { initialProps: { selectedRunId: 'run-failed' as string | undefined, startFresh: false } }
+    );
+    await waitFor(() => expect(result.current.view.run?.id).toBe('run-failed'));
+
+    await act(async () => {
+      await result.current.retryWithoutFailedFile();
+    });
+    expect(result.current.view.run?.id).toBe('run-retried');
+
+    rerender({ selectedRunId: 'run-other', startFresh: false });
+    await waitFor(() => expect(result.current.view.run?.id).toBe('run-other'));
+
+    rerender({ selectedRunId: undefined, startFresh: true });
+    await waitFor(() => expect(result.current.view.run).toBeNull());
+  });
 });

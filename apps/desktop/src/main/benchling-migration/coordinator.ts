@@ -16,7 +16,11 @@ import {
   importDecisionAnswersPending,
   type ImportDecision,
 } from '../../shared/benchling-import-decision';
-import { isLocalExportFolderSourceRef } from '../../shared/benchling-migration';
+import {
+  isActiveLinkedItemRecoveryState,
+  isActiveProgressMigrationState,
+  isLocalExportFolderSourceRef,
+} from '../../shared/benchling-migration';
 import type {
   BenchlingMigrationCoordinatorProgress,
   BenchlingMigrationLifecycleEvent,
@@ -97,15 +101,6 @@ import {
 const AUTO_RESUME_RETRY_DELAY_MS = 1_000;
 const PROJECTION_CONTRACT_START_OVER_DISPOSITION =
   'start_new_migration_select_original_export' as const;
-const RESTART_RECOVERABLE_STATES = new Set<MigrationRun['state']>([
-  'export_pending',
-  'downloading',
-  'parsing',
-  'offline_resolution',
-  'targeted_reads',
-  'projecting',
-  'validating',
-]);
 
 export type BenchlingMigrationCoordinatorDeps = {
   globalDb: Database.Database;
@@ -270,7 +265,7 @@ export class LocalBenchlingMigrationCoordinator {
       this.scheduleAutomaticRestartResume(run);
       return run;
     }
-    if (!RESTART_RECOVERABLE_STATES.has(run.state)) return run;
+    if (!isActiveProgressMigrationState(run.state)) return run;
 
     const store = this.openStore(run.workspacePath);
     let recovered: MigrationRun;
@@ -283,7 +278,7 @@ export class LocalBenchlingMigrationCoordinator {
       if (isAutomaticRestartResume(durable)) {
         recovered = durable;
         shouldSchedule = true;
-      } else if (!RESTART_RECOVERABLE_STATES.has(durable.state)) {
+      } else if (!isActiveProgressMigrationState(durable.state)) {
         recovered = durable;
       } else {
         recovered = transitionMigrationRun(durable, 'paused', this.now(), {
@@ -2435,18 +2430,12 @@ function isAutomaticRestartResume(run: MigrationRun): boolean {
   return (
     run.state === 'paused' &&
     run.lastError?.code === 'migration_interrupted' &&
-    run.resumeState !== null &&
-    RESTART_RECOVERABLE_STATES.has(run.resumeState)
+    isActiveProgressMigrationState(run.resumeState)
   );
 }
 
 function isActiveLinkedItemRecovery(run: MigrationRun): boolean {
-  return Boolean(
-    run.linkedItemRecovery &&
-    ['copying', 'parsing', 'awaiting_conflict_resolution', 'reconciling', 'validating'].includes(
-      run.linkedItemRecovery.state
-    )
-  );
+  return isActiveLinkedItemRecoveryState(run.linkedItemRecovery?.state);
 }
 
 function isLocalBundleScope(scope: MigrationRun['scope']): boolean {
