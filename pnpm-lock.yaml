@@ -79,6 +79,9 @@ patchedDependencies:
   '@openai/codex-sdk@0.144.5':
     hash: dsjognbkpv6wkhakdo2eaypukm
     path: patches/@openai__codex-sdk@0.144.5.patch
+  '@posthog/cli@0.19.0':
+    hash: fo5yb67iecgvnmufthkysrq57m
+    path: patches/@posthog__cli@0.19.0.patch
   '@xterm/addon-webgl@0.19.0':
     hash: ibpjre3c7du3mw4o2old2lzwhy
     path: patches/@xterm__addon-webgl@0.19.0.patch
@@ -134,7 +137,7 @@ importers:
         version: 1.58.2
       '@posthog/cli':
         specifier: 0.19.0
-        version: 0.19.0
+        version: 0.19.0(patch_hash=fo5yb67iecgvnmufthkysrq57m)
       '@smithy/service-error-classification':
         specifier: 4.3.1
         version: 4.3.1
@@ -14558,7 +14561,7 @@ snapshots:
 
   '@popperjs/core@2.11.8': {}
 
-  '@posthog/cli@0.19.0':
+  '@posthog/cli@0.19.0(patch_hash=fo5yb67iecgvnmufthkysrq57m)':
     dependencies:
       detect-libc: 2.1.2
 

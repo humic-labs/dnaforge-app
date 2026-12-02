@@ -149,7 +149,8 @@
       "zod@3.25.76": "patches/zod@3.25.76.patch",
       "zod@4.6.6": "patches/zod@4.6.6.patch",
       "electron@45.1.0": "patches/electron@45.1.0.patch",
-      "@electron/asar@3.4.1": "patches/@electron__asar@3.4.1.patch"
+      "@electron/asar@3.4.1": "patches/@electron__asar@3.4.1.patch",
+      "@posthog/cli@0.19.0": "patches/@posthog__cli@0.19.0.patch"
     }
   },
   "overrides": {
