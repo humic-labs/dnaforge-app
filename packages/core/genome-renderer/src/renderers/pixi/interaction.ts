@@ -1136,7 +1136,10 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       return;
     }
 
-    if (isTrackHitConsumed(e)) return;
+    if (isTrackHitConsumed(e)) {
+      cancelGesture();
+      return;
+    }
     plog('pointerup', { x: e.clientX, y: e.clientY, isDragging });
     markHoverDirty();
     if (isDragging && activeBackbonePart) {

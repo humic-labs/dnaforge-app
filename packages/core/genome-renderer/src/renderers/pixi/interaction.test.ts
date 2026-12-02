@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { markTrackHitConsumed } from './shared/track-hit-consumption';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import {
   dispatchNativeWheel,
@@ -1970,6 +1971,27 @@ describe('setupInteraction selection clearing', () => {
       canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 46, clientY: 10 }));
       canvas.dispatchEvent(new MouseEvent('pointerup', { clientX: 46, clientY: 10 }));
       expect(state.highlightRange).toEqual([30, 46]);
+    } finally {
+      interaction.cleanup();
+      canvas.remove();
+    }
+  });
+
+  it('ends the pending drag when a track consumes the pointer release', () => {
+    const canvas = document.createElement('canvas');
+    document.body.appendChild(canvas);
+    const state = makeState({ highlightRange: [3, 7], retainRangeOnPointerTap: true });
+    const interaction = setupInteraction(canvas, state);
+    interaction.genomeLength = 100;
+    interaction.screenToBp = (x) => x;
+    try {
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: 30, clientY: 10 }));
+      const release = new MouseEvent('pointerup', { clientX: 30, clientY: 10 });
+      markTrackHitConsumed(release);
+      canvas.dispatchEvent(release);
+      canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 60, clientY: 10, buttons: 0 }));
+      expect(state.highlightRange).toEqual([3, 7]);
+      expect(interaction.isDragging).toBe(false);
     } finally {
       interaction.cleanup();
       canvas.remove();
