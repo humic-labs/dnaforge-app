@@ -1271,13 +1271,12 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     if (!model || !model.trim()) {
       throw new Error('Model name cannot be empty');
     }
-    const currentProvider =
-      get().assistantRoute?.kind === 'provider' ? get().assistantRoute.provider : get().provider;
+    const route = get().assistantRoute;
+    const currentProvider = route?.kind === 'provider' ? route.provider : get().provider;
     if (isProviderModelRetired(currentProvider, model)) {
       throw new Error(`Model "${model}" is no longer available for ${currentProvider}`);
     }
     const routeRequestId = ++_assistantRouteRequestId;
-    const route = get().assistantRoute;
     observeModelPreference(
       route,
       'select',

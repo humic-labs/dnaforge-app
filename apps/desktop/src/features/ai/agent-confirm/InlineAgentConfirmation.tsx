@@ -386,30 +386,28 @@ export function InlineAgentConfirmationHost({
 
   if (!pendingEntry || !isPresenter) return null;
 
-  if (pendingEntry.kind === 'user-input' && pendingEntry.request.approval) {
-    const userInputRequest = pendingEntry.request;
-    const approval = userInputRequest.approval;
-    return (
-      <AgentApprovalCard
-        requestId={userInputRequest.requestId}
-        title={approval.title}
-        detail={toOptionalUserMessage(approval.detail)}
-        command={approval.command}
-        paths={approval.paths}
-        ruleLabel={approval.rule.label}
-        ruleMessage={approval.rule.catalogMessage}
-        onChoose={(choice) =>
-          respondToCurrentUserInput(userInputRequest.requestId, {
-            outcome: 'submitted',
-            answers: { [AGENT_APPROVAL_QUESTION_ID]: { selectedOptionIds: [choice] } },
-          })
-        }
-      />
-    );
-  }
-
   if (pendingEntry.kind === 'user-input') {
     const userInputRequest = pendingEntry.request;
+    const approval = userInputRequest.approval;
+    if (approval) {
+      return (
+        <AgentApprovalCard
+          requestId={userInputRequest.requestId}
+          title={approval.title}
+          detail={toOptionalUserMessage(approval.detail)}
+          command={approval.command}
+          paths={approval.paths}
+          ruleLabel={approval.rule.label}
+          ruleMessage={approval.rule.catalogMessage}
+          onChoose={(choice) =>
+            respondToCurrentUserInput(userInputRequest.requestId, {
+              outcome: 'submitted',
+              answers: { [AGENT_APPROVAL_QUESTION_ID]: { selectedOptionIds: [choice] } },
+            })
+          }
+        />
+      );
+    }
     return (
       <InlineAgentQuestion
         request={userInputRequest}
