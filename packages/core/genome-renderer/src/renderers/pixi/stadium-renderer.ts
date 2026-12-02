@@ -666,7 +666,7 @@ export class PixiStadiumRenderer {
       state.width > 2 * STADIUM_MIN_PADDING_PX &&
       stadiumGeometryHeight(state) > 2 * STADIUM_MIN_PADDING_PX
     ) {
-      const overview = this.computeFrameForState(state, this.getMinZoom(state));
+      const overview = this.computeFrameForState(state, this.computeMinimumZoom(state));
       await this.annotationOverlay.prepareRetainedOverview(overview.layout, overview.pixelsPerBp);
     }
   }
