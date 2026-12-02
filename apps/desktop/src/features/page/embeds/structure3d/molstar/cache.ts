@@ -104,6 +104,200 @@ export const viewerCache = new Map<string, CachedViewer>();
 
 export const pendingCreations = new Set<string>();
 
+export type ViewerCacheLoadResolution =
+  | { status: 'ready'; cached: CachedViewer }
+  | { status: 'error'; cached: CachedViewer; error: string }
+  | { status: 'evicted'; reason: string }
+  | { status: 'failed'; error: string };
+
+interface ManagedPendingCreation {
+  readonly promise: Promise<ViewerCacheLoadResolution>;
+  readonly insertedListeners: Set<(cached: CachedViewer) => void>;
+  settled: boolean;
+  settle: (resolution: ViewerCacheLoadResolution) => void;
+  markInserted: (cached: CachedViewer) => void;
+}
+
+const managedPendingCreations = new Map<string, ManagedPendingCreation>();
+const externalCacheWaiters = new Map<string, Set<(resolution: ViewerCacheLoadResolution) => void>>();
+const externalCacheInsertListeners = new Map<string, Set<(cached: CachedViewer) => void>>();
+
+function notifyExternalCacheInsert(key: string, cached: CachedViewer): void {
+  const listeners = externalCacheInsertListeners.get(key);
+  if (!listeners) return;
+  externalCacheInsertListeners.delete(key);
+  for (const listener of listeners) listener(cached);
+}
+
+function notifyExternalCacheWaiters(key: string, resolution: ViewerCacheLoadResolution): void {
+  externalCacheInsertListeners.delete(key);
+  const waiters = externalCacheWaiters.get(key);
+  if (!waiters) return;
+  externalCacheWaiters.delete(key);
+  for (const waiter of waiters) waiter(resolution);
+}
+
+export interface PendingViewerCreationHandle {
+  readonly promise: Promise<ViewerCacheLoadResolution>;
+  markInserted: (cached: CachedViewer) => void;
+  settle: (resolution: ViewerCacheLoadResolution) => void;
+  fail: (error: string, reason: string) => void;
+}
+
+export function beginPendingCreation(
+  key: string,
+  reason: string
+): PendingViewerCreationHandle {
+  recordPendingCreationAdd(key, reason);
+  let resolvePromise!: (resolution: ViewerCacheLoadResolution) => void;
+  const promise = new Promise<ViewerCacheLoadResolution>((resolve) => {
+    resolvePromise = resolve;
+  });
+  const entry: ManagedPendingCreation = {
+    promise,
+    insertedListeners: new Set(),
+    settled: false,
+    settle: (resolution) => {
+      if (entry.settled) return;
+      entry.settled = true;
+      if (managedPendingCreations.get(key) === entry) {
+        managedPendingCreations.delete(key);
+      }
+      entry.insertedListeners.clear();
+      resolvePromise(resolution);
+      notifyExternalCacheWaiters(key, resolution);
+    },
+    markInserted: (cached) => {
+      if (entry.settled) return;
+      const listeners = Array.from(entry.insertedListeners);
+      entry.insertedListeners.clear();
+      for (const listener of listeners) listener(cached);
+      notifyExternalCacheInsert(key, cached);
+    },
+  };
+  managedPendingCreations.set(key, entry);
+  return {
+    promise,
+    markInserted: entry.markInserted,
+    settle: entry.settle,
+    fail: (error: string, failReason: string) => {
+      recordPendingCreationDelete(key, failReason);
+      entry.settle({ status: 'failed', error });
+    },
+  };
+}
+
+export function waitForViewerCacheSettlement(
+  key: string,
+  options?: {
+    onInserted?: (cached: CachedViewer) => void;
+    signal?: AbortSignal;
+  }
+): Promise<ViewerCacheLoadResolution> {
+  if (options?.signal?.aborted) {
+    return Promise.resolve({ status: 'evicted', reason: 'aborted' });
+  }
+  const initialCached = viewerCache.get(key);
+  if (initialCached && !initialCached.isLoading) {
+    return Promise.resolve(
+      initialCached.error
+        ? { status: 'error', cached: initialCached, error: initialCached.error }
+        : { status: 'ready', cached: initialCached }
+    );
+  }
+  if (!initialCached && !pendingCreations.has(key)) {
+    return Promise.resolve({ status: 'evicted', reason: 'missing' });
+  }
+  if (initialCached && initialCached.isLoading) {
+    options?.onInserted?.(initialCached);
+  }
+
+  const managed = managedPendingCreations.get(key);
+  if (managed) {
+    return new Promise<ViewerCacheLoadResolution>((resolve) => {
+      let finished = false;
+      const finish = (resolution: ViewerCacheLoadResolution) => {
+        if (finished) return;
+        finished = true;
+        if (options?.onInserted) managed.insertedListeners.delete(options.onInserted);
+        options?.signal?.removeEventListener('abort', onAbort);
+        resolve(resolution);
+      };
+      const onAbort = () => finish({ status: 'evicted', reason: 'aborted' });
+      options?.signal?.addEventListener('abort', onAbort, { once: true });
+      if (!initialCached && options?.onInserted) {
+        managed.insertedListeners.add(options.onInserted);
+      }
+      void managed.promise.then(finish);
+    });
+  }
+
+  return new Promise<ViewerCacheLoadResolution>((resolve) => {
+    let finished = false;
+    let notifiedCached: CachedViewer | undefined = initialCached;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    const onInsert = (cached: CachedViewer) => {
+      if (finished || notifiedCached === cached) return;
+      notifiedCached = cached;
+      options?.onInserted?.(cached);
+    };
+    const cleanup = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      const waiters = externalCacheWaiters.get(key);
+      if (waiters) {
+        waiters.delete(finish);
+        if (waiters.size === 0) externalCacheWaiters.delete(key);
+      }
+      const inserts = externalCacheInsertListeners.get(key);
+      if (inserts) {
+        inserts.delete(onInsert);
+        if (inserts.size === 0) externalCacheInsertListeners.delete(key);
+      }
+      options?.signal?.removeEventListener('abort', onAbort);
+    };
+    const finish = (resolution: ViewerCacheLoadResolution) => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      resolve(resolution);
+    };
+    const onAbort = () => finish({ status: 'evicted', reason: 'aborted' });
+    options?.signal?.addEventListener('abort', onAbort, { once: true });
+
+    const waiters = externalCacheWaiters.get(key) ?? new Set();
+    waiters.add(finish);
+    externalCacheWaiters.set(key, waiters);
+
+    if (options?.onInserted) {
+      const inserts = externalCacheInsertListeners.get(key) ?? new Set();
+      inserts.add(onInsert);
+      externalCacheInsertListeners.set(key, inserts);
+    }
+
+    pollTimer = setInterval(() => {
+      const current = viewerCache.get(key);
+      if (!current) {
+        if (!pendingCreations.has(key)) {
+          finish({ status: 'evicted', reason: 'missing' });
+        }
+        return;
+      }
+      if (current.isLoading) {
+        onInsert(current);
+        return;
+      }
+      finish(
+        current.error
+          ? { status: 'error', cached: current, error: current.error }
+          : { status: 'ready', cached: current }
+      );
+    }, 50);
+  });
+}
+
 export const PANE_RENDERER_HOST_RELEASE_GRACE_MS = 1_500;
 const cachedViewerLeaseCounts = new Map<string, number>();
 const cachedViewerDisposalTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -319,6 +513,15 @@ export function deleteCachedViewer(key: string, reason: string = 'deleteCachedVi
     if (cached.rendererHostActivation)
       invalidateRendererHostActivations(cached.rendererHostActivation);
   }
+  if (pendingCreations.has(key)) {
+    recordPendingCreationDelete(key, `deleteCachedViewer:${reason}`);
+  }
+  const managed = managedPendingCreations.get(key);
+  if (managed) {
+    managed.settle({ status: 'evicted', reason });
+  } else {
+    notifyExternalCacheWaiters(key, { status: 'evicted', reason });
+  }
   try {
     plugin?.dispose();
   } catch {}
@@ -381,6 +584,14 @@ export function recordCacheInsert(key: string, value: CachedViewer): void {
     value
   );
   enforceCacheLimit(MAX_CACHE_SIZE, key);
+  if (viewerCache.get(key) === value) {
+    const managed = managedPendingCreations.get(key);
+    if (managed) {
+      managed.markInserted(value);
+    } else {
+      notifyExternalCacheInsert(key, value);
+    }
+  }
 }
 
 export function getViewerCacheKey(structureKey: string, viewerInstanceId?: string): string {
@@ -1070,6 +1281,14 @@ export function clearViewerCache(reason: string = 'clearViewerCache'): void {
   cachedViewerLeaseCounts.clear();
   activeViewerHandles.clear();
   pendingCreations.clear();
+  for (const managed of Array.from(managedPendingCreations.values())) {
+    managed.settle({ status: 'evicted', reason });
+  }
+  managedPendingCreations.clear();
+  for (const key of Array.from(externalCacheWaiters.keys())) {
+    notifyExternalCacheWaiters(key, { status: 'evicted', reason });
+  }
+  externalCacheInsertListeners.clear();
 }
 
 export function dumpCacheState(): void {

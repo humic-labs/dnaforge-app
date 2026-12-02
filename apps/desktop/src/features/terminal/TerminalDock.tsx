@@ -173,11 +173,11 @@ export function TerminalDock({
   const paneWaiters = useRef(
     new Map<
       string,
-      {
+      Set<{
         resolve(handle: TerminalPaneHandle): void;
         reject(error: Error): void;
         timer: ReturnType<typeof setTimeout>;
-      }
+      }>
     >()
   );
   const executionQueue = useRef<Promise<void>>(Promise.resolve());
@@ -233,11 +233,13 @@ export function TerminalDock({
   const ready = useCallback((id: string, handle: TerminalPaneHandle | null) => {
     if (handle) {
       handles.current.set(id, handle);
-      const waiter = paneWaiters.current.get(id);
-      if (waiter) {
-        clearTimeout(waiter.timer);
+      const waiters = paneWaiters.current.get(id);
+      if (waiters) {
         paneWaiters.current.delete(id);
-        waiter.resolve(handle);
+        for (const waiter of waiters) {
+          clearTimeout(waiter.timer);
+          waiter.resolve(handle);
+        }
       }
     } else handles.current.delete(id);
   }, []);
@@ -272,18 +274,30 @@ export function TerminalDock({
     const existing = handles.current.get(id);
     if (existing) return Promise.resolve(existing);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        paneWaiters.current.delete(id);
-        reject(new Error('The terminal view did not become ready.'));
-      }, 10_000);
-      paneWaiters.current.set(id, { resolve, reject, timer });
+      const waiter = {
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          const waiters = paneWaiters.current.get(id);
+          if (waiters) {
+            waiters.delete(waiter);
+            if (waiters.size === 0) paneWaiters.current.delete(id);
+          }
+          reject(new Error('The terminal view did not become ready.'));
+        }, 10_000),
+      };
+      const waiters = paneWaiters.current.get(id) ?? new Set();
+      waiters.add(waiter);
+      paneWaiters.current.set(id, waiters);
     });
   }, []);
   useEffect(
     () => () => {
-      for (const waiter of paneWaiters.current.values()) {
-        clearTimeout(waiter.timer);
-        waiter.reject(new Error('The terminal window closed.'));
+      for (const waiters of paneWaiters.current.values()) {
+        for (const waiter of waiters) {
+          clearTimeout(waiter.timer);
+          waiter.reject(new Error('The terminal window closed.'));
+        }
       }
       paneWaiters.current.clear();
     },
@@ -396,8 +410,12 @@ export function TerminalDock({
 
   useEffect(() => {
     if (!port) return;
+    type TerminalPortEvent = Parameters<Parameters<typeof port.subscribe>[0]>[0];
     let cancelled = false;
-    const unsubscribe = port.subscribe((event) => {
+    let hydrated = false;
+    const bufferedEvents: TerminalPortEvent[] = [];
+
+    const notifyExitIfNeeded = (event: TerminalPortEvent) => {
       if (event.kind === 'changed' && event.notifyExit) {
         useToastStore.getState().addRichToast({
           definition: 'terminal-shell-exited',
@@ -408,6 +426,10 @@ export function TerminalDock({
           }),
         });
       }
+    };
+
+    const applyLiveEvent = (event: TerminalPortEvent) => {
+      notifyExitIfNeeded(event);
       if (event.kind === 'changed')
         setSessions((current) =>
           current.map((session) => (session.id === event.session.id ? event.session : session))
@@ -441,6 +463,15 @@ export function TerminalDock({
         ]);
         setActiveId(ids[0] ?? null);
       }
+    };
+
+    const unsubscribe = port.subscribe((event) => {
+      if (cancelled) return;
+      if (!hydrated) {
+        bufferedEvents.push(event);
+        return;
+      }
+      applyLiveEvent(event);
     });
     void Promise.all([
       port.list(),
@@ -450,7 +481,7 @@ export function TerminalDock({
     ])
       .then(([existing, available, configuration, policy]) => {
         if (cancelled) return;
-        setSessions(existing);
+        let nextSessions = [...existing];
         setProfiles(available);
         setProfileId(configuration.defaultProfileId ?? available[0]?.id ?? '');
         let layout: {
@@ -463,7 +494,7 @@ export function TerminalDock({
         try {
           layout = JSON.parse(localStorage.getItem(storageKey) ?? '{}') ?? {};
         } catch {}
-        const ids = new Set(existing.map((session) => session.id));
+        const ids = new Set(nextSessions.map((session) => session.id));
         const assigned = new Set<string>();
         const restored: SavedTerminalGroup[] = [];
         if (Array.isArray(layout.groups))
@@ -488,31 +519,81 @@ export function TerminalDock({
           }
         const remaining = [...ids].filter((id) => !assigned.has(id));
         for (const id of remaining) restored.push({ id, sessions: [id] });
-        const migrated = migrateTerminalGroupViews(restored, layout.presentation, floatingGroupId);
-        setGroups(migrated);
-        setActiveByView(
+        let nextGroups = migrateTerminalGroupViews(restored, layout.presentation, floatingGroupId);
+        let nextActiveByView: Record<string, string> =
           layout.activeByView && typeof layout.activeByView === 'object'
             ? Object.fromEntries(
                 Object.entries(layout.activeByView).filter(
                   ([, id]) => typeof id === 'string' && ids.has(id)
                 )
               )
-            : {}
-        );
-        setActiveId(
-          layout.activeId && ids.has(layout.activeId) ? layout.activeId : (existing[0]?.id ?? null)
-        );
+            : {};
+        let nextActiveId: string | null =
+          layout.activeId && ids.has(layout.activeId)
+            ? layout.activeId
+            : (nextSessions[0]?.id ?? null);
+
+        for (const event of bufferedEvents) {
+          notifyExitIfNeeded(event);
+          if (event.kind === 'changed') {
+            nextSessions = nextSessions.map((session) =>
+              session.id === event.session.id ? event.session : session
+            );
+          } else if (event.kind === 'removed') {
+            const removed = new Set(event.ids);
+            nextSessions = nextSessions.filter((session) => !removed.has(session.id));
+            nextGroups = nextGroups
+              .map((group) => ({
+                ...group,
+                sessions: group.sessions.filter((id) => !removed.has(id)),
+              }))
+              .filter((group) => group.sessions.length > 0);
+            nextActiveByView = Object.fromEntries(
+              Object.entries(nextActiveByView).filter(([, id]) => !removed.has(id))
+            );
+            if (nextActiveId && removed.has(nextActiveId)) {
+              nextActiveId = nextSessions[0]?.id ?? null;
+            }
+          } else if (event.kind === 'added') {
+            const addedIds = event.sessions.map((session) => session.id);
+            nextSessions = [
+              ...nextSessions.filter((session) => !addedIds.includes(session.id)),
+              ...event.sessions,
+            ];
+            nextGroups = [
+              ...nextGroups
+                .map((group) => ({
+                  ...group,
+                  sessions: group.sessions.filter((id) => !addedIds.includes(id)),
+                }))
+                .filter((group) => group.id !== event.groupId && group.sessions.length > 0),
+              {
+                id: event.groupId ?? addedIds[0]!,
+                sessions: addedIds,
+                viewId: floatingGroupId ?? event.groupId ?? addedIds[0]!,
+              },
+            ];
+            nextActiveId = addedIds[0] ?? nextActiveId;
+          }
+        }
+        bufferedEvents.length = 0;
+
+        setSessions(nextSessions);
+        setGroups(nextGroups);
+        setActiveByView(nextActiveByView);
+        setActiveId(nextActiveId);
         if (!floatingGroupId) {
           const canvas = useCanvasStore.getState();
           const panel = canvas.focusedPanelId ? canvas.panels[canvas.focusedPanelId] : undefined;
           const previousTab = panel?.activeTabId;
           const selected =
-            migrated.find((group) => group.sessions.includes(layout.activeId ?? '')) ?? migrated[0];
-          for (const group of migrated) {
+            nextGroups.find((group) => group.sessions.includes(nextActiveId ?? '')) ??
+            nextGroups[0];
+          for (const group of nextGroups) {
             const viewId = terminalGroupViewId(group);
             if (!canvas.findTab('terminal', viewId)) {
               const title =
-                existing.find((session) => session.id === group.sessions[0])?.title ?? 'Shell';
+                nextSessions.find((session) => session.id === group.sessions[0])?.title ?? 'Shell';
               canvas.openInFocusedPanel('terminal', viewId, `Terminal: ${title}`);
             }
           }
@@ -537,6 +618,7 @@ export function TerminalDock({
               canvas.setActiveTab(panel.id, (background ?? previousTab)!);
           }
         }
+        hydrated = true;
         setInitialized(true);
       })
       .catch(report);
@@ -547,7 +629,8 @@ export function TerminalDock({
   }, [port, report, storageKey, floatingGroupId]);
 
   useEffect(() => {
-    if (initialized)
+    if (!initialized) return;
+    try {
       localStorage.setItem(
         storageKey,
         JSON.stringify({
@@ -557,17 +640,26 @@ export function TerminalDock({
           activeByView,
         })
       );
+    } catch {}
   }, [initialized, groups, activeId, activeByView, storageKey]);
   useEffect(() => {
     if (!port) return;
-    return subscribeTerminalProfilesChanged(() => {
+    let cancelled = false;
+    const unsubscribe = subscribeTerminalProfilesChanged(() => {
       void Promise.all([port.profiles(), port.profileConfiguration()])
         .then(([available, configuration]) => {
+          if (cancelled) return;
           setProfiles(available);
           setProfileId(configuration.defaultProfileId ?? available[0]?.id ?? '');
         })
-        .catch(report);
+        .catch((error) => {
+          if (!cancelled) report(error);
+        });
     });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [port, report]);
 
   const create = useCallback(
@@ -621,6 +713,23 @@ export function TerminalDock({
     [port, initialized, sessions, groups, activeId, defaultCwd, profileId, report, floatingGroupId]
   );
 
+  const openerStateRef = useRef({
+    initialized,
+    busy,
+    activeId,
+    groups,
+    create,
+    waitForPane,
+  });
+  openerStateRef.current = {
+    initialized,
+    busy,
+    activeId,
+    groups,
+    create,
+    waitForPane,
+  };
+
   useEffect(
     () =>
       registerTerminalViewOpener(async (request) => {
@@ -629,21 +738,22 @@ export function TerminalDock({
             'TERMINAL_UNAVAILABLE',
             'Open terminals from the main desktop window.'
           );
-        if (!initialized || busy || pendingCreate.current)
+        const current = openerStateRef.current;
+        if (!current.initialized || current.busy || pendingCreate.current)
           throw new TerminalOpeningError(
             'TERMINAL_NOT_READY',
             'The terminal is busy or still loading.',
             { retriable: true }
           );
-        const parentId = request.parentSessionId ?? activeId;
-        const parent = groups.find((group) => group.sessions.includes(parentId ?? ''));
+        const parentId = request.parentSessionId ?? current.activeId;
+        const parent = current.groups.find((group) => group.sessions.includes(parentId ?? ''));
         if ((request.mode !== 'tab' || request.parentSessionId) && !parent)
           throw new TerminalOpeningError(
             'TERMINAL_PARENT_NOT_FOUND',
             'The parent terminal is not open in this window.'
           );
         const viewId = request.mode === 'tab' ? crypto.randomUUID() : terminalGroupViewId(parent!);
-        const session = await create(
+        const session = await current.create(
           request.mode === 'split',
           request.cwd,
           parentId,
@@ -657,7 +767,7 @@ export function TerminalDock({
             { stateChanged: 'unknown' }
           );
         try {
-          const pane = await waitForPane(session.id);
+          const pane = await openerStateRef.current.waitForPane(session.id);
           const deadline = Date.now() + 10_000;
           let activated = false;
           while (Date.now() < deadline) {
@@ -691,7 +801,7 @@ export function TerminalDock({
           );
         }
       }),
-    [port, floatingGroupId, initialized, busy, activeId, groups, create, waitForPane]
+    [port, floatingGroupId]
   );
 
   useEffect(() => {
