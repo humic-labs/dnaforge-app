@@ -65,11 +65,34 @@ function circle(data, width, pane, ring) {
   return { left, right, center: (left + right) / 2 };
 }
 
+function capturedRingColor(reference, captured, width, pane, sourceColor) {
+  const colors = new Map();
+  let samples = 0;
+  for (let y = Math.ceil(pane.y + 50); y < Math.floor(pane.y + pane.height - 48); y++) {
+    for (let x = Math.ceil(pane.x + 1); x < Math.floor(pane.x + pane.width - 1); x++) {
+      const i = 3 * (y * width + x);
+      if (!sourceColor.every((v, channel) => reference[i + channel] === v)) continue;
+      const rgb = captured.readUIntBE(i, 3);
+      colors.set(rgb, (colors.get(rgb) ?? 0) + 1);
+      samples++;
+    }
+  }
+  const [rgb, count] = [...colors].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
+  const color = [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
+  assert(samples >= 500 && count > samples / 2, 'Settled capture lacks a matching map ring');
+  assert(
+    color.every((v, i) => Math.abs(v - sourceColor[i]) <= 16),
+    'Unexpected map ring color'
+  );
+  return color;
+}
+
 let cdp;
 try {
   const provenance = await page.evaluate(() => window.electronAPI.runtime.getProvenance());
   assert.equal(realpathSync(provenance.projectRoot), root);
   assert.equal(realpathSync(provenance.userDataPath), path.join(session, 'profile'));
+  await page.waitForFunction(() => typeof window.__test?.closeAllTabs === 'function');
   report.provenance = provenance;
   const entry = page.locator(
     '[data-testid=file-tree-item][data-entry-path=' +
@@ -112,7 +135,13 @@ try {
       el.addEventListener(
         type,
         (e) => {
-          window.__coldSplitInput[type] = performance.timeOrigin + e.timeStamp;
+          const monotonic = performance.now();
+          const wall = Date.now();
+          window.__coldSplitInput.clockOffsetMs ??= wall - (performance.timeOrigin + monotonic);
+          window.__coldSplitInput[type] =
+            performance.timeOrigin + e.timeStamp + window.__coldSplitInput.clockOffsetMs;
+          window.__coldSplitInput[type + 'ClockOffsetMs'] =
+            wall - (performance.timeOrigin + monotonic);
         },
         { capture: true, once: true }
       );
@@ -137,6 +166,16 @@ try {
   assert(settled, 'Expected a visible gray pUC19 source ring');
   const center = pane.x + pane.width / 2;
   assert(Math.abs(settled.center - center) <= 2, 'Settled circle is off center');
+  const lastFrame = report.frames.at(-1);
+  assert(lastFrame && lastFrame.time > report.input.click, 'No settled screencast frame');
+  const recordedRing = capturedRingColor(
+    final,
+    await pixels(lastFrame.name, width),
+    width,
+    pane,
+    ring
+  );
+  report.recordedRing = recordedRing;
   const before = await pixels('map-only.png', width);
   const firstComposed = (data) => text.filter((i) => baseInk(data, i)).length / text.length;
   assert(firstComposed(before) < 0.1, 'Map-only screenshot already contains the wrapped base rows');
@@ -145,7 +184,7 @@ try {
     .sort((a, b) => a.time - b.time)) {
     const data = await pixels(frame.name, width);
     const rowCoverage = firstComposed(data);
-    const painted = circle(data, width, pane, ring);
+    const painted = circle(data, width, pane, recordedRing);
     const xError = painted ? painted.center - center : null;
     const circleReady =
       painted !== null &&
