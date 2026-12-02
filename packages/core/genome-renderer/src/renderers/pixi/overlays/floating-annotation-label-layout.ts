@@ -317,6 +317,8 @@ export function floatingLabelOutwardAnchor(
 }
 
 const OBSTACLE_BUCKET_PX = 64;
+const MAX_REPAIR_ANCHOR_DISTANCE_PX =
+  FLOATING_LABEL_MAX_LEADER_PX + FLOATING_LABEL_TEXT_GAP_PX + FLOATING_LABEL_TERMINAL_TICK_PX;
 
 function bucketObstaclesByX(
   obstacles: readonly FloatingAnnotationLabelObstacle[]
@@ -420,48 +422,40 @@ function calloutLeader(
   bounds: FloatingLabelBounds
 ): FloatingAnnotationLabelLeader {
   const labelIsRightOfAnchor = labelCenter.x >= anchor.x;
-  const horizontalEnd = {
-    x: labelIsRightOfAnchor
-      ? bounds.xMin - FLOATING_LABEL_TEXT_GAP_PX
-      : bounds.xMax + FLOATING_LABEL_TEXT_GAP_PX,
-    y: labelCenter.y,
-  };
-  const horizontalElbow = {
-    x: horizontalEnd.x + (labelIsRightOfAnchor ? -1 : 1) * FLOATING_LABEL_TERMINAL_TICK_PX,
-    y: horizontalEnd.y,
-  };
-  const horizontal: FloatingAnnotationLabelLeader = {
-    attachment: labelIsRightOfAnchor ? 'left' : 'right',
-    start: anchor,
-    elbow: horizontalElbow,
-    end: horizontalEnd,
-    length:
-      Math.hypot(horizontalElbow.x - anchor.x, horizontalElbow.y - anchor.y) +
-      FLOATING_LABEL_TERMINAL_TICK_PX,
-  };
-
+  const horizontalEndX = labelIsRightOfAnchor
+    ? bounds.xMin - FLOATING_LABEL_TEXT_GAP_PX
+    : bounds.xMax + FLOATING_LABEL_TEXT_GAP_PX;
+  const horizontalElbowX =
+    horizontalEndX + (labelIsRightOfAnchor ? -1 : 1) * FLOATING_LABEL_TERMINAL_TICK_PX;
+  const horizontalLength =
+    Math.hypot(horizontalElbowX - anchor.x, labelCenter.y - anchor.y) +
+    FLOATING_LABEL_TERMINAL_TICK_PX;
   const labelIsBelowAnchor = labelCenter.y >= anchor.y;
   const verticalEndY = labelIsBelowAnchor
     ? bounds.yMin - FLOATING_LABEL_TEXT_GAP_PX
     : bounds.yMax + FLOATING_LABEL_TEXT_GAP_PX;
   const verticalElbowY =
     verticalEndY + (labelIsBelowAnchor ? -1 : 1) * FLOATING_LABEL_TERMINAL_TICK_PX;
-  const verticalEnd = { x: verticalTickX(anchor.x, bounds), y: verticalEndY };
-  const verticalElbow = { x: verticalEnd.x, y: verticalElbowY };
-  const vertical: FloatingAnnotationLabelLeader = {
-    attachment: labelIsBelowAnchor ? 'top' : 'bottom',
-    start: anchor,
-    elbow: verticalElbow,
-    end: verticalEnd,
-    length:
-      Math.hypot(verticalElbow.x - anchor.x, verticalElbow.y - anchor.y) +
-      FLOATING_LABEL_TERMINAL_TICK_PX,
-  };
-
   const centeredVerticalLength =
     Math.hypot(labelCenter.x - anchor.x, verticalElbowY - anchor.y) +
     FLOATING_LABEL_TERMINAL_TICK_PX;
-  return centeredVerticalLength < horizontal.length ? vertical : horizontal;
+  if (centeredVerticalLength < horizontalLength) {
+    const x = verticalTickX(anchor.x, bounds);
+    return {
+      attachment: labelIsBelowAnchor ? 'top' : 'bottom',
+      start: anchor,
+      elbow: { x, y: verticalElbowY },
+      end: { x, y: verticalEndY },
+      length: Math.hypot(x - anchor.x, verticalElbowY - anchor.y) + FLOATING_LABEL_TERMINAL_TICK_PX,
+    };
+  }
+  return {
+    attachment: labelIsRightOfAnchor ? 'left' : 'right',
+    start: anchor,
+    elbow: { x: horizontalElbowX, y: labelCenter.y },
+    end: { x: horizontalEndX, y: labelCenter.y },
+    length: horizontalLength,
+  };
 }
 
 function insidePane(
@@ -1144,16 +1138,23 @@ export function floatingAnnotationVisibleLeaderSegments(
   return visible;
 }
 
+interface RepairSlotCache {
+  readonly clearances: Map<number, number>;
+  readonly slots: FloatingAnnotationLabelSlot[];
+}
+
 const repairSlotsByOptions = new WeakMap<
   readonly FloatingAnnotationLabelPlacementOption[],
-  readonly FloatingAnnotationLabelSlot[]
+  RepairSlotCache
 >();
 const MAX_REPAIR_ATTEMPTS_PER_FRAME = 512;
-const MAX_REPAIR_ANCHOR_DISTANCE_PX =
-  FLOATING_LABEL_MAX_LEADER_PX + FLOATING_LABEL_TEXT_GAP_PX + FLOATING_LABEL_TERMINAL_TICK_PX;
 
 const REPAIR_SLOT_ORDER = FLOATING_LABEL_TANGENT_STEPS.flatMap((tangentStep) =>
-  Array.from({ length: REPAIR_OUTWARD_ROW_COUNT }, (_, outwardRow) => ({ outwardRow, tangentStep }))
+  Array.from({ length: REPAIR_OUTWARD_ROW_COUNT }, (_, outwardRow) => ({
+    outwardRow,
+    tangentStep,
+    outwardClearance: 0,
+  }))
 ).sort(
   (left, right) =>
     Math.abs(left.tangentStep) +
@@ -1163,22 +1164,29 @@ const REPAIR_SLOT_ORDER = FLOATING_LABEL_TANGENT_STEPS.flatMap((tangentStep) =>
     left.tangentStep - right.tangentStep
 );
 
-function repairSlots(
-  candidate: FloatingAnnotationLabelCandidate
-): readonly FloatingAnnotationLabelSlot[] {
+function repairSlots(candidate: FloatingAnnotationLabelCandidate): RepairSlotCache {
   const cached = repairSlotsByOptions.get(candidate.placementOptions);
   if (cached) return cached;
-  const clearanceByStep = new Map<number, number>();
+  const clearances = new Map<number, number>();
   for (const option of candidate.placementOptions) {
-    clearanceByStep.set(option.tangentStep, option.outwardClearance);
+    clearances.set(option.tangentStep, option.outwardClearance);
   }
-  const slots = REPAIR_SLOT_ORDER.map(({ outwardRow, tangentStep }) => ({
-    outwardRow,
-    tangentStep,
-    outwardClearance: clearanceByStep.get(tangentStep) ?? 0,
-  }));
-  repairSlotsByOptions.set(candidate.placementOptions, slots);
-  return slots;
+  const cache = { clearances, slots: [] };
+  repairSlotsByOptions.set(candidate.placementOptions, cache);
+  return cache;
+}
+
+function repairSlotAt(
+  cache: RepairSlotCache,
+  index: number,
+  outwardClearance: number
+): FloatingAnnotationLabelSlot {
+  const cached = cache.slots[index];
+  if (cached) return cached;
+  const slot = REPAIR_SLOT_ORDER[index];
+  const resolved = Object.is(outwardClearance, 0) ? slot : { ...slot, outwardClearance };
+  cache.slots[index] = resolved;
+  return resolved;
 }
 
 interface SlotAttempt {
@@ -1186,6 +1194,7 @@ interface SlotAttempt {
   readonly x: number;
   readonly y: number;
   readonly bounds: FloatingLabelBounds;
+  readonly leader: FloatingAnnotationLabelLeader;
   readonly outsideRunway: boolean;
   readonly blockers: ReadonlySet<string> | null;
 }
@@ -1206,8 +1215,8 @@ export function planFloatingAnnotationLabels(
     candidate: FloatingAnnotationLabelCandidate,
     outward: FloatingLabelPoint,
     slot: FloatingAnnotationLabelSlot,
-    collectAllBlockers: boolean
-  ): SlotAttempt => {
+    assigned: boolean
+  ): SlotAttempt | null => {
     const tangentX = -outward.y;
     const tangentY = outward.x;
     const labelNormalHalfExtent =
@@ -1227,40 +1236,54 @@ export function planFloatingAnnotationLabels(
       yMin: y - candidate.textHeight / 2,
       yMax: y + candidate.textHeight / 2,
     };
-    if (!insideRunway(bounds, viewport)) {
-      return { slot, x, y, bounds, outsideRunway: true, blockers: null };
+    const outsideRunway = !insideRunway(bounds, viewport);
+    if (
+      !assigned &&
+      (outsideRunway || (slot.outwardRow >= OUTWARD_ROW_COUNT && !insidePane(bounds, viewport)))
+    ) {
+      return null;
     }
-    const ownBodyOwner = `body:${candidate.featureId}`;
-    let blockers: Set<string> | null = null;
+    if (!assigned) {
+      const dx = Math.max(0, bounds.xMin - candidate.anchor.x, candidate.anchor.x - bounds.xMax);
+      const dy = Math.max(0, bounds.yMin - candidate.anchor.y, candidate.anchor.y - bounds.yMax);
+      if (dx * dx + dy * dy > MAX_REPAIR_ANCHOR_DISTANCE_PX ** 2) return null;
+    }
     const firstBucket = Math.floor(bounds.xMin / OBSTACLE_BUCKET_PX);
     const lastBucket = Math.floor(bounds.xMax / OBSTACLE_BUCKET_PX);
-    for (let bucket = firstBucket; bucket <= lastBucket; bucket += 1) {
-      const placed = placedBuckets.get(bucket);
-      if (placed) {
+    let blockers: Set<string> | null = null;
+    if (!outsideRunway) {
+      for (let bucket = firstBucket; bucket <= lastBucket; bucket += 1) {
+        const placed = placedBuckets.get(bucket);
+        if (!placed) continue;
         for (const obstacle of placed) {
+          if (bucket !== firstBucket && obstacle.xMin < bucket * OBSTACLE_BUCKET_PX) continue;
           if (!overlaps(bounds, obstacle)) continue;
+          if (!assigned) return null;
           (blockers ??= new Set()).add(obstacle.owner);
-          if (!collectAllBlockers) return { slot, x, y, bounds, outsideRunway: false, blockers };
         }
       }
+    }
+    const leader = calloutLeader(candidate.anchor, { x, y }, bounds);
+    if (!assigned && leader.length > FLOATING_LABEL_MAX_LEADER_PX) return null;
+    if (outsideRunway) return { slot, x, y, bounds, leader, outsideRunway, blockers };
+    const ownBodyOwner = `body:${candidate.featureId}`;
+    for (let bucket = firstBucket; bucket <= lastBucket; bucket += 1) {
       const members = obstacleBuckets.get(bucket);
       if (!members) continue;
       for (const obstacle of members) {
+        if (bucket !== firstBucket && obstacle.xMin < bucket * OBSTACLE_BUCKET_PX) continue;
         if (obstacle.owner === ownBodyOwner) continue;
         if (!floatingLabelBoundsHitObstacle(bounds, obstacle, outlineLookup)) continue;
+        if (!assigned) return null;
         (blockers ??= new Set()).add(obstacle.owner);
-        if (!collectAllBlockers) return { slot, x, y, bounds, outsideRunway: false, blockers };
       }
     }
-    return { slot, x, y, bounds, outsideRunway: false, blockers };
+    return { slot, x, y, bounds, leader, outsideRunway, blockers };
   };
-  const leaderFor = (candidate: FloatingAnnotationLabelCandidate, result: SlotAttempt) =>
-    calloutLeader(candidate.anchor, { x: result.x, y: result.y }, result.bounds);
   const place = (
     index: number,
     candidate: FloatingAnnotationLabelCandidate,
     chosen: SlotAttempt,
-    leader: FloatingAnnotationLabelLeader,
     testedSlotCount: number
   ): void => {
     decisionByIndex[index] = {
@@ -1272,7 +1295,7 @@ export function planFloatingAnnotationLabels(
       x: chosen.x,
       y: chosen.y,
       bounds: chosen.bounds,
-      leader,
+      leader: chosen.leader,
       slot: chosen.slot,
       testedSlotCount,
       assignmentOptions: candidate.placementOptions,
@@ -1295,7 +1318,6 @@ export function planFloatingAnnotationLabels(
     readonly candidate: FloatingAnnotationLabelCandidate;
     readonly outward: FloatingLabelPoint;
     readonly first: SlotAttempt | null;
-    readonly firstLeader: FloatingAnnotationLabelLeader | null;
   }> = [];
   ordered.forEach((candidate, index) => {
     const outward = normalized(candidate.outward);
@@ -1315,22 +1337,20 @@ export function planFloatingAnnotationLabels(
     }
     const assignedSlot = assignments.get(candidate.featureId);
     const first = assignedSlot ? attempt(candidate, outward, assignedSlot, true) : null;
-    const firstLeader = first ? leaderFor(candidate, first) : null;
     if (
       first &&
-      firstLeader &&
       !first.outsideRunway &&
       first.blockers === null &&
-      firstLeader.length <= FLOATING_LABEL_MAX_LEADER_PX
+      first.leader.length <= FLOATING_LABEL_MAX_LEADER_PX
     ) {
-      place(index, candidate, first, firstLeader, 1);
+      place(index, candidate, first, 1);
       return;
     }
-    pending.push({ index, candidate, outward, first, firstLeader });
+    pending.push({ index, candidate, outward, first });
   });
 
   let repairAttemptsRemaining = MAX_REPAIR_ATTEMPTS_PER_FRAME;
-  for (const { index, candidate, outward, first, firstLeader } of pending) {
+  for (const { index, candidate, outward, first } of pending) {
     let testedSlotCount = first ? 1 : 0;
     const anchorOnScreen =
       candidate.anchor.x >= 0 &&
@@ -1338,13 +1358,16 @@ export function planFloatingAnnotationLabels(
       candidate.anchor.y >= 0 &&
       candidate.anchor.y <= viewport.height;
     if (anchorOnScreen && !first?.outsideRunway && repairAttemptsRemaining > 0) {
-      let repaired: { result: SlotAttempt; leader: FloatingAnnotationLabelLeader } | null = null;
-      for (const slot of repairSlots(candidate)) {
+      let repaired: SlotAttempt | null = null;
+      const repairs = repairSlots(candidate);
+      for (let slotIndex = 0; slotIndex < REPAIR_SLOT_ORDER.length; slotIndex++) {
+        const { outwardRow, tangentStep } = REPAIR_SLOT_ORDER[slotIndex];
+        const outwardClearance = repairs.clearances.get(tangentStep) ?? 0;
         if (
           first &&
-          slot.outwardRow === first.slot.outwardRow &&
-          slot.tangentStep === first.slot.tangentStep &&
-          slot.outwardClearance === first.slot.outwardClearance
+          outwardRow === first.slot.outwardRow &&
+          tangentStep === first.slot.tangentStep &&
+          outwardClearance === first.slot.outwardClearance
         ) {
           continue;
         }
@@ -1353,48 +1376,45 @@ export function planFloatingAnnotationLabels(
         testedSlotCount += 1;
         const radialGap =
           LABEL_BODY_GAP_PX +
-          slot.outwardClearance * candidate.normalScale +
-          slot.outwardRow * OUTWARD_ROW_STEP_PX;
+          outwardClearance * candidate.normalScale +
+          outwardRow * OUTWARD_ROW_STEP_PX;
         if (radialGap > MAX_REPAIR_ANCHOR_DISTANCE_PX) continue;
+        const slot = repairSlotAt(repairs, slotIndex, outwardClearance);
         const result = attempt(candidate, outward, slot, false);
-        if (result.outsideRunway || result.blockers !== null) continue;
-        if (slot.outwardRow >= OUTWARD_ROW_COUNT && !insidePane(result.bounds, viewport)) continue;
-        const leader = leaderFor(candidate, result);
-        if (leader.length > FLOATING_LABEL_MAX_LEADER_PX) continue;
-        repaired = { result, leader };
+        if (!result) continue;
+        repaired = result;
         break;
       }
       if (repaired) {
-        place(index, candidate, repaired.result, repaired.leader, testedSlotCount);
+        place(index, candidate, repaired, testedSlotCount);
         continue;
       }
     }
-    decisionByIndex[index] =
-      first && firstLeader
-        ? {
-            featureId: candidate.featureId,
-            text: candidate.text,
-            anchor: candidate.anchor,
-            bodyBounds: candidate.bodyBounds,
-            status: 'rejected',
-            reason: first.outsideRunway ? 'outside-runway' : 'blocked-fixed-slot',
-            slot: first.slot,
-            plannedPlacement: { x: first.x, y: first.y, bounds: first.bounds, leader: firstLeader },
-            testedSlotCount,
-            blockers: first.blockers ? [...first.blockers].sort() : [],
-          }
-        : {
-            featureId: candidate.featureId,
-            text: candidate.text,
-            anchor: candidate.anchor,
-            bodyBounds: candidate.bodyBounds,
-            status: 'rejected',
-            reason: 'no-assignment',
-            slot: null,
-            testedSlotCount,
-            blockers: [],
-            assignmentOptions: candidate.placementOptions,
-          };
+    decisionByIndex[index] = first
+      ? {
+          featureId: candidate.featureId,
+          text: candidate.text,
+          anchor: candidate.anchor,
+          bodyBounds: candidate.bodyBounds,
+          status: 'rejected',
+          reason: first.outsideRunway ? 'outside-runway' : 'blocked-fixed-slot',
+          slot: first.slot,
+          plannedPlacement: { x: first.x, y: first.y, bounds: first.bounds, leader: first.leader },
+          testedSlotCount,
+          blockers: first.blockers ? [...first.blockers].sort() : [],
+        }
+      : {
+          featureId: candidate.featureId,
+          text: candidate.text,
+          anchor: candidate.anchor,
+          bodyBounds: candidate.bodyBounds,
+          status: 'rejected',
+          reason: 'no-assignment',
+          slot: null,
+          testedSlotCount,
+          blockers: [],
+          assignmentOptions: candidate.placementOptions,
+        };
   }
 
   return floatingAnnotationLabelPlanFromDecisions(
