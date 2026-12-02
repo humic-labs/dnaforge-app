@@ -20,7 +20,7 @@ from ...external.service import (
     StructureTooLarge,
     UnknownProvider,
 )
-from ...services.variant_queries import (
+from ...services.variant_query_errors import (
     VariantAssemblyMismatchError,
     VariantIndexError,
     VariantQueryError,
