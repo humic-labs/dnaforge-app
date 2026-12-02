@@ -216,7 +216,7 @@ async function activeLane(page, bamPath) {
   }, bamPath);
 }
 
-export async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) {
+async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) {
   const traceMarker = tracePrefix ? `${tracePrefix}-readiness-${receipt.index}` : undefined;
   receipt.evaluation = {
     startMs: performance.now(),
