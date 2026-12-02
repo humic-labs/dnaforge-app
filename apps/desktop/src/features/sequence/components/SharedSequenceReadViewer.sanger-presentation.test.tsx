@@ -1,12 +1,13 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   renderHook,
   waitFor,
   type RenderOptions,
 } from '@testing-library/react';
-import { StrictMode, useLayoutEffect, useMemo, type PropsWithChildren } from 'react';
+import { StrictMode, useLayoutEffect, useMemo, useState, type PropsWithChildren } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Application } from 'pixi.js';
 import type { Genome, IndexedPixiLinearRenderer, RenderState } from '@waypoint/genome-renderer';
@@ -479,6 +480,41 @@ async function mountViewer(
 }
 
 describe('Sanger read caller presentation', () => {
+  it('copies the selected forward row to its clipboard owner even without a document shortcut', async () => {
+    const loaded = await mountedRead();
+    const sequence = loaded.sequence;
+    const plasmid = { ...annotatedSequenceToParsedPlasmid(sequence), sequence: 'aGaTaC' };
+    const onCopyReference = vi.fn();
+    function Owner() {
+      const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+      return (
+        <SharedSequenceReadViewer
+          sequence={sequence}
+          plasmid={plasmid}
+          selection={selection}
+          onSelectionChange={setSelection}
+          onCopyReference={onCopyReference}
+          onReadTrackLayoutChange={noChange}
+          onViewportChange={noChange}
+          zoomPercent={100}
+        />
+      );
+    }
+    const f = await mountViewer(sequence, undefined, <Owner />);
+    try {
+      const canvas = document.createElement('canvas');
+      f.view.getByTestId('indexed-genome-webgl-map').appendChild(canvas);
+      vi.spyOn(f.renderer, 'getSequenceRowAt').mockReturnValue('forward');
+      fireEvent(canvas, new MouseEvent('pointerdown', { bubbles: true, clientY: 15, button: 0 }));
+      act(() => options().onSelectionChange?.(1, 4));
+      fireEvent.keyDown(canvas, { key: 'c', metaKey: true });
+      expect(onCopyReference).toHaveBeenCalledWith({ start: 1, end: 4 }, 'GaTa');
+    } finally {
+      f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
   it('joins the actual accepted read and fresh exact lane paint to its current-genome frame', async () => {
     const loaded = await mountedRead();
     boundary.clock.now = 2_000;

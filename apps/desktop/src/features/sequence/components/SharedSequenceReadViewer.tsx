@@ -120,6 +120,10 @@ interface SharedSequenceReadViewerProps {
   readonly selectedAnnotation?: AnnotationStateIdentity | null;
   readonly onSelectedAnnotationChange?: (annotation: AnnotationStateIdentity | null) => void;
   readonly onSelectionClear?: () => void;
+  readonly onCopyReference?: (
+    range: { start: number; end: number; wraps?: boolean },
+    bases: string
+  ) => void;
   readonly selectionSource?: 'before' | 'after';
   readonly onSelectionSourceChange?: (source: 'before' | 'after') => void;
   readonly onComparisonContextMenu?: (
@@ -209,6 +213,7 @@ export function SharedSequenceReadViewer({
   selectedAnnotation,
   onSelectedAnnotationChange,
   onSelectionClear,
+  onCopyReference,
   selectionSource = 'after',
   onSelectionSourceChange,
   onComparisonContextMenu,
@@ -787,6 +792,10 @@ export function SharedSequenceReadViewer({
           : source.slice(columns.start) + source.slice(0, columns.end + 1)
         ).replace(/-/g, '');
     if (!bases) return;
+    if (row === 'forward' && activePick.reference && onCopyReference) {
+      onCopyReference(activePick.reference, bases);
+      return;
+    }
     const text =
       row === 'secondary' && !query && !lane
         ? Array.from(bases, (base) => complementBase(base, scene?.genome.nucleicAcid)).join('')
@@ -1339,7 +1348,6 @@ export function SharedSequenceReadViewer({
       onKeyDownCapture={(event) => {
         if (
           activePick &&
-          (activePick.lane || activePick.row === 'secondary' || !activePick.reference) &&
           !event.shiftKey &&
           !event.altKey &&
           (event.metaKey || event.ctrlKey) &&

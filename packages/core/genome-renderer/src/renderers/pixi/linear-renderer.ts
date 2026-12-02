@@ -665,6 +665,18 @@ interface RetainedRulerTickTopology {
   readonly labels: readonly Text[];
 }
 
+function selectionSegments(
+  [start, end]: readonly [number, number],
+  length: number
+): Array<readonly [number, number]> {
+  return end < start
+    ? [
+        [start, length],
+        [0, end + 1],
+      ]
+    : [[start, Math.min(end + 1, length)]];
+}
+
 const TRACK_CLICK_SLOP_PX = 4;
 
 export class PixiLinearRenderer {
@@ -1956,6 +1968,10 @@ export class PixiLinearRenderer {
     this.drawRuler(state, viewStartBp, viewEndBp, bpPerPixel, layout);
     this._timings.sequence = performance.now() - t0;
 
+    t0 = performance.now();
+    this.drawHighlightAndCursor(state, path, layout, viewStartBp, bpPerPixel);
+    this._timings.highlight = performance.now() - t0;
+
     const registeredTrackPaintPending = this.renderRegisteredTracks(
       state,
       path,
@@ -1964,10 +1980,6 @@ export class PixiLinearRenderer {
       viewEndBp,
       registeredTrackZoneLayout
     );
-
-    t0 = performance.now();
-    this.drawHighlightAndCursor(state, path, layout, viewStartBp, bpPerPixel);
-    this._timings.highlight = performance.now() - t0;
 
     this.pileupGlobalGuideLayer.paint({
       columns: this.pileupGlobalGuideColumns,
@@ -2596,6 +2608,12 @@ export class PixiLinearRenderer {
           viewportBpRange,
           viewportWidthPx: state.width,
           viewportHeightPx: state.height,
+          selectionSegments:
+            typeof state.highlightRow === 'object' &&
+            state.highlightRow.trackId === track.id &&
+            state.highlightRange
+              ? selectionSegments(state.highlightRange, this.genome.length)
+              : undefined,
           contentClipTopPx: track.zone === 'above-legacy' ? 0 : this.scrollingBounds.y,
           layoutEntry: entry,
           containerTopPx,
@@ -2930,12 +2948,9 @@ export class PixiLinearRenderer {
     if (state.highlightRange) {
       const [rawStart, rawEnd] = state.highlightRange;
       const segments =
-        rawEnd < rawStart
-          ? [
-              [rawStart, this.genome.length],
-              [0, rawEnd + 1],
-            ]
-          : [[rawStart, Math.min(rawEnd + 1, this.genome.length)]];
+        typeof state.highlightRow === 'object'
+          ? []
+          : selectionSegments(state.highlightRange, this.genome.length);
       const edgeBoundaries = [rawStart, Math.min(rawEnd + 1, this.genome.length)];
 
       const bounds = this.selectionRowBounds(state.highlightRow, layout, hlTop, hlBot);
@@ -2944,9 +2959,13 @@ export class PixiLinearRenderer {
         const hlX1 = (start - viewStartBp) / bpPerPixel;
         const hlX2 = (endBoundary - viewStartBp) / bpPerPixel;
         if (hlX2 < -50 || hlX1 > state.width + 50) continue;
-        const graphics = typeof state.highlightRow === 'object' ? g : this.selectionGraphics;
-        graphics.rect(hlX1, bounds.top, Math.max(1, hlX2 - hlX1), bounds.bottom - bounds.top);
-        graphics.fill({
+        this.selectionGraphics.rect(
+          hlX1,
+          bounds.top,
+          Math.max(1, hlX2 - hlX1),
+          bounds.bottom - bounds.top
+        );
+        this.selectionGraphics.fill({
           color: theme.selectionFill,
           alpha: theme.selectionFillAlpha,
         });

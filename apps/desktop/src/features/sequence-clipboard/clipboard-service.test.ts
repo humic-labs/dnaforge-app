@@ -57,9 +57,9 @@ ORIGIN
     expect(fasta?.fragment.sequence).toBe('ACGTACGT');
     expect(fasta?.fragment.annotations).toEqual([]);
 
-    const plain = resolveSequenceClipboardText('ACGU RYSW');
+    const plain = resolveSequenceClipboardText('aCGu RySW');
     expect(plain?.format).toBe('plain-dna');
-    expect(plain?.fragment.sequence).toBe('ACGTRYSW');
+    expect(plain?.fragment.sequence).toBe('aCGtRySW');
   });
 
   it('updates rich state only after the system clipboard write succeeds', async () => {

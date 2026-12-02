@@ -45,9 +45,17 @@ const read: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {
   mixedCalls: new Map([[0, 'M']]),
 };
 
-function draw(data: typeof read, scale: number, offset = 0) {
+function draw(
+  data: typeof read,
+  scale: number,
+  offset = 0,
+  selectionSegments?: TrackPaintArgs['selectionSegments']
+) {
   const renderer = new ReadRenderer('chromatogram');
   const container = renderer.mount({ theme, chromosome });
+  const background = container.children[0] as Graphics;
+  const backgroundRect = vi.spyOn(background, 'rect');
+  const backgroundFill = vi.spyOn(background, 'fill');
   const marks = container.children[1] as Graphics;
   const markRect = vi.spyOn(marks, 'rect');
   const curves = container.children[2] as Graphics;
@@ -59,6 +67,7 @@ function draw(data: typeof read, scale: number, offset = 0) {
     chromosome,
     theme,
     data,
+    selectionSegments,
     pathMapper: {
       pixelsPerBp: scale,
       sequenceFontSize: 11,
@@ -71,8 +80,27 @@ function draw(data: typeof read, scale: number, offset = 0) {
     layoutEntry: { height: 138 },
     viewportBpRange: { start: 0, end: chromosome.length },
   } as TrackPaintArgs<SequenceReadTrackData>);
-  return { moveTo, lineTo, rect, markRect, diagnostics: renderer.getDiagnostics(container) };
+  return {
+    moveTo,
+    lineTo,
+    rect,
+    markRect,
+    backgroundRect,
+    backgroundFill,
+    diagnostics: renderer.getDiagnostics(container),
+  };
 }
+
+it('paints the selected columns in the background beneath the called letters, quality and peaks', () => {
+  const painted = draw(read, 8, 0, [[1, 2]]);
+  expect(painted.backgroundRect.mock.calls).toContainEqual([8, 0, 8, 138]);
+  expect(painted.backgroundFill).toHaveBeenCalledWith({
+    color: theme.selectionFill,
+    alpha: theme.selectionFillAlpha,
+  });
+  expect(painted.lineTo.mock.calls.length).toBeGreaterThan(0);
+  expect(painted.diagnostics).toMatchObject({ baseGlyphs: 2, qualityBars: 2 });
+});
 
 it('amplifies weak peaks and clips the strongest peaks inside their own band', () => {
   const normal = draw(read, 8);
