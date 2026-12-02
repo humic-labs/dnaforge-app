@@ -54,7 +54,7 @@ export function buildRendererCspHeader(options: { readonly isDev: boolean }): st
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https: blob: data:",
+    "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https: blob: data: waypoint-annotation-scene://artifact",
     "frame-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

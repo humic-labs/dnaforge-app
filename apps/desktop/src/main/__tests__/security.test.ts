@@ -177,6 +177,9 @@ describe('SAFE_EXTERNAL_PROTOCOLS', () => {
 });
 
 describe('renderer Content-Security-Policy', () => {
+  const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
+  const metaPolicy = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/)?.[1];
+
   it('enforces default-src, script-src, object-src, base-uri, and frame-ancestors in production', () => {
     const prod = buildRendererCspHeader({ isDev: false });
     expect(prod).toContain("default-src 'self'");
@@ -201,10 +204,20 @@ describe('renderer Content-Security-Policy', () => {
   });
 
   it('declares a strict meta CSP in index.html for packaged file:// loads', () => {
-    const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
     expect(html).toContain('http-equiv="Content-Security-Policy"');
     expect(html).toContain("default-src 'self'");
     expect(html).toContain("script-src 'self' 'wasm-unsafe-eval'");
     expect(html).toContain("object-src 'none'");
+  });
+
+  it.each([
+    ['development header', buildRendererCspHeader({ isDev: true })],
+    ['production header', buildRendererCspHeader({ isDev: false })],
+    ['packaged HTML', metaPolicy ?? ''],
+  ])('admits only the annotation artifact origin in the %s', (_surface, policy) => {
+    const annotationSources = (policy.match(/\bconnect-src\s+([^;]+)/)?.[1] ?? '')
+      .split(/\s+/)
+      .filter((source) => source.startsWith('waypoint-annotation-scene:'));
+    expect(annotationSources).toEqual(['waypoint-annotation-scene://artifact']);
   });
 });
