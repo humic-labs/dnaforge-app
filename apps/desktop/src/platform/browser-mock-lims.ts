@@ -14,7 +14,7 @@ import type { ProjectableEntitySchemaRevisionSnapshot } from '../shared/entity-s
 import { resolveEntityRecordFieldValues } from '../shared/entity-record';
 import { createRegistryQuery } from '../shared/registry-query';
 import type { PlatformBridge } from './types';
-import { createUnavailablePort } from './unavailable-bridge';
+import { createUnavailablePort, unavailableAsync } from './unavailable-bridge';
 
 const mockLimsEntities: LimsEntity[] = [];
 
@@ -223,6 +223,12 @@ export function createBrowserMockLimsBridge(
       },
       getIdSchemes: async () => [],
       listSchemas: async () => [],
+      linkEntities: unavailableAsync(
+        'LIMS operations require the DNAForge desktop runtime. (linkEntities)'
+      ),
+      replaceOutgoingRelationships: unavailableAsync(
+        'LIMS operations require the DNAForge desktop runtime. (replaceOutgoingRelationships)'
+      ),
       resetRegistry: async () => {
         resetBrowserMockLimsState();
         return { cleared: true, entityCount: 0 };
