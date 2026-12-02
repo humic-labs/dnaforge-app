@@ -44,6 +44,9 @@ export function useDocumentAvailability(
     let disposed = false;
     let attempt = 0;
     let running = false;
+    let runtimeBlocked = false;
+    let runtimeReady = false;
+    let readyRevision = 0;
     const watches = new Map<string, Promise<boolean>>();
     const update = (availability?: DocumentAvailability) =>
       setResult({ workspaceRoot, path, isPackage, refresh, availability });
@@ -66,6 +69,7 @@ export function useDocumentAvailability(
     };
     const check = () => {
       attempt++;
+      runtimeBlocked = false;
       update();
       if (running) return;
       running = true;
@@ -73,6 +77,7 @@ export function useDocumentAvailability(
         try {
           while (!disposed) {
             const current = attempt;
+            const checkedRevision = readyRevision;
             const availability = await checkDocumentOpen({
               workspaceRoot,
               path,
@@ -81,6 +86,8 @@ export function useDocumentAvailability(
             });
             if (disposed) return;
             if (current !== attempt) continue;
+            runtimeBlocked = availability.state === 'blocked' && availability.code === 'runtime';
+            if (runtimeBlocked && checkedRevision !== readyRevision) continue;
             const needed = new Set([
               path,
               ...('paths' in availability ? (availability.paths ?? []) : []),
@@ -102,11 +109,21 @@ export function useDocumentAvailability(
     const stopListening = on('file-changed', (changed) => {
       if (watches.has(changed)) check();
     });
+    const stopRuntime = on('sidecar:status', (status) => {
+      const ready = status === 'ready';
+      if (ready === runtimeReady) return;
+      runtimeReady = ready;
+      if (ready) {
+        readyRevision++;
+        if (runtimeBlocked) check();
+      }
+    });
     watch(path);
     check();
     return () => {
       disposed = true;
       stopListening();
+      stopRuntime();
       for (const [target, watcher] of watches) unwatch(target, watcher);
     };
   }, [canCheck, workspaceRoot, path, refresh, isPackage]);
