@@ -126,6 +126,9 @@ describe('PixiLinearRenderer render-loop guards  frozen-frame)', () => {
         }),
       });
       expect(renderer.getSequenceRowAt(layout.fwdStrandBottom + 1)).toBe('forward');
+      const x = renderer.getCurrentPathMapper()!.bpCenterX(1);
+      expect(renderer.hitTestNucleotideText(x, layout.revStrandBottom + 1, state)).toBe(true);
+      expect(renderer.hitTestNucleotideText(x, layout.fwdStrandTop + 1, state)).toBe(false);
       expect(renderer.getSequenceRowAt(layout.revStrandBottom + 1)).toBe('secondary');
       expect(renderer.getSequenceRowAt(layout.fwdStrandTop + 1)).toBeNull();
     } finally {
@@ -1919,6 +1922,37 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     expect(renderer.hitTestSelectionHandle(interiorSelectionX, y, state)).toBeNull();
   });
 
+  it.each([true, false])(
+    'preserves the full reference highlight with complement visible=%s',
+    async (showReverseComplement) => {
+      const state = createState();
+      state.highlightRange = [10, 14];
+      state.sequencePresentation = { showReverseComplement };
+      const renderer = new PixiLinearRenderer();
+      await renderer.init(
+        {
+          stage: new Container(),
+          canvas: document.createElement('canvas'),
+        } as unknown as Application,
+        createGenome(),
+        () => state
+      );
+      try {
+        const { selectionGraphics } = renderer as unknown as { selectionGraphics: Graphics };
+        const rect = vi.spyOn(selectionGraphics, 'rect');
+        renderer.render(state);
+        expect(rect).toHaveBeenCalledTimes(1);
+        const [referenceBand] = rect.mock.calls;
+        rect.mockClear();
+        state.highlightRow = 'forward';
+        renderer.render(state);
+        expect(rect.mock.calls).toEqual([referenceBand]);
+      } finally {
+        renderer.destroy();
+      }
+    }
+  );
+
   it('resizes a reference interval from either strand and limits a distinct query to its own row', async () => {
     const state = createState();
     state.zoom = 40;
@@ -2826,6 +2860,10 @@ describe(' indexed row size and pinned-header isolation', () => {
       row.emit('pointermove', pointerAt('pointermove', 16));
       expect(f.hitTest).not.toHaveBeenCalled();
       expect(f.updateHover).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+      const secondaryRelease = pointerAt('pointerup', 64);
+      secondaryRelease.button = 2;
+      row.emit('pointerup', secondaryRelease);
       expect(handler).not.toHaveBeenCalled();
       row.emit('pointerup', pointerAt('pointerup', 64));
       row.emit('pointermove', pointerAt('pointermove', 64));

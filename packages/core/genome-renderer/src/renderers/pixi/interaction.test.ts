@@ -1738,6 +1738,25 @@ describe('setupInteraction selection clearing', () => {
     interaction.cleanup();
   });
 
+  it('retains the text cursor while dragging a range out of the original row', () => {
+    const canvas = document.createElement('canvas');
+    document.body.appendChild(canvas);
+    const interaction = setupInteraction(canvas, makeState());
+    interaction.genomeLength = 100;
+    interaction.screenToBp = (x) => x;
+    interaction.hitTestNucleotideText = (_x, y) => y < 20;
+    const move = (type: string, x: number, y: number) =>
+      canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+    move('pointerdown', 10, 5);
+    move('pointermove', 30, 40);
+    interaction.flushInteraction();
+    expect(canvas.style.cursor).toBe('text');
+    move('pointermove', 60, 50);
+    expect(canvas.style.cursor).toBe('text');
+    move('pointerup', 60, 50);
+    interaction.cleanup();
+  });
+
   it('skips hover hit testing on idle flushes until input changes', () => {
     const canvas = document.createElement('canvas');
     document.body.appendChild(canvas);

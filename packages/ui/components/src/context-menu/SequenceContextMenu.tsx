@@ -222,7 +222,7 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
   const menuRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const menuId = useId();
-  const [keyboardNavigation, setKeyboardNavigation] = useState(false);
+  const [keyboardSession, setKeyboardSession] = useState<number | null>(null);
   const [adjustedPosition, setAdjustedPosition] = useState({ x, y });
   const sections = sequenceMenuSections(props);
   const actions = sections.flat();
@@ -249,6 +249,7 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
     state: { session },
     stateRef,
   } = menu;
+  const keyboardNavigation = keyboardSession === session;
   const bindMenu = useCallback(
     (node: HTMLDivElement | null) => {
       menuRef.current = node;
@@ -316,7 +317,7 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
       shortcuts
       data-menu-navigation={keyboardNavigation ? 'keyboard' : 'pointer'}
       onKeyDown={(event) => {
-        if (menu.handleKeyDown(event)) setKeyboardNavigation(true);
+        if (menu.handleKeyDown(event)) setKeyboardSession(session);
       }}
       layout={{
         position: 'fixed',
@@ -359,12 +360,12 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
               onFocus={() => menu.point(action.id)}
               onPointerMove={() => {
                 if (keyboardNavigation) {
-                  setKeyboardNavigation(false);
+                  setKeyboardSession(null);
                   menu.point(action.id);
                 }
               }}
               onMouseEnter={() => {
-                setKeyboardNavigation(false);
+                setKeyboardSession(null);
                 menu.point(action.id);
                 action.onHoverChange?.(true);
               }}

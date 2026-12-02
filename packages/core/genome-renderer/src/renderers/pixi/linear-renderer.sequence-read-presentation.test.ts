@@ -159,6 +159,25 @@ describe('Sanger linear-renderer paint receipt owner', () => {
     }
   });
 
+  it('uses the same selectable read row for the cursor on letters, quality bars and peaks', async () => {
+    const f = await fixture();
+    try {
+      f.renderer.render(f.state);
+      const band = f.renderer.getLaneScreenSnapshot().trackScreenBounds[f.track.id];
+      const x = f.renderer.getCurrentPathMapper()!.bpCenterX(2);
+      expect(f.renderer.hitTestNucleotideText(x, band.bottomPx - 10, f.state)).toBe(true);
+      for (const y of [band.topPx + 32, band.bottomPx - 30]) {
+        expect(f.renderer.getSelectableSequenceTrackAt(y)).toBe(f.track.id);
+        expect(f.renderer.hitTestNucleotideText(x, y, f.state)).toBe(true);
+      }
+      f.renderer.setTrackInstances([{ ...f.track, visible: false }]);
+      f.renderer.render(f.state);
+      expect(f.renderer.hitTestNucleotideText(x, band.bottomPx - 10, f.state)).toBe(false);
+    } finally {
+      f.renderer.destroy();
+    }
+  });
+
   it('refuses old and replacement data until the replacement actually paints', async () => {
     const f = await fixture();
     try {

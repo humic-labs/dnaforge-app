@@ -114,6 +114,7 @@ export interface PixiLinearTrackRenderer<TData = unknown> {
   paint(args: TrackPaintArgs<TData>): void;
   hasPendingPaintWork?(container: Container): boolean;
   hitTest?(args: TrackHoverArgs): TrackHitResult | null;
+  readonly selectsNucleotides?: boolean;
   updateHover?(args: TrackHoverArgs): void;
   clearHover?(container: Container): void;
   getDiagnostics?(container: Container): object | null;

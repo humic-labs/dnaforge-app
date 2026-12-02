@@ -2840,7 +2840,7 @@ export class PixiLinearRenderer {
     if (renderer.hitTest) {
       let pressedAt: { x: number; y: number } | null = null;
       container.on('pointerdown', (event) => {
-        if (this.trackPresentationDrag) return;
+        if (event.button > 0 || this.trackPresentationDrag) return;
         pressedAt = { x: event.global.x, y: event.global.y };
       });
       const forgetPress = () => {
@@ -2849,6 +2849,7 @@ export class PixiLinearRenderer {
       container.on('pointerupoutside', forgetPress);
       container.on('pointercancel', forgetPress);
       container.on('pointerup', (event) => {
+        if (event.button > 0) return;
         const pressed = pressedAt;
         pressedAt = null;
         const handler = this.trackHitHandler;
@@ -2884,7 +2885,12 @@ export class PixiLinearRenderer {
     defaultTop: number,
     defaultBottom: number
   ): { top: number; bottom: number } | null {
-    if (!row) return { top: defaultTop, bottom: defaultBottom };
+    if (
+      !row ||
+      (row === 'forward' && this.getState()?.sequencePresentation?.alignedQuery === undefined)
+    ) {
+      return { top: defaultTop, bottom: defaultBottom };
+    }
     if (typeof row === 'object') {
       const top = this.lastTrackContainerTops.get(row.trackId);
       const height = this.lastTrackLayoutEntries.get(row.trackId)?.height;
@@ -2892,12 +2898,6 @@ export class PixiLinearRenderer {
     }
     const rows = this.sequenceTrack?.getLinearComparisonRowBounds();
     if (rows) return rows[row];
-    if (
-      row === 'forward' &&
-      this.presentedSecondarySequenceRow &&
-      this.getState()?.sequencePresentation?.alignedQuery === undefined
-    )
-      return { top: layout.fwdStrandTop, bottom: layout.revStrandBottom };
     return row === 'forward'
       ? { top: layout.fwdStrandTop, bottom: layout.fwdStrandBottom }
       : { top: layout.revStrandTop, bottom: layout.revStrandBottom };
@@ -3435,18 +3435,39 @@ export class PixiLinearRenderer {
     return bestDist <= tolerancePx ? best : null;
   }
 
-  hitTestNucleotideText(screenX: number, screenY: number, state: RenderState): boolean {
-    if (!this.hitTestContentSurface(screenX, screenY)) return false;
-    const layout = this._overlayLayout;
-    if (!layout?.sequenceVisible || layout.sequenceOpacity <= 0) return false;
-    if (screenY < layout.fwdStrandTop || screenY > layout.revStrandBottom) return false;
+  getSelectableSequenceTrackAt(screenY: number): string | null {
+    const inContent = this.hitTestContentSurface(0, screenY);
+    for (const track of this.trackInstances) {
+      if (!track.visible || (!inContent && track.zone !== 'above-legacy')) continue;
+      if (!this.trackRenderers.get(track.type)?.selectsNucleotides) continue;
+      const top = this.lastTrackContainerTops.get(track.id);
+      const entry = this.lastTrackLayoutEntries.get(track.id);
+      if (
+        top !== undefined &&
+        entry &&
+        !entry.hidden &&
+        screenY >= top &&
+        screenY < top + entry.height
+      )
+        return track.id;
+    }
+    return null;
+  }
 
-    const bpPerPixel = this.genome.length / (state.width * state.zoom);
-    const scrollBp = state.viewOffset * this.genome.length;
-    const xOffset = linearGenomeXOffset(state.width, state.zoom);
-    const sequenceStartX = xOffset - scrollBp / bpPerPixel;
-    const sequenceEndX = xOffset + (this.genome.length - scrollBp) / bpPerPixel;
-    return screenX >= sequenceStartX && screenX <= sequenceEndX;
+  hitTestNucleotideText(screenX: number, screenY: number, _state: RenderState): boolean {
+    const path = this._layout;
+    if (
+      !path ||
+      screenX < 0 ||
+      screenX >= this.lastViewportWidthPx ||
+      screenX < path.bpLeftX(0) ||
+      screenX >= path.bpLeftX(this.genome.length)
+    )
+      return false;
+    return (
+      this.getSelectableSequenceTrackAt(screenY) !== null ||
+      (path.sequenceOpacity > 0 && this.getSequenceRowAt(screenY) !== null)
+    );
   }
 
   hitTestCodon(

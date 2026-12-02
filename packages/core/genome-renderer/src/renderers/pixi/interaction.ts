@@ -596,6 +596,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     moved: boolean;
   } | null = null;
   let dragMode: DragMode = null;
+  let newSelectionCursor: 'text' | 'crosshair' = 'crosshair';
   let dragStartX = 0;
   let dragStartY = 0;
   let dragStartBp = -1;
@@ -834,6 +835,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     }
 
     if (isDragging && handle.screenToBp) {
+      canvas.style.cursor = dragMode === 'new' ? newSelectionCursor : 'ew-resize';
       const currentBp = handle.screenToBp(e.clientX, e.clientY, state);
       if (dragMode === 'start') {
         setHighlightRange(
@@ -1006,6 +1008,9 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     }
 
     if (handle.screenToBp) {
+      newSelectionCursor = handle.hitTestNucleotideText?.(e.clientX, e.clientY, state)
+        ? 'text'
+        : 'crosshair';
       dragStartX = e.clientX;
       dragStartY = e.clientY;
       dragStartBp = ptime('screenToBp(pointerdown)', () =>
@@ -1101,7 +1106,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
           delta: { dx, dy },
           state: selectionDebugState(state),
         });
-        canvas.style.cursor = 'crosshair';
+        canvas.style.cursor = newSelectionCursor;
       }
     }
   };
@@ -1767,7 +1772,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
           setHoveredCodon,
           setHoveredBackbonePart,
         });
-      } else if (suppressHoverHitTest) {
+      } else if (suppressHoverHitTest && !isDragging) {
         applySuppressedHoverFlush({
           state,
           handle,

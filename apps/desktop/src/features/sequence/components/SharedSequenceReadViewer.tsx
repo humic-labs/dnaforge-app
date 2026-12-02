@@ -1,4 +1,7 @@
-import { MenuNativeSelect } from '@waypoint/ui-components';
+import { MenuNativeSelect, SequenceContextMenu } from '@waypoint/ui-components';
+import { formatShortcut } from '@waypoint/ui-components/keyboard';
+import { matchesAppShortcut, shortcutChord } from '../../../keyboard/shortcutRegistry';
+import { usePresentationOverlay } from '../../../presentation/PresentationSurface';
 import { toUserMessage } from '@waypoint/user-messages';
 import type { SharedSequenceColumnNavigation } from './alignment-mutation-navigation';
 import { buildAlignmentCodingProjection } from './alignment-coding-genome';
@@ -29,6 +32,7 @@ import type { ComponentProps } from 'react';
 import type { ResolvedDataColor } from '@waypoint/platform';
 import type { CoordinateSpace, AnnotationStateIdentity } from '@waypoint/workspace-editor';
 import {
+  reverseComplement,
   type AnnotatedSequence,
   type Annotation,
   type SearchMatch,
@@ -778,7 +782,9 @@ export function SharedSequenceReadViewer({
     selection?.end,
   ]);
 
-  function copyPickedBases() {
+  const readOverlay = usePresentationOverlay('keyboard');
+  const [readMenu, setReadMenu] = useState<{ laneId: string; x: number; y: number } | null>(null);
+  function copyPickedBases(reverse = false) {
     if (!activePick) return;
     const { lane, call, columns, row } = activePick;
     const query = row === 'secondary' ? sequencePresentation?.alignedQuery : undefined;
@@ -795,7 +801,8 @@ export function SharedSequenceReadViewer({
       onCopyReference(activePick.reference, bases);
       return;
     }
-    void navigator.clipboard.writeText(bases).then(
+    const text = reverse ? reverseComplement(bases, scene?.genome.nucleicAcid) : bases;
+    void navigator.clipboard.writeText(text).then(
       () => setCopyError(false),
       () => setCopyError(true)
     );
@@ -812,6 +819,7 @@ export function SharedSequenceReadViewer({
             : primaryBiologicalSelectionForColumns(axis, range)
           : null;
       setCopyError(false);
+      setReadMenu(null);
       setPickedRow(
         scene && range && row
           ? {
@@ -1171,11 +1179,8 @@ export function SharedSequenceReadViewer({
   const rowAt = useCallback(
     (y: number): { row?: HighlightRow; lane?: SharedSequenceReadLane } => {
       const renderer = mapRef.current?.getLinearRenderer();
-      const bounds = renderer?.getLaneScreenSnapshot().trackScreenBounds;
-      const track = scene?.lanes.find((lane) => {
-        const area = bounds?.[lane.id];
-        return area && y >= area.topPx && y < area.bottomPx;
-      });
+      const trackId = renderer?.getSelectableSequenceTrackAt(y);
+      const track = scene?.lanes.find((lane) => lane.id === trackId);
       if (track) return { lane: track, row: { trackId: track.id } };
       const row = renderer?.getSequenceRowAt(y);
       if (row === 'secondary' && sequencePresentation?.alignedQuery) {
@@ -1201,21 +1206,22 @@ export function SharedSequenceReadViewer({
       const y = mapRef.current?.clientToCanvasY(event.clientY) ?? NaN;
       const renderer = mapRef.current?.getLinearRenderer();
       const row = renderer?.getSequenceRowAt(y);
-      if (!nativeComparison && !feature && context.position != null) {
-        const { row: targetRow, lane } = rowAt(y);
-        if (lane) {
-          event.preventDefault();
-          const range =
-            activePick?.lane?.id === lane.id &&
-            activePick.columns.start <= context.position &&
-            activePick.columns.end >= context.position
-              ? activePick.columns
-              : { start: context.position, end: context.position };
-          mapRef.current?.setSelection(range.start, range.end);
-          commitColumns(range, lane, targetRow);
-          return;
-        }
+      const { row: targetRow, lane } = rowAt(y);
+      if (lane && !nativeComparison) {
+        event.preventDefault();
+        const column = context.position;
+        if (column == null) return;
+        const existing = context.highlightRange;
+        const range = existing
+          ? { start: existing[0], end: existing[1] }
+          : { start: column, end: column };
+        mapRef.current?.setSelection(range.start, range.end);
+        commitColumns(range, lane, targetRow);
+        wrapperRef.current?.focus({ preventScroll: true });
+        setReadMenu({ laneId: lane.id, x: event.clientX, y: event.clientY });
+        return;
       }
+      setReadMenu(null);
       const source =
         (feature && nativeComparison?.annotationData.get(feature.id)?.source) ??
         (row === 'secondary' && nativeComparison ? 'before' : 'after');
@@ -1259,7 +1265,6 @@ export function SharedSequenceReadViewer({
     },
     [
       scene,
-      activePick,
       rowAt,
       commitColumns,
       nativeComparison,
@@ -1341,6 +1346,16 @@ export function SharedSequenceReadViewer({
       data-comparison-source={selectionSource}
       data-native-annotation-change-count={annotationChangeDecorations.size}
       onKeyDownCapture={(event) => {
+        if (
+          activePick?.lane &&
+          wrapperRef.current?.contains(event.target as Node) &&
+          matchesAppShortcut(event.nativeEvent, 'sequence.reverse-complement')
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          copyPickedBases(true);
+          return;
+        }
         if (
           activePick &&
           !event.shiftKey &&
@@ -1449,8 +1464,8 @@ export function SharedSequenceReadViewer({
           ref={wrapperRef}
           tabIndex={-1}
           onPointerDownCapture={(event) => {
-            dismissColumnSelection();
             if (event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
+            dismissColumnSelection();
             const { row, lane } = rowAt(mapRef.current?.clientToCanvasY(event.clientY) ?? NaN);
             const source = row === 'secondary' && comparison ? 'before' : 'after';
             const previous =
@@ -1516,6 +1531,25 @@ export function SharedSequenceReadViewer({
           )}
         </div>
       </div>
+      {readMenu && activePick?.lane?.id === readMenu.laneId && activePick.call && (
+        <SequenceContextMenu
+          rootRef={readOverlay.bindRef(undefined, 'menu')}
+          x={readMenu.x}
+          y={readMenu.y}
+          isOpen
+          hasSelection
+          onClose={() => {
+            setReadMenu(null);
+            if (document.activeElement?.closest('[role="menu"]'))
+              wrapperRef.current?.focus({ preventScroll: true });
+          }}
+          shortcutHints={{
+            copyReverseComplement: formatShortcut(shortcutChord('sequence.reverse-complement')),
+          }}
+          onCopySequence={() => copyPickedBases()}
+          onCopyReverseComplement={() => copyPickedBases(true)}
+        />
+      )}
       {activePick?.lane && (
         <div
           className="flex shrink-0 items-center gap-3 border-t border-border px-2 py-1 text-xs"
@@ -1532,7 +1566,7 @@ export function SharedSequenceReadViewer({
             {activePick.call?.quality == null ? '' : ` · Q${activePick.call.quality}`}
             {activePick.call?.sample == null ? '' : ` · Peak sample ${activePick.call.sample}`}
           </span>
-          <Button variant="link" disabled={!activePick.call} onClick={copyPickedBases}>
+          <Button variant="link" disabled={!activePick.call} onClick={() => copyPickedBases()}>
             Copy read bases
           </Button>
           {copyError && <span role="alert">Could not copy read bases.</span>}

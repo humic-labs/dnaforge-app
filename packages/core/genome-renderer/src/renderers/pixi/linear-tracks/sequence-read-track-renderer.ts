@@ -174,6 +174,8 @@ function primitiveIntersectsViewport(
 }
 
 export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<SequenceReadTrackData> {
+  readonly selectsNucleotides = true;
+
   constructor(
     readonly type:
       | typeof SEQUENCE_READ_TRACK_TYPE

@@ -519,6 +519,100 @@ describe('Sanger read caller presentation', () => {
     }
   );
 
+  it('keeps selected read columns for the read copy menu and returns keyboard copy to the read after Escape', async () => {
+    const loaded = await mountedRead();
+    const f = await mountViewer(loaded.sequence);
+    const savedClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const canvas = document.createElement('canvas');
+      f.view.getByTestId('indexed-genome-webgl-map').appendChild(canvas);
+      f.renderer.render(state());
+      const id = lane(f.data.mock.calls).id;
+      const y = f.renderer.getLaneScreenSnapshot().trackScreenBounds[id].topPx + 2;
+      const open = () => {
+        act(() =>
+          options().onContextMenu?.(new MouseEvent('contextmenu', { button: 2, clientY: y }), {
+            position: 2,
+            featureId: null,
+            orf: null,
+            hitResult: null,
+            highlightRange: [1, 3],
+          })
+        );
+      };
+      open();
+      expect(f.view.getAllByRole('menuitem')).toHaveLength(2);
+      fireEvent.mouseDown(f.view.getByRole('menuitem', { name: /Reverse Complement/ }));
+      expect(writeText).toHaveBeenLastCalledWith('ACG');
+      open();
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(f.view.queryByRole('menu')).toBeNull();
+      expect(f.view.getByTestId('shared-sequence-read-viewer').dataset.selectionTarget).toBe(id);
+      expect(
+        f.view.getByTestId('shared-sequence-read-viewer').contains(document.activeElement)
+      ).toBe(true);
+      fireEvent.keyDown(document.activeElement!, { key: 'c', metaKey: true });
+      expect(writeText).toHaveBeenLastCalledWith('CGT');
+    } finally {
+      if (savedClipboard) Object.defineProperty(navigator, 'clipboard', savedClipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+      f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
+  it('copies the aligned query with its original case and leaves a gap-only range empty', async () => {
+    const loaded = await mountedRead();
+    const element = (
+      <SharedSequenceReadViewer
+        sequence={loaded.sequence}
+        plasmid={annotatedSequenceToParsedPlasmid(loaded.sequence)}
+        coordinateSpace={{ mode: 'gapped', gappedSequence: 'ACGTAC', alignedQuery: 'a--TaC' }}
+        selection={null}
+        onSelectionChange={noChange}
+        onReadTrackLayoutChange={noChange}
+        onViewportChange={noChange}
+        zoomPercent={100}
+      />
+    );
+    const f = await mountViewer(loaded.sequence, undefined, element);
+    const savedClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const canvas = document.createElement('canvas');
+      f.view.getByTestId('indexed-genome-webgl-map').appendChild(canvas);
+      vi.spyOn(f.renderer, 'getSequenceRowAt').mockReturnValue('secondary');
+      const open = (start: number, end: number) =>
+        act(() =>
+          options().onContextMenu?.(new MouseEvent('contextmenu', { button: 2, clientY: 15 }), {
+            position: start,
+            featureId: null,
+            orf: null,
+            hitResult: null,
+            highlightRange: [start, end],
+          })
+        );
+      open(0, 4);
+      fireEvent.mouseDown(f.view.getByRole('menuitem', { name: /Reverse Complement/ }));
+      expect(writeText).toHaveBeenLastCalledWith('tAt');
+      open(1, 2);
+      expect(f.view.queryByRole('menu')).toBeNull();
+      fireEvent.keyDown(document.activeElement!, { key: 'c', metaKey: true });
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(f.view.getByTestId('sequence-read-inspection').textContent).toContain(
+        'No bases in this range'
+      );
+    } finally {
+      if (savedClipboard) Object.defineProperty(navigator, 'clipboard', savedClipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+      f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
   it('joins the actual accepted read and fresh exact lane paint to its current-genome frame', async () => {
     const loaded = await mountedRead();
     boundary.clock.now = 2_000;
