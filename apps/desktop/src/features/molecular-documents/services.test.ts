@@ -50,7 +50,7 @@ vi.mock('../../db/workspace-catalog', () => ({
     folders.find((folder) => path?.startsWith(folder.path + '/'))?.path ?? null,
 }));
 vi.mock('../../db/entity-references', () => ({ getEntityReference: mocks.getReference }));
-vi.mock('../page/public/embeds/structure3d/molecularPresentation', () => ({
+vi.mock('../page/embeds/structure3d/utils/molecularPresentation', () => ({
   importMolecularPresentationSnapshot: mocks.importSnapshot,
 }));
 vi.mock('../../stores/workspaceStore', () => ({
@@ -62,10 +62,10 @@ vi.mock('../../stores/workspaceStore', () => ({
   },
 }));
 vi.mock('../../shared/registry-events', () => ({ emitRegistryChanged: vi.fn() }));
-vi.mock('../canvas/public/store', () => ({
+vi.mock('../canvas/store', () => ({
   useCanvasStore: { getState: () => ({ panels: {}, updateTab: mocks.updateTab }) },
 }));
-vi.mock('../page/public/embeds/structure3d/store', () => ({
+vi.mock('../page/embeds/structure3d/store', () => ({
   useStructure3dStore: {
     getState: () => ({ expandedStructures: {}, updateStructureData: mocks.updateStructure }),
   },

@@ -42,7 +42,7 @@ describe('native comparison camera transport', () => {
       expect.objectContaining({ startColumn: 25 }),
       'scroll'
     );
-    expect(result.current.handle.getState().zoom).toBe(1);
+    expect(result.current.handle.getState()?.zoom).toBe(1);
   });
 
   it('zooms the gapped shared axis and resets projection state when the comparison source changes', () => {
@@ -55,7 +55,7 @@ describe('native comparison camera transport', () => {
           height: 500,
           comparisonProjection: current,
         }),
-      { initialProps: { current: projection } }
+      { initialProps: { current: projection as ComparisonProjection | null } }
     );
     act(() => result.current.handle.setZoom(4));
     expect(result.current.handle.getComparisonCamera()).toEqual({
@@ -63,7 +63,7 @@ describe('native comparison camera transport', () => {
       startColumn: 16.5,
       endColumn: 27.5,
     });
-    expect(result.current.handle.getState().zoom).toBe(1);
+    expect(result.current.handle.getState()?.zoom).toBe(1);
     rerender({ current: { ...projection, id: 'replacement' } });
     expect(result.current.handle.getComparisonCamera()).toEqual({
       projectionId: 'replacement',
@@ -72,6 +72,6 @@ describe('native comparison camera transport', () => {
     });
     rerender({ current: null });
     expect(result.current.handle.getComparisonCamera()).toBeNull();
-    expect(result.current.handle.getState().zoom).toBe(1);
+    expect(result.current.handle.getState()?.zoom).toBe(1);
   });
 });

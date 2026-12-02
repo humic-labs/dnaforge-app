@@ -24,7 +24,7 @@ vi.mock('../../../hooks/useFileContent', () => ({
     reload: async () => {},
   }),
 }));
-vi.mock('../../canvas/public/store', () => ({
+vi.mock('../../canvas/store', () => ({
   useCanvasStore: (select: (state: { panels: Record<string, never> }) => unknown) =>
     select({ panels: {} }),
 }));

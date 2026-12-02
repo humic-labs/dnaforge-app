@@ -22,15 +22,15 @@ vi.mock('../../../lib/workflow-telemetry', () => ({
   beginWorkflowAction: () => ({ complete: vi.fn(), fail: vi.fn(), cancel: vi.fn() }),
   abandonOpenWorkflowActions: vi.fn(),
 }));
-vi.mock('../../assembly/public/issues/assembly-issues', () => ({
+vi.mock('../../assembly/issues/assembly-issues', () => ({
   deriveAssemblyIssues: () => [],
   issueBlocksGate: () => false,
 }));
 vi.mock('../../../platform', () => ({
   platform: () => ({ fs: { exists: mocks.exists } }),
 }));
-vi.mock('../../assembly/public/accepted-finalization-preview', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../assembly/public/accepted-finalization-preview')>();
+vi.mock('../../assembly/accepted-finalization-preview', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../assembly/accepted-finalization-preview')>();
   return {
     ...original,
     resolveBoundAcceptedPackageForDesign: async () => null,

@@ -1,5 +1,6 @@
 import {
   cliAssistantText,
+  cliAssistantTextDelta,
   isCliTerminalFailureDiagnostic,
   isCodexAccountModelRejection,
 } from '../../../shared/cli-assistant-text';
@@ -71,17 +72,20 @@ export function createCliTranscriptAccumulator(): CliTranscriptAccumulator {
       return indexes.size;
     },
     append(event) {
-      const assistantText = extractCliAssistantText(event);
-      const block: ContentBlock = assistantText
-        ? {
-            type: 'assistant_text',
-            id: event.providerItemId
-              ? `assistant-text:${event.transport}:${event.providerItemId}`
-              : `assistant-text:${event.transport}:sequence-${event.sequence}`,
-            event,
-            content: assistantText,
-          }
-        : { type: 'trace', event };
+      const assistantDelta = cliAssistantTextDelta(event);
+      const assistantText =
+        assistantDelta !== null ? assistantDelta : extractCliAssistantText(event);
+      const block: ContentBlock =
+        assistantText !== null
+          ? {
+              type: 'assistant_text',
+              id: event.providerItemId
+                ? `assistant-text:${event.transport}:${event.providerItemId}`
+                : `assistant-text:${event.transport}:sequence-${event.sequence}`,
+              event,
+              content: assistantText,
+            }
+          : { type: 'trace', event };
       const key = keyForBlock(block);
       if (!key) {
         insertInProviderOrder(block);
@@ -94,10 +98,33 @@ export function createCliTranscriptAccumulator(): CliTranscriptAccumulator {
         return;
       }
       const existing = blocks[existingIndex];
+      if (
+        existing.type === 'assistant_text' &&
+        block.type === 'assistant_text' &&
+        assistantDelta !== null
+      ) {
+        const combined = existing.content + assistantDelta;
+        blocks[existingIndex] = {
+          ...block,
+          event: { ...event, display: { ...event.display, text: combined } },
+          content: combined,
+        };
+        return;
+      }
       if (existing.type === 'trace' && block.type === 'trace') {
         if (!shouldReplaceTraceLifecycle(existing.event, event)) return;
         const toolCalls = reconcileTraceToolCalls(existing.event.toolCalls, event.toolCalls);
-        block.event = toolCalls ? { ...event, toolCalls } : event;
+        const mergedEvent =
+          event.display.textDelta === true && typeof event.display.text === 'string'
+            ? {
+                ...event,
+                display: {
+                  ...event.display,
+                  text: `${existing.event.display.text ?? ''}${event.display.text}`,
+                },
+              }
+            : event;
+        block.event = toolCalls ? { ...mergedEvent, toolCalls } : mergedEvent;
       }
       blocks[existingIndex] = block;
     },
@@ -122,6 +149,7 @@ export function isCliTranscriptTraceEvent(event: AgentTraceEventShape): boolean 
   )
     return false;
   return (
+    Boolean(cliAssistantTextDelta(event)) ||
     Boolean(extractCliAssistantText(event)) ||
     Boolean(event.toolCalls?.length) ||
     isChatVisibleAgentTraceEvent(event)

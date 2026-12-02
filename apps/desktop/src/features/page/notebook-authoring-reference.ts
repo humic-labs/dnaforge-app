@@ -8,8 +8,8 @@ import {
   resolveWorkspaceScope,
 } from '../../db/workspace-catalog';
 import { createEntityReference } from '../../db/entity-references';
-import { resolveCanonicalPrimerReference } from '../primers/public/primer-references';
-import { createCreateReferenceTool } from '../ai/public/tools/create-reference';
+import { resolveCanonicalPrimerReference } from '../primers/primer-references';
+import { createCreateReferenceTool } from '../ai/tools/create-reference';
 import { encodeInlineReferenceDeclaration } from '../ai/public/inline-reference-codec';
 
 export const notebookReferenceSchema = z

@@ -6,8 +6,8 @@ import {
   encodedMoleculeSchema,
 } from '../../../shared/molecular-catalog';
 import { molecularChainPageOutputSchema } from '../../../shared/molecular-tool-readback';
-import { residueMeasurementSchema } from '../../page/public/embeds/structure3d/residueMeasurement';
-import { structureOpenOutputFields } from '../../agent-bridge/public/structure-tools/contracts';
+import { residueMeasurementSchema } from '../../page/embeds/structure3d/utils/residueMeasurement';
+import { structureOpenOutputFields } from '../../agent-bridge/structure-tools/contracts';
 
 const count = z.number().int().nonnegative();
 const ids = z.array(z.number().int());

@@ -1,9 +1,8 @@
-
-use std::io::{BufRead, BufReader, Cursor, Read};
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-use gb_io::reader::SeqReader;
-use gb_io::seq::{Location, Seq, Topology};
+use dna_genbank::{decompose_location, read_first_genbank_record};
+use gb_io::seq::{Seq, Topology};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -58,51 +57,41 @@ fn qualifier_all(feature: &gb_io::seq::Feature, key: &str) -> Vec<String> {
     feature.qualifier_values(key.into()).map(join_wrapped).collect()
 }
 
-fn location_strand(location: &Location) -> i32 {
-    match location {
-        Location::Complement(_) => -1,
-        _ => 1,
-    }
-}
-
-fn collect_parts(location: &Location, strand: i32, seq_len: i64, out: &mut Vec<ParsedPart>) {
-    match location {
-        Location::Complement(inner) => collect_parts(inner, -strand, seq_len, out),
-        Location::Join(list) | Location::Order(list) => {
-            for inner in list {
-                collect_parts(inner, strand, seq_len, out);
-            }
-        }
-        leaf => {
-            if let Ok((start, end)) = leaf.find_bounds() {
-                if start > end {
-                    out.push(ParsedPart { start, end: seq_len, strand });
-                    out.push(ParsedPart { start: 0, end, strand });
-                } else {
-                    out.push(ParsedPart { start, end, strand });
-                }
-            }
-        }
-    }
-}
-
 fn build_feature(feature: &gb_io::seq::Feature, seq: &Seq) -> ParsedFeature {
-    let (raw_start, raw_end) = feature.location.find_bounds().unwrap_or((0, 0));
-    let (start, end) = if raw_start > raw_end {
-        (0, seq.seq.len() as i64)
-    } else {
-        (raw_start, raw_end)
+    let seq_len = seq.seq.len() as u64;
+    let decomposed = decompose_location(&feature.location, seq_len).ok();
+    let strand = decomposed
+        .as_ref()
+        .map(|d| d.strand.as_i32())
+        .unwrap_or(1);
+    let mut parts: Vec<ParsedPart> = decomposed
+        .map(|d| {
+            d.spans
+                .into_iter()
+                .map(|span| ParsedPart {
+                    start: span.start.saturating_sub(1) as i64,
+                    end: span.end as i64,
+                    strand: span.strand.as_i32(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let (start, end) = match feature.location.find_bounds() {
+        Ok((raw_start, raw_end)) => (raw_start, raw_end),
+        Err(_) => parts
+            .first()
+            .zip(parts.last())
+            .map(|(first, last)| (first.start, last.end))
+            .unwrap_or((0, 0)),
     };
+    if parts.is_empty() {
+        parts.push(ParsedPart { start, end, strand });
+    }
     let extracted = seq
         .extract_location(&feature.location)
         .ok()
         .map(|bytes| String::from_utf8_lossy(&bytes).to_ascii_uppercase())
         .unwrap_or_default();
-    let mut parts = Vec::new();
-    collect_parts(&feature.location, 1, seq.seq.len() as i64, &mut parts);
-    if parts.is_empty() {
-        parts.push(ParsedPart { start, end, strand: location_strand(&feature.location) });
-    }
     ParsedFeature {
         kind: feature.kind.to_string(),
         label: qualifier_first(feature, "label"),
@@ -112,7 +101,7 @@ fn build_feature(feature: &gb_io::seq::Feature, seq: &Seq) -> ParsedFeature {
         locus_tag: qualifier_first(feature, "locus_tag"),
         start,
         end,
-        strand: location_strand(&feature.location),
+        strand,
         parts,
         extracted,
     }
@@ -157,56 +146,22 @@ pub fn parse_genbank_file(path: &Path) -> ParsedRecord {
     parse_genbank_reader(BufReader::new(file), path)
 }
 
-fn locus_name_bounds(line: &[u8]) -> Option<(usize, usize)> {
-    let rest = line.strip_prefix(b"LOCUS")?;
-    let offset = line.len() - rest.len();
-    let start = offset + rest.iter().position(|byte| *byte != b' ' && *byte != b'\t')?;
-    let end = line[start..]
-        .iter()
-        .position(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
-        .map_or(line.len(), |length| start + length);
-    Some((start, end))
-}
-
-fn parse_genbank_reader<R: BufRead>(mut input: R, path: &Path) -> ParsedRecord {
-    let mut head = Vec::new();
-    let mut original_name = None;
-    loop {
-        let before = head.len();
-        match input.read_until(b'\n', &mut head) {
-            Ok(0) => break,
-            Ok(_) => {}
-            Err(err) => return error_record(path, format!("read failed: {err}")),
-        }
-        if let Some((start, end)) = locus_name_bounds(&head[before..]) {
-            let name = &mut head[before + start..before + end];
-            if name.contains(&b':') {
-                original_name = Some(String::from_utf8_lossy(name).into_owned());
-                for byte in name.iter_mut().filter(|byte| **byte == b':') {
-                    *byte = b'_';
-                }
-            }
-            break;
-        }
-    }
-    let mut reader = SeqReader::new(Cursor::new(head).chain(input));
-    match reader.next() {
-        Some(Ok(mut seq)) => {
-            if original_name.is_some() {
-                seq.name = original_name;
-            }
+fn parse_genbank_reader<R: BufRead>(input: R, path: &Path) -> ParsedRecord {
+    match read_first_genbank_record(input) {
+        Ok(Some((seq, has_more_records))) => {
             let mut record = build_record(&seq, path);
-            record.has_more_records = reader.next().is_some();
+            record.has_more_records = has_more_records;
             record
         }
-        Some(Err(err)) => error_record(path, format!("parse failed: {err}")),
-        None => error_record(path, "no records in file".to_string()),
+        Ok(None) => error_record(path, "no records in file".to_string()),
+        Err(err) => error_record(path, format!("parse failed: {err}")),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     fn parse(text: &str) -> ParsedRecord {
         parse_genbank_reader(Cursor::new(text.as_bytes().to_vec()), Path::new("record.gb"))
@@ -243,5 +198,31 @@ mod tests {
         ));
         assert_eq!(record.name, "a:b:c");
         assert!(record.circular);
+    }
+
+    #[test]
+    fn join_of_complements_and_origin_wrap_preserve_strand_and_bounds() {
+        let text = "\
+LOCUS       plasmid                 20 bp    DNA     circular SYN 01-JAN-2025
+FEATURES             Location/Qualifiers
+     CDS             join(complement(1..5),complement(10..15))
+                     /gene=\"revGene\"
+     gene            18..4
+                     /gene=\"wrapGene\"
+ORIGIN
+        1 acgtacgtac gtacgtacgt
+//
+";
+        let record = parse(text);
+        assert_eq!(record.error, None);
+        assert_eq!(record.features.len(), 2);
+        assert_eq!(record.features[0].strand, -1);
+        assert_eq!(record.features[0].parts.len(), 2);
+        assert!(record.features[0].parts.iter().all(|p| p.strand == -1));
+        assert_eq!(record.features[1].start, 17);
+        assert_eq!(record.features[1].end, 4);
+        assert_eq!(record.features[1].parts.len(), 2);
+        assert_eq!((record.features[1].parts[0].start, record.features[1].parts[0].end), (17, 20));
+        assert_eq!((record.features[1].parts[1].start, record.features[1].parts[1].end), (0, 4));
     }
 }

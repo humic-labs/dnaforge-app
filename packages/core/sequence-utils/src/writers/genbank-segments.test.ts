@@ -68,4 +68,74 @@ describe('serializeGenBank — join() is emitted from segments, not only from _l
     expect(out).toMatch(/1\.\.100/);
     expect(out).not.toContain('join(');
   });
+
+  it('preserves whitespace after 16+-character feature types so they round-trip', () => {
+    const out = serializeGenBank(
+      doc({
+        name: 'RecombSite',
+        type: 'misc_recombination',
+        start: 10,
+        end: 40,
+        direction: 1,
+      })
+    );
+    expect(out).toContain('     misc_recombination 10..40');
+    const reparsed = parseGenBankFull(out);
+    expect(reparsed.annotations).toContainEqual(
+      expect.objectContaining({
+        name: 'RecombSite',
+        type: 'misc_recombination',
+        start: 10,
+        end: 40,
+      })
+    );
+  });
+
+  it('serializes single-segment origin-wrapping features as INSDC join() and round-trips', () => {
+    const forwardWrap: Annotation = {
+      name: 'OriginFwd',
+      type: 'CDS',
+      start: 181,
+      end: 20,
+      direction: 1,
+    };
+    const reverseWrap: Annotation = {
+      name: 'OriginRev',
+      type: 'CDS',
+      start: 181,
+      end: 20,
+      direction: -1,
+    };
+    const out = serializeGenBank({
+      id: 'plasmid',
+      name: 'plasmid',
+      sequence: 'ACGT'.repeat(50),
+      length: 200,
+      circular: true,
+      annotations: [forwardWrap, reverseWrap],
+    });
+    expect(out).toContain('join(181..200,1..20)');
+    expect(out).toContain('complement(join(181..200,1..20))');
+    expect(out).not.toMatch(/181\.\.20(?:\)|\s|$)/);
+
+    const reparsed = parseGenBankFull(out);
+    expect(reparsed.annotations.find((a) => a.name === 'OriginFwd')).toMatchObject({
+      start: 181,
+      end: 20,
+      direction: 1,
+      segments: [
+        { start: 181, end: 200 },
+        { start: 1, end: 20 },
+      ],
+    });
+    expect(reparsed.annotations.find((a) => a.name === 'OriginRev')).toMatchObject({
+      start: 181,
+      end: 20,
+      direction: -1,
+      segments: [
+        { start: 181, end: 200 },
+        { start: 1, end: 20 },
+      ],
+    });
+  });
 });

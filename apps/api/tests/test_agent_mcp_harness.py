@@ -1,13 +1,13 @@
 """Tests for  harness evidence summaries."""
 
-from src.agent_workflow_harness.assay_summaries import (
+from tests.agent_workflow_harness.assay_summaries import (
     build_design_tool_smoke_assay,
     build_desktop_agent_workflow_assay,
     build_fake_renderer_contract_assay,
     build_mini_design_workflow_assay,
     build_ui_effect_smoke_assay,
 )
-from src.agent_workflow_harness.closed_loop import (
+from tests.agent_workflow_harness.closed_loop import (
     build_closed_loop_add_design_region_assay,
     build_closed_loop_create_design_assay,
     build_closed_loop_draft_design_assembly_assay,
@@ -1060,7 +1060,7 @@ def _stub_run_mcp_checks_dependencies(monkeypatch, harness):
     """Stub the heavy parts of run_mcp_checks so the test exercises only
     the flag's conditional on external_resources_assays. Patches at the
     bound names inside the harness module (which imports them at startup)."""
-    from src.agent_workflow_harness.contract_smoke import ContractSmokeResult
+    from tests.agent_workflow_harness.contract_smoke import ContractSmokeResult
 
     def fake_run_mcp_contract_smoke(**kwargs):
         return ContractSmokeResult(
@@ -1113,7 +1113,7 @@ def test_run_mcp_checks_skips_external_assays_by_default(tmp_path, monkeypatch):
         return []
 
     monkeypatch.setattr(
-        "src.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
+        "tests.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
         stub_external,
     )
 
@@ -1158,7 +1158,7 @@ def test_run_mcp_checks_runs_external_assays_when_flag_on(tmp_path, monkeypatch)
         ]
 
     monkeypatch.setattr(
-        "src.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
+        "tests.agent_workflow_harness.external_resources_assays.run_external_resources_assays",
         stub_external,
     )
 

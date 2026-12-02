@@ -26,8 +26,8 @@ vi.mock('../managed-sequence-repository', () => ({
   managedSequenceRepository: mocks,
 }));
 
-vi.mock('../../lims/public/operations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lims/public/operations')>()),
+vi.mock('../../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/operations')>()),
   getLimsSchemas: vi.fn().mockResolvedValue([]),
   getLimsRegistryPreview: vi.fn().mockRejectedValue(new Error('No Registry projection')),
   getLimsEntityHistory: vi.fn().mockResolvedValue([]),

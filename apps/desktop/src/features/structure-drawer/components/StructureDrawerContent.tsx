@@ -6,14 +6,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { translatedCdsMoleculeIdFromParts } from '@waypoint/workspace-editor';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore } from 'zustand';
-import { LazyStructure3dPanel } from '../../page/public/embeds/structure3d/components/LazyStructure3dPanel';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
-import { useStructureRendererHostId } from '../../page/public/embeds/structure3d/agentStructureRenderers';
-import { useCanvasStore } from '../../canvas/public/store';
+import { LazyStructure3dPanel } from '../../page/embeds/structure3d/components/LazyStructure3dPanel';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
+import { useStructureRendererHostId } from '../../page/embeds/structure3d/agentStructureRenderers';
+import { useCanvasStore } from '../../canvas/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { openSequenceDocument } from '../../document-opening/public/compat';
-import { resolveSequenceDocumentById } from '../../sequence/public/sequence-document-repository';
+import { openSequenceDocument } from '../../document-opening/compat';
+import { resolveSequenceDocumentById } from '../../sequence/sequence-document-repository';
 import { useStructureDrawerStore } from '../state/use-structure-drawer-store';
 import {
   useStructureLinkRegistry,
@@ -21,8 +21,8 @@ import {
 } from '../state/use-structure-link-registry';
 import { useStructureResidueSessionRegistry } from '../state/structure-residue-session-registry';
 import { StructureVariantContext } from './StructureVariantContext';
-import type { ResidueMeasurement } from '../../page/public/embeds/structure3d/residueMeasurement';
-import type { MolecularView } from '../../page/public/embeds/structure3d/molecularView';
+import type { ResidueMeasurement } from '../../page/embeds/structure3d/utils/residueMeasurement';
+import type { MolecularView } from '../../page/embeds/structure3d/utils/molecularView';
 import {
   inspectionProteinKey,
   openStructureInspection,

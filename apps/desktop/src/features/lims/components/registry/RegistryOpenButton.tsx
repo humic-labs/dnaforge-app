@@ -1,4 +1,4 @@
-import type { LimsRegistrySummary } from '../../../../shared/lims';
+import type { LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 
 export function RegistryOpenButton({
   summary,

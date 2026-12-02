@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIMS_BUILTIN_ENTITY_SCHEMAS } from './lims';
+import { LIMS_BUILTIN_ENTITY_SCHEMAS } from '@waypoint/scientific-artifacts/shared/lims';
 import { publicEntitySchemaFields } from './public-entity-metadata';
 
 describe('public metadata for native document kinds', () => {

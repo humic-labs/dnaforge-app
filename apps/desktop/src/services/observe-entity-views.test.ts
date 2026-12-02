@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   byId: vi.fn(),
   byPath: vi.fn(),
 }));
-vi.mock('../features/canvas/public/store', () => ({
+vi.mock('../features/canvas/store', () => ({
   useCanvasStore: {
     getState: () => mocks.state,
     subscribe: (listener: () => void) => {

@@ -50,7 +50,7 @@ import type {
   LimsConfirmPendingRefInput,
   LimsRejectPendingRefCandidateInput,
   LimsPendingRefActionInput,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 export { updateLimsEntity } from '../../services/lims-entity-mutations';
 
 export function ensureLimsSeeded(mutationToken?: string): Promise<void> {

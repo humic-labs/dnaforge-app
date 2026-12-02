@@ -12,6 +12,7 @@ import { EmptyPanel } from './EmptyPanel';
 import { CloseConfirmationDialog } from './CloseConfirmationDialog';
 import { useCanvasStore } from '../store';
 import type { PanelState, Tab } from '../types';
+import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import { documentLifecycle } from '../../../shared/document-lifecycle';
 import {
   announceArtifactDraftDiscard,
@@ -506,11 +507,9 @@ function PanelBody({ panel, isFocused }: PanelProps) {
 
   useEffect(() => {
     if (!isFocused) return;
-    const handler = () => {
+    return onDesktopEvent('waypoint:close-active-tab', () => {
       if (panel.activeTabId) handleCloseTab(panel.activeTabId);
-    };
-    window.addEventListener('waypoint:close-active-tab', handler);
-    return () => window.removeEventListener('waypoint:close-active-tab', handler);
+    });
   }, [isFocused, panel.activeTabId, handleCloseTab]);
 
   return (

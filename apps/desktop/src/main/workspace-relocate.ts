@@ -11,7 +11,7 @@ import {
   pathIsAtOrUnder,
   rebasePath,
   stripTrailingSep,
-} from '../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   findCatalogRelocationConflict,
   planCatalogFileRelocation,

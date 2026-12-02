@@ -1,3 +1,7 @@
+import { validateWorkspaceRelativePath } from '@waypoint/workspace-revisions';
+import type { ScientificAcceptedDocumentRevision } from '@waypoint/scientific-objects';
+export type { ScientificAcceptedDocumentRevision } from '@waypoint/scientific-objects';
+
 const WORKSPACE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const SHA256 = /^[0-9a-f]{64}$/u;
 
@@ -28,15 +32,6 @@ export type ScientificDocumentRevision =
       readonly contentSha256: string;
       readonly versionId: string | null;
     };
-
-export interface ScientificAcceptedDocumentRevision {
-  readonly kind: 'accepted-object';
-  readonly contentSha256: string;
-  readonly resourceId: string;
-  readonly resourceRevisionId: string;
-  readonly workspaceVersionId: string;
-  readonly sequenceEditParentEventId: string | null;
-}
 
 export interface ScientificDocumentSnapshot {
   readonly workspace: WorkspaceIdentity;
@@ -92,18 +87,10 @@ export function parseWorkspaceIdentity(value: unknown): WorkspaceIdentity {
 }
 
 export function parseScientificDocumentIdentity(value: unknown): ScientificDocumentIdentity {
-  if (typeof value !== 'string') return invalidDocumentIdentity();
-  const normalized = value.replace(/\\/gu, '/');
-  if (
-    normalized.length === 0 ||
-    normalized.startsWith('/') ||
-    /^[A-Za-z]:\//u.test(normalized) ||
-    normalized.includes('\0') ||
-    normalized.split('/').some((part) => part === '' || part === '.' || part === '..')
-  ) {
-    return invalidDocumentIdentity();
-  }
-  return normalized as ScientificDocumentIdentity;
+  if (typeof value !== 'string' || value !== value.trim()) return invalidDocumentIdentity();
+  const parsed = validateWorkspaceRelativePath(value);
+  if (!parsed.ok) return invalidDocumentIdentity();
+  return parsed.value as unknown as ScientificDocumentIdentity;
 }
 
 export function scientificDocumentFormat(

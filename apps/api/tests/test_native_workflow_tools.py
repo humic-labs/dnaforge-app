@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.agent.native_document_dispatch import NativeDocumentDispatchResult
 from src.concurrency.tool_errors import ToolExecutionFailure
 from src.concurrency.tool_registry import ToolContext
-from src.native_document_dispatch import NativeDocumentDispatchResult
 from src.native_workflow_tools import (
     administration_audit_parameters,
     administration_audit_result,

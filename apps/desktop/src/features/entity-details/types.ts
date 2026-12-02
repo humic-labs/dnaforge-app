@@ -1,12 +1,12 @@
 import type { UserMessage } from '@waypoint/user-messages';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
-import type { ProjectableEntitySchemaRevisionSnapshot } from '../../shared/entity-schema';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import type {
   LimsEntityHistoryEntry,
   LimsRegistryPreview,
   LimsRegistrationStatus,
-} from '../../shared/lims';
-import type { ManagedSequenceDocumentRef } from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { SequencePackageDocument } from '../../db/sequence-package';
 import type { SavedRecordMetadataRecovery } from '../lims/public/registry-metadata-edit';
 

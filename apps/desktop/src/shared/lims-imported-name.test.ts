@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { deriveImportedSequenceName, isGenericSequenceName } from './lims';
+import { deriveImportedSequenceName, isGenericSequenceName } from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('isGenericSequenceName', () => {
   it('treats placeholders / ids as generic', () => {

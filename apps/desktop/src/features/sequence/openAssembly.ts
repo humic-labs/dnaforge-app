@@ -2,9 +2,9 @@ import {
   referenceViewCompatibility,
   reconcileReferenceAnnotationTracks,
 } from './reference-view-compatibility';
-import { useCanvasStore } from '../canvas/public/store';
-import { presentDocument } from '../canvas/public/present-document';
-import type { OpenStrategy } from '../canvas/public/document-presentation';
+import { useCanvasStore } from '../canvas/store';
+import { presentDocument } from '../canvas/present-document';
+import type { OpenStrategy } from '../canvas/document-presentation';
 import { platform } from '../../platform';
 import {
   type ReferenceAssemblyEntry,

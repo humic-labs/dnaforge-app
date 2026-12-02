@@ -2,7 +2,7 @@ import { toUserMessage } from '@waypoint/user-messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const input = vi.hoisted(() => ({ text: '' }));
-vi.mock('../../sequence/public/utils/guarded-read', () => ({
+vi.mock('../../sequence/utils/guarded-read', () => ({
   readSequenceFileGuarded: vi.fn(async () => input.text),
 }));
 vi.mock('../../../platform', () => ({ platform: () => ({ fs: { readFile: vi.fn() } }) }));

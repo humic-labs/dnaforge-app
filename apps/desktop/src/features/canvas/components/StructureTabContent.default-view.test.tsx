@@ -26,39 +26,39 @@ vi.mock('../store', () => ({
   },
 }));
 vi.mock('./load-states', () => ({ LoadingTab: () => <div data-testid="loading" /> }));
-vi.mock('../../compute/public/prediction-result-view', () => ({
+vi.mock('../../compute/prediction-result-view', () => ({
   usePredictionResultAttrs: () => undefined,
 }));
 vi.mock('../../page/public/embeds/structure3d/hooks/useSavedMolecularViewAttrs', () => ({
   useSavedMolecularViewAttrs: () => undefined,
 }));
-vi.mock('../../page/public/embeds/structure3d/store', () => ({
+vi.mock('../../page/embeds/structure3d/store', () => ({
   useStructure3dStore: (select: (state: unknown) => unknown) =>
     select({ expandedStructures: {}, viewerInstances: {} }),
 }));
-vi.mock('../../page/public/embeds/structure3d/components/LazyStructure3dPanel', () => ({
+vi.mock('../../page/embeds/structure3d/components/LazyStructure3dPanel', () => ({
   LazyStructure3dPanel: mocks.structurePanel,
 }));
-vi.mock('../../page/public/embeds/protein-prompt-history/RunVersionSwitcher', () => ({
+vi.mock('../../page/embeds/protein-prompt-history/RunVersionSwitcher', () => ({
   ProteinRunVersionSwitcher: () => null,
 }));
-vi.mock('../../page/public/embeds/protein-prompt-history/ProteinRunStructureSwitcher', () => ({
+vi.mock('../../page/embeds/protein-prompt-history/ProteinRunStructureSwitcher', () => ({
   ProteinRunStructureSwitcher: () => null,
 }));
-vi.mock('../../structure-drawer/public/state/structure-view-handoff', () => ({
+vi.mock('../../structure-drawer/state/structure-view-handoff', () => ({
   acknowledgeStructureViewHandoff: vi.fn(),
   failStructureViewHandoff: vi.fn(),
   markStructureViewHostInteractive: vi.fn(),
   markStructureViewHostReleased: vi.fn(),
 }));
-vi.mock('../../molecular-documents/public/services', () => ({
+vi.mock('../../molecular-documents/services', () => ({
   readMolecularDocument: mocks.read,
   readMolecularDocumentFollowingRename: mocks.read,
 }));
 
 import { StructureTabContent } from './StructureTabContent';
 import { buildDefaultMolecularDocument } from '../../../shared/default-molecular-view';
-import { molecularViewAttrs } from '../../page/public/embeds/structure3d/molecularView';
+import { molecularViewAttrs } from '../../page/embeds/structure3d/utils/molecularView';
 import { getCurrentMolecularSnapshot } from '../../../shared/molecular-document';
 
 const PATH = '/project/1ABC.dnaforge-molecular.json';

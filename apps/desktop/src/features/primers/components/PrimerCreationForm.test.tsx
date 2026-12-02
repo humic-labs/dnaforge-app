@@ -19,7 +19,7 @@ const { nebFetchMock, trackToolErrorMock } = vi.hoisted(() => ({
   nebFetchMock: vi.fn(),
   trackToolErrorMock: vi.fn(),
 }));
-vi.mock('../../design/algorithms/neb-tm-client', () => ({
+vi.mock('../../../services/neb-tm-client', () => ({
   makeNebFetch: () => nebFetchMock,
 }));
 vi.mock('../../../lib/analytics', () => ({

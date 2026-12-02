@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LimsSchemaDefinitionView } from '../../../shared/lims';
+import type { LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   activeReviewTab,
   buildReviewSummaryRows,
@@ -102,7 +102,7 @@ describe('workbook-review helpers  one-type multi-sheet)', () => {
 });
 
 import * as workbookReviewHelpers from './workbook-review';
-import type { LimsIdScheme, LimsImportPlan } from '../../../shared/lims';
+import type { LimsIdScheme, LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
 
 function countPlan(accepted: boolean[]): LimsImportPlan {
   return {

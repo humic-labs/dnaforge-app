@@ -1,8 +1,4 @@
-import {
-  INDEXED_SEQUENCE_ZOOM,
-  indexedSequenceFontSize,
-  indexedSequenceFullViewportDensity,
-} from '@waypoint/platform';
+import { INDEXED_SEQUENCE_ZOOM, indexedSequenceFontSize, indexedSequenceFullViewportDensity } from '@waypoint/sequence-utils/rendering';
 export const SEQUENCE_FONT_SIZE = INDEXED_SEQUENCE_ZOOM.fontSize;
 export const SEQUENCE_CHAR_WIDTH = INDEXED_SEQUENCE_ZOOM.charWidth;
 export const MIN_SEQUENCE_FONT_SIZE = INDEXED_SEQUENCE_ZOOM.minFontSize;

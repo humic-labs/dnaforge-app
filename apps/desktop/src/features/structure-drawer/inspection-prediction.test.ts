@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { resolveSequenceDocumentById } from '../sequence/public/sequence-document-repository';
-vi.mock('../sequence/public/sequence-document-repository', async (importOriginal) => ({
+import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
+vi.mock('../sequence/sequence-document-repository', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveSequenceDocumentById: vi.fn(),
 }));
-import { useCanvasStore } from '../canvas/public/store';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { useCanvasStore } from '../canvas/store';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 import { openStructureInspection, structureInspectionId } from './structure-inspection';
 import {
   prepareInspectionPrediction,

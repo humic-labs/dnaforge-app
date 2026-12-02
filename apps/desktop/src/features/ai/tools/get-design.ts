@@ -2,7 +2,7 @@
                                                        
    
 
-import { resultTool, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import { useDesignStore } from '../../design/public/store';

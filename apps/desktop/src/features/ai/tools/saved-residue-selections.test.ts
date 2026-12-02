@@ -5,7 +5,7 @@ import {
   type SavedResidueSelectionDocument,
 } from '@waypoint/workspace-editor';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
 
 const { mockPlatform } = vi.hoisted(() => ({
   mockPlatform: {
@@ -31,7 +31,7 @@ import {
   saveActiveResidueSelectionSchema,
 } from './saved-residue-selections';
 import { execTool as executeTool } from './test-helpers';
-import { useStructure3dStore } from '../../page/public/embeds/structure3d/store';
+import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import { z } from 'zod';
 import {

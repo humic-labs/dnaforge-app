@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { googleSpreadsheetIdSchema, googleWorksheetIdSchema } from '../../shared/google-sheets';
 import { platform } from '../../platform';
-import { LIMS_ENTITY_KINDS } from '../../shared/lims-kinds';
-import { isAbsolutePathLike, isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { LIMS_ENTITY_KINDS } from '@waypoint/scientific-artifacts/shared/lims-kinds';
+import { isAbsolutePathLike, isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { sha256Hex } from '../primers/public/primer-artifact';
 import { planSheetSync, type SheetSyncValue } from './sheet-sync';
 

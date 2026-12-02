@@ -34,6 +34,11 @@ from mcp import Client, MCPError, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 
 SESSION_TOKEN = "packaged-mcp-probe-session"
+OPERATION_TOKEN = "packaged-mcp-probe-operation"
+OPERATION_HEADERS = {
+    "X-DNAForge-Session": SESSION_TOKEN,
+    "X-DNAForge-Operation-Authority": OPERATION_TOKEN,
+}
 AGENT_IDENTITY = "packaged-mcp-probe-agent"
 CAPABILITIES = '["read-workspace"]'
 REAL_CAPABILITIES = '["debug.echo","read-workspace"]'
@@ -251,6 +256,31 @@ def _json_request(
     return status, value
 
 
+def frozen_sidecar_env(
+    *,
+    identity: str,
+    capabilities: str,
+    db_path: Path,
+    data_dir: Path,
+    binaries_dir: Path,
+) -> dict[str, str]:
+    return {
+        "PYTHONUNBUFFERED": "1",
+        "DNAFORGE_MCP_SESSION_TOKEN": SESSION_TOKEN,
+        "DNAFORGE_HUMAN_OPERATION_TOKEN": OPERATION_TOKEN,
+        "DNAFORGE_MCP_API_KEY": "",
+        "DNAFORGE_MCP_AGENT_IDENTITY": identity,
+        "DNAFORGE_MCP_GRANT_CAPABILITIES": capabilities,
+        "DNAFORGE_MCP_CONTRACT_PROBE": "1",
+        "DNAFORGE_SIDECAR_DB_PATH": str(db_path),
+        "DNAFORGE_OFFLINE_ANNOTATION": "1",
+        "WAYPOINT_DATA_DIR": str(data_dir),
+        "WAYPOINT_BINARIES_PATH": str(binaries_dir),
+        "WAYPOINT_ENVIRONMENT": "test",
+        "ENV": "test",
+    }
+
+
 @contextmanager
 def frozen_http_sidecar(
     executable: Path,
@@ -269,20 +299,13 @@ def frozen_http_sidecar(
     binaries_dir.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env.update(
-        {
-            "PYTHONUNBUFFERED": "1",
-            "DNAFORGE_MCP_SESSION_TOKEN": SESSION_TOKEN,
-            "DNAFORGE_MCP_API_KEY": "",
-            "DNAFORGE_MCP_AGENT_IDENTITY": identity,
-            "DNAFORGE_MCP_GRANT_CAPABILITIES": capabilities,
-            "DNAFORGE_MCP_CONTRACT_PROBE": "1",
-            "DNAFORGE_SIDECAR_DB_PATH": str(db_path),
-            "DNAFORGE_OFFLINE_ANNOTATION": "1",
-            "WAYPOINT_DATA_DIR": str(data_dir),
-            "WAYPOINT_BINARIES_PATH": str(binaries_dir),
-            "WAYPOINT_ENVIRONMENT": "test",
-            "ENV": "test",
-        }
+        frozen_sidecar_env(
+            identity=identity,
+            capabilities=capabilities,
+            db_path=db_path,
+            data_dir=data_dir,
+            binaries_dir=binaries_dir,
+        )
     )
     with log_path.open("w+") as log:
         process = subprocess.Popen(
@@ -657,7 +680,7 @@ async def verify_real_routes(executable: Path) -> None:
                         _json_request,
                         "DELETE",
                         f"{api_url}/agent-grants/{identity}",
-                        headers={"X-DNAForge-Session": SESSION_TOKEN},
+                        headers=OPERATION_HEADERS,
                     )
                     require(
                         revoke_status == 200 and revoke_body.get("ok") is True,

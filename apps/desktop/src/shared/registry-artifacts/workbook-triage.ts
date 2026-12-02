@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import type { SheetDisposition, SheetVerdict } from '../lims';
+import type { SheetDisposition, SheetVerdict } from '@waypoint/scientific-artifacts/shared/lims';
 
 export interface WorkbookTriage {
   sheetsTotal: number;

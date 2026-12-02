@@ -1,8 +1,8 @@
 import type { GeneticCodeSpec } from '@waypoint/sequence-utils';
-import type { SchemaBoundSequenceEntityMetadata } from './sequence-entity-schema';
-import type { ManagedSequenceDocumentRef } from './managed-sequence-document';
-import type { SequencePackageDocument } from '../db/sequence-package';
-import type { UserAttachmentMutation } from '../db/sequence-package-user-attachment-mutation';
+import type { SchemaBoundSequenceEntityMetadata } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import type { SequencePackageDocument } from './sequence-package';
+import type { UserAttachmentMutation } from './sequence-package-user-attachment-mutation';
 
 export interface SequenceUserAttachmentMutationRequest {
   workspaceRoot: string;

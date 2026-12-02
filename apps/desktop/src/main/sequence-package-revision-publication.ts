@@ -94,11 +94,11 @@ import {
 } from './sequence-package-registry-publication';
 
 import type { VerifiedRegisteredRecordResolution } from './org-registry-local-mutations';
-import { limsEntityFromRow, type LimsEntityActionInput } from '../shared/lims';
+import { limsEntityFromRow, type LimsEntityActionInput } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   readManagedSequenceDocumentRef,
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { getEntityRowById } from './lims-engine-core';
 import { readOrgRegistryPublicationAdmissionInDb } from './org-registry-record-sync';
 

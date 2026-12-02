@@ -43,7 +43,7 @@ import { reconcileNativeScientificPackage } from './native-scientific-package-re
 import { withRendererWorkspaceMutation } from './workspace-mutation-transaction';
 import { reconcileSequencePackageCatalogEntity } from './sequence-package-catalog-reconcile';
 import { getTabTypeForFile } from '../utils/fileTypes';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { reconcileAcceptedScientificProjections } from './reconcile-scientific-projections';
 import { reportEntityMigrationIssues } from './workspace-reconcile-report';
 

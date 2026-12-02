@@ -1,4 +1,4 @@
-import { LIMS_REGISTRATION_STATUSES, type LimsEntity } from './lims';
+import { LIMS_REGISTRATION_STATUSES, type LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 
 export function parseLimsEntitySnapshot(value: unknown): LimsEntity {
   if (!value || typeof value !== 'object' || Array.isArray(value))

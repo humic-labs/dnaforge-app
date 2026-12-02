@@ -20,6 +20,52 @@ import { appendConversationLedgerShadowEvent } from './conversation-ledger/write
 
 const DEFAULT_CONFIRM_TIMEOUT_MS = 30 * 60_000;
 
+type RendererLifecycleTarget = {
+  once?: (event: string, listener: (...args: unknown[]) => void) => unknown;
+  on?: (event: string, listener: (...args: unknown[]) => void) => unknown;
+  removeListener?: (event: string, listener: (...args: unknown[]) => void) => unknown;
+  isDestroyed?: () => boolean;
+};
+
+function isMainFrameDocumentNavigation(args: readonly unknown[]): boolean {
+  const first = args[0];
+  if (first && typeof first === 'object' && 'isMainFrame' in first) {
+    const details = first as { isMainFrame?: boolean; isSameDocument?: boolean };
+    return details.isMainFrame !== false && details.isSameDocument !== true;
+  }
+  const isInPlace = args[2];
+  const isMainFrame = args[3];
+  if (typeof isMainFrame === 'boolean') {
+    return isMainFrame && isInPlace !== true;
+  }
+  return true;
+}
+
+function subscribeRendererDisconnect(
+  webContents: RendererLifecycleTarget | undefined,
+  onDisconnect: () => void
+): () => void {
+  if (!webContents || typeof webContents.on !== 'function') return () => undefined;
+  const onDestroyed = () => onDisconnect();
+  const onRenderProcessGone = () => onDisconnect();
+  const onDidStartNavigation = (...args: unknown[]) => {
+    if (isMainFrameDocumentNavigation(args)) onDisconnect();
+  };
+  if (typeof webContents.once === 'function') {
+    webContents.once('destroyed', onDestroyed);
+    webContents.once('render-process-gone', onRenderProcessGone);
+  } else {
+    webContents.on('destroyed', onDestroyed);
+    webContents.on('render-process-gone', onRenderProcessGone);
+  }
+  webContents.on('did-start-navigation', onDidStartNavigation);
+  return () => {
+    webContents.removeListener?.('destroyed', onDestroyed);
+    webContents.removeListener?.('render-process-gone', onRenderProcessGone);
+    webContents.removeListener?.('did-start-navigation', onDidStartNavigation);
+  };
+}
+
 export function confirmDestructiveFileWithRenderer(
   mainWindow: BrowserWindow | null,
   request: Omit<DestructiveFileConfirmRequest, 'requestId'>,
@@ -27,6 +73,9 @@ export function confirmDestructiveFileWithRenderer(
   signal?: AbortSignal
 ): Promise<AgentApprovalChoice> {
   if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve('deny');
+  const webContents = mainWindow.webContents as BrowserWindow['webContents'] &
+    RendererLifecycleTarget;
+  if (webContents?.isDestroyed?.()) return Promise.resolve('deny');
   if (signal?.aborted) return Promise.resolve('deny');
 
   const requestId = randomUUID();
@@ -36,17 +85,21 @@ export function confirmDestructiveFileWithRenderer(
     let settled = false;
     let timer: NodeJS.Timeout | null = null;
     let abortListener: (() => void) | null = null;
+    let unsubscribeDisconnect: () => void = () => undefined;
 
     const cleanup = (): void => {
       if (timer) clearTimeout(timer);
       mainIpc.removeListener(channel, listener);
       if (signal && abortListener) signal.removeEventListener('abort', abortListener);
+      unsubscribeDisconnect();
     };
     const dismissRenderer = (): void => {
       try {
-        sendRendererIpc(mainWindow.webContents, AGENT_CONFIRM_DESTRUCTIVE_FILE_CANCEL_CHANNEL, {
-          requestId,
-        });
+        if (!mainWindow.isDestroyed() && !webContents?.isDestroyed?.()) {
+          sendRendererIpc(mainWindow.webContents, AGENT_CONFIRM_DESTRUCTIVE_FILE_CANCEL_CHANNEL, {
+            requestId,
+          });
+        }
       } catch {}
     };
     const settle = (choice: AgentApprovalChoice, dismiss = false): void => {
@@ -71,6 +124,7 @@ export function confirmDestructiveFileWithRenderer(
 
     timer = setTimeout(() => settle('deny', true), timeoutMs);
     mainIpc.once(channel, listener);
+    unsubscribeDisconnect = subscribeRendererDisconnect(webContents, () => settle('deny', false));
 
     try {
       const payload: DestructiveFileConfirmRequest = { ...request, requestId };
@@ -165,7 +219,10 @@ export function requestAgentUserInputWithRenderer(
     return response;
   };
   if (signal?.aborted) return Promise.resolve(recordOutcome(cancelledUserInput('turn_aborted')));
-  if (!mainWindow || mainWindow.isDestroyed()) {
+  const webContents = mainWindow?.webContents as
+    | (BrowserWindow['webContents'] & RendererLifecycleTarget)
+    | undefined;
+  if (!mainWindow || mainWindow.isDestroyed() || webContents?.isDestroyed?.()) {
     return Promise.resolve(recordOutcome(cancelledUserInput('renderer_unavailable')));
   }
 
@@ -174,14 +231,18 @@ export function requestAgentUserInputWithRenderer(
     let settled = false;
     let timer: NodeJS.Timeout | null = null;
     let abortListener: (() => void) | null = null;
+    let unsubscribeDisconnect: () => void = () => undefined;
     const cleanup = (): void => {
       if (timer) clearTimeout(timer);
       mainIpc.removeListener(channel, listener);
       if (signal && abortListener) signal.removeEventListener('abort', abortListener);
+      unsubscribeDisconnect();
     };
     const dismissRenderer = (): void => {
       try {
-        sendRendererIpc(mainWindow.webContents, AGENT_USER_INPUT_CANCEL_CHANNEL, { requestId });
+        if (!mainWindow.isDestroyed() && !webContents?.isDestroyed?.()) {
+          sendRendererIpc(mainWindow.webContents, AGENT_USER_INPUT_CANCEL_CHANNEL, { requestId });
+        }
       } catch {}
     };
     const settle = (response: AgentUserInputResponse, dismiss = false): void => {
@@ -197,6 +258,9 @@ export function requestAgentUserInputWithRenderer(
 
     timer = setTimeout(() => settle(cancelledUserInput('timeout'), true), timeoutMs);
     mainIpc.once(channel, listener);
+    unsubscribeDisconnect = subscribeRendererDisconnect(webContents, () =>
+      settle(cancelledUserInput('renderer_unavailable'), false)
+    );
     try {
       sendRendererIpc(mainWindow.webContents, AGENT_USER_INPUT_CHANNEL, { ...request, requestId });
       if (signal) {

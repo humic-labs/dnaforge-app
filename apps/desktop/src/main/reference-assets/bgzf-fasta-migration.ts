@@ -4,6 +4,11 @@ import { access, chmod, open, readFile, rename, rm, stat } from 'node:fs/promise
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { execDnaIndexerFile } from './dna-indexer-process';
+import {
+  findBuiltNativeHelperSync,
+  findExecutableNativeHelper,
+  unsuffixedHelperBinaryName,
+} from './native-helper-binary';
 import { isBgzfFile } from './reference-preparation-file-integrity';
 
 export const BGZF_FASTA_MIGRATION_RECEIPT_V1 = 'dnaforge-bgzf-fasta-migration.v1' as const;
@@ -430,61 +435,21 @@ async function regularNonEmptyFile(path: string): Promise<boolean> {
 }
 
 async function resolveCompressFastaBinary(explicit?: string): Promise<string> {
-  const candidates = [
-    explicit,
-    configuredIndexerBinary,
-    process.env.DNA_INDEXER_PATH,
-    ...(process.env.DNAFORGE_HELPERS_DIR
-      ? [join(process.env.DNAFORGE_HELPERS_DIR, dnaIndexerHelperName())]
-      : []),
-    resolve(process.cwd(), 'target/debug', dnaIndexerUnsuffixedName()),
-    resolve(process.cwd(), 'target/release', dnaIndexerUnsuffixedName()),
-  ].filter((value): value is string => Boolean(value && value.trim()));
-  for (const candidate of candidates) {
-    try {
-      await access(candidate, fsConstants.X_OK);
-      return resolve(candidate);
-    } catch {}
-  }
-  throw new Error(
-    `dna-indexer executable not found for compress-fasta. Searched: ${candidates.join(', ')}`
-  );
+  return findExecutableNativeHelper({
+    helperName: 'dna-indexer',
+    envVar: 'DNA_INDEXER_PATH',
+    explicitPath: explicit,
+    configuredPath: configuredIndexerBinary,
+    repoRoot: process.cwd(),
+  });
 }
 
 export function dnaIndexerBinaryFileName(): string {
-  return process.platform === 'win32' ? 'dna-indexer.exe' : 'dna-indexer';
+  return unsuffixedHelperBinaryName('dna-indexer');
 }
 
 export function resolveBuiltDnaIndexerBinary(repoRoot: string): string | null {
-  const name = dnaIndexerBinaryFileName();
-  for (const profile of ['debug', 'release'] as const) {
-    const candidate = join(repoRoot, 'target', profile, name);
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
-function dnaIndexerUnsuffixedName(): string {
-  return dnaIndexerBinaryFileName();
-}
-
-function dnaIndexerHelperName(): string {
-  const suffix =
-    process.platform === 'darwin' && process.arch === 'arm64'
-      ? 'aarch64-apple-darwin'
-      : process.platform === 'darwin' && process.arch === 'x64'
-        ? 'x86_64-apple-darwin'
-        : process.platform === 'linux' && process.arch === 'arm64'
-          ? 'aarch64-unknown-linux-musl'
-          : process.platform === 'linux' && process.arch === 'x64'
-            ? 'x86_64-unknown-linux-musl'
-            : process.platform === 'win32' && process.arch === 'x64'
-              ? 'x86_64-pc-windows-msvc'
-              : null;
-  if (!suffix) {
-    throw new Error(`dna-indexer is unsupported on ${process.platform}/${process.arch}.`);
-  }
-  return `dna-indexer-${suffix}${process.platform === 'win32' ? '.exe' : ''}`;
+  return findBuiltNativeHelperSync('dna-indexer', repoRoot);
 }
 
 function normalizeInstallPath(installPath: string): string {

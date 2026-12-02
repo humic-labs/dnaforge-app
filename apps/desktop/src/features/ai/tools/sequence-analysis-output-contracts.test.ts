@@ -31,18 +31,18 @@ vi.mock('../../../services/managed-operations', () => ({
   managedOperations: { getOperation: mocks.operation },
 }));
 vi.mock('./open-tab', () => ({ openTabInCanvas: mocks.open }));
-vi.mock('../../sequence/public/store', () => ({
+vi.mock('../../sequence/store', () => ({
   useSequenceStore: { getState: () => ({ getSequence: () => null }) },
 }));
-vi.mock('../../alignment-manager/public/ngs-read-analysis', () => ({
+vi.mock('../../alignment-manager/ngs-read-analysis', () => ({
   importNgsReadAnalysis: mocks.ngsImport,
   retainNgsReadOperation: mocks.retain,
 }));
-vi.mock('../../sequence/public/variant-source-operation-client', () => ({
+vi.mock('../../sequence/variant-source-operation-client', () => ({
   waitForVariantSourceResult: mocks.variantSource,
 }));
-vi.mock('../../alignment-manager/public/variant-analysis', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../alignment-manager/public/variant-analysis')>()),
+vi.mock('../../alignment-manager/variant-analysis', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../alignment-manager/variant-analysis')>()),
   activateVariantAnalysis: mocks.activate,
   importSequenceVariantAnalysis: mocks.variantImport,
   inspectVariantAnalysisCall: mocks.inspectCall,
@@ -55,29 +55,30 @@ vi.mock('../../alignment-manager/public/variant-protein-measurement', async () =
     applyVariantProteinMeasurement: vi.fn(),
   };
 });
-vi.mock('../../structure-drawer/public/api/protein-identity', () => ({
+vi.mock('../../structure-drawer/api/protein-identity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../structure-drawer/api/protein-identity')>()),
   sha256Hex: () => 'reference-sha',
 }));
-vi.mock('../../structure-drawer/public/state/selected-codon-registry', () => ({
+vi.mock('../../structure-drawer/state/selected-codon-registry', () => ({
   getWorkspaceResidueSelectionsStore: () => ({}),
 }));
 vi.mock('../../structure-drawer/public/inspection-allele', () => ({
   selectInspectionProteinProduct: mocks.selectProtein,
   waitForInspectionProteinProduct: mocks.waitProtein,
 }));
-vi.mock('../../alignment-manager/public/inspect-mutation-protein', () => ({
+vi.mock('../../alignment-manager/inspect-mutation-protein', () => ({
   inspectMutationProtein: mocks.inspectMutation,
 }));
-vi.mock('../../structure-drawer/public/structure-inspection', () => ({
+vi.mock('../../structure-drawer/structure-inspection', () => ({
   structureInspectionId: () => 'inspection-one',
 }));
-vi.mock('../../canvas/public/store', () => ({
+vi.mock('../../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({ findTab: mocks.findTab, setTabViewState: vi.fn() }),
     subscribe: vi.fn(() => () => {}),
   },
 }));
-vi.mock('../../alignment-manager/public/store', () => ({
+vi.mock('../../alignment-manager/store/index', () => ({
   useVerificationStore: {
     getState: () => ({
       registerReferenceSource: vi.fn(),
@@ -114,7 +115,7 @@ import {
 } from './sequence-variant-analysis';
 import { createInspectSequenceVariantTool } from './clone-protein-workflow';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
-import { assertToolOperationResult } from '../../agent-bridge/public/tool-result';
+import { assertToolOperationResult } from '../../agent-bridge/tool-result';
 import {
   analyzeNgsReadsOutputSchema,
   getNgsAnalysisOutputSchema,

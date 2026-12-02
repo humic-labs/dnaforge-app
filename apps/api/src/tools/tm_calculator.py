@@ -14,6 +14,8 @@ References:
 """
 
 import math
+
+from dnaforge_annotation.iupac import reverse_complement as _iupac_reverse_complement
 import re
 
 NN_PARAMS: dict[str, tuple[float, float]] = {
@@ -35,13 +37,10 @@ SYMMETRY = (0, -1.4)
 
 R = 1.987
 
-COMPLEMENT = str.maketrans("ATGC", "TACG")
-
 
 def _get_nn_key(base1: str, base2: str) -> str | None:
-    """Get the nearest-neighbor key for a dinucleotide pair."""
     b1, b2 = base1.upper(), base2.upper()
-    c1, c2 = b1.translate(COMPLEMENT), b2.translate(COMPLEMENT)
+    c1, c2 = _iupac_reverse_complement(b1), _iupac_reverse_complement(b2)
 
     for key in [
         f"{b1}{b2}/{c1}{c2}",
@@ -55,13 +54,8 @@ def _get_nn_key(base1: str, base2: str) -> str | None:
 
 
 def _is_self_complementary(sequence: str) -> bool:
-    """Check if a sequence is self-complementary (palindromic)."""
     upper = sequence.upper()
-    n = len(upper)
-    for i in range(n):
-        if upper[i] != upper[n - 1 - i].translate(COMPLEMENT):
-            return False
-    return True
+    return upper == _iupac_reverse_complement(upper)
 
 
 def calculate_tm_nn(

@@ -3,7 +3,11 @@ import { formatGenBankLocusPrefix, GENBANK_LOCUS_ENCODING_COMMENT } from '../gen
 import { formatGenBankGeneticCodeLines } from '../genbank-genetic-code';
 import { genBankFeatureColor } from '../colors';
 import { inferFeatureTypeFromLabel } from '../annotation-type-inference';
-import { parseFeatureLocation, resolveGenBankFeatureDirection } from '../parsers/genbank';
+import {
+  parseFeatureLocation,
+  unlabeledGenBankFeatureName,
+  resolveGenBankFeatureDirection,
+} from '../parsers/genbank';
 
 export function formatOrigin(sequence: string): string {
   if (!sequence) return 'ORIGIN\n//\n';
@@ -19,7 +23,7 @@ export function formatOrigin(sequence: string): string {
   return lines.join('\n') + '\n';
 }
 
-export function formatFeature(annotation: Annotation): string {
+export function formatFeature(annotation: Annotation, sequenceLength?: number): string {
   const name = annotation.name || annotation.type || 'unknown';
   const type = annotation.type || 'misc_feature';
   const start = annotation.start ?? 1;
@@ -32,12 +36,18 @@ export function formatFeature(annotation: Annotation): string {
     end,
     annotation.direction,
     annotation.qualifiers,
-    annotation.segments
+    annotation.segments,
+    sequenceLength
   );
   const sourceQualifiers = annotation.qualifiers ?? {};
+  const labels =
+    sourceQualifiers.label?.length ||
+    annotation.name !== unlabeledGenBankFeatureName(type, sourceQualifiers)
+      ? [name, ...(sourceQualifiers.label?.slice(1) ?? [])]
+      : [];
   const resolvedType = sourceQualifiers.dnaforge_original_type?.length
     ? type
-    : inferFeatureTypeFromLabel(type, name);
+    : inferFeatureTypeFromLabel(type, labels[0]);
   const inferredDirection = resolveGenBankFeatureDirection(
     parseFeatureLocation(location),
     resolvedType,
@@ -66,10 +76,11 @@ export function formatFeature(annotation: Annotation): string {
       ],
     };
 
-  const featureLine = `     ${type.padEnd(16)}${location}`;
+  const featureTypeColumn = type.length >= 16 ? `${type} ` : type.padEnd(16);
+  const featureLine = `     ${featureTypeColumn}${location}`;
   lines.push(featureLine);
 
-  for (const label of [name, ...(annotation.qualifiers?.label?.slice(1) ?? [])]) {
+  for (const label of labels) {
     lines.push(...wrapQualifier('label', label));
   }
 
@@ -93,16 +104,20 @@ function buildLocationString(
   end: number,
   direction: 1 | -1 | 0,
   qualifiers?: Record<string, string[]>,
-  segments?: Array<{ start: number; end: number }>
+  segments?: Array<{ start: number; end: number }>,
+  sequenceLength?: number
 ): string {
   const storedLocation = qualifiers?._locationString?.[0];
   if (storedLocation) return storedLocation;
 
-  // exported file yields a CDS that translates to garbage. Anything the app
-  const range =
-    segments && segments.length > 1
-      ? `join(${segments.map((segment) => `${segment.start}..${segment.end}`).join(',')})`
-      : `${start}..${end}`;
+  let range: string;
+  if (segments && segments.length > 1) {
+    range = `join(${segments.map((segment) => `${segment.start}..${segment.end}`).join(',')})`;
+  } else if (start > end && sequenceLength && sequenceLength > 0 && start <= sequenceLength) {
+    range = `join(${start}..${sequenceLength},1..${end})`;
+  } else {
+    range = `${start}..${end}`;
+  }
   if (direction === -1) {
     return `complement(${range})`;
   }
@@ -161,13 +176,13 @@ function qualifierChunkLength(value: string, maxChars: number, hardWrap: boolean
   return Math.max(1, length);
 }
 
-export function formatFeatures(annotations: Annotation[]): string {
+export function formatFeatures(annotations: Annotation[], sequenceLength?: number): string {
   if (annotations.length === 0) return '';
 
   const lines: string[] = ['FEATURES             Location/Qualifiers'];
 
   for (const ann of annotations) {
-    lines.push(formatFeature(ann));
+    lines.push(formatFeature(ann, sequenceLength));
   }
 
   return lines.join('\n') + '\n';
@@ -214,7 +229,7 @@ export function serializeGenBank(seq: AnnotatedSequence, options: { date?: Date 
     sections.push(...formatGenBankGeneticCodeLines(seq.chosenGeneticCode));
   }
 
-  const features = formatFeatures(seq.annotations);
+  const features = formatFeatures(seq.annotations, seq.sequence.length || seq.length);
   if (features) {
     sections.push(features.trimEnd());
   }

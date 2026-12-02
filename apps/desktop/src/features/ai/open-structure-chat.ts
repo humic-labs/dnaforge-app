@@ -1,13 +1,13 @@
 import { createEntityReference, type DBEntityReference } from '../../db/entity-references';
 import { getConversation } from '../../db';
 import { getCurrentWorkspaceScope, useWorkspaceStore } from '../../stores/workspaceStore';
-import { useCanvasStore } from '../canvas/public/store';
-import type { LayoutNode } from '../canvas/public/types';
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
-import { resolveStructureWorkspaceRoot } from '../page/public/embeds/structure3d/utils/savedSelectionPersistence';
-import { structureSourceIdentityKey } from '../page/public/embeds/structure3d/utils/structureSourceIdentity';
+import { useCanvasStore } from '../canvas/store';
+import type { LayoutNode } from '../canvas/types';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
+import { resolveStructureWorkspaceRoot } from '../page/embeds/structure3d/utils/savedSelectionPersistence';
+import { structureSourceIdentityKey } from '../page/embeds/structure3d/utils/structureSourceIdentity';
 import { useChatStore } from './hooks/useChat';
-import type { ToolPartialEffect, ToolStateChange } from '../agent-bridge/public/tool-result';
+import type { ToolPartialEffect, ToolStateChange } from '../agent-bridge/tool-result';
 
 export class StructureChatError extends Error {
   constructor(

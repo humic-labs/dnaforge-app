@@ -10,8 +10,8 @@ import {
   entityDiscoveryTypesRequestSchema,
   entityDiscoveryTypesSchema,
 } from '../../../shared/entity-discovery-schema';
-import { stripTrailingSep } from '../../../shared/path-boundary';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 
 const discoveryRequests = {
   search: entityDiscoveryRequestSchema,

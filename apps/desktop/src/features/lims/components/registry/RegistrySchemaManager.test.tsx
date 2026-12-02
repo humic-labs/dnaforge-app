@@ -1,7 +1,7 @@
 import { withUserMessage } from '@waypoint/user-messages';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LimsSchemaDefinitionView } from '../../../../shared/lims';
+import type { LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
 import { RegistrySchemaManager } from './RegistrySchemaManager';
 
 const defineSchema = vi.fn();

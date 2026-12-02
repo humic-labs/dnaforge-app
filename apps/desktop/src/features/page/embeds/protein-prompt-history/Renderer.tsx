@@ -16,12 +16,12 @@ import {
   type MolecularPromptTrialViewPreview,
 } from '../../../../db/molecular-prompt-trials';
 import { navigateToReference } from '../../../ai/public/navigate-to-reference';
-import { useCanvasStore } from '../../../canvas/public/store';
-import type { LayoutNode } from '../../../canvas/public/types';
+import { useCanvasStore } from '../../../canvas/store';
+import type { LayoutNode } from '../../../canvas/types';
 import {
   ensureMolecularPromptNotebookCurrent,
   MOLECULAR_PROMPT_NOTEBOOK_ID,
-} from '../../../ai/public/molecular-prompt-notebook';
+} from '../../../ai/molecular-prompt-notebook';
 import type { EmbedRendererProps } from '../types';
 import { MolecularPromptBatchControls } from './BatchControls';
 import { ProteinCorpusTrajectory } from './CorpusTrajectory';

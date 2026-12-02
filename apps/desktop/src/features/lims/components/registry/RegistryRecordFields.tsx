@@ -9,9 +9,9 @@ import {
 import type {
   EntitySchemaFieldSnapshot,
   PortableEntitySchemaRevisionSnapshot,
-} from '../../../../shared/entity-schema';
-import { resolvedEntitySchemaFields } from '../../../../shared/sequence-entity-schema';
-import { registrationStatusLabel, type LimsRegistrationStatus } from '../../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/entity-schema';
+import { resolvedEntitySchemaFields } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
+import { registrationStatusLabel, type LimsRegistrationStatus } from '@waypoint/scientific-artifacts/shared/lims';
 import { RegistryEntityLinkField } from './RegistryEntityLinkField';
 
 export function RegistryRecordFields({

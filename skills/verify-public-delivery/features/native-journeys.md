@@ -85,11 +85,12 @@ This proves encoding only; the unchanged full journey must still pass in CI.
   processes with unknown or foreign ownership remain untouched and fail cleanup.
   If a previously verified child loses its working directory during shutdown,
   cleanup waits for confirmed exit within its existing grace period. Only a
-  confirmed missing process makes a raced termination signal harmless. A final
-  port-release failure records fresh listener identities, liveness, working
-  directories, prior ownership verification and TCP acceptance under
-  `ELECTRON_DEV_TEARDOWN_INCOMPLETE`. This observation does not retry shutdown
-  or change its failure result.
+  confirmed missing process makes a raced termination signal harmless. The final
+  check observes each initially occupied port again. Teardown fails for ports
+  that still report listener PIDs or accept a TCP connection. For those ports,
+  `ELECTRON_DEV_TEARDOWN_INCOMPLETE` records both observations, including the
+  final listener identities, liveness, working directories, prior ownership
+  verification and TCP acceptance.
 - The genome journey waits for a visible canvas in the opened genome tab before
   capturing the initial view and the reopened view. Coordinate controls can
   become available while the renderer is still mounting.

@@ -4,7 +4,7 @@ import {
   TRACK_VIEW_FILE_SUFFIX,
   MOLECULAR_DOCUMENT_FILE_SUFFIX,
   TREE_HIDDEN_COMPOUND_SUFFIXES,
-} from '../shared/registry-file-types';
+} from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   getStructureFileFormat,
   isSupportedSequencePath,

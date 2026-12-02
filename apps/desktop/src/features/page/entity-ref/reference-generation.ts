@@ -1,3 +1,4 @@
+import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import { WORKSPACE_FILE_RELOCATED_EVENT } from '../../../shared/workspace-relocate-types';
 
 let generation = 0;
@@ -37,13 +38,13 @@ export function startReferenceInvalidationListeners(): () => void {
     };
 
     window.addEventListener(WORKSPACE_FILE_RELOCATED_EVENT, onInvalidate);
-    window.addEventListener('waypoint:workspace-files-changed', onInvalidate);
-    window.addEventListener('waypoint:workspace-reconciled', onInvalidate);
+    const offFilesChanged = onDesktopEvent('waypoint:workspace-files-changed', onInvalidate);
+    const offReconciled = onDesktopEvent('waypoint:workspace-reconciled', onInvalidate);
 
     detachWindowListeners = () => {
       window.removeEventListener(WORKSPACE_FILE_RELOCATED_EVENT, onInvalidate);
-      window.removeEventListener('waypoint:workspace-files-changed', onInvalidate);
-      window.removeEventListener('waypoint:workspace-reconciled', onInvalidate);
+      offFilesChanged();
+      offReconciled();
     };
   }
 

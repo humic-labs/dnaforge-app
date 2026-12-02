@@ -189,9 +189,9 @@ export function auditAnnotationDraw(host: PresentationAuditHost, state: RenderSt
   }
 
   const g = globalThis as typeof globalThis & {
-    __dna708OwnerAudit?: AnnotationOwnerAuditRing;
+    __dnaforgeAnnotationOwnerAudit?: AnnotationOwnerAuditRing;
   };
-  const ring = g.__dna708OwnerAudit;
+  const ring = g.__dnaforgeAnnotationOwnerAudit;
   if (!ring || ring.enabled !== true) {
     host.lastFrameDoubleDraw = false;
     return;

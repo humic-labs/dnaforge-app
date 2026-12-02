@@ -1,4 +1,4 @@
-import { useCanvasStore } from '../features/canvas/public/store';
+import { useCanvasStore } from '../features/canvas/store';
 import type { CanvasState } from '../features/canvas/types';
 import { platform } from '../platform';
 import type {

@@ -1,4 +1,4 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool, type PaperToolEffects } from './paper-tool-result';
 import { z } from 'zod';
 
@@ -8,8 +8,8 @@ import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import {
   parseScientificDocument,
   type ScientificProtocolDocument,
-} from '../../scientific-document/public/model';
-import { saveNativeScientificPackage } from '../../scientific-document/public/native-package';
+} from '../../scientific-document/model';
+import { saveNativeScientificPackage } from '../../scientific-document/native-package';
 import {
   canonicalPaperProtocolReviewPayload,
   finalizePaperProtocolWorkflow,
@@ -17,7 +17,7 @@ import {
   sha256PaperProtocolPayload,
   validatePaperProtocolSourceHashes,
   type PaperProtocolWorkflow,
-} from '../../scientific-document/public/paper-protocol-model';
+} from '../../scientific-document/paper-protocol-model';
 import { resolveMultiRootPath, resolveWorkspacePath } from './path-utils';
 
 const PREVIEW_TTL_MS = 5 * 60 * 1_000;

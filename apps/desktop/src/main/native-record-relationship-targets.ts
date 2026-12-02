@@ -6,7 +6,7 @@ import type {
   LimsRecordRelationshipTargetQuery,
   LimsRecordRelationshipTargetPage,
   LimsRecordRelationshipTarget,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   NATIVE_WORKSPACE_MANIFEST_PATH,
   parseNativeWorkspaceManifest,

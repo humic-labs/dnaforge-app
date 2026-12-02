@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { usePageStore } from '../page/public/store';
 
 export const MOLECULAR_PROMPT_NOTEBOOK_ID = 'page-protein-prompt-trials-v1';

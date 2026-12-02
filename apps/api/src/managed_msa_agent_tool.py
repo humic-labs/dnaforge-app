@@ -23,13 +23,13 @@ from .managed_operation_agent_tools import (
     _service,
     managed_operation_audit_result,
 )
-from .managed_operation_tool_outputs import AlignmentAdmissionOutput
-from .msa_operation_contract import (
+from .operation_kinds import MULTIPLE_SEQUENCE_ALIGNMENT_OPERATION_KIND
+from .operation_kinds.multiple_sequence_alignment.contract import (
     MultipleSequenceAlignmentSubmission,
     prepare_multiple_sequence_alignment_submission,
 )
-from .operation_kinds import MULTIPLE_SEQUENCE_ALIGNMENT_OPERATION_KIND
 from .operations import ManagedOperationError
+from .operations.tool_outputs import AlignmentAdmissionOutput
 
 
 async def start_managed_msa_handler(

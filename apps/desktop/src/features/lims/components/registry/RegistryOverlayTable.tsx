@@ -14,7 +14,7 @@ import {
   registrationStatusLabel,
   type LimsRegistrySort,
   type LimsRegistrySummary,
-} from '../../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { iconForLimsKind, registryTypeLabel, StatusPill } from '../registry-presenters';
 import { RegistryFailedTag } from './RegistryFailedTag';
 import { RegistryOpenButton } from './RegistryOpenButton';

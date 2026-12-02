@@ -3,7 +3,7 @@ import {
   isAbsolutePathLike,
   isPathInsideBoundary,
   pathRelativeToBoundary,
-} from './path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { NamedProjectRootRef } from './project-root-selection';
 
 export function normalizePath(path: string): string {

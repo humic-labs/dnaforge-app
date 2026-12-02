@@ -1,4 +1,4 @@
-import type { LimsRegistryPreview } from '../../../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import { registryConfidenceLabel } from '../../../../shared/strain-genome-evidence';
 import { MetadataRow, MetadataList } from '../../../../shared/components/MetadataSection';
 

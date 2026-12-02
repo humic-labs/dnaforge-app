@@ -49,5 +49,6 @@ export const terminalContract = defineGroup('terminal', {
   acknowledge: invoke<[id: string, attachmentId: string, sequence: number], void>(),
   rename: invoke<[id: string, title: string | null], void>(),
   close: invoke<[id: string], void>(),
+  focus: invoke<[id: string | null], void>(),
   subscribe: event<[event: TerminalEvent]>().channel('terminal:event'),
 });

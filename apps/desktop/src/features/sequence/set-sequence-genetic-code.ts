@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../shared/desktop-event-bus';
 import {
   isCodingFeature,
   parseTranslTableQualifier,
@@ -9,12 +10,12 @@ import {
   type SequenceGeneticCodeResolution,
 } from '@waypoint/sequence-utils';
 import { platform } from '../../platform';
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
 import { parseSequenceFileAsDocument } from './parse-sequence-file';
 import { managedSequenceRepository } from './managed-sequence-repository';
 import { gitCommitPaths, gitRepoRoot } from '../workspace/public/git';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { resolveSequenceDocumentById } from './sequence-document-repository';
 import { geneticCodeChangeSubject } from './genetic-code-change-subject';
 import { useSequenceStore } from './store';
@@ -198,10 +199,6 @@ async function commitLooseFileChange(
 
 function notifyFileChanged(sourcePath: string): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-reconciled', { detail: { path: sourcePath } })
-  );
-  window.dispatchEvent(
-    new CustomEvent('waypoint:workspace-files-changed', { detail: { path: sourcePath } })
-  );
+  emitDesktopEvent("waypoint:workspace-reconciled", { path: sourcePath });
+  emitDesktopEvent("waypoint:workspace-files-changed", { path: sourcePath });
 }

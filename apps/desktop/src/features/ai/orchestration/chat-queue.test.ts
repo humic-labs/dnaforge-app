@@ -214,7 +214,7 @@ describe('provider-neutral chat queue coordination', () => {
     expect(get()._convStates.get('conv-1')?.messages[0]?.content).toBe('open this chat');
   });
 
-  it('sends through the best READY route when the stored one is signed out, and says so', async () => {
+  it('fails closed when the stored CLI route is signed out instead of silently switching providers', async () => {
     const { get, set } = createHarness('conv-1');
     useToastStore.getState().clearToasts();
     const storedRoute = {
@@ -234,50 +234,58 @@ describe('provider-neutral chat queue coordination', () => {
         defaultModel: null,
       },
     };
+    const onNotStarted = vi.fn();
 
-    await expect(submitChatMessage(set, get, 'route me', '/workspace', 'conv-1')).resolves.toBe(
-      'accepted'
-    );
+    await expect(
+      submitChatMessage(set, get, 'route me', '/workspace', 'conv-1', [], { onNotStarted })
+    ).resolves.toBe('rejected');
 
-    expect(mockRunChatTurn.mock.calls[0]?.[6]).toEqual(
-      expect.objectContaining({
-        routeSelection: { kind: 'cli', transport: 'codex-sdk', permissionMode: 'native-cli' },
-        routeSnapshot: expect.objectContaining({ transport: 'codex-sdk', hostId: 'codex-cli' }),
-      })
-    );
-    expect(useToastStore.getState().toasts.map((toast) => toast.message)).toEqual([
-      'Claude Code is signed out — sent with Codex CLI (OpenAI)',
-    ]);
+    expect(mockRunChatTurn).not.toHaveBeenCalled();
+    expect(onNotStarted).toHaveBeenCalledWith(userMessage('assistant.routeNotReady'));
     expect(mockAISettingsState.assistantRoute).toEqual(storedRoute);
   });
 
   it('announces a captured route change once when a restored message is explicitly advanced', async () => {
     useToastStore.getState().clearToasts();
-    const original = createHarness();
-    setConversationState(original.set, 'conv-1', () => ({ isLoading: true }));
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'claude-agent-sdk',
-      permissionMode: 'native-cli',
-    };
-    mockAISettingsState.providerStatuses.anthropic.isConfigured = false;
-    mockAISettingsState.providerStatuses.openai.isConfigured = false;
-    mockAISettingsState.agentDetection = {
-      ...detectionWithCodex('authenticated'),
-      claudeCode: {
-        cli: 'installed',
-        path: '/opt/claude',
-        auth: 'unauthenticated',
-        defaultModel: null,
-      },
-    };
-    await expect(submitChatMessage(original.set, original.get, 'one color', null)).resolves.toBe(
-      'accepted'
-    );
-    const saved = JSON.stringify(original.get()._convStates.get('conv-1')!.queuedMessages);
-    resetDeletedChatConversationsForTests();
     const reopened = createHarness();
-    const rows: QueuedChatMessage[] = JSON.parse(saved);
+    const rows: QueuedChatMessage[] = [
+      {
+        id: 'restored-fallback-msg',
+        content: 'one color',
+        workspacePath: null,
+        referenceIds: [],
+        createdAt: Date.now(),
+        routeSelection: {
+          kind: 'cli',
+          transport: 'codex-sdk',
+          permissionMode: 'native-cli',
+        },
+        routeSnapshot: {
+          routeKind: 'cli',
+          hostId: 'codex-cli',
+          provider: 'openai',
+          model: 'gpt-5.5',
+          transport: 'codex-sdk',
+          authorityProfileId: 'codex-cli',
+          permissionMode: 'native-cli',
+          routeSnapshotJson: '{}',
+        },
+        routeFallback: {
+          status: 'fallback',
+          preferred: {
+            kind: 'cli',
+            transport: 'claude-agent-sdk',
+            permissionMode: 'native-cli',
+          },
+          preferredReadiness: 'needs-login',
+          route: {
+            kind: 'cli',
+            transport: 'codex-sdk',
+            permissionMode: 'native-cli',
+          },
+        },
+      },
+    ];
     setConversationState(reopened.set, 'conv-1', () => ({ queuedMessages: rows }));
     expect(useToastStore.getState().toasts).toHaveLength(0);
     expect(mockRunChatTurn).not.toHaveBeenCalled();

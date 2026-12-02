@@ -21,7 +21,7 @@ import {
   notebookPayloadPathsFromMarkdown,
   parseNotebookMarkdown,
 } from '../db/notebook-markdown-codec';
-import { normalizePathForBoundary } from '../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   scopedProjectionId,
   stripWorkspaceScope,

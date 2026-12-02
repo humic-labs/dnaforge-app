@@ -12,8 +12,8 @@ import {
   sequenceProductCreationSchema,
 } from '../shared/sequence-product';
 import type { ScientificObjectStore } from './scientific-object-store';
-import { scientificNativeCodecs } from './scientific-native-codecs';
-import { parseNativeJson } from './scientific-native-json';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
+import { parseNativeJson } from '@waypoint/scientific-artifacts/native-json';
 
 export function validateScientificSequenceProductCreation(input: {
   store: Pick<ScientificObjectStore, 'readBlob'>;

@@ -6,8 +6,8 @@ import {
   variantCallMutation,
   type VariantAnalysis,
 } from './variant-analysis';
-import { useCanvasStore } from '../canvas/public/store';
-import { sha256Hex } from '../structure-drawer/public/api/protein-identity';
+import { useCanvasStore } from '../canvas/store';
+import { sha256Hex } from '../structure-drawer/api/protein-identity';
 const sequence = {
   sequence: 'ATGGCTAAATGA',
   annotations: [],
@@ -74,12 +74,12 @@ describe('VCF mutation projection', () => {
       'no longer matches'
     );
   });
-  it('removes VCF indel anchors once, retaining the insertion-before convention', () => {
+  it('removes VCF indel anchors once, using the 1-based after-insertion anchor convention', () => {
     expect(
       variantCallMutation({ ...call, reference: 'GC', alternate: 'G' }, sequence)
     ).toMatchObject({ position: 5, referenceBase: 'C', alternateBase: '', type: 'deletion' });
     expect(
       variantCallMutation({ ...call, reference: 'G', alternate: 'GCCC' }, sequence)
-    ).toMatchObject({ position: 4, referenceBase: '', alternateBase: 'CCC', type: 'insertion' });
+    ).toMatchObject({ position: 5, referenceBase: '', alternateBase: 'CCC', type: 'insertion' });
   });
 });

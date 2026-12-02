@@ -1,7 +1,8 @@
 packages:
   - 'apps/*'
-  - 'apps/hosted-operations/genome-builder'
-  - 'packages/**'
+  - 'packages/core/*'
+  - 'packages/features/*'
+  - 'packages/ui/*'
   - 'tools/*'
 
 neverBuiltDependencies:

@@ -2,9 +2,9 @@ import type {
   ComputeJobRecord,
   ProteinInspectionComputeTarget,
 } from '../../shared/compute-jobs-ipc';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { platform } from '../../platform';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 import { readDesktopScientificDocument } from '../scientific-document/public/read-desktop-scientific-document';
 import {
   MOLECULAR_DOCUMENT_SUFFIX,
@@ -25,7 +25,7 @@ import { loadInspectionScene } from './inspection-scene';
 import { validatePredictionCoordinates } from './prediction-coordinates';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { findWorkspaceRootForPath } from '../../db/workspace-catalog';
-import { resolveSequenceDocumentById } from '../sequence/public/sequence-document-repository';
+import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
 import {
   loadProteinPrediction,
   loadProteinPredictionByDigest,
@@ -284,7 +284,7 @@ export async function reopenInspectionPrediction(job: ComputeJobRecord) {
 }
 
 async function readViewCoordinates(path: string, workspaceRoot: string) {
-  const { readMolecularDocument } = await import('../molecular-documents/public/services');
+  const { readMolecularDocument } = await import('../molecular-documents/services');
   const saved = await readMolecularDocument(path, workspaceRoot);
   return getCurrentMolecularSnapshot(saved.document).coordinates;
 }

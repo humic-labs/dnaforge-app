@@ -1,4 +1,4 @@
-import { SEQUENCE_LABEL_FONT_FAMILY } from '@waypoint/platform';
+import { SEQUENCE_LABEL_FONT_FAMILY } from '@waypoint/sequence-utils/rendering';
 import { Container, TextStyle } from 'pixi.js';
 
 import type { TranscriptRecord } from '@waypoint/genome-data';

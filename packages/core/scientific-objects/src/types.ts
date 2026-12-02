@@ -157,3 +157,12 @@ export interface ScientificIssue {
 }
 
 export type BindingEvidenceFreshness = 'current' | 'stale' | 'unavailable';
+
+export interface ScientificAcceptedDocumentRevision {
+  readonly kind: 'accepted-object';
+  readonly contentSha256: string;
+  readonly resourceId: string;
+  readonly resourceRevisionId: string;
+  readonly workspaceVersionId: string;
+  readonly sequenceEditParentEventId: string | null;
+}

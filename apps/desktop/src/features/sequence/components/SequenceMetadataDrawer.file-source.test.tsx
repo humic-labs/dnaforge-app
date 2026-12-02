@@ -10,7 +10,7 @@ function SequenceMetadataDrawer(props: Parameters<typeof ActualDrawer>[0]) {
   return <ActualDrawer {...props} />;
 }
 import { sequencePresentation } from '../../../shared/sequence-presentation';
-import type { AcceptedAssemblySidecarPayload } from '../../assembly/public/accepted-types';
+import type { AcceptedAssemblySidecarPayload } from '../../assembly/accepted-types';
 
 const mocks = vi.hoisted(() => ({
   sequence: null as AnnotatedSequence | null,
@@ -34,8 +34,8 @@ vi.mock('../../workspace-loader/project-edit-folders', async (importOriginal) =>
 vi.mock('../../../services/entity-registry-reference', () => ({
   resolveEntityRegistryReference: vi.fn().mockResolvedValue(null),
 }));
-vi.mock('../../lims/public/operations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lims/public/operations')>()),
+vi.mock('../../lims/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lims/operations')>()),
   getLimsSchemas: vi.fn().mockResolvedValue([]),
   getLimsRegistryPreview: vi.fn().mockRejectedValue(new Error('No Registry projection')),
   getLimsEntityHistory: vi.fn().mockResolvedValue([]),

@@ -99,10 +99,9 @@ function parseLocation(raw: string): TranslExceptLocation | null {
 }
 
 export function parseTranslExcept(value: string): TranslExcept | null {
-  const trimmed = value
-    .trim()
-    .replace(/^\(\s*/, '')
-    .replace(/\s*\)\s*$/, '');
+  let trimmed = value.trim();
+  if (trimmed.startsWith('(')) trimmed = trimmed.slice(1).trimStart();
+  if (trimmed.endsWith(')')) trimmed = trimmed.slice(0, -1).trimEnd();
   if (trimmed.length === 0) return null;
 
   const aaAt = trimmed.search(/,\s*aa\s*:/i);
@@ -151,7 +150,9 @@ export function residueNameFromNote(note: string | undefined): string | null {
   if (text.length === 0) return null;
 
   for (const raw of text.split(/\s+/)) {
-    const token = raw.replace(/^[^A-Za-z0-9]+/, '').replace(/[^A-Za-z0-9]+$/, '');
+    let end = raw.length;
+    while (end > 0 && !/[A-Za-z0-9]/.test(raw[end - 1]!)) end -= 1;
+    const token = raw.slice(0, end).replace(/^[^A-Za-z0-9]+/, '');
     if (token.length === 0) continue;
     const lower = token.toLowerCase();
     if (AMINO_ACID_ROOTS.some((root) => lower.length > root.length && lower.endsWith(root))) {

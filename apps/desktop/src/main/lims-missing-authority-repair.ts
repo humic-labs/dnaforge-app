@@ -4,8 +4,8 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import type Database from 'better-sqlite3';
 
 import { parseSequencePackageDocument, sequencePackageMetaPaths } from '../db/sequence-package';
-import { LIMS_ENTITY_STATE_EVENT_TYPES } from '../shared/lims';
-import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '../shared/managed-sequence-document';
+import { LIMS_ENTITY_STATE_EVENT_TYPES } from '@waypoint/scientific-artifacts/shared/lims';
+import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { restoreVerifiedLimsEntitiesInDb } from './lims';
 
 const DEFECT_ARCHIVE_ACTOR = 'workspace-reconcile-missing-authority';

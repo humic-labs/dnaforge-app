@@ -1,6 +1,6 @@
 import { canonicalEncodedMolecule } from '../../shared/encoded-molecule';
 import { loadCatalogStructure } from '../compute/public/molecular-catalog';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { openStructureInspection, structureInspectionId } from './structure-inspection';
 
 export async function attachCatalogToInspection(

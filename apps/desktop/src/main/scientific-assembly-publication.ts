@@ -29,8 +29,8 @@ import {
 } from '../db/sequence-package';
 import { SEQUENCE_PACKAGE_FORMAT_VERSION } from '../db/sequence-package-contract';
 import { prepareSequencePackageRevision } from '../db/sequence-package-versioning';
-import { nativeRecord, parseNativeJson } from './scientific-native-json';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { nativeRecord, parseNativeJson } from '@waypoint/scientific-artifacts/native-json';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import {
   readAcceptedSequencePackage,
   scientificSequencePackageResourceId,

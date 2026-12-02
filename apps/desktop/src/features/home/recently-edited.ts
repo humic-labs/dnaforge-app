@@ -11,8 +11,8 @@ import { getTabTypeForFile } from '../../utils/fileTypes';
 import { isVisibleManagedHeadFile } from '../../shared/catalog-file-kind';
 import { isSequencePackageMetaPath } from '../../db/sequence-package';
 import { findEnclosingSequencePackageRoot } from '../../db/sequence-package-io';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
-import type { TabType } from '../canvas/public/types';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import type { TabType } from '../canvas/types';
 import {
   workspaceCanContributeRecentEdits,
   type WorkspaceAccess,

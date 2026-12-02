@@ -1,5 +1,3 @@
-"""Jev discovery uses the existing capability, resilience and audit boundary."""
-
 from __future__ import annotations
 
 import asyncio
@@ -7,10 +5,14 @@ import time
 
 from .contract import FetchOptions, ProviderError, ProviderTimeoutError
 from .providers.jev import DISCOVERY_CAPABILITY, DiscoveryCandidate, JevProvider
+from .service_runtime import ExternalServiceRuntime
 from .service_types import UnknownProvider
 
 
-class JevServiceMixin:
+class JevDomainService:
+    def __init__(self, runtime: ExternalServiceRuntime) -> None:
+        self._runtime = runtime
+
     async def rank_discovery(
         self,
         query: str,
@@ -19,18 +21,18 @@ class JevServiceMixin:
         granted_capabilities: list[str],
     ) -> list[str]:
         required = [DISCOVERY_CAPABILITY]
-        self._check_required_capabilities(required, granted_capabilities)
-        provider = self._providers.get("jev")
+        self._runtime.check_required_capabilities(required, granted_capabilities)
+        provider = self._runtime.providers.get("jev")
         if not isinstance(provider, JevProvider):
             raise UnknownProvider("Jev is not configured")
         if provider._client is None:
-            provider._client = self._client
+            provider._client = self._runtime.client
         opts = FetchOptions(total_timeout_s=4, connect_timeout_s=1, max_retries=0)
         started = time.perf_counter()
         error: Exception | None = None
         try:
             return await asyncio.wait_for(
-                self._run_through_resilience(
+                self._runtime.run_through_resilience(
                     provider,
                     opts,
                     lambda: provider.rank_discovery(query, candidates, opts),
@@ -47,7 +49,7 @@ class JevServiceMixin:
             error = exc
             raise
         finally:
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=f"{provider.DEFAULT_BASE_URL}/v1/systemone",
                 granted=granted_capabilities,

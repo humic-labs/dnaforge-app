@@ -1,4 +1,4 @@
-import { TOAST_DEFINITIONS, TOAST_REVIEW_ENTRIES } from '../stores/toast-definitions';
+import { TOAST_DEFINITIONS, TOAST_REVIEW_ENTRIES } from './toast-definitions';
 
 export const NOTEBOOK_OPERATION_KINDS = [
   'schema',

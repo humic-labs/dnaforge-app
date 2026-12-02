@@ -15,7 +15,7 @@ import {
   findContainingPathBoundary,
   isPathInsideBoundary,
   isSafeWorkspaceRelativePath,
-} from '../../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   SequenceUserAttachmentMutationRequest,
   SequenceUserAttachmentMutationResult,
@@ -24,10 +24,10 @@ import { MAX_WORKSPACE_BINARY_WRITE_BYTES } from '../../../shared/workspace-file
 import { assertWorkspaceEditorsSettled } from '../../../services/workspace-editor-mutation-state';
 import { withRendererWorkspaceMutation } from '../../../services/workspace-mutation-transaction';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
-import { useCanvasStore } from '../../canvas/public/store';
-import { useSequenceStore } from '../../sequence/public/store';
-import { getUserFolders, resolveMultiRootPath } from '../../workspace/public/path-resolve';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
+import { useCanvasStore } from '../../canvas/store';
+import { useSequenceStore } from '../../sequence/store';
+import { getUserFolders, resolveMultiRootPath } from '../../workspace/path-resolve';
 import { normalizeSequenceDocumentId } from './path-utils';
 import {
   resolveHistoryIndex,

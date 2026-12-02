@@ -19,7 +19,7 @@ export type {
   HostedReferencePreparedCatalogDefinitionV1,
   HostedReferenceSourceAssetV1,
 } from './hosted-reference-catalog-types';
-import { GRCH38_PREPARED_BUNDLE_V1 } from './hosted-reference-prepared-publications-grch38';
+import { requireHostedReferencePreparedBundleV1 } from './hosted-reference-catalog-data';
 
 const GRCH38_FASTA_SHA256 = 'c798efbf2cb51c6d01b6a759e6c3cf5b48d3b58b95f7ea2fcd0f3e03cde5ae61';
 const GRCH38_GFF3_SHA256 = '6f6da659257e957387360de699ee3f45206ada3edd5fc233399773fc98db7d16';
@@ -109,7 +109,7 @@ const HOSTED_REFERENCE_BASE_CATALOG_V1: ReadonlyArray<HostedReferencePreparedCat
           byteLength: 101_588_741,
         }),
       }),
-      preparedBundle: GRCH38_PREPARED_BUNDLE_V1,
+      preparedBundle: requireHostedReferencePreparedBundleV1('grch38'),
       provenance: Object.freeze({
         provider: 'NCBI RefSeq',
         datasetId: 'GCF_000001405.40',

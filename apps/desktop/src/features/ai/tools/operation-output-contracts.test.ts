@@ -18,7 +18,7 @@ import {
   operationsTrackRegistrationStartOutputSchema,
 } from './operation-output-schemas';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
-import { assertToolOperationResult } from '../../agent-bridge/public/tool-result';
+import { assertToolOperationResult } from '../../agent-bridge/tool-result';
 
 const folders = [{ path: '/workspace', name: 'Project', addedAt: 1 }];
 const options = { toolCallId: 'operation-contract', messages: [] };

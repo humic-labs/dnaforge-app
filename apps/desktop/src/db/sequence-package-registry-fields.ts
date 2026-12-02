@@ -9,7 +9,7 @@ import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   type ManagedSequenceDocumentRef,
   type ManagedSequenceContentSummary,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 export function projectSequencePackageRegistryFields(
   doc: SequencePackageDocument,

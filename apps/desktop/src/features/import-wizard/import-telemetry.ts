@@ -1,6 +1,6 @@
 import { trackRendererEvent } from '../../lib/analytics';
 import { observeWorkflowAction } from '../../lib/workflow-telemetry';
-import { fileTypeCategory } from '../sequence/public/file-open-telemetry';
+import { fileTypeCategory } from '../sequence/file-open-telemetry';
 import type { SafeFileTypeCategory } from '@waypoint/analytics-policy';
 import type { ImportExecResult } from './execute-import-outcome';
 

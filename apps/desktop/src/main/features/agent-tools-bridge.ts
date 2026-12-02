@@ -30,7 +30,9 @@ export interface AgentToolsSidecarConnection {
 export function createAgentToolsBridge() {
   let bridge: AgentToolsBridgeServer | null = null;
 
-  async function start(mainWindow: BrowserWindow): Promise<void> {
+  async function start(
+    mainWindow: BrowserWindow | (() => BrowserWindow | null)
+  ): Promise<void> {
     try {
       bridge = await startAgentToolsBridge(mainWindow, {
         ...testRendererBridgeOptions(),
@@ -53,27 +55,34 @@ export function createAgentToolsBridge() {
     }
   }
 
-  function installRendererPrompts(mainWindow: BrowserWindow): void {
+  function installRendererPrompts(
+    mainWindow: BrowserWindow | (() => BrowserWindow | null)
+  ): void {
+    const getMainWindow = typeof mainWindow === 'function' ? mainWindow : () => mainWindow;
     setDefaultApprovalMemory(
       createApprovalMemory(
         createJsonAlwaysAllowStore(join(app.getPath('userData'), 'agent-always-allow.json'))
       )
     );
     setAgentSdkConfirmDestructiveFileProvider(
-      () => (request) => confirmDestructiveFileWithRenderer(mainWindow, request)
+      () => (request) => confirmDestructiveFileWithRenderer(getMainWindow(), request)
     );
     setAgentSdkRequestUserInputProvider(
       () => (request, signal) =>
-        requestAgentUserInputWithRenderer(mainWindow, request, undefined, signal)
+        requestAgentUserInputWithRenderer(getMainWindow(), request, undefined, signal)
     );
     setAgentSessionConfirmDestructiveFileProvider(
       () => (request, signal) =>
-        confirmDestructiveFileWithRenderer(mainWindow, request, undefined, signal)
+        confirmDestructiveFileWithRenderer(getMainWindow(), request, undefined, signal)
     );
     setAgentSessionRequestUserInputProvider(
       () => (request, signal) =>
-        requestAgentUserInputWithRenderer(mainWindow, request, undefined, signal)
+        requestAgentUserInputWithRenderer(getMainWindow(), request, undefined, signal)
     );
+  }
+
+  function rebindWindow(window: BrowserWindow | null): void {
+    bridge?.rebindWindow?.(window);
   }
 
   function requireReady(): void {
@@ -104,6 +113,7 @@ export function createAgentToolsBridge() {
     start,
     current: (): AgentToolsBridgeServer | null => bridge,
     installRendererPrompts,
+    rebindWindow,
     requireReady,
     sidecarConnection,
     close,

@@ -5,8 +5,8 @@ import type {
   LimsImportColumnMappingOverride,
   LimsImportPlan,
   LimsImportPlanRecord,
-} from './lims';
-import type { TmConditions, TmModel } from './primer-thermodynamics/tm-model';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import type { TmConditions, TmModel } from '@waypoint/scientific-artifacts/shared/primers/tm/tm-model';
 
 export interface ImportReviewSource {
   fileName: string;

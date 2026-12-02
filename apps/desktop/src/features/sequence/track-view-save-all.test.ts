@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { saveAllUnsavedWork } from '../../shared/dirty-reporter';
+import { saveAllUnsavedWork } from '../../lib/dirty-reporter';
 import {
   validateTrackViewDocument,
   type SavedTrackView,

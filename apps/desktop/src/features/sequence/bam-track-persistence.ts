@@ -137,6 +137,9 @@ export function laneFromIndexedGenomeBamTrack(
               ? {
                   sessionId: remoteMaterialization.sessionId,
                   generation: remoteMaterialization.generation,
+                  ...(remoteMaterialization.nativeBamUrl
+                    ? { nativeBamUrl: remoteMaterialization.nativeBamUrl }
+                    : {}),
                   ...(remoteMaterialization.tileBaseUrl
                     ? { tileBaseUrl: remoteMaterialization.tileBaseUrl }
                     : {}),

@@ -1,15 +1,3 @@
-"""Structure / AlphaFold provider-domain methods for ExternalResourcesService.
-
-A mixin extracted from service.py : AFDB existence validation, the
-structure-bytes fetch, and the RCSB/AlphaFold poster fetch, plus their
-structure-exclusive private helpers. Runs on the composed
-ExternalResourcesService and REQUIRES the host's substrate primitives via
-`self` (`_client`, `_store`, `_bucket_for`, `_breaker_for`,
-`_check_required_capabilities`, `_log_thin_call`, the `_log_*`/`_maybe_*`
-helpers). Imports nothing from service.py (keeps the split cycle-free); the
-pure structure-format machinery lives in structure_identity.py.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -37,10 +25,7 @@ from .contract import (
     ProviderRateLimitError,
     ProviderTimeoutError,
 )
-from .providers.rcsb import (
-    RCSBProvider,
-    rcsb_provider_identity_key,
-)
+from .providers.rcsb import RCSBProvider, rcsb_provider_identity_key
 from .resilience import (
     _backoff_wait,
     _is_non_retryable_client_error,
@@ -49,6 +34,7 @@ from .resilience import (
     _should_record_breaker_failure,
     _TokenBucket,
 )
+from .service_runtime import ExternalServiceRuntime
 from .service_types import (
     CapabilityDenied,
     CircuitOpen,
@@ -89,8 +75,9 @@ def _alphafold_direct_structure_url(identity: CanonicalStructureIdentity) -> str
     return None
 
 
-class StructureServiceMixin:
-    """AFDB validate / structure-bytes / poster methods. See module docstring."""
+class StructureDomainService:
+    def __init__(self, runtime: ExternalServiceRuntime) -> None:
+        self._runtime = runtime
 
     async def validate_afdb_exists(
         self,
@@ -101,8 +88,6 @@ class StructureServiceMixin:
         workspace_id: str | None = None,
         opts: FetchOptions | None = None,
     ) -> AfdbHit | None:
-        """Check AFDB has a structure prediction for `accession`. Powers 
-        steps 2-7, post-UniProt-resolution AFDB existence guard."""
         required = [Capability.EXTERNAL_FETCH_ANNOTATION.value]
         if Capability.EXTERNAL_FETCH_ANNOTATION.value not in set(granted_capabilities):
             raise CapabilityDenied(
@@ -110,12 +95,12 @@ class StructureServiceMixin:
             )
 
         opts = opts or FetchOptions()
-        breaker = self._breaker_for("alphafold")
+        breaker = self._runtime.breaker_for("alphafold")
         permit = breaker.try_acquire()
         if permit is None:
             raise CircuitOpen("alphafold", breaker.opens_at_s())
         try:
-            bucket = self._bucket_for("alphafold")
+            bucket = self._runtime.bucket_for("alphafold")
 
             last_exc: ProviderError | None = None
             t0 = time.perf_counter()
@@ -125,14 +110,14 @@ class StructureServiceMixin:
                     await asyncio.sleep(wait_s)
                 try:
                     hit = await _afdb_validate(
-                        self._client,
+                        self._runtime.client,
                         accession,
                         opts,
                         fragment=fragment,
                     )
                     breaker.record_success(permit)
                     latency_ms = int((time.perf_counter() - t0) * 1000)
-                    self._log_thin_call(
+                    self._runtime.log_thin_call(
                         provider=None,
                         endpoint=f"https://alphafold.ebi.ac.uk/api/prediction/{accession}",
                         granted=granted_capabilities,
@@ -157,7 +142,7 @@ class StructureServiceMixin:
                         exc
                     ) or _is_provider_contract_error(exc):
                         latency_ms = int((time.perf_counter() - t0) * 1000)
-                        self._log_thin_call(
+                        self._runtime.log_thin_call(
                             provider=None,
                             endpoint=f"https://alphafold.ebi.ac.uk/api/prediction/{accession}",
                             granted=granted_capabilities,
@@ -175,7 +160,7 @@ class StructureServiceMixin:
                 last_exc = ProviderError(
                     "AFDB validate exhausted retries with no error"
                 )
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=None,
                 endpoint=f"https://alphafold.ebi.ac.uk/api/prediction/{accession}",
                 granted=granted_capabilities,
@@ -203,7 +188,6 @@ class StructureServiceMixin:
         opts: FetchOptions | None = None,
         max_bytes: int = 20_000_000,
     ) -> StructurePosterResponse:
-        """Render and cache a pLDDT-colored AlphaFold structural thumbnail."""
         if Capability.EXTERNAL_FETCH_STRUCTURE.value not in set(granted_capabilities):
             raise CapabilityDenied(
                 required=[Capability.EXTERNAL_FETCH_STRUCTURE.value],
@@ -224,12 +208,12 @@ class StructureServiceMixin:
 
         opts = opts or FetchOptions()
         origin = "alphafold"
-        breaker = self._breaker_for(origin)
+        breaker = self._runtime.breaker_for(origin)
         permit = breaker.try_acquire()
         if permit is None:
             raise CircuitOpen(origin, breaker.opens_at_s())
         try:
-            bucket = self._bucket_for(origin)
+            bucket = self._runtime.bucket_for(origin)
 
             normalized_version = version.strip().lower()
             if normalized_version == "latest":
@@ -237,7 +221,7 @@ class StructureServiceMixin:
                 if wait_s > 0:
                     await asyncio.sleep(wait_s)
                 hit = await _afdb_validate(
-                    self._client,
+                    self._runtime.client,
                     canonical,
                     opts,
                     fragment=canonical_fragment,
@@ -285,7 +269,7 @@ class StructureServiceMixin:
                     await asyncio.sleep(wait_s)
                 try:
                     async with asyncio.timeout(opts.total_timeout_s):
-                        response = await self._client.get(
+                        response = await self._runtime.client.get(
                             source_url,
                             timeout=httpx.Timeout(
                                 timeout=opts.total_timeout_s,
@@ -406,11 +390,6 @@ class StructureServiceMixin:
         opts: FetchOptions | None = None,
         max_bytes: int | None = None,
     ) -> StructureBytesResponse:
-        """Fetch structure bytes for known providers through the sidecar.
-
-        No arbitrary URLs are accepted; renderer callers send provider/id and
-        this method maps them to provider-owned download URLs.
-        """
         if Capability.EXTERNAL_FETCH_STRUCTURE.value not in set(granted_capabilities):
             exc_cap = CapabilityDenied(
                 required=[Capability.EXTERNAL_FETCH_STRUCTURE.value],
@@ -456,7 +435,7 @@ class StructureServiceMixin:
             )
             raise
         origin = provider
-        breaker = self._breaker_for(origin)
+        breaker = self._runtime.breaker_for(origin)
         permit = breaker.try_acquire()
         if permit is None:
             exc_open = CircuitOpen(origin, breaker.opens_at_s())
@@ -472,7 +451,7 @@ class StructureServiceMixin:
             )
             raise exc_open
         try:
-            bucket = self._bucket_for(origin)
+            bucket = self._runtime.bucket_for(origin)
             source_url, content_type, license_text, attribution = (
                 _structure_download_info(identity, format)
             )
@@ -480,7 +459,7 @@ class StructureServiceMixin:
                 provider, identity
             )
             if provider == "rcsb" and _rcsb_identity_has_scope(identity):
-                await self._validate_rcsb_structure_scope(
+                await self.validate_rcsb_structure_scope(
                     identity=identity,
                     granted_capabilities=granted_capabilities,
                     workspace_id=workspace_id,
@@ -496,7 +475,7 @@ class StructureServiceMixin:
                         source_url,
                         resolved_version,
                         resolved_model_id,
-                    ) = await self._resolve_alphafold_structure_url(
+                    ) = await self.resolve_alphafold_structure_url(
                         accession=identity.accession or "",
                         fragment=identity.fragment or "F1",
                         granted_capabilities=granted_capabilities,
@@ -519,7 +498,7 @@ class StructureServiceMixin:
                     await asyncio.sleep(wait_s)
                 try:
                     async with asyncio.timeout(opts.total_timeout_s):
-                        async with self._client.stream(
+                        async with self._runtime.client.stream(
                             "GET",
                             source_url,
                             timeout=httpx.Timeout(
@@ -672,7 +651,7 @@ class StructureServiceMixin:
         finally:
             breaker.release(permit)
 
-    async def _validate_rcsb_structure_scope(
+    async def validate_rcsb_structure_scope(
         self,
         *,
         identity: CanonicalStructureIdentity,
@@ -681,15 +660,7 @@ class StructureServiceMixin:
         opts: FetchOptions,
         bucket: _TokenBucket,
     ) -> None:
-        """Verify requested RCSB entity/chain/assembly scopes before bytes.
-
-        RCSB structure files are entry-level downloads, so syntax-only
-        canonicalization would otherwise let callers mint nonexistent scoped
-        identities such as `RCSB:1RBL:ENTRY:ENTITY:999`. Fetch the entry
-        metadata and let the RCSB provider's metadata validator prove the
-        requested scope exists before returning bytes under that identity.
-        """
-        provider = RCSBProvider(client=self._client)
+        provider = RCSBProvider(client=self._runtime.client)
         parsed = ParsedId(
             canonical_id=identity.pdb_id or "",
             provider="rcsb",
@@ -753,7 +724,7 @@ class StructureServiceMixin:
         )
         raise last_exc
 
-    async def _resolve_alphafold_structure_url(
+    async def resolve_alphafold_structure_url(
         self,
         *,
         accession: str,
@@ -763,12 +734,6 @@ class StructureServiceMixin:
         opts: FetchOptions,
         bucket: _TokenBucket,
     ) -> tuple[str, str, str | None]:
-        """Resolve the current AlphaFold CIF URL through the AFDB API.
-
-        AlphaFold file URLs include model versions. The AFDB API reports the
-        current `cifUrl`, so the byte proxy must resolve that before fetching
-        the structure file instead of assuming a static model version.
-        """
         canonical = accession.strip().upper()
         canonical_fragment = fragment.strip().upper() or "F1"
         endpoint = f"{DEFAULT_AFDB_BASE_URL}/{canonical}"
@@ -780,7 +745,7 @@ class StructureServiceMixin:
                 await asyncio.sleep(wait_s)
             try:
                 hit = await _afdb_validate(
-                    self._client,
+                    self._runtime.client,
                     canonical,
                     opts,
                     fragment=canonical_fragment,
@@ -899,7 +864,7 @@ class StructureServiceMixin:
                 failure_kind = getattr(exc, "failure_kind", "service_error")
         try:
             required_granted = Capability.EXTERNAL_FETCH_STRUCTURE.value in set(granted)
-            self._store.insert_external_fetch_log(
+            self._runtime.store.insert_external_fetch_log(
                 provider=provider,
                 endpoint=endpoint,
                 method="GET",

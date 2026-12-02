@@ -32,7 +32,7 @@ from urllib.parse import (
 
 import httpx
 
-from ..variant_source_operation_contract import (
+from ..operation_kinds.variant_source_preparation.contract import (
     VariantReferenceIdentity,
     variant_assembly_revision,
 )

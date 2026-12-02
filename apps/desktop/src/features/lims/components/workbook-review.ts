@@ -5,7 +5,7 @@ import type {
   LimsImportPlan,
   LimsSchemaDefinitionView,
   LimsIdScheme,
-} from '../../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type { WorkbookSheetPreview } from '../ingress';
 
 export type SheetOutcomeStatus = 'imported' | 'not-selected' | 'failed';

@@ -1,3 +1,4 @@
+import { emitDesktopEvent } from '../../../../shared/desktop-event-bus';
 import {
   namedEntityTypePresentation,
   resolveNamedEntityType,
@@ -42,7 +43,7 @@ function intentFrom(attrs: Record<string, unknown>, owningRoot: string | null): 
 }
 
 function dispatch(intent: MentionChipIntent, action: MentionChipAction): void {
-  window.dispatchEvent(new CustomEvent('waypoint:open-entity', { detail: { ...intent, action } }));
+  emitDesktopEvent("waypoint:open-entity", { ...intent, action });
 }
 
 function WorkspaceMentionChip({ node, extension }: NodeViewProps) {

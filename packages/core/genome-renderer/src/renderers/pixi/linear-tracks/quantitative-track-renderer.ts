@@ -601,7 +601,7 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
     state.hoverPointer = null;
   }
 
-  getDiagnostics(container: Container): object | null {
+  getDiagnostics(container: Container) {
     const state = this.states.get(container);
     return state
       ? {

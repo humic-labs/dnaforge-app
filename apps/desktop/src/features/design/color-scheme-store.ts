@@ -1,10 +1,5 @@
+import { useEffect } from 'react';
 import { create } from 'zustand';
-import { isDesktopRuntime } from '../../utils/environment';
-import {
-  adoptAdministrationSettings,
-  changeAdministrationSettings,
-  subscribeAdministrationSettings,
-} from '../../lib/administration-client';
 import {
   ASSEMBLY_COLOR_SCHEMES,
   DEFAULT_ASSEMBLY_COLOR_SCHEME,
@@ -12,10 +7,7 @@ import {
   type AssemblyColorSchemeId,
 } from './color-schemes';
 import type { AppearanceResult } from '../../lib/appearance-result';
-import {
-  beginAppearanceObservation,
-  observeAppearanceDecision,
-} from '../../lib/appearance-observation';
+import { createSyncAdministrationPreference } from '../../lib/create-administration-preference-store';
 
 interface AssemblyColorSchemeState extends AppearanceResult {
   assemblyColorScheme: AssemblyColorSchemeId;
@@ -25,38 +17,9 @@ interface AssemblyColorSchemeState extends AppearanceResult {
   hydrate: (refresh?: boolean) => void;
 }
 const STORAGE_KEY = 'waypoint-assembly-color-scheme';
-let nativePaletteSubscribed = false;
-function subscribeNativePalette(): void {
-  if (nativePaletteSubscribed) return;
-  subscribeAdministrationSettings((snapshot) => {
-    if (!snapshot.adopted.includes('assemblyColorScheme')) return;
-    const state = useAssemblyColorSchemeStore.getState();
-    if (
-      (state.phase === 'applying' || state.phase === 'saving') &&
-      state.assemblyColorScheme !== snapshot.values.assemblyColorScheme
-    )
-      return;
-    try {
-      if (!snapshot.unsavedKeys.includes('assemblyColorScheme'))
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({
-            state: { assemblyColorScheme: snapshot.values.assemblyColorScheme },
-            version: 2,
-          })
-        );
-    } catch {}
-    useAssemblyColorSchemeStore.setState({
-      assemblyColorScheme: snapshot.values.assemblyColorScheme,
-      revision: state.revision,
-      hydrated: true,
-      phase: !snapshot.unsavedKeys.includes('assemblyColorScheme') ? 'saved' : 'unsaved',
-    });
-  });
-  nativePaletteSubscribed = true;
-}
-function readScheme(raw: string | null): { scheme: AssemblyColorSchemeId; restored: boolean } {
-  const fallback = { scheme: DEFAULT_ASSEMBLY_COLOR_SCHEME, restored: false };
+
+function readScheme(raw: string | null): { value: AssemblyColorSchemeId; restored: boolean } {
+  const fallback = { value: DEFAULT_ASSEMBLY_COLOR_SCHEME, restored: false };
   if (!raw) return fallback;
   const record: unknown = JSON.parse(raw);
   if (!record || typeof record !== 'object' || !('state' in record)) return fallback;
@@ -71,160 +34,82 @@ function readScheme(raw: string | null): { scheme: AssemblyColorSchemeId; restor
       value === 'vivid' ||
       value === 'soft' ||
       value === 'tableau');
-  return { scheme: resolveAssemblyColorSchemeId(value), restored: valid };
+  return { value: resolveAssemblyColorSchemeId(value), restored: valid };
 }
+
 export const useAssemblyColorSchemeStore = create<AssemblyColorSchemeState>((set, get) => {
-  const save = (retry: boolean, revision: number) => {
-    const state = get();
-    if (state.revision !== revision) return;
-    const observation = beginAppearanceObservation('appearance_palette', retry ? 'retry' : 'user');
-    observation.stage('preference_accepted');
-    if (isDesktopRuntime()) {
-      subscribeNativePalette();
-      void changeAdministrationSettings({ assemblyColorScheme: state.assemblyColorScheme }, retry)
-        .then((snapshot) => {
-          if (get().revision !== revision) {
-            observation.end('preference_superseded');
-            return;
-          }
-          observation.stage('preference_applied');
-          if (retry && !snapshot.unsavedKeys.includes('assemblyColorScheme'))
-            observation.stage('preference_persisted');
-          observation.end(
-            !snapshot.unsavedKeys.includes('assemblyColorScheme')
-              ? retry
-                ? 'preference_recovered'
-                : 'preference_persisted'
-              : 'preference_unsaved',
-            snapshot.unsavedKeys.includes('assemblyColorScheme')
-          );
-        })
-        .catch(() => {
-          if (get().revision !== revision) {
-            observation.end('preference_superseded');
-            return;
-          }
-          set({ phase: 'unsaved' });
-          observation.end('preference_unsaved', true);
-        });
-      return;
-    }
-    if (get().revision !== revision) {
-      observation.end('preference_superseded');
-      return;
-    }
-    observation.stage('preference_applied');
-    try {
-      if (get().revision !== revision) {
-        observation.end('preference_superseded');
-        return;
-      }
-      if (typeof localStorage === 'undefined') {
-        set({ phase: 'temporary' });
-        observation.end('preference_temporary');
-        return;
-      }
+  const controller = createSyncAdministrationPreference<'assemblyColorScheme'>({
+    settingKey: 'assemblyColorScheme',
+    action: 'appearance_palette',
+    initialApplyPhase: 'saving',
+    retryablePhases: ['unsaved', 'temporary'],
+    getState: () => {
+      const state = get();
+      return {
+        value: state.assemblyColorScheme,
+        phase: state.phase,
+        revision: state.revision,
+        hydrated: state.hydrated,
+      };
+    },
+    setState: (patch) => {
+      set({
+        ...(patch.value !== undefined ? { assemblyColorScheme: patch.value } : {}),
+        ...(patch.phase !== undefined ? { phase: patch.phase } : {}),
+        ...(patch.revision !== undefined ? { revision: patch.revision } : {}),
+        ...(patch.hydrated !== undefined ? { hydrated: patch.hydrated } : {}),
+      });
+    },
+    isValid: (value): value is AssemblyColorSchemeId =>
+      typeof value === 'string' &&
+      Object.prototype.hasOwnProperty.call(ASSEMBLY_COLOR_SCHEMES, value),
+    normalize: resolveAssemblyColorSchemeId,
+    readLocal: () => {
+      const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY);
+      return readScheme(raw);
+    },
+    writeLocal: (scheme) => {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ state: { assemblyColorScheme: state.assemblyColorScheme }, version: 2 })
+        JSON.stringify({ state: { assemblyColorScheme: scheme }, version: 2 })
       );
-      if (get().revision !== revision) {
-        observation.end('preference_superseded');
-        return;
-      }
-      set({ phase: 'saved' });
-      if (retry) observation.stage('preference_persisted');
-      observation.end(retry ? 'preference_recovered' : 'preference_persisted');
-    } catch {
-      if (get().revision !== revision) {
-        observation.end('preference_superseded');
-        return;
-      }
-      set({ phase: 'unsaved' });
-      observation.end('preference_unsaved', true);
-    }
-  };
+    },
+  });
+
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => controller.dispose());
+  }
+
   return {
     assemblyColorScheme: DEFAULT_ASSEMBLY_COLOR_SCHEME,
     revision: 0,
     phase: 'idle',
     hydrated: false,
-    setAssemblyColorScheme: (scheme) => {
-      if (
-        typeof scheme !== 'string' ||
-        !Object.prototype.hasOwnProperty.call(ASSEMBLY_COLOR_SCHEMES, scheme)
-      ) {
-        observeAppearanceDecision('appearance_palette', 'preference_refused');
-        return;
-      }
-      const next = resolveAssemblyColorSchemeId(scheme);
-      const state = get();
-      if (state.assemblyColorScheme === next) {
-        observeAppearanceDecision('appearance_palette', 'preference_noop');
-        return;
-      }
-      const revision = state.revision + 1;
-      set({ assemblyColorScheme: next, revision, phase: 'saving', hydrated: true });
-      save(false, revision);
-    },
-    retryPersistence: () => {
-      const state = get();
-      if (state.phase === 'read_failed') {
-        state.hydrate(true);
-        return;
-      }
-      if (state.phase !== 'unsaved' && state.phase !== 'temporary') return;
-      const revision = state.revision + 1;
-      set({ revision });
-      save(true, revision);
-    },
-    hydrate: (refresh = false) => {
-      const state = get();
-      if (state.hydrated && !refresh) return;
-      if (state.phase === 'unsaved' || state.phase === 'saving' || state.phase === 'temporary')
-        return;
-      const observation = beginAppearanceObservation('appearance_palette', 'restore');
-      try {
-        const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY);
-        const { scheme, restored } = readScheme(raw);
-        if (get().revision !== state.revision) {
-          observation.end('preference_superseded');
-          return;
-        }
-        const temporary = typeof localStorage === 'undefined';
-        set({
-          assemblyColorScheme: scheme,
-          hydrated: true,
-          phase: temporary ? 'temporary' : restored ? 'saved' : 'idle',
-        });
-        if (isDesktopRuntime()) {
-          subscribeNativePalette();
-          void adoptAdministrationSettings({ assemblyColorScheme: scheme }).catch(() =>
-            set({ phase: 'read_failed' })
-          );
-        }
-        observation.end(
-          temporary
-            ? 'preference_temporary'
-            : restored
-              ? 'preference_restored'
-              : 'preference_system_applied'
-        );
-      } catch {
-        if (get().revision !== state.revision) {
-          observation.end('preference_superseded');
-          return;
-        }
-        set({ phase: 'read_failed' });
-        observation.end('preference_read_failed', true);
-      }
-    },
+    setAssemblyColorScheme: (scheme) => controller.setValue(scheme),
+    retryPersistence: () => controller.retry(),
+    hydrate: (refresh = false) => controller.hydrate(refresh),
   };
 });
-useAssemblyColorSchemeStore.getState().hydrate();
+
+function ensureAssemblyColorSchemeHydrated(): void {
+  const state = useAssemblyColorSchemeStore.getState();
+  if (
+    !state.hydrated &&
+    state.phase === 'idle' &&
+    state.assemblyColorScheme === DEFAULT_ASSEMBLY_COLOR_SCHEME
+  ) {
+    state.hydrate();
+  }
+}
+
 export function useAssemblyColorScheme(): AssemblyColorSchemeId {
+  useEffect(() => {
+    ensureAssemblyColorSchemeHydrated();
+  }, []);
   return useAssemblyColorSchemeStore((state) => state.assemblyColorScheme);
 }
+
 export function getActiveAssemblyColorScheme(): AssemblyColorSchemeId {
+  ensureAssemblyColorSchemeHydrated();
   return resolveAssemblyColorSchemeId(useAssemblyColorSchemeStore.getState().assemblyColorScheme);
 }

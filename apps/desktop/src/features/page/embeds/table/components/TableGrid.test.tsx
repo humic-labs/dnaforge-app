@@ -772,4 +772,112 @@ describe(' actual saved-result grid consumers', () => {
       }
     }
   );
+
+  it('scopes column-header drag selection to the active table when multiple tables are mounted', () => {
+    const tableACells: Cell[][] = [
+      [
+        { type: 'text', value: 'A1' },
+        { type: 'text', value: 'B1' },
+      ],
+      [
+        { type: 'text', value: 'A2' },
+        { type: 'text', value: 'B2' },
+      ],
+    ];
+    const tableBCells: Cell[][] = [
+      [
+        { type: 'text', value: 'X1' },
+        { type: 'text', value: 'Y1' },
+      ],
+      [
+        { type: 'text', value: 'X2' },
+        { type: 'text', value: 'Y2' },
+      ],
+    ];
+
+    render(
+      <div>
+        <div data-testid="table-a">
+          <TableGrid
+            displayCells={tableACells}
+            cells={tableACells}
+            visibleRowIndices={[0, 1]}
+            sort={null}
+            filters={{}}
+            showGhostRows={false}
+            showGhostCols={false}
+            onCellChange={vi.fn()}
+            onExpandAndSetCell={vi.fn()}
+            onFillRange={vi.fn()}
+            onDeleteRange={vi.fn()}
+            onPaste={vi.fn(() => false)}
+          />
+        </div>
+        <div data-testid="table-b">
+          <TableGrid
+            displayCells={tableBCells}
+            cells={tableBCells}
+            visibleRowIndices={[0, 1]}
+            sort={null}
+            filters={{}}
+            showGhostRows={false}
+            showGhostCols={false}
+            onCellChange={vi.fn()}
+            onExpandAndSetCell={vi.fn()}
+            onFillRange={vi.fn()}
+            onDeleteRange={vi.fn()}
+            onPaste={vi.fn(() => false)}
+          />
+        </div>
+      </div>
+    );
+
+    const tableA = screen.getByTestId('table-a');
+    const tableB = screen.getByTestId('table-b');
+    const tableAHeaderA = tableA.querySelector(
+      '[data-table-header-kind="letters"][data-table-header-col="0"]'
+    ) as HTMLElement;
+    const tableAHeaderB = tableA.querySelector(
+      '[data-table-header-kind="letters"][data-table-header-col="1"]'
+    ) as HTMLElement;
+    const tableBHeaderB = tableB.querySelector(
+      '[data-table-header-kind="letters"][data-table-header-col="1"]'
+    ) as HTMLElement;
+    const tableBCell = tableB.querySelector('[data-cell-position="1,1"]') as HTMLElement;
+
+    vi.spyOn(tableAHeaderA, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(100, 0, 100, 30)
+    );
+    vi.spyOn(tableAHeaderB, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(200, 0, 100, 30)
+    );
+    vi.spyOn(tableBHeaderB, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(120, 400, 100, 30)
+    );
+
+    const tableAHeaderAButton = tableAHeaderA.querySelector('button') as HTMLElement;
+    withElementFromPoint(tableBCell, () => {
+      fireEvent.mouseDown(tableAHeaderAButton, { clientX: 150, clientY: 15 });
+      fireEvent.mouseMove(document, { clientX: 150, clientY: 415 });
+      fireEvent.mouseUp(document, { clientX: 150, clientY: 415 });
+    });
+
+    expect(tableA.querySelector('[data-testid="table-column-header-A"]')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(tableA.querySelector('[data-testid="table-column-header-B"]')).not.toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    const clipboardData = {
+      clearData: vi.fn(),
+      getData: vi.fn(),
+      setData: vi.fn(),
+    };
+    fireEvent.copy(tableA.querySelector('[data-testid="table-grid"]')!, { clipboardData });
+    const copied = clipboardData.setData.mock.calls.find(([type]) => type === 'text/plain')?.[1];
+    expect(copied).toBe('A1\nA2');
+  });
 });

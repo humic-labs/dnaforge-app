@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../stores/workspaceStore', () => ({
   useWorkspaceStore: { getState: () => ({ folders: mocks.mounted }) },
 }));
-vi.mock('../canvas/public/present-document', () => ({ presentDocument: mocks.present }));
+vi.mock('../canvas/present-document', () => ({ presentDocument: mocks.present }));
 vi.mock('../../db/workspace-catalog', () => ({ getCatalogEntityForFilePath: mocks.catalogEntity }));
 vi.mock('../workspace-loader/public/project-edit-folders', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../workspace-loader/public/project-edit-folders')>()),

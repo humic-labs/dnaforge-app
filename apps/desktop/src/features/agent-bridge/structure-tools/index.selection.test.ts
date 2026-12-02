@@ -7,9 +7,9 @@ import { Structure, StructureElement } from 'molstar/lib/mol-model/structure';
 import { SymmetryOperator } from 'molstar/lib/mol-math/geometry/symmetry-operator';
 import { Mat4, Vec3 } from 'molstar/lib/mol-math/linear-algebra';
 import { lociForSelection } from './index';
-import { extractSequenceDataFromPlugin } from '../../page/public/embeds/structure3d/hooks/useSequenceData';
-import { readMolstarLociResidues } from '../../page/public/embeds/structure3d/utils/molstarSelectionReadback';
-import { molecularSceneSelections } from '../../page/public/embeds/structure3d/molstar/molecularSceneSelections';
+import { extractSequenceDataFromPlugin } from '../../page/embeds/structure3d/hooks/useSequenceData';
+import { readMolstarLociResidues } from '../../page/embeds/structure3d/utils/molstarSelectionReadback';
+import { molecularSceneSelections } from '../../page/embeds/structure3d/molstar/molecularSceneSelections';
 
 async function physicalCopies() {
   const parsed = await parsePDB(

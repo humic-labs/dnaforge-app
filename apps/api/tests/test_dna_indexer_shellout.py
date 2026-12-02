@@ -248,3 +248,163 @@ def test_run_index_cancels_chatty_child_without_orphaning_it(tmp_path: Path):
     child_pid = int(pid_path.read_text())
     with pytest.raises(ProcessLookupError):
         os.kill(child_pid, 0)
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "expected"),
+    [
+        ("Windows", "AMD64", "x86_64-pc-windows-msvc"),
+        ("Windows", "x86_64", "x86_64-pc-windows-msvc"),
+        ("Linux", "aarch64", "aarch64-unknown-linux-musl"),
+        ("Linux", "arm64", "aarch64-unknown-linux-musl"),
+        ("Linux", "x86_64", "x86_64-unknown-linux-musl"),
+    ],
+)
+def test_host_suffix_supports_windows_and_linux_arm64(
+    monkeypatch: pytest.MonkeyPatch,
+    system: str,
+    machine: str,
+    expected: str,
+) -> None:
+    monkeypatch.setattr(_mod.platform, "system", lambda: system)
+    monkeypatch.setattr(_mod.platform, "machine", lambda: machine)
+
+    assert _mod._host_suffix() == expected
+
+
+def test_find_dna_indexer_binary_uses_exe_suffix_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DNA_INDEXER_PATH", raising=False)
+    monkeypatch.setattr(_mod.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(_mod.platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(_mod, "_find_repo_root", lambda: None)
+
+    helpers_dir = tmp_path / "helpers"
+    helpers_dir.mkdir()
+    helper_bin = helpers_dir / "dna-indexer-x86_64-pc-windows-msvc.exe"
+    helper_bin.write_text("exe")
+    helper_bin.chmod(0o755)
+    monkeypatch.setenv("DNAFORGE_HELPERS_DIR", str(helpers_dir))
+
+    assert find_dna_indexer_binary() == helper_bin
+
+    monkeypatch.delenv("DNAFORGE_HELPERS_DIR", raising=False)
+    data_dir = tmp_path / "data"
+    runtime_bin = (
+        data_dir / "tools" / "x86_64-pc-windows-msvc" / "dna-indexer.exe"
+    )
+    runtime_bin.parent.mkdir(parents=True)
+    runtime_bin.write_text("exe")
+    runtime_bin.chmod(0o755)
+    monkeypatch.setenv("WAYPOINT_DATA_DIR", str(data_dir))
+
+    assert find_dna_indexer_binary() == runtime_bin
+
+
+def test_run_index_streams_progress_before_child_exits(tmp_path: Path) -> None:
+    gate = tmp_path / "progress-observed"
+    fake_indexer = tmp_path / "streaming-indexer"
+    fake_indexer.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, pathlib, sys, time\n"
+        f"gate = pathlib.Path({str(gate)!r})\n"
+        "print(json.dumps({'progress': 0.25, 'stage': 'parsing', 'feature_count': 2}), flush=True)\n"
+        "deadline = time.monotonic() + 5.0\n"
+        "while not gate.exists() and time.monotonic() < deadline:\n"
+        "    time.sleep(0.01)\n"
+        "if not gate.exists():\n"
+        "    sys.exit(2)\n"
+        "print(json.dumps({'ok': True, 'length': 10, 'feature_count': 2, 'topology': 'linear'}), flush=True)\n"
+    )
+    fake_indexer.chmod(0o755)
+    input_path = tmp_path / "input.gb"
+    input_path.write_text("ignored\n")
+
+    observed: list[DnaIndexerProgress] = []
+
+    def on_progress(event: DnaIndexerProgress) -> None:
+        observed.append(event)
+        gate.write_text("ok")
+
+    result = run_index(
+        input_path=input_path,
+        out_dir=tmp_path / "out",
+        name="streamed",
+        binary=fake_indexer,
+        timeout_sec=1.5,
+        progress_cb=on_progress,
+    )
+
+    assert result.length == 10
+    assert result.feature_count == 2
+    assert len(observed) == 1
+    assert observed[0] == DnaIndexerProgress(
+        progress=0.25, stage="parsing", feature_count=2
+    )
+
+
+def test_run_index_omits_nonexistent_annotation_paths_for_fasta(tmp_path: Path) -> None:
+    out_dir = tmp_path / "out"
+    fake_indexer = tmp_path / "fasta-indexer"
+    fake_indexer.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, pathlib, sys\n"
+        "out_dir = pathlib.Path(sys.argv[sys.argv.index('--out-dir') + 1])\n"
+        "name = sys.argv[sys.argv.index('--name') + 1]\n"
+        "fa = out_dir / f'{name}.fa.gz'\n"
+        "fai = out_dir / f'{name}.fa.gz.fai'\n"
+        "gzi = out_dir / f'{name}.fa.gz.gzi'\n"
+        "fa.write_bytes(b'fa')\n"
+        "fai.write_text('chr1\\t4\\t6\\t4\\t5\\n')\n"
+        "gzi.write_bytes(b'gzi')\n"
+        "print(json.dumps({\n"
+        "    'ok': True,\n"
+        "    'length': 4,\n"
+        "    'feature_count': 0,\n"
+        "    'topology': 'linear',\n"
+        "    'paths': {'fa': str(fa), 'fai': str(fai), 'gzi': str(gzi)},\n"
+        "}))\n"
+    )
+    fake_indexer.chmod(0o755)
+    input_path = tmp_path / "chr1.fa"
+    input_path.write_text(">chr1\nACGT\n")
+
+    result = run_index(
+        input_path=input_path,
+        out_dir=out_dir,
+        name="chr1",
+        binary=fake_indexer,
+        timeout_sec=2.0,
+    )
+
+    assert result.fa_path == out_dir / "chr1.fa.gz"
+    assert result.fai_path == out_dir / "chr1.fa.gz.fai"
+    assert result.gzi_path == out_dir / "chr1.fa.gz.gzi"
+    assert result.gff_gz_path is None
+    assert result.tbi_path is None
+
+
+def test_run_index_fasta_end_to_end_returns_none_annotation_paths(
+    tmp_path: Path,
+) -> None:
+    binary = _binary()
+    if binary is None:
+        pytest.skip("dna-indexer binary not built")
+    input_path = tmp_path / "seq.fa"
+    input_path.write_text(">chr1\nACGTACGT\n")
+
+    result = run_index(
+        input_path=input_path,
+        out_dir=tmp_path / "out",
+        name="chr1",
+        binary=binary,
+    )
+
+    assert result.length == 8
+    assert result.feature_count == 0
+    assert result.fa_path.is_file()
+    assert result.fai_path.is_file()
+    assert result.gzi_path.is_file()
+    assert result.gff_gz_path is None
+    assert result.tbi_path is None

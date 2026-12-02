@@ -90,3 +90,43 @@ def test_expire_agent_identity_rejects_missing_row(tmp_path) -> None:
         match="expected one agent_identity row",
     ):
         verify_packaged_mcp._expire_agent_identity(db_path, "missing-agent")
+
+
+def test_frozen_sidecar_grants_revocation_human_operation_authority(
+    monkeypatch, tmp_path
+) -> None:
+    from fastapi import Depends, FastAPI
+
+    from src.security.local_access import LocalAccessMiddleware
+    from src.security.operation_authority import require_human_operation_authority
+    from tests.sidecar_test_client import AuthenticatedSidecarTestClient
+
+    sidecar = verify_packaged_mcp.frozen_sidecar_env(
+        identity="packaged-mcp-real-agent",
+        capabilities=verify_packaged_mcp.REAL_CAPABILITIES,
+        db_path=tmp_path / "control-plane.sqlite3",
+        data_dir=tmp_path / "data",
+        binaries_dir=tmp_path / "binaries",
+    )
+    for name in ("DNAFORGE_HUMAN_OPERATION_TOKEN", "DNAFORGE_MCP_SESSION_TOKEN"):
+        monkeypatch.setenv(name, sidecar[name])
+    app = FastAPI()
+    app.add_middleware(LocalAccessMiddleware)
+
+    @app.delete(
+        "/agent-grants/{grant_id}",
+        dependencies=[Depends(require_human_operation_authority)],
+    )
+    def revoke(grant_id: str) -> dict[str, bool]:
+        return {"ok": True}
+
+    response = AuthenticatedSidecarTestClient(app).delete(
+        "/agent-grants/packaged-mcp-real-agent",
+        headers=verify_packaged_mcp.OPERATION_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert "DNAFORGE_HUMAN_OPERATION_TOKEN" not in verify_packaged_mcp.probe_env(
+        "http://127.0.0.1:1"
+    )
+

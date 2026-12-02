@@ -3,7 +3,7 @@ import {
   RICH_SEQUENCE_CLIPBOARD_FORMAT,
   RICH_SEQUENCE_CLIPBOARD_VERSION,
   type RichSequenceFragment,
-} from '../sequence-clipboard/public/rich-sequence-clipboard';
+} from '../sequence-clipboard/rich-sequence-clipboard';
 import { copiedSequenceForChatPaste } from './copied-sequence-paste';
 
 function fragment(overrides: Partial<RichSequenceFragment> = {}): RichSequenceFragment {

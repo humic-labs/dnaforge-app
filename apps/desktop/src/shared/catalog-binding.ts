@@ -1,5 +1,5 @@
 import { inferCatalogFileKind } from './catalog-file-kind';
-import { pathRelativeToBoundary } from './path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export type CatalogFileBindingStatus = 'current' | 'missing' | 'historical' | 'conflict';
 

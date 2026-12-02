@@ -66,7 +66,10 @@ line. The stable `code` identifies the failure; `message` supplies detail.
 
 | Code | Level | Meaning |
 | --- | --- | --- |
-| `GENBANK_PARSE_FAILED` | error | The input could not be parsed into a valid record. |
+| `GENBANK_PARSE_FAILED` | error | The GenBank input could not be parsed into a valid record. |
+| `GFF3_PARSE_FAILED` | error | The GFF3 annotation input could not be parsed into valid features. |
+| `FASTA_PARSE_FAILED` | error | The FASTA sequence input could not be parsed into valid sequence records. |
+| `IO_FAILED` | error | An input file or lock operation failed with an I/O error. |
 | `OUTPUT_WRITE_FAILED` | error | An output file could not be written. Check the reported path and I/O error. |
 | `BGZF_WRITE_FAILED` | error | Blocked gzip encoding or output failed. |
 | `UNSUPPORTED_INPUT_FORMAT` | error | The requested input format is not supported by the command. |

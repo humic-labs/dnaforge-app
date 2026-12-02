@@ -1,15 +1,15 @@
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { benchlingRelationshipDisplayNames } from '../shared/benchling-relationship-names';
-import type { LimsImportUnresolvedLink, LimsPendingRef } from '../shared/lims';
+import type { LimsImportUnresolvedLink, LimsPendingRef } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   isExactProviderStableId,
   isProviderObjectClass,
   providerObjectReferenceKey,
-} from '../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { insertAuditEvent, linkLimsEntitiesOrExistingInsideTx } from './lims-engine-core';
 
-export type { LimsPendingRef } from '../shared/lims';
+export type { LimsPendingRef } from '@waypoint/scientific-artifacts/shared/lims';
 
 const REF_REJECT_EVENT = 'pending_ref_candidate_rejected';
 const REF_DISMISS_EVENT = 'pending_ref_dismissed';

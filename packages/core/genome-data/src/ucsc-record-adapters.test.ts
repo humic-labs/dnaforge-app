@@ -50,8 +50,8 @@ describe('UCSC semantic record adapters', () => {
         ],
         cds: [
           { start: 249_881_522, end: 249_881_853, phase: 0 },
-          { start: 249_885_853, end: 249_886_353, phase: 1 },
-          { start: 249_898_996, end: 249_900_322, phase: 2 },
+          { start: 249_885_853, end: 249_886_353, phase: 2 },
+          { start: 249_898_996, end: 249_900_322, phase: 1 },
         ],
       }),
     ]);
@@ -182,5 +182,31 @@ describe('UCSC semantic record adapters', () => {
     expect(() => adaptUcscTrackRecords('variants', [], CHR2)).toThrow(
       'established dedicated workflow'
     );
+  });
+
+  it('pairs exonFrames before filtering/sorting and converts UCSC frames to GFF3 phases', () => {
+    const result = adaptUcscTrackRecords(
+      'transcript',
+      [
+        {
+          txStart: 924_000,
+          txEnd: 926_000,
+          name: 'TX_UNSORTED',
+          strand: '+',
+          cdsStart: 924_100,
+          cdsEnd: 925_900,
+          exonStarts: '925000,924500,924000,',
+          exonEnds: '926000,924500,924300,',
+          exonFrames: '1,-1,2,',
+        },
+      ],
+      CHR2
+    );
+    expect(result.scientificKind).toBe('transcript');
+    if (result.scientificKind !== 'transcript') throw new Error('wrong adapter');
+    expect(result.records[0]?.cds).toEqual([
+      { start: CHR2.globalStart + 924_100, end: CHR2.globalStart + 924_300, phase: 1 },
+      { start: CHR2.globalStart + 925_000, end: CHR2.globalStart + 925_900, phase: 2 },
+    ]);
   });
 });

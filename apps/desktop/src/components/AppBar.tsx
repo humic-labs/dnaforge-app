@@ -9,7 +9,7 @@ import { formatShortcutHint } from './menuShortcuts';
 import { Button } from './ui';
 import { FeedbackWidget } from './FeedbackWidget';
 import { TelemetryBlockedSurface } from './TelemetryBlockedSurface';
-import { useDarkMode } from '../shared/context/DarkModeContext';
+import { useDarkMode } from '../context/DarkModeContext';
 import { useEffect, useState } from 'react';
 import { SharedProjectShareButton } from '../features/auth/SharedProjectShareButton';
 import { SharedProjectStatusChip } from '../features/auth/SharedProjectStatusChip';

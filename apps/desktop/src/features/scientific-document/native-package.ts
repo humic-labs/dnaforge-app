@@ -7,7 +7,7 @@ import {
   updateCatalogEntityName,
 } from '../../db/workspace-catalog';
 import { platform } from '../../platform';
-import { isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   scientificPackageKindForMetaPath,
   scientificPackageMetaPath,

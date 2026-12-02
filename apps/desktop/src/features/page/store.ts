@@ -21,7 +21,7 @@ import {
   observeNotebookSaveFailure,
 } from './notebook-workflow';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { resolveActiveImportRoot } from '../workspace-loader/public/resolve-import-root';
+import { resolveActiveImportRoot } from '../workspace-loader/resolve-import-root';
 import { repairPageReferences } from './entity-ref/repair-page-references';
 import { resolveOwningRootForPage } from './entity-ref/resolve-owning-root-for-page';
 import { getCurrentCatalogFileForEntity, resolveWorkspaceScope } from '../../db/workspace-catalog';
@@ -32,7 +32,10 @@ import { extractTitle, shouldDeriveNotebookTitleFromContent } from './utils';
 import { withNotebookAuthorityOperation } from './notebook-authority-queue';
 import { settlePublishedNotebookProjection } from '../../db/entity-substrate/notebook-adapter';
 import { canonicalNotebookJson } from '../../db/notebook-markdown-codec';
-import { subscribeNotebookDocumentProjection } from './notebook-document-projection';
+import {
+  notifyNotebookDocumentEviction,
+  subscribeNotebookDocumentProjection,
+} from './notebook-document-projection';
 import {
   captureTableNotebookSave,
   confirmTableNotebookCommit,
@@ -123,15 +126,25 @@ function rowToPage(row: {
   date: number | null;
   created_at: number;
   updated_at: number;
-}): Page {
-  return {
-    id: row.id,
-    title: row.title,
-    content: normalizeNotebookReferences(JSON.parse(row.content) as JSONContent),
-    date: row.date ? new Date(row.date) : null,
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
-  };
+}): Page | null {
+  try {
+    const parsed: unknown = JSON.parse(row.content);
+    if (!parsed || typeof parsed !== 'object') {
+      console.error(`[PageStore] Skipping non-object page content for ${row.id}`);
+      return null;
+    }
+    return {
+      id: row.id,
+      title: row.title,
+      content: normalizeNotebookReferences(parsed as JSONContent),
+      date: row.date ? new Date(row.date) : null,
+      createdAt: new Date(row.created_at),
+      updatedAt: new Date(row.updated_at),
+    };
+  } catch (error) {
+    console.error(`[PageStore] Skipping malformed page content for ${row.id}:`, error);
+    return null;
+  }
 }
 
 function rowToListItem(row: {
@@ -232,6 +245,7 @@ export const usePageStore = create<PageStore>()(
 
           for (const row of rows) {
             const page = rowToPage(row);
+            if (!page) continue;
             pages[page.id] = page;
             pageList.push(rowToListItem(row));
           }
@@ -280,11 +294,14 @@ export const usePageStore = create<PageStore>()(
         const added: Record<string, Page> = {};
         const pageList: PageListItem[] = [];
         for (const row of rows) {
-          pageList.push(rowToListItem(row));
-
-          if (known[row.id] !== undefined) continue;
+          if (known[row.id] !== undefined) {
+            pageList.push(rowToListItem(row));
+            continue;
+          }
           const page = rowToPage(row);
+          if (!page) continue;
           added[page.id] = page;
+          pageList.push(rowToListItem(row));
         }
 
         const addedCount = Object.keys(added).length;
@@ -318,7 +335,11 @@ export const usePageStore = create<PageStore>()(
           updated_at: number;
         }[]
       >(`SELECT * FROM pages WHERE id IN (${placeholders})`, uniqueIds);
-      const loadedPages = new Map(rows.map((row) => [row.id, rowToPage(row)]));
+      const loadedPages = new Map<string, Page>();
+      for (const row of rows) {
+        const page = rowToPage(row);
+        if (page) loadedPages.set(row.id, page);
+      }
       const missingIds = uniqueIds.filter((id) => !loadedPages.has(id));
       set((state) => {
         options?.beforePublish?.();
@@ -363,6 +384,7 @@ export const usePageStore = create<PageStore>()(
         };
       });
       for (const id of targetIds) repairCheckedPages.delete(id);
+      notifyNotebookDocumentEviction([...targetIds]);
     },
 
     reloadPage: async (pageId) => {
@@ -409,18 +431,24 @@ export const usePageStore = create<PageStore>()(
         }
 
         const loaded = rowToPage(rows[0]);
+        if (!loaded) {
+          return null;
+        }
         set((state) => ({
           pages: { ...state.pages, [pageId]: loaded },
-          loadingIds: new Set([...state.loadingIds].filter((id) => id !== pageId)),
         }));
 
         return (await repairIfNeeded(pageId, loaded, set, get)).page;
       } catch (error) {
         console.error('[PageStore] Failed to fetch page:', error);
-        set((state) => ({
-          loadingIds: new Set([...state.loadingIds].filter((id) => id !== pageId)),
-        }));
         return null;
+      } finally {
+        set((state) => {
+          if (!state.loadingIds.has(pageId)) return state;
+          const next = new Set(state.loadingIds);
+          next.delete(pageId);
+          return { loadingIds: next };
+        });
       }
     },
 
@@ -723,12 +751,14 @@ export const usePageStore = create<PageStore>()(
             rows[0].content === JSON.stringify(content)
           ) {
             const page = rowToPage(rows[0]);
-            const listItem = rowToListItem(rows[0]);
-            set((state) => ({
-              pages: { ...state.pages, [id]: page },
-              pageList: [listItem, ...state.pageList.filter((item) => item.id !== id)],
-            }));
-            return true;
+            if (page) {
+              const listItem = rowToListItem(rows[0]);
+              set((state) => ({
+                pages: { ...state.pages, [id]: page },
+                pageList: [listItem, ...state.pageList.filter((item) => item.id !== id)],
+              }));
+              return true;
+            }
           }
 
           const published = repair.changed
@@ -881,8 +911,12 @@ export const usePageStore = create<PageStore>()(
             return {
               pages: rest,
               pageList: state.pageList.filter((p) => p.id !== pageId),
+              loadingIds: new Set([...state.loadingIds].filter((id) => id !== pageId)),
+              dirtyIds: new Set([...state.dirtyIds].filter((id) => id !== pageId)),
             };
           });
+          repairCheckedPages.delete(pageId);
+          notifyNotebookDocumentEviction([pageId]);
         });
 
         console.log('[PageStore] Deleted page:', pageId);

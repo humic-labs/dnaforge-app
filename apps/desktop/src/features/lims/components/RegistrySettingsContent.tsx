@@ -1,7 +1,7 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Notice } from '../../../components/ui';
-import type { LimsSchemaDefinitionView } from '../../../shared/lims';
+import type { LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
 import { getLimsSchemas } from '../operations';
 import { RegistrySchemaManager } from './registry/RegistrySchemaManager';
 import type { RegistrySchemaSource } from './registry/registry-schema-library-types';

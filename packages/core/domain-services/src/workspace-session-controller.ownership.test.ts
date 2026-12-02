@@ -358,3 +358,190 @@ it('an older history failure cannot overwrite a newer successful history request
   await rejected;
   expect(controller.getState()).toMatchObject({ phase: 'idle', error: null });
 });
+
+it('serializes restoreRevision FIFO with in-flight and queued commits and updates workspace metadata', async () => {
+  const runtime = adapter();
+  let releaseCommit!: () => void;
+  const commitGate = new Promise<void>((resolve) => {
+    releaseCommit = resolve;
+  });
+  let releaseRestore!: () => void;
+  const restoreGate = new Promise<void>((resolve) => {
+    releaseRestore = resolve;
+  });
+  const order: string[] = [];
+  let commitCount = 0;
+  vi.mocked(runtime.commit).mockImplementation(async ({ snapshot: base }) => {
+    const index = ++commitCount;
+    order.push(`commit-${index}:start:${base.revisionId}`);
+    if (index === 1) await commitGate;
+    order.push(`commit-${index}:end`);
+    return {
+      ...base,
+      revisionId: `revision-commit-${index}`,
+      revisionNumber: base.revisionNumber + 1,
+    };
+  });
+  vi.mocked(runtime.restoreRevision!).mockImplementation(async ({ snapshot: base }) => {
+    order.push(`restore:start:${base.revisionId}`);
+    await restoreGate;
+    order.push('restore:end');
+    return {
+      ...base,
+      revisionId: 'revision-restored',
+      revisionNumber: base.revisionNumber + 1,
+      files: [FIRST],
+    };
+  });
+
+  const controller = new WorkspaceSessionController(runtime);
+  await controller.initialize('workspace-one');
+  await controller.loadHistory();
+  const initialSnapshot = controller.getState().snapshot!;
+
+  const commit1 = controller.commit([
+    { path: FIRST.path, bytes: new Uint8Array([3]), contentType: FIRST.contentType },
+  ]);
+  await vi.waitFor(() => expect(runtime.commit).toHaveBeenCalledTimes(1));
+
+  const commit2 = controller.commit([
+    { path: SECOND.path, bytes: new Uint8Array([4]), contentType: SECOND.contentType },
+  ]);
+  const restore = controller.restoreRevision('revision-one');
+  const staleAfterRestore = controller.commit(
+    [{ path: FIRST.path, bytes: new Uint8Array([5]), contentType: FIRST.contentType }],
+    undefined,
+    undefined,
+    undefined,
+    initialSnapshot
+  );
+  const staleRejected = expect(staleAfterRestore).rejects.toThrow(
+    /changed before the prepared edit/
+  );
+
+  await Promise.resolve();
+  expect(runtime.restoreRevision).not.toHaveBeenCalled();
+
+  releaseCommit();
+  await commit1;
+  await commit2;
+  await vi.waitFor(() => expect(runtime.restoreRevision).toHaveBeenCalledTimes(1));
+  expect(controller.getState().phase).toBe('restoring');
+  expect(controller.getState().operations?.mutation).toBe('restoring');
+
+  releaseRestore();
+  await restore;
+  await staleRejected;
+
+  expect(order).toEqual([
+    'commit-1:start:revision-one',
+    'commit-1:end',
+    'commit-2:start:revision-commit-1',
+    'commit-2:end',
+    'restore:start:revision-commit-2',
+    'restore:end',
+  ]);
+  expect(controller.getState().snapshot).toMatchObject({
+    revisionId: 'revision-restored',
+    revisionNumber: 4,
+  });
+  expect(
+    controller.getState().workspaces.find((workspace) => workspace.workspaceId === 'workspace-one')
+  ).toMatchObject({
+    latestRevisionId: 'revision-restored',
+    latestRevisionNumber: 4,
+  });
+});
+
+it('keeps orthogonal operation phases synchronized across concurrent file reads, history loads, and snapshot projection', async () => {
+  const runtime = adapter();
+  const readA = deferredBytes();
+  const readB = deferredBytes();
+  let resolveHistory!: (value: readonly WorkspaceSessionRevision[]) => void;
+  vi.mocked(runtime.readFile).mockImplementation(async ({ file }) =>
+    file.path === FIRST.path ? readA.promise : readB.promise
+  );
+  vi.mocked(runtime.listHistory!).mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolveHistory = done;
+      })
+  );
+
+  const controller = new WorkspaceSessionController(runtime);
+  await controller.initialize('workspace-one');
+
+  const openA = controller.openFile(FIRST.path);
+  const openB = controller.openFile(SECOND.path);
+  const history = controller.loadHistory();
+
+  expect(controller.getState().phase).toBe('opening-file');
+  expect(controller.getState().operations).toEqual({
+    workspaceLoad: 'idle',
+    mutation: 'idle',
+    history: 'loading',
+    openingFiles: [FIRST.path, SECOND.path],
+  });
+
+  controller.closeFile(SECOND.path);
+  expect(controller.getState().phase).toBe('opening-file');
+  expect(controller.getState().operations?.openingFiles).toEqual([FIRST.path]);
+
+  resolveHistory([]);
+  await history;
+  expect(controller.getState().phase).toBe('opening-file');
+  expect(controller.getState().operations?.history).toBe('ready');
+
+  readA.resolve(new Uint8Array([1]));
+  readB.resolve(new Uint8Array([2]));
+  await Promise.all([openA, openB]);
+  expect(controller.getState().phase).toBe('idle');
+  expect(controller.getState().operations?.openingFiles).toEqual([]);
+});
+
+it('does not clobber opening-file phase when a file open starts during accepted snapshot projection', async () => {
+  const runtime = adapter();
+  const controller = new WorkspaceSessionController(runtime);
+  await controller.initialize('workspace-one');
+  await controller.openFile(FIRST.path);
+
+  const commitRefreshRead = deferredBytes();
+  const interleavedOpenRead = deferredBytes();
+  vi.mocked(runtime.readFile).mockImplementation(({ file }) =>
+    file.path === FIRST.path ? commitRefreshRead.promise : interleavedOpenRead.promise
+  );
+
+  let readStarted = false;
+  let interleavedOpen: Promise<unknown> | null = null;
+  const unsubscribe = controller.subscribe(() => {
+    if (readStarted || controller.getState().snapshot?.revisionId !== 'revision-two') return;
+    readStarted = true;
+    interleavedOpen = controller.openFile(SECOND.path);
+  });
+
+  const committing = controller.commit([
+    { path: FIRST.path, bytes: new Uint8Array([9]), contentType: FIRST.contentType },
+  ]);
+  await vi.waitFor(() => expect(interleavedOpen).not.toBeNull());
+  commitRefreshRead.resolve(new Uint8Array([9]));
+  await committing;
+  unsubscribe();
+
+  expect(controller.getState().phase).toBe('opening-file');
+  expect(controller.getState().operations).toEqual({
+    workspaceLoad: 'idle',
+    mutation: 'idle',
+    history: 'idle',
+    openingFiles: [SECOND.path],
+  });
+
+  interleavedOpenRead.resolve(new Uint8Array([2]));
+  await interleavedOpen;
+  expect(controller.getState().phase).toBe('idle');
+  expect(
+    controller.getState().workspaces.find((workspace) => workspace.workspaceId === 'workspace-one')
+  ).toMatchObject({
+    latestRevisionId: 'revision-two',
+    latestRevisionNumber: 2,
+  });
+});

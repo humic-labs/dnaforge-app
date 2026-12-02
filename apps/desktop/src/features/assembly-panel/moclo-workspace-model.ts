@@ -1,9 +1,9 @@
-import type { AssemblyColorSchemeId } from '../design/public/colors';
-import { getFragmentHexForRegion } from '../design/public/colors';
-import { isRestrictionDigestRegion } from '../design/public/restriction-digest';
+import type { AssemblyColorSchemeId } from '../design/colors';
+import { getFragmentHexForRegion } from '../design/colors';
+import { isRestrictionDigestRegion } from '../design/restriction-digest';
 import type { DesignRegion, SequenceDesign } from '../design/public/types';
-import type { GoldenGateAssemblySchema } from '../design/public/golden-gate-schema';
-import { schemaSlotForRegion } from '../design/public/assembly-slots';
+import type { GoldenGateAssemblySchema } from '../design/golden-gate-schema';
+import { schemaSlotForRegion } from '../design/assembly-slots';
 
 export type MocloComponentRoute = 'PCR' | 'Restriction digest' | 'Empty';
 

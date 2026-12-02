@@ -1,5 +1,5 @@
 import { entityKindNoun } from '@waypoint/scientific-artifacts/shared/entity-types';
-import type { LimsEntityKind } from '../lims';
+import type { LimsEntityKind } from '@waypoint/scientific-artifacts/shared/lims';
 
 export const REGISTERABLE_OPEN_SEQUENCE_KINDS = [
   'sequence',

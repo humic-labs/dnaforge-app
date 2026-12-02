@@ -1082,3 +1082,354 @@ fn ingest_gff3_assembly_rejects_linear_inverted_interval_during_split() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn ingest_gff3_assembly_does_not_deadlock_when_split_fails_on_many_contigs() {
+    let exe = env!("CARGO_BIN_EXE_dna-indexer");
+    let root = unique_tmpdir("ingest_gff3_split_fail_no_deadlock");
+    let out_dir = root.join("out");
+    std::fs::create_dir_all(&root).unwrap();
+    let input_gff3 = root.join("assembly.gff3");
+    let input_fasta = root.join("assembly.fa");
+    let contig_map = root.join("contig-map.json");
+    std::fs::write(
+        &input_gff3,
+        "##gff-version 3\n\
+         ##sequence-region source-1 1 8\n\
+         source-1\ttest\tgene\t1\t8\t.\t+\t.\tID=g1\n\
+         ##sequence-region source-2 1 8\n\
+         source-2\ttest\tgene\t1\t8\t.\t+\t.\tID=g2\n\
+         ##sequence-region source-3 1 8\n\
+         source-3\ttest\tgene\t8\t1\t.\t+\t.\tID=g3-invalid\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &input_fasta,
+        ">source-1\nACGTACGT\n>source-2\nACGTACGT\n>source-3\nACGTACGT\n>source-4\nACGTACGT\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &contig_map,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "contract": "dna-indexer-ingest-gff3-assembly.v1",
+            "contigs": [
+                {"sourceSeqId": "source-1", "name": "chr1", "expectedLengthBp": 8, "circular": false},
+                {"sourceSeqId": "source-2", "name": "chr2", "expectedLengthBp": 8, "circular": false},
+                {"sourceSeqId": "source-3", "name": "chr3", "expectedLengthBp": 8, "circular": false},
+                {"sourceSeqId": "source-4", "name": "chr4", "expectedLengthBp": 8, "circular": false}
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let mut child = Command::new(exe)
+        .env("DNA_INDEXER_FINALIZE_WORKERS", "2")
+        .arg("ingest-gff3-assembly")
+        .arg("--in")
+        .arg(&input_gff3)
+        .arg("--in-fasta")
+        .arg(&input_fasta)
+        .arg("--contig-map")
+        .arg(&contig_map)
+        .arg("--out-dir")
+        .arg(&out_dir)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn assembly ingestion");
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let exited = loop {
+        if let Some(status) = child.try_wait().expect("poll child") {
+            break Some(status);
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    };
+
+    let status = exited.expect("ingest-gff3-assembly deadlocked when GFF3 split failed");
+    assert!(!status.success());
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn ingest_gff3_assembly_clamps_zero_finalize_workers() {
+    let exe = env!("CARGO_BIN_EXE_dna-indexer");
+    let root = unique_tmpdir("ingest_gff3_zero_workers");
+    let out_dir = root.join("out");
+    std::fs::create_dir_all(&root).unwrap();
+    let input_gff3 = root.join("assembly.gff3");
+    let input_fasta = root.join("assembly.fa");
+    let contig_map = root.join("contig-map.json");
+    std::fs::write(
+        &input_gff3,
+        "##gff-version 3\n\
+         ##sequence-region source-1 1 8\n\
+         source-1\ttest\tgene\t1\t8\t.\t+\t.\tID=g1\n",
+    )
+    .unwrap();
+    std::fs::write(&input_fasta, ">source-1\nACGTACGT\n").unwrap();
+    std::fs::write(
+        &contig_map,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "contract": "dna-indexer-ingest-gff3-assembly.v1",
+            "contigs": [
+                {"sourceSeqId": "source-1", "name": "chr1", "expectedLengthBp": 8, "circular": false}
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let mut child = Command::new(exe)
+        .env("DNA_INDEXER_FINALIZE_WORKERS", "0")
+        .arg("ingest-gff3-assembly")
+        .arg("--in")
+        .arg(&input_gff3)
+        .arg("--in-fasta")
+        .arg(&input_fasta)
+        .arg("--contig-map")
+        .arg(&contig_map)
+        .arg("--out-dir")
+        .arg(&out_dir)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn assembly ingestion");
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let exited = loop {
+        if let Some(status) = child.try_wait().expect("poll child") {
+            break Some(status);
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    };
+
+    let status = exited.expect("ingest-gff3-assembly deadlocked with DNA_INDEXER_FINALIZE_WORKERS=0");
+    assert!(status.success());
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn ingest_gff3_assembly_emits_normalized_circular_semantic_candidates_and_honors_is_circular() {
+    let exe = env!("CARGO_BIN_EXE_dna-indexer");
+    let root = unique_tmpdir("ingest_gff3_circular_semantic_candidates");
+    let out_dir = root.join("out");
+    std::fs::create_dir_all(&root).unwrap();
+    let input_gff3 = root.join("assembly.gff3");
+    let input_fasta = root.join("assembly.fa");
+    let contig_map = root.join("contig-map.json");
+    std::fs::write(
+        &input_gff3,
+        "##gff-version 3\n\
+         ##sequence-region source-M 1 100\n\
+         source-M\ttest\tregion\t1\t100\t.\t+\t.\tID=source-M;Is_circular=true\n\
+         source-M\ttest\torigin_of_replication\t90\t115\t.\t+\t.\tID=oriC\n\
+         source-M\ttest\tmRNA\t130\t60\t.\t?\t.\tID=rna-wrap;exception=trans-splicing\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &input_fasta,
+        format!(">source-M\n{}\n", "A".repeat(100)),
+    )
+    .unwrap();
+    std::fs::write(
+        &contig_map,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "contract": "dna-indexer-ingest-gff3-assembly.v1",
+            "contigs": [
+                {
+                    "sourceSeqId": "source-M",
+                    "name": "chrM",
+                    "expectedLengthBp": 100
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let output = Command::new(exe)
+        .arg("ingest-gff3-assembly")
+        .arg("--in")
+        .arg(&input_gff3)
+        .arg("--in-fasta")
+        .arg(&input_fasta)
+        .arg("--contig-map")
+        .arg(&contig_map)
+        .arg("--out-dir")
+        .arg(&out_dir)
+        .output()
+        .expect("spawn assembly ingestion");
+    assert!(
+        output.status.success(),
+        "circular assembly ingestion with Is_circular=true failed:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let terminal: serde_json::Value = serde_json::from_str(stdout.lines().last().unwrap()).unwrap();
+    assert_eq!(terminal["ok"], true);
+    let records = terminal["semanticCandidates"]["records"]
+        .as_array()
+        .expect("semantic candidate records");
+    let mut intervals: Vec<(u64, u64)> = records
+        .iter()
+        .map(|rec| {
+            let start = rec["start"].as_u64().unwrap();
+            let end = rec["end"].as_u64().unwrap();
+            assert!(start >= 1 && start <= end && end <= 100, "out-of-bounds candidate: {rec}");
+            assert_eq!(rec["sourceSeqId"], "source-M");
+            assert_eq!(rec["type"], "origin_of_replication");
+            (start, end)
+        })
+        .collect();
+    intervals.sort();
+    assert_eq!(intervals, vec![(1, 15), (90, 100)]);
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn reference_asset_lock_rejects_escape_outside_lock_root_and_allows_bound_commit_root() {
+    let exe = env!("CARGO_BIN_EXE_dna-indexer");
+    let root = unique_tmpdir("reference_asset_lock_containment");
+    let lock_dir = root.join("cache");
+    let outside_dir = root.join("outside");
+    let allowed_pub_dir = root.join("publication");
+    std::fs::create_dir_all(&lock_dir).unwrap();
+    std::fs::create_dir_all(&outside_dir).unwrap();
+    std::fs::create_dir_all(&allowed_pub_dir).unwrap();
+    let lock_path = lock_dir.join("writer.lock");
+
+    let outside_pointer = outside_dir.join("current-reference-assets.v1.json");
+    let outside_tmp = outside_dir.join("current-reference-assets.v1.json.escape.tmp");
+    std::fs::write(&outside_tmp, b"{\"escaped\":true}\n").unwrap();
+
+    let mut owner = Command::new(exe)
+        .arg("reference-asset-lock")
+        .arg("--lock-path")
+        .arg(&lock_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn lock owner");
+    let mut owner_stdout = BufReader::new(owner.stdout.take().expect("owner stdout"));
+    let mut event = String::new();
+    owner_stdout.read_line(&mut event).expect("locked event");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(event.trim()).unwrap()["event"],
+        "locked"
+    );
+
+    writeln!(
+        owner.stdin.as_mut().expect("owner stdin"),
+        "{}",
+        serde_json::json!({
+            "command": "commit-pointer",
+            "temporary_path": outside_tmp,
+            "pointer_path": outside_pointer,
+        })
+    )
+    .expect("send escape commit");
+    let output = owner.wait_with_output().expect("wait for rejected escape");
+    assert!(!output.status.success(), "commit outside lock root must fail");
+    assert!(!outside_pointer.exists(), "outside pointer must not be created");
+
+    #[cfg(unix)]
+    {
+        let symlink_dir = lock_dir.join("symlink-escape");
+        std::os::unix::fs::symlink(&outside_dir, &symlink_dir).unwrap();
+        let symlink_pointer = symlink_dir.join("current-reference-assets.v1.json");
+        let symlink_tmp = symlink_dir.join("current-reference-assets.v1.json.sym.tmp");
+        std::fs::write(&symlink_tmp, b"{\"symlink\":true}\n").unwrap();
+
+        let mut sym_owner = Command::new(exe)
+            .arg("reference-asset-lock")
+            .arg("--lock-path")
+            .arg(&lock_path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn symlink test owner");
+        let mut sym_stdout = BufReader::new(sym_owner.stdout.take().expect("sym stdout"));
+        event.clear();
+        sym_stdout.read_line(&mut event).expect("locked event");
+        writeln!(
+            sym_owner.stdin.as_mut().expect("sym stdin"),
+            "{}",
+            serde_json::json!({
+                "command": "commit-pointer",
+                "temporary_path": symlink_tmp,
+                "pointer_path": symlink_pointer,
+            })
+        )
+        .expect("send symlink commit");
+        let sym_output = sym_owner.wait_with_output().expect("wait for symlink rejection");
+        assert!(!sym_output.status.success(), "commit through symlinked parent must fail");
+        assert!(!outside_pointer.exists(), "symlink escape must not create pointer");
+    }
+
+    let pub_pointer = allowed_pub_dir.join("current-reference-assets.v1.json");
+    let pub_tmp = allowed_pub_dir.join("current-reference-assets.v1.json.pub.tmp");
+    std::fs::write(&pub_tmp, b"{\"publicationId\":\"bound\"}\n").unwrap();
+
+    let mut bound_owner = Command::new(exe)
+        .arg("reference-asset-lock")
+        .arg("--lock-path")
+        .arg(&lock_path)
+        .arg("--allowed-commit-root")
+        .arg(&allowed_pub_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn bound owner");
+    let mut bound_stdout = BufReader::new(bound_owner.stdout.take().expect("bound stdout"));
+    event.clear();
+    bound_stdout.read_line(&mut event).expect("locked event");
+    writeln!(
+        bound_owner.stdin.as_mut().expect("bound stdin"),
+        "{}",
+        serde_json::json!({
+            "command": "commit-pointer",
+            "temporary_path": pub_tmp,
+            "pointer_path": pub_pointer,
+        })
+    )
+    .expect("send bound commit");
+    event.clear();
+    bound_stdout.read_line(&mut event).expect("committed event");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(event.trim()).unwrap()["event"],
+        "committed"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&pub_pointer).unwrap(),
+        "{\"publicationId\":\"bound\"}\n"
+    );
+    writeln!(
+        bound_owner.stdin.as_mut().expect("bound stdin"),
+        "{}",
+        serde_json::json!({ "command": "release" })
+    )
+    .expect("send release");
+    let bound_output = bound_owner.wait_with_output().expect("wait for release");
+    assert!(bound_output.status.success());
+
+    let _ = std::fs::remove_dir_all(root);
+}

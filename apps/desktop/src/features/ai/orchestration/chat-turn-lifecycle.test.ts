@@ -434,4 +434,36 @@ describe('createChatTurnLifecycle', () => {
       'I built the plasmid.\n\nNo saved artifact could be verified for the completion claim above.'
     );
   });
+
+  it('serializes re-entrant finishTurn calls so terminal commit runs at most once', async () => {
+    let releaseCommit: (() => void) | null = null;
+    const commitGate = new Promise<void>((resolve) => {
+      releaseCommit = resolve;
+    });
+    const commit = vi.fn(async () => {
+      await commitGate;
+      return { committed: true };
+    });
+    const lifecycle = createChatTurnLifecycle({
+      set: storeHarness().set,
+      conversationId: CONVERSATION_ID,
+      turnId: TURN_ID,
+      commitTerminalState: commit,
+    });
+    lifecycle.queueTerminalMessage({
+      id: 'assistant-race',
+      turnId: TURN_ID,
+      role: 'assistant',
+      content: 'Done.',
+      createdAt: 40,
+    });
+
+    const first = lifecycle.finishTurn('completed', 'completed');
+    const second = lifecycle.finishTurn('stopped', 'Stopped by user.');
+    releaseCommit?.();
+    await Promise.all([first, second]);
+
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.calls[0][0].status).toBe('completed');
+  });
 });

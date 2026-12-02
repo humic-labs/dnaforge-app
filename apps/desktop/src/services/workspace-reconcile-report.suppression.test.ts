@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { reportPrimerRecoveryInventory } from './workspace-reconcile-report';
 import { useToastStore } from '../stores/toast-store';
-import type { PrimerRecoveryInventory } from '../features/primers/public/primer-recovery-report';
+import type { PrimerRecoveryInventory } from '../features/primers/primer-recovery-report';
 
-vi.mock('../features/primers/public/primer-recovery-report', () => ({
+vi.mock('../features/primers/primer-recovery-report', () => ({
   getLatestPrimerRecoveryInventory: () => null,
 }));
 

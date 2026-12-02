@@ -24,14 +24,14 @@ import {
 } from '../../../db/sequence-package-restore';
 import { getCurrentSequenceFileForDocumentId } from '../../../db/workspace-catalog';
 import { platform } from '../../../platform';
-import { findContainingPathBoundary, isAbsolutePathLike } from '../../../shared/path-boundary';
+import { findContainingPathBoundary, isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   SequenceRestoreApplyRequest,
   SequenceRestorePreviewRequest,
   SequenceRestorePreviewResult,
 } from '../../../shared/sequence-package-revision';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   applySequencePackageRestoreWithDelivery,
   type SequenceRestoreDeliveredResult,

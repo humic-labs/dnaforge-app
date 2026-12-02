@@ -1,4 +1,4 @@
-import { isPathInsideBoundary } from './path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export function parentDirOf(p: string): string {
   const i = p.lastIndexOf('/');

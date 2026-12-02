@@ -12,7 +12,7 @@ import {
   ANNOTATION_LAYER_IDENTITY_LEGACY_RAW_QUALIFIER_CONTRACT_TOKEN,
   ANNOTATION_TRACK_IDENTITY_CONTRACT_TOKEN,
   type AnnotationTrackIdentityPublishedContractToken,
-} from '../features/sequence/annotation-layer-identity';
+} from './annotation-layer-identity';
 import {
   ASSEMBLY_ANNOTATION_SCENE_IPC_CONTRACT,
   assemblyAnnotationSceneArtifactKey,

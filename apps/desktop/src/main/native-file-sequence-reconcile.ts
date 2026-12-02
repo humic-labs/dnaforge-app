@@ -18,7 +18,7 @@ import {
   type LimsEntity,
   type LimsEntityRow,
   type LimsAuditRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import {
   allocateRegistryIdInsideTx,

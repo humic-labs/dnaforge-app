@@ -1,5 +1,5 @@
 import type { WorkspaceSessionController } from '@waypoint/domain-services';
-import { findContainingPathBoundary, normalizePathForBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary, normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { SOFT_WARN_BYTES } from '../../shared/oversized-guard';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { createWorkspaceSessionCanvasBindings } from './canvas-session-bindings';

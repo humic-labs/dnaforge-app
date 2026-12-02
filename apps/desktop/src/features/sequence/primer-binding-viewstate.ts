@@ -1,4 +1,4 @@
-import type { TabViewState } from '../canvas/public/types';
+import type { TabViewState } from '../canvas/types';
 
 export function primerBindingToViewState(bindingStart: number, bindingEnd: number): TabViewState {
   return {

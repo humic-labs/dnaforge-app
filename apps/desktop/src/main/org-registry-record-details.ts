@@ -2,7 +2,7 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
-import { limsEntityFromRow, type LimsEntity, type LimsEntityRow } from '../shared/lims';
+import { limsEntityFromRow, type LimsEntity, type LimsEntityRow } from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   OrganizationRegistryCachedRecordDetails,
   OrganizationRegistryLocalAvailability,
@@ -10,8 +10,8 @@ import type {
   OrganizationRegistryRecordDetailsRequest,
 } from '../shared/org-registry-sync';
 import { registryRepresentationForEntity } from '../shared/registry-entity-opening';
-import { isEntityRecordArtifactProjection } from '../shared/registry-file-types';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isEntityRecordArtifactProjection } from '@waypoint/scientific-artifacts/shared/registry-file-types';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { readCheckedEntityArtifactSnapshot } from './entity-artifact-mutations';
 import { readOrgRegistryRecordDetails } from './org-registry-sync-cache';
 import { registrySourceEligibilitySql } from './registry-source-eligibility';

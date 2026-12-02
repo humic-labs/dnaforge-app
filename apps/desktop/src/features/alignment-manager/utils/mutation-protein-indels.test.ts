@@ -39,8 +39,25 @@ describe('reference context for stops and indels', () => {
   });
   it('maps an insertion to both flanking reference codons without inventing inserted atoms', () => {
     expect(
-      mapped({ type: 'insertion', position: 6, referenceBase: '', alternateBase: 'CCC', length: 3 })
-    ).toMatchObject({ residueIndices: [1, 2], proteinEffect: 'in-frame-insertion' });
+      mapped({ type: 'insertion', position: 7, referenceBase: '', alternateBase: 'CCC', length: 3 })
+    ).toMatchObject({
+      residueIndices: [1, 2],
+      proteinEffect: 'in-frame-insertion',
+      product: { status: 'complete', sequence: 'MKPG', alternateToReference: [0, 1, null, 2] },
+    });
+  });
+  it('allows an insertion immediately before the final base of the sequence', () => {
+    const noStop = {
+      ...reference,
+      sequence: 'ATGAAAGGT',
+      annotations: [{ ...reference.annotations[0], end: 9 }],
+    };
+    expect(
+      mapped(
+        { type: 'insertion', position: 9, referenceBase: '', alternateBase: 'CCC', length: 3 },
+        noStop
+      )
+    ).toMatchObject({ residueIndices: [2], proteinEffect: 'in-frame-insertion' });
   });
   it('retains the affected reference tail for a frameshift', () => {
     expect(
@@ -49,7 +66,7 @@ describe('reference context for stops and indels', () => {
   });
   it('starts an insertion frameshift after the upstream codon, in either strand', () => {
     expect(
-      mapped({ type: 'insertion', position: 6, referenceBase: '', alternateBase: 'C', length: 1 })
+      mapped({ type: 'insertion', position: 7, referenceBase: '', alternateBase: 'C', length: 1 })
     ).toMatchObject({ affectedTail: { start: 3, end: 3 } });
     const reversed = {
       ...reference,
@@ -58,7 +75,7 @@ describe('reference context for stops and indels', () => {
     };
     expect(
       mapped(
-        { type: 'insertion', position: 6, referenceBase: '', alternateBase: 'C', length: 1 },
+        { type: 'insertion', position: 7, referenceBase: '', alternateBase: 'C', length: 1 },
         reversed
       )
     ).toMatchObject({ affectedTail: { start: 3, end: 3 } });

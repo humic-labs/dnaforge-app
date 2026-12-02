@@ -6,8 +6,8 @@ import {
   type DedupResolution,
   importItemSourcePath,
   isImportableItem,
-} from '../workspace-loader/public/import-wizard-state';
-import type { ImportDestination } from '../workspace-loader/public/resolve-import-destination';
+} from '../workspace-loader/import-wizard-state';
+import type { ImportDestination } from '../workspace-loader/resolve-import-destination';
 import { importBucketFor, type ImportBucket } from './import-bucket';
 import type { ImportItemTarget } from './import-item-target';
 
@@ -19,7 +19,12 @@ export type WizardAction =
   | { type: 'toggle-agent'; value: boolean }
   | { type: 'set-items'; items: ImportItem[] }
   | { type: 'add-items'; items: ImportItem[] }
-  | { type: 'replace-source-preview'; sourcePath: string; items: ImportItem[] }
+  | {
+      type: 'replace-source-preview';
+      sourcePath: string;
+      items: ImportItem[];
+      applyDefaultDestination?: boolean;
+    }
   | { type: 'set-item-target'; path: string; target: ImportItemTarget }
   | { type: 'set-group-target'; bucket: ImportBucket; target: ImportItemTarget }
   | { type: 'set-items-target'; paths: string[]; target: ImportItemTarget }
@@ -73,6 +78,12 @@ export function wizardReducer(state: ImportWizardState, action: WizardAction): I
     case 'replace-source-preview': {
       const current = state.items.find((item) => importItemSourcePath(item) === action.sourcePath);
       if (!current) return state;
+      const defaultTarget: ImportItemTarget | undefined =
+        !current.target && action.applyDefaultDestination && state.destinationChosen
+          ? state.destination.kind === 'existing-root'
+            ? { kind: 'existing-root', rootPath: state.destination.rootPath }
+            : { kind: state.destination.kind }
+          : undefined;
       let inserted = false;
       return {
         ...state,
@@ -80,7 +91,10 @@ export function wizardReducer(state: ImportWizardState, action: WizardAction): I
           if (importItemSourcePath(item) !== action.sourcePath) return [item];
           if (inserted) return [];
           inserted = true;
-          return action.items.map((replacement) => ({ ...replacement, target: current.target }));
+          return action.items.map((replacement) => ({
+            ...replacement,
+            target: current.target ?? (isImportableItem(replacement) ? defaultTarget : undefined),
+          }));
         }),
       };
     }

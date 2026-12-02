@@ -1,4 +1,3 @@
-import { subscribeAdministrationSettings } from './administration-client';
 import { create } from 'zustand';
 import { isDesktopRuntime } from '../utils/environment';
 import { getSetting, setSetting } from '../db';
@@ -10,12 +9,17 @@ import {
   observeAppearanceDecision,
   type AppearanceOrigin,
 } from './appearance-observation';
+import {
+  createAsyncPreferenceQueueRunner,
+  createNativeAdministrationSubscription,
+} from './create-administration-preference-store';
 
 interface DisplayZoomState extends AppearanceResult {
   factor: number | null;
   selectedFactor: number;
   hydrated: boolean;
 }
+
 export const useDisplayZoomStore = create<DisplayZoomState>(() => ({
   factor: null,
   selectedFactor: 1,
@@ -23,46 +27,46 @@ export const useDisplayZoomStore = create<DisplayZoomState>(() => ({
   revision: 0,
   hydrated: false,
 }));
-let writes: Promise<void> = Promise.resolve();
-let hydration: Promise<void> | null = null;
-let nativeZoomSubscribed = false;
-function subscribeNativeZoom(): void {
-  if (nativeZoomSubscribed) return;
-  subscribeAdministrationSettings((snapshot) => {
-    if (!snapshot.adopted.includes('displayZoom')) return;
-    const state = useDisplayZoomStore.getState();
-    const actual =
-      snapshot.zoom &&
-      (snapshot.zoom.status === 'applied' || snapshot.zoom.status === 'failed') &&
-      isWindowZoomFactor(snapshot.zoom.factor)
-        ? snapshot.zoom.factor
-        : state.factor;
-    if (
-      (state.phase === 'applying' || state.phase === 'saving') &&
-      state.selectedFactor !== snapshot.values.displayZoom
-    ) {
-      useDisplayZoomStore.setState({ factor: actual });
-      return;
-    }
-    useDisplayZoomStore.setState({
-      factor: actual,
-      selectedFactor: snapshot.values.displayZoom,
-      revision:
-        state.phase === 'applying' || state.phase === 'saving' || state.phase === 'loading'
-          ? state.revision
-          : state.revision + 1,
-      hydrated: actual !== null,
-      phase:
-        snapshot.zoom?.status === 'failed' ||
-        snapshot.zoom?.status === 'refused' ||
-        snapshot.message?.includes('display application is unconfirmed')
-          ? 'apply_failed'
-          : !snapshot.unsavedKeys.includes('displayZoom')
-            ? 'saved'
-            : 'unsaved',
-    });
+
+const queue = createAsyncPreferenceQueueRunner();
+
+const nativeSubscription = createNativeAdministrationSubscription((snapshot) => {
+  if (!snapshot.adopted.includes('displayZoom')) return;
+  const state = useDisplayZoomStore.getState();
+  const actual =
+    snapshot.zoom &&
+    (snapshot.zoom.status === 'applied' || snapshot.zoom.status === 'failed') &&
+    isWindowZoomFactor(snapshot.zoom.factor)
+      ? snapshot.zoom.factor
+      : state.factor;
+  if (
+    (state.phase === 'applying' || state.phase === 'saving') &&
+    state.selectedFactor !== snapshot.values.displayZoom
+  ) {
+    useDisplayZoomStore.setState({ factor: actual });
+    return;
+  }
+  useDisplayZoomStore.setState({
+    factor: actual,
+    selectedFactor: snapshot.values.displayZoom,
+    revision:
+      state.phase === 'applying' || state.phase === 'saving' || state.phase === 'loading'
+        ? state.revision
+        : state.revision + 1,
+    hydrated: actual !== null,
+    phase:
+      snapshot.zoom?.status === 'failed' ||
+      snapshot.zoom?.status === 'refused' ||
+      snapshot.message?.includes('display application is unconfirmed')
+        ? 'apply_failed'
+        : !snapshot.unsavedKeys.includes('displayZoom')
+          ? 'saved'
+          : 'unsaved',
   });
-  nativeZoomSubscribed = true;
+});
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => nativeSubscription.dispose());
 }
 
 function changeDisplayZoom(
@@ -83,7 +87,7 @@ function changeDisplayZoom(
     inheritedObservation ?? beginAppearanceObservation('appearance_display', origin);
   observation.stage('preference_accepted');
   const current = () => useDisplayZoomStore.getState().revision === revision;
-  const perform = async () => {
+  return queue.enqueue(async () => {
     if (!current()) {
       observation.end('preference_superseded');
       return;
@@ -91,7 +95,7 @@ function changeDisplayZoom(
     let applied = false;
     try {
       if (!isDesktopRuntime()) throw new Error('Native zoom unavailable');
-      subscribeNativeZoom();
+      nativeSubscription.ensureSubscribed();
       const result = await platform().window.setZoomLevel(factor);
       if (
         (result.status === 'applied' || result.status === 'failed') &&
@@ -146,9 +150,7 @@ function changeDisplayZoom(
       useDisplayZoomStore.setState({ phase: applied ? 'unsaved' : 'apply_failed' });
       observation.end(applied ? 'preference_unsaved' : 'preference_apply_failed', true);
     }
-  };
-  writes = writes.then(perform, perform);
-  return writes;
+  });
 }
 
 export function setDisplayZoom(factor: number): Promise<void> {
@@ -162,6 +164,7 @@ export function setDisplayZoom(factor: number): Promise<void> {
   }
   return changeDisplayZoom(factor, 'user', true);
 }
+
 export function retryDisplayZoom(): Promise<void> {
   const state = useDisplayZoomStore.getState();
   if (state.phase === 'read_failed') return applyZoomLevel(true);
@@ -170,7 +173,7 @@ export function retryDisplayZoom(): Promise<void> {
 }
 
 export function applyZoomLevel(refresh = false): Promise<void> {
-  if (isDesktopRuntime()) subscribeNativeZoom();
+  if (isDesktopRuntime()) nativeSubscription.ensureSubscribed();
   const state = useDisplayZoomStore.getState();
   if (!isDesktopRuntime()) return Promise.resolve();
   if (
@@ -179,42 +182,34 @@ export function applyZoomLevel(refresh = false): Promise<void> {
     state.phase === 'saving' ||
     state.phase === 'apply_failed'
   )
-    return writes;
-  if (hydration) return hydration;
-  if (state.hydrated && !refresh) return Promise.resolve();
+    return queue.getWrites();
   const revision = state.revision;
-  const observation = beginAppearanceObservation('appearance_display', 'restore');
-  if (useDisplayZoomStore.getState().revision !== revision) {
-    observation.end('preference_superseded');
-    return Promise.resolve();
-  }
-  useDisplayZoomStore.setState({ phase: 'loading' });
-  const work = async () => {
-    try {
-      const stored = await getSetting('display_zoom');
-      if (useDisplayZoomStore.getState().revision !== revision) {
-        observation.end('preference_superseded');
-        return;
+  return queue.runHydration(
+    async (observation) => {
+      try {
+        const stored = await getSetting('display_zoom');
+        if (useDisplayZoomStore.getState().revision !== revision) {
+          observation.end('preference_superseded');
+          return;
+        }
+        const factor = parseWindowZoomFactor(stored);
+        if (factor !== null) await changeDisplayZoom(factor, 'restore', false, true, observation);
+        else {
+          const automatic = screen.height >= 2160 && window.devicePixelRatio <= 1.25;
+          await changeDisplayZoom(automatic ? 2 : 1, 'system', automatic, false, observation);
+        }
+      } catch {
+        if (useDisplayZoomStore.getState().revision !== revision) {
+          observation.end('preference_superseded');
+          return;
+        }
+        useDisplayZoomStore.setState({ phase: 'read_failed' });
+        observation.end('preference_read_failed', true);
       }
-      const factor = parseWindowZoomFactor(stored);
-      if (factor !== null) await changeDisplayZoom(factor, 'restore', false, true, observation);
-      else {
-        const automatic = screen.height >= 2160 && window.devicePixelRatio <= 1.25;
-        await changeDisplayZoom(automatic ? 2 : 1, 'system', automatic, false, observation);
-      }
-    } catch {
-      if (useDisplayZoomStore.getState().revision !== revision) {
-        observation.end('preference_superseded');
-        return;
-      }
-      useDisplayZoomStore.setState({ phase: 'read_failed' });
-      observation.end('preference_read_failed', true);
-    }
-  };
-  const pending = work();
-  hydration = pending;
-  void pending.finally(() => {
-    if (hydration === pending) hydration = null;
-  });
-  return pending;
+    },
+    'appearance_display',
+    () => !state.hydrated || refresh,
+    () => useDisplayZoomStore.setState({ phase: 'loading' }),
+    () => useDisplayZoomStore.getState().revision === revision
+  );
 }

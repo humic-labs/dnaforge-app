@@ -902,20 +902,19 @@ describe('useSequenceViewportSync', () => {
     setZoom.mockClear();
     setViewCenter.mockClear();
 
-    for (let frame = 1; frame <= 10; frame += 1) {
-      const callback = callbacks.shift();
-      expect(callback, `restore frame ${frame} should be scheduled`).toBeDefined();
-      act(() => {
-        callback?.(frame * 16);
-      });
-    }
+    const callback = callbacks.shift();
+    expect(callback, 'restore frame should be scheduled').toBeDefined();
+    act(() => {
+      callback?.(16);
+    });
 
-    expect(setZoom).toHaveBeenCalledTimes(10);
-    expect(setViewCenter).toHaveBeenCalledTimes(10);
+    expect(callbacks).toHaveLength(0);
+    expect(setZoom).toHaveBeenCalledTimes(1);
+    expect(setViewCenter).toHaveBeenCalledTimes(1);
     expect(restoreStatus()).toEqual({
       scopeKey: 'example.gb',
       phase: 'settled',
-      appliedFrames: 10,
+      appliedFrames: 1,
     });
   });
 
@@ -1076,5 +1075,87 @@ describe('useSequenceViewportSync', () => {
       { webglZoom: 7.9, webglCenterBp: 160 },
       { debounce: true }
     );
+  });
+
+  it('flushes pending viewport persistence to the outgoing document before transitioning scopes', () => {
+    const patchDocA = vi.fn();
+    const patchDocB = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ scopeKey, centerBp, patchSeqView }) =>
+        useSequenceViewportSync(
+          makeInput({
+            sequenceLength: 1_000,
+            sequenceViewportScopeKey: scopeKey,
+            seqView: {
+              ...DEFAULT_SEQUENCE_VIEW_STATE,
+              centerBp,
+              webglZoom: null,
+              webglCenterBp: null,
+            },
+            patchSeqView,
+          })
+        ),
+      {
+        initialProps: {
+          scopeKey: 'doc-a.gb',
+          centerBp: null as number | null,
+          patchSeqView: patchDocA,
+        },
+      }
+    );
+
+    act(() => {
+      result.current.handleViewportChange(
+        { start: 350, end: 450, centerColumn: 400 },
+        'scroll'
+      );
+    });
+    expect(patchDocA).not.toHaveBeenCalled();
+
+    rerender({
+      scopeKey: 'doc-b.gb',
+      centerBp: 750,
+      patchSeqView: patchDocB,
+    });
+
+    expect(patchDocA).toHaveBeenCalledWith({ centerBp: 401 }, { debounce: true });
+    expect(patchDocB).not.toHaveBeenCalled();
+  });
+
+  it('suppresses only matching WebGL-driven scroll echoes without blocking subsequent user scrolls', () => {
+    const setViewCenter = vi.fn();
+    const scrollActiveSequenceViewerToBiologicalPosition = vi.fn();
+    const { result } = renderHook(() =>
+      useSequenceViewportSync(
+        makeInput({
+          sequenceLength: 1_000,
+          isWebglSyncLocked: true,
+          scrollActiveSequenceViewerToBiologicalPosition,
+          minimapRef: {
+            current: {
+              setViewport: vi.fn(),
+              setViewCenter,
+            } as unknown as WebGLMapHandle,
+          },
+        })
+      )
+    );
+
+    act(() => {
+      result.current.handleWebglMapCameraChange(200, 'scroll', 2);
+    });
+    expect(scrollActiveSequenceViewerToBiologicalPosition).toHaveBeenCalledWith(201, {
+      continuousCircular: true,
+    });
+
+    act(() => {
+      result.current.handleViewportChange({ start: 150, end: 250, centerColumn: 200 }, 'scroll');
+    });
+    expect(setViewCenter).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.handleViewportChange({ start: 550, end: 650, centerColumn: 600 }, 'scroll');
+    });
+    expect(setViewCenter).toHaveBeenCalledExactlyOnceWith(600);
   });
 });

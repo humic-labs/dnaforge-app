@@ -10,7 +10,7 @@ import { stripWorkspaceScope } from '../../shared/workspace-scoped-identity';
 import { parseSequencePackageDocument, fromPackageRelative } from '../../db/sequence-package';
 import { parseNotebookPackageDocument } from '../../db/notebook-package';
 import { readCanonicalNotebookPackage } from '../../db/notebook-package-migration';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { scientificWorkspaceIdForRoot } from '../scientific-workspace-identity';
 import { ScientificObjectStore, hasAcceptedScientificWorkspace } from '../scientific-object-store';
 import type { ComputeSourceInventory } from './compute-result-retention';

@@ -1,6 +1,6 @@
 import { platform } from '../../../platform';
 import { agentFeedbackSchema } from '../../../shared/agent-feedback';
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { resultTool } from '../../agent-bridge/tool-result';
 
 export { agentFeedbackSchema };
 export const REPORT_APP_FEEDBACK_DESCRIPTION =

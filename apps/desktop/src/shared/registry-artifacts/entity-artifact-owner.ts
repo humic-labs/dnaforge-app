@@ -8,13 +8,13 @@ import type {
   WorkflowOperation,
   WorkflowResultMetadata,
 } from '../workflow-operation';
-import { pathRelativeToBoundary } from '../path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   LIMS_GIT_EXPORT_RELATIVE_PATH,
   classifyLimsEntityFieldIssues,
   requireSupportedLimsFieldDefinitions,
   type LimsFieldDefinition,
-} from '../lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   entityArtifactSchemaSnapshot,
@@ -26,7 +26,7 @@ import {
   type EntityArtifactRelationshipV1,
   type EntityArtifactSourceV1,
   type EntityArtifactV2,
-} from '../entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import type { RegistryChangeEmitter } from '../registry-change';
 import { scientificIdentityPath } from '@waypoint/scientific-objects';
 import type { ScientificAcceptedDocumentRevision } from '@waypoint/domain-services';

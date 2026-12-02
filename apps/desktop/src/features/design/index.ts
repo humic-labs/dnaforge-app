@@ -1,5 +1,3 @@
-export { DesignTab } from './components/DesignTab';
-export { DesignDrawer } from './components/DesignDrawer';
 
 export { useDesignStore } from './store';
 export type { CopiedRegion } from './store';

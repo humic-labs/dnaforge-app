@@ -8,7 +8,7 @@ import {
   type LegacyPrimerLibraryRecoveryResult,
 } from '../shared/legacy-primer-library-recovery';
 import { readPrimerById } from '../shared/primer-artifacts/primer-repository';
-import type { DbPrimerRow } from '../shared/primer-artifacts/types';
+import type { DbPrimerRow } from '@waypoint/scientific-artifacts/shared/primers/types';
 import { canonicalEntityArtifactValue } from '../shared/entity-artifact-projection';
 import {
   defaultPrimerArtifactPath,

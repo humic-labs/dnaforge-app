@@ -69,7 +69,7 @@ export function ProjectStructureFile({ view, tabId }: { view: SourceFileView; ta
           );
         return;
       }
-      const { openMolecularDocument } = await import('../molecular-documents/public/open');
+      const { openMolecularDocument } = await import('../molecular-documents/open');
       const result = await openMolecularDocument(location.path, {
         workspaceRoot: location.workspaceRoot,
         replaceProjectSource: { tabId, sourcePath: path },

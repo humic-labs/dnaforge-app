@@ -3,16 +3,16 @@ import {
   LIMS_BUILTIN_ENTITY_SCHEMAS,
   type LimsFieldDefinition,
   type LimsSchemaDefinitionView,
-} from '../lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   BUILTIN_PRIMER_SCHEMA_ID,
   BUILTIN_PRIMER_SCHEMA_REVISION_ID,
   BUILTIN_RNA_OLIGO_SCHEMA_ID,
   BUILTIN_RNA_OLIGO_SCHEMA_REVISION_ID,
   type PrimerEntitySchemaSnapshot,
-} from './primer-artifact';
-import type { OligoOrderType } from './oligo-order-type';
-import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from './primer-schema-contract';
+} from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
+import type { OligoOrderType } from '@waypoint/scientific-artifacts/shared/primers/oligo-order-type';
+import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '@waypoint/scientific-artifacts/shared/primers/primer-schema-contract';
 
 export function builtinPrimerSchemaView(
   orderType: OligoOrderType = 'dna'

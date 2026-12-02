@@ -1,6 +1,6 @@
 import { isEntityRecordBookkeepingField } from './entity-record';
-import type { ProjectableEntitySchemaRevisionSnapshot } from './entity-schema';
-import { resolvedEntitySchemaFields } from './sequence-entity-schema';
+import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
+import { resolvedEntitySchemaFields } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 
 const nativeLocators: Readonly<Record<string, readonly string[]>> = {
   notebook: ['packagePath'],

@@ -4,10 +4,10 @@ import {
   hasActiveMolstarViewerHost,
   viewerCache,
   withActivePlugin,
-} from '../page/public/embeds/structure3d/molstar/cache';
-import { useStructure3dStore } from '../page/public/embeds/structure3d/store';
+} from '../page/embeds/structure3d/molstar/cache';
+import { useStructure3dStore } from '../page/embeds/structure3d/store';
 import { createMolecularExperimentViewer } from './molecular-experiment-viewer';
-import { coordinateDigest } from '../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../page/embeds/structure3d/utils/molecularView';
 import { freshMolecularTrialScene } from './molecular-trial-fixtures';
 
 const setup = vi.hoisted(() => ({
@@ -17,7 +17,7 @@ const setup = vi.hoisted(() => ({
   scene: vi.fn(),
   bindAssets: vi.fn(),
 }));
-vi.mock('../page/public/embeds/structure3d/molstar/createViewer', () => ({
+vi.mock('../page/embeds/structure3d/molstar/createViewer', () => ({
   createViewerContainer: setup.create,
 }));
 vi.mock('../page/public/embeds/structure3d/molstar/molViewSpec', () => ({

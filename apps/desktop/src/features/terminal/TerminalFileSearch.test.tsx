@@ -7,8 +7,8 @@ vi.mock('../../commands', () => ({
   COMMAND_SCOPES: { modal: 'modal' },
   useCommandScope: () => ({ release: vi.fn() }),
 }));
-vi.mock('../document-opening/public/open-document', () => ({ openDocument: vi.fn() }));
-vi.mock('../canvas/public/store', () => ({ useCanvasStore: {} }));
+vi.mock('../document-opening/open-document', () => ({ openDocument: vi.fn() }));
+vi.mock('../canvas/store', () => ({ useCanvasStore: {} }));
 
 it('tries literal filenames before upstream sentence and stack-trace alternatives', () => {
   expect(terminalFileQueryCandidates('notes.txt.')).toEqual([

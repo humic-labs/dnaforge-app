@@ -13,6 +13,7 @@ import {
 } from './native';
 import { readLooseBlobContentIdentity, type GitBlobContentIdentity } from './blob-content-identity';
 import { WORKSPACE_GIT_AUTHOR } from '../../shared/workspace-git-author';
+import { workspaceLockKey, workspacePathKeysOverlap } from '../workspace-path-canonicalizer';
 
 const MANAGED_AUTHOR = WORKSPACE_GIT_AUTHOR;
 export const QUICK_LOOK_PROMOTION_OWNER_FILE = '.dnaforge-quick-look-promotion.json';
@@ -23,35 +24,7 @@ const rendererMutationReleaseWaiters = new Set<() => void>();
 const managedWorkspaceMutationMutex = createKeyedMutex();
 
 function canonicalManagedWorkspacePath(path: string): string {
-  let ancestor = resolve(path);
-  const missingSegments: string[] = [];
-
-  for (;;) {
-    try {
-      const canonicalAncestor = fs.realpathSync.native(ancestor);
-      const canonicalPath = resolve(canonicalAncestor, ...missingSegments).normalize('NFC');
-      return process.platform === 'darwin' || process.platform === 'win32'
-        ? canonicalPath.toLocaleLowerCase('en-US')
-        : canonicalPath;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-
-      try {
-        fs.lstatSync(ancestor);
-      } catch (lstatError) {
-        if ((lstatError as NodeJS.ErrnoException).code === 'ENOENT') {
-          const parent = dirname(ancestor);
-          if (parent === ancestor) throw error;
-          missingSegments.unshift(basename(ancestor));
-          ancestor = parent;
-          continue;
-        }
-        throw lstatError;
-      }
-
-      throw error;
-    }
-  }
+  return workspaceLockKey(path);
 }
 
 function canonicalPendingWriteRoot(candidateRoot: string): string {
@@ -70,17 +43,9 @@ function retainTrackedRoot(roots: Map<string, number>, canonicalRoot: string): (
   };
 }
 
-function pathOverlaps(left: string, right: string): boolean {
-  const relativeLeft = relative(left, right);
-  const relativeRight = relative(right, left);
-  const isDirectOrDescendant = (path: string): boolean =>
-    path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`));
-  return isDirectOrDescendant(relativeLeft) || isDirectOrDescendant(relativeRight);
-}
-
 function overlapsTrackedRoot(candidatePath: string, roots: Map<string, number>): boolean {
   for (const root of roots.keys()) {
-    if (pathOverlaps(root, candidatePath)) return true;
+    if (workspacePathKeysOverlap(root, candidatePath)) return true;
   }
   return false;
 }
@@ -449,7 +414,7 @@ export async function commitAllIfDirty(
   message: string,
   options: CommitAllIfDirtyOptions = {}
 ): Promise<string | null> {
-  return commitAllIfDirtyMutex(resolve(dir), async () => {
+  return commitAllIfDirtyMutex(canonicalManagedWorkspacePath(dir), async () => {
     const forceInclude = normalizeForceInclude(dir, options.forceInclude);
     let repairedCorruptIndex = await managedGitIndexNeedsRebuild(dir);
     try {
@@ -536,7 +501,7 @@ export async function commitPathsIfDirty(
   message: string,
   options: CommitPathsIfDirtyOptions
 ): Promise<string | null> {
-  return commitAllIfDirtyMutex(resolve(dir), async () => {
+  return commitAllIfDirtyMutex(canonicalManagedWorkspacePath(dir), async () => {
     const paths = normalizeForceInclude(dir, options.paths);
     const forceInclude = normalizeForceInclude(dir, options.forceInclude);
     const selectedPaths = new Set(paths);
@@ -578,7 +543,7 @@ export async function commitOwnedPathsIfDirty(
   options: CommitOwnedPathsIfDirtyOptions,
   testHooks: CommitOwnedPathsTestHooks = {}
 ): Promise<string | null> {
-  return commitAllIfDirtyMutex(resolve(dir), async () => {
+  return commitAllIfDirtyMutex(canonicalManagedWorkspacePath(dir), async () => {
     if (!options.expectedHead || !isCommitOid(options.expectedHead)) {
       throw new Error('MANAGED_GIT_EXPECTED_HEAD_REQUIRED');
     }

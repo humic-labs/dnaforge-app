@@ -83,4 +83,25 @@ describe('Golden Gate enzyme capabilities', () => {
     expect(goldenGateOverhangLengthForEnzymeName('BpiI')).toBe(4);
     expect(goldenGateOverhangLengthForEnzymeName('SapI')).toBe(3);
   });
+
+  it('uses the enzyme overhang length when projecting SapI junction visuals', () => {
+    expect(
+      resolveGoldenGateJunctionVisual(
+        {
+          start: 96,
+          direction: 'forward',
+          cutPositionInOverhang: 2,
+          enzymeName: 'SapI',
+          junctionIndex: 1,
+        },
+        100
+      )
+    ).toEqual({
+      scarStart: 98,
+      scarEnd: 1,
+      scarEndUnwrapped: 101,
+      scarLengthBp: 3,
+      identityLabel: 'SapI J2',
+    });
+  });
 });

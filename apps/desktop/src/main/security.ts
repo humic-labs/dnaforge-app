@@ -42,3 +42,23 @@ export function isSafeExternalProtocol(url: string): boolean {
     return false;
   }
 }
+
+export function buildRendererCspHeader(options: { readonly isDev: boolean }): string {
+  const scriptSrc = options.isDev
+    ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' http://127.0.0.1:* http://localhost:*"
+    : "script-src 'self' 'wasm-unsafe-eval'";
+  return [
+    "default-src 'self'",
+    scriptSrc,
+    "worker-src 'self' blob:",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https: blob: data: waypoint-annotation-scene://artifact",
+    "frame-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}

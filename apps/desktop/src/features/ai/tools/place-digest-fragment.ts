@@ -44,7 +44,7 @@ import {
   resultTool,
   toolSuccess,
   type ToolOperationResult,
-} from '../../agent-bridge/public/tool-result';
+} from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool } from './design-tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
@@ -54,18 +54,18 @@ import {
   projectAssemblyGaps,
   projectAssemblySlots,
   slotOccupantFingerprint,
-} from '../../design/public/slot-projection';
-import { planRdFragmentAdd } from '../../design/public/rd-fragment-admission';
+} from '../../design/slot-projection';
+import { planRdFragmentAdd } from '../../design/rd-fragment-admission';
 import {
   fragmentToRegion,
   sourceAnnotationsToDesignAnnotations,
-} from '../../assembly-panel/public/utils/fragmentToRegion';
+} from '../../assembly-panel/utils/fragmentToRegion';
 import {
   computeVirtualDigestAsync,
   throwIfVirtualDigestAborted,
   toDigestSourceAnnotations,
   VirtualDigestLimitError,
-} from '../../assembly-panel/public/hooks/useVirtualDigest';
+} from '../../assembly-panel/hooks/useVirtualDigest';
 import { loadAllEnzymes } from '@waypoint/sequence-utils';
 import { loadSequenceDocumentBiologyFile } from './path-utils';
 import {
@@ -78,7 +78,7 @@ import {
   resolveDigestTopology,
 } from './virtual-digest';
 import { createDesignMutationClaim } from './agent-mutation';
-import { isGoldenGateSchemaStructureLocked } from '../../design/public/golden-gate-schema';
+import { isGoldenGateSchemaStructureLocked } from '../../design/golden-gate-schema';
 
 export const placeDigestFragmentSchema = z
   .object({

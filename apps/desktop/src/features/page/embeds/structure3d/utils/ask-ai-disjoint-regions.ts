@@ -1,7 +1,7 @@
 import type {
   SelectionRegion,
   SelectionRegionResidue,
-} from '../../../../ai/public/selection-descriptor/types';
+} from '../../../../ai/selection-descriptor/types';
 import type { ResidueLocation } from '../types';
 import {
   codingDnaRangeForStructureResidue,

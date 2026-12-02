@@ -24,7 +24,7 @@ import {
   type LimsStrainGenomeSummariesResult,
   type LimsStrainGenomeSummary,
   type LimsStrainGenomeSummaryInput,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   applyLimsGenotypeEdits,
   parseLimsGenotype,

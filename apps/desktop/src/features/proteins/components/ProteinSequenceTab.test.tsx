@@ -49,7 +49,7 @@ vi.stubGlobal('navigator', {
 
 import { ProteinSequenceTab } from './ProteinSequenceTab';
 import { usePredictStructureStore } from '../../compute/public/predict-structure';
-import type { LimsEntity } from '../../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 
 afterEach(cleanup);
 

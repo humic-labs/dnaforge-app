@@ -1,5 +1,5 @@
 import type { Feature } from '../../../types';
-import { cdsConnectorCenterOffset } from '@waypoint/platform';
+import { cdsConnectorCenterOffset } from '@waypoint/sequence-utils/rendering';
 import type { PathMapper } from '../shared/path-mapper';
 import { LANE_HEIGHT } from '../shared/track-layout';
 import {

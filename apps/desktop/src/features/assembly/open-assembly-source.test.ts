@@ -4,8 +4,8 @@ import {
   buildSequencePackageDocument,
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
-import { useCanvasStore } from '../canvas/public/store';
-import { useSequenceStore } from '../sequence/public/store';
+import { useCanvasStore } from '../canvas/store';
+import { useSequenceStore } from '../sequence/store';
 
 const mocks = vi.hoisted(() => ({
   resolve: vi.fn(),

@@ -1,1 +1,1 @@
-export * from '../../shared/primers/primer-validation';
+export * from '@waypoint/scientific-artifacts/shared/primers/primer-validation';

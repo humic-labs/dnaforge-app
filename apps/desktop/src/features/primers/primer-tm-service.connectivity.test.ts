@@ -4,7 +4,7 @@ import type { TmModel } from '../design/algorithms/tm-model';
 import { primerTmCalculationService } from './primer-tm-service';
 
 type StoredCalculatorContext = Parameters<
-  typeof import('../junction-workbench/settings').createStoredPrimerTmCalculator
+  typeof import('../../shared/cloning/pcr-settings').createStoredPrimerTmCalculator
 >[0];
 
 const { nebFetchMock, recordedOnline } = vi.hoisted(() => ({
@@ -12,12 +12,12 @@ const { nebFetchMock, recordedOnline } = vi.hoisted(() => ({
   recordedOnline: [] as (boolean | undefined)[],
 }));
 
-vi.mock('../design/algorithms/neb-tm-client', () => ({
+vi.mock('../../services/neb-tm-client', () => ({
   makeNebFetch: () => nebFetchMock,
 }));
 
-vi.mock('../junction-workbench/settings', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../junction-workbench/settings')>();
+vi.mock('../../shared/cloning/pcr-settings', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../shared/cloning/pcr-settings')>();
   return {
     ...actual,
     createStoredPrimerTmCalculator: (context: StoredCalculatorContext) => {

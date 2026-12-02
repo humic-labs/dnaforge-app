@@ -1,6 +1,6 @@
 import { userMessage, userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
-import { applyAcceptedLimsImportPlan } from '../lims/public/ingress';
-import { undoLimsImportBatch } from '../lims/public/operations';
+import { applyAcceptedLimsImportPlan } from '../lims/ingress';
+import { undoLimsImportBatch } from '../lims/operations';
 import { useToastStore } from '../../stores/toast-store';
 import {
   buildTabularImportPlans,
@@ -16,7 +16,7 @@ import {
   trackImportFailed,
   trackImportStarted,
 } from './import-telemetry';
-import { emitLimsRegistryChanged } from '../lims/public/events';
+import { emitLimsRegistryChanged } from '../lims/events';
 
 export interface TabularApplyResult {
   registered: number;

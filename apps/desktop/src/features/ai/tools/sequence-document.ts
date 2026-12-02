@@ -3,21 +3,21 @@ import { sequenceDocumentAgentRequestSchema } from '../../../shared/sequence-doc
 import { NativeDocumentCommandError } from '../../../shared/native-document-error';
 import { platform } from '../../../platform';
 import { isDesktopRuntime } from '../../../utils/environment';
-import { flushFileDocumentClients } from '../../workspace/public/file-document-client';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { flushFileDocumentClients } from '../../workspace/file-document-client';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
-import { useCanvasStore } from '../../canvas/public/store';
-import { useSequenceStore } from '../../sequence/public/store';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { useCanvasStore } from '../../canvas/store';
+import { useSequenceStore } from '../../sequence/store';
 import {
   applySequenceEditCommand,
   inspectSequenceEditState,
-} from '../../sequence/public/sequence-edit-command';
-import { persistSequenceDocument } from '../../sequence/public/persist-sequence-document';
-import { completeSequenceDocumentSave } from '../../sequence/public/complete-sequence-document-save';
+} from '../../sequence/sequence-edit-command';
+import { persistSequenceDocument } from '../../sequence/persist-sequence-document';
+import { completeSequenceDocumentSave } from '../../sequence/complete-sequence-document-save';
 import { loadSequenceDocumentBiologyFile } from './path-utils';
 import { ensureSequenceIdentity } from '../../../db';
-import { persistRichPastePrimerBindings } from '../../sequence-clipboard/public/persist-primer-bindings';
+import { persistRichPastePrimerBindings } from '../../sequence-clipboard/persist-primer-bindings';
 
 export const sequenceDocumentSchema = sequenceDocumentAgentRequestSchema;
 

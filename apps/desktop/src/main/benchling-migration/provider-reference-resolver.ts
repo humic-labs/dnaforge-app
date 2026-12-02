@@ -3,7 +3,7 @@ import {
   isSafeProviderCanonicalUrl,
   type ProviderObjectReference,
   type ProviderReferenceResolution,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 
 export type ProviderBindingCandidate = {
   entityId: string;

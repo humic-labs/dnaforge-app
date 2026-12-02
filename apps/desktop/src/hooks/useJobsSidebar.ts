@@ -6,7 +6,7 @@ import type {
   JobManagementObservation,
 } from '../shared/jobs-management-telemetry';
 import type { JobsSidebarJob, JobsSidebarSnapshot } from '../features/jobs/presentation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { confirmDialog } from '../components/confirm-dialog-store';
 import { useCanvasStore } from '../features/canvas';
@@ -63,7 +63,226 @@ type JobsSidebarHookOptions = {
   readonly activeView: string;
   readonly hostedWorkspaceId: string | null;
   readonly managedOperationsSnapshot: ManagedOperationsSnapshot;
+  readonly attachRuntime?: boolean;
 };
+
+const EMPTY_STRING_MAP: Record<string, string> = {};
+const EMPTY_APPLIED_MAP: Record<string, true> = {};
+
+function hasAppliedOperationAnnotation(
+  savedSequences: ReturnType<typeof useSequenceStore.getState>['savedSequences'],
+  subjectId: string,
+  operationId: string
+): boolean {
+  const saved = savedSequences[subjectId];
+  return Boolean(
+    saved?.annotations?.some((annotation) =>
+      annotation.qualifiers?.dnaforge_operation_id?.includes(operationId)
+    )
+  );
+}
+
+export function useJobsRuntimeBridge({
+  hostedWorkspaceId,
+}: {
+  readonly hostedWorkspaceId: string | null;
+}): void {
+  const refreshComputeJobs = useComputeJobsStore((state) => state.refresh);
+  const refreshComputeProviders = useComputeStore((state) => state.refresh);
+  const refreshAgentJobs = useAgentJobsStore((state) => state.refresh);
+
+  useEffect(() => {
+    if (!isDesktopRuntime()) return;
+    return managedOperations.attach(managedOperationsRuntimeSource);
+  }, []);
+  useEffect(() => {
+    if (!isHostedBrowserRuntime() || !hostedWorkspaceId) return;
+    return managedOperations.attach(createHostedManagedOperationsRuntimeSource(hostedWorkspaceId));
+  }, [hostedWorkspaceId]);
+  useEffect(() => {
+    if (!isDesktopRuntime()) return;
+    const retire = () => {
+      useComputeJobsStore.getState().invalidateRuntime();
+      useAgentJobsStore.getState().invalidateRuntime();
+    };
+    const refresh = () =>
+      void Promise.all([
+        refreshComputeJobs({ limit: 200 }),
+        refreshComputeProviders(),
+        refreshAgentJobs(),
+      ]);
+
+    const unsubscribe = platform().on('sidecar:status', (status) => {
+      retire();
+      if (status === 'ready') refresh();
+    });
+    refresh();
+    return () => {
+      unsubscribe();
+      retire();
+    };
+  }, [refreshAgentJobs, refreshComputeJobs, refreshComputeProviders]);
+}
+
+type BadgeSourceSummary = {
+  readonly rowActiveCount: number;
+  readonly attentionCount: number;
+  readonly collectionCurrent: boolean;
+  readonly hasHistorySummary: boolean;
+  readonly historyActiveCount: number;
+};
+
+function summarizeBadgeSnapshot(snapshot: JobsSidebarSnapshot): BadgeSourceSummary {
+  const projection = projectJobsSnapshot(snapshot);
+  const rowActiveCount = snapshot.jobs.filter(
+    (job) =>
+      (job.state === 'queued' || job.state === 'running' || job.state === 'stopping') &&
+      job.observation.freshness === 'current'
+  ).length;
+  return {
+    rowActiveCount,
+    attentionCount: projection.attentionCount,
+    collectionCurrent: snapshot.collectionObservation.state === 'current',
+    hasHistorySummary: snapshot.historySummary !== undefined,
+    historyActiveCount: snapshot.historySummary?.activeCount ?? 0,
+  };
+}
+
+export function useJobsBadgeCounts(): {
+  readonly activeCount: number;
+  readonly attentionCount: number;
+} {
+  const includeNativeJobs = !isHostedBrowserRuntime();
+  const managedOperationsSnapshot = useSyncExternalStore(
+    managedOperations.subscribe,
+    managedOperations.getSnapshot,
+    managedOperations.getSnapshot
+  );
+  const annotationReviewSessions = useAnnotationReviewStore((state) => state.sessions);
+  const appliedOperationIds = useSequenceStore(
+    useShallow((state) => {
+      if (managedOperationsSnapshot.records.length === 0) return EMPTY_APPLIED_MAP;
+      const applied: Record<string, true> = {};
+      for (const record of managedOperationsSnapshot.records) {
+        if (
+          hasAppliedOperationAnnotation(
+            state.savedSequences,
+            record.snapshot.subject.subject_id,
+            record.snapshot.id
+          )
+        ) {
+          applied[record.snapshot.id] = true;
+        }
+      }
+      return applied;
+    })
+  );
+
+  const managedSummary = useMemo(() => {
+    const reviews: Record<string, ManagedOperationReviewProjection> = {};
+    for (const [operationId, session] of Object.entries(annotationReviewSessions)) {
+      if (session.operationId !== operationId) continue;
+      reviews[operationId] = session.blockedReason
+        ? { state: 'blocked', reason: session.blockedReason }
+        : { state: session.disposition ?? 'in-review' };
+    }
+    for (const operationId of Object.keys(appliedOperationIds)) {
+      if (!reviews[operationId]) reviews[operationId] = { state: 'applied' };
+    }
+    const presenters = {
+      ...annotationOperationPresenters({
+        reviewByOperationId: reviews,
+        targetLabel: () => undefined,
+      }),
+      ...alignmentOperationPresenters(),
+      ...alignmentCoverageOperationPresenters(),
+      ...alignmentIndexOperationPresenters(),
+      ...genomeIndexOperationPresenters(),
+      ...variantSourceOperationPresenters(),
+    };
+    return summarizeBadgeSnapshot(
+      projectManagedOperationsSnapshot(managedOperationsSnapshot, {
+        nowMs: Date.now(),
+        presentersByKind: presenters,
+      })
+    );
+  }, [annotationReviewSessions, appliedOperationIds, managedOperationsSnapshot]);
+
+  const computeSummary = useComputeJobsStore(
+    useShallow((state): BadgeSourceSummary => {
+      if (!includeNativeJobs) {
+        return {
+          rowActiveCount: 0,
+          attentionCount: 0,
+          collectionCurrent: true,
+          hasHistorySummary: false,
+          historyActiveCount: 0,
+        };
+      }
+      return summarizeBadgeSnapshot(
+        projectComputeJobsSnapshot(
+          {
+            jobs: state.jobs,
+            loading: state.loading,
+            error: state.error,
+            observedAtMs: state.observedAtMs,
+            collectionStale: state.collectionStale,
+            coverage: state.coverage,
+          },
+          { nowMs: Date.now(), historyLimit: 200 }
+        )
+      );
+    })
+  );
+
+  const agentSummary = useAgentJobsStore(
+    useShallow((state): BadgeSourceSummary => {
+      if (!includeNativeJobs) {
+        return {
+          rowActiveCount: 0,
+          attentionCount: 0,
+          collectionCurrent: true,
+          hasHistorySummary: false,
+          historyActiveCount: 0,
+        };
+      }
+      return summarizeBadgeSnapshot(
+        projectAgentJobsSnapshot(
+          {
+            jobs: state.jobs,
+            jobCount: state.jobCount,
+            activeCount: state.activeCount,
+            terminalCount: state.terminalCount,
+            historyComplete: state.historyComplete,
+            loading: state.loading,
+            error: state.error,
+            observedAtMs: state.observedAtMs,
+            collectionStale: state.collectionStale,
+          },
+          { nowMs: Date.now() }
+        )
+      );
+    })
+  );
+
+  return useMemo(() => {
+    const sources = includeNativeJobs
+      ? [managedSummary, computeSummary, agentSummary]
+      : [managedSummary];
+    const rowActiveCount = sources.reduce((sum, item) => sum + item.rowActiveCount, 0);
+    const attentionCount = sources.reduce((sum, item) => sum + item.attentionCount, 0);
+    const allCurrent = sources.every((item) => item.collectionCurrent);
+    const anyHistorySummary = sources.some((item) => item.hasHistorySummary);
+    const historyActiveCount = sources.reduce((sum, item) => sum + item.historyActiveCount, 0);
+    return {
+      activeCount:
+        allCurrent && anyHistorySummary
+          ? Math.max(rowActiveCount, historyActiveCount)
+          : rowActiveCount,
+      attentionCount,
+    };
+  }, [agentSummary, computeSummary, includeNativeJobs, managedSummary]);
+}
 
 function managementRow(
   snapshot: JobsSidebarSnapshot,
@@ -99,6 +318,7 @@ export function useJobsSidebar({
   activeView,
   hostedWorkspaceId,
   managedOperationsSnapshot,
+  attachRuntime = true,
 }: JobsSidebarHookOptions) {
   const [importingRecordedRun, setImportingRecordedRun] = useState(false);
   const includeNativeJobs = !isHostedBrowserRuntime();
@@ -120,8 +340,41 @@ export function useJobsSidebar({
       return labels;
     })
   );
-  const loadedSequences = useSequenceStore((state) => state.sequences);
-  const savedSequences = useSequenceStore((state) => state.savedSequences);
+  const operationSubjectIds = useMemo(
+    () => [
+      ...new Set(managedOperationsSnapshot.records.map((record) => record.snapshot.subject.subject_id)),
+    ],
+    [managedOperationsSnapshot.records]
+  );
+  const sequenceNamesBySubjectId = useSequenceStore(
+    useShallow((state) => {
+      if (operationSubjectIds.length === 0) return EMPTY_STRING_MAP;
+      const names: Record<string, string> = {};
+      for (const subjectId of operationSubjectIds) {
+        const name = state.sequences[subjectId]?.name?.trim();
+        if (name) names[subjectId] = name;
+      }
+      return names;
+    })
+  );
+  const appliedOperationIds = useSequenceStore(
+    useShallow((state) => {
+      if (managedOperationsSnapshot.records.length === 0) return EMPTY_APPLIED_MAP;
+      const applied: Record<string, true> = {};
+      for (const record of managedOperationsSnapshot.records) {
+        if (
+          hasAppliedOperationAnnotation(
+            state.savedSequences,
+            record.snapshot.subject.subject_id,
+            record.snapshot.id
+          )
+        ) {
+          applied[record.snapshot.id] = true;
+        }
+      }
+      return applied;
+    })
+  );
   const annotationReviewSessions = useAnnotationReviewStore((state) => state.sessions);
   const operationReviews = useMemo(() => {
     const reviews: Record<string, ManagedOperationReviewProjection> = {};
@@ -131,16 +384,11 @@ export function useJobsSidebar({
         ? { state: 'blocked', reason: session.blockedReason }
         : { state: session.disposition ?? 'in-review' };
     }
-    for (const record of managedOperationsSnapshot.records) {
-      if (reviews[record.snapshot.id]) continue;
-      const saved = savedSequences[record.snapshot.subject.subject_id];
-      const applied = saved?.annotations?.some((annotation) =>
-        annotation.qualifiers?.dnaforge_operation_id?.includes(record.snapshot.id)
-      );
-      if (applied) reviews[record.snapshot.id] = { state: 'applied' };
+    for (const operationId of Object.keys(appliedOperationIds)) {
+      if (!reviews[operationId]) reviews[operationId] = { state: 'applied' };
     }
     return reviews;
-  }, [annotationReviewSessions, managedOperationsSnapshot.records, savedSequences]);
+  }, [annotationReviewSessions, appliedOperationIds]);
   const operationPresenters = useMemo(
     () => ({
       ...annotationOperationPresenters({
@@ -149,7 +397,7 @@ export function useJobsSidebar({
           const subjectId = operation.subject.subject_id;
           const label = tabLabelsByEntityId[subjectId];
           if (label) return label;
-          return loadedSequences[subjectId]?.name?.trim() || undefined;
+          return sequenceNamesBySubjectId[subjectId] || undefined;
         },
       }),
       ...alignmentOperationPresenters(),
@@ -158,7 +406,7 @@ export function useJobsSidebar({
       ...genomeIndexOperationPresenters(),
       ...variantSourceOperationPresenters(),
     }),
-    [tabLabelsByEntityId, loadedSequences, operationReviews]
+    [tabLabelsByEntityId, sequenceNamesBySubjectId, operationReviews]
   );
   const managedJobsSnapshot = useMemo(
     () =>
@@ -920,19 +1168,21 @@ export function useJobsSidebar({
   }, [importingRecordedRun]);
 
   useEffect(() => {
-    if (!isDesktopRuntime()) return;
+    if (!attachRuntime || !isDesktopRuntime()) return;
     return managedOperations.attach(managedOperationsRuntimeSource);
-  }, []);
+  }, [attachRuntime]);
   useEffect(() => {
-    if (!isHostedBrowserRuntime() || !hostedWorkspaceId) return;
+    if (!attachRuntime || !isHostedBrowserRuntime() || !hostedWorkspaceId) return;
     return managedOperations.attach(createHostedManagedOperationsRuntimeSource(hostedWorkspaceId));
-  }, [hostedWorkspaceId]);
+  }, [attachRuntime, hostedWorkspaceId]);
   useEffect(() => {
     if (!isDesktopRuntime()) return;
     const retire = () => {
       retireObservations('runtime_changed');
-      useComputeJobsStore.getState().invalidateRuntime();
-      useAgentJobsStore.getState().invalidateRuntime();
+      if (attachRuntime) {
+        useComputeJobsStore.getState().invalidateRuntime();
+        useAgentJobsStore.getState().invalidateRuntime();
+      }
     };
     const refresh = () =>
       void Promise.all([
@@ -943,14 +1193,14 @@ export function useJobsSidebar({
 
     const unsubscribe = platform().on('sidecar:status', (status) => {
       retire();
-      if (status === 'ready') refresh();
+      if (attachRuntime && status === 'ready') refresh();
     });
-    refresh();
+    if (attachRuntime) refresh();
     return () => {
       unsubscribe();
       retire();
     };
-  }, [refreshAgentJobs, refreshComputeJobs, refreshComputeProviders, retireObservations]);
+  }, [attachRuntime, refreshAgentJobs, refreshComputeJobs, refreshComputeProviders, retireObservations]);
   useEffect(() => {
     if (!isDesktopRuntime() || activeView !== 'jobs') return;
     const refresh = () =>

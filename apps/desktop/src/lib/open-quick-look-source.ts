@@ -1,5 +1,5 @@
 import type { FileAssociationFamilyId } from '../shared/file-associations';
-import type { FileOpenSourceSurface } from '../features/sequence/public/file-open-telemetry';
+import type { FileOpenSourceSurface } from '../features/sequence/file-open-telemetry';
 import { openExternalPreview } from './open-external-preview';
 
 export function openQuickLookSource(input: {

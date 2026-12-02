@@ -12,7 +12,7 @@ import {
   type LimsLink,
   type LimsSchemaRevisionRow,
   type LimsSchemaRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   computeLimsAuditHash,
   retireArtifactRegistryCatalogProjectionInsideTx,

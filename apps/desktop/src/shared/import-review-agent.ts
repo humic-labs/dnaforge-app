@@ -1,7 +1,7 @@
 import { importReviewSchema, type ImportReviewAgentInput } from './import-review-command';
 import type { ImportReviewInspection, ImportReviewRequest } from './import-review';
 import { resolveExplicitProjectRoot } from './project-root-selection';
-import { findContainingPathBoundary, normalizePathForBoundary } from './path-boundary';
+import { findContainingPathBoundary, normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export async function executeImportReviewAgent(
   input: ImportReviewAgentInput,

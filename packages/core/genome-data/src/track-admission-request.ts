@@ -1,3 +1,4 @@
+import { readableTrackIdPart } from './track-id-label';
 import { SCIENTIFIC_TRACK_KINDS, type ScientificTrackKind } from './scientific-track-kind';
 import type { FormatInput } from './format-handler';
 
@@ -232,10 +233,7 @@ function trackSourceAddressLabel(source: TrackSourceAddressV1): string {
 
 export function createTrackAdmissionRequestId(request: TrackAdmissionRequestV1): string {
   const label = trackSourceAddressLabel(request.source);
-  const readable = label
-    .replace(/[^a-zA-Z0-9._-]+/gu, '-')
-    .replace(/^-+|-+$/gu, '')
-    .slice(0, 72);
+  const readable = readableTrackIdPart(label).slice(0, 72);
   if (request.source.kind === 'local-file' || request.source.kind === 'http') {
     const legacyKind = request.source.kind === 'local-file' ? 'path' : 'url';
     const locator = request.source.kind === 'local-file' ? request.source.path : request.source.url;

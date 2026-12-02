@@ -53,10 +53,18 @@ describe('workspace mutation IPC boundary', () => {
     );
   });
 
+function fsPackagesHandlerSource(method: string): string {
+  const groupStart = filesystemSource.indexOf('handleGroup(fsPackagesContract, {');
+  const groupEnd = filesystemSource.indexOf('\n  });', groupStart);
+  const group = filesystemSource.slice(groupStart, groupEnd);
+  const entry = group.search(new RegExp(`\\n    ${method}: `));
+  if (entry < 0) throw new Error(`Missing fsPackagesContract handler: ${method}`);
+  const next = group.slice(entry + 1).search(/\n    [A-Za-z0-9]+: /);
+  return group.slice(entry, next < 0 ? group.length : entry + 1 + next);
+}
+
   it('protects in-place sequence packaging with canonical writable paths', () => {
-    const start = filesystemSource.indexOf("'fs:packageSequenceFile'");
-    const end = filesystemSource.indexOf('fs:createPackageScratch', start);
-    const handler = filesystemSource.slice(start, end);
+    const handler = fsPackagesHandlerSource('packageSequenceFile');
 
     expect(handler).toContain('withSafeWritablePath(sourceWorkspaceRoot');
     expect(handler).toContain('materializeImportedSequencePackages(safeFilePath');
@@ -68,14 +76,12 @@ describe('workspace mutation IPC boundary', () => {
   });
 
   it('leases every package scratch mutation for its complete capability operation', () => {
-    for (const channel of [
-      'fs:createPackageScratch',
-      'fs:removePackageScratch',
-      'fs:renamePackageScratchMember',
+    for (const method of [
+      'createPackageScratch',
+      'removePackageScratch',
+      'renamePackageScratchMember',
     ]) {
-      const start = filesystemSource.indexOf(`'${channel}'`);
-      const end = filesystemSource.indexOf('mainIpc.handle', start);
-      expect(filesystemSource.slice(start, end), channel).toMatch(/withSafeWritablePath/);
+      expect(fsPackagesHandlerSource(method), `fs:${method}`).toMatch(/withSafeWritablePath/);
     }
   });
 

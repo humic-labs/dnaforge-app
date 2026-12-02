@@ -9,19 +9,19 @@ import { safeFocus, scrollIntoNearestScrollContainer } from '../shared/utils/saf
 import { FileTypeIcon, FolderIcon } from './icons';
 import { useSequenceStore } from '../features/sequence/store';
 import { useCanvasStore } from '../features/canvas/store';
-import { sequenceDocumentKey } from '../shared/managed-sequence-document';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   entityIconKindForCatalogPresentation,
   iconForEntityKind,
 } from './icons/entity-icon-registry';
 import { TreeRow } from '../shared/components/tree/TreeRow';
 import { getFileIconCategory, getTabTypeForFile } from '../utils/fileTypes';
-import { TREE_HIDDEN_COMPOUND_SUFFIXES } from '../shared/registry-file-types';
+import { TREE_HIDDEN_COMPOUND_SUFFIXES } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import type { FileSelectionIntent } from './fileBrowserTypes';
 import type { FileBrowserTreeEntry } from './fileBrowserTypes';
 import { sortBrowserEntries } from './fileBrowserTreeUtils';
 import { isApplePlatform } from './menuShortcuts';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isHostedBrowserRuntime } from '../utils/environment';
 import { isSupportedSequencePath } from '../shared/scientific-file-types';
 

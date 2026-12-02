@@ -1,13 +1,13 @@
 import { directTrackAdmissionRequest } from '@waypoint/genome-data';
 import { ANNOTATION_COLOR_PALETTES } from '@waypoint/sequence-utils';
 import { platform } from '../../platform';
-import { useCanvasStore } from '../../features/canvas/public/store';
+import { useCanvasStore } from '../../features/canvas/store';
 import {
   assemblyIdFromIndexedGenome,
   assemblyReferencesFromIndexedGenome,
-} from '../../features/sequence/public/attach-indexed-bigwig';
-import { importGenomeSources } from '../../features/sequence/public/import-genome-sources';
-import { useLaneContractStore } from '../../features/sequence/public/lane-contract-store';
+} from '../../features/sequence/attach-indexed-bigwig';
+import { importGenomeSources } from '../../features/sequence/import-genome-sources';
+import { useLaneContractStore } from '../../features/sequence/lane-contract-store';
 import manifest from '../../../../../test-fixtures/genome-view-prototypes/native-tracks/precise1k.json';
 
 export async function applyNativeExpressionTracks(tabId: string): Promise<void> {

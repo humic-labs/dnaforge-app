@@ -1,4 +1,4 @@
-import type { ResidueLocation } from '../../page/public/embeds/structure3d/types';
+import type { ResidueLocation } from '../../page/embeds/structure3d/types';
 
 export interface CdsBounds {
   cdsStart: number;

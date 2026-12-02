@@ -1,4 +1,4 @@
-import rendererToolManifest from '../../../../../packages/core/agent-tools/renderer-tool-manifest.json';
+import rendererToolMetadata from '../../../../../packages/core/agent-tools/renderer-tool-metadata.json';
 
 interface ManifestTool {
   name?: unknown;
@@ -13,7 +13,7 @@ interface ManifestTool {
 const CANONICAL_WORKSPACE_TOOL = 'list_files';
 
 export function requiredWorkspaceToolNames(): string[] {
-  const tools = (rendererToolManifest as { tools?: ManifestTool[] }).tools ?? [];
+  const tools = (rendererToolMetadata as { tools?: ManifestTool[] }).tools ?? [];
   const names = tools
     .filter(
       (tool) =>
@@ -35,7 +35,7 @@ export function requiredWorkspaceToolNames(): string[] {
 }
 
 export function workspaceGroundingToolNames(): string[] {
-  const tools = (rendererToolManifest as { tools?: ManifestTool[] }).tools ?? [];
+  const tools = (rendererToolMetadata as { tools?: ManifestTool[] }).tools ?? [];
   return tools
     .filter((tool) => groundingMode(tool) !== null)
     .map((tool) => tool.name)
@@ -73,7 +73,7 @@ function groundingMode(tool: ManifestTool): WorkspaceGroundingMode | null {
 }
 
 export function toolCallGroundsWorkspace(toolName: string, rawArgs: unknown): boolean {
-  const tools = (rendererToolManifest as { tools?: ManifestTool[] }).tools ?? [];
+  const tools = (rendererToolMetadata as { tools?: ManifestTool[] }).tools ?? [];
   const tool = tools.find((candidate) => candidate.name === toolName);
   if (!tool) return false;
 
