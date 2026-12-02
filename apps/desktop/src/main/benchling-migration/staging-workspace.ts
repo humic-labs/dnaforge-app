@@ -67,11 +67,6 @@ import {
   assertProjectionReceiptIntegrity,
 } from './projection-writer';
 import { readBenchlingRegistryProjectionDocuments } from './registry-projection-store';
-import { readScopedBoundaryEvidence } from './collection-projection-writer';
-import {
-  assertScopedBoundaryAttestationMatchesEvidence,
-  type ScopedBoundaryEvidenceV1,
-} from './scoped-boundary-evidence';
 import { transitionMigrationRun } from './state-machine';
 import { ContentArchive } from './content-archive';
 import { migrationEvidenceId } from './evidence-id';
@@ -92,7 +87,6 @@ import {
   addNativeSourceFolderMemberships,
   capturedNativeFolderHierarchy,
 } from './native-source-memberships';
-import { SCOPED_BOUNDARY_EVIDENCE_PATH } from './scoped-boundary-evidence';
 import {
   BENCHLING_MIGRATION_ACTIONS_RELATIVE_PATH,
   readBenchlingMigrationActionJournal,
@@ -116,10 +110,6 @@ import {
   MigrationStore,
   openWorkspaceMigrationStore,
 } from './store';
-import {
-  validateDirectFolderCaptureAttestation,
-  validateFolderTreeCaptureAttestation,
-} from './validation';
 
 const STAGING_MARKER_PATH = '.dnaforge/migration/workspace.json';
 const MACHINE_REPORT_PATH = '.dnaforge/migration/validation-report.json';
@@ -2217,7 +2207,6 @@ async function verifyImmutableSourceBeforeUnlock(
     snapshot.expectedSourceObjectCount === 0 &&
     snapshot.expectedAttachmentCount === 0 &&
     snapshot.expectedMembershipCount === 0 &&
-    store.listExportJobs(run.id).length === 0 &&
     store.listSourceObjects(run.id).length === 0;
   if (snapshot.parts.length === 0 && !emptyScopedFolderSnapshot) {
     throw new Error('Immutable source snapshot has no captured source parts.');
@@ -2331,154 +2320,18 @@ async function verifyImmutableSourceBeforeUnlock(
       run.scope.acquisition === 'local_bundle' ||
       run.localExportArtifact !== undefined ||
       (isValidationReportV2(report) && report.localExport !== undefined);
-    if (hasLocalFolderMarker) {
-      await verifyLocalFolderAuthorityBeforeUnlock(
-        { ...run, scope: run.scope },
-        report,
-        snapshot,
-        store
-      );
-      return;
+    if (!hasLocalFolderMarker) {
+      throw new Error('Only local Benchling export runs are supported.');
     }
-    if (!run.binding) {
-      throw new Error('Selected Folder unlock requires a confirmed source binding.');
-    }
-    const sourceAccountHash = run.binding.accountHash;
-    if (!isValidationReportV2(report) || !report.scopedBoundary?.evidence) {
-      throw new Error('The passing report is missing selected Folder boundary evidence.');
-    }
-    let reopenedBoundaryEvidence: ScopedBoundaryEvidenceV1 | null = null;
-    try {
-      const boundaryEntries = sourceManifest.entries.filter(
-        (entry) => entry.sourceArchivePath === SCOPED_BOUNDARY_EVIDENCE_PATH
-      );
-      if (
-        boundaryEntries.length !== 1 ||
-        boundaryEntries[0].logicalFilename !== 'scoped-boundary-evidence.json' ||
-        boundaryEntries[0].sha256 !== report.scopedBoundary.evidence.canonicalSha256 ||
-        (emptyScopedFolderSnapshot && sourceManifest.entries.length !== 1)
-      ) {
-        throw new Error(
-          'Source snapshot manifest does not match the validated scoped boundary digest.'
-        );
-      }
-      reopenedBoundaryEvidence = await readScopedBoundaryEvidence({
-        workspacePath: run.workspacePath,
-        runId: run.id,
-        scope: run.scope,
-        sourceAccountHash,
-        sourceIdMode: report.scopedBoundary.evidence.sourceIdMode,
-      });
-      assertScopedBoundaryAttestationMatchesEvidence(
-        report.scopedBoundary.evidence,
-        reopenedBoundaryEvidence
-      );
-    } catch (cause) {
-      throw new Error(
-        'Selected Folder boundary evidence failed integrity verification before unlock.',
-        {
-          cause,
-        }
-      );
-    }
-
-    if (run.scope.kind === 'folder') {
-      try {
-        const directFolderPlan = store.getDirectFolderCapturePlan(run.id);
-        const directFolderJournal = store.getScopedFolderTraversalJournal(run.id);
-        const reportedDirectFolderCapture = report.directFolderCapture;
-        const requiresDirectFolderAttestation =
-          directFolderPlan !== null ||
-          directFolderJournal?.scopeKind === 'folder' ||
-          reportedDirectFolderCapture !== undefined ||
-          report.scopedBoundary.evidence.sourceIdMode === 'benchling';
-        if (requiresDirectFolderAttestation) {
-          if (
-            !directFolderPlan ||
-            !directFolderJournal ||
-            !reportedDirectFolderCapture?.passed ||
-            !reportedDirectFolderCapture.evidence ||
-            !reopenedBoundaryEvidence
-          ) {
-            throw new Error(
-              'The passing report or durable store is missing required Direct Folder capture authority.'
-            );
-          }
-          const recomputed = validateDirectFolderCaptureAttestation({
-            run,
-            exportJobs: store.listExportJobs(run.id),
-            exportCaptures: store.listExportCaptures(run.id),
-            exportJobReplacements: store.listExportJobReplacements(run.id),
-            scopedBoundaryEvidence: reopenedBoundaryEvidence,
-            scopedBoundarySourceIdMode: report.scopedBoundary.evidence.sourceIdMode,
-            directFolderCapturePlan: directFolderPlan,
-            directFolderTraversalJournal: directFolderJournal,
-          });
-          if (!recomputed?.passed || !samePersistedValue(recomputed, reportedDirectFolderCapture)) {
-            throw new Error(
-              'The passing report does not match recomputed Direct Folder authority and lineage evidence.'
-            );
-          }
-        }
-      } catch (cause) {
-        throw new Error(
-          'Direct Folder capture evidence failed integrity verification before unlock.',
-          { cause }
-        );
-      }
-    } else if (run.scope.kind === 'folder_tree') {
-      try {
-        const folderTreePlan = store.getFolderTreeCapturePlan(run.id);
-        const folderTreeJournal = store.getScopedFolderTraversalJournal(run.id);
-        const reportedFolderTreeCapture = report.folderTreeCapture;
-        const requiresFolderTreeAttestation =
-          folderTreePlan !== null ||
-          folderTreeJournal?.scopeKind === 'folder_tree' ||
-          reportedFolderTreeCapture !== undefined ||
-          report.scopedBoundary.evidence.sourceIdMode === 'benchling';
-        if (requiresFolderTreeAttestation) {
-          if (
-            !folderTreePlan ||
-            !folderTreeJournal ||
-            !reportedFolderTreeCapture?.passed ||
-            !reportedFolderTreeCapture.evidence ||
-            !reopenedBoundaryEvidence
-          ) {
-            throw new Error(
-              'The passing report or durable store is missing required Folder Tree capture authority.'
-            );
-          }
-          const recomputed = validateFolderTreeCaptureAttestation({
-            run,
-            exportJobs: store.listExportJobs(run.id),
-            exportCaptures: store.listExportCaptures(run.id),
-            exportJobReplacements: store.listExportJobReplacements(run.id),
-            scopedBoundaryEvidence: reopenedBoundaryEvidence,
-            scopedBoundarySourceIdMode: report.scopedBoundary.evidence.sourceIdMode,
-            folderTreeCapturePlan: folderTreePlan,
-            folderTreeTraversalJournal: folderTreeJournal,
-          });
-          if (!recomputed?.passed || !samePersistedValue(recomputed, reportedFolderTreeCapture)) {
-            throw new Error(
-              'The passing report does not match recomputed Folder Tree authority and lineage evidence.'
-            );
-          }
-        }
-      } catch (cause) {
-        throw new Error(
-          'Folder Tree capture evidence failed integrity verification before unlock.',
-          { cause }
-        );
-      }
-    }
+    await verifyLocalFolderAuthorityBeforeUnlock({ ...run, scope: run.scope }, report, snapshot);
+    return;
   }
 }
 
 async function verifyLocalFolderAuthorityBeforeUnlock(
   run: MigrationRun & { scope: Exclude<MigrationScope, { kind: 'file' }> },
   report: ValidationReport,
-  snapshot: NonNullable<ReturnType<MigrationStore['getSourceSnapshot']>>,
-  store: MigrationStore
+  snapshot: NonNullable<ReturnType<MigrationStore['getSourceSnapshot']>>
 ): Promise<void> {
   if (run.externalZipSource) await verifyExternalZipSource(run.externalZipSource);
   const artifact = run.localExportArtifact;
@@ -2506,18 +2359,6 @@ async function verifyLocalFolderAuthorityBeforeUnlock(
           : {}),
       }
     : null;
-  const providerEvidenceCounts = {
-    exportJobs: store.listExportJobs(run.id).length,
-    exportCaptures: store.listExportCaptures(run.id).length,
-    exportInspections: store.listExportInspections(run.id).length,
-    exportJobReplacements: store.listExportJobReplacements(run.id).length,
-    gmailReceiptConfirmations: store.listGmailReceiptConfirmations(run.id).length,
-    providerTasks: store.listProviderTaskEvidence(run.id).length,
-    providerActivity: store.listProviderActivityEvidence(run.id).length,
-    providerCommands: store.listProviderCommandJournal(run.id).length,
-    requestLedgerEntries: store.listRequestLedgerEntries(run.id).length,
-    nativeExportReconciliations: store.listNativeExportReconciliations(run.id).length,
-  };
 
   if (
     run.scope.acquisition !== 'local_bundle' ||
@@ -2542,8 +2383,7 @@ async function verifyLocalFolderAuthorityBeforeUnlock(
     scopedBoundary.evidence !== null ||
     !report.collections.passed ||
     report.directFolderCapture !== undefined ||
-    report.folderTreeCapture !== undefined ||
-    Object.values(providerEvidenceCounts).some((count) => count !== 0)
+    report.folderTreeCapture !== undefined
   ) {
     throw new Error(
       'The passing report does not contain exact provider-free local Folder authority.'
