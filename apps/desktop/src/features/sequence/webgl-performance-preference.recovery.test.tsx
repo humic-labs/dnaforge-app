@@ -229,4 +229,23 @@ describe('WebGL owner read/publication/write order through its real viewer hook'
       phase: 'temporary',
     });
   });
+
+  it('does not re-query SQLite on every consumer mount once hydrated', async () => {
+    ports.read.mockResolvedValue('quality');
+    const owner = await import('./webgl-performance-preference');
+    function Viewer() {
+      return <output>{owner.useWebGLPerformancePreference()}</output>;
+    }
+    const first = render(<Viewer />);
+    await waitFor(() => expect(ports.read).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText('quality')).toBeInTheDocument());
+
+    const second = render(<Viewer />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(ports.read).toHaveBeenCalledTimes(1);
+    first.unmount();
+    second.unmount();
+  });
 });
