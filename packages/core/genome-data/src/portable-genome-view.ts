@@ -833,17 +833,24 @@ function rejectUnsafePortableContent(value: unknown, path: string): void {
 }
 
 function hasEmbeddedUri(value: string): boolean {
-  if (/(?:file|mailto|urn):/i.test(value)) return true;
-  if (value.includes('://')) {
-    for (const scheme of value.matchAll(/[A-Za-z][A-Za-z0-9+.-]*/g)) {
-      if (value.startsWith('://', scheme.index + scheme[0].length)) return true;
+  if (!value.includes(':')) return false;
+  for (const word of value.split(/\s+/u)) {
+    const lastComma = word.lastIndexOf(',');
+    for (const match of word.matchAll(/[A-Za-z][A-Za-z0-9+.-]*/g)) {
+      const colon = match.index + match[0].length;
+      if (word[colon] !== ':') continue;
+      if (word.startsWith('//', colon + 1)) return true;
+      switch (match[0].toLowerCase()) {
+        case 'file':
+        case 'mailto':
+        case 'urn':
+          return true;
+        case 'data':
+          if (lastComma > colon) return true;
+      }
     }
   }
-  if (!/data:/i.test(value)) return false;
-  return value.split(/\s+/u).some((word) => {
-    const start = word.search(/data:/i);
-    return start >= 0 && word.includes(',', start + 5);
-  });
+  return false;
 }
 
 function rejectUnsafePortableString(value: string, path: string, locatorsAllowed: boolean): void {
