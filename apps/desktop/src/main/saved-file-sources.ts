@@ -254,7 +254,8 @@ export async function stageExistingFileSource(
   db: Database.Database,
   path: string,
   expectedSha256?: string,
-  directory?: string
+  directory?: string,
+  onFileDigest?: (digest: string) => void
 ): Promise<(owner: Owner) => SavedFileSourceReceipt> {
   const root = blobRoot(db, directory),
     members: Member[] = [];
@@ -273,6 +274,8 @@ export async function stageExistingFileSource(
       });
   }
   const manifest = validateMembers(members);
+  const first = manifest.members[0];
+  if (first.kind === 'file') onFileDigest?.(first.sha256);
   if (tree[0].directory && !(await matchesWorkingSource(path, manifest)))
     throw new Error('Package members changed while retaining the saved source.');
   return (owner) => append(db, { ...owner, path }, manifest, 'committed');

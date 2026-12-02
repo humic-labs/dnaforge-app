@@ -761,9 +761,9 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
         return withCatalogFileSource(
           database,
           input,
-          () =>
+          (contentHash) =>
             withRendererDatabaseStatement(database, event.sender, () =>
-              registerWorkspaceFileInDb(database, input, sequenceFingerprint, admissionWitness)
+              registerWorkspaceFileInDb(database, { ...input, contentHash }, sequenceFingerprint, admissionWitness)
             ),
           (row) => row.id,()=>withRendererDatabaseStatement(database,event.sender,()=>{})
         );

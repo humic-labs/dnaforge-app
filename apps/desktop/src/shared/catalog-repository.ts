@@ -122,6 +122,7 @@ interface RegisterCatalogEntityInput {
 }
 
 interface RegisterWorkspaceFileInput {
+  discoveryRevision?: string;
   path: string;
   name?: string;
   entityType?: CatalogEntityType;
