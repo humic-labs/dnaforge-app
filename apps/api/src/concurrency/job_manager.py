@@ -27,6 +27,7 @@ from .tool_registry import (
 from .tool_validation import validate_tool_value
 
 if TYPE_CHECKING:
+    from ..control_plane import ControlPlaneStore
     from ..operations import ManagedOperationService
     from ..security.native_document_authority import NativeDocumentAuthority
 
@@ -521,23 +522,13 @@ class JobManager:
                 result=persisted_result,
                 completion_owner=completion_owner,
             )
-            store.insert_audit_record(
-                action_id=job.id,
-                actor_kind="agent",
-                actor_identity=job.agent_identity_id,
-                actor_scope=agent_capabilities,
-                side_effects=[],
-                capability_check={
-                    "required": spec.required_capabilities,
-                    "conditional_required": spec.conditional_required_capabilities,
-                    "conditional_evaluation": (
-                        "renderer-input-policy"
-                        if spec.conditional_required_capabilities
-                        else "not-applicable"
-                    ),
-                    "satisfied": True,
-                    "reason": "granted",
-                },
+            record_agent_grant(
+                store,
+                job.id,
+                spec,
+                agent_identity_id=job.agent_identity_id,
+                agent_capabilities=agent_capabilities,
+                reason="granted",
             )
             if settled and persisted_result_projector is not None:
                 job.delivery_result = result
@@ -579,27 +570,14 @@ class JobManager:
                     exc.completion_owner if completion_owner == "renderer" else "job"
                 ),
             )
-            store.insert_audit_record(
-                action_id=job.id,
-                actor_kind="agent",
-                actor_identity=job.agent_identity_id,
-                actor_scope=agent_capabilities,
-                side_effects=[],
-                capability_check={
-                    "required": spec.required_capabilities,
-                    "conditional_required": spec.conditional_required_capabilities,
-                    "conditional_evaluation": (
-                        "renderer-input-policy"
-                        if spec.conditional_required_capabilities
-                        else "not-applicable"
-                    ),
-                    "satisfied": True,
-                    "reason": (
-                        "canceled_after_grant"
-                        if is_canceled
-                        else "tool_error_after_grant"
-                    ),
-                },
+            reason = "canceled_after_grant" if is_canceled else "tool_error_after_grant"
+            record_agent_grant(
+                store,
+                job.id,
+                spec,
+                agent_identity_id=job.agent_identity_id,
+                agent_capabilities=agent_capabilities,
+                reason=reason,
             )
             self._mark_terminal(job, idempotency_key)
             self._push_event(job, job.status, job.snapshot())
@@ -610,23 +588,13 @@ class JobManager:
             job.status = "failed"
             error = {"code": "HANDLER_ERROR", "message": str(exc)}
             self._settle_action(job, error=error)
-            store.insert_audit_record(
-                action_id=job.id,
-                actor_kind="agent",
-                actor_identity=job.agent_identity_id,
-                actor_scope=agent_capabilities,
-                side_effects=[],
-                capability_check={
-                    "required": spec.required_capabilities,
-                    "conditional_required": spec.conditional_required_capabilities,
-                    "conditional_evaluation": (
-                        "renderer-input-policy"
-                        if spec.conditional_required_capabilities
-                        else "not-applicable"
-                    ),
-                    "satisfied": True,
-                    "reason": "handler_error_after_grant",
-                },
+            record_agent_grant(
+                store,
+                job.id,
+                spec,
+                agent_identity_id=job.agent_identity_id,
+                agent_capabilities=agent_capabilities,
+                reason="handler_error_after_grant",
             )
             self._mark_terminal(job, idempotency_key)
             self._push_event(job, job.status, job.snapshot())
@@ -955,6 +923,41 @@ class JobManager:
                 pool_capacity=capacity,
                 refusal_kind="saturated",
             )
+
+
+def record_agent_grant(
+    store: ControlPlaneStore,
+    action_id: str,
+    spec: DNAForgeTool,
+    *,
+    agent_identity_id: str,
+    agent_capabilities: list[str],
+    reason: str,
+) -> None:
+    with store.transaction():
+        if any(
+            record["actor_kind"] == "agent"
+            for record in store.get_audit_records_for_action(action_id)
+        ):
+            return
+        store.insert_audit_record(
+            action_id=action_id,
+            actor_kind="agent",
+            actor_identity=agent_identity_id,
+            actor_scope=agent_capabilities,
+            side_effects=[],
+            capability_check={
+                "required": spec.required_capabilities,
+                "conditional_required": spec.conditional_required_capabilities,
+                "conditional_evaluation": (
+                    "renderer-input-policy"
+                    if spec.conditional_required_capabilities
+                    else "not-applicable"
+                ),
+                "satisfied": True,
+                "reason": reason,
+            },
+        )
 
 
 async def _maybe_await(value):
