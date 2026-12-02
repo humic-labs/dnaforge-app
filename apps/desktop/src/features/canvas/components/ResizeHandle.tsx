@@ -14,7 +14,7 @@ export function ResizeHandle({ direction }: ResizeHandleProps) {
           event.currentTarget.setPointerCapture(event.pointerId);
       }}
       className={`
-        group relative
+        document-pane-divider group relative
         ${isHorizontal ? 'h-1 cursor-row-resize' : 'w-1 cursor-col-resize'}
         bg-border hover:bg-accent/50 active:bg-accent
         transition-colors duration-150

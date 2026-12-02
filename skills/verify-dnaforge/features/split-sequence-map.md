@@ -117,6 +117,18 @@ pixels of the pane center on each axis during the drag.
 
 Each gesture schedules 90 input updates at a target of 60 Hz. Use `--input-hz 120` for 180 updates at twice the target presentation rate. Compare the actual input intervals with complete frame intervals and the minimum complete presentations in any one-second window. The receipt records the estimated display refresh rate from Chromium’s refresh outcomes and the cadence of presented frames during each gesture, reported partial or dropped frames, and the number of distinct size observations. Inspect the timeline and exact dimensions inside each phase directory. For a separate screen recording, repeat with `--video` and a different output directory. Each phase retains its original frames and `video.ffconcat` with their capture times. `--profile` collects JavaScript CPU samples for diagnosis. Use the ordinary run for frame pacing.
 
+### Document divider focus and dragging
+
+Open two documents in adjacent panes in a disposable desktop profile. Run the
+check with a side-by-side split or a stacked split. It tabs to the separator,
+resizes with the matching arrow key, then presses, drags, and releases the
+divider. The focused divider must have a distinguishable fill. Its outline
+must stay absent throughout the gesture.
+
+```bash
+node apps/desktop/scripts/check-document-divider.mjs "$session_dir/profile"
+```
+
 ## Gotchas
 
 The lower pane and its canvas can agree on a stale width. Measure the upper
