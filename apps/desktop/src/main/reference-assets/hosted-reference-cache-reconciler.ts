@@ -55,6 +55,7 @@ export interface HostedReferenceCacheReconcilerDeps {
     readonly catalogId: string;
     readonly themeMode: ReferenceAssetThemeModeV1;
     readonly onProgress: (progress: ReferenceAssetPreparationProgressUpdateV1) => void;
+    readonly forceVerify?: boolean;
   }) => Promise<PreparedReferenceAssemblyEntryV1>;
   readonly collectSupersededVersions?: () => Promise<unknown>;
   readonly hasLocalFootprint?: (catalogId: string) => Promise<boolean>;
@@ -288,6 +289,7 @@ export class HostedReferenceCacheReconciler {
             catalogId: initial.id,
             themeMode,
             onProgress: (progress) => this.publish(operationId, initial.id, progress),
+            forceVerify: true,
           });
           current = this.requireCatalogEntry(await this.deps.listHosted(), initial.id);
           if (current.cacheStatus === 'cached') break;
