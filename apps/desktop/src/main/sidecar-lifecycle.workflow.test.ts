@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createServer } from 'node:net';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,6 +10,7 @@ const fixture = vi.hoisted(() => ({
   directory: '',
   healthy: false,
   mismatch: false,
+  unhealthySpawns: 0,
   spawnCount: 0,
   reclaimHook: null as (() => Promise<void>) | null,
   statuses: [] as string[],
@@ -35,7 +36,8 @@ vi.mock('./sidecar-binary', () => ({
 }));
 vi.mock('./sidecar-process-launch', () => ({
   resolveDevelopmentSidecarLaunch: () => {
-    fixture.spawnCount += 1;
+    const spawnNumber = ++fixture.spawnCount;
+    const alwaysUnhealthy = spawnNumber <= fixture.unhealthySpawns;
     const body = fixture.mismatch
       ? JSON.stringify({
           app_version: '1.0.0',
@@ -64,10 +66,17 @@ vi.mock('./sidecar-process-launch', () => ({
         '-e',
         fixture.healthy || fixture.mismatch
           ? `
+      const fs = require('node:fs');
       const http = require('node:http');
+      const path = require('node:path');
+      const unhealthyMarker = path.join(${JSON.stringify(fixture.directory)}, 'unhealthy-' + process.pid);
       http.createServer((request, response) => {
         if (request.headers['x-dnaforge-session'] !== process.env.DNAFORGE_MCP_SESSION_TOKEN) {
           response.writeHead(403).end();
+          return;
+        }
+        if (${alwaysUnhealthy} || fs.existsSync(unhealthyMarker)) {
+          response.writeHead(503).end();
           return;
         }
         response.setHeader('Content-Type', 'application/json');
@@ -123,6 +132,7 @@ beforeEach(async () => {
   fixture.directory = mkdtempSync(join(tmpdir(), 'dnaforge-sidecar-lifecycle-'));
   fixture.healthy = false;
   fixture.mismatch = false;
+  fixture.unhealthySpawns = 0;
   fixture.spawnCount = 0;
   fixture.reclaimHook = null;
   fixture.statuses = [];
@@ -241,4 +251,69 @@ it('terminates launched child on health mismatch without entering an auto-restar
   expect(supervisor.getSidecarProcessPid()).toBeNull();
   expect(supervisor.getSidecarActorState()).toBe('stopped');
   await expect(fetch(`http://127.0.0.1:${fixture.port}/health`)).rejects.toThrow();
+}, 15_000);
+
+it('verifies post-ready liveness and replaces an unresponsive ready child', async () => {
+  fixture.healthy = true;
+  const { sidecarSessionAuthority: authority } = await import('./sidecar-session-runtime');
+  const window = { isDestroyed: () => false, webContents: {} };
+  const starting = supervisor.startSidecar(window as never);
+  await driveUntil(() => supervisor.getLastSidecarStatus() === 'ready');
+  await starting;
+
+  const initialReady = authority.snapshot();
+  const initialPid = supervisor.getSidecarProcessPid();
+  expect(initialPid).not.toBeNull();
+  expect(fixture.spawnCount).toBe(1);
+
+  expect(await supervisor.verifySidecarLiveness()).toBe('ready');
+  expect(supervisor.getSidecarProcessPid()).toBe(initialPid);
+  expect(authority.snapshot().generation).toBe(initialReady.generation);
+  expect(fixture.spawnCount).toBe(1);
+
+  writeFileSync(join(fixture.directory, `unhealthy-${initialPid}`), '1');
+
+  let livenessResult: string | null = null;
+  const firstCheck = supervisor.verifySidecarLiveness();
+  const coalescedCheck = supervisor.verifySidecarLiveness();
+  expect(coalescedCheck).toBe(firstCheck);
+  const settled = firstCheck.then((status) => {
+    livenessResult = status;
+  });
+
+  await driveUntil(() => livenessResult !== null);
+  await settled;
+
+  expect(livenessResult).toBe('ready');
+  expect(fixture.spawnCount).toBe(2);
+  const replacementPid = supervisor.getSidecarProcessPid();
+  expect(replacementPid).not.toBeNull();
+  expect(replacementPid).not.toBe(initialPid);
+  expect(authority.snapshot().generation).toBeGreaterThan(initialReady.generation);
+  expect(authority.isCurrent(initialReady)).toBe(false);
+
+  const response = await fetch(`http://127.0.0.1:${fixture.port}/health`, {
+    headers: { 'X-DNAForge-Session': authority.currentToken() },
+  });
+  expect(response.ok).toBe(true);
+}, 15_000);
+
+it('transitions a startup health timeout to restarting instead of timeout while auto-retries remain', async () => {
+  fixture.healthy = true;
+  fixture.unhealthySpawns = 1;
+  const { sidecarSessionAuthority: authority } = await import('./sidecar-session-runtime');
+  const waiting = authority.waitForReadySnapshot(300_000);
+  const window = { isDestroyed: () => false, webContents: {} };
+  const starting = supervisor.startSidecar(window as never);
+
+  await driveUntil(() => supervisor.getLastSidecarStatus() === 'ready');
+  await starting;
+
+  const ready = await waiting;
+  expect(ready.state).toBe('ready');
+  expect(fixture.spawnCount).toBe(2);
+  expect(fixture.statuses).toContain('restarting');
+  expect(fixture.statuses).not.toContain('timeout');
+  expect(fixture.statuses).not.toContain('error');
+  expect(fixture.statuses.at(-1)).toBe('ready');
 }, 15_000);

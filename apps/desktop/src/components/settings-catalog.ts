@@ -84,7 +84,8 @@ export const SETTINGS_SECTIONS = {
     label: 'About',
     scope: 'This installation',
     description: 'Build information and release history for this application.',
-    aliases: 'version build release notes changelog help privacy policy licenses open source',
+    aliases:
+      'version build release notes changelog help privacy policy licenses open source local compute service analysis engine restart',
   },
   'primer-tm': {
     label: 'Primer Tm',

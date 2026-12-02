@@ -4,7 +4,7 @@ import type { PrimerDisplay } from '@waypoint/workspace-editor';
 import {
   rangesOverlap,
   type SelectionRange,
-} from '../../../../../../packages/core/workspace-editor/src/selection-model';
+} from '@waypoint/workspace-editor/shift-click-range';
 
 import { untrustedField } from './sanitize';
 import { OVERLAP_FEATURE_CAP, overlapRelation } from './overlap';

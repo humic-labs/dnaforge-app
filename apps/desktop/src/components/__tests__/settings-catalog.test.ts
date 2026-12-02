@@ -93,4 +93,15 @@ describe('settings discovery', () => {
     expect(host?.description).toBeUndefined();
     expect(searchSettings('revoke apps scripts', ['ai'])[0]?.id).toBe('app-permissions');
   });
+
+  it('discovers About when searching for local compute or analysis engine', () => {
+    expect(searchSettings('analysis engine', ['about'])[0]).toMatchObject({
+      id: 'about',
+      section: 'about',
+    });
+    expect(searchSettings('local compute', ['about'])[0]).toMatchObject({
+      id: 'about',
+      section: 'about',
+    });
+  });
 });

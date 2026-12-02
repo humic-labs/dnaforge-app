@@ -295,11 +295,11 @@ export function createPileupNativeTrace({
         rendererMarker: `pileup-renderer-${id}`,
       };
       try {
-        if (selectedGesture) {
-          await beginDiagnostic(cdp);
+        if (selectedGesture) await beginDiagnostic(cdp);
+        if (diagnosticOnly) {
           token.captureInputReplies = true;
+          diagnosticCapture.token = token;
         }
-        if (diagnosticOnly) diagnosticCapture.token = token;
         await cdp.send('Tracing.recordClockSyncMarker', { syncId: token.startSyncId });
         token.markerEpochMs = await page.evaluate((marker) => {
           const mark = performance.mark(marker);

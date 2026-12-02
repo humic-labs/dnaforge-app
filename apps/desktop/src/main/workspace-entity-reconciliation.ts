@@ -71,6 +71,7 @@ import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scope
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { writeEntityProjectionReceiptInDb } from './entity-projection-receipt-store';
+import { seedLimsBuiltinsInDb, updateLimsEntityInsideTx } from './lims-engine-core';
 import {
   archiveLimsEntityInDb,
   getLimsRegistryPreviewInDb,
@@ -82,6 +83,7 @@ import {
 } from './lims';
 import { reconcileMolecularDocumentSourceLinksInMain } from './molecular-document-projection-authority';
 import { replaceNotebookReferenceProjectionInDb } from './notebook-reference-projection';
+import { assertOrgRegistryRecordMutationAccount } from './org-registry-record-sync';
 
 const EXCLUDED_DIRS = new Set(['.git', 'node_modules']);
 const MAX_DEPTH = 40;
@@ -528,7 +530,9 @@ async function reconcileSequencePackageFile(
           actor: 'workspace-reconcile',
         });
       } else {
-        updateLimsEntityInDb(db, {
+        seedLimsBuiltinsInDb(db);
+        assertOrgRegistryRecordMutationAccount(db, { entityId: id, accountId: null });
+        updateLimsEntityInsideTx(db, {
           id,
           name: projected.name,
           fields,

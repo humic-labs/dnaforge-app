@@ -1,7 +1,9 @@
 import { assertPublishedCatalogFilePath } from '../shared/catalog-binding';
 import { retainTablePackage } from './retain-table-package';
 import type Database from 'better-sqlite3';
+import { lstatSync } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
+import { discoveredFileRevision } from './discovered-file-revision';
 import { parseNotebookPackageDocument } from '../db/notebook-package';
 import {
   scopedProjectionId,
@@ -25,17 +27,28 @@ type Binding = {
   status?: string | null;
   contentHash?: string | null;
   expectedPackageEntityId?: string;
+  discoveryRevision?: string;
 };
+function assertDiscoveredSourceCurrent(input: Binding): void {
+  if (
+    input.discoveryRevision !== undefined &&
+    discoveredFileRevision(lstatSync(input.path, { bigint: true })) !== input.discoveryRevision
+  )
+    throw new Error('Source changed after workspace discovery. Retry discovery.');
+}
+
 export async function stageCatalogFileSource(
   db: Database.Database,
   input: Binding,
-  assertCurrent?: () => void
+  assertCurrent?: () => void,
+  onFileDigest?: (digest: string) => void
 ) {
   assertPublishedCatalogFilePath(input.path);
   if ((input.status && input.status !== 'current') || input.fileKind === 'folder') return;
   if (!isAbsolute(input.path))
     throw new Error('Catalog file retention requires an absolute file location.');
   if (input.workspaceRoot) assertWorkspaceProjectionPathSafe(input.workspaceRoot, input.path);
+  assertDiscoveredSourceCurrent(input);
   const leaf = await lstat(input.path).catch((e: NodeJS.ErrnoException) => {
     if (e.code === 'ENOENT') return null;
     throw e;
@@ -98,20 +111,26 @@ export async function stageCatalogFileSource(
     }
     return stageExistingFileSource(db, root);
   }
-  return stageExistingFileSource(db, input.path, verified);
+  return stageExistingFileSource(db, input.path, verified, undefined, onFileDigest);
 }
 
 export async function withCatalogFileSource<T extends { workspace_id: number | null }>(
   db: Database.Database,
   input: Binding,
-  run: () => T,
+  run: (contentHash?: string | null) => T,
   entityId: (row: T) => string,
   assertCurrent: () => void
 ): Promise<T> {
-  const stage = await stageCatalogFileSource(db, input, assertCurrent);
+  let discoveredHash: string | undefined;
+  const stage = await stageCatalogFileSource(db, input, assertCurrent, (digest) => {
+    discoveredHash = 'sha256:' + digest;
+  });
   assertCurrent();
   return db.transaction(() => {
-    const row = run();
+    if (input.discoveryRevision !== undefined && !discoveredHash)
+      throw new Error('The discovered file has no retained digest.');
+    assertDiscoveredSourceCurrent(input);
+    const row = run(input.discoveryRevision === undefined ? input.contentHash : discoveredHash);
     stage?.({ workspaceId: row.workspace_id, entityId: entityId(row) });
     return row;
   })();

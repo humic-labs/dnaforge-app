@@ -3072,11 +3072,14 @@ function WorkspaceEditorInner(
       pendingScrollTargetRef.current?.cause !== 'circular-wrap' &&
       container != null &&
       Math.abs(clientWidth - containerWidth) > 1;
+    const navigationForecastPending =
+      pendingScrollTargetRef.current?.cause === 'navigation' && config.wrapTrackForecast;
     if (
       pendingScrollTargetRef.current &&
       layout.lines.length > 0 &&
       !isZoomCommit &&
-      !widthStillPending
+      !widthStillPending &&
+      !navigationForecastPending
     ) {
       const { placement, anchorOffsetPx } = pendingScrollTargetRef.current;
       const activeAnimation =
