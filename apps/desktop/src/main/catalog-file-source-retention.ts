@@ -18,7 +18,13 @@ import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { inferCatalogFileKind } from '../shared/catalog-file-kind';
 import { assertWorkspaceProjectionPathSafe } from './workspace-projection-boundary';
-import { stageExistingFileSource, stageRetainedSourceBinding } from './saved-file-sources';
+import {
+  stageExistingFileSource,
+  stageRetainedSourceBinding,
+  stagePreparedLooseFile,
+} from './saved-file-sources';
+
+import type { PreparedWorkspaceSyncBlob } from './workspace-sync-blob-cache';
 
 type Binding = {
   path: string;
@@ -119,17 +125,43 @@ export async function withCatalogFileSource<T extends { workspace_id: number | n
   input: Binding,
   run: (contentHash?: string | null) => T,
   entityId: (row: T) => string,
-  assertCurrent: () => void
+  assertCurrent: () => void,
+  prepared?: { source: PreparedWorkspaceSyncBlob; assertCurrent: () => void }
 ): Promise<T> {
   let discoveredHash: string | undefined;
-  const stage = await stageCatalogFileSource(db, input, assertCurrent, (digest) => {
-    discoveredHash = 'sha256:' + digest;
-  });
+  let stage;
+  if (prepared && input.workspaceRoot) {
+    assertPublishedCatalogFilePath(input.path);
+    assertWorkspaceProjectionPathSafe(input.workspaceRoot, input.path);
+    assertDiscoveredSourceCurrent(input);
+    if (
+      input.contentHash &&
+      input.contentHash.replace(/^sha256:/, '') !== prepared.source.identity.sha256
+    )
+      throw new Error('The prepared loose source does not match the discovered checksum.');
+    const identity = await prepared.source.publish(() => {
+      assertCurrent();
+      prepared.assertCurrent();
+    });
+    discoveredHash = 'sha256:' + identity.sha256;
+    stage = stagePreparedLooseFile(db, input.path, identity);
+  } else {
+    stage = await stageCatalogFileSource(db, input, assertCurrent, (digest) => {
+      discoveredHash = 'sha256:' + digest;
+    });
+  }
   assertCurrent();
+  prepared?.assertCurrent();
   return db.transaction(() => {
     if (input.discoveryRevision !== undefined && !discoveredHash)
       throw new Error('The discovered file has no retained digest.');
     assertDiscoveredSourceCurrent(input);
+    if (prepared) {
+      assertDiscoveredSourceCurrent({
+        ...input,
+        discoveryRevision: prepared.source.sourceRevision,
+      });
+    }
     const row = run(input.discoveryRevision === undefined ? input.contentHash : discoveredHash);
     stage?.({ workspaceId: row.workspace_id, entityId: entityId(row) });
     return row;

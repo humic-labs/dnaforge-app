@@ -1,3 +1,4 @@
+import { prepareLooseCatalogFiles, bindPreparedCatalogFiles, releasePreparedCatalogFiles } from '../prepared-loose-catalog-files';
 import { getDb } from './database';
 import { managedRootDir } from './workspace-git';
 import {
@@ -786,7 +787,8 @@ export function registerFilesystemHandlers(): void {
       event,
       workspaceRoot: string,
       parentToken?: string,
-      waitForAvailability = false
+      waitForAvailability = false,
+      prepare?: 'loose-catalog-sources'
     ) => {
       const generation = mutationRendererLifecycle.register(event.sender);
       const assertRendererCurrent = (): void => {
@@ -813,6 +815,8 @@ export function registerFilesystemHandlers(): void {
         if (!reentryToken) throw new Error('WORKSPACE_MUTATION_PARENT_TOKEN_INVALID');
         return reentryToken;
       }
+      let preparation: Awaited<ReturnType<typeof prepareLooseCatalogFiles>> | undefined;
+      let preparedToken: string | undefined;
       let releaseMutation: () => void;
       if (waitForAvailability) {
         const senderWaits = pendingMutationWaits.get(event.sender) ?? new Map();
@@ -826,9 +830,20 @@ export function registerFilesystemHandlers(): void {
         senderWaits.set(rootIdentity, waitController);
         pendingMutationWaits.set(event.sender, senderWaits);
         try {
+          if (prepare === 'loose-catalog-sources') {
+            try {
+              preparation = await prepareLooseCatalogFiles(db, rootIdentity, waitController.signal, assertRendererCurrent);
+            } catch {
+              waitController.signal.throwIfAborted();
+              assertRendererCurrent();
+            }
+          }
           releaseMutation = await waitForWorkspaceMutationShared(rootIdentity, {
             signal: waitController.signal,
           });
+        } catch (error) {
+          preparation?.discard();
+          throw error;
         } finally {
           senderWaits.delete(rootIdentity);
           if (senderWaits.size === 0 && pendingMutationWaits.get(event.sender) === senderWaits) {
@@ -842,6 +857,8 @@ export function registerFilesystemHandlers(): void {
       const release = () => {
         releaseMutation();
         finishForeground();
+        if (preparedToken) releasePreparedCatalogFiles(preparedToken);
+        else preparation?.discard();
       };
       try {
         assertRendererCurrent();
@@ -859,7 +876,12 @@ export function registerFilesystemHandlers(): void {
           });
         }
         assertRendererCurrent();
-        return workspaceMutationCapabilities.issue(event.sender.id, rootIdentity, release);
+        const token = workspaceMutationCapabilities.issue(event.sender.id, rootIdentity, release);
+        if (preparation) {
+          preparedToken = token;
+          bindPreparedCatalogFiles(token, preparation);
+        }
+        return token;
       } catch (error) {
         release();
         throw error;
