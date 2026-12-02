@@ -1140,6 +1140,7 @@ export function floatingAnnotationVisibleLeaderSegments(
 
 interface RepairSlotCache {
   readonly clearances: Map<number, number>;
+  readonly minimumClearance: number;
   readonly slots: FloatingAnnotationLabelSlot[];
 }
 
@@ -1164,6 +1165,10 @@ const REPAIR_SLOT_ORDER = FLOATING_LABEL_TANGENT_STEPS.flatMap((tangentStep) =>
     left.tangentStep - right.tangentStep
 );
 
+const REPAIR_SLOT_COUNT_THROUGH_ROW = Array.from({ length: REPAIR_OUTWARD_ROW_COUNT }, (_, row) =>
+  REPAIR_SLOT_ORDER.reduce((count, slot, index) => (slot.outwardRow <= row ? index + 1 : count), 0)
+);
+
 function repairSlots(candidate: FloatingAnnotationLabelCandidate): RepairSlotCache {
   const cached = repairSlotsByOptions.get(candidate.placementOptions);
   if (cached) return cached;
@@ -1171,7 +1176,10 @@ function repairSlots(candidate: FloatingAnnotationLabelCandidate): RepairSlotCac
   for (const option of candidate.placementOptions) {
     clearances.set(option.tangentStep, option.outwardClearance);
   }
-  const cache = { clearances, slots: [] };
+  const minimumClearance = Math.min(
+    ...FLOATING_LABEL_TANGENT_STEPS.map((step) => clearances.get(step) ?? 0)
+  );
+  const cache = { clearances, minimumClearance, slots: [] };
   repairSlotsByOptions.set(candidate.placementOptions, cache);
   return cache;
 }
@@ -1360,7 +1368,16 @@ export function planFloatingAnnotationLabels(
     if (anchorOnScreen && !first?.outsideRunway && repairAttemptsRemaining > 0) {
       let repaired: SlotAttempt | null = null;
       const repairs = repairSlots(candidate);
-      for (let slotIndex = 0; slotIndex < REPAIR_SLOT_ORDER.length; slotIndex++) {
+      let slotCount = REPAIR_SLOT_ORDER.length;
+      if (!first && candidate.normalScale >= 0) {
+        const minimumGap = LABEL_BODY_GAP_PX + repairs.minimumClearance * candidate.normalScale;
+        let row = REPAIR_OUTWARD_ROW_COUNT - 1;
+        while (row >= 0 && minimumGap + row * OUTWARD_ROW_STEP_PX > MAX_REPAIR_ANCHOR_DISTANCE_PX) {
+          row -= 1;
+        }
+        slotCount = row < 0 ? 0 : REPAIR_SLOT_COUNT_THROUGH_ROW[row];
+      }
+      for (let slotIndex = 0; slotIndex < slotCount; slotIndex++) {
         const { outwardRow, tangentStep } = REPAIR_SLOT_ORDER[slotIndex];
         const outwardClearance = repairs.clearances.get(tangentStep) ?? 0;
         if (
@@ -1389,6 +1406,9 @@ export function planFloatingAnnotationLabels(
         place(index, candidate, repaired, testedSlotCount);
         continue;
       }
+      const skipped = Math.min(REPAIR_SLOT_ORDER.length - slotCount, repairAttemptsRemaining);
+      testedSlotCount += skipped;
+      repairAttemptsRemaining -= skipped;
     }
     decisionByIndex[index] = first
       ? {
