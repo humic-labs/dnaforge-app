@@ -882,6 +882,7 @@ export interface PlatformBridge {
   remoteHosts?: RemoteHostsPort;
   looseSequenceFiles?: import('../shared/ipc/loose-sequence-files.contract').LooseSequenceFilesPort;
   thirdPartyNotices?: import('../shared/ipc/third-party-notices.contract').ThirdPartyNoticesPort;
+  htmlViewerDocuments?: import('../shared/ipc/html-viewer-documents.contract').HtmlViewerDocumentsPort;
   remoteGenomics?: {
     listEndpoints(): Promise<RemoteEndpointProfileV1[]>;
     renameEndpoint(

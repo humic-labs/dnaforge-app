@@ -98,7 +98,7 @@ describe('assembly annotation-scene IPC surface', () => {
     const configureAt = bootstrap.indexOf('configureElectronBeforeReady()');
     const bootstrapAt = bootstrap.indexOf('void bootstrap()');
     const sentryAt = preReady.indexOf('initSentryMain()');
-    const registerAt = preReady.indexOf('registerAssemblyAnnotationSceneScheme(protocol)');
+    const registerAt = preReady.indexOf('registerPrivilegedSchemes(protocol)');
     const installAt = main.indexOf('await installAssemblyAnnotationSceneProtocol(');
     const ipcAt = main.indexOf('registerAllIpcHandlers(');
     expect(configureAt).toBeGreaterThan(-1);

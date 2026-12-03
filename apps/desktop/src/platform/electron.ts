@@ -76,6 +76,7 @@ import {
   startupContract,
   terminalContract,
   thirdPartyNoticesContract,
+  htmlViewerDocumentsContract,
   trackStoreContract,
   trackViewsContract,
   updateContract,
@@ -881,6 +882,7 @@ export const electronBridge: PlatformBridge = {
   remoteHosts: forwardGroup(remoteHostsContract, () => api().remoteHosts),
   looseSequenceFiles: forwardGroup(looseSequenceFilesContract, () => api().looseSequenceFiles),
   thirdPartyNotices: forwardGroup(thirdPartyNoticesContract, () => api().thirdPartyNotices),
+  htmlViewerDocuments: forwardGroup(htmlViewerDocumentsContract, () => api().htmlViewerDocuments),
   remoteGenomics: {
     ...forwardGroup(remoteGenomicsContract, () => api().remoteGenomics!),
     subscribeStatus: (callback) => api().remoteGenomics!.subscribeStatus(callback),
