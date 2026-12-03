@@ -38,6 +38,7 @@ import {
   createArtifactRenamedProjectMemoryEvent,
   createFileBindingRepairedProjectMemoryEvent,
   type ProjectMemoryEntityKind,
+  type ProjectMemoryEvent,
 } from './project-memory';
 import {
   buildNotebookPackageDocument,
@@ -643,6 +644,11 @@ async function writeArtifactCreatedProjectMemory(input: {
   });
 }
 
+const pendingRenameMemoryEvents = new Map<
+  string,
+  { signature: string; event: ProjectMemoryEvent }
+>();
+
 async function writeArtifactRenamedProjectMemory(input: {
   entityId: string;
   workspaceRoot: string | null;
@@ -650,20 +656,38 @@ async function writeArtifactRenamedProjectMemory(input: {
   newPath: string;
   type: WorkspaceArtifactFileType;
   mutationToken?: string;
+  operationId?: string;
 }): Promise<void> {
   if (!input.workspaceRoot) return;
-
-  await appendProjectMemoryEvent({
-    workspaceRoot: input.workspaceRoot,
-    mutationToken: input.mutationToken,
-    event: createArtifactRenamedProjectMemoryEvent({
+  const signature = JSON.stringify([
+    input.workspaceRoot,
+    input.entityId,
+    input.oldPath,
+    input.newPath,
+    input.type,
+  ]);
+  const previous = input.operationId ? pendingRenameMemoryEvents.get(input.operationId) : undefined;
+  if (previous && previous.signature !== signature)
+    throw new Error('Artifact rename recovery binding changed');
+  if (input.operationId && !previous && pendingRenameMemoryEvents.size >= 128)
+    throw new Error('Finish a pending project update before recording another rename');
+  const event =
+    previous?.event ??
+    createArtifactRenamedProjectMemoryEvent({
       workspaceRoot: input.workspaceRoot,
       entityId: input.entityId,
       oldPath: input.oldPath,
       newPath: input.newPath,
       artifactSchema: input.type === 'notebook' ? 'waypoint.notebook.v1' : 'waypoint.design.v1',
-    }),
+      operationId: input.operationId,
+    });
+  if (input.operationId) pendingRenameMemoryEvents.set(input.operationId, { signature, event });
+  await appendProjectMemoryEvent({
+    workspaceRoot: input.workspaceRoot,
+    mutationToken: input.mutationToken,
+    event,
   });
+  if (input.operationId) pendingRenameMemoryEvents.delete(input.operationId);
 }
 
 export async function recordWorkspaceArtifactFileRenameInProjectMemory(input: {
@@ -671,6 +695,7 @@ export async function recordWorkspaceArtifactFileRenameInProjectMemory(input: {
   newPath: string;
   workspaceRoot: string | null;
   mutationToken?: string;
+  operationId?: string;
 }): Promise<boolean> {
   if (!input.workspaceRoot) return false;
   if (!isWorkspaceArtifactFilePath(input.oldPath) && !isWorkspaceArtifactFilePath(input.newPath)) {
@@ -686,6 +711,7 @@ export async function recordWorkspaceArtifactFileRenameInProjectMemory(input: {
     newPath: input.newPath,
     type,
     mutationToken: input.mutationToken,
+    operationId: input.operationId,
   });
   return true;
 }
@@ -1615,10 +1641,10 @@ export async function writeNotebookArtifactSnapshot(
   });
 
   if (migratedLegacyPath && typeof window !== 'undefined') {
-    emitDesktopEvent("waypoint:workspace-files-changed", {
-          path: packageRoot,
-          workspaceRoot,
-        });
+    emitDesktopEvent('waypoint:workspace-files-changed', {
+      path: packageRoot,
+      workspaceRoot,
+    });
   }
 
   return {

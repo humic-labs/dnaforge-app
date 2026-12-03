@@ -52,11 +52,9 @@ import {
   registerWorkspaceFile,
 } from '../db/workspace-catalog';
 
-import { relocateRegistryFile } from '../features/workspace/relocate-registry-file';
-import {
-  normalizeWorkspaceArtifactFileName,
-  recordWorkspaceArtifactFileRenameInProjectMemory,
-} from '../db/workspace-artifacts';
+import { fileRelocationOwner } from '../features/workspace/file-relocation';
+import { FileRelocationNotice } from '../features/workspace/FileRelocationNotice';
+import { normalizeWorkspaceArtifactFileName } from '../db/workspace-artifacts';
 import {
   COMMAND_IDS,
   COMMAND_SCOPES,
@@ -949,6 +947,24 @@ export function FileBrowser({
     }
   }, [filesystemContextMenu, folders, onWorkspaceChanged, projectAllowsWritesForPath, revealPath]);
 
+  const refreshRelocatedFile = useCallback(
+    async (sourceRoot: string | null, newPath?: string) => {
+      const destinationRoot = newPath ? findWorkspaceRootForPath(folders, newPath) : sourceRoot;
+      const roots = [
+        ...new Set([sourceRoot, destinationRoot].filter((root): root is string => root !== null)),
+      ];
+      const refreshes = await Promise.allSettled(
+        roots.map(async (root) => {
+          notifyGitStatusChanged(root);
+          await onWorkspaceChanged?.(root);
+        })
+      );
+      for (const refresh of refreshes) if (refresh.status === 'rejected') throw refresh.reason;
+      setRefreshTrigger((previous) => previous + 1);
+    },
+    [folders, onWorkspaceChanged]
+  );
+
   const moveItemIntoDir = useCallback(
     async (source: string, destDir: string) => {
       if (!projectAllowsWritesForPath(source) || !projectAllowsWritesForPath(destDir)) {
@@ -961,70 +977,33 @@ export function FileBrowser({
         console.log('[FileBrowser] Browser mode - move simulated:', source, '->', destDir);
         return;
       }
-      const telemetry = beginWorkflowAction({
-        workflow: 'file',
-        action: 'move',
-        fileTypeCategory: fileTypeCategory(source),
-      });
-      let fileChangeCommitted = false;
-      try {
-        const sourceRoot = findWorkspaceRootForPath(folders, source);
-        const base = source.replace(/\/+$/, '').split('/').pop() ?? source;
-        const newPath = `${destDir.replace(/\/+$/, '')}/${base}`;
-        const destPath = await withRendererWorkspaceMutation(sourceRoot, async (mutationToken) => {
-          const relocated = await relocateRegistryFile({
-            workspaceRoot: sourceRoot ?? null,
-            oldPath: source,
-            newPath,
-            mutationToken,
+      const sourceRoot = findWorkspaceRootForPath(folders, source);
+      const base = source.replace(/\/+$/, '').split('/').pop() ?? source;
+      const newPath = `${destDir.replace(/\/+$/, '')}/${base}`;
+      const outcome = await fileRelocationOwner.start(
+        {
+          workspaceRoot: sourceRoot,
+          oldPath: source,
+          newPath,
+          action: 'move',
+          fileTypeCategory: fileTypeCategory(source),
+        },
+        refreshRelocatedFile
+      );
+      if (outcome.status === 'pending') {
+        useToastStore
+          .getState()
+          .addToast(userMessage('notice.file-change-saved-project-update-incomplete'), {
+            definition: 'workspace-refresh-warning',
           });
-          fileChangeCommitted = true;
-          await recordWorkspaceArtifactFileRenameInProjectMemory({
-            oldPath: source,
-            newPath: relocated.newPath,
-            workspaceRoot: sourceRoot,
-            mutationToken,
-          });
-          return relocated.newPath;
+      } else if (outcome.status === 'failed' || outcome.status === 'refused') {
+        useToastStore.getState().addToast(toUserMessage(outcome.message, 'operation.failed'), {
+          definition: 'file-browser-move-item-into-dir',
+          variant: 'error',
         });
-        const destRoot = findWorkspaceRootForPath(folders, destPath);
-        const refreshes = await Promise.allSettled(
-          [...new Set([sourceRoot, destRoot].filter(Boolean) as string[])].map(async (root) => {
-            notifyGitStatusChanged(root);
-            await onWorkspaceChanged?.(root);
-          })
-        );
-        for (const refresh of refreshes) {
-          if (refresh.status === 'rejected') throw refresh.reason;
-        }
-        setRefreshTrigger((prev) => prev + 1);
-        telemetry.complete({ status: 'updated' });
-      } catch (err) {
-        telemetry.fail('move_failed');
-        const raw = err instanceof Error ? err.message : '';
-        if (fileChangeCommitted) {
-          useToastStore
-            .getState()
-            .addToast(userMessage('notice.file-change-saved-project-update-incomplete'), {
-              definition: 'workspace-refresh-warning',
-            });
-        } else {
-          useToastStore.getState().addToast(
-            raw.replace(/^MOVE_[A-Z_]+:\s*/, '')
-              ? toUserMessage(raw.replace(/^MOVE_[A-Z_]+:\s*/, ''), 'operation.failed')
-              : userMessageWithValues('notice.couldn-t-move-value', {
-                  value0: userMessageValue(source.split('/').pop() ?? source),
-                }),
-            {
-              definition: 'file-browser-move-item-into-dir',
-              variant: raw.startsWith('MOVE_NOOP') ? 'info' : 'error',
-            }
-          );
-        }
-        console.error('[FileBrowser] Failed to move:', err);
       }
     },
-    [folders, onWorkspaceChanged, projectAllowsWritesForPath]
+    [folders, projectAllowsWritesForPath, refreshRelocatedFile]
   );
 
   const handleMoveTo = useCallback(async () => {
@@ -1417,18 +1396,39 @@ export function FileBrowser({
         return;
       }
 
-      const telemetry = beginWorkflowAction({
-        workflow: 'file',
-        action: 'rename',
-        fileTypeCategory: fileTypeCategory(oldPath),
-      });
+      let telemetry: ReturnType<typeof beginWorkflowAction> | undefined;
       let fileChangeCommitted = false;
       try {
         const parentDir = oldPath.substring(0, oldPath.lastIndexOf('/'));
         const newPath = `${parentDir}/${newName}`;
         const workspaceRoot = findWorkspaceRootForPath(folders, oldPath);
         const binding = await getCatalogFileForPath(oldPath);
-        if (binding?.file_kind === 'waypoint-notebook') {
+        if (binding?.file_kind !== 'waypoint-notebook') {
+          const outcome = await fileRelocationOwner.start(
+            {
+              workspaceRoot,
+              oldPath,
+              newPath,
+              action: 'rename',
+              fileTypeCategory: fileTypeCategory(oldPath),
+            },
+            refreshRelocatedFile
+          );
+          if (outcome.status === 'pending') {
+            useToastStore
+              .getState()
+              .addToast(userMessage('notice.file-change-saved-project-update-incomplete'), {
+                definition: 'workspace-refresh-warning',
+              });
+          }
+          return;
+        }
+        telemetry = beginWorkflowAction({
+          workflow: 'file',
+          action: 'rename',
+          fileTypeCategory: fileTypeCategory(oldPath),
+        });
+        {
           const { usePageStore } = await import('../features/page/public/store');
           const page = await usePageStore.getState().fetchPage(binding.entity_id);
           if (!page) throw new UserMessageError('document.openFailed');
@@ -1437,22 +1437,6 @@ export function FileBrowser({
             .renamePageArtifact(binding.entity_id, newName);
           if (!renamed) throw new UserMessageError('document.saveFailed');
           fileChangeCommitted = true;
-        } else {
-          await withRendererWorkspaceMutation(workspaceRoot, async (mutationToken) => {
-            const relocated = await relocateRegistryFile({
-              workspaceRoot: workspaceRoot ?? null,
-              oldPath,
-              newPath,
-              mutationToken,
-            });
-            fileChangeCommitted = true;
-            await recordWorkspaceArtifactFileRenameInProjectMemory({
-              oldPath,
-              newPath: relocated.newPath,
-              workspaceRoot,
-              mutationToken,
-            });
-          });
         }
         if (workspaceRoot) {
           notifyGitStatusChanged(workspaceRoot);
@@ -1461,7 +1445,14 @@ export function FileBrowser({
         setRefreshTrigger((prev) => prev + 1);
         telemetry.complete({ status: 'updated' });
       } catch (err) {
-        telemetry.fail('rename_failed');
+        (
+          telemetry ??
+          beginWorkflowAction({
+            workflow: 'file',
+            action: 'rename',
+            fileTypeCategory: fileTypeCategory(oldPath),
+          })
+        ).fail('rename_failed');
         if (fileChangeCommitted) {
           useToastStore
             .getState()
@@ -1478,6 +1469,7 @@ export function FileBrowser({
       onWorkspaceChanged,
       pendingArtifacts,
       projectAllowsWritesForPath,
+      refreshRelocatedFile,
     ]
   );
 
@@ -1842,6 +1834,10 @@ export function FileBrowser({
         </div>
       </div>
 
+      <FileRelocationNotice
+        roots={folders.map((folder) => folder.path)}
+        refresh={refreshRelocatedFile}
+      />
       <div
         className="flex-1 overflow-y-auto"
         data-testid="file-browser-scroll-container"

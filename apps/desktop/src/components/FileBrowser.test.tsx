@@ -1516,23 +1516,35 @@ describe('FileBrowser', () => {
     });
 
     it('keeps file recovery actions and omits ordinary Open when the reader refuses a file', async () => {
-      const admission = vi.spyOn(documentAvailability, 'useDocumentAvailability').mockImplementation(
-        (_root, path) => path?.endsWith('plasmid.gb')
-          ? {
-              state: 'blocked', code: 'malformed', recognized: true,
-              reason: 'This file is damaged or incomplete. Try another copy.',
-            }
-          : undefined
-      );
+      const admission = vi
+        .spyOn(documentAvailability, 'useDocumentAvailability')
+        .mockImplementation((_root, path) =>
+          path?.endsWith('plasmid.gb')
+            ? {
+                state: 'blocked',
+                code: 'malformed',
+                recognized: true,
+                reason: 'This file is damaged or incomplete. Try another copy.',
+              }
+            : undefined
+        );
       const open = vi.fn();
       const openInNewPanel = vi.fn();
       try {
-        render(<FileBrowser onFileSelect={open} onOpenInNewPanel={openInNewPanel} onAddFolder={vi.fn()} />);
+        render(
+          <FileBrowser
+            onFileSelect={open}
+            onOpenInNewPanel={openInNewPanel}
+            onAddFolder={vi.fn()}
+          />
+        );
         const label = await screen.findByText('plasmid');
         fireEvent.contextMenu(label);
         const menu = screen.getByRole('menu', { name: 'File actions for plasmid' });
         expect(within(menu).queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
-        expect(within(menu).queryByRole('menuitem', { name: /Open in New Panel/ })).not.toBeInTheDocument();
+        expect(
+          within(menu).queryByRole('menuitem', { name: /Open in New Panel/ })
+        ).not.toBeInTheDocument();
         expect(within(menu).getByRole('menuitem', { name: /Show in folder/ })).toBeInTheDocument();
         expect(within(menu).getByRole('menuitem', { name: /Rename/ })).toBeInTheDocument();
         fireEvent.doubleClick(label);
@@ -2268,6 +2280,7 @@ describe('FileBrowser', () => {
         newPath: '/mock/test/workspace/notes/plasmid.gb',
         workspaceRoot: '/mock/test/workspace',
         mutationToken: 'file-browser-rename-token',
+        operationId: expect.any(String),
       });
       expect(telemetryMocks.beginWorkflowAction).toHaveBeenCalledWith({
         workflow: 'file',
