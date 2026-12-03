@@ -177,7 +177,7 @@ export const CHROMATOGRAM_TYPE = {
     controls: [
       {
         key: 'gain',
-        label: 'Trace gain',
+        label: 'Gain',
         min: 1,
         max: 8,
         defaultValue: 1,

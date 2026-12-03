@@ -2739,6 +2739,44 @@ describe(' indexed row size and pinned-header isolation', () => {
     return { state, renderer, mounted, rows, cytoband, hitTest, updateHover };
   }
 
+  it('presents a grabbed group as one block while a neighboring track slides into its slot', async () => {
+    const {
+      renderer,
+      rows: [header, child, peer],
+      state,
+      mounted,
+    } = await fixture([28, 80, 120]);
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    try {
+      const initial = renderer.getLaneScreenSnapshot().trackScreenBounds;
+      const origin = initial[header.id].topPx;
+      const memberOffsets = new Map([[child.id, 28]]);
+      renderer.setTrackPresentationDrag({ trackId: header.id, topPx: origin, memberOffsets });
+      renderer.render(state);
+      renderer.setTrackPresentationOrder([peer.id, header.id, child.id]);
+      renderer.setTrackPresentationDrag({ trackId: header.id, topPx: origin + 80, memberOffsets });
+      renderer.render(state);
+      clock.mockReturnValue(50);
+      renderer.render(state);
+      const mid = renderer.getLaneScreenSnapshot().trackScreenBounds;
+      expect(mid[header.id].topPx).toBe(origin + 80);
+      expect(mid[child.id].topPx).toBe(origin + 108);
+      expect(mid[peer.id].topPx).toBeLessThan(initial[peer.id].topPx);
+      expect(mid[peer.id].topPx).toBeGreaterThan(origin);
+      expect(mounted[1].getGlobalPosition().y).toBe(mid[child.id].topPx);
+      clock.mockReturnValue(160);
+      renderer.render(state);
+      expect(renderer.getLaneScreenSnapshot().trackScreenBounds[peer.id].topPx).toBe(origin);
+      renderer.setTrackPresentationOrder([header.id, child.id, peer.id]);
+      renderer.setTrackPresentationDrag(null);
+      renderer.render(state);
+      expect(renderer.getLaneScreenSnapshot().trackScreenBounds).toEqual(initial);
+    } finally {
+      clock.mockRestore();
+      renderer.destroy();
+    }
+  });
+
   it(' presents a continuously dragged plot between slots and restores or settles the whole stack', async () => {
     const f = await fixture([80, 120, 60]);
     const dragRenderer = f.renderer as unknown as {

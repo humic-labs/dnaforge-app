@@ -165,13 +165,25 @@ export function buildSharedAlignmentProjection(
       );
       if (boundary < reference.length) queryColumns.push(row.bases[boundary]);
     }
-    const start = row.alignedQuery.search(/[^-]/);
-    const end = row.alignedQuery.search(/[^-]-*$/);
+    const firstBase = row.alignedQuery.search(/[^-]/);
+    const lastBase = row.alignedQuery.search(/[^-]-*$/);
+    const start = firstBase < 0 ? -1 : displayColumn(row, firstBase);
+    const end = lastBase < 0 ? -1 : displayColumn(row, lastBase);
+    const coveredColumns =
+      start < 0
+        ? []
+        : start <= end
+          ? [{ start, end: end + 1 }]
+          : [
+              { start: 0, end: end + 1 },
+              { start, end: sharedReference.length },
+            ];
     return {
-      start: start < 0 ? -1 : displayColumn(row, start),
-      end: end < 0 ? -1 : displayColumn(row, end),
+      start,
+      end,
       visible: visibleTrackIds?.has(row.track.id) ?? true,
       lane: {
+        coveredColumns,
         sample: row.track.sample,
         id: `alignment-query-${row.track.id}`,
         kind: 'alignment',

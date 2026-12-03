@@ -139,5 +139,9 @@ describe('sample consensus', () => {
       },
     ])!;
     expect(projection.lanes[0].alignedQuery).toBe('ACGT-');
+    expect(projection.lanes[2].coveredColumns).toEqual([
+      { start: 0, end: 1 },
+      { start: 3, end: 5 },
+    ]);
   });
 });

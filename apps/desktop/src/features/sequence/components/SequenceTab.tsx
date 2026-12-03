@@ -1106,12 +1106,12 @@ export function SequenceTab({
     getTrackMutations,
   } = useAlignmentDerivedState(
     sequenceDocumentId,
-    activeDrawer === 'alignments' && isTargetSequence && isActiveView
+    activeDrawer === 'alignments' && isActiveView
       ? undefined
       : trackView.saved?.document.sequenceView?.alignment
   );
   const alignmentPanelOpen =
-    (drawerAlignmentOpen && isTargetSequence && isActiveView && activeDrawer === 'alignments') ||
+    (drawerAlignmentOpen && isActiveView && activeDrawer === 'alignments') ||
     Boolean(trackView.saved?.document.sequenceView?.alignment && trackView.restoredAlignment);
 
   const visibleAlignmentTracks = useMemo(() => {
@@ -2599,6 +2599,7 @@ export function SequenceTab({
                   isAnyDiffViewActive={isAnyDiffViewActive}
                   coordinateSpace={coordinateSpace ?? undefined}
                   alignmentLanes={alignmentProjection?.lanes}
+                  alignmentSources={alignmentProjection ? activeSession ?? undefined : undefined}
                   effectiveCoordinateSpace={effectiveCoordinateSpace ?? undefined}
                   diffViewMutations={diffViewMutations}
                   mutations={mutations}

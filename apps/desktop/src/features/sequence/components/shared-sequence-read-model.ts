@@ -1,3 +1,4 @@
+import { alignmentQueryId } from '../../../shared/alignment-query-identity';
 import type { AlignmentSample } from '../../../shared/alignment-sample';
 import type { Genome } from '@waypoint/genome-renderer';
 import { applyAlignmentGaps, reverseComplement, type TraceData } from '@waypoint/sequence-utils';
@@ -29,6 +30,7 @@ export interface SharedSangerLane {
   readonly sample?: AlignmentSample;
   readonly id: string;
   readonly kind: 'sanger';
+  readonly gapped?: boolean;
   readonly label: string;
   readonly trace: TraceData;
   readonly sequence: string;
@@ -52,7 +54,13 @@ export interface SharedSequenceReadScene {
   readonly lanes: ReadonlyArray<SharedSequenceReadLane>;
 }
 
+export interface AlignmentReadSources {
+  readonly id: string;
+  readonly tracks: readonly { id: string; queryPath: string }[];
+}
+
 export interface SharedSequenceReadSceneInput {
+  readonly alignmentSources?: AlignmentReadSources;
   readonly genome: Genome;
   readonly documentId: string;
   readonly coordinateSpace?: CoordinateSpace;
@@ -65,6 +73,7 @@ export interface SharedSequenceReadSceneInput {
     readonly quality?: ReadonlyArray<number>;
   };
   readonly attachedReads?: ReadonlyArray<{
+    readonly sourcePath?: string;
     readonly id: string;
     readonly label: string;
     readonly laneOptions: ChromatogramLaneOptions;
@@ -156,7 +165,8 @@ function sangerLane(
   id: string,
   label: string,
   options: ChromatogramLaneOptions,
-  axis: SharedSequenceAxis
+  axis: SharedSequenceAxis,
+  gapped: boolean
 ): SharedSangerLane {
   const peakCount = options.trace.peakPositions.length;
   const sequence = options.sequence ?? '';
@@ -189,6 +199,7 @@ function sangerLane(
   return {
     id,
     kind: 'sanger',
+    gapped,
     label,
     trace: options.trace,
     sequence,
@@ -351,7 +362,20 @@ export function buildSharedSequenceReadScene(
   if (!genome.sequence || genome.sequence.length !== genome.length) {
     throw new Error('Shared read viewer requires a complete ordinary reference sequence');
   }
-  const attachedReads = attachments.map((read) => ({
+  const sources = inputSpace?.mode === 'gapped' ? input.alignmentSources : undefined;
+  const queryIds = new Set(sources?.tracks.map((track) => track.id));
+  const queryPaths = new Set(sources?.tracks.map((track) => track.queryPath));
+  const independent = sources
+    ? attachments.filter((read) => {
+        const paths = new Set([read.sourcePath, read.id]);
+        for (const path of paths) {
+          if (path && (queryPaths.has(path) || queryIds.has(alignmentQueryId(sources.id, path))))
+            return false;
+        }
+        return true;
+      })
+    : attachments;
+  const attachedReads = independent.map((read) => ({
     ...read,
     laneOptions: orientAttachment(read.laneOptions, input.viewProjection),
   }));
@@ -417,7 +441,7 @@ export function buildSharedSequenceReadScene(
       lanes.push(lane);
       if (lane.sanger) {
         lanes.push({
-          ...sangerLane(`sanger-${lane.id}`, lane.label, lane.sanger, axis),
+          ...sangerLane(`sanger-${lane.id}`, lane.label, lane.sanger, axis, true),
           sample: lane.sample,
         });
       }
@@ -437,12 +461,21 @@ export function buildSharedSequenceReadScene(
                 )
               : undefined,
         },
-        axis
+        axis,
+        Boolean(alignmentSpace)
       )
     );
   }
   for (const read of attachedReads) {
-    lanes.push(sangerLane(`sanger-attached-${read.id}`, read.label, read.laneOptions, axis));
+    lanes.push(
+      sangerLane(
+        `sanger-attached-${read.id}`,
+        read.label,
+        read.laneOptions,
+        axis,
+        Boolean(alignmentSpace)
+      )
+    );
   }
   return { genome: displayedGenome, axis, lanes, coordinateSpace, inputColumnToDisplayColumn };
 }

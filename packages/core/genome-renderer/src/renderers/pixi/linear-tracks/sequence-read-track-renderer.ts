@@ -26,6 +26,7 @@ export type SequenceReadTrackData =
     }
   | {
       readonly kind: 'sanger';
+      readonly gapped?: boolean;
       readonly label: string;
       readonly trace: TraceData;
       readonly gain?: number;
@@ -413,8 +414,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
           .fill({ color: 0xf97316, alpha: 0.22 });
         counts.deletionColumns += 1;
       }
-      if (peak < 0) continue;
-      const quality = Math.max(0, Math.min(1, (data.quality?.[peak] ?? 0) / 40));
+      if (virtual === null || (peak < 0 && !data.gapped)) continue;
+      const quality = peak < 0 ? 0 : Math.max(0, Math.min(1, (data.quality?.[peak] ?? 0) / 40));
       if (drawTraceDetail && quality > 0) {
         const barHeight = Math.max(1, qualityHeight * quality);
         state.marks
@@ -429,7 +430,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
           barHeight
         );
       }
-      if (pixelsPerBase >= 2) {
+      if (peak >= 0 && pixelsPerBase >= 2) {
         state.marks
           .rect(x + pixelsPerBase - 1, baseline, 1, qualityHeight)
           .fill({ color: 0x94a3b8, alpha: 0.18 });
@@ -437,7 +438,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       const mixed = data.mixedCalls?.get(peak);
       if (mixed) counts.mixedCalls += 1;
       if (!showBases) continue;
-      const base = sequenceReadBaseAt(data, peak);
+      const base = peak < 0 ? '-' : sequenceReadBaseAt(data, peak);
       if (!base) continue;
       const glyph = drawBase(
         state,

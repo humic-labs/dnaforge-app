@@ -81,6 +81,7 @@ function draw(
     viewportBpRange: { start: 0, end: chromosome.length },
   } as TrackPaintArgs<SequenceReadTrackData>);
   return {
+    container,
     moveTo,
     lineTo,
     rect,
@@ -128,6 +129,16 @@ it('starts a separate curve after a deletion instead of drawing through its colu
   const gap = draw({ ...read, baseToColumn: [0, 2], deletionColumns: [1] }, 8);
   expect(gap.moveTo.mock.calls.filter(([x]) => x === 16)).toHaveLength(4);
   expect(gap.lineTo.mock.calls.some(([x]) => x > 8 && x < 16)).toBe(false);
+});
+
+it('paints internal aligned gaps without creating quality, peaks or letters beyond coverage', () => {
+  const data = { ...read, gapped: true, baseToColumn: [2, 5], deletionColumns: [3] };
+  const result = draw(data, 8);
+  const gaps = result.container.children.filter((child) => 'text' in child && child.text === '-');
+  expect(gaps.map((glyph) => glyph.x)).toEqual([28, 36]);
+  expect(result.diagnostics).toMatchObject({ baseGlyphs: 4, qualityBars: 2, deletionColumns: 1 });
+  expect(result.lineTo.mock.calls.some(([x]) => x > 24 && x < 40)).toBe(false);
+  expect(draw({ ...data, gapped: false }, 8).diagnostics?.baseGlyphs).toBe(2);
 });
 
 it('draws both covered portions of a circular overview and leaves the intervening span empty', () => {

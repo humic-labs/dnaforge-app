@@ -289,6 +289,20 @@ export function ReadTrackGutter({
       }
       onMoveDataRow={(id, target, side) => onCommand(move(id, target, side))}
       onPreviewMoveDataRow={(id, target, side) => onPreviewCommand?.(move(id, target, side))}
+      onPreviewDataRowDrag={(preview) => {
+        const rendererId = (id: string) => lookup.get(id)?.track.id ?? id;
+        mapRef.current?.setTrackPresentationDrag(
+          preview && {
+            ...preview,
+            trackId: rendererId(preview.trackId),
+            memberOffsets:
+              preview.memberOffsets &&
+              new Map(
+                Array.from(preview.memberOffsets, ([id, offset]) => [rendererId(id), offset])
+              ),
+          }
+        );
+      }}
       onCancelDataRowOrder={() => onPreviewCommand?.(null)}
       onPreviewDataRowHeight={(row, heightPx) =>
         row.trackId && onPreviewCommand?.({ type: 'resize', id: row.trackId, heightPx })
@@ -297,36 +311,45 @@ export function ReadTrackGutter({
         row.trackId && onCommand({ type: 'resize', id: row.trackId, heightPx })
       }
       onCancelDataRowHeight={() => onPreviewCommand?.(null)}
+      hasDataSettings={(row) => row.togglable || !isSampleGroup(row.trackId)}
       renderDataControls={(row, expanded) => {
-        if (!row.trackId) return null;
-        const binding = lookup.get(row.trackId);
-        const showInline = row.visible && (row.band?.heightPx ?? 0) >= 112;
-        const parameters = binding ? (
-          <TrackParameters
-            binding={binding}
-            label={row.label}
-            onCommand={onCommand}
-            onPreviewCommand={onPreviewCommand}
-          />
-        ) : null;
-        if (expanded)
-          return (
-            <>
-              {!showInline && parameters}
-              {!isSampleGroup(row.groupId) && !isSampleGroup(row.trackId) && (
-                <TrackGroupSettings
-                  key={row.id}
-                  id={row.trackId}
-                  label={row.label}
-                  group={row.groupId}
-                  groups={groups.filter((g) => !isSampleGroup(g.id))}
-                  isGroup={row.kind === 'group'}
-                  onCommand={onCommand}
+        const id = row.trackId;
+        if (!expanded || !id) return null;
+        const binding = lookup.get(id);
+        return (
+          <div className="flex flex-col gap-2">
+            {row.togglable && (
+              <label className="flex items-center gap-2 text-xs text-fg">
+                <input
+                  type="checkbox"
+                  aria-label={`Show ${row.label}`}
+                  checked={row.visible}
+                  onChange={() => onCommand({ type: 'visibility', id, visible: !row.visible })}
                 />
-              )}
-            </>
-          );
-        return showInline ? parameters : null;
+                Show track
+              </label>
+            )}
+            {binding && (
+              <TrackParameters
+                binding={binding}
+                label={row.label}
+                onCommand={onCommand}
+                onPreviewCommand={onPreviewCommand}
+              />
+            )}
+            {!isSampleGroup(row.groupId) && !isSampleGroup(row.trackId) && (
+              <TrackGroupSettings
+                key={row.id}
+                id={row.trackId}
+                label={row.label}
+                group={row.groupId}
+                groups={groups.filter((g) => !isSampleGroup(g.id))}
+                isGroup={row.kind === 'group'}
+                onCommand={onCommand}
+              />
+            )}
+          </div>
+        );
       }}
       onRemove={() => {}}
     />

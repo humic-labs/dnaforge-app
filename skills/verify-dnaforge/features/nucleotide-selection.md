@@ -22,6 +22,10 @@ Open a mixed-case reference with attached reads in the linear viewer. Zoom until
 
 10. Open a reference with three read files. Choose **Align…**, assign two reads to the same sample, and leave the third separate. Run the alignment. Zoom in to individual bases. Check that the reference is first, that the grouped sample shows its consensus and both reads, and that the independent read appears once. Compare the copied consensus around a disagreement or insertion with the two member reads at those same columns. Reopen the reference and check the same sample names, membership and consensus.
 
+11. Inspect the same three-read result in Track View. Count three individual traces and one consensus. Follow the sample boundary from its name through its two member traces. The independent trace must sit outside it. Find an insertion in one read and look down the same columns in the other rows. At base zoom, a covered alignment gap should show a hyphen. Space before a read starts or after it ends should stay empty.
+12. Move the pointer out of the gutter, then onto each type of row. Only the hovered row should reveal its settings. Reach settings with the keyboard, adjust a read, and return to the resting gutter.
+13. Grab a read off-center, move a few pixels vertically, then drag it past its sibling. Both its label and trace should follow the pointer before it reaches another slot. The neighboring row should slide away as the dragged edge passes its midpoint. Reverse direction and cancel with Escape, then repeat and release. Check the order on the canvas and after reopening the saved view. Repeat with the entire sample and verify that its consensus and reads move together.
+
 ## Evidence
 
 Record the drag, row switches and fresh drag. Save a screenshot at base zoom and record the column endpoints, target read and clipboard text for each row. Use a disposable copy when changing source case for the check.

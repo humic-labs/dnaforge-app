@@ -56,6 +56,7 @@ import { getTraceData } from '../../trace/public';
 import type { SequenceViewProjection } from '../view-state/sequence-view-projection';
 import {
   buildSharedSequenceReadScene,
+  type AlignmentReadSources,
   type SharedAlignmentLane,
   type SharedSequenceReadLane,
   type SharedSequenceReadScene,
@@ -112,6 +113,7 @@ interface SharedSequenceReadViewerProps {
   readonly rawPeakPositions?: readonly number[];
   readonly coordinateSpace?: CoordinateSpace;
   readonly alignmentLanes?: ReadonlyArray<SharedAlignmentLane>;
+  readonly alignmentSources?: AlignmentReadSources;
   readonly comparison?: SequenceComparisonInput;
   readonly searchMatches?: readonly SearchMatch[];
   readonly comparisonDataColors?: readonly ResolvedDataColor<SequenceComparisonColorTarget>[];
@@ -165,6 +167,7 @@ function sceneFor(
   plasmid: ParsedPlasmid,
   coordinateSpace: CoordinateSpace | undefined,
   alignmentLanes: ReadonlyArray<SharedAlignmentLane> | undefined,
+  alignmentSources: AlignmentReadSources | undefined,
   viewProjection: SequenceViewProjection | undefined,
   rawPeakPositions: readonly number[] | undefined,
   attachedReads: ReturnType<typeof useAttachedReadsStore.getState>['attachedBySequenceId'][string]
@@ -178,6 +181,7 @@ function sceneFor(
         documentId: sequence.id,
         coordinateSpace,
         alignmentLanes,
+        alignmentSources,
         directRead: directTrace
           ? {
               trace: directTrace,
@@ -207,6 +211,7 @@ export function SharedSequenceReadViewer({
   viewProjection,
   coordinateSpace,
   alignmentLanes,
+  alignmentSources,
   comparison,
   comparisonDataColors,
   sangerGains,
@@ -262,6 +267,7 @@ export function SharedSequenceReadViewer({
           plasmid,
           coordinateSpace,
           alignmentLanes,
+          alignmentSources,
           viewProjection,
           rawPeakPositions,
           attachedReads
@@ -288,6 +294,7 @@ export function SharedSequenceReadViewer({
     plasmid,
     coordinateSpace,
     alignmentLanes,
+    alignmentSources,
     viewProjection,
     rawPeakPositions,
     attachedReads,

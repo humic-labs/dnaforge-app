@@ -67,7 +67,7 @@ function setupMap() {
   };
 }
 
-it('positions the gain control on its rendered track and changes only that read', () => {
+it('opens gain in the settings for its rendered track and changes only that read', () => {
   const { map, move } = setupMap();
   const update = vi.fn();
   render(
@@ -80,9 +80,12 @@ it('positions the gain control on its rendered track and changes only that read'
       onCommand={update}
     />
   );
-  const attached = screen.getByRole('slider', { name: 'Trace gain for Attached' });
+  expect(screen.queryByRole('slider')).toBeNull();
+  const settings = screen.getByRole('button', { name: 'Open settings for Attached' });
+  fireEvent.click(settings);
+  const attached = screen.getByRole('slider', { name: 'Gain for Attached' });
   expect(attached).toHaveAttribute('aria-valuetext', '4×');
-  const row = attached.closest('[data-track-gutter-row]');
+  const row = settings.closest('[data-track-gutter-row]');
   expect(row).toHaveStyle({ top: '200px' });
   act(() => move(140));
   expect(row).toHaveStyle({ top: '140px' });
@@ -100,7 +103,8 @@ it('positions the gain control on its rendered track and changes only that read'
     key: 'gain',
     value: 1,
   });
-  expect(screen.getByRole('slider', { name: 'Trace gain for Source' })).toHaveAttribute(
+  fireEvent.click(screen.getByRole('button', { name: 'Open settings for Source' }));
+  expect(screen.getByRole('slider', { name: 'Gain for Source' })).toHaveAttribute(
     'aria-valuetext',
     '2×'
   );
@@ -132,7 +136,9 @@ it('attaches to the renderer mounted by the adjacent canvas', () => {
   }
   render(<Viewer />);
   expect(
-    screen.getByRole('slider', { name: 'Trace gain for Source' }).closest('[data-track-gutter-row]')
+    screen
+      .getByRole('button', { name: 'Open settings for Source' })
+      .closest('[data-track-gutter-row]')
   ).toHaveStyle({ top: '48px' });
 });
 
@@ -183,7 +189,8 @@ it('previews a gain drag and commits its final value once', () => {
       onPreviewCommand={preview}
     />
   );
-  const gain = screen.getByRole('slider', { name: 'Trace gain for Attached' });
+  fireEvent.click(screen.getByRole('button', { name: 'Open settings for Attached' }));
+  const gain = screen.getByRole('slider', { name: 'Gain for Attached' });
   fireEvent.pointerDown(gain, { pointerId: 1 });
   fireEvent.change(gain, { target: { value: '2.5' } });
   fireEvent.change(gain, { target: { value: '3' } });

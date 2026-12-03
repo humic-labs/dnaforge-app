@@ -1,3 +1,4 @@
+import { alignmentQueryId } from '../../../shared/alignment-query-identity';
 import { readSequenceFileGuarded } from '../../sequence/public/utils/guarded-read';
 
 async function sha256Hex(value: string): Promise<string> {
@@ -21,8 +22,7 @@ export async function computePairwiseQueryId(
   sessionId: string,
   queryPath: string
 ): Promise<string> {
-  const canonical = JSON.stringify({ contract: 1, sessionId, queryPath });
-  return `pairwise-query:${await sha256Hex(canonical)}`;
+  return alignmentQueryId(sessionId, queryPath);
 }
 
 function normalizeNucleicSequence(sequence: string): string {
