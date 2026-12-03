@@ -65,6 +65,7 @@ export interface FilesystemContextMenuState {
   packageKind?: DocumentPackageKind;
   sequenceDocument?: ManagedSequenceDocumentRef;
   documentAvailability?: FileEntry['documentAvailability'];
+  workspaceRoot?: string;
   isRootFolder: boolean;
   pinned: boolean;
 }
