@@ -78,11 +78,11 @@ function repoResponse(object) {
   };
 }
 
-test('same-repo internal PR detection refuses forks and external associations', () => {
+test('same-repo internal PR detection accepts private org members and refuses forks', () => {
   const baseEvent = {
     repository: { id: CANONICAL_REPOSITORY_ID, full_name: CANONICAL_REPOSITORY },
     pull_request: {
-      author_association: 'MEMBER',
+      author_association: 'CONTRIBUTOR',
       base: { repo: { id: CANONICAL_REPOSITORY_ID } },
       head: { repo: { id: CANONICAL_REPOSITORY_ID } },
     },
@@ -98,7 +98,7 @@ test('same-repo internal PR detection refuses forks and external associations', 
   assert.equal(
     isSameRepoInternalPullRequest({
       ...baseEvent,
-      pull_request: { ...baseEvent.pull_request, author_association: 'CONTRIBUTOR' },
+      pull_request: { ...baseEvent.pull_request, base: { repo: { id: 999 } } },
     }),
     false
   );

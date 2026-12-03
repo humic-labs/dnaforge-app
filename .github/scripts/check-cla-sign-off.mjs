@@ -55,15 +55,15 @@ export function isSameRepoInternalPullRequest(event) {
     event?.repository?.id === CANONICAL_REPOSITORY_ID &&
     event?.repository?.full_name === CANONICAL_REPOSITORY &&
     event?.pull_request?.base?.repo?.id === CANONICAL_REPOSITORY_ID &&
-    event?.pull_request?.head?.repo?.id === CANONICAL_REPOSITORY_ID &&
-    INTERNAL_ASSOCIATIONS.has(event?.pull_request?.author_association)
+    event?.pull_request?.head?.repo?.id === CANONICAL_REPOSITORY_ID
   );
 }
 
 export function isSameRepoInternalEntry(entry) {
+  const headRepo = entry?.pullRequest?.headRepository;
   return (
-    entry?.pullRequest?.headRepository?.nameWithOwner === CANONICAL_REPOSITORY &&
-    INTERNAL_ASSOCIATIONS.has(entry?.pullRequest?.authorAssociation)
+    headRepo?.nameWithOwner === CANONICAL_REPOSITORY &&
+    (headRepo.databaseId === undefined || headRepo.databaseId === CANONICAL_REPOSITORY_ID)
   );
 }
 
@@ -112,8 +112,10 @@ export async function githubGraphql(body, { token = process.env.GH_TOKEN, fetchI
   const response = await fetchImpl('https://api.github.com/graphql', {
     method: 'POST',
     headers: {
+      accept: 'application/vnd.github+json',
       authorization: `Bearer ${token}`,
       'content-type': 'application/json',
+      'user-agent': 'dnaforge-cla-check',
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
@@ -137,8 +139,8 @@ const COMMIT_PROVENANCE_QUERY = `query($owner:String!,$name:String!,$oid:GitObje
         signature{isValid state wasSignedByGitHub signer{login}}
         associatedPullRequests(first:20){
           nodes{
-            number state authorAssociation baseRefName headRefName headRefOid
-            headRepository{nameWithOwner}
+            number state baseRefName headRefName headRefOid
+            headRepository{databaseId nameWithOwner}
             mergeCommit{oid}
           }
         }
@@ -230,7 +232,8 @@ async function verifyGeneratedPackaging(
   if (originals.length === 0) return false;
   const prIsInternal =
     pr.headRepository?.nameWithOwner === CANONICAL_REPOSITORY &&
-    INTERNAL_ASSOCIATIONS.has(pr.authorAssociation);
+    (pr.headRepository.databaseId === undefined ||
+      pr.headRepository.databaseId === CANONICAL_REPOSITORY_ID);
   const nextVisited = new Set(visited).add(sha);
   const remaining = await resolveUnsignedCommits(originals, {
     cwd,
@@ -285,7 +288,8 @@ export async function resolveUnsignedCommits(
       } else if (sameRepoInternal && isInternalCommit(commit, info)) {
         resolved = true;
       }
-    } catch {
+    } catch (error) {
+      console.error(`Provenance check failed for ${commit.sha.slice(0, 12)}: ${error.message}`);
       resolved = false;
     }
     resolvedCache.set(cacheKey, resolved);

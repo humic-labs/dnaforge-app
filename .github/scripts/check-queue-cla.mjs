@@ -100,7 +100,7 @@ export async function readContributionQueue(event, base, head, graphql) {
         repository(owner:$owner,name:$name){databaseId nameWithOwner
           mergeQueue(branch:$branch){entries(first:100,after:$after){
             nodes{id baseCommit{oid} headCommit{oid}
-              pullRequest{number state headRefOid baseRefOid baseRefName authorAssociation headRepository{nameWithOwner}}}
+              pullRequest{number state headRefOid baseRefOid baseRefName headRepository{databaseId nameWithOwner}}}
             pageInfo{hasNextPage endCursor}
           }}
         }
