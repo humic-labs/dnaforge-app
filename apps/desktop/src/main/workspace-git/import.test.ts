@@ -52,6 +52,10 @@ import {
   parseSequencePackageDocument,
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
+import {
+  planCatalogEntityRegistration,
+  type CatalogEntityRow,
+} from '../../shared/catalog-registration';
 
 function sha256(value: Buffer | string): string {
   return createHash('sha256').update(value).digest('hex');
@@ -119,6 +123,84 @@ describe('importIntoManagedWorkspaceRepo (S2)', () => {
     expect(row?.path).toBe(result.repoPath);
     expect(row?.origin_path).toBe(result.originPath);
     expect(row?.name).toBe('my-workspace');
+  });
+
+  function writeSourcePackage(id: string): string {
+    rmSync(join(source, 'pUC19.gb'));
+    mkdirSync(join(source, 'pUC19', '.forge'), { recursive: true });
+    writeFileSync(join(source, 'pUC19', 'pUC19.gb'), syntheticGenBank('pUC19'));
+    const metaPath = join(source, 'pUC19', '.forge', 'plasmid.json');
+    writeFileSync(
+      metaPath,
+      serializeSequencePackageDocument(
+        buildSequencePackageDocument({ id, name: 'pUC19', product: { file: 'pUC19.gb' } })
+      )
+    );
+    return metaPath;
+  }
+
+  it('gives a copied package a new identity when the source package is already cataloged in this profile', async () => {
+    const sourceMetaPath = writeSourcePackage('in-place-package');
+    const sourceBytes = readFileSync(sourceMetaPath, 'utf8');
+    const inPlace = db
+      .prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)')
+      .run('my-workspace', await realpath(source), 1).lastInsertRowid;
+    db.prepare(
+      `INSERT INTO catalog_entities (id, type, name, locator, storage_type, status, workspace_id, created_at, updated_at)
+       VALUES ('in-place-package', 'sequence', 'pUC19', 'entity://sequence/in-place-package', 'file', 'active', ?, 1, 1)`
+    ).run(inPlace);
+
+    const result = await importIntoManagedWorkspaceRepo(source, {
+      db,
+      managedRootDir: managedRoot,
+    });
+
+    const copied = parseSequencePackageDocument(
+      readFileSync(join(result.repoPath, 'pUC19', '.forge', 'plasmid.json'), 'utf8')
+    );
+    expect(copied.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect({ ...copied, id: 'in-place-package' }).toEqual(
+      parseSequencePackageDocument(sourceBytes)
+    );
+    expect(readFileSync(sourceMetaPath, 'utf8')).toBe(sourceBytes);
+    const { id: managedId } = db
+      .prepare('SELECT id FROM workspaces WHERE repo_uuid = ?')
+      .get(result.workspaceUuid) as { id: number };
+    const cataloged = db.prepare('SELECT * FROM catalog_entities').all() as CatalogEntityRow[];
+    const register = (id: string) =>
+      planCatalogEntityRegistration(
+        {
+          id,
+          type: 'sequence',
+          name: 'pUC19',
+          locator: `entity://sequence/${id}`,
+          storageType: 'file',
+        },
+        managedId,
+        cataloged,
+        2,
+        () => id,
+        null
+      );
+    expect(() => register('in-place-package')).toThrow(
+      'Catalog identity belongs to a different workspace owner.'
+    );
+    expect(register(copied.id)).toMatchObject({ id: copied.id, workspace_id: managedId });
+  });
+
+  it('keeps the identity of a copied package that this profile has not cataloged', async () => {
+    writeSourcePackage('portable-package');
+
+    const result = await importIntoManagedWorkspaceRepo(source, {
+      db,
+      managedRootDir: managedRoot,
+    });
+
+    expect(
+      parseSequencePackageDocument(
+        readFileSync(join(result.repoPath, 'pUC19', '.forge', 'plasmid.json'), 'utf8')
+      ).id
+    ).toBe('portable-package');
   });
 
   it('force-includes package products in a fresh managed import even when the source ignores *.gb', async () => {
