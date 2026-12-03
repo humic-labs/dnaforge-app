@@ -847,6 +847,34 @@ describe('Alignment Manager managed session operation', () => {
     });
   });
 
+  it('adopts a partial read that the circular aligner placed across the origin', async () => {
+    const queryId = `pairwise-query:${'e'.repeat(64)}`;
+    const result = resultFor(queryId);
+    result.results[0].alignment = {
+      ...result.results[0].alignment,
+      aligned_query: 'NNNN',
+      aligned_reference: 'NNNN',
+      alignment_length: 4,
+      query_length: 4,
+      circular_offset: 18,
+    };
+    mockWaitForResult.mockResolvedValue(result);
+    const sessionId = useVerificationStore.getState().createSession(DOCUMENT_ID, {
+      name: 'Partial circular read',
+      mode: 'one-per-clone',
+      queryPaths: [QUERY_PATH],
+    });
+
+    await useVerificationStore
+      .getState()
+      .runSessionAlignments(DOCUMENT_ID, sessionId, [QUERY_PATH]);
+
+    const session = useVerificationStore.getState().verificationState[DOCUMENT_ID]?.sessions[0];
+    expect(session?.alignmentOperation?.attachmentError).toBeUndefined();
+    expect(session?.tracks).toHaveLength(1);
+    expect(session?.tracks[0]?.alignment.alignedReference).toBe('NNNN');
+  });
+
   it('retains the staged query locator used to read and align a new track', async () => {
     const queryId = `pairwise-query:${'e'.repeat(64)}`;
     mockStageAlignmentQueryPaths.mockResolvedValue([STAGED_QUERY_PATH]);
