@@ -738,4 +738,57 @@ describe('SequenceViewer controlled navigation', () => {
       }
     }
   );
+
+  it('centers the last base when the scrollport grows before its resize notification', () => {
+    viewportHeight = 137;
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const block = this.firstElementChild as HTMLElement | null;
+      const content = block?.firstElementChild as HTMLElement | null;
+      const percentBase = block?.style.height === '100%' ? this.clientHeight : 0;
+      const minHeight = /^calc\(50% \+ (.+)px\)$/.exec(content?.style.minHeight ?? '');
+      return Math.max(
+        this.clientHeight,
+        Number.parseFloat(content?.style.height || '0'),
+        minHeight ? percentBase / 2 + Number(minHeight[1]) : 0
+      );
+    });
+    const viewer = createRef<WorkspaceEditorHandle>();
+    const { container } = render(<SequenceViewer ref={viewer} sequence={sequence} />);
+    const scroller = container.querySelector<HTMLElement>(
+      '[data-testid="sequence-scroll-container"]'
+    )!;
+    let scrollTop = 0;
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = Math.max(0, Math.min(value, scroller.scrollHeight - scroller.clientHeight));
+      },
+    });
+    const end = container.querySelector<HTMLElement>(
+      '[data-testid="sequence-scroll-end-headroom"]'
+    )!;
+    const centerError = () =>
+      Math.abs(
+        scroller.scrollTop +
+          scroller.clientHeight / 2 -
+          Number(end.dataset.lastRowTopY) -
+          Number(end.dataset.lastRowHeightPx) / 2
+      );
+
+    act(() => viewer.current!.scrollToBiologicalPosition(sequence.length, { animate: false }));
+    expect(centerError()).toBeLessThanOrEqual(1);
+
+    viewportHeight = 166;
+    let grownError = Number.NaN;
+    act(() => {
+      viewer.current!.scrollToBiologicalPosition(sequence.length, { animate: false });
+      grownError = centerError();
+    });
+    expect(grownError).toBeLessThanOrEqual(1);
+  });
 });
