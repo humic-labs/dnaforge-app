@@ -161,6 +161,32 @@ describe('reconcileWorkspaceEntitiesInMain', () => {
     });
   });
 
+  it('leaves a remembered developer import source outside catalog, pages, and LIMS', async () => {
+    writeNotebookPackage('Experiment', 'nb-source', 'Experiment', 'Fixture notes');
+    db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?)').run(
+      'developer-import-source-roots',
+      JSON.stringify([workspaceRoot]),
+      Date.now()
+    );
+    const counts = () =>
+      db
+        .prepare(
+          `SELECT (SELECT COUNT(*) FROM catalog_entity_files) AS files,
+            (SELECT COUNT(*) FROM pages) AS pages,
+            (SELECT COUNT(*) FROM lims_entity WHERE kind='notebook') AS notebooks`
+        )
+        .get();
+    const before = counts();
+
+    await expect(reconcileWorkspaceEntitiesInMain(db, { workspaceRoot })).resolves.toEqual({
+      scanned: 0,
+      reconciled: 0,
+      conflicts: 0,
+      errors: [],
+    });
+    expect(counts()).toEqual(before);
+  });
+
   it('keeps the scoped page and its package binding when reconciling an older notebook registration', async () => {
     const marker = writeNotebookPackage('Experiment', 'nb-1', 'Experiment', 'Original notes');
     const id = 'ws-reconcile-uuid::nb-1';

@@ -19,6 +19,8 @@ import type {
 } from '../shared/catalog-registration';
 import type { CatalogFileBindingRow } from '../shared/catalog-binding';
 import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
+import { developerImportSourceRootsInDb } from './registry-source-eligibility';
 import { detectCatalogRelocationConflict, rebaseCatalogFileRefsInTx } from './workspace-relocate';
 
 export function rebindCatalogFilesInDb(db: Database.Database, input: CatalogFileRebindRequest) {
@@ -212,6 +214,10 @@ export function ensureWorkspaceOwnerInDb(
         );
       return existing.id;
     }
+    if (isDeveloperImportSourcePath(root, developerImportSourceRootsInDb(db)))
+      throw new Error(
+        'A developer import source cannot be registered as a project. Import a copy instead.'
+      );
     const now = Date.now();
     const name =
       root
