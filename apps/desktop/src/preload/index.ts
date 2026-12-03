@@ -29,6 +29,7 @@ import { scientificDocumentsContract } from '../shared/ipc/scientific-documents.
 import { terminalContract } from '../shared/ipc/terminal.contract';
 import { looseSequenceFilesContract } from '../shared/ipc/loose-sequence-files.contract';
 import { thirdPartyNoticesContract } from '../shared/ipc/third-party-notices.contract';
+import { htmlViewerDocumentsContract } from '../shared/ipc/html-viewer-documents.contract';
 import { remoteHostsContract } from '../shared/ipc/remote-hosts.contract';
 import { agentFeedbackContract } from '../shared/ipc/agent-feedback.contract';
 import { windowContract } from '../shared/ipc/window.contract';
@@ -334,6 +335,7 @@ const api = {
   remoteHosts: createClient(remoteHostsContract),
   looseSequenceFiles: createClient(looseSequenceFilesContract),
   thirdPartyNotices: createClient(thirdPartyNoticesContract),
+  htmlViewerDocuments: createClient(htmlViewerDocumentsContract),
   remoteGenomics: {
     ...createClient(remoteGenomicsContract),
     subscribeStatus: (

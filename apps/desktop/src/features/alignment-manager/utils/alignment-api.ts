@@ -28,6 +28,7 @@ export interface AlignmentApiResponse {
     length: number;
   }>;
   alignment_length: number;
+  circular_offset?: number;
   analysis?: {
     structural_regions: Array<{
       id: string;

@@ -158,6 +158,32 @@ describe('main-owned sequence document save', () => {
       'WORKSPACE_DATABASE_FENCE_INVALID'
     );
   });
+
+  it('saves after a held workspace database fence is released', async () => {
+    const release = await acquireWorkspaceSyncDatabaseFence(db);
+    const bytesBefore = await readFile(sourcePath, 'utf8');
+    let settled = false;
+    const saving = saveSequenceDocumentWithLineage(
+      request('AACC', 'AATTCC', [{ start: 2, end: 4 }]),
+      dependencies()
+    ).then(
+      (result) => {
+        settled = true;
+        return result;
+      },
+      (error: unknown) => {
+        settled = true;
+        throw error;
+      }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(settled).toBe(false);
+    expect(await readFile(sourcePath, 'utf8')).toBe(bytesBefore);
+    release();
+    await expect(saving).resolves.toMatchObject({ status: 'saved' });
+    expect(await readFile(sourcePath, 'utf8')).not.toBe(bytesBefore);
+  });
+
   it('refuses a different valid payload path without writing either file or recording lineage', async () => {
     const other = join(root, 'another.gb');
     await writeFile(other, serializeSequenceForInPlaceSave(sequence('AACC'), other));

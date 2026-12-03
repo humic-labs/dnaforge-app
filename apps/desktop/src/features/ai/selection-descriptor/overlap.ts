@@ -1,7 +1,7 @@
 import {
   isPositionInRange,
   type SelectionRange,
-} from '../../../../../../packages/core/workspace-editor/src/selection-model';
+} from '@waypoint/workspace-editor/shift-click-range';
 import type { OverlapRelation } from './types';
 
 export const OVERLAP_FEATURE_CAP = 15;

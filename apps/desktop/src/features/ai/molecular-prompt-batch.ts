@@ -605,7 +605,7 @@ export async function runMolecularPromptBatch(input: MolecularBatchInput): Promi
   if (!workerApi) throw new Error('Background experiment workers require the current desktop app.');
   if ((await rendererSidecarRequestAuthorityState()) !== 'ready')
     throw new Error(
-      'The analysis engine is offline. Restart it before running the comparison. No agent was dispatched.'
+      'Local compute tools are offline. Restart them in Settings > About before running the comparison. No agent was dispatched.'
     );
   if (!useCanvasStore.getState().findTab('page', input.notebookPageId))
     throw new Error('Open the run notebook before starting a comparison.');

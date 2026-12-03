@@ -155,15 +155,29 @@ describe('buildAnnotationRecordVertices', () => {
     expect(out.bpStartChunk.length).toBe(2 * 6);
   });
 
-  it('packs the same bp into all 6 vertices of a record', () => {
-    const records = [rec(123_456, 789_012)];
+  it('reads each endpoint once and packs it into all six vertices', () => {
+    let startReads = 0;
+    let endReads = 0;
+    const records: AnnotationRecord[] = [
+      {
+        chrom: 'chr11',
+        get start() {
+          startReads++;
+          return 123_456;
+        },
+        get end() {
+          endReads++;
+          return 789_012;
+        },
+      },
+    ];
     const out = buildAnnotationRecordVertices(records, new Int16Array([0]), defaultConfig);
-    for (let v = 1; v < 6; v++) {
-      expect(out.bpStartChunk[v]).toBe(out.bpStartChunk[0]);
-      expect(out.bpStartDelta[v]).toBe(out.bpStartDelta[0]);
-      expect(out.bpEndChunk[v]).toBe(out.bpEndChunk[0]);
-      expect(out.bpEndDelta[v]).toBe(out.bpEndDelta[0]);
-    }
+    expect(startReads).toBe(1);
+    expect(endReads).toBe(1);
+    expect(out.bpStartChunk).toEqual(new Float32Array(6).fill(30));
+    expect(out.bpStartDelta).toEqual(new Float32Array(6).fill(576));
+    expect(out.bpEndChunk).toEqual(new Float32Array(6).fill(192));
+    expect(out.bpEndDelta).toEqual(new Float32Array(6).fill(2580));
     expect(out.xSide.slice(0, 6)).toEqual(new Float32Array([0, 1, 1, 0, 1, 0]));
     expect(out.ySide.slice(0, 6)).toEqual(new Float32Array([-1, -1, 1, -1, 1, 1]));
   });

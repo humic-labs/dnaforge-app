@@ -18,7 +18,8 @@ export function materializeLimsGlobalRegistryExportForProfile(db: Database.Datab
 
 export function materializeLimsGitExportForWorkspaceIds(
   db: Database.Database,
-  workspaceIds: Iterable<number | null | undefined>
+  workspaceIds: Iterable<number | null | undefined>,
+  options: { throwOnFailure?: boolean } = {}
 ): void {
   const uniqueWorkspaceIds = new Set<number>();
   for (const workspaceId of workspaceIds) {
@@ -30,6 +31,7 @@ export function materializeLimsGitExportForWorkspaceIds(
     try {
       materializeLimsGitReadableExportInDb(db, { workspaceId });
     } catch (err) {
+      if (options.throwOnFailure) throw err;
       if (err instanceof WorkspaceWriteAdmissionError) continue;
       console.warn(
         `[LIMS] Failed to materialize git-readable export for workspace ${workspaceId}: ${errorMessage(err)}`

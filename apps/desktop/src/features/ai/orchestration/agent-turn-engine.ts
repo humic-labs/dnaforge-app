@@ -37,7 +37,7 @@ export type AgentTurnEngineId =
 
 export type AgentTurnEngineKind = 'cli' | 'hosted-codex' | 'byok';
 
-export type AgentTurnDisposition = 'completed' | 'stopped';
+export type AgentTurnDisposition = 'completed' | 'failed' | 'cancelled' | 'stopped';
 
 export interface AgentTurnCommonContext {
   readonly set: ChatStoreSet;

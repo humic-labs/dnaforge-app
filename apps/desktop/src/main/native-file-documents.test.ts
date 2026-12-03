@@ -63,6 +63,37 @@ afterEach(async () => {
 });
 
 describe('profile-owned files independent of views', () => {
+  it('reports an external edit as a save conflict and keeps the dirty draft', async () => {
+    const path = join(root, 'notes.txt');
+    await writeFile(path, 'saved text');
+    const owner = createOwner();
+    const dispatcher = new NativeDocumentDispatcher({ ordinary: owner, db: () => db, adapters: [] });
+    try {
+      const initial = await dispatcher.execute({ target: { path }, operation: inspectOperation });
+      const target = { documentId: initial.documentId };
+      const draft = await dispatcher.execute({
+        target,
+        expectedRevision: initial.revision,
+        operation: { kind: 'replace-text', from: 0, to: 5, text: 'draft' },
+      });
+      await writeFile(path, 'changed on disk');
+
+      await expect(
+        dispatcher.execute({ target, expectedRevision: draft.revision, operation: { kind: 'save' } })
+      ).rejects.toMatchObject({ code: 'FILE_CHANGED', stateChanged: false, partialEffects: [] });
+
+      expect(await readFile(path, 'utf8')).toBe('changed on disk');
+      const retained = await dispatcher.execute({ target, operation: inspectOperation });
+      expect(retained).toMatchObject({
+        content: 'draft text',
+        dirty: true,
+        revision: draft.revision,
+      });
+    } finally {
+      await owner.close();
+    }
+  });
+
   it('keeps a bound plain-text report with its ordinary native document owner', async () => {
     const path = join(root, 'report.txt');
     const content = 'Report content\n';
@@ -421,7 +452,13 @@ describe('workspace root recovery native identities', () => {
     await rename(root, movedRoot);
     await dispatcher.withCleanPaths([root, movedRoot], async () => {
       expect(await dispatcher.rootRelinkBlocker(root)).toBeNull();
-      expect(relinkWorkspaceRoot(db, { repoPath: root, selectedPath: movedRoot })).toEqual({
+      expect(
+        relinkWorkspaceRoot(
+          db,
+          { repoPath: root, selectedPath: movedRoot },
+          join(profile, 'managed-workspaces')
+        )
+      ).toEqual({
         status: 'relinked',
         workspaceId: 7,
         repoPath: movedRoot,
@@ -477,7 +514,13 @@ describe('workspace root recovery native identities', () => {
     await rename(root, movedRoot);
     await dispatcher.withCleanPaths([root, movedRoot], async () => {
       expect(await dispatcher.rootRelinkBlocker(root)).toBeNull();
-      expect(relinkWorkspaceRoot(db, { repoPath: root, selectedPath: movedRoot })).toEqual({
+      expect(
+        relinkWorkspaceRoot(
+          db,
+          { repoPath: root, selectedPath: movedRoot },
+          join(profile, 'managed-workspaces')
+        )
+      ).toEqual({
         status: 'relinked',
         workspaceId: 7,
         repoPath: movedRoot,

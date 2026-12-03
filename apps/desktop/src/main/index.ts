@@ -16,6 +16,7 @@ import {
   BrowserWindow,
   dialog,
   Menu,
+  powerMonitor,
   powerSaveBlocker,
   screen,
   session,
@@ -109,7 +110,12 @@ import {
   type LimsSafetyAccessState,
 } from './lims-safety-quarantine';
 import { repairMissingAuthoritySequenceArchives } from './lims-missing-authority-repair';
-import { killSidecar, preflightSidecarRuntime, startSidecar } from './sidecar';
+import {
+  killSidecar,
+  preflightSidecarRuntime,
+  startSidecar,
+  verifySidecarLiveness,
+} from './sidecar';
 import { sidecarSessionAuthority } from './sidecar-session-runtime';
 import { createSidecarRequestHeaderHandler } from './compute/credential-injection';
 import { readComputeCredential } from './compute/credentials';
@@ -142,6 +148,7 @@ import {
 import { installRendererRecovery, isRendererAvailable } from './renderer-recovery';
 import { configureUnsavedWorkSaver, shouldSuppressBlockingDialogs } from './quit-consent';
 import { createQuitPromptBinding, type QuitPromptBinding } from './quit-prompt-binding';
+import { settleStartupInterruptedByQuit } from './startup-quit-interruption';
 import { quitPromptSuppressed } from './quit-prompt-timing';
 import { runShutdownSteps } from './shutdown-steps';
 import {
@@ -181,6 +188,7 @@ import {
   isSafeExternalProtocol,
   isTrustedRendererUrl,
 } from './security';
+import { isHtmlViewerDocumentUrl } from './html-viewer-document-scheme';
 import {
   assemblyAnnotationSceneResourceRegistry,
   installAssemblyAnnotationSceneProtocol,
@@ -230,6 +238,10 @@ process.on('unhandledRejection', (reason) => {
 
 let mainWindowRef: BrowserWindow | null = null;
 let mainWindowLifecycleInitialized = false;
+let sidecarResumeListenerRegistered = false;
+const onSidecarSystemResume = (): void => {
+  void verifySidecarLiveness().catch(() => undefined);
+};
 const mainFeatureContext = { getMainWindow: (): BrowserWindow | null => mainWindowRef };
 
 let terminalPrimaryOwnerRef: number | null = null;
@@ -1112,6 +1124,10 @@ async function init(): Promise<void> {
   );
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (isHtmlViewerDocumentUrl(details.url)) {
+      callback({});
+      return;
+    }
     callback({
       responseHeaders: {
         ...details.responseHeaders,
@@ -1249,6 +1265,10 @@ async function init(): Promise<void> {
   await nativeDocuments.start({ editingClient: 'renderer', canAssertNoEditingClient });
 
   startSidecar(mainFeatureContext.getMainWindow, agentToolsBridge.sidecarConnection());
+  if (!sidecarResumeListenerRegistered) {
+    powerMonitor.on('resume', onSidecarSystemResume);
+    sidecarResumeListenerRegistered = true;
+  }
   startMcpHttpServices();
 
   const allowPrerelease = readBetaUpdatesSetting(getDb());
@@ -1266,25 +1286,32 @@ async function init(): Promise<void> {
   }
 }
 
-export const productStartup = app
-  .whenReady()
-  .then(() => {
-    if (process.platform === 'darwin') {
-      setActiveFilesystemWorkGuard(() => {
-        const id = powerSaveBlocker.start('prevent-app-suspension');
-        return () => {
-          powerSaveBlocker.stop(id);
-        };
-      });
-    }
-  })
-  .then(init)
-  .catch((err) => {
-    console.error('[main] Startup error:', err);
-    throw err;
-  });
+export const productStartup = settleStartupInterruptedByQuit(
+  app
+    .whenReady()
+    .then(() => {
+      if (process.platform === 'darwin') {
+        setActiveFilesystemWorkGuard(() => {
+          const id = powerSaveBlocker.start('prevent-app-suspension');
+          return () => {
+            powerSaveBlocker.stop(id);
+          };
+        });
+      }
+    })
+    .then(init),
+  () => productQuit?.isQuitting() ?? false,
+  () => appendBootLog('startup_interrupted_by_quit')
+).catch((err) => {
+  console.error('[main] Startup error:', err);
+  throw err;
+});
 
 app.once('will-quit', () => {
+  if (sidecarResumeListenerRegistered) {
+    powerMonitor.removeListener('resume', onSidecarSystemResume);
+    sidecarResumeListenerRegistered = false;
+  }
   stopComputeJobs();
   stopTerminalSessions();
   mainFeaturesWillQuit();

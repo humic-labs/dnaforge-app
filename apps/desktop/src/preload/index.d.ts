@@ -26,6 +26,7 @@ import type { GenericMainSendChannel, MainSendArguments } from '../shared/ipc-co
 import type { SqliteIpcValue } from '../shared/sqlite-ipc';
 import type { WorkspaceRendererMutationEvents } from '../shared/workspace-renderer-mutation';
 import type { ThirdPartyNoticesPort } from '../shared/ipc/third-party-notices.contract';
+import type { HtmlViewerDocumentsPort } from '../shared/ipc/html-viewer-documents.contract';
 import type { UpdateSimulationArguments } from '../shared/update-ipc';
 import type { ProteinExperimentWorkersApi } from '../shared/protein-experiment-workers';
 import type {
@@ -622,6 +623,7 @@ export interface ElectronAPI {
     };
 
   thirdPartyNotices: ThirdPartyNoticesPort;
+  htmlViewerDocuments: HtmlViewerDocumentsPort;
 
   tracing: ClientOf<typeof tracingContract>;
 

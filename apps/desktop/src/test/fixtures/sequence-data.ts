@@ -1,4 +1,4 @@
-import { parseGenBankFull, type AnnotatedSequence } from '@waypoint/sequence-utils';
+import { parseGenBankFull, serializeGenBank, type AnnotatedSequence } from '@waypoint/sequence-utils';
 
 export const MINI_PLASMID: AnnotatedSequence = {
   id: 'mini-plasmid',
@@ -58,4 +58,11 @@ export function createPuc19Sequence(genbank: string): AnnotatedSequence {
     id: 'puc19',
     name: 'pUC19',
   };
+}
+
+export function syntheticGenBank(name: string, sequence = 'ACGT'): string {
+  return serializeGenBank(
+    { id: name, name, sequence, length: sequence.length, annotations: [], circular: false },
+    { date: new Date(0) }
+  );
 }

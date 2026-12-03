@@ -147,8 +147,9 @@ export class DocumentLifecycle {
     const pending = this.saves.get(owner);
     if (pending) {
       if (pending.revision === revision) return pending.done;
-      await pending.done;
+      const settled = await pending.done;
       if (!this.isCurrent(owner, target, tabId, revision)) return false;
+      if (settled && !owner.isDirty()) return true;
       return this.save(target, tabId, scope);
     }
     let finish!: (saved: boolean) => void;

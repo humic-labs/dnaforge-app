@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   createAutomationContext,
+  failedTrackReloadTransitions,
   journeyEnvironment,
   selectNativeJourneys,
   sourceIdentity,
@@ -31,6 +32,55 @@ function fixture(t) {
 function image(directory, name) {
   writeFileSync(join(directory, name), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]));
 }
+
+test('failed Track reload retains only the owned load transitions, including late readiness', (t) => {
+  const directory = fixture(t);
+  const context = createAutomationContext(directory, directory);
+  const receiptDir = join(directory, 'evidence/transitions');
+  const logs = join(context.profile, 'logs');
+  mkdirSync(receiptDir, { recursive: true });
+  mkdirSync(logs);
+  const prior = '00000000-0000-4000-8000-000000000001';
+  const next = '00000000-0000-4000-8000-000000000002';
+  const other = '00000000-0000-4000-8000-000000000003';
+  const start = Date.UTC(2026, 0, 1);
+  const line = (elapsed, event, id) =>
+    `${new Date(start + elapsed).toISOString()} renderer_${event} load=${id}`;
+  writeFileSync(join(logs, 'main-boot.log.1'), line(2, 'load_started', next));
+  writeFileSync(
+    join(logs, 'main-boot.log'),
+    [
+      line(5, 'shell_ready', prior),
+      line(6, 'config_loaded', next),
+      line(7, 'shell_ready', next) + ' unrelated log content',
+      line(30050, 'did_finish_load', next),
+      line(30200, 'shell_ready', next),
+      line(30300, 'load_started', other),
+    ].join('\n')
+  );
+  const capture = (loadId) => {
+    writeFileSync(
+      join(receiptDir, 'receipt.json'),
+      JSON.stringify({
+        reloadStartup: [
+          { phase: 'before', startup: { loadId: prior } },
+          { phase: 'failed', startup: { loadId }, startedAtMs: start, failedElapsedMs: 30000 },
+        ],
+      })
+    );
+    return failedTrackReloadTransitions(directory, context.root);
+  };
+  const expected = [
+    { loadId: next, event: 'load_started', elapsedMs: 2 },
+    { loadId: next, event: 'did_finish_load', elapsedMs: 30050 },
+    { loadId: next, event: 'shell_ready', elapsedMs: 30200 },
+  ];
+  assert.deepEqual(capture(next), expected);
+  assert.deepEqual(capture(prior), expected);
+  rmSync(join(logs, 'main-boot.log'));
+  symlinkSync(join(receiptDir, 'receipt.json'), join(logs, 'main-boot.log'));
+  assert.throws(() => capture(next), /original file/);
+});
 
 test('native result rejects absent receipts, incomplete steps, wrong source and lost originals', (t) => {
   const directory = fixture(t);

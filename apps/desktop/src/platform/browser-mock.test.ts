@@ -100,7 +100,7 @@ describe('browserMockBridge API URL', () => {
     ]);
   });
 
-  it('persists mock keyring values so browser-mode E2E can configure Direct API', async () => {
+  it('keeps mock keyring values available within the current browser session', async () => {
     await browserMockBridge.keyring.setPassword('dnaforge', 'anthropic_api_key', 'sk-test');
 
     await expect(

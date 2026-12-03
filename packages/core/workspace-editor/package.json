@@ -44,6 +44,11 @@
     "./orf-observation": {
       "import": "./src/orfs/orf-observation.ts",
       "types": "./src/orfs/orf-observation.ts"
+    },
+    "./spliced-coding-sequence": {
+      "types": "./src/translation/spliced-coding-sequence.ts",
+      "import": "./src/translation/spliced-coding-sequence.ts",
+      "default": "./src/translation/spliced-coding-sequence.ts"
     }
   },
   "scripts": {

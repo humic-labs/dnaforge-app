@@ -2,7 +2,7 @@ import { reconcileWorkspaceEntities } from '../db/entity-substrate/reconcile-ent
 import { reconcileAcceptedScientificProjections } from './reconcile-scientific-projections';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { isWorkspaceSyncDatabaseBusyError } from '../shared/workspace-sync-errors';
-import { gitCommitPaths, gitStatus } from '../features/workspace/public/git';
+import { gitCommitPaths, gitStatus, isGitRepo } from '../features/workspace/public/git';
 import { isWorkspaceMutationBusyError } from './workspace-mutation-transaction';
 import { platform } from '../platform';
 import { reportEntityMigrationIssues } from './workspace-reconcile-report';
@@ -126,7 +126,10 @@ export async function reconcileMountedWorkspaceRoot(
               `Workspace reconstruction has ${entityResult.conflicts} unresolved content conflict(s): ${details}. Both versions are retained; compare the saved file with the open document before retrying.`
             );
           }
-          if (managedRepo && options.healManagedHead !== false) {
+          if (
+            options.healManagedHead !== false &&
+            (managedRepo || (await isGitRepo(rootPath, mutationToken)))
+          ) {
             options.signal?.throwIfAborted();
             const status = await gitStatus(rootPath, mutationToken);
             const registryPaths = [...status.keys()].filter((path) =>
@@ -143,7 +146,7 @@ export async function reconcileMountedWorkspaceRoot(
           }
           return { result, entityResult };
         },
-        options
+        { ...options, prepareLooseSources: true }
       );
       const migrate = platform().notebook?.migrateLegacyProjectFiles;
       if (

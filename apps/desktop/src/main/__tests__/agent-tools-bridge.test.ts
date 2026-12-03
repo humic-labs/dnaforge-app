@@ -363,6 +363,7 @@ describe('agent tools bridge cancellation', () => {
     };
     expect(callPayload.trustedContext).toEqual(trustedContext);
     expect(callPayload).toMatchObject({ boundWorkspaceId: 'folders:["/lab"]' });
+    expect(callPayload).not.toHaveProperty('auditMode');
     expect(callPayload.request.args).not.toHaveProperty('trusted_context');
     const finalResponse = { ok: true, result: { applicable: true }, audit_id: 'audit-1' };
     ipcEvents.emit(
@@ -523,7 +524,7 @@ describe('agent tools bridge cancellation', () => {
 
     const responsePromise = server.callTool({
       turnId: 'turn-hosted-1',
-      toolName: 'get_workspace',
+      toolName: 'manage_remote_host',
       args: {},
       actionId: 'action-hosted-1',
       boundWorkspaceId: 'folder:"/tmp/project-a"',
@@ -532,18 +533,17 @@ describe('agent tools bridge cancellation', () => {
     await vi.waitFor(() => expect(sends).toHaveLength(1));
     const payload = sends[0].payload as {
       requestId: string;
-      auditMode?: string;
       boundWorkspaceId?: string;
       projectScope?: unknown;
     };
-    expect(payload.auditMode).toBeUndefined();
     expect(payload).toMatchObject({
+      auditMode: 'local',
       turnId: 'turn-hosted-1',
       boundWorkspaceId: 'folder:"/tmp/project-a"',
       projectScope: { kind: 'project-roots', roots: ['/tmp/project-a'] },
       agentCapabilities: ['read-workspace'],
       request: {
-        tool_name: 'get_workspace',
+        tool_name: 'manage_remote_host',
         action_id: 'action-hosted-1',
         agent_identity: 'current-bound-agent',
       },

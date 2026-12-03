@@ -170,3 +170,11 @@ publication. Require the previous page, link rows and equality receipt to remain
 together, while retaining the newly saved file. Require explicit pending/error
 status and successful idempotent reconciliation. Never inject failures or repair
 ambiguous identities in a person's live database.
+
+After native Undo or Redo, choose Save immediately without another edit. Require
+the canonical file and SQLite projection to match the displayed revision, then
+reopen it. A pending or conflicted publication must not report a successful
+authored Save. After reconciling a pending publication, retry Save without
+editing. Require the same canonical fingerprint and one committed authored
+result. Request Discard while a Save is waiting for publication and require no
+late authored commit after that request.

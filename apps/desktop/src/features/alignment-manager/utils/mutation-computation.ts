@@ -15,22 +15,34 @@ import { debugWarn } from '../../../utils/debug-log';
 export function queryInReferenceCoordinates(
   alignedReference: string,
   alignedQuery: string,
-  reference: string
+  reference: string,
+  circularOffset = 0
 ): string {
-  if (
-    alignedReference.length !== alignedQuery.length ||
-    degap(alignedReference).toUpperCase() !== reference.toUpperCase()
-  ) {
+  const window = degap(alignedReference).toUpperCase();
+  const normalizedReference = reference.toUpperCase();
+  const length = normalizedReference.length;
+  const placed =
+    alignedReference.length === alignedQuery.length &&
+    Number.isInteger(circularOffset) &&
+    circularOffset >= 0 &&
+    circularOffset < length &&
+    window.length <= length &&
+    [...window].every(
+      (base, index) => base === normalizedReference[(circularOffset + index) % length]
+    );
+  if (!placed) {
     throw new Error(
       'This alignment does not cover the reference in its original coordinate order. Protein consequences cannot be assigned safely.'
     );
   }
-  let projected = '';
+  const projected = Array.from({ length }, () => 'N');
+  let position = circularOffset;
   for (let index = 0; index < alignedReference.length; index++) {
     if (alignedReference[index] === '-') continue;
-    projected += alignedQuery[index] === '-' ? 'N' : alignedQuery[index];
+    if (alignedQuery[index] !== '-') projected[position] = alignedQuery[index];
+    position = (position + 1) % length;
   }
-  return projected;
+  return projected.join('');
 }
 
 export function toMutationEffect(

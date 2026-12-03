@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -20,6 +20,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { GIT_READ_MAX_PATH_CODE_UNITS, GIT_READ_MAX_QUEUED } from './git-read-policy';
 import { runWorkspaceFileTrash } from '../workspace-file-trash';
 import type { ProjectHistoryResult } from '../../shared/project-history';
+import {
+  buildSequencePackageDocument,
+  sequencePackagePaths,
+  serializeSequencePackageDocument,
+} from '../../shared/sequence-package';
+import type { DesignWorkingCopyRetirementRequest } from '../../shared/workspace-file-trash';
+import { matureDesignArtifactToPlasmidPackage } from '../../features/design/design-artifact-maturation';
 
 const databaseHost = vi.hoisted(() => ({ db: null as Database.Database | null }));
 const ipcHandlers = new Map<string, (...args: unknown[]) => unknown>();
@@ -1009,5 +1016,143 @@ describe('registered primer raw shell refusal', () => {
     }
     expect(readFileSync(path, 'utf8')).toBe('retained bytes');
     expect(db.prepare('SELECT * FROM org_registry_local_records').all()).toEqual(before);
+  });
+});
+
+describe('finalized design working copy retirement', () => {
+  const designId = '20000000-0000-4000-8000-000000000051';
+  const constructId = '20000000-0000-4000-8000-000000000052';
+  let root: string;
+  let draftPath: string;
+  let packageRoot: string;
+  let db: Database.Database;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    ipcHandlers.clear();
+    root = mkdtempSync(join(TEST_ALLOWED_ROOT, 'design-retire-'));
+    mkdirSync(join(root, '.git'));
+    draftPath = join(root, 'Construct.wpdesign.json');
+    packageRoot = join(root, 'Construct');
+    writeFileSync(draftPath, '{"draft":true}');
+    db = createTestDb();
+    ensureSchema(db, ':memory:');
+    databaseHost.db = db;
+    db.prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(7,'Design home',?,1)").run(
+      root
+    );
+    await openTestProject(root, db);
+    db.prepare(
+      `INSERT INTO catalog_entities
+      (id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at)
+      VALUES(?,'design','Construct',?,'localStorage','active',7,1,1)`
+    ).run(designId, `entity://design/${designId}`);
+    db.prepare(
+      `INSERT INTO catalog_entity_files
+      (id,entity_id,workspace_id,path,relative_path,file_kind,status,created_at,updated_at)
+      VALUES(?,?,7,?,'Construct.wpdesign.json','waypoint-design','current',1,1)`
+    ).run(randomUUID(), designId, draftPath);
+  });
+  afterEach(() => {
+    databaseHost.db = null;
+    db.close();
+    rmSync(root, { recursive: true, force: true });
+    vi.resetModules();
+  });
+
+  function publishConstruct(publishedFromDesignId: string) {
+    const paths = sequencePackagePaths(packageRoot);
+    mkdirSync(dirname(paths.metaPath), { recursive: true });
+    writeFileSync(paths.productPath, 'LOCUS       Construct');
+    writeFileSync(
+      paths.metaPath,
+      serializeSequencePackageDocument(
+        buildSequencePackageDocument({
+          id: constructId,
+          name: 'Construct',
+          product: { file: basename(paths.productPath) },
+          assembly: { accepted: { designId: publishedFromDesignId, constructId } },
+        })
+      )
+    );
+  }
+
+  async function retireHandler(event: ReturnType<typeof gitReadEvent>) {
+    const handler = await getShellHandler('shell:retireDesignWorkingCopy');
+    return (request: DesignWorkingCopyRetirementRequest, mutationToken?: string) =>
+      handler(event, request, mutationToken) as Promise<void>;
+  }
+
+  it('finalize retires the catalog-bound draft that ordinary Trash still refuses', async () => {
+    publishConstruct(designId);
+    const event = gitReadEvent(901);
+    const retire = await retireHandler(event);
+    const osTrash = await getShellHandler('shell:trashItem');
+    await expect(osTrash(event, draftPath)).rejects.toThrow('SAVED_ENTITY_CONTENT');
+    expect(shell.trashItem).not.toHaveBeenCalled();
+
+    const resumeMirror = vi.fn();
+    await expect(
+      matureDesignArtifactToPlasmidPackage(
+        { designId, constructId, designName: 'Construct', packageRoot, workspaceRoot: root },
+        {
+          getCurrentBinding: async (id) =>
+            (db
+              .prepare(
+                "SELECT path,relative_path,file_kind FROM catalog_entity_files WHERE entity_id=? AND status='current'"
+              )
+              .get(id) as { path: string; relative_path: string; file_kind: string }) ?? null,
+          retireMirror: async () => {},
+          resumeMirror,
+          ensureConstructBinding: async () => {},
+          markDesignDraftMissing: async (path) => {
+            db.prepare("UPDATE catalog_entity_files SET status='missing' WHERE path=?").run(path);
+          },
+          removeDraft: retire,
+        }
+      )
+    ).resolves.toEqual({ state: 'matured', draftPath, packageRoot });
+
+    expect(shell.trashItem).toHaveBeenCalledTimes(1);
+    expect(shell.trashItem).toHaveBeenCalledWith(draftPath);
+    expect(resumeMirror).not.toHaveBeenCalled();
+    expect(
+      db.prepare('SELECT status FROM catalog_entity_files WHERE entity_id=?').get(designId)
+    ).toEqual({ status: 'missing' });
+  });
+
+  it('keeps the draft when the construct package was published from another design', async () => {
+    publishConstruct('20000000-0000-4000-8000-000000000099');
+    const retire = await retireHandler(gitReadEvent(902));
+    await expect(retire({ designId, constructId, draftPath, packageRoot })).rejects.toThrow(
+      'DESIGN_WORKING_COPY_RETAINED'
+    );
+    expect(shell.trashItem).not.toHaveBeenCalled();
+    expect(readFileSync(draftPath, 'utf8')).toBe('{"draft":true}');
+  });
+
+  it('keeps the draft when another saved entity also owns it', async () => {
+    publishConstruct(designId);
+    db.prepare(
+      `INSERT INTO catalog_entities
+      (id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at)
+      VALUES(?,'file','Other owner',?,'file','active',7,1,1)`
+    ).run(randomUUID(), `file://${draftPath}`);
+    const retire = await retireHandler(gitReadEvent(903));
+    await expect(retire({ designId, constructId, draftPath, packageRoot })).rejects.toThrow(
+      'SAVED_ENTITY_CONTENT'
+    );
+    expect(shell.trashItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps a file that is not the current working copy of the named design', async () => {
+    publishConstruct(designId);
+    const other = join(root, 'Other.wpdesign.json');
+    writeFileSync(other, '{"draft":false}');
+    const retire = await retireHandler(gitReadEvent(904));
+    await expect(retire({ designId, constructId, draftPath: other, packageRoot })).rejects.toThrow(
+      'DESIGN_WORKING_COPY_RETAINED'
+    );
+    expect(shell.trashItem).not.toHaveBeenCalled();
   });
 });

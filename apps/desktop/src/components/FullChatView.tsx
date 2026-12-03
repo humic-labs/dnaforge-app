@@ -1,3 +1,5 @@
+import { NATIVE_REPLY_UNAVAILABLE } from '../shared/chat-turn-ipc';
+import { latestRefusedUserMessage } from '../features/ai/orchestration/refused-provider-input';
 import {
   type UserMessage,
   renderUserMessage,
@@ -12,6 +14,7 @@ import { useHistoryPaneObservation } from './chat/useHistoryPaneObservation';
 import { COMMAND_IDS, useCommandRegistry } from '../commands';
 import { useCommandHandler } from '../commands/useCommandHandler';
 import { AISettingsBoundary } from '../features/ai/AISettingsBoundary';
+import { useCanvasStore } from '../features/canvas/store';
 import { useWorkspaceVisibility } from '../features/canvas/workspace-visibility';
 
 import React, {
@@ -378,6 +381,11 @@ function InitializedChatView({
   const workspaceVisible = useWorkspaceVisibility();
   const isOpen = requestedOpen && workspaceVisible;
   const isChatVisible = (isVisible ?? requestedOpen) && workspaceVisible;
+  const focusedPanelShowsChat = useCanvasStore((state) => {
+    const panel = state.focusedPanelId ? state.panels[state.focusedPanelId] : undefined;
+    return panel?.tabs.find((tab) => tab.id === panel.activeTabId)?.type === 'chat';
+  });
+  const ownsHistorySurface = isChatVisible && (isOpen || !focusedPanelShowsChat);
   const navigateConversation = (direction: -1 | 1) => {
     const chat = useChatStore.getState();
     const index = chat.conversations.findIndex(
@@ -958,6 +966,10 @@ function InitializedChatView({
     });
   }, []);
 
+  const refusedMessage = useMemo(
+    () => latestRefusedUserMessage(messages, turns),
+    [messages, turns]
+  );
   const [composeReferences, setComposeReferences] = useState<DBEntityReference[]>([]);
   useLayoutEffect(() => {
     liveComposerRef.current = { ...liveComposerRef.current, input };
@@ -973,6 +985,10 @@ function InitializedChatView({
   }, [stagedCapability]);
   useConversationComposerDraft({
     conversationId: viewConversationId,
+    refusedMessage,
+    refusedReferenceIds: refusedMessage ? messageReferenceIds.get(refusedMessage.id) : undefined,
+    referenceMap,
+    composerBusy: Boolean(stagedCapability || queuedMessages.length || isLoading),
     text: input,
     attachments: attachedFiles,
     references: composeReferences,
@@ -1718,7 +1734,8 @@ function InitializedChatView({
   );
 
   const handleSend = useCallback(async () => {
-    const hasContent = input.trim() || attachedFiles.length > 0 || composeReferences.length > 0;
+    const hasText = input.trim().length > 0;
+    const hasContent = hasText || attachedFiles.length > 0 || composeReferences.length > 0;
     if (!hasContent) return;
 
     if (activeRouteSendBlocked) return;
@@ -1731,9 +1748,9 @@ function InitializedChatView({
       );
       return;
     }
-    const message =
-      input.trim() ||
-      `Please analyze the attached ${attachedFiles.length === 1 ? 'file' : 'files'}.`;
+    const message = hasText
+      ? input
+      : `Please analyze the attached ${attachedFiles.length === 1 ? 'file' : 'files'}.`;
 
     const referenceIds = composeReferences.map((r) => r.id);
 
@@ -2214,7 +2231,7 @@ function InitializedChatView({
       data-conversation-id={viewConversationId ?? undefined}
       data-analytics-block
       data-chat-drop-zone
-      data-history-pinned={!hideHeader && isChatVisible && showHistory ? 'true' : undefined}
+      data-history-pinned={!hideHeader && ownsHistorySurface && showHistory ? 'true' : undefined}
       className="ph-no-capture relative flex h-full flex-col bg-bg"
       onPointerDownCapture={onRequestPanelFocus}
       onFocusCapture={onRequestPanelFocus}
@@ -2239,7 +2256,7 @@ function InitializedChatView({
           pinned={showHistory}
           setPinned={setShowHistory}
           isOpen={isOpen}
-          isVisible={isChatVisible}
+          isVisible={ownsHistorySurface}
           isBusy={isLoading}
           queuedMessageCount={visibleQueuedMessages.length}
           onConversationIdChange={historyObservation.retarget}
@@ -2455,6 +2472,13 @@ function InitializedChatView({
                       >
                         {showAttribution && turn && <TurnAttribution turn={turn} />}
                         {renderedMessage}
+                        {msg.role === 'user' &&
+                          turn?.status === 'interrupted' &&
+                          turn.terminalReason === NATIVE_REPLY_UNAVAILABLE && (
+                            <p role="status" className="mt-2 text-sm text-fg-subtle">
+                              {NATIVE_REPLY_UNAVAILABLE}
+                            </p>
+                          )}
                         {(msg.role === 'user' || completedAnswerIds.has(msg.id)) && (
                           <div
                             data-testid="message-copy-actions"

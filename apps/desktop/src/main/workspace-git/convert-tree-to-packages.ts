@@ -55,6 +55,10 @@ function annotatedReferenceMatcher(entries: readonly Dirent[]): (name: string) =
   return (name) => isFastaSource(name) && annotationStems.has(basename(name, extname(name)));
 }
 
+function isRetainedRootDirectory(name: string): boolean {
+  return name === 'compute' || name === 'test-fixtures' || isRecoveredComputeResultDirectory(name);
+}
+
 const MAX_DEPTH = 40;
 const MAX_REMEMBERED_REFUSALS = 10_000;
 
@@ -324,6 +328,11 @@ export async function convertLooseSequenceFile(
       reason: 'This is not a DNA sequence file type.',
       disposition: 'source-only',
     };
+  }
+  if (options.automatic) {
+    const segments = relative(rootDir, sourcePath).split(sep);
+    if (segments.length > 1 && isRetainedRootDirectory(segments[0]))
+      return { converted: false, packageRoots: [], reason: null, disposition: 'source-only' };
   }
   const protectedPaths = options.automatic
     ? [...(options.protectedPaths ?? []), ...(await declaredNativeMigrationPaths(rootDir))]
@@ -631,13 +640,7 @@ async function collectConstructFiles(
           await recoverInterruptedConversion(join(dirPath, entry.name), isAnnotatedReference);
           continue;
         }
-        if (
-          depth === 0 &&
-          (entry.name === 'compute' ||
-            entry.name === 'test-fixtures' ||
-            isRecoveredComputeResultDirectory(entry.name))
-        )
-          continue;
+        if (depth === 0 && isRetainedRootDirectory(entry.name)) continue;
         if (EXCLUDED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
         await walk(join(dirPath, entry.name), depth + 1);
         continue;
@@ -676,8 +679,24 @@ export async function declaredNativeMigrationPaths(rootDir: string): Promise<str
       if (entity.placement.kind === 'package')
         nativePackages.add(join(rootDir, entity.placement.rootRelativePath));
     }
+  } else if (manifest) {
+    const paths = manifest.entities.map((entity) => join(rootDir, entity.path));
+    const files = await Promise.all(paths.map(isDeclaredFile));
+    paths.forEach((path, index) => {
+      if (files[index]) nativeFiles.add(path);
+    });
   }
   return [...nativeFiles, ...nativePackages];
+}
+
+async function isDeclaredFile(path: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path)).isFile();
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    throw error;
+  }
 }
 
 async function isPackageRoot(

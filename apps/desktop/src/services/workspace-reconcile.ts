@@ -62,6 +62,7 @@ interface WorkspaceReconcileOptions {
 }
 
 interface ManagedWorkspaceReconcileMutationOptions {
+  prepareLooseSources?: boolean;
   signal?: AbortSignal;
   mutationToken?: string;
   waitForMutationAvailability?: boolean;
@@ -119,7 +120,7 @@ export async function withManagedWorkspaceReconcileMutation<T>(
       rootPath,
       (mutationToken) => operation(mutationToken, managedRepo),
       undefined,
-      { waitForAvailability: options.waitForMutationAvailability }
+      { waitForAvailability: options.waitForMutationAvailability, prepareLooseSources: !managedRepo && options.prepareLooseSources }
     );
   }
   return operation(options.mutationToken, managedRepo);
@@ -223,6 +224,7 @@ async function reconcileWorkspaceRootWithinMutation(
     } else {
       try {
         const discovery = await discoverArtifacts({
+          deferNewSequenceHashes: Boolean(options.mutationToken),
           rootPath,
           knownFiles: knownFiles
             .filter((file) => file.status !== 'historical' && file.file_kind !== 'folder')
@@ -329,6 +331,7 @@ const MAX_FILES = 10000;
 const MAX_DEPTH = 40;
 
 type PendingRegistryFile = Readonly<{
+  discoveryRevision?: string;
   path: string;
   fileKind: string;
   entityType: CatalogEntityType;
@@ -481,6 +484,7 @@ async function reconcileWorkspaceProjection(
       if (isTextSequenceFileKind(candidate.fileKind)) {
         currentRegistryFiles.push({ path: candidate.path, contentHash: candidate.contentHash });
         pendingRegistryFiles.push({
+          discoveryRevision: candidate.discoveryRevision,
           path: candidate.path,
           fileKind: candidate.fileKind,
           entityType,
@@ -533,6 +537,7 @@ async function reconcileWorkspaceProjection(
         fileKind: file.fileKind,
         workspaceRoot: rootPath,
         contentHash: file.contentHash,
+        discoveryRevision: file.discoveryRevision,
         sizeBytes: file.sizeBytes,
         modifiedAt: file.modifiedAt,
         metadata: { discoveredFrom: 'workspace-main-projection' },

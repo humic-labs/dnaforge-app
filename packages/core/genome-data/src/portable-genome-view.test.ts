@@ -132,6 +132,31 @@ describe('portable genome view document', () => {
     );
   });
 
+  it.each(['profile:muscle', 'return:reads', 'voicemailto:group', 'METADATA:signal'])(
+    'preserves the complete namespace %s across migration, export and reopen',
+    (trackId) => {
+      const base = hostedDocument();
+      const document = {
+        ...base,
+        tracks: base.tracks.map((track, i) =>
+          i === 0 ? { ...track, trackId, label: `${trackId}, replicate 1` } : track
+        ),
+        annotation: {
+          ...base.annotation,
+          orderedTrackIds: [trackId],
+          visibilityByTrackId: { [trackId]: false },
+        },
+      };
+      const migrated = migratePortableGenomeViewDocument({
+        ...document,
+        schema: 'dnaforge.genome-view.v1',
+      });
+      expect(
+        parsePortableGenomeViewDocument(serializePortableGenomeViewDocument(migrated))
+      ).toEqual(document);
+    }
+  );
+
   it('round-trips a hosted-reference pointer recipe without runtime source bytes', () => {
     const document = hostedDocument();
     const serialized = serializePortableGenomeViewDocument(document);
@@ -347,6 +372,8 @@ describe('portable genome view document', () => {
     ['embedded email URI', 'Contact mailto:curator@example.invalid', 'URL locator'],
     ['embedded URN', 'Identity urn:example:inert-reference', 'URL locator'],
     ['embedded data URI', 'Payload data:text/plain,INERT_CANARY', 'URL locator'],
+    ['URI after an identifier', 'profile:muscle (FiLe:relative)', 'URL locator'],
+    ['data URI after an opaque ID', 'data:track next=DATA:text/plain,payload', 'URL locator'],
     ['embedded POSIX path', 'Evidence at /var/tmp/inert-reference', 'absolute path'],
     ['embedded Windows drive path', 'Evidence at C:\\Temp\\inert-reference', 'absolute path'],
     [

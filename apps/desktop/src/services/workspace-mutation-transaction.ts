@@ -5,10 +5,17 @@ const passiveAdmissionTails = new Map<string, Promise<void>>();
 
 async function beginPassiveWorkspaceMutation(
   root: string,
-  begin: NonNullable<ReturnType<typeof platform>['fs']['beginWorkspaceMutation']>
+  begin: NonNullable<ReturnType<typeof platform>['fs']['beginWorkspaceMutation']>,
+  prepareLooseSources = false
 ): Promise<string> {
   const previous = passiveAdmissionTails.get(root) ?? Promise.resolve();
-  const admission = previous.catch(() => undefined).then(() => begin(root, undefined, true));
+  const admission = previous
+    .catch(() => undefined)
+    .then(() =>
+      prepareLooseSources
+        ? begin(root, undefined, true, 'loose-catalog-sources')
+        : begin(root, undefined, true)
+    );
   const settled = admission.then(
     () => undefined,
     () => undefined
@@ -29,7 +36,7 @@ export async function withRendererWorkspaceMutation<T>(
   workspaceRoot: string | null | undefined,
   operation: (mutationToken?: string) => Promise<T>,
   parentToken?: string,
-  options: RendererWorkspaceMutationOptions = {}
+  options: RendererWorkspaceMutationOptions & { prepareLooseSources?: boolean } = {}
 ): Promise<T> {
   const root = workspaceRoot?.trim();
   const fileSystem = platform().fs;
@@ -39,7 +46,7 @@ export async function withRendererWorkspaceMutation<T>(
 
   const token =
     options.waitForAvailability && !parentToken
-      ? await beginPassiveWorkspaceMutation(root, begin)
+      ? await beginPassiveWorkspaceMutation(root, begin, options.prepareLooseSources)
       : options.waitForAvailability
         ? await begin(root, parentToken, true)
         : await begin(root, parentToken);

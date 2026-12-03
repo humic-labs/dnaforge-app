@@ -1,6 +1,7 @@
 import { userMessage } from '@waypoint/user-messages';
 import { useEffect, useState, type Ref } from 'react';
 import { DESKTOP_ANALYTICS_DISCLOSURE } from '@waypoint/analytics-policy';
+import { useLocalComputeRecovery } from '../hooks/use-sidecar-status';
 import {
   readUsageAnalyticsChoice,
   setUsageAnalyticsChoice,
@@ -20,6 +21,7 @@ import {
   SettingsToggle,
   SETTINGS_SECONDARY_BUTTON_CLASS,
 } from './SettingsSubsection';
+import { Button } from './ui';
 
 export function UsageAnalyticsSetting() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -78,6 +80,7 @@ export function AboutSettingsSection({
 }) {
   const installedVersion = installedReleaseVersion(APP_BUILD);
   const currentNote = installedVersion ? getReleaseNote(installedVersion) : null;
+  const { view, restarting, restartFailed, restart } = useLocalComputeRecovery('');
   return (
     <SettingsSection
       id="settings-about"
@@ -107,6 +110,32 @@ export function AboutSettingsSection({
                 <dd title={APP_BUILD.sourceCommit} data-testid="settings-about-source">
                   <span className="font-mono">{APP_BUILD.sourceCommit.slice(0, 12)}</span>
                   {APP_BUILD.sourceModified ? ' · with local changes' : ''}
+                </dd>
+              </div>
+            )}
+            {view.phase !== 'unavailable' && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <dt className="text-fg-subtle">Local compute</dt>
+                <dd
+                  data-testid="settings-about-compute-status"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <span>{view.label}</span>
+                  {view.phase !== 'stopped' && (
+                    <Button
+                      variant="compact-secondary"
+                      data-testid="settings-about-compute-restart"
+                      disabled={restarting || view.busy || !view.canRestart}
+                      onClick={() => void restart()}
+                    >
+                      {restarting ? 'Restarting…' : 'Restart'}
+                    </Button>
+                  )}
+                  {restartFailed && (
+                    <span role="alert" className="text-error">
+                      Could not restart local compute.
+                    </span>
+                  )}
                 </dd>
               </div>
             )}

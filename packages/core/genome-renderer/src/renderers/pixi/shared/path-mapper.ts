@@ -376,7 +376,13 @@ export class StadiumPathMapper implements PathMapper {
       inputs.dims.straightLength > 0 ? inputs.dims.straightLength / inputs.dims.totalLength / 2 : 0;
     const viewportSpanPx =
       (inputs.viewportWidth + (inputs.geometryHeight ?? inputs.viewportHeight)) * 2;
-    const visibleBpCount = viewportSpanPx / Math.max(this.pixelsPerBp, 1e-6);
+    const topY = inputs.oy * inputs.zoom + inputs.stagePosY;
+    const radiusPx = inputs.dims.radius * inputs.zoom;
+    const lowerHalfVisible = topY + radiusPx <= inputs.viewportHeight && topY + 2 * radiusPx >= 0;
+    const visibleBpCount = Math.max(
+      viewportSpanPx / Math.max(this.pixelsPerBp, 1e-6),
+      lowerHalfVisible ? inputs.genomeLength : 0
+    );
     const viewCenterFrac = (((topMidFrac + inputs.viewOffset) % 1) + 1) % 1;
     const viewCenterBp = viewCenterFrac * inputs.genomeLength;
     this.viewStartBp = Math.floor(viewCenterBp - visibleBpCount / 2);

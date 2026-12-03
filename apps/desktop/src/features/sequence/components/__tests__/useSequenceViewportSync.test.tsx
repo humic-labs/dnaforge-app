@@ -117,6 +117,7 @@ describe('useSequenceViewportSync', () => {
             );
           }
           if (nextLayout.rendererVisibility !== 'sequence') {
+            expect(setViewCenter).toHaveBeenCalledTimes(1);
             expect(setViewCenter).toHaveBeenLastCalledWith(expectedCenter - 1);
           }
           expect(result.current.lastViewportCenterRef.current).toBe(expectedCenter);
@@ -230,6 +231,67 @@ describe('useSequenceViewportSync', () => {
       act(() => result.current.syncViewportTarget(minimapRef.current));
       expect(setViewCenter).not.toHaveBeenCalled();
       expect(setZoom).not.toHaveBeenCalled();
+    });
+
+    it('keeps the Sequence centre when the revealed map renderer becomes ready before the handoff is saved', () => {
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal(
+        'requestAnimationFrame',
+        vi.fn((callback: FrameRequestCallback) => {
+          frames.push(callback);
+          return frames.length;
+        })
+      );
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+      const runFrames = () => act(() => frames.splice(0).forEach((frame) => frame(16)));
+      const setViewCenter = vi.fn();
+      const setZoom = vi.fn();
+      const input = makeInput({
+        sequenceLength: 3000,
+        isWebglSyncLocked: false,
+        seqView: {
+          ...DEFAULT_SEQUENCE_VIEW_STATE,
+          centerBp: null,
+          webglZoom: 2.5,
+          webglCenterBp: 1200,
+        },
+        minimapRef: {
+          current: {
+            setViewport: vi.fn(),
+            setViewCenter,
+            setZoom,
+            getCameraZoomBounds: () => ({ min: 1, max: 10 }),
+            getCameraCenter: () => null,
+            getCameraZoom: () => null,
+          } as unknown as WebGLMapHandle,
+        },
+      });
+      const { result, rerender } = renderHook(
+        ({ visibility, epoch }: { visibility: 'sequence' | 'map'; epoch: number }) =>
+          useSequenceViewportSync({
+            ...input,
+            webglEnabled: visibility === 'map',
+            webglRendererReadyEpoch: epoch,
+            restoreLayoutZoom: visibility === 'map',
+            paneLayout: { rendererVisibility: visibility, mapPlacement: 'right' },
+          }),
+        { initialProps: { visibility: 'sequence' as 'sequence' | 'map', epoch: 0 } }
+      );
+      act(() =>
+        result.current.handleViewportChange({ start: 0, end: 425, centerColumn: 212 }, 'layout')
+      );
+      expect(result.current.lastViewportCenterRef.current).toBe(213);
+
+      rerender({ visibility: 'map', epoch: 0 });
+      runFrames();
+      expect(setZoom).toHaveBeenLastCalledWith(2.5);
+      expect(setViewCenter).toHaveBeenLastCalledWith(212);
+
+      rerender({ visibility: 'map', epoch: 1 });
+      runFrames();
+      expect(setZoom).toHaveBeenLastCalledWith(2.5);
+      expect(setViewCenter).toHaveBeenLastCalledWith(212);
+      expect(setViewCenter).not.toHaveBeenCalledWith(1199);
     });
 
     it('does not hand the previous document camera to a different document', () => {
@@ -833,7 +895,7 @@ describe('useSequenceViewportSync', () => {
     expect(testState.workspaceViewer).toBeUndefined();
   });
 
-  it('publishes a positive WebGL restore lifecycle until all replay frames settle', () => {
+  it('settles the saved camera once when the map is ready', () => {
     (window as unknown as { __test: Record<string, unknown> }).__test = {};
     const callbacks: FrameRequestCallback[] = [];
     vi.stubGlobal(
@@ -1105,10 +1167,7 @@ describe('useSequenceViewportSync', () => {
     );
 
     act(() => {
-      result.current.handleViewportChange(
-        { start: 350, end: 450, centerColumn: 400 },
-        'scroll'
-      );
+      result.current.handleViewportChange({ start: 350, end: 450, centerColumn: 400 }, 'scroll');
     });
     expect(patchDocA).not.toHaveBeenCalled();
 

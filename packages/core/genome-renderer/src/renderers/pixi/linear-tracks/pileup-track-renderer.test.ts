@@ -2619,6 +2619,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('reports only committed visible read geometry while replacement work remains pending', () => {
+    const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    onTestFinished(() => preparationClock.mockRestore());
     const r = new PixiPileupTrackRenderer({
       type: 'pileup-test',
       readRowsAssignRecordsPerFrame: 1,
@@ -3611,7 +3613,12 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       const c = r.mount(mountArgs);
       const records = makeWindowReads(200, 100_000);
 
-      r.paint(readPaint(c, records));
+      const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      try {
+        r.paint(readPaint(c, records));
+      } finally {
+        preparationClock.mockRestore();
+      }
       const detail = r.getDiagnostics(c)!;
       expect(detail.rowsAssignmentBuildInProgress).toBe(true);
       expect(detail.rowsAssignmentBuildRecordsLastFrame).toBeGreaterThan(0);
@@ -3862,6 +3869,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       const broadGeneration = broad.rowsMeshGenerationKey;
       const broadBuildCount = broad.rowsMeshBuildChunkCount;
 
+      const narrowFrameClock = vi.spyOn(performance, 'now').mockReturnValue(performance.now());
+      onTestFinished(() => narrowFrameClock.mockRestore());
       const narrowRecords = broadRecords.filter((record) => record.start >= 1_024);
       r.paint(
         paintArgsZoom(

@@ -169,6 +169,36 @@ describe('reconcileMountedWorkspaceRoot', () => {
         }
       }
     );
+
+    it('captures Registry projections in a user Git project without committing staged user work', async () => {
+      mocks.exists.mockResolvedValue(false);
+      mocks.selectWorkspaceRows.mockResolvedValue([{ id: 1 }]);
+      writeFileSync(join(root, 'staged.txt'), 'Staged by the user.');
+      runGit(['add', 'staged.txt']);
+      mocks.reconcileWorkspaceRoot.mockResolvedValue(workspaceReconcileResult(root));
+      mocks.reconcileWorkspaceEntities.mockImplementation(async () => {
+        writeFileSync(join(root, '.waypoint/lims/manifest.json'), '{"revision":2}\n');
+        return { scanned: 1, reconciled: 1, conflicts: 0, errors: [] };
+      });
+      mocks.execute.mockImplementation(async (command, args, cwd, mutationToken) => {
+        expect(command).toBe('git');
+        expect(cwd).toBe(root);
+        expect(mutationReleases.has(mutationToken)).toBe(true);
+        return {
+          code: 0,
+          stdout: execFileSync('git', args, { cwd: root, encoding: 'utf8' }),
+          stderr: '',
+        };
+      });
+
+      await reconcileMountedWorkspaceRoot(root);
+
+      expect(runGit(['show', 'HEAD:.waypoint/lims/manifest.json'])).toBe('{"revision":2}');
+      expect(runGit(['show', '--name-only', '--format=', 'HEAD'])).toBe(
+        '.waypoint/lims/manifest.json'
+      );
+      expect(runGit(['status', '--porcelain'])).toBe('A  staged.txt');
+    });
   });
 
   it('does not admit a replica until catalog and entity projections both finish', async () => {

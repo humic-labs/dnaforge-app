@@ -222,21 +222,28 @@ async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) 
     startMs: performance.now(),
     endMs: null,
     outcome: null,
+    rendererTiming: null,
     ...(traceMarker && { rendererMarker: traceMarker }),
   };
   let result;
   try {
-    result = await page.evaluate(
+    const evaluation = await page.evaluate(
       ({ lane, readLengthBp, traceMarker }) => {
+        const startMs = performance.now();
         if (traceMarker) performance.mark(`${traceMarker}-start`);
+        const finish = (observed) => {
+          const endMs = performance.now();
+          if (traceMarker) performance.mark(`${traceMarker}-end`);
+          return {
+            observed,
+            rendererTiming: { clock: 'rendererMonotonicMs', startMs, endMs },
+          };
+        };
         const renderer = window.__webglRenderer;
         const mapper = renderer?.getCurrentPathMapper?.();
         const diagnostic = renderer?.getTrackDiagnostics?.(lane.trackId);
         const driver = window.__tileEngineDebug?.()?.[lane.trackId];
-        if (!mapper || !diagnostic || !driver) {
-          if (traceMarker) performance.mark(`${traceMarker}-end`);
-          return null;
-        }
+        if (!mapper || !diagnostic || !driver) return finish(null);
         const composition = driver.readComposition;
         const startBp = mapper.model.viewStartBp;
         const endBp = mapper.model.viewEndBp;
@@ -567,9 +574,8 @@ async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) 
           retainedPreparation.pendingTileKeys = (composition?.visibleTiles ?? [])
             .filter((tile) => tile.state === 'pending')
             .map(({ chrom, level, index }) => ({ chrom, level, index }));
-          performance.mark(`${traceMarker}-end`);
         }
-        return observed;
+        return finish(observed);
       },
       {
         lane: { trackId: lane.trackId, generationKey: lane.generationKey },
@@ -577,6 +583,8 @@ async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) 
         traceMarker,
       }
     );
+    result = evaluation.observed;
+    receipt.evaluation.rendererTiming = evaluation.rendererTiming;
     receipt.evaluation.outcome = 'fulfilled';
   } catch (error) {
     receipt.evaluation.outcome = 'rejected';

@@ -1,3 +1,5 @@
+import { settleNativeChatMetrics } from '../agent-session/chat-completion-telemetry';
+import { takePreparedCatalogFile } from '../prepared-loose-catalog-files';
 import { withCatalogFileSource } from '../catalog-file-source-retention';
 import {
   listSavedEntityRowVersions,
@@ -90,6 +92,7 @@ import {
 } from '../../shared/catalog-binding';
 import {
   ensureWorkspaceOwnerInDb,
+  normalizeExistingWorkspaceTimestamps,
   setCatalogFileStateInDb,
   refreshCatalogFileFingerprintsInDb,
   releaseMissingCatalogFilePathInDb,
@@ -503,6 +506,7 @@ export function commitChatTurnTerminalStateInDb(
       database
         .prepare('UPDATE conversations SET updated_at = ? WHERE id = ?')
         .run(now(), request.conversation_id);
+      settleNativeChatMetrics(database, request);
       return { committed: true };
     }
   );
@@ -538,6 +542,13 @@ function assertRendererSqlAllowed(database: Database.Database, sql: string): voi
   if (RENDERER_SQL_LIMS_TABLE.test(sql)) {
     assertLimsSafetyNotQuarantined(database);
   }
+}
+
+function isWorkspaceAdmissionRefusal(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? error.code : undefined;
+  if (code === 'ENOENT' || code === 'ENOTDIR') return true;
+  return error instanceof Error && error.message.startsWith('PROJECT_ROOT_INVALID:');
 }
 
 export function registerDatabaseHandlers(resolveDatabase: () => Database.Database = getDb): void {
@@ -675,11 +686,25 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
     },
     ensureWorkspaceOwner: async (event, root, access, discovery) => {
       const database = resolveDatabase();
-      const { rootPath, row } = await admitProjectRootInMain(root, {
-        db: database,
-        managedRootDir: managedProjectStorageRoot(),
-        protectedAppDataRoot: app.getPath('userData'),
-      });
+      let admitted: Awaited<ReturnType<typeof admitProjectRootInMain>>;
+      try {
+        admitted = await admitProjectRootInMain(root, {
+          db: database,
+          managedRootDir: managedProjectStorageRoot(),
+          protectedAppDataRoot: app.getPath('userData'),
+        });
+      } catch (error) {
+        if (access !== undefined || discovery !== undefined || !isWorkspaceAdmissionRefusal(error))
+          throw error;
+        return withRendererDatabaseStatementWhenReady(database, event.sender, () => {
+          if (resolveDatabase() !== database)
+            throw new Error('The current database changed while waiting to mount the project.');
+          const workspaceId = normalizeExistingWorkspaceTimestamps(database, root);
+          if (workspaceId == null) throw error;
+          return workspaceId;
+        });
+      }
+      const { rootPath, row } = admitted;
       return withRendererDatabaseStatementWhenReady(database, event.sender, () => {
         if (resolveDatabase() !== database)
           throw new Error('The current database changed while waiting to mount the project.');
@@ -761,11 +786,21 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
         return withCatalogFileSource(
           database,
           input,
-          () =>
+          (contentHash) =>
             withRendererDatabaseStatement(database, event.sender, () =>
-              registerWorkspaceFileInDb(database, input, sequenceFingerprint, admissionWitness)
+              registerWorkspaceFileInDb(database, { ...input, contentHash }, sequenceFingerprint, admissionWitness)
             ),
-          (row) => row.id,()=>withRendererDatabaseStatement(database,event.sender,()=>{})
+          (row) => row.id,
+          () => withRendererDatabaseStatement(database, event.sender, () => {}),
+          input.metadata?.discoveredFrom === 'workspace-main-projection'
+            ? takePreparedCatalogFile(
+                database,
+                mutationToken,
+                input.workspaceRoot,
+                input.path,
+                input.fileKind
+              )
+            : undefined
         );
       };
       if (!input.workspaceRoot) {

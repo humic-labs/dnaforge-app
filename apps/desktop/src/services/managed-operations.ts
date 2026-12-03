@@ -80,6 +80,7 @@ export interface ManagedOperationsRuntimeSource {
   getStatus(): Promise<string>;
   getBaseUrl(): Promise<string>;
   subscribeStatus(listener: (status: string) => void): () => void;
+  readonly restart?: () => Promise<string>;
   prepareAcceptedInput?(
     files: readonly ManagedOperationInputFile[]
   ): Promise<OperationAcceptedWorkspaceInput>;
@@ -405,6 +406,7 @@ export class ManagedOperationsStore {
   private connectionGeneration = 0;
   private statusPushVersion = 0;
   private acceptedInitial = false;
+  private awaitingRestartReady = false;
 
   constructor(dependencies: ManagedOperationsDependencies = defaultDependencies) {
     this.dependencies = dependencies;
@@ -719,6 +721,24 @@ export class ManagedOperationsStore {
       const status = await runtimeSource.getStatus();
       if (this.attachGeneration !== attachGeneration || this.runtimeSource !== runtimeSource)
         return;
+      if ((status === 'error' || status === 'timeout') && runtimeSource.restart) {
+        this.awaitingRestartReady = true;
+        const nextStatus = await runtimeSource.restart();
+        if (this.attachGeneration !== attachGeneration || this.runtimeSource !== runtimeSource)
+          return;
+        if (!this.awaitingRestartReady) return;
+        if (nextStatus === 'ready') {
+          this.awaitingRestartReady = false;
+          await this.connectCurrentRuntime(runtimeSource, attachGeneration);
+          return;
+        }
+        if (nextStatus === 'starting' || nextStatus === 'restarting') {
+          return;
+        }
+        this.awaitingRestartReady = false;
+        this.invalidateConnection(`Execution owner is ${nextStatus || 'unavailable'}`);
+        return;
+      }
       if (status !== 'ready') {
         this.invalidateConnection(`Execution owner is ${status || 'unavailable'}`);
         return;
@@ -727,6 +747,7 @@ export class ManagedOperationsStore {
     } catch (error: unknown) {
       if (this.attachGeneration !== attachGeneration || this.runtimeSource !== runtimeSource)
         return;
+      this.awaitingRestartReady = false;
       this.invalidateConnection(
         `Could not reconnect to the execution owner: ${errorMessage(error)}`
       );
@@ -737,6 +758,7 @@ export class ManagedOperationsStore {
     this.runtimeSource = runtimeSource;
     const attachGeneration = ++this.attachGeneration;
     this.statusPushVersion = 0;
+    this.awaitingRestartReady = false;
     this.unsubscribeRuntime = runtimeSource.subscribeStatus((status) => {
       this.statusPushVersion += 1;
       this.applyRuntimeStatus(status, attachGeneration);
@@ -759,6 +781,7 @@ export class ManagedOperationsStore {
   private stopRuntimeObservation(): void {
     this.attachGeneration += 1;
     this.connectionGeneration += 1;
+    this.awaitingRestartReady = false;
     this.unsubscribeRuntime?.();
     this.unsubscribeRuntime = null;
     this.runtimeSource = null;
@@ -771,6 +794,13 @@ export class ManagedOperationsStore {
   private applyRuntimeStatus(status: string, attachGeneration: number): void {
     if (this.attachGeneration !== attachGeneration || !this.runtimeSource) return;
     if (status === 'ready') {
+      if (this.awaitingRestartReady) {
+        this.awaitingRestartReady = false;
+        if (this.snapshot.status !== 'connected' && this.eventSource === null) {
+          void this.connectCurrentRuntime(this.runtimeSource, attachGeneration);
+        }
+        return;
+      }
       if (
         this.snapshot.status === 'connected' ||
         this.snapshot.status === 'connecting' ||
@@ -781,6 +811,10 @@ export class ManagedOperationsStore {
       void this.connectCurrentRuntime(this.runtimeSource, attachGeneration);
       return;
     }
+    if (this.awaitingRestartReady && (status === 'starting' || status === 'restarting')) {
+      return;
+    }
+    this.awaitingRestartReady = false;
     this.invalidateConnection(`Execution owner is ${status || 'unavailable'}`);
   }
 
@@ -790,6 +824,7 @@ export class ManagedOperationsStore {
     staleReason = 'Reconnecting to execution owner'
   ): Promise<void> {
     const connectionGeneration = ++this.connectionGeneration;
+    this.awaitingRestartReady = false;
     this.closeEventSource();
     this.acceptedInitial = false;
     this.markRecordsStale(staleReason);
@@ -929,6 +964,7 @@ export class ManagedOperationsStore {
 
   private invalidateConnection(reason: string): void {
     this.connectionGeneration += 1;
+    this.awaitingRestartReady = false;
     this.closeEventSource();
     this.acceptedInitial = false;
     this.markRecordsStale(reason);

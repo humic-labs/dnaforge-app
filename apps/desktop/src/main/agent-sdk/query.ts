@@ -11,7 +11,16 @@ import {
   prepareManagedAgentProcessConfinement,
   type AgentProcessConfinement,
 } from './agent-process-confinement';
+import type { NativeTurnFailure } from '../../shared/native-turn-failure';
+import {
+  claudeTurnError,
+  codexCompletedTool,
+  codexProviderError,
+  codexTurnError,
+  nativeProviderError,
+} from './native-provider-error';
 import { spawn } from 'node:child_process';
+import { pathExists } from './cli-presence';
 import { proteinExperimentRendererForTurn } from '../protein-experiment-workers';
 import {
   buildClaudeMcpServers,
@@ -31,6 +40,7 @@ import { requiredWorkspaceToolNames } from './required-workspace-tools';
 import {
   ClaudeTraceAdapter,
   CodexTraceAdapter,
+  redactProviderSecrets,
   type ProviderTraceAdapter,
   type ProviderTraceEvent,
 } from './trace-adapter';
@@ -43,7 +53,10 @@ import type { DestructiveFileConfirmRequest } from '../../shared/agent-confirm-t
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { RequestAgentUserInput } from './agent-user-input-adapters';
 import { answerClaudeAskUserQuestion, answerClaudePlanDecision } from './agent-user-input-adapters';
-import type { AgentShellSupervision } from '../../shared/agent-runtime-ipc';
+import type {
+  AgentProviderInputLimit,
+  AgentShellSupervision,
+} from '../../shared/agent-runtime-ipc';
 import {
   claudeSessionPermissionMode,
   codexProfile,
@@ -69,6 +82,8 @@ import {
 } from './local-codex-app-server';
 import { collectCodexModelCatalog, validateModelSelection } from './model-catalog';
 import { createGrokSessionTraceProjector, openGrokAcpClient, runGrokAcpTurn } from './grok-acp';
+import { AppServerSupervisorError } from '../hosted-codex/app-server-supervisor';
+import { isProviderContextError } from './provider-input-limit';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -96,8 +111,11 @@ export interface QueryResult {
   transport: 'claude-agent-sdk' | 'codex-sdk' | 'grok-acp';
   ok: boolean;
   text: string;
+  confirmedFinalReply?: boolean;
   error?: string;
   failureReason?: 'admission_rejected';
+  failure?: NativeTurnFailure;
+  providerInputLimit?: AgentProviderInputLimit;
   durationMs: number;
   stopState?: 'completed' | 'failed' | 'cancelled' | 'stop_requested';
   providerConversationId?: string;
@@ -149,8 +167,8 @@ function isAbortLikeError(err: unknown): boolean {
   if (err instanceof Error) {
     return (
       err.name === 'AbortError' ||
-      err.message.toLowerCase().includes('abort') ||
-      err.message.toLowerCase().includes('operation was aborted')
+      err.message === 'The operation was aborted' ||
+      err.message === 'The operation was aborted.'
     );
   }
   return false;
@@ -169,6 +187,23 @@ function stoppedResult(
     durationMs: Date.now() - startedAt,
     stopState: 'stop_requested',
     ...(providerConversationId ? { providerConversationId } : {}),
+  };
+}
+
+function noResponseResult(
+  transport: QueryResult['transport'],
+  startedAt: number,
+  providerConversationId?: string
+): QueryResult {
+  return {
+    transport,
+    ok: false,
+    text: '',
+    error: 'The provider returned no response.',
+    failure: { reason: 'no_response', stage: 'provider_stream' },
+    durationMs: Date.now() - startedAt,
+    stopState: 'failed',
+    providerConversationId,
   };
 }
 
@@ -422,18 +457,24 @@ export async function queryClaudeCode(
   }
   const detection = await detectClaudeCode();
   const binaryPath = options.binaryPathOverride ?? detection.path;
-  if (!binaryPath) {
+  if (!binaryPath || (options.binaryPathOverride && !(await pathExists(binaryPath)))) {
     return {
       transport: 'claude-agent-sdk',
       ok: false,
       text: '',
+      failure: { reason: 'executable_unavailable', stage: 'provider_start' },
       error:
         'Claude Code CLI not found on PATH. Install it from https://claude.com/code, then recheck Settings.',
       durationMs: Date.now() - start,
     };
   }
 
+  let stage: NativeTurnFailure['stage'] = 'provider_start';
+  let assistantError: string | undefined;
+  let terminalFailure: { failure: NativeTurnFailure; error: string } | undefined;
+  let completedTool = false;
   const { query } = await import('@anthropic-ai/claude-agent-sdk');
+  let contextExceeded = false;
   let confinement: AgentProcessConfinement | null = null;
   try {
     confinement = await prepareManagedAgentProcessConfinement({
@@ -451,6 +492,7 @@ export async function queryClaudeCode(
     const assistantText: string[] = [];
     const resultText: string[] = [];
     let receivedResult = false;
+    let confirmedResult: string | null = null;
     const traceEvents: ProviderTraceEvent[] = [];
     const traceAdapter = new ClaudeTraceAdapter({ sdkVersion: null, cliVersion: null });
     let traceSequence = 0;
@@ -705,7 +747,12 @@ export async function queryClaudeCode(
           options.traceSink
         );
       }
+      stage = 'provider_stream';
       const m = message as {
+        subtype?: string;
+        error?: string;
+        is_error?: boolean;
+        errors?: unknown;
         type?: string;
         message?: { content?: unknown };
         result?: string;
@@ -713,6 +760,24 @@ export async function queryClaudeCode(
       };
       if (typeof m.session_id === 'string' && m.session_id.trim().length > 0) {
         providerConversationId = m.session_id.trim();
+      }
+      if (m.type === 'assistant') assistantError = m.error;
+      if (m.type === 'user' && Array.isArray(m.message?.content)) {
+        completedTool ||= m.message.content.some(
+          (block) => block?.type === 'tool_result' && !block.is_error
+        );
+      }
+      if (m.type === 'result') {
+        if (m.is_error || m.subtype?.startsWith('error_')) {
+          const detail = Array.isArray(m.errors)
+            ? m.errors.filter((e) => typeof e === 'string').join('\n')
+            : '';
+          const error = detail.trim() || m.result?.trim() || 'The Claude turn failed.';
+          terminalFailure = { failure: claudeTurnError(assistantError, error), error };
+        } else {
+          assistantError = undefined;
+          terminalFailure = undefined;
+        }
       }
       if (m.type === 'assistant' && m.message?.content) {
         const content = m.message.content as Array<{ type?: string; text?: string }>;
@@ -722,7 +787,26 @@ export async function queryClaudeCode(
           }
         }
       }
+      if (message.type === 'result') {
+        contextExceeded ||=
+          message.terminal_reason === 'prompt_too_long' ||
+          (message.is_error &&
+            (message.subtype === 'success' ? [message.result] : (message.errors ?? [])).some(
+              isProviderContextError
+            ));
+      }
       if (m.type === 'result') {
+        confirmedResult =
+          !receivedResult &&
+          message.type === 'result' &&
+          message.subtype === 'success' &&
+          message.is_error === false &&
+          typeof message.result === 'string' &&
+          (message.stop_reason == null ||
+            message.stop_reason === 'end_turn' ||
+            message.stop_reason === 'stop_sequence')
+            ? (options.emitTrace ? redactProviderSecrets(message.result) : message.result).trim()
+            : null;
         receivedResult = true;
         if (typeof m.result === 'string' && m.result.trim().length > 0) resultText.push(m.result);
       }
@@ -735,13 +819,36 @@ export async function queryClaudeCode(
         providerConversationId ?? options.providerConversationId
       );
     }
-    const failed = failedTraceEvent(traceEvents);
-    if (failed) {
+    if (!terminalFailure && assistantError) {
+      terminalFailure = {
+        failure: claudeTurnError(assistantError, ''),
+        error: 'The Claude turn failed.',
+      };
+    }
+    if (terminalFailure) {
       return {
         transport: 'claude-agent-sdk',
         ok: false,
         text: '',
-        error: failed.display.text ?? failed.display.title,
+        ...terminalFailure,
+        ...(contextExceeded ? { providerInputLimit: 'context-window' as const } : {}),
+        durationMs: Date.now() - start,
+        stopState: 'failed',
+        providerConversationId,
+      };
+    }
+    const failed = failedTraceEvent(traceEvents);
+    const failureMessage = contextExceeded
+      ? 'The request exceeds the Claude model context window.'
+      : (failed?.display.text ?? failed?.display.title);
+    if (failureMessage) {
+      return {
+        transport: 'claude-agent-sdk',
+        ...(contextExceeded ? { providerInputLimit: 'context-window' as const } : {}),
+        ok: false,
+        text: '',
+        error: failureMessage,
+        failure: claudeTurnError(assistantError, failed?.diagnostic ?? failureMessage),
         durationMs: Date.now() - start,
         stopState: 'failed',
         ...(providerConversationId ? { providerConversationId } : {}),
@@ -754,9 +861,12 @@ export async function queryClaudeCode(
         : resultText.length > 0
           ? resultText.join('\n')
           : assistantText.join('\n');
+    if (isChat && !text.trim() && !completedTool)
+      return noResponseResult('claude-agent-sdk', start, providerConversationId);
     return {
       transport: 'claude-agent-sdk',
       ok: true,
+      confirmedFinalReply: Boolean(confirmedResult) && confirmedResult === text.trim(),
       text: text.trim() || '(no text)',
       durationMs: Date.now() - start,
       stopState: 'completed',
@@ -770,11 +880,20 @@ export async function queryClaudeCode(
         providerConversationId ?? options.providerConversationId
       );
     }
+    const error = err instanceof Error ? err.message : String(err);
     return {
       transport: 'claude-agent-sdk',
       ok: false,
       text: '',
-      error: err instanceof Error ? err.message : String(err),
+      error: contextExceeded ? error : (terminalFailure?.error ?? error),
+      failure:
+        terminalFailure?.failure ??
+        (assistantError
+          ? claudeTurnError(assistantError, err instanceof Error ? err.message : '')
+          : nativeProviderError(err, stage)),
+      ...(contextExceeded || isProviderContextError(error)
+        ? { providerInputLimit: 'context-window' as const }
+        : {}),
       durationMs: Date.now() - start,
       stopState: 'failed',
       ...(providerConversationId ? { providerConversationId } : {}),
@@ -835,11 +954,12 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
   }
   const detection = await detectCodex();
   const binaryPath = options.binaryPathOverride ?? detection.path;
-  if (!binaryPath) {
+  if (!binaryPath || (options.binaryPathOverride && !(await pathExists(binaryPath)))) {
     return {
       transport: 'codex-sdk',
       ok: false,
       text: '',
+      failure: { reason: 'executable_unavailable', stage: 'provider_start' },
       error:
         'Codex CLI not found on PATH. Install with `npm i -g @openai/codex` or `brew install --cask codex`, then recheck Settings.',
       durationMs: Date.now() - start,
@@ -850,12 +970,16 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       transport: 'codex-sdk',
       ok: false,
       text: '',
+      failure: { reason: 'authentication_required', stage: 'admission' },
       error:
         'Codex is installed but not signed in. Sign in from Settings or run `codex login` in a terminal. Note: an OPENAI_API_KEY in your shell is not used for Codex — auth comes from your codex sign-in (or a key stored in the app).',
       durationMs: Date.now() - start,
     };
   }
 
+  let stage: NativeTurnFailure['stage'] = 'provider_start';
+  let streamedFailure: { failure: NativeTurnFailure; error: string } | undefined;
+  let completedTool = false;
   let codexPermissionBridge: CodexPermissionHookBridge | null = null;
   let confinement: AgentProcessConfinement | null = null;
   try {
@@ -907,6 +1031,7 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
         error: `The selected Codex model "${ignoredModelOverride}" is not available with ChatGPT-account authentication. Choose an available model or the provider default, then try again.`,
         durationMs: Date.now() - start,
         failureReason: 'admission_rejected',
+        failure: { reason: 'admission_rejected', stage: 'admission' },
       };
     }
     const { effort: effortOverride, normalizedFrom } = resolveCodexReasoningEffort(
@@ -982,6 +1107,7 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
             durationMs: Date.now() - start,
             stopState: 'failed',
             failureReason: 'admission_rejected',
+            failure: { reason: 'admission_rejected', stage: 'admission' },
           };
         }
         mcpLaunch?.assertCurrent?.();
@@ -999,6 +1125,7 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
             text: '',
             error: selectionError,
             failureReason: 'admission_rejected',
+            failure: { reason: 'admission_rejected', stage: 'admission' },
             durationMs: Date.now() - start,
             stopState: 'failed',
           };
@@ -1104,6 +1231,21 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
             : {}),
         });
         providerConversationId = result.threadId;
+        if (
+          result.failure?.reason === 'provider_cancelled' &&
+          !options.abortController?.signal.aborted
+        ) {
+          return {
+            transport: 'codex-sdk',
+            ok: false,
+            text: '',
+            error: result.error,
+            failure: result.failure,
+            durationMs: Date.now() - start,
+            stopState: 'cancelled',
+            providerConversationId,
+          };
+        }
         if (options.abortController?.signal.aborted || result.error === 'Stop requested.') {
           return stoppedResult('codex-sdk', start, providerConversationId);
         }
@@ -1113,15 +1255,20 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
             ok: false,
             text: '',
             error: result.error ?? 'The Codex turn failed.',
+            failure: result.failure ?? codexProviderError(result.error, 'provider_stream'),
+            ...(result.providerInputLimit ? { providerInputLimit: result.providerInputLimit } : {}),
             durationMs: Date.now() - start,
             stopState: 'failed',
             providerConversationId,
           };
         }
+        if (!result.text.trim() && !result.completedTool)
+          return noResponseResult('codex-sdk', start, providerConversationId);
         return {
           transport: 'codex-sdk',
           ok: true,
           text: result.text || '(no text)',
+          confirmedFinalReply: result.confirmedFinalReply,
           durationMs: Date.now() - start,
           stopState: 'completed',
           providerConversationId,
@@ -1226,6 +1373,13 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       let traceSequence = 0;
       const streamed = await thread.runStreamed(prompt, turnOptions);
       for await (const event of streamed.events) {
+        stage = 'provider_stream';
+        if (event.type === 'turn.failed') {
+          streamedFailure = { failure: codexTurnError(event.error), error: event.error.message };
+        } else if (event.type === 'turn.completed') {
+          streamedFailure = undefined;
+        }
+        if (event.type === 'item.completed') completedTool ||= codexCompletedTool(event.item);
         traceSequence = emitTraceEvent(
           traceAdapter,
           event,
@@ -1241,7 +1395,11 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
           transport: 'codex-sdk',
           ok: false,
           text: '',
-          error: failed.display.text ?? failed.display.title,
+          error: streamedFailure?.error ?? failed.display.text ?? failed.display.title,
+          failure: streamedFailure?.failure ?? codexProviderError(failed.diagnostic, stage),
+          ...(isProviderContextError(failed.diagnostic)
+            ? { providerInputLimit: 'context-window' as const }
+            : {}),
           durationMs: Date.now() - start,
           stopState: 'failed',
           ...(providerConversationId ? { providerConversationId } : {}),
@@ -1249,7 +1407,9 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       }
       result = { finalResponse: traceAdapter.extractFinalText(traceEvents) };
     } else {
-      result = await thread.run(prompt, turnOptions);
+      const turn = await thread.run(prompt, turnOptions);
+      completedTool = turn.items?.some(codexCompletedTool) ?? false;
+      result = turn;
       providerConversationId = thread.id ?? providerConversationId;
     }
     if (options.abortController?.signal.aborted) {
@@ -1261,6 +1421,8 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
         : typeof (result as { finalResponse?: unknown }).finalResponse === 'string'
           ? (result as { finalResponse: string }).finalResponse
           : JSON.stringify(result);
+    if (isChat && !text.trim() && !completedTool)
+      return noResponseResult('codex-sdk', start, providerConversationId);
     return {
       transport: 'codex-sdk',
       ok: true,
@@ -1277,8 +1439,14 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       transport: 'codex-sdk',
       ok: false,
       text: '',
-      error: err instanceof Error ? err.message : String(err),
+      error: streamedFailure?.error ?? (err instanceof Error ? err.message : String(err)),
+      failure: streamedFailure?.failure ?? codexProviderError(err, stage),
       durationMs: Date.now() - start,
+      ...(err instanceof AppServerSupervisorError && err.inputTooLarge
+        ? { providerInputLimit: 'request-size' as const }
+        : isProviderContextError(err instanceof Error ? err.message : null)
+          ? { providerInputLimit: 'context-window' as const }
+          : {}),
       stopState: 'failed',
       ...(providerConversationId ? { providerConversationId } : {}),
     };

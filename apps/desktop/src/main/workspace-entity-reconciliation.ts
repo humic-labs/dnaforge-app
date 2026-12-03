@@ -20,6 +20,7 @@ import {
   type SequencePackageDocument,
 } from '../db/sequence-package';
 import { readSequenceProductSummary } from '../db/entity-substrate/sequence-product-summary-runtime';
+import { PAGE_LOCATOR_PREFIX } from '../shared/catalog-projection-refs';
 import { contentFingerprint } from '../shared/content-fingerprint';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import {
@@ -71,6 +72,7 @@ import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scope
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { writeEntityProjectionReceiptInDb } from './entity-projection-receipt-store';
+import { seedLimsBuiltinsInDb, updateLimsEntityInsideTx } from './lims-engine-core';
 import {
   archiveLimsEntityInDb,
   getLimsRegistryPreviewInDb,
@@ -82,6 +84,8 @@ import {
 } from './lims';
 import { reconcileMolecularDocumentSourceLinksInMain } from './molecular-document-projection-authority';
 import { replaceNotebookReferenceProjectionInDb } from './notebook-reference-projection';
+import { assertOrgRegistryRecordMutationAccount } from './org-registry-record-sync';
+import { developerImportSourceRootsInDb } from './registry-source-eligibility';
 
 const EXCLUDED_DIRS = new Set(['.git', 'node_modules']);
 const MAX_DEPTH = 40;
@@ -260,7 +264,7 @@ function ensureNotebookRegisteredInLimsInTx(
     workspaceId: number | null;
   }
 ): void {
-  if (isDeveloperImportSourcePath(input.packagePath)) return;
+  if (isDeveloperImportSourcePath(input.packagePath, developerImportSourceRootsInDb(db))) return;
   const [entity] = queryLimsEntitiesInDb(db, {
     id: input.id,
     includeArchived: true,
@@ -344,14 +348,42 @@ async function reconcileNotebookFile(
 
   const outcome = runDatabase(() =>
     db.transaction(() => {
+      const locator = `${PAGE_LOCATOR_PREFIX}${id}`;
+      const previous = db
+        .prepare('SELECT locator, metadata FROM catalog_entities WHERE id = ?')
+        .get(id) as { locator: string; metadata: string | null } | undefined;
+      const metadata = previous?.metadata
+        ? JSON.parse(previous.metadata)
+        : { schema: NOTEBOOK_PACKAGE_SCHEMA };
+      if (
+        previous?.locator === `entity://notebook/${id}` &&
+        metadata?.schema === NOTEBOOK_PACKAGE_SCHEMA &&
+        readSynchronizedBase(db, sourceKey) !== null
+      ) {
+        db.prepare(
+          `UPDATE catalog_entities SET locator = @locator, storage_type = 'database'
+           WHERE id = @id AND type = 'notebook' AND workspace_id IS @workspaceId
+             AND storage_type = 'file' AND locator = @previousLocator
+             AND (@workspaceId IS NULL OR EXISTS (SELECT 1 FROM catalog_entity_files
+               WHERE entity_id = @id AND workspace_id = @workspaceId AND path = @packagePath
+                 AND file_kind = 'waypoint-notebook' AND status = 'current'))
+             AND NOT EXISTS (SELECT 1 FROM catalog_entities WHERE locator = @locator)`
+        ).run({
+          id,
+          locator,
+          previousLocator: previous.locator,
+          workspaceId: owner.id,
+          packagePath,
+        });
+      }
       const existingCatalog = registerCatalogEntityInDb(db, {
         id,
         type: 'notebook',
         name: doc.title,
-        locator: `entity://notebook/${id}`,
-        storageType: 'file',
+        locator,
+        storageType: 'database',
         workspaceRoot: owner.id != null ? workspaceRoot : null,
-        metadata: { schema: NOTEBOOK_PACKAGE_SCHEMA },
+        metadata,
       });
       if (owner.id != null) {
         bindCatalogEntityFileInDb(db, {
@@ -528,7 +560,9 @@ async function reconcileSequencePackageFile(
           actor: 'workspace-reconcile',
         });
       } else {
-        updateLimsEntityInDb(db, {
+        seedLimsBuiltinsInDb(db);
+        assertOrgRegistryRecordMutationAccount(db, { entityId: id, accountId: null });
+        updateLimsEntityInsideTx(db, {
           id,
           name: projected.name,
           fields,
@@ -981,7 +1015,8 @@ export async function reconcileWorkspaceEntitiesInMain(
   runDatabase: <T>(work: () => T) => T = (work) => work()
 ): Promise<WorkspaceEntityReconcileResponse> {
   const workspaceRoot = request.workspaceRoot;
-  if (isDeveloperImportSourcePath(workspaceRoot)) {
+  const developerRoots = runDatabase(() => developerImportSourceRootsInDb(db));
+  if (isDeveloperImportSourcePath(workspaceRoot, developerRoots)) {
     return { scanned: 0, reconciled: 0, conflicts: 0, errors: [] };
   }
 
@@ -998,7 +1033,8 @@ export async function reconcileWorkspaceEntitiesInMain(
     [];
 
   const reconcilePath = async (targetPath: string): Promise<void> => {
-    if (acceptedPaths.has(targetPath) || isDeveloperImportSourcePath(targetPath)) return;
+    if (acceptedPaths.has(targetPath) || isDeveloperImportSourcePath(targetPath, developerRoots))
+      return;
     const kind = detectAdapterKind(targetPath);
     if (!kind) return;
     result.scanned += 1;
