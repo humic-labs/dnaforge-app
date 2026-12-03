@@ -1166,6 +1166,7 @@ export const USER_MESSAGES = {
   'failure.this-organization-registry-is-unavailable-for-the-current-account':
     'This organization Registry is unavailable for the current account.',
   'failure.loading-notebooks': 'Loading notebooks…',
+  'failure.notebooks-could-not-be-loaded': 'Notebooks could not be loaded.',
   'failure.the-notebook-could-not-reload': 'The notebook could not reload.',
   'failure.could-not-open-notebook-reference': 'Could not open notebook reference.',
   'failure.the-notebook-owner-could-not-load': 'We couldn’t open this notebook. Try again.',
