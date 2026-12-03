@@ -1363,6 +1363,9 @@ export class FloatingAnnotationLabelPresenter {
         )
       : [];
     if (candidates.length === 0) {
+      performance.mark(
+        `annotation.text-counts zoom=${state.zoom} newBitmap=0 newText=0 pooled=0 retained=0 style=0 text=0 callouts=0`
+      );
       this.hideUnusedLabels();
       this._frame = this.buildFrame(path, state, preloadMargin, assignmentCache);
       return;
@@ -1412,6 +1415,13 @@ export class FloatingAnnotationLabelPresenter {
       }
     });
 
+    const activeBitmaps = this.bitmapLabelsByFeature.size;
+    const activeTexts = this.textLabelsByFeature.size;
+    const spareBitmaps = this.spareBitmapLabels.length;
+    const spareTexts = this.spareTextLabels.length;
+    let styleChanges = 0;
+    let textChanges = 0;
+    let callouts = 0;
     ptime('annotation.floating-label-text', () => {
       for (const decision of plan.decisions) {
         if (decision.status !== 'placed') continue;
@@ -1424,11 +1434,17 @@ export class FloatingAnnotationLabelPresenter {
           ? this.acquireBitmapLabel(decision.featureId, fontName)
           : this.acquireTextLabel(decision.featureId);
         this.labelsUsedThisFrame.add(decision.featureId);
-        if (textObject.text !== decision.text) textObject.text = decision.text;
+        if (textObject.text !== decision.text) {
+          textObject.text = decision.text;
+          textChanges += 1;
+        }
         const style = useBitmapText
           ? floatingLabelBitmapStyle(fontName, textColor)
           : pillLabelTextStyle(0xffffff, undefined, textColor, emphasized);
-        if (textObject.style !== style) textObject.style = style;
+        if (textObject.style !== style) {
+          textObject.style = style;
+          styleChanges += 1;
+        }
         textObject.alpha = labelAlpha;
         if (!useBitmapText) {
           const resolution = targetPillLabelTextResolution();
@@ -1440,8 +1456,17 @@ export class FloatingAnnotationLabelPresenter {
           text: decision.text,
           bounds: decision.bounds,
         });
+        callouts += 1;
       }
     });
+
+    const pooledBitmaps = spareBitmaps - this.spareBitmapLabels.length;
+    const pooledTexts = spareTexts - this.spareTextLabels.length;
+    const boundBitmaps = this.bitmapLabelsByFeature.size - activeBitmaps;
+    const boundTexts = this.textLabelsByFeature.size - activeTexts;
+    performance.mark(
+      `annotation.text-counts zoom=${state.zoom} newBitmap=${boundBitmaps - pooledBitmaps} newText=${boundTexts - pooledTexts} pooled=${pooledBitmaps + pooledTexts} retained=${callouts - boundBitmaps - boundTexts} style=${styleChanges} text=${textChanges} callouts=${callouts}`
+    );
 
     this.hideUnusedLabels();
     ptime('annotation.floating-label-receipt', () => {
