@@ -679,8 +679,24 @@ export async function declaredNativeMigrationPaths(rootDir: string): Promise<str
       if (entity.placement.kind === 'package')
         nativePackages.add(join(rootDir, entity.placement.rootRelativePath));
     }
+  } else if (manifest) {
+    const paths = manifest.entities.map((entity) => join(rootDir, entity.path));
+    const files = await Promise.all(paths.map(isDeclaredFile));
+    paths.forEach((path, index) => {
+      if (files[index]) nativeFiles.add(path);
+    });
   }
   return [...nativeFiles, ...nativePackages];
+}
+
+async function isDeclaredFile(path: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path)).isFile();
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    throw error;
+  }
 }
 
 async function isPackageRoot(
