@@ -31,7 +31,18 @@ export function createSearchWorkspaceTool(folders: readonly WorkspaceFolder[]) {
           }),
           abortSignal
         );
-        return toolSuccess({ ...result });
+        return toolSuccess({
+          ...result,
+          results: result.results.map(
+            ({ entityId, entityType, name, workspaceRoot, workspaceName }) => ({
+              entityId,
+              entityType,
+              name,
+              workspaceRoot,
+              workspaceName,
+            })
+          ),
+        });
       } catch (error) {
         return toolFailure({
           code: error instanceof WorkspaceSearchError ? error.code : 'WORKSPACE_SEARCH_FAILED',

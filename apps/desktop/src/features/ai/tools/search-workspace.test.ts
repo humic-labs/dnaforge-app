@@ -1,4 +1,6 @@
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import rendererToolManifest from '../../../../../../packages/core/agent-tools/renderer-tool-manifest.json';
 
 const native = vi.hoisted(() => ({
   select: vi.fn(),
@@ -13,6 +15,7 @@ vi.mock('../../design/public/store', () => ({
 }));
 
 import { createSearchWorkspaceTool, searchWorkspaceSchema } from './search-workspace';
+import { searchWorkspaceOutputSchema } from './native-workflow-output-schemas';
 
 const options = { toolCallId: 'workspace-search', messages: [] };
 const execute = (input: unknown) =>
@@ -46,6 +49,48 @@ describe('search_workspace adapter', () => {
       code: 'SEARCH_PROJECT_UNAVAILABLE',
       stateChanged: false,
     });
+  });
+
+  it('returns catalog hits with icon and type metadata in the advertised output contract', async () => {
+    native.select.mockImplementation(async (sql: string) => {
+      if (sql.includes('AS match_count')) return [{ match_count: 1 }];
+      if (!sql.includes('FROM catalog_entities e')) return [];
+      return [
+        {
+          entity_id: 'sequence-one',
+          entity_type: 'sequence',
+          name: 'Sample plasmid',
+          file_kind: 'genbank',
+          storage_type: 'file',
+          metadata: JSON.stringify({ classificationDecision: { molecule: 'dna' } }),
+          workspace_root: '/ws/admitted',
+          workspace_name: 'Admitted',
+          updated_at: 1,
+          icon_kind: 'sequence',
+          icon_path: 'sequences/sample.gb',
+        },
+      ];
+    });
+    const output = await execute({ query: 'sample' });
+    expect(output).toEqual({
+      ok: true,
+      query: 'sample',
+      projects: [{ name: 'Admitted', root: '/ws/admitted' }],
+      results: [
+        {
+          entityId: 'sequence-one',
+          entityType: 'sequence',
+          name: 'Sample plasmid',
+          workspaceRoot: '/ws/admitted',
+          workspaceName: 'Admitted',
+        },
+      ],
+      nextCursor: null,
+    });
+    expect(searchWorkspaceOutputSchema.safeParse(output).success).toBe(true);
+    const advertised = rendererToolManifest.tools.find((tool) => tool.name === 'search_workspace');
+    const validate = new AjvJsonSchemaValidator().getValidator(advertised!.outputSchema);
+    expect(validate({ ok: true, result: output })).toMatchObject({ valid: true });
   });
 
   it('does not retain access to a project closed after tool construction', async () => {
