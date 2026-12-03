@@ -1683,7 +1683,7 @@ describe('AgentSessionManager', () => {
   });
 
   it.each(['claude-agent-sdk', 'codex-sdk'] as const)(
-    'settles the original %s chat once from its final reply after restart',
+    'settles a legacy %s chat once from its final reply after restart',
     async (provider) => {
       for (const complete of [true, false]) {
         const db = createTestDb();
@@ -1777,6 +1777,7 @@ describe('AgentSessionManager', () => {
           cwd: null,
           workspaceGrounding: 'not-required',
         });
+        db.prepare("DELETE FROM pending_native_chat_replies WHERE session_id = 'native'").run();
         const events = () =>
           db
             .prepare('SELECT properties_json FROM analytics_event_outbox WHERE reference_id = ?')
@@ -1802,6 +1803,58 @@ describe('AgentSessionManager', () => {
         }
         db.close();
       }
+    }
+  );
+
+  it.each(['claude-agent-sdk', 'codex-sdk'] as const)(
+    'keeps the confirmed %s reply across trace loss and a second restart',
+    async (provider) => {
+      const db = createTestDb();
+      ensureSchema(db, ':memory:');
+      const answer = 'The label is [REDACTED].\n' + 'Long reply. '.repeat(300) + 'Final sentence.';
+      const query = vi.fn(async () => ({
+        ok: true,
+        text: answer,
+        confirmedFinalReply: true,
+        durationMs: 5,
+        stopState: 'completed' as const,
+      }));
+      const deps = {
+        db,
+        describeCapabilities: async () => capability(provider),
+        resolveScratchCwd: async () => '/tmp/scratch',
+        queryClaudeCode: query,
+        queryCodex: query,
+        appendShadowLedgerEvent: vi.fn(),
+      };
+      const manager = new AgentSessionManager(deps);
+      insertRunningTurn(db, 'chat', provider);
+      await manager.startSession({
+        sessionId: 'native',
+        provider,
+        conversationId: 'conversation_chat',
+        turnId: 'chat',
+        authorityProfileId: provider + ':app-supervised',
+        prompt: 'Question',
+        cwd: null,
+        workspaceGrounding: 'not-required',
+      });
+      db.prepare("DELETE FROM agent_trace_events WHERE session_id = 'native'").run();
+      db.prepare(
+        "UPDATE settings SET value = 'incomplete' WHERE key = '_native_chat_completion_metrics_v1:native'"
+      ).run();
+      for (let restart = 0; restart < 2; restart++) {
+        new AgentSessionManager(deps);
+        expect(
+          db
+            .prepare("SELECT content FROM messages WHERE turn_id = 'chat' AND role = 'assistant'")
+            .pluck()
+            .all()
+        ).toEqual([answer]);
+        expect(query).toHaveBeenCalledTimes(1);
+      }
+      expect(db.prepare('SELECT COUNT(*) FROM pending_native_chat_replies').pluck().get()).toBe(0);
+      db.close();
     }
   );
 

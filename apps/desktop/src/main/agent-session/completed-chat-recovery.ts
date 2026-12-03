@@ -43,12 +43,21 @@ function completedCodexItem(
   return items.length === 1 ? items[0] : null;
 }
 
-function finalReply(
+function legacyFinalReply(
   db: Database.Database,
   provider: NativeProvider,
-  sessionId: string,
-  terminal: { render_snapshot_json: string; sequence: number }
+  sessionId: string
 ): string | null {
+  const terminal = db
+    .prepare(
+      `
+    SELECT render_snapshot_json, sequence FROM agent_trace_events
+    WHERE session_id = ? AND provider = ? AND terminal IS NOT NULL
+    ORDER BY sequence DESC LIMIT 1
+  `
+    )
+    .get(sessionId, provider) as { render_snapshot_json: string; sequence: number } | undefined;
+  if (!terminal) return null;
   let event: unknown;
   try {
     event = JSON.parse(terminal.render_snapshot_json);
@@ -97,6 +106,11 @@ function finalReply(
     text.trim() === '(no text)'
   )
     return null;
+  return recoveredContent(text);
+}
+
+function recoveredContent(text: string | null): string | null {
+  if (!text || text.trim() === '(no text)') return null;
   const content = sanitizeAssistantArtifactMetadata(text);
   if (!content) return null;
   return claimsCompletedBiologyArtifact(content)
@@ -108,8 +122,9 @@ export function recoverCompletedNativeChatTurns(db: Database.Database, now: numb
   const turns = db
     .prepare(
       `
-    SELECT t.id, t.conversation_id, s.id AS session_id, s.provider, s.completed_at
+    SELECT t.id, t.conversation_id, s.id AS session_id, s.provider, s.completed_at, p.session_id AS pending_session_id, p.content
     FROM chat_turns t JOIN agent_sessions s ON s.turn_id = t.id
+    LEFT JOIN pending_native_chat_replies p ON p.session_id = s.id AND p.turn_id = t.id
     WHERE t.status = 'running' AND t.terminal_reason IS NULL AND t.route_kind = 'cli'
       AND s.conversation_id = t.conversation_id AND s.provider = t.transport
       AND s.provider IN ('claude-agent-sdk', 'codex-sdk')
@@ -123,18 +138,13 @@ export function recoverCompletedNativeChatTurns(db: Database.Database, now: numb
     session_id: string;
     provider: NativeProvider;
     completed_at: number;
+    pending_session_id: string | null;
+    content: string | null;
   }>;
   for (const turn of turns) {
-    const terminal = db
-      .prepare(
-        `SELECT render_snapshot_json, sequence FROM agent_trace_events
-      WHERE session_id = ? AND provider = ? AND terminal IS NOT NULL
-      ORDER BY sequence DESC LIMIT 1`
-      )
-      .get(turn.session_id, turn.provider) as
-      | { render_snapshot_json: string; sequence: number }
-      | undefined;
-    const content = terminal ? finalReply(db, turn.provider, turn.session_id, terminal) : null;
+    const content = turn.pending_session_id
+      ? recoveredContent(turn.content)
+      : legacyFinalReply(db, turn.provider, turn.session_id);
     commitChatTurnTerminalStateInDb(
       db,
       {

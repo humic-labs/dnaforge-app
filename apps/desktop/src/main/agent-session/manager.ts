@@ -123,6 +123,7 @@ type QueryExecutor = (
 ) => Promise<{
   ok: boolean;
   text: string;
+  confirmedFinalReply?: boolean;
   error?: string;
   failure?: NativeTurnFailure;
   failureReason?: 'admission_rejected';
@@ -1021,7 +1022,8 @@ export class AgentSessionManager {
           completedWorkspaceToolCount: new Set(workspaceProvenance.completedWorkspaceTools).size,
           hadWorkspaceContext: Boolean(request.cwd?.trim()),
           continuation: Boolean(request.continuationPrompt),
-        }
+        },
+        ok && result.confirmedFinalReply ? result.text.trim() : null
       );
       const userError = ok
         ? undefined
@@ -1274,7 +1276,8 @@ export class AgentSessionManager {
     status: AgentSessionTerminalStatus,
     terminalReason: string | null,
     providerConversationId: string | null,
-    telemetry: Omit<LocalAiTurnTerminalInput, 'sessionId' | 'status'>
+    telemetry: Omit<LocalAiTurnTerminalInput, 'sessionId' | 'status'>,
+    confirmedReply: string | null = null
   ): void {
     const now = this.now();
     const properties = buildLocalAiTurnFinished({ sessionId, status, ...telemetry });
@@ -1315,6 +1318,18 @@ export class AgentSessionManager {
             status === 'failed' ? nativeFailureMessage(telemetry.failure) : null,
             telemetry.actionId
           );
+      }
+      if (status === 'completed' && telemetry.provider !== 'grok-acp' && telemetry.actionId) {
+        this.db
+          .prepare(
+            `
+          INSERT INTO pending_native_chat_replies(session_id, turn_id, content)
+          SELECT s.id, t.id, ? FROM agent_sessions s JOIN chat_turns t ON t.id = s.turn_id
+          WHERE s.id = ? AND t.id = ? AND s.conversation_id = t.conversation_id
+            AND t.status = 'running' AND t.route_kind = 'cli' AND t.transport = s.provider
+        `
+          )
+          .run(confirmedReply || null, sessionId, telemetry.actionId);
       }
       if (deferNativeChatMetrics(this.db, { ...telemetry, status, sessionId }, now)) return;
       putAnalyticsOutboxEvent(this.db, {
