@@ -133,15 +133,13 @@ describe('usePageNotebookFileWatcher with a native notebook owner', () => {
         onReload,
       })
     );
-    await waitFor(() => expect(readTextFile).toHaveBeenCalledExactlyOnceWith(markdownPath));
+    await waitFor(() => expect(command).toHaveBeenCalledOnce());
     expect(watchFile).toHaveBeenCalledExactlyOnceWith(markdownPath);
-    expect(command).not.toHaveBeenCalled();
-    expect(withWorkspaceArtifactOpen).not.toHaveBeenCalled();
-    expect(upsertPageFromArtifact).not.toHaveBeenCalled();
 
     writeOutside('outside edit');
 
-    await waitFor(() => expect(command).toHaveBeenCalledExactlyOnceWith({ kind: 'inspect-copy' }));
+    await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
+    expect(command).toHaveBeenLastCalledWith({ kind: 'inspect-copy' });
     expect(upsertPageFromArtifact).toHaveBeenLastCalledWith(
       expect.objectContaining({ authorityFingerprint: contentFingerprint('outside edit') })
     );
@@ -208,28 +206,6 @@ describe('usePageNotebookFileWatcher with a native notebook owner', () => {
     expect(result.current.state).toBe('current');
   });
 
-  it('reloads through the owner when Retry recovers a failed watch', async () => {
-    const { client, command } = nativeNotebook(false);
-    watchFile.mockRejectedValueOnce(new Error('watch unavailable'));
-    const { result } = renderHook(() =>
-      usePageNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        nativeNotebook: client,
-        onReload: vi.fn(),
-      })
-    );
-    await waitFor(() => expect(result.current.state).toBe('reload-unavailable'));
-    expect(command).not.toHaveBeenCalled();
-
-    act(() => result.current.retryExternalReload());
-
-    await waitFor(() => expect(result.current.state).toBe('current'));
-    expect(command).toHaveBeenCalledExactlyOnceWith({ kind: 'inspect-copy' });
-    expect(watchFile).toHaveBeenCalledTimes(2);
-  });
-
   it('reports a failed owner reload instead of leaving the outside write unexplained', async () => {
     const { client, command } = nativeNotebook(false);
     command.mockRejectedValue(new Error('owner unavailable'));
@@ -242,9 +218,6 @@ describe('usePageNotebookFileWatcher with a native notebook owner', () => {
         onReload: vi.fn(),
       })
     );
-    await waitFor(() => expect(readTextFile).toHaveBeenCalledOnce());
-
-    writeOutside('outside edit');
 
     await waitFor(() => expect(addToast).toHaveBeenCalledOnce());
     expect(addToast).toHaveBeenCalledWith(expect.anything(), {

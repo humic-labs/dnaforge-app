@@ -29,7 +29,6 @@ interface UseNotebookFileWatcherInput {
   workspaceRoot: string | null;
   isDirty: boolean;
   enabled?: boolean;
-  reloadOnOpen?: boolean;
   onReload?: (content: JSONContent) => void;
   onKeepLocal?: (expectedCanonicalFingerprint: string) => Promise<void>;
 }
@@ -71,7 +70,6 @@ export function useNotebookFileWatcher({
   workspaceRoot,
   isDirty,
   enabled = true,
-  reloadOnOpen = true,
   onReload,
   onKeepLocal,
 }: UseNotebookFileWatcherInput): NotebookFileWatcherResult {
@@ -94,7 +92,6 @@ export function useNotebookFileWatcher({
   const generationRef = useRef(0);
   const localEditGenerationRef = useRef(0);
   const reloadQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const reloadOnOpenRef = useRef(reloadOnOpen);
   const reinspectPendingRef = useRef<(() => void) | null>(null);
   const subscribeGeneration = useCallback(
     (listener: () => void) => (enabled ? subscribeToReferenceGeneration(listener) : () => {}),
@@ -107,7 +104,6 @@ export function useNotebookFileWatcher({
   onReloadRef.current = onReload;
   onKeepLocalRef.current = onKeepLocal;
   workspaceRootRef.current = workspaceRoot;
-  reloadOnOpenRef.current = reloadOnOpen;
 
   useEffect(() => {
     if (!enabled) return;
@@ -340,9 +336,8 @@ export function useNotebookFileWatcher({
       const fingerprint = await readFingerprint();
       if (!isCurrent()) return;
       baselineFingerprintRef.current = fingerprint;
-      if (!isDirtyRef.current) {
-        if (reloadOnOpenRef.current || reloadFailureOperationRef.current) await reloadFromDisk();
-      } else if (reloadFailureOperationRef.current) await inspectDiskChange(true);
+      if (!isDirtyRef.current) await reloadFromDisk();
+      else if (reloadFailureOperationRef.current) await inspectDiskChange(true);
     })().catch((error) => notifyFailure(error, watchReady.current ? 'reload' : 'watch'));
 
     const unsubscribe = platform().on('file-changed', (...args: unknown[]) => {

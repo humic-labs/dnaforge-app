@@ -27,7 +27,6 @@ export function usePageNotebookFileWatcher({
     pageId,
     workspaceRoot,
     isDirty,
-    reloadOnOpen: !nativeNotebook,
     onKeepLocal: nativeNotebook
       ? async (expectedCanonicalFingerprint) => {
           await nativeNotebook.command({ kind: 'keep-local', expectedCanonicalFingerprint });
