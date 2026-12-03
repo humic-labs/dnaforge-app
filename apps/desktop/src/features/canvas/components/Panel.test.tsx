@@ -609,6 +609,93 @@ describe('Panel', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 
+    it('returns to the previously active tab when a multi-tab close is cancelled', async () => {
+      const dirtyDraft = createTab({
+        id: 'dirty-draft',
+        entityId: '/path/to/draft.txt',
+        label: 'draft.txt',
+        isDirty: true,
+      });
+      const activeDocument = createTab({
+        id: 'active-document',
+        entityId: '/path/to/active.txt',
+        label: 'active.txt',
+      });
+      const panel = createPanel({
+        tabs: [dirtyDraft, activeDocument],
+        activeTabId: activeDocument.id,
+      });
+      renderPanel(panel, true);
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent('artifact-document-close-request', {
+            detail: { panelId: panel.id, tabIds: panel.tabs.map((tab) => tab.id) },
+          })
+        );
+      });
+
+      expect(await screen.findByRole('dialog')).toHaveTextContent('draft.txt');
+      expect(canvasRuntime.panels[panel.id].activeTabId).toBe(dirtyDraft.id);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      expect(canvasRuntime.panels[panel.id].activeTabId).toBe(activeDocument.id);
+      expect(mockSetActiveTab).toHaveBeenLastCalledWith(panel.id, activeDocument.id);
+      expect(mockCloseTab).not.toHaveBeenCalled();
+    });
+
+    it('keeps a dirty tab active when its own close is cancelled', async () => {
+      const otherDocument = createTab({ id: 'other-document', entityId: '/path/to/other.txt' });
+      const dirtyTab = createTab({ isDirty: true });
+      const panel = createPanel({ tabs: [otherDocument, dirtyTab], activeTabId: dirtyTab.id });
+      renderPanel(panel, true);
+
+      fireEvent.click(screen.getByTestId('tab-close-tab-1'));
+      expect(await screen.findByRole('dialog')).toHaveTextContent('file.ts');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      expect(canvasRuntime.panels[panel.id].activeTabId).toBe(dirtyTab.id);
+      expect(mockSetActiveTab).not.toHaveBeenCalledWith(panel.id, otherDocument.id);
+    });
+
+    it('stays on the dirty tab when its save fails during a multi-tab close', async () => {
+      const dirtyDraft = createTab({
+        id: 'dirty-draft',
+        entityId: '/path/to/draft.txt',
+        label: 'draft.txt',
+        isDirty: true,
+      });
+      const activeDocument = createTab({
+        id: 'active-document',
+        entityId: '/path/to/active.txt',
+        label: 'active.txt',
+      });
+      const panel = createPanel({
+        tabs: [dirtyDraft, activeDocument],
+        activeTabId: activeDocument.id,
+      });
+      renderPanel(panel, true);
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent('artifact-document-close-request', {
+            detail: { panelId: panel.id, tabIds: panel.tabs.map((tab) => tab.id) },
+          })
+        );
+      });
+      expect(await screen.findByRole('dialog')).toHaveTextContent('draft.txt');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await act(async () => {
+        completeSave({ kind: 'file', filePath: dirtyDraft.entityId, success: false });
+      });
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      expect(canvasRuntime.panels[panel.id].activeTabId).toBe(dirtyDraft.id);
+      expect(mockCloseTab).not.toHaveBeenCalled();
+    });
+
     it('closes tab after its save promise succeeds', async () => {
       const dirtyTab = createTab({
         isDirty: true,
