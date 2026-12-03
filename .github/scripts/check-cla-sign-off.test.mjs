@@ -24,7 +24,10 @@ function makeRepo(t) {
   git('config', 'user.email', 'fixture@example.invalid');
   git('config', 'commit.gpgsign', 'false');
   git('config', 'core.hooksPath', path.join(cwd, 'empty-hooks'));
-  const commit = (file, { name, email, committerName = name, committerEmail = email, signed = false, message = file }) => {
+  const commit = (
+    file,
+    { name, email, committerName = name, committerEmail = email, signed = false, message = file }
+  ) => {
     writeFileSync(path.join(cwd, file), `${file}-${Math.random()}`);
     git('add', file);
     git(
@@ -38,22 +41,18 @@ function makeRepo(t) {
       message
     );
     if (committerName !== name || committerEmail !== email) {
-      execFileSync(
-        'git',
-        ['commit', '--amend', '--no-edit'],
-        {
-          cwd,
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'pipe'],
-          env: {
-            ...process.env,
-            GIT_AUTHOR_NAME: name,
-            GIT_AUTHOR_EMAIL: email,
-            GIT_COMMITTER_NAME: committerName,
-            GIT_COMMITTER_EMAIL: committerEmail,
-          },
-        }
-      );
+      execFileSync('git', ['commit', '--amend', '--no-edit'], {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: name,
+          GIT_AUTHOR_EMAIL: email,
+          GIT_COMMITTER_NAME: committerName,
+          GIT_COMMITTER_EMAIL: committerEmail,
+        },
+      });
     }
     return git('rev-parse', 'HEAD');
   };
@@ -66,23 +65,25 @@ function makeRepo(t) {
   return { cwd, git, base, commit };
 }
 
-function repoResponse(object) {
-  return {
-    data: {
-      repository: {
-        databaseId: CANONICAL_REPOSITORY_ID,
-        nameWithOwner: CANONICAL_REPOSITORY,
-        object,
-      },
-    },
+function makeRestApi(commitsMap, pullsMap = {}) {
+  return async (route) => {
+    const pullsMatch = /^repos\/humic-labs\/dnaforge-app\/commits\/([a-f0-9]{40})\/pulls/u.exec(
+      route
+    );
+    if (pullsMatch) return pullsMap[pullsMatch[1]] ?? [];
+    const commitMatch = /^repos\/humic-labs\/dnaforge-app\/commits\/([a-f0-9]{40})$/u.exec(route);
+    if (commitMatch && commitsMap[commitMatch[1]]) return commitsMap[commitMatch[1]];
+    throw new Error(`Unexpected route ${route}`);
   };
 }
 
-test('same-repo internal PR detection refuses forks and external associations', () => {
+const canonicalRepo = { id: CANONICAL_REPOSITORY_ID, full_name: CANONICAL_REPOSITORY };
+
+test('same-repo internal PR detection accepts private org members and refuses forks', () => {
   const baseEvent = {
-    repository: { id: CANONICAL_REPOSITORY_ID, full_name: CANONICAL_REPOSITORY },
+    repository: canonicalRepo,
     pull_request: {
-      author_association: 'MEMBER',
+      author_association: 'CONTRIBUTOR',
       base: { repo: { id: CANONICAL_REPOSITORY_ID } },
       head: { repo: { id: CANONICAL_REPOSITORY_ID } },
     },
@@ -98,7 +99,7 @@ test('same-repo internal PR detection refuses forks and external associations', 
   assert.equal(
     isSameRepoInternalPullRequest({
       ...baseEvent,
-      pull_request: { ...baseEvent.pull_request, author_association: 'CONTRIBUTOR' },
+      pull_request: { ...baseEvent.pull_request, base: { repo: { id: 999 } } },
     }),
     false
   );
@@ -123,20 +124,24 @@ test('internal authors are accepted on same-repo PRs but rejected when spoofed o
     signed: true,
   });
   const commits = readCommits(r.base, externalSigned, { cwd: r.cwd });
-  const graphql = async ({ variables }) =>
-    repoResponse({
-      oid: variables.oid,
-      author:
-        variables.oid === internalCommit
-          ? { email: '23063109+pnciaccia@users.noreply.github.com', user: { login: 'pnciaccia' } }
-          : { email: 'outside@example.invalid', user: { login: 'outside-user' } },
-      signature: null,
-      associatedPullRequests: { nodes: [] },
-    });
+  const api = makeRestApi({
+    [internalCommit]: {
+      sha: internalCommit,
+      author: { id: 23063109, login: 'pnciaccia' },
+      committer: { id: 23063109, login: 'pnciaccia' },
+      commit: { verification: { verified: false, reason: 'unsigned' } },
+    },
+    [externalUnsigned]: {
+      sha: externalUnsigned,
+      author: { id: 999999, login: 'outside-user' },
+      committer: { id: 999999, login: 'outside-user' },
+      commit: { verification: { verified: false, reason: 'unsigned' } },
+    },
+  });
 
   const internalMissing = await resolveUnsignedCommits(commits, {
     cwd: r.cwd,
-    graphql,
+    api,
     sameRepoInternal: true,
   });
   assert.deepEqual(
@@ -146,7 +151,7 @@ test('internal authors are accepted on same-repo PRs but rejected when spoofed o
 
   const forkMissing = await resolveUnsignedCommits(commits, {
     cwd: r.cwd,
-    graphql,
+    api,
     sameRepoInternal: false,
   });
   assert.deepEqual(
@@ -173,7 +178,7 @@ test('GitHub-signed dev squash and recursive staging promotion merge pass when t
     'user.email=hassaan@dnaforge.com',
     'commit',
     '-m',
-    'fix: feature (#318)\n\nSigned-off-by: Peter Ciaccia <23063109+pnciaccia@users.noreply.github.com>'
+    'fix: feature (#318)'
   );
   const squashed = r.git('rev-parse', 'HEAD');
 
@@ -191,65 +196,48 @@ test('GitHub-signed dev squash and recursive staging promotion merge pass when t
   );
   const stagingMerge = r.git('rev-parse', 'HEAD');
 
-  const graphql = async ({ variables }) => {
-    if (variables.oid === squashed) {
-      return repoResponse({
-        oid: squashed,
-        author: { email: 'hassaan@dnaforge.com', user: { login: 'hassaan-dnaforge' } },
-        signature: {
-          isValid: true,
-          state: 'VALID',
-          wasSignedByGitHub: true,
-          signer: { login: 'web-flow' },
+  const api = makeRestApi(
+    {
+      [squashed]: {
+        sha: squashed,
+        author: { id: 292275845, login: 'hassaan-dnaforge' },
+        committer: { id: 19864447, login: 'web-flow' },
+        commit: { verification: { verified: true, reason: 'valid' } },
+      },
+      [stagingMerge]: {
+        sha: stagingMerge,
+        author: { id: 292275845, login: 'hassaan-dnaforge' },
+        committer: { id: 19864447, login: 'web-flow' },
+        commit: { verification: { verified: true, reason: 'valid' } },
+      },
+    },
+    {
+      [squashed]: [
+        {
+          number: 318,
+          state: 'closed',
+          merged_at: '2026-12-03T21:00:00Z',
+          merge_commit_sha: squashed,
+          base: { ref: 'dev', repo: canonicalRepo },
+          head: { sha: original, repo: canonicalRepo },
         },
-        associatedPullRequests: {
-          nodes: [
-            {
-              number: 318,
-              state: 'MERGED',
-              authorAssociation: 'MEMBER',
-              baseRefName: 'dev',
-              headRefName: 'feature-318',
-              headRefOid: original,
-              headRepository: { nameWithOwner: CANONICAL_REPOSITORY },
-              mergeCommit: { oid: squashed },
-            },
-          ],
+      ],
+      [stagingMerge]: [
+        {
+          number: 400,
+          state: 'closed',
+          merged_at: '2026-12-03T22:00:00Z',
+          merge_commit_sha: stagingMerge,
+          base: { ref: 'staging', repo: canonicalRepo },
+          head: { sha: squashed, repo: canonicalRepo },
         },
-      });
+      ],
     }
-    if (variables.oid === stagingMerge) {
-      return repoResponse({
-        oid: stagingMerge,
-        author: { email: 'hassaan@dnaforge.com', user: { login: 'hassaan-dnaforge' } },
-        signature: {
-          isValid: true,
-          state: 'VALID',
-          wasSignedByGitHub: true,
-          signer: { login: 'web-flow' },
-        },
-        associatedPullRequests: {
-          nodes: [
-            {
-              number: 400,
-              state: 'MERGED',
-              authorAssociation: 'MEMBER',
-              baseRefName: 'staging',
-              headRefName: 'dev',
-              headRefOid: squashed,
-              headRepository: { nameWithOwner: CANONICAL_REPOSITORY },
-              mergeCommit: { oid: stagingMerge },
-            },
-          ],
-        },
-      });
-    }
-    return repoResponse(null);
-  };
+  );
 
   const missing = await resolveUnsignedCommits(readCommits(r.base, stagingMerge, { cwd: r.cwd }), {
     cwd: r.cwd,
-    graphql,
+    api,
     fetchHead: () => {},
     sameRepoInternal: true,
   });
@@ -277,46 +265,40 @@ test('generated packaging verification fails closed on tampered tree, invalid si
   );
   const forkSquash = r.git('rev-parse', 'HEAD');
 
-  const forkGraphql = async ({ variables }) => {
-    if (variables.oid === forkSquash) {
-      return repoResponse({
-        oid: forkSquash,
-        author: { email: 'hassaan@dnaforge.com', user: { login: 'hassaan-dnaforge' } },
-        signature: {
-          isValid: true,
-          state: 'VALID',
-          wasSignedByGitHub: true,
-          signer: { login: 'web-flow' },
+  const forkApi = makeRestApi(
+    {
+      [forkSquash]: {
+        sha: forkSquash,
+        author: { id: 292275845, login: 'hassaan-dnaforge' },
+        committer: { id: 19864447, login: 'web-flow' },
+        commit: { verification: { verified: true, reason: 'valid' } },
+      },
+      [forkUnsigned]: {
+        sha: forkUnsigned,
+        author: { id: 999999, login: 'outside-user' },
+        committer: { id: 999999, login: 'outside-user' },
+        commit: { verification: { verified: false, reason: 'unsigned' } },
+      },
+    },
+    {
+      [forkSquash]: [
+        {
+          number: 500,
+          state: 'closed',
+          merged_at: '2026-12-03T21:00:00Z',
+          merge_commit_sha: forkSquash,
+          base: { ref: 'dev', repo: canonicalRepo },
+          head: { sha: forkUnsigned, repo: { id: 9999, full_name: 'outside/dnaforge-app' } },
         },
-        associatedPullRequests: {
-          nodes: [
-            {
-              number: 500,
-              state: 'MERGED',
-              authorAssociation: 'FIRST_TIME_CONTRIBUTOR',
-              baseRefName: 'dev',
-              headRefName: 'fork-pr',
-              headRefOid: forkUnsigned,
-              headRepository: { nameWithOwner: 'outside/dnaforge-app' },
-              mergeCommit: { oid: forkSquash },
-            },
-          ],
-        },
-      });
+      ],
     }
-    return repoResponse({
-      oid: forkUnsigned,
-      author: { email: 'outside@example.invalid', user: { login: 'outside-user' } },
-      signature: null,
-      associatedPullRequests: { nodes: [] },
-    });
-  };
+  );
 
   const forkMissing = await resolveUnsignedCommits(
     readCommits(r.base, forkSquash, { cwd: r.cwd }),
     {
       cwd: r.cwd,
-      graphql: forkGraphql,
+      api: forkApi,
       fetchHead: () => {},
       sameRepoInternal: true,
     }
@@ -347,37 +329,34 @@ test('generated packaging verification fails closed on tampered tree, invalid si
   );
   const tampered = r.git('rev-parse', 'HEAD');
 
-  const tamperedGraphql = async () =>
-    repoResponse({
-      oid: tampered,
-      author: { email: 'hassaan@dnaforge.com', user: { login: 'hassaan-dnaforge' } },
-      signature: {
-        isValid: true,
-        state: 'VALID',
-        wasSignedByGitHub: true,
-        signer: { login: 'web-flow' },
+  const tamperedApi = makeRestApi(
+    {
+      [tampered]: {
+        sha: tampered,
+        author: { id: 292275845, login: 'hassaan-dnaforge' },
+        committer: { id: 19864447, login: 'web-flow' },
+        commit: { verification: { verified: true, reason: 'valid' } },
       },
-      associatedPullRequests: {
-        nodes: [
-          {
-            number: 501,
-            state: 'MERGED',
-            authorAssociation: 'MEMBER',
-            baseRefName: 'dev',
-            headRefName: 'tampered-orig',
-            headRefOid: signedOrig,
-            headRepository: { nameWithOwner: CANONICAL_REPOSITORY },
-            mergeCommit: { oid: tampered },
-          },
-        ],
-      },
-    });
+    },
+    {
+      [tampered]: [
+        {
+          number: 501,
+          state: 'closed',
+          merged_at: '2026-12-03T21:00:00Z',
+          merge_commit_sha: tampered,
+          base: { ref: 'dev', repo: canonicalRepo },
+          head: { sha: signedOrig, repo: canonicalRepo },
+        },
+      ],
+    }
+  );
 
   const tamperedMissing = await resolveUnsignedCommits(
     readCommits(r.base, tampered, { cwd: r.cwd }),
     {
       cwd: r.cwd,
-      graphql: tamperedGraphql,
+      api: tamperedApi,
       fetchHead: () => {},
       sameRepoInternal: true,
     }
@@ -421,8 +400,7 @@ test('merge queue treats same-repo internal PRs as internal while enforcing CLA 
         headRefOid: internalHead,
         baseRefOid: r.base,
         baseRefName: 'dev',
-        authorAssociation: 'MEMBER',
-        headRepository: { nameWithOwner: CANONICAL_REPOSITORY },
+        headRepository: { databaseId: CANONICAL_REPOSITORY_ID, nameWithOwner: CANONICAL_REPOSITORY },
       },
     },
     {
@@ -435,22 +413,26 @@ test('merge queue treats same-repo internal PRs as internal while enforcing CLA 
         headRefOid: spoofedForkHead,
         baseRefOid: r.base,
         baseRefName: 'dev',
-        authorAssociation: 'FIRST_TIME_CONTRIBUTOR',
-        headRepository: { nameWithOwner: 'outside/dnaforge-app' },
+        headRepository: { databaseId: 9999, nameWithOwner: 'outside/dnaforge-app' },
       },
     },
   ];
   const commits = queueContributionCommits(r.base, q2, { cwd: r.cwd, entries });
-  const missing = await unresolvedQueueCommits(commits, {
-    cwd: r.cwd,
-    graphql: async ({ variables }) =>
-      repoResponse({
-        oid: variables.oid,
-        author: { email: '23063109+pnciaccia@users.noreply.github.com', user: { login: 'pnciaccia' } },
-        signature: null,
-        associatedPullRequests: { nodes: [] },
-      }),
+  const api = makeRestApi({
+    [internalHead]: {
+      sha: internalHead,
+      author: { id: 23063109, login: 'pnciaccia' },
+      committer: { id: 23063109, login: 'pnciaccia' },
+      commit: { verification: { verified: false, reason: 'unsigned' } },
+    },
+    [spoofedForkHead]: {
+      sha: spoofedForkHead,
+      author: { id: 23063109, login: 'pnciaccia' },
+      committer: { id: 23063109, login: 'pnciaccia' },
+      commit: { verification: { verified: false, reason: 'unsigned' } },
+    },
   });
+  const missing = await unresolvedQueueCommits(commits, { cwd: r.cwd, api });
   assert.deepEqual(
     missing.map((c) => c.sha),
     [spoofedForkHead]
@@ -488,20 +470,36 @@ test('internal same-repo PR still rejects mixed-origin commits with unsigned ext
   });
 
   const commits = readCommits(r.base, internalCoAuthor, { cwd: r.cwd });
+  const api = makeRestApi({
+    [mixedUnsigned]: {
+      sha: mixedUnsigned,
+      author: { id: 23063109, login: 'pnciaccia' },
+      committer: { id: 23063109, login: 'pnciaccia' },
+      commit: { verification: { verified: false, reason: 'unsigned' } },
+    },
+    [mixedSigned]: {
+      sha: mixedSigned,
+      author: { id: 23063109, login: 'pnciaccia' },
+      committer: { id: 23063109, login: 'pnciaccia' },
+      commit: { verification: { verified: false, reason: 'unsigned' } },
+    },
+    [externalCommitter]: {
+      sha: externalCommitter,
+      author: { id: 23063109, login: 'pnciaccia' },
+      committer: { id: 999999, login: 'outside-user' },
+      commit: { verification: { verified: false, reason: 'unsigned' } },
+    },
+    [internalCoAuthor]: {
+      sha: internalCoAuthor,
+      author: { id: 23063109, login: 'pnciaccia' },
+      committer: { id: 23063109, login: 'pnciaccia' },
+      commit: { verification: { verified: false, reason: 'unsigned' } },
+    },
+  });
   const missing = await resolveUnsignedCommits(commits, {
     cwd: r.cwd,
     sameRepoInternal: true,
-    graphql: async ({ variables }) =>
-      repoResponse({
-        oid: variables.oid,
-        author: { email: '23063109+pnciaccia@users.noreply.github.com', user: { login: 'pnciaccia' } },
-        committer:
-          variables.oid === externalCommitter
-            ? { email: 'outside@example.invalid', user: { login: 'outside-user' } }
-            : { email: '23063109+pnciaccia@users.noreply.github.com', user: { login: 'pnciaccia' } },
-        signature: null,
-        associatedPullRequests: { nodes: [] },
-      }),
+    api,
   });
   assert.deepEqual(
     new Set(missing.map((c) => c.sha)),
