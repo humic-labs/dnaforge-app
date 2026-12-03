@@ -15,6 +15,7 @@ export interface WorkspaceFolder {
   name: string;
   addedAt: number;
   mountRequest?: number;
+  mountedAliases?: string[];
   pinned?: boolean;
 }
 

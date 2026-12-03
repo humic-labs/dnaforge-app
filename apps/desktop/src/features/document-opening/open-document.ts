@@ -289,6 +289,7 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
       const resolution = await resolveFilesystemDocumentTarget(
         request.target,
         platform().fs,
+        useWorkspaceStore.getState().folders,
         request.signal,
         previewLargeFastq
       ).catch(async (error) => {
