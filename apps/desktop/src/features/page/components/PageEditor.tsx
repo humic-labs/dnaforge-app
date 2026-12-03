@@ -128,7 +128,7 @@ export function PageEditor({ pageId, canvasTabId }: PageEditorProps) {
       >
         <p>
           {error
-            ? toUserMessage(error, 'failure.loading-notebooks')
+            ? toUserMessage(error, 'failure.notebooks-could-not-be-loaded')
             : userMessage('failure.loading-notebooks')}
         </p>
         {error && (
