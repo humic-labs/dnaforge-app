@@ -54,9 +54,22 @@ export function isProjectMocloKitDefinitionPath(projectRoot: string, path: strin
   );
 }
 
+const APP_PROJECT_RECORD_DIRECTORIES = [
+  ['.waypoint', 'sheet-sync'],
+  ['.waypoint', 'import-sets'],
+] as const;
+
+export function isAppProjectRecordPath(projectRoot: string, path: string): boolean {
+  return APP_PROJECT_RECORD_DIRECTORIES.some((segments) => {
+    const directory = join(projectRoot, ...segments);
+    return isPathInsideBoundary(path, directory) && !isPathInsideBoundary(directory, path);
+  });
+}
+
 export interface ProjectFilesystemMutationOptions {
   readonly allowedExtraRoots?: readonly string[];
   readonly allowMocloKitDefinitions?: boolean;
+  readonly allowAppProjectRecords?: boolean;
 }
 
 export async function resolveProjectRootInMain(
@@ -388,6 +401,7 @@ export async function assertProjectFilesystemMutationAllowed(
     for (const owner of owners) {
       if (options?.allowMocloKitDefinitions && isProjectMocloKitDefinitionPath(owner.root, path))
         continue;
+      if (options?.allowAppProjectRecords && isAppProjectRecordPath(owner.root, path)) continue;
       for (const protectedPath of projectProtectedPaths(owner.root)) {
         const canonical = workspaceMutationRootIdentity(protectedPath);
         if (isPathInsideBoundary(path, canonical) || isPathInsideBoundary(canonical, path)) deny();

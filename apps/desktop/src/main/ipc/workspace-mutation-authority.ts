@@ -38,6 +38,7 @@ interface DeclaredRendererWorkspaceMutationInput<T> {
   operation: (lease?: () => void) => Promise<T>;
   fileWrite?: boolean;
   allowMocloKitDefinitions?: boolean;
+  allowAppProjectRecords?: boolean;
 }
 
 export async function withDeclaredRendererWorkspaceMutation<T>(
@@ -139,7 +140,10 @@ export async function assertUnversionedRendererFilesystemMutationAllowed(
   db: Database.Database,
   ownerId: number,
   paths: readonly string[],
-  options?: Pick<ProjectFilesystemMutationOptions, 'allowMocloKitDefinitions'>
+  options?: Pick<
+    ProjectFilesystemMutationOptions,
+    'allowMocloKitDefinitions' | 'allowAppProjectRecords'
+  >
 ): Promise<void> {
   await assertScientificFilesystemMutationAllowed(db, ownerId, paths);
   await assertProjectFilesystemMutationAllowed(db, paths, undefined, options);
@@ -165,7 +169,10 @@ export function withDeclaredRendererFilesystemMutation<T>(
         input.db,
         input.ownerId,
         input.mutationPaths ?? [input.workspaceRoot],
-        { allowMocloKitDefinitions: input.allowMocloKitDefinitions }
+        {
+          allowMocloKitDefinitions: input.allowMocloKitDefinitions,
+          allowAppProjectRecords: input.allowAppProjectRecords,
+        }
       );
       return input.operation();
     },

@@ -178,6 +178,47 @@ describe('managed project root identity', () => {
     );
   });
 
+  it('allows spreadsheet and import-set records only when asked and still refuses project identity', async () => {
+    const repo = join(root, 'sheet-project');
+    await mkdir(join(repo, '.git'), { recursive: true });
+    db.prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)').run(
+      'sheet',
+      repo,
+      '6b0f2c47-5f0e-4d1e-9a3b-0d3c1a2b5010'
+    );
+    const records = [
+      join(repo, '.waypoint/sheet-sync/d788e456-ebdf-4672-818c-d5e6a1ff99b4.json'),
+      join(repo, '.waypoint/sheet-sync/snapshots/abc123.json'),
+      join(repo, '.waypoint/import-sets/import-set-abc/manifest.json'),
+      join(repo, '.waypoint/import-sets/import-set-abc/source/0123456789ab-primers.xlsx'),
+    ];
+    const allow = { allowAppProjectRecords: true };
+
+    for (const record of records) {
+      await expect(
+        assertProjectFilesystemMutationAllowed(db, [record], managedRootDir, allow)
+      ).resolves.toBeUndefined();
+      await expect(
+        assertProjectFilesystemMutationAllowed(db, [record], managedRootDir)
+      ).rejects.toThrow('PROJECT_FILESYSTEM_AUTHORITY_REQUIRED');
+    }
+    for (const refused of [
+      '.waypoint',
+      '.waypoint/sheet-sync',
+      '.waypoint/import-sets',
+      '.waypoint/forged-identity',
+      '.waypoint/lims/manifest.json',
+      '.git/config',
+      '.dnaforge-workspace.json',
+      '.forge/project.json',
+      '.dnaforge/sheet-sync/connection.json',
+    ]) {
+      await expect(
+        assertProjectFilesystemMutationAllowed(db, [join(repo, refused)], managedRootDir, allow)
+      ).rejects.toThrow('PROJECT_FILESYSTEM_AUTHORITY_REQUIRED');
+    }
+  });
+
   it('denies ungranted filesystem mutations outside registered projects and app scratch roots', async () => {
     const unregisteredHomeFile = join(electronPaths.home, 'unregistered-note.txt');
     await expect(

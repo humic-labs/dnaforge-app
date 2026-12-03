@@ -196,6 +196,7 @@ export function registerFilesystemHandlers(): void {
         assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
         return await withDeclaredRendererFilesystemMutation({
           fileWrite: true,
+          allowAppProjectRecords: true,
           db,
           ownerId: event.sender.id,
           workspaceRoot,
@@ -246,6 +247,7 @@ export function registerFilesystemHandlers(): void {
         return await withDeclaredRendererFilesystemMutation({
           fileWrite: true,
           allowMocloKitDefinitions: true,
+          allowAppProjectRecords: true,
           db,
           ownerId: event.sender.id,
           workspaceRoot,
