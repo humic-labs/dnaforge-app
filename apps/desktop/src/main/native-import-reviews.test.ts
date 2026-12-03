@@ -27,6 +27,7 @@ import { createSequenceIdentityRepository } from '../db/sequence-identity-reposi
 import { persistRichPastePrimerBindingsInMain } from './native-rich-paste-primer-bindings';
 import type { PersistRichPastePrimerBindingsInput } from '../shared/primer-artifacts/persist-primer-bindings-core';
 import * as sidecarRuntime from './sidecar-session-runtime';
+import * as mainConfig from './config';
 import type { NativeAgentAuthority } from './agent-grant-authority';
 
 let db: Database.Database;
@@ -970,5 +971,56 @@ describe('native retained import review', () => {
       (await owner.call({ kind: 'execute', id: prepared.id, command: { kind: 'inspect' } })).phase
     ).toBe('review');
     expect(queryLimsEntitiesInDb(db, { kind: 'strain' })).toEqual([]);
+  });
+
+  it('lets a granted agent inspect the destination a person chose for the review', async () => {
+    const identityId = 'native-import-grant-agent';
+    vi.spyOn(mainConfig, 'getApiUrl').mockReturnValue('http://127.0.0.1:8123');
+    const operationClient = vi.spyOn(sidecarRuntime, 'sidecarFetch').mockImplementation(async () =>
+      Response.json({
+        ok: true,
+        grants: [{ id: identityId, scopes: ['read-workspace', 'write-workspace'] }],
+        hasMore: false,
+      })
+    );
+    vi.spyOn(sidecarRuntime, 'nativeDocumentFetch').mockImplementation(async () =>
+      Response.json({ detail: { code: 'OPERATION_AUTHORITY_REQUIRED' } }, { status: 403 })
+    );
+    const owner = createNativeImportReviews({
+      db: () => db,
+      workspaceRoots: () => admitted,
+      profileDirectory: () => profile,
+    });
+    const prepared = await owner.call({
+      kind: 'prepare',
+      workspaceRoot: '',
+      destinationDir: '',
+      source: {
+        fileName: 'human-reviewed.csv',
+        text: 'Name,Genotype\nShared kept strain,deltaA\nShared rejected strain,deltaB',
+        forcedKind: 'strain',
+      },
+    });
+    const located = await owner.call({
+      kind: 'execute',
+      id: prepared.id,
+      expectedRevision: prepared.revision,
+      command: { kind: 'set-destination', workspaceRoot: root, destinationDir: root },
+    });
+    const inspected = await owner.executeAgent(
+      {
+        project: root,
+        operation: { kind: 'execute', id: prepared.id, command: { kind: 'inspect' } },
+      },
+      { identityId, capabilities: ['read-workspace'] }
+    );
+    expect(inspected).toMatchObject({
+      id: prepared.id,
+      revision: located.revision,
+      workspaceRoot: root,
+      destinationDir: root,
+      totalRecords: 2,
+    });
+    expect(String(operationClient.mock.calls[0]?.[0])).toContain('/agent-grants');
   });
 });
