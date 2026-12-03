@@ -1,7 +1,46 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+const SHA = /^[a-f0-9]{40}$/u;
 const BOT = /\[bot\]@users\.noreply\.github\.com$/iu;
+export const CANONICAL_REPOSITORY = 'humic-labs/dnaforge-app';
+export const CANONICAL_REPOSITORY_ID = 1454956566;
+export const INTERNAL_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const INTERNAL_LOGINS = new Set(['pnciaccia', 'hassaan-dnaforge']);
+const INTERNAL_EMAILS = new Set([
+  '23063109+pnciaccia@users.noreply.github.com',
+  '292275845+hassaan-dnaforge@users.noreply.github.com',
+]);
+const INTERNAL_DOMAINS = ['@dnaforge.com', '@humiclabs.com'];
+const PROTECTED_BRANCHES = new Set(['main', 'dev', 'staging', 'prod']);
+
+export function isInternalAuthor({ email, login } = {}) {
+  if (typeof login === 'string' && INTERNAL_LOGINS.has(login.toLowerCase())) return true;
+  if (typeof email !== 'string') return false;
+  const normalized = email.trim().toLowerCase();
+  return (
+    INTERNAL_EMAILS.has(normalized) ||
+    INTERNAL_DOMAINS.some((domain) => normalized.endsWith(domain))
+  );
+}
+
+export function isSameRepoInternalPullRequest(event) {
+  return (
+    event?.repository?.id === CANONICAL_REPOSITORY_ID &&
+    event?.repository?.full_name === CANONICAL_REPOSITORY &&
+    event?.pull_request?.base?.repo?.id === CANONICAL_REPOSITORY_ID &&
+    event?.pull_request?.head?.repo?.id === CANONICAL_REPOSITORY_ID &&
+    INTERNAL_ASSOCIATIONS.has(event?.pull_request?.author_association)
+  );
+}
+
+export function isSameRepoInternalEntry(entry) {
+  return (
+    entry?.pullRequest?.headRepository?.nameWithOwner === CANONICAL_REPOSITORY &&
+    INTERNAL_ASSOCIATIONS.has(entry?.pullRequest?.authorAssociation)
+  );
+}
 
 export function unsignedCommits(commits) {
   return commits.filter(({ email, signOffs }) => {
@@ -33,9 +72,206 @@ export function readCommits(base, head, { cwd, env = process.env } = {}) {
     }));
 }
 
+export async function githubGraphql(body, { token = process.env.GH_TOKEN, fetchImpl = fetch } = {}) {
+  if (!token) throw new Error('GitHub provenance lookup requires GH_TOKEN');
+  const response = await fetchImpl('https://api.github.com/graphql', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) throw new Error(`GitHub GraphQL returned ${response.status}`);
+  const payload = await response.json();
+  if (payload.errors?.length) {
+    throw new Error(`GitHub GraphQL failed: ${payload.errors.map((e) => e.message).join('; ')}`);
+  }
+  return payload;
+}
+
+const COMMIT_PROVENANCE_QUERY = `query($owner:String!,$name:String!,$oid:GitObjectID!){
+  repository(owner:$owner,name:$name){
+    databaseId nameWithOwner
+    object(oid:$oid){
+      ... on Commit{
+        oid
+        author{email user{login}}
+        signature{isValid state wasSignedByGitHub signer{login}}
+        associatedPullRequests(first:20){
+          nodes{
+            number state authorAssociation baseRefName headRefName headRefOid
+            headRepository{nameWithOwner}
+            mergeCommit{oid}
+          }
+        }
+      }
+    }
+  }
+}`;
+
+export async function queryCommitProvenance(sha, { graphql, cache } = {}) {
+  if (!SHA.test(sha) || !graphql) return null;
+  if (cache?.has(sha)) return cache.get(sha);
+  const [owner, name] = CANONICAL_REPOSITORY.split('/');
+  const result = await graphql({
+    query: COMMIT_PROVENANCE_QUERY,
+    variables: { owner, name, oid: sha },
+  });
+  const repository = result?.data?.repository;
+  if (
+    repository?.databaseId !== CANONICAL_REPOSITORY_ID ||
+    repository?.nameWithOwner !== CANONICAL_REPOSITORY
+  ) {
+    throw new Error('GitHub provenance repository identity differs');
+  }
+  const commit = repository.object ?? null;
+  cache?.set(sha, commit);
+  return commit;
+}
+
+export function fetchPullRequestHead(pr, { cwd, env = process.env } = {}) {
+  const git = (...args) =>
+    execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  try {
+    if (git('cat-file', '-t', pr.headRefOid) === 'commit') return;
+  } catch {}
+  git('fetch', '--no-tags', 'origin', `refs/pull/${pr.number}/head`);
+  const fetched = git('rev-parse', 'FETCH_HEAD');
+  if (fetched !== pr.headRefOid) {
+    throw new Error(`Pull request #${pr.number} head changed while fetching`);
+  }
+}
+
+async function verifyGeneratedPackaging(
+  sha,
+  info,
+  { cwd, env, graphql, fetchHead, provenanceCache, resolvedCache, visited }
+) {
+  if (visited.has(sha)) return false;
+  const sig = info?.signature;
+  if (
+    sig?.isValid !== true ||
+    sig.state !== 'VALID' ||
+    sig.wasSignedByGitHub !== true ||
+    sig.signer?.login !== 'web-flow'
+  ) {
+    return false;
+  }
+  const matchingPrs = (info.associatedPullRequests?.nodes ?? []).filter(
+    (pr) =>
+      pr?.state === 'MERGED' &&
+      pr.mergeCommit?.oid === sha &&
+      PROTECTED_BRANCHES.has(pr.baseRefName) &&
+      Number.isSafeInteger(pr.number) &&
+      pr.number > 0 &&
+      SHA.test(pr.headRefOid ?? '')
+  );
+  if (matchingPrs.length !== 1) return false;
+  const pr = matchingPrs[0];
+  const git = (...args) =>
+    execFileSync('git', ['--no-replace-objects', ...args], {
+      cwd,
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  const [parentLine, tree] = git('show', '-s', '--format=%P%n%T', sha).split('\n');
+  const parents = (parentLine ?? '').split(' ').filter(Boolean);
+  if (
+    !SHA.test(tree ?? '') ||
+    (parents.length !== 1 && parents.length !== 2) ||
+    !parents.every((parent) => SHA.test(parent)) ||
+    (parents.length === 2 && parents[1] !== pr.headRefOid)
+  ) {
+    return false;
+  }
+  fetchHead(pr, { cwd, env });
+  const mergedTree = git('merge-tree', '--write-tree', parents[0], pr.headRefOid);
+  if (mergedTree !== tree) return false;
+  const originals = readCommits(parents[0], pr.headRefOid, { cwd, env });
+  if (originals.length === 0) return false;
+  const prIsInternal =
+    pr.headRepository?.nameWithOwner === CANONICAL_REPOSITORY &&
+    INTERNAL_ASSOCIATIONS.has(pr.authorAssociation);
+  const nextVisited = new Set(visited).add(sha);
+  const remaining = await resolveUnsignedCommits(originals, {
+    cwd,
+    env,
+    graphql,
+    fetchHead,
+    sameRepoInternal: prIsInternal,
+    provenanceCache,
+    resolvedCache,
+    visited: nextVisited,
+  });
+  return remaining.length === 0;
+}
+
+export async function resolveUnsignedCommits(
+  commits,
+  {
+    cwd,
+    env = process.env,
+    graphql,
+    fetchHead = fetchPullRequestHead,
+    sameRepoInternal = false,
+    provenanceCache = new Map(),
+    resolvedCache = new Map(),
+    visited = new Set(),
+  } = {}
+) {
+  const missing = unsignedCommits(commits);
+  if (missing.length === 0) return [];
+  const unresolved = [];
+  for (const commit of missing) {
+    const cacheKey = `${sameRepoInternal ? 'internal' : 'external'}:${commit.sha}`;
+    if (resolvedCache.has(cacheKey)) {
+      if (!resolvedCache.get(cacheKey)) unresolved.push(commit);
+      continue;
+    }
+    let resolved = false;
+    try {
+      const info = graphql
+        ? await queryCommitProvenance(commit.sha, { graphql, cache: provenanceCache })
+        : null;
+      if (info?.signature?.wasSignedByGitHub === true) {
+        resolved = await verifyGeneratedPackaging(commit.sha, info, {
+          cwd,
+          env,
+          graphql,
+          fetchHead,
+          provenanceCache,
+          resolvedCache,
+          visited,
+        });
+      } else if (
+        sameRepoInternal &&
+        isInternalAuthor({ email: commit.email, login: info?.author?.user?.login })
+      ) {
+        resolved = true;
+      }
+    } catch {
+      resolved = false;
+    }
+    resolvedCache.set(cacheKey, resolved);
+    if (!resolved) unresolved.push(commit);
+  }
+  return unresolved;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [base, head] = process.argv.slice(2);
-  const missing = unsignedCommits(readCommits(base, head));
+  const event = process.env.GITHUB_EVENT_PATH
+    ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
+    : {};
+  const graphql = process.env.GH_TOKEN ? (body) => githubGraphql(body) : null;
+  const sameRepoInternal = isSameRepoInternalPullRequest(event);
+  const missing = await resolveUnsignedCommits(readCommits(base, head), {
+    graphql,
+    sameRepoInternal,
+  });
   if (missing.length > 0) {
     console.error(
       'These commits need a Signed-off-by line with their author email (git commit -s):'
