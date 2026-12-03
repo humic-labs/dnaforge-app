@@ -330,7 +330,7 @@ test('development discovery reads all authenticated queue pages for the exact ev
   assert.match(calls[0].query, /baseCommit\{oid\} headCommit\{oid\}/u);
   assert.match(
     calls[0].query,
-    /pullRequest\{number state headRefOid baseRefOid baseRefName authorAssociation headRepository\{nameWithOwner\}\}/u
+    /pullRequest\{number state headRefOid baseRefOid baseRefName headRepository\{databaseId nameWithOwner\}\}/u
   );
 });
 

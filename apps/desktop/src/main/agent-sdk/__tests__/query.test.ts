@@ -554,6 +554,30 @@ describe('agent-sdk query transports', () => {
     }
   );
 
+  it.each([
+    ['end_turn', 'Literal [REDACTED].', true],
+    ['end_turn', 'Use claude-example.', true],
+    ['max_tokens', 'Unfinished words', false],
+    ['end_turn', '', false],
+  ] as const)(
+    'confirms only the complete visible Claude result (%s, %s)',
+    async (stop, text, confirmed) => {
+      mockClaudeQuery.mockReturnValue(
+        claudeMessages([
+          { type: 'assistant', message: { content: [{ type: 'text', text: 'Working' }] } },
+          { type: 'result', subtype: 'success', is_error: false, result: text, stop_reason: stop },
+        ])
+      );
+      const result = await queryClaudeCode('fixture', {
+        purpose: 'chat',
+        toolExposure: 'none',
+        emitTrace: true,
+      });
+      expect(result.confirmedFinalReply).toBe(confirmed);
+      if (text.includes('claude-example')) expect(result.text).toBe('Use [REDACTED]');
+    }
+  );
+
   it('does not duplicate Claude assistant text with the final result message', async () => {
     mockClaudeQuery.mockReturnValue(
       claudeMessages([
