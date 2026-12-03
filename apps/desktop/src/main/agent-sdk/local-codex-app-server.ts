@@ -271,6 +271,7 @@ export interface LocalCodexAppServerTransport {
 }
 
 export interface LocalCodexAppServerTurnResult extends TerminalResult {
+  confirmedFinalReply?: boolean;
   text: string;
   threadId: string;
   turnId: string | null;
@@ -355,6 +356,7 @@ export async function freshMolecularAuthorConfig(
 }
 
 interface TerminalResult {
+  finalReply?: { turnId: string; text: string };
   providerInputLimit?: AgentProviderInputLimit;
   ok: boolean;
   failure?: NativeTurnFailure;
@@ -635,6 +637,7 @@ export async function runLocalCodexAppServerTurn(options: {
   let turnId: string | null = null;
   let deltaText = '';
   let completedText: string | null = null;
+  const finalItems = new Map<string, string | null>();
   let completedTool = false;
   let settle: ((result: TerminalResult) => void) | null = null;
   const terminal = new Promise<TerminalResult>((resolve) => {
@@ -667,7 +670,16 @@ export async function runLocalCodexAppServerTurn(options: {
     }
     if (notification.method === 'item/completed') {
       completedTool ||= codexCompletedTool(sdkItem(params?.item));
-      completedText = itemAgentText(notification.params) ?? completedText;
+      const text = itemAgentText(notification.params);
+      completedText = text ?? completedText;
+      if (
+        text &&
+        params?.threadId === threadId &&
+        typeof params.turnId === 'string' &&
+        record(params.item)?.phase === 'final_answer'
+      ) {
+        finalItems.set(params.turnId, finalItems.has(params.turnId) ? null : text);
+      }
       return;
     }
     if (notification.method === 'error' && params?.willRetry !== true) {
@@ -677,7 +689,26 @@ export async function runLocalCodexAppServerTurn(options: {
     }
     if (notification.method !== 'turn/completed') return;
     const turn = record(params?.turn);
-    if (turn?.status === 'completed') finish({ ok: true });
+    if (
+      turn?.status === 'completed' &&
+      params?.threadId === threadId &&
+      typeof turn.id === 'string' &&
+      !turn.error
+    ) {
+      const items = Array.isArray(turn.items) ? turn.items.map(record) : [];
+      const replies = items.filter(
+        (item) => item?.type === 'agentMessage' && item.phase === 'final_answer'
+      );
+      const standalone = finalItems.get(turn.id);
+      const text =
+        replies.length === 1 ? replies[0]?.text : replies.length === 0 ? standalone : null;
+      const confirmed =
+        typeof text === 'string' && (standalone === undefined || standalone === text);
+      finish({
+        ok: true,
+        ...(confirmed ? { finalReply: { turnId: turn.id, text } } : {}),
+      });
+    } else if (turn?.status === 'completed') finish({ ok: true });
     else if (turn?.status === 'interrupted')
       finish({
         ok: false,
@@ -845,9 +876,13 @@ export async function runLocalCodexAppServerTurn(options: {
     turnId = nestedId(started, 'turn') ?? turnId;
     const outcome = await terminal;
     await Promise.allSettled([...pendingRequests]);
+    const { finalReply, ...status } = outcome;
+    const confirmedText =
+      finalReply && finalReply.turnId === nestedId(started, 'turn') ? finalReply.text.trim() : '';
     return {
-      ...outcome,
-      text: (completedText ?? deltaText).trim(),
+      ...status,
+      ...(confirmedText ? { confirmedFinalReply: true } : {}),
+      text: confirmedText || (completedText ?? deltaText).trim(),
       threadId,
       turnId,
       ...(completedTool ? { completedTool: true } : {}),

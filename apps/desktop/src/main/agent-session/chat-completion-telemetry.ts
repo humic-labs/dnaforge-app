@@ -40,6 +40,28 @@ export function deferNativeChatMetrics(
   return result.changes === 1;
 }
 
+function readPendingMetrics(
+  value: string
+): Pick<
+  LocalAiTurnTerminalInput,
+  'durationMs' | 'toolCallCount' | 'completedWorkspaceToolCount'
+> | null {
+  try {
+    const { durationMs, toolCallCount, completedWorkspaceToolCount } = JSON.parse(value);
+    const validCount = (count: unknown) =>
+      count === 'unknown' ||
+      (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0);
+    return Number.isFinite(durationMs) &&
+      durationMs >= 0 &&
+      validCount(toolCallCount) &&
+      validCount(completedWorkspaceToolCount)
+      ? { durationMs, toolCallCount, completedWorkspaceToolCount }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function settleNativeChatMetrics(
   db: Database.Database,
   request: CommitChatTurnTerminalStateRequest
@@ -60,10 +82,9 @@ export function settleNativeChatMetrics(
     value: string;
   }>;
   for (const row of rows) {
-    const metrics = JSON.parse(row.value) as Pick<
-      LocalAiTurnTerminalInput,
-      'durationMs' | 'toolCallCount' | 'completedWorkspaceToolCount'
-    >;
+    db.prepare('DELETE FROM settings WHERE key = ?').run(PENDING_NATIVE_CHAT_METRICS + row.id);
+    const metrics = readPendingMetrics(row.value);
+    if (!metrics) continue;
     const reply =
       request.status === 'completed'
         ? request.messages.findLast((entry) => entry.message.role === 'assistant')?.message.content
@@ -89,6 +110,5 @@ export function settleNativeChatMetrics(
       properties,
       createdAtMs: row.completed_at,
     });
-    db.prepare('DELETE FROM settings WHERE key = ?').run(PENDING_NATIVE_CHAT_METRICS + row.id);
   }
 }

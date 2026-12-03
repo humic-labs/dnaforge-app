@@ -46,6 +46,65 @@ describe('appServerNotificationAsCodexSdkEvent', () => {
 
 describe('runLocalCodexAppServerTurn', () => {
   it.each([
+    ['thread', 'turn', 'final_answer', [], true],
+    ['another', 'turn', 'final_answer', [], false],
+    ['thread', 'older', 'final_answer', [], false],
+    ['thread', 'turn', 'commentary', [], false],
+    ['thread', 'turn', 'commentary', ['Terminal answer'], true],
+    ['thread', 'turn', 'final_answer', ['Different final'], false],
+    ['thread', 'turn', 'final_answer', ['Answer', 'Second answer'], false],
+  ] as const)(
+    'binds the saved reply to the completed thread and turn (%s, %s, %s, %j)',
+    async (threadId, turnId, phase, terminalAnswers, confirmed) => {
+      let notify!: Parameters<LocalCodexAppServerTransport['onNotification']>[0];
+      const result = await runLocalCodexAppServerTurn({
+        transport: {
+          request: async (method) => {
+            if (method === 'thread/start') return { thread: { id: 'thread' } };
+            if (method !== 'turn/start') throw new Error('Unexpected method ' + method);
+            notify({
+              method: 'item/completed',
+              params: { threadId, turnId, item: { type: 'agentMessage', phase, text: 'Answer' } },
+            });
+            notify({
+              method: 'turn/completed',
+              params: {
+                threadId: 'thread',
+                turn: {
+                  id: 'turn',
+                  status: 'completed',
+                  error: null,
+                  items: terminalAnswers.map((text) => ({
+                    type: 'agentMessage',
+                    phase: 'final_answer',
+                    text,
+                  })),
+                },
+              },
+            });
+            return { turn: { id: 'turn' } };
+          },
+          onNotification(listener) {
+            notify = listener;
+          },
+          onExit: vi.fn(),
+          onServerRequest: vi.fn(),
+          interrupt: vi.fn(),
+        },
+        message: 'Fixture',
+        cwd: '/workspace',
+        conversationId: null,
+        config: {},
+        developerInstructions: '',
+        requestUserInput: vi.fn(),
+        signal: new AbortController().signal,
+      });
+      expect(result.confirmedFinalReply === true).toBe(confirmed);
+      if (confirmed) expect(result.text).toBe(terminalAnswers[0] ?? 'Answer');
+    }
+  );
+
+  it.each([
     ['serverOverloaded', 'provider_capacity'],
     ['unauthorized', 'authentication_required'],
     ['badRequest', 'provider_rejected'],
@@ -617,6 +676,7 @@ describe('runLocalCodexAppServerTurn', () => {
 
     expect(result).toEqual({
       ok: true,
+      confirmedFinalReply: true,
       text: 'Using Golden Gate.',
       threadId: 'thread-1',
       turnId: 'turn-1',

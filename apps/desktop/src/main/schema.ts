@@ -751,6 +751,15 @@ function needsCurrentSchemaRepair(db: Database.Database): boolean {
     if (!tables.has(table)) return true;
   }
 
+  if (
+    tables.has('agent_sessions') &&
+    tables.has('chat_turns') &&
+    (!tables.has('pending_native_chat_replies') ||
+      !triggers.has('clear_settled_native_chat_replies'))
+  ) {
+    return true;
+  }
+
   if (tables.has('conversations') && tables.has('messages')) {
     if (
       !tables.has('chat_message_queue') ||
@@ -860,6 +869,7 @@ function repairCurrentSchema(db: Database.Database): void {
   createCatalogNameSearchIndex(db);
   ensureConversationTitleLock(db);
   createChatComposerTables(db);
+  createPendingNativeChatReplies(db);
   createHostedContributionLocalDeclineTable(db);
   createRemoteEndpointProfilesTable(db);
   createAgentStateCapsuleTable(db);
@@ -2309,6 +2319,22 @@ function createComputeJobTables(db: Database.Database): void {
   db.exec(
     `CREATE INDEX IF NOT EXISTS idx_compute_jobs_provider_ref ON compute_jobs(provider, provider_job_ref)`
   );
+}
+
+function createPendingNativeChatReplies(db: Database.Database): void {
+  if (!tableExists(db, 'agent_sessions') || !tableExists(db, 'chat_turns')) return;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pending_native_chat_replies (
+      session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE,
+      turn_id TEXT NOT NULL REFERENCES chat_turns(id) ON DELETE CASCADE,
+      content TEXT
+    );
+    CREATE TRIGGER IF NOT EXISTS clear_settled_native_chat_replies
+    AFTER UPDATE OF status ON chat_turns WHEN NEW.status != 'running'
+    BEGIN
+      DELETE FROM pending_native_chat_replies WHERE turn_id = NEW.id;
+    END;
+  `);
 }
 
 function createChatTurnTables(db: Database.Database): void {

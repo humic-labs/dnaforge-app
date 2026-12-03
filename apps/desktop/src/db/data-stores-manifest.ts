@@ -549,6 +549,15 @@ export const SQLITE_TABLE_DATA_STORES = {
     sourceOfTruth: 'The editable text, attachments and references saved by the desktop composer.',
     rebuildPath: 'Restore the conversation and its draft from the same desktop database backup.',
   },
+  pending_native_chat_replies: {
+    id: 'sqlite.pending_native_chat_replies',
+    label: 'Pending native chat replies',
+    kind: 'sqlite-table',
+    table: 'pending_native_chat_replies',
+    classification: 'AUTHORITATIVE',
+    sourceOfTruth: 'The provider-confirmed final reply held locally until its chat turn settles.',
+    rebuildPath: 'Restore the session, turn and pending reply from the same desktop database backup.',
+  },
   chat_message_queue: {
     id: 'sqlite.chat_message_queue',
     label: 'Waiting chat follow-ups',

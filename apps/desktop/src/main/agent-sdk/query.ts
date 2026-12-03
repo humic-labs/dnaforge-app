@@ -40,6 +40,7 @@ import { requiredWorkspaceToolNames } from './required-workspace-tools';
 import {
   ClaudeTraceAdapter,
   CodexTraceAdapter,
+  redactProviderSecrets,
   type ProviderTraceAdapter,
   type ProviderTraceEvent,
 } from './trace-adapter';
@@ -108,6 +109,7 @@ export interface QueryResult {
   transport: 'claude-agent-sdk' | 'codex-sdk' | 'grok-acp';
   ok: boolean;
   text: string;
+  confirmedFinalReply?: boolean;
   error?: string;
   failureReason?: 'admission_rejected';
   failure?: NativeTurnFailure;
@@ -487,6 +489,7 @@ export async function queryClaudeCode(
     const assistantText: string[] = [];
     const resultText: string[] = [];
     let receivedResult = false;
+    let confirmedResult: string | null = null;
     const traceEvents: ProviderTraceEvent[] = [];
     const traceAdapter = new ClaudeTraceAdapter({ sdkVersion: null, cliVersion: null });
     let traceSequence = 0;
@@ -788,6 +791,17 @@ export async function queryClaudeCode(
             ));
       }
       if (m.type === 'result') {
+        confirmedResult =
+          !receivedResult &&
+          message.type === 'result' &&
+          message.subtype === 'success' &&
+          message.is_error === false &&
+          typeof message.result === 'string' &&
+          (message.stop_reason == null ||
+            message.stop_reason === 'end_turn' ||
+            message.stop_reason === 'stop_sequence')
+            ? (options.emitTrace ? redactProviderSecrets(message.result) : message.result).trim()
+            : null;
         receivedResult = true;
         if (typeof m.result === 'string' && m.result.trim().length > 0) resultText.push(m.result);
       }
@@ -847,6 +861,7 @@ export async function queryClaudeCode(
     return {
       transport: 'claude-agent-sdk',
       ok: true,
+      confirmedFinalReply: Boolean(confirmedResult) && confirmedResult === text.trim(),
       text: text.trim() || '(no text)',
       durationMs: Date.now() - start,
       stopState: 'completed',
@@ -1202,6 +1217,7 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
           transport: 'codex-sdk',
           ok: true,
           text: result.text || '(no text)',
+          confirmedFinalReply: result.confirmedFinalReply,
           durationMs: Date.now() - start,
           stopState: 'completed',
           providerConversationId,
