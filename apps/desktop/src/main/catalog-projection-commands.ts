@@ -234,6 +234,18 @@ export function ensureWorkspaceOwnerInDb(
   })();
 }
 
+export function normalizeExistingWorkspaceTimestamps(
+  db: Database.Database,
+  root: string
+): number | null {
+  if (typeof root !== 'string' || !root) return null;
+  const existing = db.prepare('SELECT id FROM workspaces WHERE path = ?').get(root) as
+    | { id: number }
+    | undefined;
+  if (!existing) return null;
+  return ensureWorkspaceOwnerInDb(db, root);
+}
+
 export function setCatalogFileStateInDb(
   db: Database.Database,
   path: string,

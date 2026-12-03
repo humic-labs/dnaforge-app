@@ -11,7 +11,10 @@ vi.mock('electron', () => ({
 
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
-import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
+import {
+  ensureWorkspaceOwnerInDb,
+  normalizeExistingWorkspaceTimestamps,
+} from './catalog-projection-commands';
 import { withRendererEntitySql } from './renderer-entity-sql';
 import { renameManagedWorkspace } from './workspace-git/lifecycle';
 
@@ -21,6 +24,30 @@ beforeEach(() => {
   ensureSchema(db, ':memory:');
 });
 afterEach(() => db.close());
+
+describe('stored project timestamp repair', () => {
+  it('normalizes an existing project row that has no repository directory', () => {
+    const seconds = 1_785_000_000;
+    const id = Number(
+      db
+        .prepare(
+          'INSERT INTO workspaces(name,path,repo_uuid,created_at,last_opened_at) VALUES(?,?,?,?,?)'
+        )
+        .run('DNAForge Samples', '/managed/old-sample/repo', 'old-sample', seconds, seconds)
+        .lastInsertRowid
+    );
+
+    expect(normalizeExistingWorkspaceTimestamps(db, '/managed/old-sample/repo')).toBe(id);
+    expect(
+      db.prepare('SELECT created_at, last_opened_at FROM workspaces WHERE id = ?').get(id)
+    ).toEqual({
+      created_at: seconds * 1000,
+      last_opened_at: seconds * 1000,
+    });
+    expect(normalizeExistingWorkspaceTimestamps(db, '/managed/missing/repo')).toBeNull();
+    expect(db.prepare('SELECT COUNT(*) AS count FROM workspaces').get()).toEqual({ count: 1 });
+  });
+});
 
 describe('native workspace opening authority', () => {
   it.each(['direct', 'trigger'] as const)(

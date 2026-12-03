@@ -92,6 +92,7 @@ import {
 } from '../../shared/catalog-binding';
 import {
   ensureWorkspaceOwnerInDb,
+  normalizeExistingWorkspaceTimestamps,
   setCatalogFileStateInDb,
   refreshCatalogFileFingerprintsInDb,
   releaseMissingCatalogFilePathInDb,
@@ -543,6 +544,13 @@ function assertRendererSqlAllowed(database: Database.Database, sql: string): voi
   }
 }
 
+function isWorkspaceAdmissionRefusal(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? error.code : undefined;
+  if (code === 'ENOENT' || code === 'ENOTDIR') return true;
+  return error instanceof Error && error.message.startsWith('PROJECT_ROOT_INVALID:');
+}
+
 export function registerDatabaseHandlers(resolveDatabase: () => Database.Database = getDb): void {
   handleGroup(dbContract, {
     select: (event, sql: string, params?: unknown[]) => {
@@ -678,11 +686,25 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
     },
     ensureWorkspaceOwner: async (event, root, access, discovery) => {
       const database = resolveDatabase();
-      const { rootPath, row } = await admitProjectRootInMain(root, {
-        db: database,
-        managedRootDir: managedProjectStorageRoot(),
-        protectedAppDataRoot: app.getPath('userData'),
-      });
+      let admitted: Awaited<ReturnType<typeof admitProjectRootInMain>>;
+      try {
+        admitted = await admitProjectRootInMain(root, {
+          db: database,
+          managedRootDir: managedProjectStorageRoot(),
+          protectedAppDataRoot: app.getPath('userData'),
+        });
+      } catch (error) {
+        if (access !== undefined || discovery !== undefined || !isWorkspaceAdmissionRefusal(error))
+          throw error;
+        return withRendererDatabaseStatementWhenReady(database, event.sender, () => {
+          if (resolveDatabase() !== database)
+            throw new Error('The current database changed while waiting to mount the project.');
+          const workspaceId = normalizeExistingWorkspaceTimestamps(database, root);
+          if (workspaceId == null) throw error;
+          return workspaceId;
+        });
+      }
+      const { rootPath, row } = admitted;
       return withRendererDatabaseStatementWhenReady(database, event.sender, () => {
         if (resolveDatabase() !== database)
           throw new Error('The current database changed while waiting to mount the project.');
