@@ -38,6 +38,7 @@ export interface LinearSequencePresentation {
   readonly annotationDataColors?: import('./annotation-data-appearance').AnnotationDataColorsV1;
   readonly annotationUnchangedColor?: number;
   readonly compactReference?: boolean;
+  readonly panInScreenPixels?: boolean;
   readonly showReverseComplement?: boolean;
   readonly alignedQuery?: string;
   readonly referenceRow?: 'forward' | 'secondary';

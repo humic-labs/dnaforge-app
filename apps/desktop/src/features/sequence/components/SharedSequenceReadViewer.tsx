@@ -512,6 +512,7 @@ export function SharedSequenceReadViewer({
             }
           : undefined,
       compactReference: !comparison,
+      panInScreenPixels: !comparison,
       showReverseComplement: !hideReverseComplement && !comparison,
       alignedQuery,
       referenceRow: fileAlignment ? 'forward' : 'secondary',
