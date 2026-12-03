@@ -187,6 +187,7 @@ import {
   isSafeExternalProtocol,
   isTrustedRendererUrl,
 } from './security';
+import { isHtmlViewerDocumentUrl } from './html-viewer-document-scheme';
 import {
   assemblyAnnotationSceneResourceRegistry,
   installAssemblyAnnotationSceneProtocol,
@@ -1122,6 +1123,10 @@ async function init(): Promise<void> {
   );
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (isHtmlViewerDocumentUrl(details.url)) {
+      callback({});
+      return;
+    }
     callback({
       responseHeaders: {
         ...details.responseHeaders,

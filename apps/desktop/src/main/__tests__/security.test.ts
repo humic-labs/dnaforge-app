@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
+import { HTML_VIEWER_DOCUMENT_ORIGIN } from '../html-viewer-document-scheme';
 import {
+  buildHtmlViewerDocumentCsp,
   buildRendererCspHeader,
   isLocalUrl,
   isSafeExternalProtocol,
@@ -219,5 +221,36 @@ describe('renderer Content-Security-Policy', () => {
       .split(/\s+/)
       .filter((source) => source.startsWith('waypoint-annotation-scene:'));
     expect(annotationSources).toEqual(['waypoint-annotation-scene://artifact']);
+  });
+
+  it.each([
+    ['development header', buildRendererCspHeader({ isDev: true })],
+    ['production header', buildRendererCspHeader({ isDev: false })],
+    ['packaged HTML', metaPolicy ?? ''],
+  ])('frames only the app and the HTML viewer document origin in the %s', (_surface, policy) => {
+    const frameSources = (policy.match(/\bframe-src\s+([^;]+)/)?.[1] ?? '').trim().split(/\s+/);
+    expect(frameSources).toEqual(["'self'", HTML_VIEWER_DOCUMENT_ORIGIN]);
+  });
+});
+
+describe('HTML viewer document Content-Security-Policy', () => {
+  const directives = new Map(
+    buildHtmlViewerDocumentCsp()
+      .split(';')
+      .map((directive) => directive.trim().split(/\s+/))
+      .map(([name, ...sources]) => [name, sources])
+  );
+
+  it('allows inline page scripts', () => {
+    expect(directives.get('script-src')).toContain("'unsafe-inline'");
+  });
+
+  it('keeps the document in an opaque-origin sandbox that cannot embed or submit', () => {
+    expect(directives.get('sandbox')).toEqual(['allow-scripts']);
+    expect(directives.get('default-src')).toEqual(["'none'"]);
+    expect(directives.get('frame-src')).toEqual(["'none'"]);
+    expect(directives.get('object-src')).toEqual(["'none'"]);
+    expect(directives.get('form-action')).toEqual(["'none'"]);
+    expect(directives.get('base-uri')).toEqual(["'none'"]);
   });
 });

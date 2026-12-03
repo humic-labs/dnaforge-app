@@ -11,7 +11,7 @@ import { useInitialLiteralOpenSnapshot } from '../features/document-opening/lite
 type ViewMode = 'rendered' | 'source';
 type HtmlReadState =
   | { filePath: string; phase: 'loading' }
-  | { filePath: string; phase: 'ready'; html: string }
+  | { filePath: string; phase: 'ready'; html: string; documentUrl: string | null }
   | { filePath: string; phase: 'failed'; message: string };
 
 interface HtmlViewerTabProps {
@@ -23,6 +23,7 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
   const [read, setRead] = useState<HtmlReadState>({ filePath, phase: 'loading' });
   const current: HtmlReadState = read.filePath === filePath ? read : { filePath, phase: 'loading' };
   const html = current.phase === 'ready' ? current.html : null;
+  const documentUrl = current.phase === 'ready' ? current.documentUrl : null;
   const loading = current.phase === 'loading';
   const error = current.phase === 'failed' ? current.message : null;
   const [mode, setMode] = useState<ViewMode>('rendered');
@@ -36,6 +37,9 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
 
   useEffect(() => {
     let cancelled = false;
+    let openedUrl: string | null = null;
+    const documents = platform().htmlViewerDocuments;
+    const closeDocument = (url: string) => void documents?.close(url).catch(() => undefined);
     setRead({ filePath, phase: 'loading' });
     setAllowScripts(false);
 
@@ -44,7 +48,13 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
         const resolved = resolveFilePathWithFallback(filePath);
         const content = await (readInitialSnapshot()?.text ?? platform().fs.readTextFile(resolved));
         if (cancelled) return;
-        setRead({ filePath, phase: 'ready', html: content });
+        const url = documents ? await documents.open(content) : null;
+        if (cancelled) {
+          if (url) closeDocument(url);
+          return;
+        }
+        openedUrl = url;
+        setRead({ filePath, phase: 'ready', html: content, documentUrl: url });
         commitReadableContent(filePath);
       } catch (err) {
         if (cancelled) return;
@@ -60,6 +70,7 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
 
     return () => {
       cancelled = true;
+      if (openedUrl) closeDocument(openedUrl);
     };
   }, [filePath, readInitialSnapshot]);
 
@@ -157,7 +168,7 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
           name={frameName}
           data-testid="html-viewer-iframe"
           title={filename}
-          srcDoc={html ?? ''}
+          {...(documentUrl ? { src: documentUrl } : { srcDoc: html ?? '' })}
           sandbox={sandbox}
           referrerPolicy="no-referrer"
           className="flex-1 w-full border-0 bg-white"
