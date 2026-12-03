@@ -3494,6 +3494,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
 
     it('reuses the visible empty read set when new reads remain offscreen', () => {
+      const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      onTestFinished(() => preparationClock.mockRestore());
       const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
       const c = r.mount(mountArgs);
       const paint = (records: PileupRecord[], end: number) =>
@@ -3511,14 +3513,13 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
             240
           )
         );
-      paint([read(100, 150, 'front')], 100_000);
-      const advance = PersistentRowLayout.prototype.advanceAssignmentWithinBudget;
-      const assignment = vi
-        .spyOn(PersistentRowLayout.prototype, 'advanceAssignmentWithinBudget')
-        .mockImplementation(function (this: PersistentRowLayout, job, maxRecords, budgetMs) {
-          return advance.call(this, job, maxRecords, budgetMs, () => 0);
-        });
+      const assignment = vi.spyOn(PersistentRowLayout.prototype, 'advanceAssignmentWithinBudget');
       try {
+        paint([read(100, 150, 'front')], 100_000);
+        expect(r.getDiagnostics(c)?.rowsMeshRecordCount).toBe(1);
+        expect(r.hasPendingPaintWork(c)).toBe(false);
+        assignment.mockClear();
+
         const records = makeWindowReads(5_500, 110_000);
         paint(records, 110_000);
         for (let frame = 0; r.hasPendingPaintWork(c) && frame < 100; frame++) {
