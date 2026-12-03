@@ -20,7 +20,17 @@ import {
 import { writeTextFileAtomicInMain } from '../../main/text-file-atomic';
 import { parseSequenceFileAsDocument } from '../../shared/parse-sequence-file';
 import { createSequenceDocumentModel, type SequenceSaveCapture } from './sequence-document-model';
-import { SequenceDocumentClientBridge } from './sequence-document-client';
+import {
+  SequenceDocumentClientBridge,
+  getNativeSequenceDocumentClient,
+  installNativeSequenceDocumentClient,
+} from './sequence-document-client';
+import {
+  assertNativeSequenceClientInputCurrent,
+  isNativeSequenceClientInputPending,
+  notifySequenceModelCommand,
+} from './sequence-client-port';
+import { notifyWorkspaceReconciled } from '../../services/workspace-reconciled-event';
 import { sequenceDocumentInspectSchema } from '../../shared/sequence-document';
 import { NativeDocumentWorkspaces } from '../../main/native-document-workspaces';
 import type { SequenceDocumentSaveCaptureInput } from '../../shared/sequence-edit-lineage';
@@ -28,7 +38,11 @@ import type { SequenceDocumentSaveCaptureInput } from '../../shared/sequence-edi
 const port = vi.hoisted(() => ({ execute: vi.fn(), available: vi.fn() }));
 vi.mock('../../platform', () => ({
   platform: () => ({
-    fs: { sequenceDocument: port.execute, isSequenceDocumentAvailable: port.available },
+    fs: {
+      sequenceDocument: port.execute,
+      isSequenceDocumentAvailable: port.available,
+      subscribeSequenceDocuments: () => () => {},
+    },
   }),
 }));
 const directories: string[] = [];
@@ -940,6 +954,35 @@ describe('sequence UI input client of native owner', () => {
     await f.bridge.flush();
     expect(f.model.getState().sequences[f.id].sequence).toBe('TAAACCCC');
     expect(f.writes).not.toHaveBeenCalled();
+  });
+
+  it('loads a sequence opened before its project catalogued it once the project is reconciled', async () => {
+    const f = await fixture();
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { electronAPI: {} }));
+    const model = createSequenceDocumentModel({
+      beforeInput: assertNativeSequenceClientInputCurrent,
+      afterCommand: notifySequenceModelCommand,
+    });
+    const uninstall = installNativeSequenceDocumentClient(model);
+    try {
+      const client = getNativeSequenceDocumentClient()!;
+      port.available.mockResolvedValue(false);
+      model.getState().setSequence(f.id, f.initial);
+      await client.flush();
+      expect(isNativeSequenceClientInputPending(f.id)).toBe(true);
+      expect(port.execute).not.toHaveBeenCalled();
+      port.available.mockResolvedValue(true);
+      notifyWorkspaceReconciled(f.root);
+      await vi.waitFor(() => expect(isNativeSequenceClientInputPending(f.id)).toBe(false));
+      await client.flush();
+      model.getState().replaceBases(f.id, 0, 1, 'T');
+      await client.flush();
+      expect(model.getState().sequences[f.id].sequence).toBe('TAAACCCC');
+      expect(f.writes).not.toHaveBeenCalled();
+    } finally {
+      uninstall();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('reports an available native sequence failure instead of concealing it during reconnect', async () => {
