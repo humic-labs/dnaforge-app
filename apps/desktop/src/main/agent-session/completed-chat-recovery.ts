@@ -110,7 +110,7 @@ function legacyFinalReply(
 }
 
 function recoveredContent(text: string | null): string | null {
-  if (!text || text.trim() === '(no text)') return null;
+  if (!text) return null;
   const content = sanitizeAssistantArtifactMetadata(text);
   if (!content) return null;
   return claimsCompletedBiologyArtifact(content)

@@ -1806,16 +1806,23 @@ describe('AgentSessionManager', () => {
     }
   );
 
-  it.each(['claude-agent-sdk', 'codex-sdk'] as const)(
-    'keeps the confirmed %s reply across trace loss and a second restart',
-    async (provider) => {
+  const longReply = 'The label is [REDACTED].\n' + 'Long reply. '.repeat(300) + 'Final sentence.';
+  it.each([
+    ['claude-agent-sdk', longReply, true],
+    ['codex-sdk', longReply, true],
+    ['claude-agent-sdk', '(no text)', true],
+    ['codex-sdk', '(no text)', true],
+    ['claude-agent-sdk', '(no text)', false],
+    ['codex-sdk', '(no text)', false],
+  ] as const)(
+    'recovers %s output according to provider confirmation across two restarts (case %#)',
+    async (provider, answer, confirmed) => {
       const db = createTestDb();
       ensureSchema(db, ':memory:');
-      const answer = 'The label is [REDACTED].\n' + 'Long reply. '.repeat(300) + 'Final sentence.';
       const query = vi.fn(async () => ({
         ok: true,
         text: answer,
-        confirmedFinalReply: true,
+        confirmedFinalReply: confirmed,
         durationMs: 5,
         stopState: 'completed' as const,
       }));
@@ -1850,7 +1857,10 @@ describe('AgentSessionManager', () => {
             .prepare("SELECT content FROM messages WHERE turn_id = 'chat' AND role = 'assistant'")
             .pluck()
             .all()
-        ).toEqual([answer]);
+        ).toEqual(confirmed ? [answer] : []);
+        expect(db.prepare("SELECT status FROM chat_turns WHERE id = 'chat'").pluck().get()).toBe(
+          confirmed ? 'completed' : 'interrupted'
+        );
         expect(query).toHaveBeenCalledTimes(1);
       }
       expect(db.prepare('SELECT COUNT(*) FROM pending_native_chat_replies').pluck().get()).toBe(0);
