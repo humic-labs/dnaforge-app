@@ -223,7 +223,13 @@ it.each(['current', 'legacy'])(
     await rename(f.root, relocated);
     folders.push(relocated);
     const movedRoot = await realpath(relocated);
-    expect(relinkWorkspaceRoot(db, { repoPath: f.root, selectedPath: movedRoot })).toMatchObject({
+    expect(
+      relinkWorkspaceRoot(
+        db,
+        { repoPath: f.root, selectedPath: movedRoot },
+        join(dirname(db.name), 'managed-workspaces')
+      )
+    ).toMatchObject({
       status: 'relinked',
       repoPath: movedRoot,
     });
