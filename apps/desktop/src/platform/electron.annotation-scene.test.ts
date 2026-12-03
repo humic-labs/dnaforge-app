@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   PREPACKED_ANNOTATION_GEOMETRY_TOKEN,
@@ -733,5 +733,227 @@ describe('Electron annotation-scene resource materialization', () => {
     resolveQuery({ hits: [], truncated: false });
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(removeEventListener).toHaveBeenCalledWith('abort', expect.any(Function));
+  });
+});
+
+describe('Electron annotation resource capability expiry', () => {
+  const CAPABILITY_TTL_MS = 30_000;
+  const RENDERER_STALL_MS = 42_700;
+  const CHROMOSOMES = GRCH38.members.map((member) => ({
+    chrom: member.chrom,
+    sourcePath: `/workspace/${member.relativePath}`,
+    length: chromosomeById[member.chrom].length,
+  }));
+  const DETAIL_ARTIFACT = {
+    artifactKey: 'exact-detail-test',
+    themeMode: 'dark' as const,
+    trackType: 'mRNA',
+    partitionSpanBp: 100_000_000,
+    annotationBarHeightPx: 4,
+    laneAlgorithmToken: 'lane-v1',
+    mapperContractToken: 'mapper-v1',
+    geometryContractToken: 'geometry-v1',
+    interactionContractToken: 'interaction-v1',
+  };
+  const DETAIL_REQUEST = {
+    contract: ASSEMBLY_ANNOTATION_SCENE_DETAIL_IPC_V1,
+    source: {
+      ipcContractVersion: ASSEMBLY_ANNOTATION_SCENE_IPC_CONTRACT,
+      assemblyId: 'grch38',
+      workspaceRoot: '/workspace',
+      chromosomes: CHROMOSOMES,
+      scope: { kind: 'complete-assembly', placements: FULL_GRCH38_PLACEMENTS },
+      datasetContract: { datasetId: 'gencode', datasetVersion: 'test', sourceSha256: SHA },
+      artifact: DETAIL_ARTIFACT,
+    },
+    startBp: 500_000_000,
+    endBp: 501_000_000,
+  } satisfies AssemblyAnnotationSceneDetailReadRequestV1;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function issuedResource(overrides: { url?: string } = {}) {
+    return {
+      url: overrides.url ?? URL,
+      expiresAtMs: Date.now() + CAPABILITY_TTL_MS,
+      byteCount: 4,
+      payloadSha256: SHA,
+    };
+  }
+
+  function compactInteractionWire(
+    overrides: { url?: string } = {}
+  ): AssemblyCompiledBroadInteractionWireHitResultV1 {
+    const sourceScene = {
+      byteCount: 300_607_490,
+      payloadSha256: 'd'.repeat(64),
+      contractSha256: 'e'.repeat(64),
+    };
+    return {
+      contract: ASSEMBLY_COMPILED_BROAD_INTERACTION_IPC_V1,
+      status: 'hit',
+      authorityKind: 'portable',
+      origin: 'durable-hit',
+      fingerprint: FINGERPRINT,
+      sourceBuildFingerprint: COMPILER_FINGERPRINT,
+      scope: { kind: 'complete-assembly', placements: FULL_GRCH38_PLACEMENTS },
+      artifact: {},
+      sourceScene,
+      byteCount: 4,
+      manifest: {
+        sourceScene: {
+          schema: 'partitioned-transcript-scene-binary.v4',
+          byteLength: sourceScene.byteCount,
+          payloadSha256: sourceScene.payloadSha256,
+          contractSha256: sourceScene.contractSha256,
+        },
+        integrity: { payloadSha256: SHA },
+      },
+      resource: issuedResource(overrides),
+    } as unknown as AssemblyCompiledBroadInteractionWireHitResultV1;
+  }
+
+  function detailWire(): AssemblyAnnotationSceneDetailWireHitResultV1 {
+    return {
+      contract: ASSEMBLY_ANNOTATION_SCENE_DETAIL_IPC_V1,
+      status: 'hit',
+      fingerprint: FINGERPRINT,
+      sourceBuildFingerprint: COMPILER_FINGERPRINT,
+      scope: DETAIL_REQUEST.source.scope,
+      artifact: DETAIL_ARTIFACT,
+      byteCount: 4,
+      manifest: {
+        requestedRange: { startBp: DETAIL_REQUEST.startBp, endBp: DETAIL_REQUEST.endBp },
+        assemblyLengthBp: CHROMOSOMES.reduce((sum, chromosome) => sum + chromosome.length, 0),
+        partitionSpanBp: DETAIL_ARTIFACT.partitionSpanBp,
+        byteLength: 4,
+        integrity: { payloadSha256: SHA },
+      },
+      resource: issuedResource(),
+    } as unknown as AssemblyAnnotationSceneDetailWireHitResultV1;
+  }
+
+  function mainReplies<T>(replies: Array<() => T>, stalledReplies: number) {
+    let calls = 0;
+    return vi.fn(async () => {
+      const reply = replies[Math.min(calls, replies.length - 1)]!();
+      if (calls < stalledReplies) vi.setSystemTime(Date.now() + RENDERER_STALL_MS);
+      calls += 1;
+      return reply;
+    });
+  }
+
+  function stubResourceFetch(): ReturnType<typeof vi.fn> {
+    const fetchResource = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: validHeaders(),
+      arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer,
+    }));
+    vi.stubGlobal('fetch', fetchResource);
+    return fetchResource;
+  }
+
+  it('re-reads a compact interaction once when its reply arrives after the capability expired', async () => {
+    const read = mainReplies([() => compactInteractionWire()], 1);
+    window.electronAPI = { genome: { readAssemblyCompiledBroadInteractionV1: read } } as never;
+    const fetchResource = stubResourceFetch();
+
+    const result = await electronBridge.genome.readAssemblyCompiledBroadInteractionV1(
+      {} as AssemblyAnnotationSceneReadRequest
+    );
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(fetchResource).toHaveBeenCalledTimes(1);
+    expect(Array.from(result?.payload ?? [])).toEqual([1, 2, 3, 4]);
+  });
+
+  it('fails an invalid capability at once even when it has also expired', async () => {
+    const read = mainReplies([() => compactInteractionWire({ url: `${URL}?replay=1` })], 1);
+    window.electronAPI = { genome: { readAssemblyCompiledBroadInteractionV1: read } } as never;
+    const fetchResource = stubResourceFetch();
+
+    await expect(
+      electronBridge.genome.readAssemblyCompiledBroadInteractionV1(
+        {} as AssemblyAnnotationSceneReadRequest
+      )
+    ).rejects.toMatchObject({ code: 'invalid-capability' });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(fetchResource).not.toHaveBeenCalled();
+  });
+
+  it('reports expiry after a bounded number of fresh reads', async () => {
+    const read = mainReplies([() => compactInteractionWire()], Number.POSITIVE_INFINITY);
+    window.electronAPI = { genome: { readAssemblyCompiledBroadInteractionV1: read } } as never;
+    const fetchResource = stubResourceFetch();
+
+    await expect(
+      electronBridge.genome.readAssemblyCompiledBroadInteractionV1(
+        {} as AssemblyAnnotationSceneReadRequest
+      )
+    ).rejects.toMatchObject({ code: 'expired-capability' });
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(fetchResource).not.toHaveBeenCalled();
+  });
+
+  it('re-reads the scene and bounded detail when their replies arrive expired', async () => {
+    const readScene = mainReplies<AssemblyAnnotationSceneWireReadResult>(
+      [
+        () => ({ ...WIRE, resource: issuedResource() }) as AssemblyAnnotationSceneWireReadResult,
+        () => ({ status: 'miss' }) as AssemblyAnnotationSceneWireReadResult,
+      ],
+      1
+    );
+    const readDetail = mainReplies([() => detailWire()], 1);
+    window.electronAPI = {
+      genome: {
+        readAssemblyAnnotationScene: readScene,
+        readAssemblyAnnotationSceneDetailV1: readDetail,
+      },
+    } as never;
+    const fetchResource = stubResourceFetch();
+
+    await expect(
+      electronBridge.genome.readAssemblyAnnotationScene(
+        DETAIL_REQUEST.source as AssemblyAnnotationSceneReadRequest
+      )
+    ).resolves.toEqual({ status: 'miss' });
+    expect(readScene).toHaveBeenCalledTimes(2);
+
+    const detail = await electronBridge.genome.readAssemblyAnnotationSceneDetailV1(DETAIL_REQUEST);
+    expect(readDetail).toHaveBeenCalledTimes(2);
+    expect(detail?.status).toBe('hit');
+    expect(fetchResource).toHaveBeenCalledTimes(1);
+  });
+
+  it('classifies a not-found resource as expired only once its capability has lapsed', async () => {
+    const wire = compactInteractionWire();
+    const notFound = async () => ({ ok: false, status: 404, headers: new Headers() }) as Response;
+
+    await expect(
+      materializeAssemblyCompiledBroadInteractionWireResultV1(wire, undefined, {
+        now: () => Date.now() + CAPABILITY_TTL_MS - 1,
+        fetchResource: notFound,
+      })
+    ).rejects.toMatchObject({ code: 'invalid-response' });
+
+    let clock = Date.now() + CAPABILITY_TTL_MS - 1;
+    await expect(
+      materializeAssemblyCompiledBroadInteractionWireResultV1(wire, undefined, {
+        now: () => clock,
+        fetchResource: async () => {
+          clock += 2;
+          return notFound();
+        },
+      })
+    ).rejects.toMatchObject({ code: 'expired-capability' });
   });
 });
