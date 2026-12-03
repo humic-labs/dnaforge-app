@@ -452,7 +452,13 @@ describe('workspace root recovery native identities', () => {
     await rename(root, movedRoot);
     await dispatcher.withCleanPaths([root, movedRoot], async () => {
       expect(await dispatcher.rootRelinkBlocker(root)).toBeNull();
-      expect(relinkWorkspaceRoot(db, { repoPath: root, selectedPath: movedRoot })).toEqual({
+      expect(
+        relinkWorkspaceRoot(
+          db,
+          { repoPath: root, selectedPath: movedRoot },
+          join(profile, 'managed-workspaces')
+        )
+      ).toEqual({
         status: 'relinked',
         workspaceId: 7,
         repoPath: movedRoot,
@@ -508,7 +514,13 @@ describe('workspace root recovery native identities', () => {
     await rename(root, movedRoot);
     await dispatcher.withCleanPaths([root, movedRoot], async () => {
       expect(await dispatcher.rootRelinkBlocker(root)).toBeNull();
-      expect(relinkWorkspaceRoot(db, { repoPath: root, selectedPath: movedRoot })).toEqual({
+      expect(
+        relinkWorkspaceRoot(
+          db,
+          { repoPath: root, selectedPath: movedRoot },
+          join(profile, 'managed-workspaces')
+        )
+      ).toEqual({
         status: 'relinked',
         workspaceId: 7,
         repoPath: movedRoot,

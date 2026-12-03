@@ -300,7 +300,7 @@ export function registerWorkspaceGitHandlers(): void {
         if (blocker) return { status: 'rejected' as const, reason: blocker };
         return await nativeDocuments.fileDocuments.withCleanPaths(
           [request.repoPath, request.selectedPath],
-          async () => relinkWorkspaceRoot(getDb(), request)
+          async () => relinkWorkspaceRoot(getDb(), request, managedRootDir())
         );
       } catch (error) {
         if (error instanceof Error && /^DIRTY_(FILE_DRAFT|NOTEBOOK|SEQUENCE)/.test(error.message))
