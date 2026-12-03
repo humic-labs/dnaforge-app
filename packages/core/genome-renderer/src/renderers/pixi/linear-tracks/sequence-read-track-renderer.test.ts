@@ -60,6 +60,8 @@ function draw(
   const backgroundFill = vi.spyOn(background, 'fill');
   const marks = container.children[1] as Graphics;
   const markRect = vi.spyOn(marks, 'rect');
+  const markMove = vi.spyOn(marks, 'moveTo');
+  const markLine = vi.spyOn(marks, 'lineTo');
   const curves = container.children[2] as Graphics;
   const moveTo = vi.spyOn(curves, 'moveTo');
   const lineTo = vi.spyOn(curves, 'lineTo');
@@ -88,6 +90,8 @@ function draw(
     lineTo,
     rect,
     markRect,
+    markMove,
+    markLine,
     backgroundRect,
     backgroundFill,
     diagnostics: renderer.getDiagnostics(container),
@@ -168,10 +172,11 @@ it('paints internal aligned gaps without creating quality, peaks or letters beyo
 
 it('draws both covered portions of a circular overview and leaves the intervening span empty', () => {
   const wrapped = draw({ ...read, baseToColumn: [8, 11], cycleLength: 10 }, 1);
-  expect(wrapped.rect.mock.calls).toEqual([
-    [8, 62, 2, 12],
-    [0, 62, 2, 12],
-  ]);
+  expect(wrapped.rect).not.toHaveBeenCalled();
+  expect(wrapped.diagnostics).toMatchObject({ channelStrokes: 4, baseGlyphs: 0 });
+  expect(wrapped.moveTo.mock.calls.map(([x]) => x)).toEqual([8, 1, 8, 1, 8, 1, 8, 1]);
+  expect(wrapped.lineTo.mock.calls.every(([x]) => x <= 2 || x >= 8)).toBe(true);
+  expect(new Set(wrapped.lineTo.mock.calls.map(([, y]) => y)).size).toBeGreaterThan(1);
 });
 
 it('retains a visible called-base glyph as the first displayed column changes', () => {
@@ -225,5 +230,16 @@ it('draws only covered consensus columns at base and overview zoom', () => {
   };
   const bases = draw(data, 8);
   expect(bases.diagnostics).toMatchObject({ baseGlyphs: 3, mutationColumns: 2 });
-  expect(draw(data, 1).markRect.mock.calls).toEqual([[3, 25, 3, 6]]);
+  const overview = draw(data, 1);
+  expect(overview.markRect).not.toHaveBeenCalled();
+  expect(overview.markMove.mock.calls).toEqual([
+    [3, 29],
+    [3.5, 26.5],
+    [4.5, 26.5],
+  ]);
+  expect(overview.markLine.mock.calls).toEqual([
+    [6, 29],
+    [3.5, 31.5],
+    [4.5, 31.5],
+  ]);
 });

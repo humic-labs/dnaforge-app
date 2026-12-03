@@ -52,7 +52,6 @@ interface ReadTrackDiagnostics {
   readonly paintCount: number;
   readonly gain: number;
   readonly mixedCalls: number;
-  readonly coverageSegments: number;
   readonly channelStrokes: number;
   readonly curveSegments: number;
   readonly qualityBars: number;
@@ -108,7 +107,7 @@ function virtualColumn(
   return candidate <= last ? candidate : null;
 }
 
-function calledBaseIndex(columns: ReadonlyArray<number>, column: number): number {
+function firstBaseAtOrAfter(columns: ReadonlyArray<number>, column: number): number {
   let lo = 0;
   let hi = columns.length;
   while (lo < hi) {
@@ -116,7 +115,12 @@ function calledBaseIndex(columns: ReadonlyArray<number>, column: number): number
     if (columns[mid] < column) lo = mid + 1;
     else hi = mid;
   }
-  return lo < columns.length && columns[lo] === column ? lo : -1;
+  return lo;
+}
+
+function calledBaseIndex(columns: ReadonlyArray<number>, column: number): number {
+  const index = firstBaseAtOrAfter(columns, column);
+  return columns[index] === column ? index : -1;
 }
 
 function sampleAmplitude(samples: ReadonlyArray<number>, index: number): number {
@@ -126,13 +130,22 @@ function sampleAmplitude(samples: ReadonlyArray<number>, index: number): number 
   return Math.abs(samples[left] ?? 0) * (1 - fraction) + Math.abs(samples[right] ?? 0) * fraction;
 }
 
+function readLetterOpacity(args: TrackPaintArgs): number {
+  if (!args.pathMapper.sequenceVisible) return 0;
+  return (
+    args.pathMapper.sequenceOpacity *
+    Math.max(0, Math.min(1, (args.pathMapper.pixelsPerBp - 2) / 3))
+  );
+}
+
 function drawBase(
   state: MountedState,
   args: TrackPaintArgs,
   value: string,
   x: number,
   y: number,
-  tint: number
+  tint: number,
+  opacity: number
 ): Text {
   let pool = state.glyphs.get(value);
   if (!pool) {
@@ -152,7 +165,7 @@ function drawBase(
     x,
     y,
   });
-  glyph.alpha = args.pathMapper.sequenceOpacity;
+  glyph.alpha = opacity;
   return glyph;
 }
 
@@ -217,7 +230,6 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         kind: null,
         gain: 1,
         mixedCalls: 0,
-        coverageSegments: 0,
         paintCount: 0,
         channelStrokes: 0,
         curveSegments: 0,
@@ -284,7 +296,6 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const counts = {
       gain: data.kind === 'sanger' ? (data.gain ?? 1) : 1,
       mixedCalls: 0,
-      coverageSegments: 0,
       channelStrokes: 0,
       curveSegments: 0,
       qualityBars: 0,
@@ -341,18 +352,26 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
   ): void {
     const pixelsPerBase = args.pathMapper.pixelsPerBp;
     const baseY = state.label?.visible ? 29 : args.layoutEntry.height / 2;
+    const letterOpacity = readLetterOpacity(args);
     const spans = data.coveredColumns ?? [bounds];
     for (const span of spans) {
       const start = Math.max(span.start, bounds.start);
       const end = Math.min(span.end, bounds.end);
       if (start >= end) continue;
-      if (!args.pathMapper.sequenceVisible) {
+      if (letterOpacity < 1) {
         const left = Math.max(0, args.pathMapper.bpLeftX(start));
         const right = Math.min(args.viewportWidthPx, args.pathMapper.bpLeftX(end));
         if (right > left)
-          state.marks.rect(left, baseY - 4, right - left, 6).fill({ color: 0x8b5cf6, alpha: 0.55 });
-        continue;
+          state.marks
+            .moveTo(left, baseY)
+            .lineTo(right, baseY)
+            .stroke({
+              color: ink,
+              width: 1,
+              alpha: 0.55 * (1 - letterOpacity),
+            });
       }
+      let lastMarkX = -Infinity;
       for (let column = start; column < end; column += 1) {
         const query = data.alignedQuery[column] ?? '-';
         const reference = data.alignedReference[column] ?? '-';
@@ -360,12 +379,31 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
         const changed = query.toUpperCase() !== reference.toUpperCase();
         if (changed) {
-          state.marks
-            .rect(x, baseY - 10, Math.max(1, pixelsPerBase), 19)
-            .fill({ color: query === '-' || reference === '-' ? 0xf97316 : 0xef4444, alpha: 0.2 });
+          const color = query === '-' || reference === '-' ? 0xf97316 : 0xef4444;
+          if (letterOpacity > 0)
+            state.marks
+              .rect(x, baseY - 10, Math.max(1, pixelsPerBase), 19)
+              .fill({ color, alpha: 0.2 * letterOpacity });
+          const centerX = x + pixelsPerBase / 2;
+          if (letterOpacity < 1 && centerX - lastMarkX >= 1) {
+            state.marks
+              .moveTo(centerX, baseY - 2.5)
+              .lineTo(centerX, baseY + 2.5)
+              .stroke({ color, width: 1, alpha: 0.8 * (1 - letterOpacity) });
+            lastMarkX = centerX;
+          }
           counts.mutationColumns += 1;
         }
-        drawBase(state, args, query, x + pixelsPerBase / 2, baseY, changed ? 0xdc2626 : ink);
+        if (letterOpacity === 0) continue;
+        drawBase(
+          state,
+          args,
+          query,
+          x + pixelsPerBase / 2,
+          baseY,
+          changed ? 0xdc2626 : ink,
+          letterOpacity
+        );
         counts.baseGlyphs += 1;
       }
     }
@@ -380,7 +418,6 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     counts: {
       gain: number;
       mixedCalls: number;
-      coverageSegments: number;
       channelStrokes: number;
       curveSegments: number;
       qualityBars: number;
@@ -406,33 +443,35 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const baseline = lettersTop - qualityHeight;
     const traceHeight = Math.max(0, baseline - traceTop - 1);
     const dark = args.theme.mode === 'dark';
-    const drawTraceDetail = pixelsPerBase >= 1.5;
-    const showBases = args.pathMapper.sequenceVisible && args.pathMapper.sequenceOpacity > 0;
-    const detailEnd = drawTraceDetail || showBases ? bounds.end : bounds.start;
+    const letterOpacity = readLetterOpacity(args);
+    const qualityOpacity = Math.max(0, Math.min(1, (pixelsPerBase - 1) / 2));
+    const showBases = letterOpacity > 0;
+    const detailEnd = qualityOpacity > 0 || showBases ? bounds.end : bounds.start;
     for (let column = bounds.start; column < detailEnd; column += 1) {
       const virtual = virtualColumn(column, data.baseToColumn, cycle);
       const peak = virtual === null ? -1 : calledBaseIndex(data.baseToColumn, virtual);
       const x = args.pathMapper.bpLeftX(column);
       if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
-      if (mutationSet.has(column)) {
+      if (showBases && mutationSet.has(column)) {
         state.marks
           .rect(x, traceTop, pixelsPerBase, lettersTop + letterHeight - traceTop)
-          .fill({ color: 0xef4444, alpha: 0.16 });
+          .fill({ color: 0xef4444, alpha: 0.16 * letterOpacity });
         counts.mutationColumns += 1;
       }
-      if (deletionSet.has(column)) {
+      if (showBases && deletionSet.has(column)) {
         state.marks
           .rect(x, traceTop, pixelsPerBase, lettersTop + letterHeight - traceTop)
-          .fill({ color: 0xf97316, alpha: 0.22 });
+          .fill({ color: 0xf97316, alpha: 0.22 * letterOpacity });
         counts.deletionColumns += 1;
       }
       if (virtual === null || (peak < 0 && !data.gapped)) continue;
       const quality = peak < 0 ? 0 : Math.max(0, Math.min(1, (data.quality?.[peak] ?? 0) / 40));
-      if (drawTraceDetail && quality > 0) {
+      if (qualityOpacity > 0 && quality > 0) {
         const barHeight = Math.max(1, qualityHeight * quality);
-        state.marks
-          .rect(x, lettersTop - barHeight, pixelsPerBase, barHeight)
-          .fill({ color: dark ? 0xe2e8f0 : 0x0f172a, alpha: 0.05 + 0.13 * quality });
+        state.marks.rect(x, lettersTop - barHeight, pixelsPerBase, barHeight).fill({
+          color: dark ? 0xe2e8f0 : 0x0f172a,
+          alpha: (0.05 + 0.13 * quality) * qualityOpacity,
+        });
         counts.qualityBars += 1;
         visibility.qualityVisible ||= primitiveIntersectsViewport(
           args,
@@ -458,7 +497,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         base,
         x + pixelsPerBase / 2,
         lettersTop + letterHeight / 2,
-        mutationSet.has(column) ? 0xdc2626 : mixed ? 0xb45309 : ink
+        mutationSet.has(column) ? 0xdc2626 : mixed ? 0xb45309 : ink,
+        letterOpacity
       );
       counts.baseGlyphs += 1;
       visibility.basesVisible ||= primitiveIntersectsViewport(
@@ -470,38 +510,13 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       );
     }
 
-    if (pixelsPerBase < 1.5) {
-      const first = data.baseToColumn[0];
-      const last = data.baseToColumn[data.baseToColumn.length - 1];
-      if (first === undefined || last === undefined) return;
-      const drawSpan = (start: number, end: number) => {
-        const left = Math.max(0, args.pathMapper.bpLeftX(start));
-        const right = Math.min(args.viewportWidthPx, args.pathMapper.bpLeftX(end));
-        if (right <= left) return;
-        state.curves
-          .rect(left, state.label ? 62 : height / 2 - 6, right - left, 12)
-          .fill({ color: 0x6366f1, alpha: 0.55 });
-        counts.coverageSegments += 1;
-      };
-      if (!cycle) {
-        drawSpan(first, last + 1);
-      } else if (last - first + 1 >= cycle) {
-        drawSpan(0, cycle);
-      } else {
-        const start = ((first % cycle) + cycle) % cycle;
-        const end = start + last - first + 1;
-        drawSpan(start, Math.min(end, cycle));
-        if (end > cycle) drawSpan(0, end - cycle);
-      }
-      return;
-    }
-
     if (!traceHeight) return;
     state.marks.rect(0, baseline, args.viewportWidthPx, 1).fill({ color: 0x64748b, alpha: 0.25 });
     const maxValue = Math.max(1, data.trace.maxValue);
     const amplitudeScale = counts.gain / maxValue;
-    const stepsPerHalf = Math.max(2, Math.min(8, Math.ceil(pixelsPerBase / 2)));
+    const stepsPerHalf = Math.max(1, Math.min(8, Math.ceil(pixelsPerBase / 2)));
     const { baseToColumn, trace } = data;
+    const startIndex = cycle ? 0 : firstBaseAtOrAfter(baseToColumn, bounds.start);
     for (const channel of CHANNELS) {
       const values = trace.channels[channel];
       if (!values.length) continue;
@@ -509,13 +524,12 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       let previousY = 0;
       let previousPeak = -2;
       let hasStroke = false;
-      for (let column = bounds.start; column < bounds.end; column++) {
-        const virtual = virtualColumn(column, baseToColumn, cycle);
-        const peak = virtual === null ? -1 : calledBaseIndex(baseToColumn, virtual);
-        if (virtual === null || peak < 0) {
-          previousPeak = -2;
-          continue;
-        }
+      for (let peak = startIndex; peak < baseToColumn.length; peak++) {
+        const virtual = baseToColumn[peak];
+        const column = cycle ? ((virtual % cycle) + cycle) % cycle : virtual;
+        if (!cycle && column >= bounds.end) break;
+        if (column < bounds.start || column >= bounds.end) continue;
+        if (cycle && virtual - baseToColumn[0] >= cycle) break;
         const center = trace.peakPositions[peak];
         const left =
           baseToColumn[peak - 1] === virtual - 1
@@ -526,7 +540,10 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
             ? (trace.peakPositions[peak + 1] + center) / 2
             : center;
         const columnX = args.pathMapper.bpLeftX(column);
-        const connected = peak === previousPeak + 1;
+        const connected =
+          peak === previousPeak + 1 &&
+          baseToColumn[peak - 1] === virtual - 1 &&
+          (!cycle || column > 0);
         for (let step = connected ? 1 : 0; step <= 2 * stepsPerHalf; step++) {
           const t = step / stepsPerHalf;
           const sample = t <= 1 ? left + (center - left) * t : center + (right - center) * (t - 1);
@@ -556,7 +573,11 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       }
       if (hasStroke) {
         const color = channel === 'G' && dark ? 0xcbd5e1 : CHANNEL_COLORS[channel];
-        state.curves.stroke({ color, width: 1.25, join: 'miter' });
+        state.curves.stroke({
+          color,
+          width: Math.min(1.25, Math.max(0.6, pixelsPerBase / 2)),
+          join: 'round',
+        });
         counts.channelStrokes += 1;
       }
     }

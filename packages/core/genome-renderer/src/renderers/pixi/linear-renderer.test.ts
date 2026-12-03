@@ -2201,6 +2201,12 @@ describe('PixiLinearRenderer text selection boundaries', () => {
       true
     );
     expect(renderer.hitTestNucleotideText(path.bpCenterX(10), layout.rulerY, state)).toBe(false);
+    state.sequencePresentation = { compactReference: true };
+    renderer.render(state);
+    const trackView = (renderer as unknown as { _overlayLayout: UnifiedLayout })._overlayLayout;
+    expect(renderer.getSequenceRowAt(Math.floor(trackView.rulerY))).toBe('forward');
+    expect(renderer.getSequenceRowAt(trackView.rulerY + 10)).toBe('forward');
+    expect(renderer.getSequenceRowAt(trackView.rulerY + 18)).toBeNull();
   });
 
   it('caps high-zoom nucleotide spacing before letters stretch apart', async () => {

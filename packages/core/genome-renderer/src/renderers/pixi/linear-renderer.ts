@@ -79,6 +79,7 @@ import {
   computeUnifiedLayout,
   MAX_INDEXED_LINEAR_SEQUENCE_PIXELS_PER_BP,
   maxZoomForSequencePixelsPerBp,
+  RULER_HEIGHT,
   unifiedLayoutCoreCameraKey,
   type UnifiedLayout,
 } from './shared/track-layout';
@@ -2803,7 +2804,16 @@ export class PixiLinearRenderer {
   getSequenceRowAt(screenY: number): 'forward' | 'secondary' | null {
     if (!this.hitTestContentSurface(0, screenY)) return null;
     const layout = this._overlayLayout;
-    if (!layout?.sequenceVisible || !Number.isFinite(screenY)) return null;
+    if (!layout || !Number.isFinite(screenY)) return null;
+    const presentation = this.getState()?.sequencePresentation;
+    if (
+      presentation?.compactReference &&
+      presentation.alignedQuery === undefined &&
+      screenY >= Math.floor(layout.rulerY) &&
+      screenY < layout.rulerY + RULER_HEIGHT
+    )
+      return 'forward';
+    if (!layout.sequenceVisible) return null;
     const rows = this.sequenceTrack?.getLinearComparisonRowBounds();
     if (
       screenY >= (rows?.forward.top ?? layout.fwdStrandTop) &&
