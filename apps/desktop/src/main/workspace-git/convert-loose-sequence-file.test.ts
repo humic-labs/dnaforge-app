@@ -263,6 +263,37 @@ describe('convertLooseSequenceFile', () => {
     expect(await exists(source)).toBe(true);
   });
 
+  it.each([
+    'compute/boltz/legacy-job',
+    'Recovered compute 0123456789ab',
+    'test-fixtures/sequences',
+  ])(
+    'an automatic open leaves a sequence under top-level %s unchanged, like the project heal',
+    async (folder) => {
+      const genbank =
+        'LOCUS       retained                  12 bp    DNA     linear   SYN 01-JAN-2026\n' +
+        'ORIGIN\n        1 atgacgatcgat\n//\n';
+      const source = await file(`${folder}/result.gb`, genbank);
+      const nested = await file(`projects/${folder}/result.gb`, genbank);
+
+      expect(await convertLooseSequenceFile(root, source, { automatic: true })).toEqual({
+        converted: false,
+        packageRoots: [],
+        reason: null,
+        disposition: 'source-only',
+      });
+      expect(await readFile(source, 'utf8')).toBe(genbank);
+      expect(await fs.readdir(join(root, folder))).toEqual(['result.gb']);
+      expect(await convertLooseSequenceFile(root, nested, { automatic: true })).toMatchObject({
+        converted: true,
+      });
+      expect(await exists(nested)).toBe(false);
+      expect(await exists(join(root, 'projects', folder, 'result', 'result.gb'))).toBe(true);
+      expect((await convertTreeToPlasmidPackages(root)).converted).toBe(0);
+      expect(await fs.readdir(join(root, folder))).toEqual(['result.gb']);
+    }
+  );
+
   it('inspects a file in a folder whose name starts with two dots', async () => {
     const source = await file('..drafts/clone.fasta', `>clone\n${DNA}\n`);
 
