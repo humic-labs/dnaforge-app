@@ -6,10 +6,13 @@ const ports = vi.hoisted(() => ({
   gitRepoRoot: vi.fn(),
   gitFileLog: vi.fn(),
   gitShowCommit: vi.fn(),
-  gitCommitFile: vi.fn(),
+  commitSequenceFileHistory: vi.fn(),
   gitRevertFile: vi.fn(),
 }));
 vi.mock('../../workspace/public/git', () => ports);
+vi.mock('../../../services/sequence-document-save-completion', () => ({
+  commitSequenceFileHistory: ports.commitSequenceFileHistory,
+}));
 vi.mock('@waypoint/sequence-utils', () => ({ parseGenBankFull: () => ({ sequence: 'AAAA' }) }));
 function deferred<T>() {
   let resolve!: (value: T) => void;

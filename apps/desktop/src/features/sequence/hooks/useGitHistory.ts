@@ -5,10 +5,10 @@ import {
   gitFileLog,
   gitShowCommit,
   gitRevertFile,
-  gitCommitFile,
   gitRepoRoot,
   type GitLogEntry,
 } from '../../workspace/public/git';
+import { commitSequenceFileHistory } from '../../../services/sequence-document-save-completion';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 
@@ -101,7 +101,7 @@ export function useGitHistory({
       if (!readOnly && entries.length === 0 && !scope.autoCommitted) {
         scope.autoCommitted = true;
         try {
-          await gitCommitFile(filePath, 'Initial version', root);
+          await commitSequenceFileHistory(filePath, 'Initial version', root);
           if (!ownsRequest()) return;
           entries = await gitFileLog(filePath, root);
           if (!ownsRequest()) return;
@@ -173,7 +173,7 @@ export function useGitHistory({
       const root = scope.root ?? (await gitRepoRoot(filePath));
       if (scopeRef.current !== scope || !root) return;
       scope.root = root;
-      await gitCommitFile(filePath, message, root);
+      await commitSequenceFileHistory(filePath, message, root);
       if (scopeRef.current !== scope) return;
       await fetchLog();
       if (scopeRef.current === scope) onCommit?.();
