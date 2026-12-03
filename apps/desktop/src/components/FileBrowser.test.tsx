@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react';
 import { FileBrowser } from './FileBrowser';
+import { fileRelocationOwner } from '../features/workspace/file-relocation';
 import * as sequencePackageProduct from '../features/sequence/sequence-package-product';
 import type { FileEntry } from '../hooks/useFileBrowser';
 import type {
@@ -556,7 +557,27 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  const nativeCalls = platformMocks.relocateEntityFile.mock.calls.length;
+  const memoryCalls =
+    artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory.mock.calls.length;
+  const mutationCalls = mutationMocks.withRendererWorkspaceMutation.mock.calls.length;
+  for (const entry of fileRelocationOwner.getSnapshot()) {
+    expect(entry.stage).toBe('refresh');
+    expect(entry.status).toBe('pending');
+    await expect(fileRelocationOwner.retry(entry.id, async () => {})).resolves.toEqual({
+      status: 'complete',
+      newPath: entry.nativeResult.newPath,
+    });
+  }
+  expect(fileRelocationOwner.getSnapshot()).toEqual([]);
+  expect(platformMocks.relocateEntityFile).toHaveBeenCalledTimes(nativeCalls);
+  expect(artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory).toHaveBeenCalledTimes(
+    memoryCalls
+  );
+  expect(mutationMocks.withRendererWorkspaceMutation).toHaveBeenCalledTimes(mutationCalls);
+});
 
 describe('FileBrowser', () => {
   it('preserves the actual Files file Open action', async () => {
@@ -1516,23 +1537,35 @@ describe('FileBrowser', () => {
     });
 
     it('keeps file recovery actions and omits ordinary Open when the reader refuses a file', async () => {
-      const admission = vi.spyOn(documentAvailability, 'useDocumentAvailability').mockImplementation(
-        (_root, path) => path?.endsWith('plasmid.gb')
-          ? {
-              state: 'blocked', code: 'malformed', recognized: true,
-              reason: 'This file is damaged or incomplete. Try another copy.',
-            }
-          : undefined
-      );
+      const admission = vi
+        .spyOn(documentAvailability, 'useDocumentAvailability')
+        .mockImplementation((_root, path) =>
+          path?.endsWith('plasmid.gb')
+            ? {
+                state: 'blocked',
+                code: 'malformed',
+                recognized: true,
+                reason: 'This file is damaged or incomplete. Try another copy.',
+              }
+            : undefined
+        );
       const open = vi.fn();
       const openInNewPanel = vi.fn();
       try {
-        render(<FileBrowser onFileSelect={open} onOpenInNewPanel={openInNewPanel} onAddFolder={vi.fn()} />);
+        render(
+          <FileBrowser
+            onFileSelect={open}
+            onOpenInNewPanel={openInNewPanel}
+            onAddFolder={vi.fn()}
+          />
+        );
         const label = await screen.findByText('plasmid');
         fireEvent.contextMenu(label);
         const menu = screen.getByRole('menu', { name: 'File actions for plasmid' });
         expect(within(menu).queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
-        expect(within(menu).queryByRole('menuitem', { name: /Open in New Panel/ })).not.toBeInTheDocument();
+        expect(
+          within(menu).queryByRole('menuitem', { name: /Open in New Panel/ })
+        ).not.toBeInTheDocument();
         expect(within(menu).getByRole('menuitem', { name: /Show in folder/ })).toBeInTheDocument();
         expect(within(menu).getByRole('menuitem', { name: /Rename/ })).toBeInTheDocument();
         fireEvent.doubleClick(label);
@@ -1983,6 +2016,7 @@ describe('FileBrowser', () => {
         newPath: '/mock/test/workspace/renamed.gb',
         workspaceRoot: '/mock/test/workspace',
         mutationToken: 'file-browser-rename-token',
+        operationId: expect.any(String),
       });
       expect(mutationMocks.withRendererWorkspaceMutation).toHaveBeenCalledWith(
         '/mock/test/workspace',
@@ -2241,6 +2275,9 @@ describe('FileBrowser', () => {
     }
 
     it('holds one workspace mutation across drag relocation and Project Memory', async () => {
+      fileBrowserMockState.createdEntries.set('/mock/test/workspace/lease-plasmid.gb', {
+        isDirectory: false,
+      });
       setMockWorkspaceState({
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
@@ -2249,7 +2286,7 @@ describe('FileBrowser', () => {
       window.dispatchEvent(
         new CustomEvent('waypoint-file-move', {
           detail: {
-            sourcePath: '/mock/test/workspace/plasmid.gb',
+            sourcePath: '/mock/test/workspace/lease-plasmid.gb',
             destDir: '/mock/test/workspace/notes',
           },
         })
@@ -2258,16 +2295,17 @@ describe('FileBrowser', () => {
       await waitFor(() => {
         expect(platformMocks.relocateEntityFile).toHaveBeenCalledWith({
           workspaceRoot: '/mock/test/workspace',
-          oldPath: '/mock/test/workspace/plasmid.gb',
-          newPath: '/mock/test/workspace/notes/plasmid.gb',
+          oldPath: '/mock/test/workspace/lease-plasmid.gb',
+          newPath: '/mock/test/workspace/notes/lease-plasmid.gb',
           mutationToken: 'file-browser-rename-token',
         });
       });
       expect(artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory).toHaveBeenCalledWith({
-        oldPath: '/mock/test/workspace/plasmid.gb',
-        newPath: '/mock/test/workspace/notes/plasmid.gb',
+        oldPath: '/mock/test/workspace/lease-plasmid.gb',
+        newPath: '/mock/test/workspace/notes/lease-plasmid.gb',
         workspaceRoot: '/mock/test/workspace',
         mutationToken: 'file-browser-rename-token',
+        operationId: expect.any(String),
       });
       expect(telemetryMocks.beginWorkflowAction).toHaveBeenCalledWith({
         workflow: 'file',
