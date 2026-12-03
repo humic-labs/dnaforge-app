@@ -2195,12 +2195,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     if (isCDS) {
       const outlineOnly = isOutlineOnlyFeature(feature);
       const detailProgress = this.cdsDetailProgress();
-      const featureLabelCenterBp = this.featureLevelLabelCenterBp(
-        feature,
-        featureLen,
-        hitPts,
-        state
-      );
       if (detailProgress <= 0) {
         this.drawStandard(
           sink,
@@ -2240,7 +2234,9 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
           path,
           state,
           detailProgress,
-          detailProgress < 1 ? featureLabelCenterBp : null,
+          detailProgress < 1
+            ? this.featureLevelLabelCenterBp(feature, featureLen, hitPts, state)
+            : null,
           detailProgress >= 1,
           detailProgress < 1 ? this.cdsTransitionHalfHeight(detailProgress) : null
         );

@@ -262,6 +262,65 @@ function bboxOfPts(pts: number[]): { xMin: number; xMax: number; yMin: number; y
 }
 
 describe('drawTranscriptGlyph dispatch (DNA-TG1)', () => {
+  it('projects the CDS strip center only during partial reveal', () => {
+    const overlay = new AnnotationOverlayClass();
+    const genome = makeTranscriptGenome({
+      type: 'CDS',
+      start: 350,
+      end: 650,
+      exons: undefined,
+      cds: undefined,
+    });
+    const feature = genomeFeatures(genome)[0];
+    const state = createState();
+    const path = createPath(state, genome);
+    const drawing = overlay as unknown as {
+      featureLevelLabelCenterBp(
+        feature: Feature,
+        featureLen: number,
+        hitPts: number[],
+        state: RenderState
+      ): number;
+      featureOffset(feature: Feature): number;
+      outlineCache: Map<number, unknown[]>;
+    };
+    const projectCenter = vi.spyOn(drawing, 'featureLevelLabelCenterBp');
+    const projectionCounts: number[] = [];
+    const outlines: unknown[][] = [];
+
+    overlay.loadGenome(genome);
+    try {
+      for (const detail of [0, 0.5, 1, 0]) {
+        projectCenter.mockClear();
+        overlay.setLayout({
+          compactScale: 1,
+          sequenceVisible: detail > 0,
+          sequenceRevealProgress: detail,
+          annotationOffset: 0,
+          annotationStep: 16,
+          cdsBarOffset: -20,
+          cdsLaneStep: 30,
+        } as UnifiedLayout);
+        overlay.render(path, state, 0, state.height);
+        projectionCounts.push(projectCenter.mock.calls.length);
+
+        const center = path.featureLabelPosAt(500, drawing.featureOffset(feature));
+        expect(overlay.hitTest(center.x, center.y, path, state)).toMatchObject({
+          kind: 'feature',
+          payload: { id: feature.id },
+        });
+        expect(overlay.getDebugSnapshot().drawnFeatureCount).toBe(1);
+        const outline = drawing.outlineCache.get(feature.id);
+        expect(outline?.length).toBeGreaterThan(0);
+        outlines.push(structuredClone(outline ?? []));
+      }
+      expect(outlines[3]).toEqual(outlines[0]);
+      expect(projectionCounts).toEqual([0, 1, 0, 0]);
+    } finally {
+      overlay.destroy();
+    }
+  });
+
   it.each([
     ['sequence', 'linear'],
     ['indexed', 'linear'],
