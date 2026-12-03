@@ -20,6 +20,8 @@ function makeRepo(t) {
   const git = (...args) =>
     execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   git('init', '-b', 'dev');
+  git('config', 'user.name', 'Fixture Committer');
+  git('config', 'user.email', 'fixture@example.invalid');
   git('config', 'commit.gpgsign', 'false');
   git('config', 'core.hooksPath', path.join(cwd, 'empty-hooks'));
   const commit = (file, { name, email, signed = false, message = file }) => {
