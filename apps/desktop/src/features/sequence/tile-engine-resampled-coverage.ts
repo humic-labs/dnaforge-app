@@ -448,6 +448,7 @@ export function applyRankedCoverageContributors(args: {
   covered: Uint8Array;
   useMeanPool: boolean;
 }): void {
+  if (args.contributors.length === 0 || !args.covered.includes(0)) return;
   for (const contributor of args.contributors) {
     if (contributor.resolution > args.outBin) continue;
     if (contributor.kind === 'exact') {
