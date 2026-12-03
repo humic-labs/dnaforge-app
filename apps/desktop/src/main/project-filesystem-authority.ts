@@ -12,7 +12,7 @@ import {
   getDialogWritablePaths,
   registerAdmittedProjectRoot,
 } from './admitted-project-roots';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { ResolveProjectRootRequest, ResolvedProjectRoot } from '../shared/workspace-git-types';
 import {
@@ -43,6 +43,20 @@ export function projectProtectedPaths(repoRoot: string): string[] {
   return ['.git', MANAGED_WORKSPACE_MARKER, '.dnaforge', '.forge', '.waypoint'].map((name) =>
     join(repoRoot, name)
   );
+}
+
+export function isProjectMocloKitDefinitionPath(projectRoot: string, path: string): boolean {
+  const name = basename(path);
+  return (
+    dirname(path) === join(projectRoot, '.forge', 'moclo-kits') &&
+    name.length > '.json'.length &&
+    name.toLowerCase().endsWith('.json')
+  );
+}
+
+export interface ProjectFilesystemMutationOptions {
+  readonly allowedExtraRoots?: readonly string[];
+  readonly allowMocloKitDefinitions?: boolean;
 }
 
 export async function resolveProjectRootInMain(
@@ -329,7 +343,7 @@ export async function assertProjectFilesystemMutationAllowed(
   db: Database.Database,
   paths: readonly string[],
   managedRootDir: string = managedProjectStorageRoot(),
-  options?: { readonly allowedExtraRoots?: readonly string[] }
+  options?: ProjectFilesystemMutationOptions
 ): Promise<void> {
   const managedRoot = workspaceMutationRootIdentity(managedRootDir);
   const appDataRoot = workspaceMutationRootIdentity(dirname(managedRootDir));
@@ -372,6 +386,8 @@ export async function assertProjectFilesystemMutationAllowed(
     )
       deny();
     for (const owner of owners) {
+      if (options?.allowMocloKitDefinitions && isProjectMocloKitDefinitionPath(owner.root, path))
+        continue;
       for (const protectedPath of projectProtectedPaths(owner.root)) {
         const canonical = workspaceMutationRootIdentity(protectedPath);
         if (isPathInsideBoundary(path, canonical) || isPathInsideBoundary(canonical, path)) deny();
