@@ -33,6 +33,14 @@ import { tableOperationObservation } from './utils/operation-observation';
 import { evaluateTableRevision } from './utils/formulas';
 import type { TableData } from './types';
 import type { TableSurface } from '../../../../shared/table-notebook-observation';
+import { NativeNotebookDocumentClient } from '../../notebook-document-client';
+import {
+  NativeNotebookWorkingCopyOwner,
+  type NativeNotebookSource,
+} from '../../../../main/notebook-document-owner';
+import { canonicalNotebookJson } from '../../../../db/notebook-markdown-codec';
+import { notebookTableData } from '../../../../shared/table-document-reference';
+import type { NativeNotebookRequest } from '../../../../shared/notebook-document';
 
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
@@ -49,6 +57,7 @@ const state = vi.hoisted(() => ({
   read: vi.fn(),
   writeReceipt: vi.fn(),
   repair: vi.fn(),
+  notebook: vi.fn(),
 }));
 vi.mock('../../../../lib/analytics', () => ({
   captureAnalyticsOptionalOrigin: () => {
@@ -82,6 +91,7 @@ vi.mock('../../../../platform', () => ({
       execute: async (sql: string, params: unknown[] = []) => state.db!.prepare(sql).run(...params),
     },
     analytics: { writeTableNotebookReceipt: (...args: unknown[]) => state.writeReceipt(...args) },
+    notebook: { execute: (request: unknown) => state.notebook(request) },
   }),
   initPlatform: vi.fn(),
 }));
@@ -352,6 +362,56 @@ function mountedTable(owner: ReturnType<typeof source>, surface: TableSurface = 
     });
     return { table, clipboard };
   });
+}
+async function nativeNotebook() {
+  const sourceFor = (content: JSONContent): NativeNotebookSource => ({
+    content: structuredClone(content),
+    title: TITLE,
+    fingerprint: contentFingerprint(canonicalNotebookJson(content)),
+    metadataRaw: '{}',
+    preservedPreamble: '',
+    preservedTitleProjection: { kind: 'missing-heading', source: '', lineEnding: '\n' },
+    sourceShape: 'v2-package',
+  });
+  let saved = sourceFor(initial);
+  const owner = new NativeNotebookWorkingCopyOwner({
+    resolve: async () => ({
+      documentId: PAGE,
+      path: ROOT + '/Book',
+      workspaceRoot: ROOT,
+      readOnly: false,
+      assertCurrent() {},
+    }),
+    load: async () => saved,
+    publish: async (_scope, _previous, content) => {
+      saved = sourceFor(content);
+      state.disk = canonicalNotebookJson(content);
+      return { source: saved };
+    },
+    loadRecord: async () => undefined,
+    storeRecord: async () => {},
+    retainedDirty: async () => [],
+    normalizePath: (path) => path,
+    prepareInsertion: async () => {
+      throw new Error('Unused insertion');
+    },
+    search: async () => [],
+    list: async () => [],
+    create: async () => {
+      throw new Error('Unused creation');
+    },
+  });
+  state.notebook.mockImplementation((request: NativeNotebookRequest) => owner.execute(request));
+  const client = new NativeNotebookDocumentClient(PAGE);
+  client.observe(await owner.execute({ documentId: PAGE, operation: { kind: 'inspect-copy' } }));
+  const panel = renderHook(() =>
+    useTableData({
+      data: notebookTableData(client.content!, REF)!,
+      observationSurface: 'expanded',
+      onUpdateAttrs: (attrs, observation) => client.updateTable(REF, attrs, observation),
+    })
+  );
+  return { client, panel };
 }
 function closeTabs() {
   useCanvasStore.setState({
@@ -1275,6 +1335,62 @@ describe('real table admission → notebook save → independent open correlatio
     } finally {
       stale.unmount();
       fresh.unmount();
+    }
+  });
+
+  it('observes an expanded native table edit through its Save and independent reopen', async () => {
+    const { client, panel } = await nativeNotebook();
+    try {
+      act(() => panel.result.current.updateCell(0, 0, 'PRIVATE_EXPANDED_CELL'));
+      await client.flush();
+      await idle();
+      expect(events('table_edit_accepted')).toHaveLength(1);
+      const accepted = events('table_edit_accepted')[0].properties;
+      expect(accepted).toMatchObject({ table_operation: 'edit', table_surface: 'expanded' });
+      expect(await client.save()).toBe(true);
+      await idle();
+      expect(events('table_save_committed')).toHaveLength(1);
+      expect(events('table_save_committed')[0].properties).toMatchObject({
+        action_id: accepted.action_id,
+        artifact_correlation_id: accepted.artifact_correlation_id,
+        table_operation: 'edit',
+        table_surface: 'expanded',
+        success: true,
+      });
+      await open();
+      expect(events('reopened_confirmed')).toHaveLength(1);
+      expect(events('reopened_confirmed')[0].properties.action_id).toBe(accepted.action_id);
+    } finally {
+      panel.unmount();
+    }
+  });
+
+  it('commits an expanded native edit beside a mounted notebook editor without displacing it', async () => {
+    const owner = source();
+    const { client, panel } = await nativeNotebook();
+    try {
+      openTableNotebookView(owner.editor, 0, REF, () => true);
+      expect(events('table_open_accepted')).toHaveLength(1);
+      act(() => panel.result.current.updateCell(0, 0, 'PRIVATE_EXPANDED_CELL'));
+      await client.flush();
+      await idle();
+      expect(events('table_edit_accepted')).toHaveLength(1);
+      const accepted = events('table_edit_accepted')[0].properties;
+      expect(accepted.table_surface).toBe('expanded');
+      expect(await client.save()).toBe(true);
+      await idle();
+      expect(events('table_save_committed')).toHaveLength(1);
+      expect(events('table_save_committed')[0].properties).toMatchObject({
+        action_id: accepted.action_id,
+        table_surface: 'expanded',
+      });
+      openTableNotebookView(owner.editor, 0, REF, () => true);
+      expect(events('table_open_accepted')).toHaveLength(2);
+      await open();
+      expect(events('reopened_confirmed')).toHaveLength(1);
+      expect(events('reopened_confirmed')[0].properties.action_id).toBe(accepted.action_id);
+    } finally {
+      panel.unmount();
     }
   });
 });

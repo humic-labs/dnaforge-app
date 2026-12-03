@@ -27,9 +27,11 @@ import {
 } from './notebook-document-projection';
 import {
   captureNativeTableNotebookSave,
+  captureNativeTableNotebookUpdate,
   confirmNativeTableNotebookSave,
   type NativeTableNotebookSave,
 } from './embeds/table/notebook-observation';
+import type { TableOperationObservation } from '../../shared/table-notebook-observation';
 import {
   captureNotebookDocumentUpdate,
   captureNotebookSave,
@@ -357,7 +359,11 @@ export class NativeNotebookDocumentClient {
       });
     this.tail = work.catch(() => {});
   }
-  updateTable(blockId: string, patch: Record<string, unknown>): void {
+  updateTable(
+    blockId: string,
+    patch: Record<string, unknown>,
+    observation?: TableOperationObservation
+  ): void {
     if (!this.snapshot || this.error || this.snapshot.readOnly || this.snapshot.recovery)
       throw new Error(this.error ?? 'The native notebook working copy is not ready for editing.');
     const content = this.content;
@@ -378,8 +384,20 @@ export class NativeNotebookDocumentClient {
       ...node.attrs,
       data,
     });
-    if (canonicalNotebookJson(content) === canonicalNotebookJson(transaction.doc.toJSON())) return;
-    this.capture(transaction, transaction.doc.toJSON());
+    const next = transaction.doc.toJSON();
+    if (canonicalNotebookJson(content) === canonicalNotebookJson(next)) return;
+    captureNativeTableNotebookUpdate({
+      owner: this,
+      pageId: this.pageId,
+      workspaceRoot: this.snapshot.workspaceRoot,
+      transaction,
+      position,
+      refId: blockId,
+      data,
+      content: next,
+      observation,
+    });
+    this.capture(transaction, next);
     this.projectEditors(this.content!);
   }
   async flush(purpose: FileDocumentFlushPurpose = 'synchronize'): Promise<void> {
