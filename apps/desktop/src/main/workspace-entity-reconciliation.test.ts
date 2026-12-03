@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { serializeGenBank } from '@waypoint/sequence-utils';
@@ -14,13 +14,17 @@ import {
   buildSequencePackageDocument,
   serializeSequencePackageDocument,
 } from '../db/sequence-package';
-import { MANAGED_SEQUENCE_CONTENT_FIELD } from '../shared/managed-sequence-document';
+import {
+  MANAGED_SEQUENCE_CONTENT_FIELD,
+  MANAGED_SEQUENCE_DOCUMENT_FIELD,
+} from '../shared/managed-sequence-document';
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { seedLimsBuiltinsInDb } from './lims-engine-core';
 import { readLimsAuditExportRowsFromWorkspace } from './lims-git-export';
 import { queryLimsEntitiesInDb, registerLimsEntityInDb } from './lims';
 import { reconcileWorkspaceEntitiesInMain } from './workspace-entity-reconciliation';
+import { relocateWorkspaceFileRefsInDb } from './workspace-relocate';
 
 let db: Database.Database;
 let workspaceRoot: string;
@@ -122,6 +126,83 @@ describe('reconcileWorkspaceEntitiesInMain', () => {
     ).toEqual({ event_type: 'entity_updated' });
     expect(readFileSync(manifest, 'utf8')).toBe(beforeManifest);
     expect(readLimsAuditExportRowsFromWorkspace(workspaceRoot)).toEqual(beforeExport);
+  });
+
+  it('preserves the settled audit and managed sequence binding when refreshing a moved package', async () => {
+    const id = 'moved-sequence';
+    const packageRoot = join(workspaceRoot, 'Sequence');
+    const destinationRoot = join(workspaceRoot, 'Moved-sequence');
+    const marker = join(packageRoot, '.forge', 'plasmid.json');
+    const productPath = join(packageRoot, 'sequence.gb');
+    mkdirSync(dirname(marker), { recursive: true });
+    const product = serializeGenBank({
+      id,
+      name: 'Sequence',
+      description: '',
+      sequence: 'ACGT',
+      length: 4,
+      annotations: [],
+      circular: false,
+    });
+    const metadata = serializeSequencePackageDocument(
+      buildSequencePackageDocument({ id, name: 'Sequence', product: { file: 'sequence.gb' } })
+    );
+    writeFileSync(productPath, product);
+    writeFileSync(marker, metadata);
+    expect(
+      await reconcileWorkspaceEntitiesInMain(db, { workspaceRoot, candidatePaths: [marker] })
+    ).toMatchObject({ reconciled: 1, conflicts: 0, errors: [] });
+    const [initial] = queryLimsEntitiesInDb(db, { id, limit: 1 });
+    expect(initial.fields[MANAGED_SEQUENCE_DOCUMENT_FIELD]).toEqual({
+      kind: 'managed-sequence',
+      packageId: id,
+      packageRoot,
+    });
+    db.prepare(
+      `INSERT INTO catalog_entities
+       (id, type, name, locator, storage_type, status, created_at, updated_at)
+       VALUES (?, 'file', 'sequence.gb', ?, 'file', 'active', 0, 0)`
+    ).run('sequence-catalog', `file://${productPath}`);
+    db.prepare(
+      `INSERT INTO catalog_entity_files
+       (id, entity_id, workspace_id, path, file_kind, status, created_at, updated_at)
+       VALUES ('sequence-file', 'sequence-catalog', 1, ?, 'genbank', 'current', 0, 0)`
+    ).run(productPath);
+    renameSync(packageRoot, destinationRoot);
+    const moved = db.transaction(() =>
+      relocateWorkspaceFileRefsInDb(db, {
+        workspaceRoot,
+        oldPath: packageRoot,
+        newPath: destinationRoot,
+      })
+    )();
+    expect(moved.catalog.updated).toBe(1);
+    expect(
+      db.prepare('SELECT path FROM catalog_entity_files WHERE id=?').get('sequence-file')
+    ).toEqual({ path: join(destinationRoot, 'sequence.gb') });
+    const settledAudit = db.prepare('SELECT * FROM lims_audit ORDER BY event_seq').all();
+    const [settled] = queryLimsEntitiesInDb(db, { id, limit: 1 });
+    const refreshed = await reconcileWorkspaceEntitiesInMain(db, {
+      workspaceRoot,
+      candidatePaths: [join(destinationRoot, '.forge', 'plasmid.json')],
+    });
+    expect(refreshed).toMatchObject({ conflicts: 0, errors: [] });
+    expect(db.prepare('SELECT * FROM lims_audit ORDER BY event_seq').all()).toEqual(settledAudit);
+    expect(refreshed.reconciled).toBe(0);
+    const [recovered] = queryLimsEntitiesInDb(db, { id, limit: 1 });
+    const expectedDocument = {
+      kind: 'managed-sequence',
+      packageId: id,
+      packageRoot: destinationRoot,
+    };
+    expect(settled.fields[MANAGED_SEQUENCE_DOCUMENT_FIELD]).toEqual(expectedDocument);
+    expect(recovered.fields[MANAGED_SEQUENCE_DOCUMENT_FIELD]).toEqual(expectedDocument);
+    expect(recovered).toMatchObject({ id: initial.id, workspaceId: initial.workspaceId });
+    expect(recovered.fields[MANAGED_SEQUENCE_CONTENT_FIELD]).toEqual(
+      initial.fields[MANAGED_SEQUENCE_CONTENT_FIELD]
+    );
+    expect(readFileSync(join(destinationRoot, '.forge', 'plasmid.json'), 'utf8')).toBe(metadata);
+    expect(readFileSync(join(destinationRoot, 'sequence.gb'), 'utf8')).toBe(product);
   });
 
   it('atomically reconciles a notebook package into catalog, pages, projection receipts, and LIMS', async () => {

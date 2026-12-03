@@ -62,6 +62,10 @@ import {
 } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import { registrySourceEligibilitySql } from './registry-source-eligibility';
 import {
+  MANAGED_SEQUENCE_DOCUMENT_FIELD,
+  readManagedSequenceDocumentRef,
+} from '../shared/managed-sequence-document';
+import {
   isPortableEntitySchemaRevisionSnapshot,
   type ProjectableEntitySchemaRevisionSnapshot,
 } from '@waypoint/scientific-artifacts/shared/entity-schema';
@@ -1155,6 +1159,16 @@ export function relocateLimsEntityFileRefsInDb(
     }
 
     if (before.workspaceId != null && before.workspaceId === wsId) {
+      const managedDocument = readManagedSequenceDocumentRef(
+        fields[MANAGED_SEQUENCE_DOCUMENT_FIELD]
+      );
+      if (managedDocument && isPathInsideBoundary(managedDocument.packageRoot, oldAbs)) {
+        nextFields[MANAGED_SEQUENCE_DOCUMENT_FIELD] = {
+          ...managedDocument,
+          packageRoot: rebasePath(managedDocument.packageRoot, oldAbs, newAbs),
+        };
+        changed = true;
+      }
       const artifact = fields.artifact as { relativePath?: unknown } | undefined;
 
       if (
@@ -1200,7 +1214,11 @@ export function relocateLimsEntityFileRefsInDb(
         artifact.schema !== 'dnaforge.primer'
       )
         throw new Error('The registry does not own this saved primer.');
-      nextFields.artifact = { ...artifact, relativePath: saved.relativePath, contentHash: saved.sha256 };
+      nextFields.artifact = {
+        ...artifact,
+        relativePath: saved.relativePath,
+        contentHash: saved.sha256,
+      };
       nextFields.bindings = saved.bindings;
       changed = true;
     }
