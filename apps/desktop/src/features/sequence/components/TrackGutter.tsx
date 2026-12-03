@@ -1274,7 +1274,7 @@ export function TrackGutter({
   };
   const heightResizeHandleFor = (row: GutterRow): ReactNode => {
     if (
-      row.kind !== 'data' ||
+      (row.kind !== 'data' && row.kind !== 'group') ||
       !onPreviewDataRowHeight ||
       !onCommitDataRowHeight ||
       row.requestedHeightPx === undefined
@@ -1435,7 +1435,8 @@ export function TrackGutter({
                       height,
                       left: 0,
                       right: 0,
-                      paddingTop: 6,
+                      paddingTop:
+                        row.kind === 'group' && row.togglable ? Math.max(0, (height - 15) / 2) : 6,
                       paddingBottom: heightResizeHandle ? 7 : undefined,
                     }
                   : undefined

@@ -2634,7 +2634,12 @@ function WorkspaceViewerInternal({
                         }
                         onSequenceContextMenu={handleContextMenu}
                         changedAnnotationNames={changedAnnotationNames}
-                        hideReverseComplement={hideReverseComplement}
+                        hideReverseComplement={
+                          !sequenceReverseComplementVisible(
+                            hideReverseComplement,
+                            viewerConfig.showReverseComplement
+                          )
+                        }
                         trackOwnerId={trackOwnerId}
                         selectionSource={comparisonSelectionSource}
                         onSelectionSourceChange={setComparisonSelectionSource}

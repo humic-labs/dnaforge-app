@@ -107,6 +107,7 @@ import {
 import type { SangerReadViewportKind } from '../../../shared/sanger-read-telemetry-vocab';
 
 interface SharedSequenceReadViewerProps {
+  readonly isSavedSequenceView?: boolean;
   readonly sequence: AnnotatedSequence;
   readonly plasmid: ParsedPlasmid;
   readonly viewProjection?: SequenceViewProjection;
@@ -205,6 +206,7 @@ function sceneFor(
 }
 
 export function SharedSequenceReadViewer({
+  isSavedSequenceView,
   sequence,
   plasmid,
   rawPeakPositions,
@@ -310,10 +312,12 @@ export function SharedSequenceReadViewer({
       color: (resolved) => resolved.color,
     });
   }, [baseComparison, comparisonColors, comparisonDataColors]);
+  const referenceAlignment = !comparison && (isSavedSequenceView || alignmentSources !== undefined);
   const fileAlignmentData = useMemo(() => {
     if (
       !sourceScene ||
       comparison ||
+      referenceAlignment ||
       coordinateSpace?.mode !== 'gapped' ||
       (alignmentLanes?.length ?? 1) > 1
     )
@@ -325,7 +329,7 @@ export function SharedSequenceReadViewer({
       ...annotationDnaData(feature, reference, query),
     }));
     return { scene: sourceScene, records, changes: alignmentColumnChanges(reference, query) };
-  }, [sourceScene, comparison, coordinateSpace, alignmentLanes]);
+  }, [sourceScene, comparison, referenceAlignment, coordinateSpace, alignmentLanes]);
   const fileAlignment = useMemo(() => {
     if (!fileAlignmentData) return null;
     const appearance = {
@@ -371,7 +375,7 @@ export function SharedSequenceReadViewer({
       );
       return { ...inherited, genome: { ...comparison.after, features: inherited.genome.features } };
     }
-    if (!comparison && coordinateSpace?.mode === 'gapped') {
+    if (!referenceAlignment && !comparison && coordinateSpace?.mode === 'gapped') {
       return buildAlignmentCodingProjection(
         biologicalGenome,
         sourceScene.coordinateSpace ?? coordinateSpace,
@@ -379,9 +383,21 @@ export function SharedSequenceReadViewer({
       );
     }
     return { genome: biologicalGenome, axis: sourceScene.axis };
-  }, [sourceScene, comparison, baseComparison, coordinateSpace, biologicalGenome]);
+  }, [
+    sourceScene,
+    comparison,
+    referenceAlignment,
+    baseComparison,
+    coordinateSpace,
+    biologicalGenome,
+  ]);
   const cdsModel = useMemo(() => {
-    if (!sourceScene || !codingProjection || (!comparison && coordinateSpace?.mode !== 'gapped'))
+    if (
+      referenceAlignment ||
+      !sourceScene ||
+      !codingProjection ||
+      (!comparison && coordinateSpace?.mode !== 'gapped')
+    )
       return null;
     const reference = baseComparison
       ? { genome: baseComparison.referenceCodingGenome, axis: baseComparison.beforeAxis }
@@ -390,6 +406,7 @@ export function SharedSequenceReadViewer({
   }, [
     sourceScene,
     codingProjection,
+    referenceAlignment,
     comparison,
     coordinateSpace,
     baseComparison,
@@ -467,7 +484,9 @@ export function SharedSequenceReadViewer({
     if (!scene || !codingProjection) return undefined;
     const alignedQuery =
       comparison?.oldGapped ??
-      (coordinateSpace?.mode === 'gapped' && (alignmentLanes?.length ?? 1) <= 1
+      (!referenceAlignment &&
+      coordinateSpace?.mode === 'gapped' &&
+      (alignmentLanes?.length ?? 1) <= 1
         ? (sourceScene?.coordinateSpace ?? coordinateSpace).alignedQuery
         : undefined);
     return {
@@ -492,7 +511,8 @@ export function SharedSequenceReadViewer({
               columnToBio: scene.axis.columnToBio,
             }
           : undefined,
-      showReverseComplement: !hideReverseComplement && !coordinateSpace && !comparison,
+      compactReference: !comparison,
+      showReverseComplement: !hideReverseComplement && !comparison,
       alignedQuery,
       referenceRow: fileAlignment ? 'forward' : 'secondary',
       nucleotideChanges: (nativeComparison ?? fileAlignment)?.nucleotideChanges,
@@ -513,6 +533,7 @@ export function SharedSequenceReadViewer({
     nativeComparison,
     baseComparison,
     fileAlignment,
+    referenceAlignment,
     coordinateSpace,
     alignmentLanes,
     codingProjection,
@@ -965,15 +986,19 @@ export function SharedSequenceReadViewer({
         : storedLayout,
     [storedLayout, preview]
   );
-  const bindReadTracks = useMemo(createReadTrackBindingFactory, []);
+  const readLabelPlacement = comparison ? 'canvas' : 'gutter';
+  const bindReadTracks = useMemo(
+    () => createReadTrackBindingFactory(readLabelPlacement),
+    [readLabelPlacement]
+  );
   const readBindings = useMemo(
     () => bindReadTracks(trackLanes, sequence.id, layout),
     [bindReadTracks, trackLanes, sequence.id, layout]
   );
   const bindGroupHeaders = useMemo(createGroupHeaderBindings, []);
   const headerBindings = useMemo(
-    () => bindGroupHeaders(layout.rows, sequence.id),
-    [bindGroupHeaders, layout.rows, sequence.id]
+    () => bindGroupHeaders(layout, sequence.id),
+    [bindGroupHeaders, layout, sequence.id]
   );
   const trackBindings = useMemo(
     () => [...headerBindings, ...readBindings],

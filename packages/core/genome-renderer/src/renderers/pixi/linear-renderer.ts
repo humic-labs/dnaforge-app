@@ -578,6 +578,7 @@ interface UnifiedLayoutCache {
   readonly hasSequence: boolean;
   readonly sequenceAvailable: boolean;
   readonly reserveSequenceLayoutEnvelope: boolean;
+  readonly compactReference: boolean;
   readonly showSecondarySequenceRow: boolean;
   readonly showResidueNumbers: boolean;
   readonly cdsSizing: 'canvas' | 'indexed' | 'cohesive' | undefined;
@@ -634,6 +635,7 @@ function unifiedLayoutCacheMatches(
     cached.hasSequence === input.hasSequence &&
     cached.sequenceAvailable === input.sequenceAvailable &&
     cached.reserveSequenceLayoutEnvelope === input.reserveSequenceLayoutEnvelope &&
+    cached.compactReference === Boolean(input.state.sequencePresentation?.compactReference) &&
     cached.showSecondarySequenceRow === input.showSecondarySequenceRow &&
     cached.showResidueNumbers === input.showResidueNumbers &&
     cached.translationLanes === input.translationLanes &&
@@ -1881,6 +1883,7 @@ export class PixiLinearRenderer {
             hasSequence: hasAnySequence,
             sequenceAvailable,
             reserveSequenceLayoutEnvelope,
+            compactReference: Boolean(state.sequencePresentation?.compactReference),
             showSecondarySequenceRow,
             showResidueNumbers: state.showResidueNumbers === true,
             cdsSizing: state.sequencePresentation?.cdsSizing ?? this.defaultCdsSizing,

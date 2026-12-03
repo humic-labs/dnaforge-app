@@ -1033,8 +1033,9 @@ export function computeUnifiedLayout(inputs: UnifiedLayoutInputs): UnifiedLayout
     rulerY = Math.min(rulerY, drawnBottom + sectionGap);
   }
 
-  const totalHeight =
-    inputs.trackStackEndReservePx === undefined
+  const totalHeight = inputs.state.sequencePresentation?.compactReference
+    ? rulerY + rulerH
+    : inputs.trackStackEndReservePx === undefined
       ? y
       : Math.max(y, TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX);
 

@@ -610,6 +610,72 @@ describe('Sanger read caller presentation', () => {
     }
   });
 
+  it('keeps the reference CDS and its bases when reads are aligned in a saved Track View', async () => {
+    const loaded = await mountedRead();
+    const sequence: AnnotatedSequence = {
+      ...loaded.sequence,
+      annotations: [{ name: 'Example CDS', type: 'CDS', direction: 1, start: 1, end: 6 }],
+    };
+    const f = await mountViewer(
+      sequence,
+      undefined,
+      <SharedSequenceReadViewer
+        sequence={sequence}
+        plasmid={annotatedSequenceToParsedPlasmid(sequence)}
+        coordinateSpace={{ mode: 'gapped', gappedSequence: 'ACGTAC', alignedQuery: 'A--TAC' }}
+        isSavedSequenceView
+        selection={null}
+        onSelectionChange={noChange}
+        onReadTrackLayoutChange={noChange}
+        onViewportChange={noChange}
+        zoomPercent={100}
+      />
+    );
+    try {
+      expect(f.view.queryByTestId('cds-comparison-controls')).toBeNull();
+      expect(options().sequencePresentation?.biologicalGenome?.sequence).toBe(sequence.sequence);
+      expect(
+        options().sequencePresentation?.biologicalGenome?.features?.map((f) => f.displayName)
+      ).toContain('Example CDS');
+    } finally {
+      f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
+  it.each([true, false])(
+    'honors reverse strand visibility %s on a saved gapped reference',
+    async (visible) => {
+      const loaded = await mountedRead();
+      const element = (
+        <SharedSequenceReadViewer
+          sequence={loaded.sequence}
+          plasmid={annotatedSequenceToParsedPlasmid(loaded.sequence)}
+          coordinateSpace={{ mode: 'gapped', gappedSequence: 'ACGTAC', alignedQuery: 'a--TaC' }}
+          isSavedSequenceView
+          hideReverseComplement={!visible}
+          selection={null}
+          onSelectionChange={noChange}
+          onReadTrackLayoutChange={noChange}
+          onViewportChange={noChange}
+          zoomPercent={100}
+        />
+      );
+      const f = await mountViewer(loaded.sequence, undefined, element);
+      try {
+        expect(options().sequencePresentation?.showReverseComplement).toBe(visible);
+        expect(options().sequencePresentation?.alignedQuery).toBeUndefined();
+        expect(options().sequencePresentation?.compactReference).toBe(true);
+        expect(f.view.getByTestId('shared-sequence-read-viewer').textContent).toContain(
+          'Aligned query'
+        );
+      } finally {
+        f.view.unmount();
+        loaded.read.unmount();
+      }
+    }
+  );
+
   it('copies the aligned query with its original case and leaves a gap-only range empty', async () => {
     const loaded = await mountedRead();
     const element = (

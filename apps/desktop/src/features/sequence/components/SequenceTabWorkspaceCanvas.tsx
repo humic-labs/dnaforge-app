@@ -359,7 +359,7 @@ export function SequenceTabWorkspaceCanvas({
               }
             }
       }
-      hideReverseComplement={!viewerReadOnly && (isAnyDiffViewActive || !!coordinateSpace)}
+      hideReverseComplement={!viewerReadOnly && isAnyDiffViewActive}
       mutations={viewerReadOnly ? [] : isAnyDiffViewActive ? diffViewMutations : mutations}
       onMutationClick={viewerReadOnly ? undefined : onMutationClick}
       coordinateSpace={viewerReadOnly ? undefined : effectiveCoordinateSpace}

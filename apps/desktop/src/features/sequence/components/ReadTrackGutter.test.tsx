@@ -46,6 +46,7 @@ function setupMap() {
         overlayLayout: { offset: 0, totalHeight: 48 },
         trackScreenBounds: {
           'sanger-direct-current': { topPx: 48, heightPx: 138 },
+          'alignment-consensus-clone': { topPx: 170, heightPx: 32 },
           'sanger-attached-read': { topPx: top, heightPx: 138 },
         },
       }),
@@ -200,4 +201,39 @@ it('previews a gain drag and commits its final value once', () => {
   fireEvent.pointerUp(gain, { pointerId: 1 });
   expect(commit).toHaveBeenCalledTimes(1);
   expect(commit).toHaveBeenCalledWith(last);
+});
+
+it('places the sample name on its consensus band and routes its settings to that consensus', () => {
+  const { map } = setupMap();
+  const sample = { id: 'clone', label: 'Clone 10' };
+  const consensus = {
+    id: 'alignment-consensus-clone',
+    label: 'Consensus',
+    kind: 'alignment' as const,
+    alignedReference: 'A',
+    alignedQuery: 'A',
+    isConsensus: true as const,
+    sample,
+  };
+  const lanes = [consensus, { ...read('sanger-attached-read', 'Forward'), sample }];
+  const layout = resolveReadTrackLayout(lanes);
+  const onCommand = vi.fn();
+  render(
+    <ReadTrackGutter
+      mapRef={{ current: map }}
+      referenceLabel="Reference"
+      rendererEpoch={1}
+      bindings={createReadTrackBindingFactory()(lanes, 'ref', layout)}
+      layout={layout}
+      onCommand={onCommand}
+    />
+  );
+  const group = screen
+    .getByRole('button', { name: 'Move Clone 10' })
+    .closest('[data-track-gutter-row]');
+  expect(group).toHaveStyle({ top: '170px', height: '32px' });
+  expect(screen.queryByText('Consensus')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Open settings for Clone 10' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' }));
+  expect(onCommand).toHaveBeenCalledWith({ type: 'visibility', id: consensus.id, visible: false });
 });

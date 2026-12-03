@@ -84,6 +84,10 @@ describe('read tracks in one ordered view', () => {
     };
     const initial = resolve(lanes);
     expect(initial.rows).toEqual([group, { kind: 'track', id: 'independent' }]);
+    const headers = createGroupHeaderBindings();
+    expect(headers(initial, 'ref')).toEqual([]);
+    const hidden = edit(initial, { type: 'visibility', id: consensus.id, visible: false });
+    expect(headers(hidden, 'ref').map(({ track }) => track.id)).toEqual([group.id]);
     const reordered = edit(initial, { type: 'move', id: 'r', groupId: group.id, beforeId: 'f' });
     expect(resolve(lanes, reordered).rows[0]).toEqual({
       ...group,
@@ -92,6 +96,23 @@ describe('read tracks in one ordered view', () => {
     expect(resolve([first, second, independent], initial).rows).toEqual(
       ['f', 'r', 'independent'].map((id) => ({ kind: 'track', id }))
     );
+  });
+  it('reclaims the canvas caption space when the gutter labels the read', () => {
+    const lanes: SharedSequenceReadLane[] = [
+      lane('trace'),
+      {
+        kind: 'alignment',
+        id: 'aligned',
+        label: 'Aligned',
+        alignedReference: 'A',
+        alignedQuery: 'A',
+      },
+    ];
+    const layout = resolve(lanes);
+    const heights = (where: 'gutter' | 'canvas') =>
+      createReadTrackBindingFactory(where)(lanes, 'ref', layout).map(({ track }) => track.sizing);
+    expect(heights('gutter')).toMatchObject([{ pixels: 126 }, { pixels: 32 }]);
+    expect(heights('canvas')).toMatchObject([{ pixels: 138 }, { pixels: 42 }]);
   });
   it('ignores invalid drops and retains track identity through gain changes', () => {
     const a = lane('a'),
@@ -121,7 +142,7 @@ describe('read tracks in one ordered view', () => {
     layout = edit(layout, { type: 'create-group', id: 'empty', label: 'Next', trackIds: [] });
     const headers = createGroupHeaderBindings();
     const reads = createReadTrackBindingFactory();
-    const before = headers(layout.rows, 'ref');
+    const before = headers(layout, 'ref');
     const tracks = [...before, ...reads([a, b], 'ref', layout)].map((binding) => binding.track);
     expect(tracks.sort((x, y) => x.order - y.order).map((track) => track.id)).toEqual([
       'a',
@@ -130,7 +151,7 @@ describe('read tracks in one ordered view', () => {
       'empty',
     ]);
     const adjusted = edit(layout, { type: 'setting', id: 'b', key: 'gain', value: 2 });
-    expect(headers(adjusted.rows, 'ref')[0].track).toBe(before[0].track);
+    expect(headers(adjusted, 'ref')[0].track).toBe(before[0].track);
   });
   it('applies versioned per-type settings and preserves unrecognized keys', () => {
     const next = {

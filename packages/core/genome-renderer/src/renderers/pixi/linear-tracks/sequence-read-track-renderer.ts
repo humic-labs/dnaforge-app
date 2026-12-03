@@ -19,6 +19,7 @@ export const SEQUENCE_READ_TRACK_TYPE = 'sequence-read';
 export type SequenceReadTrackData =
   | {
       readonly kind: 'alignment';
+      readonly isConsensus?: boolean;
       readonly label: string;
       readonly alignedReference: string;
       readonly alignedQuery: string;
@@ -67,7 +68,7 @@ interface MountedState {
   readonly background: Graphics;
   readonly marks: Graphics;
   readonly curves: Graphics;
-  readonly label: Text;
+  readonly label: Text | null;
   readonly glyphStyle: Text['style'];
   readonly glyphs: Map<string, { texts: Text[]; used: number }>;
   diagnostics: ReadTrackDiagnostics;
@@ -181,7 +182,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
   constructor(
     readonly type:
       | typeof SEQUENCE_READ_TRACK_TYPE
-      | typeof BUILTIN_TRACK_TYPES.chromatogram = SEQUENCE_READ_TRACK_TYPE
+      | typeof BUILTIN_TRACK_TYPES.chromatogram = SEQUENCE_READ_TRACK_TYPE,
+    private readonly labelPlacement: 'canvas' | 'gutter' = 'canvas'
   ) {}
   private readonly states = new WeakMap<Container, MountedState>();
 
@@ -190,12 +192,18 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const background = new Graphics();
     const marks = new Graphics();
     const curves = new Graphics();
-    const label = new Text({
-      text: '',
-      style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 11, fill: 0xffffff },
-    });
-    label.position.set(8, 3);
-    container.addChild(background, marks, curves, label);
+    const label =
+      this.labelPlacement === 'canvas'
+        ? new Text({
+            text: '',
+            style: { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 11, fill: 0xffffff },
+          })
+        : null;
+    container.addChild(background, marks, curves);
+    if (label) {
+      label.position.set(8, 3);
+      container.addChild(label);
+    }
     this.states.set(container, {
       container,
       background,
@@ -234,7 +242,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     curves.clear();
     for (const pool of state.glyphs.values()) pool.used = 0;
     const data = args.data;
-    state.label.visible = Boolean(data);
+    if (state.label)
+      state.label.visible = Boolean(data) && !(data?.kind === 'alignment' && data.isConsensus);
     if (!data) {
       for (const pool of state.glyphs.values())
         for (const label of pool.texts) label.visible = false;
@@ -267,8 +276,10 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         );
     }
     background.rect(0, height - 1, width, 1).fill({ color: dark ? 0x334155 : 0xe2e8f0 });
-    state.label.text = data.label;
-    state.label.tint = muted;
+    if (state.label) {
+      state.label.text = data.label;
+      state.label.tint = muted;
+    }
 
     const counts = {
       gain: data.kind === 'sanger' ? (data.gain ?? 1) : 1,
@@ -329,6 +340,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     counts: { baseGlyphs: number; mutationColumns: number }
   ): void {
     const pixelsPerBase = args.pathMapper.pixelsPerBp;
+    const baseY = state.label?.visible ? 29 : args.layoutEntry.height / 2;
     const spans = data.coveredColumns ?? [bounds];
     for (const span of spans) {
       const start = Math.max(span.start, bounds.start);
@@ -338,7 +350,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         const left = Math.max(0, args.pathMapper.bpLeftX(start));
         const right = Math.min(args.viewportWidthPx, args.pathMapper.bpLeftX(end));
         if (right > left)
-          state.marks.rect(left, 25, right - left, 6).fill({ color: 0x8b5cf6, alpha: 0.55 });
+          state.marks.rect(left, baseY - 4, right - left, 6).fill({ color: 0x8b5cf6, alpha: 0.55 });
         continue;
       }
       for (let column = start; column < end; column += 1) {
@@ -349,11 +361,11 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         const changed = query.toUpperCase() !== reference.toUpperCase();
         if (changed) {
           state.marks
-            .rect(x, 19, Math.max(1, pixelsPerBase), 19)
+            .rect(x, baseY - 10, Math.max(1, pixelsPerBase), 19)
             .fill({ color: query === '-' || reference === '-' ? 0xf97316 : 0xef4444, alpha: 0.2 });
           counts.mutationColumns += 1;
         }
-        drawBase(state, args, query, x + pixelsPerBase / 2, 29, changed ? 0xdc2626 : ink);
+        drawBase(state, args, query, x + pixelsPerBase / 2, baseY, changed ? 0xdc2626 : ink);
         counts.baseGlyphs += 1;
       }
     }
@@ -387,7 +399,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       data.deletionColumns.map((column) => (cycle ? ((column % cycle) + cycle) % cycle : column))
     );
     const height = args.layoutEntry.height;
-    const traceTop = Math.min(14, Math.floor(height * 0.11));
+    const traceTop = state.label ? Math.min(14, Math.floor(height * 0.11)) : 2;
     const letterHeight = Math.max(14, args.pathMapper.rowHeight);
     const qualityHeight = 22;
     const lettersTop = height - Math.min(4, Math.floor(height * 0.03)) - letterHeight;
@@ -466,7 +478,9 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         const left = Math.max(0, args.pathMapper.bpLeftX(start));
         const right = Math.min(args.viewportWidthPx, args.pathMapper.bpLeftX(end));
         if (right <= left) return;
-        state.curves.rect(left, 62, right - left, 12).fill({ color: 0x6366f1, alpha: 0.55 });
+        state.curves
+          .rect(left, state.label ? 62 : height / 2 - 6, right - left, 12)
+          .fill({ color: 0x6366f1, alpha: 0.55 });
         counts.coverageSegments += 1;
       };
       if (!cycle) {

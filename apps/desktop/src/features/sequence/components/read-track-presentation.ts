@@ -41,6 +41,10 @@ export function isSampleGroup(id?: string): boolean {
   return id?.startsWith(sampleGroupPrefix) ?? false;
 }
 
+export function sampleHeaderTrack(row: ReadTrackRow): string | undefined {
+  return row.kind === 'group' && isSampleGroup(row.id) ? row.trackIds[0] : undefined;
+}
+
 function arrangeSampleRows(
   rows: ReadTrackRow[],
   lanes: readonly SharedSequenceReadLane[]
@@ -274,9 +278,9 @@ const ALIGNMENT_TYPE = {
   defaultSizing: { kind: 'fixed', pixels: 42 },
 } satisfies TrackTypeDefinition;
 
-export function createReadTrackBindingFactory() {
-  const chromatogram = new PixiSequenceReadTrackRenderer(CHROMATOGRAM_TYPE.type);
-  const alignment = new PixiSequenceReadTrackRenderer();
+export function createReadTrackBindingFactory(labelPlacement: 'gutter' | 'canvas' = 'gutter') {
+  const chromatogram = new PixiSequenceReadTrackRenderer(CHROMATOGRAM_TYPE.type, labelPlacement);
+  const alignment = new PixiSequenceReadTrackRenderer(SEQUENCE_READ_TRACK_TYPE, labelPlacement);
   let previous = new Map<string, ReadTrackBinding>();
   const amplified = new WeakMap<SharedSequenceReadLane, ReadTrackBinding['data']>();
   return (
@@ -300,9 +304,10 @@ export function createReadTrackBindingFactory() {
         ? resolveTrackSettings(CHROMATOGRAM_TYPE.settings, pref)
         : {};
       const controls = isTrace ? CHROMATOGRAM_TYPE.settings.controls : [];
+      const compactHeight = isTrace ? 126 : 32;
+      const hasCanvasLabel = labelPlacement === 'canvas' && (isTrace || !lane.isConsensus);
       const height =
-        pref?.heightPx ??
-        (isTrace ? CHROMATOGRAM_TYPE.defaultSizing.pixels : ALIGNMENT_TYPE.defaultSizing.pixels);
+        pref?.heightPx ?? (hasCanvasLabel ? definition.defaultSizing.pixels : compactHeight);
       const visible = pref?.visible ?? true;
       const old = previous.get(key);
       const t = old?.track;

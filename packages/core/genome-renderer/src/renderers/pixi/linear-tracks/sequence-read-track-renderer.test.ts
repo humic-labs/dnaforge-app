@@ -49,9 +49,11 @@ function draw(
   data: SequenceReadTrackData,
   scale: number,
   offset = 0,
-  selectionSegments?: TrackPaintArgs['selectionSegments']
+  selectionSegments?: TrackPaintArgs['selectionSegments'],
+  labelPlacement: 'gutter' | 'canvas' = 'canvas',
+  height = 138
 ) {
-  const renderer = new ReadRenderer('chromatogram');
+  const renderer = new ReadRenderer('chromatogram', labelPlacement);
   const container = renderer.mount({ theme, chromosome });
   const background = container.children[0] as Graphics;
   const backgroundRect = vi.spyOn(background, 'rect');
@@ -77,7 +79,7 @@ function draw(
       bpLeftX: (column: number) => column * scale + offset,
     },
     viewportWidthPx: scale * chromosome.length,
-    layoutEntry: { height: 138 },
+    layoutEntry: { height },
     viewportBpRange: { start: 0, end: chromosome.length },
   } as TrackPaintArgs<SequenceReadTrackData>);
   return {
@@ -102,6 +104,29 @@ it('paints the selected columns in the background beneath the called letters, qu
   });
   expect(painted.lineTo.mock.calls.length).toBeGreaterThan(0);
   expect(painted.diagnostics).toMatchObject({ baseGlyphs: 2, qualityBars: 2 });
+});
+
+it('uses the full read band when its name is in the gutter', () => {
+  const trace = draw(read, 8, 0, [[1, 2]], 'gutter', 126);
+  const labels = (container: typeof trace.container) =>
+    container.children.filter((child): child is Text => 'text' in child && child.visible);
+  expect(labels(trace.container).map((glyph) => glyph.text)).not.toContain(read.label);
+  expect(trace.lineTo.mock.calls).toContainEqual([12, 2]);
+  expect(trace.backgroundRect.mock.calls).toContainEqual([8, 0, 8, 126]);
+  const alignment = {
+    kind: 'alignment' as const,
+    label: 'read name',
+    alignedReference: 'A',
+    alignedQuery: 'T',
+  };
+  const row = draw(alignment, 8, 0, undefined, 'gutter', 32);
+  expect(labels(row.container).map((glyph) => [glyph.text, glyph.y])).toEqual([['T', 16]]);
+  expect(row.markRect.mock.calls).toContainEqual([0, 6, 8, 19]);
+  const named = draw(alignment, 8, 0, undefined, 'canvas', 42);
+  expect(labels(named.container).map((glyph) => [glyph.text, glyph.y])).toEqual([
+    ['read name', 3],
+    ['T', 29],
+  ]);
 });
 
 it('amplifies weak peaks and clips the strongest peaks inside their own band', () => {

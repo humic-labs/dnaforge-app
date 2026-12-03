@@ -8,7 +8,7 @@ import {
   type TrackMovePlacement,
 } from './TrackGutter';
 import { buildLaneGutterRows, type GutterRow } from './track-gutter-rows';
-import { isSampleGroup } from './read-track-presentation';
+import { isSampleGroup, sampleHeaderTrack } from './read-track-presentation';
 import type {
   ReadTrackBinding,
   ReadTrackCommand,
@@ -192,8 +192,9 @@ export function ReadTrackGutter({
   const scrollLayerRef = useTrackGutterScroll(mapRef, rendererEpoch);
   const width = useTrackGutterLayoutStore((s) => s.width);
   const resize = useTrackGutterLayoutStore((s) => s.setWidth);
-  const { rows, groups, order, lookup } = useMemo(() => {
+  const { rows, groups, order, lookup, headerTracks } = useMemo(() => {
     const groups = layout.rows.filter((r): r is Group => r.kind === 'group');
+    const headerTracks = new Map<string, string>();
     const lookup = new Map(bindings.map((binding) => [binding.key, binding]));
     const parsed = buildLaneGutterRows({
       bands,
@@ -232,6 +233,10 @@ export function ReadTrackGutter({
     };
     for (const node of layout.rows) {
       if (node.kind === 'group') {
+        const consensus = sampleHeaderTrack(node);
+        const binding = consensus && lookup.get(consensus);
+        if (binding) headerTracks.set(node.id, binding.key);
+        const showBases = binding && binding.track.visible;
         rows.push({
           id: node.id,
           trackId: node.id,
@@ -239,20 +244,23 @@ export function ReadTrackGutter({
           label: node.label,
           visible: true,
           removable: false,
-          togglable: false,
+          togglable: Boolean(binding),
           reorderable: true,
-          band: bands.dataBounds[node.id],
+          requestedHeightPx: showBases ? byId.get(binding.track.id)?.requestedHeightPx : undefined,
+          band: bands.dataBounds[showBases ? binding.track.id : node.id],
         });
         order.push(node.id);
-        for (const key of node.trackIds) append(key, node.id);
+        for (const key of node.trackIds) if (key !== consensus) append(key, node.id);
       } else append(node.id);
     }
-    return { rows, order, groups, lookup };
+    return { rows, order, groups, lookup, headerTracks };
   }, [bindings, layout, bands, referenceLabel, reference.visibleTypes]);
   const endReserve = rows.filter((row) => !row.band).length * GUTTER_UNBANDED_ROW_HEIGHT_PX;
   useEffect(() => {
     mapRef.current?.setTrackStackEndReserve?.(endReserve);
   }, [endReserve, rendererEpoch, mapRef]);
+
+  const settingsKey = (id: string) => headerTracks.get(id) ?? id;
 
   function move(id: string, target: string, side: TrackMovePlacement): ReadTrackCommand {
     const parent = groups.find((g) => g.trackIds.includes(target));
@@ -290,7 +298,10 @@ export function ReadTrackGutter({
       onMoveDataRow={(id, target, side) => onCommand(move(id, target, side))}
       onPreviewMoveDataRow={(id, target, side) => onPreviewCommand?.(move(id, target, side))}
       onPreviewDataRowDrag={(preview) => {
-        const rendererId = (id: string) => lookup.get(id)?.track.id ?? id;
+        const rendererId = (id: string) => {
+          const binding = lookup.get(settingsKey(id));
+          return binding?.track.visible ? binding.track.id : id;
+        };
         mapRef.current?.setTrackPresentationDrag(
           preview && {
             ...preview,
@@ -305,28 +316,34 @@ export function ReadTrackGutter({
       }}
       onCancelDataRowOrder={() => onPreviewCommand?.(null)}
       onPreviewDataRowHeight={(row, heightPx) =>
-        row.trackId && onPreviewCommand?.({ type: 'resize', id: row.trackId, heightPx })
+        row.trackId &&
+        onPreviewCommand?.({ type: 'resize', id: settingsKey(row.trackId), heightPx })
       }
       onCommitDataRowHeight={(row, _start, heightPx) =>
-        row.trackId && onCommand({ type: 'resize', id: row.trackId, heightPx })
+        row.trackId && onCommand({ type: 'resize', id: settingsKey(row.trackId), heightPx })
       }
       onCancelDataRowHeight={() => onPreviewCommand?.(null)}
       hasDataSettings={(row) => row.togglable || !isSampleGroup(row.trackId)}
       renderDataControls={(row, expanded) => {
         const id = row.trackId;
         if (!expanded || !id) return null;
-        const binding = lookup.get(id);
+        const binding = lookup.get(settingsKey(id));
+        const shown = binding?.track.visible ?? row.visible;
         return (
           <div className="flex flex-col gap-2">
             {row.togglable && (
               <label className="flex items-center gap-2 text-xs text-fg">
                 <input
                   type="checkbox"
-                  aria-label={`Show ${row.label}`}
-                  checked={row.visible}
-                  onChange={() => onCommand({ type: 'visibility', id, visible: !row.visible })}
+                  aria-label={
+                    isSampleGroup(id) ? `Show consensus for ${row.label}` : `Show ${row.label}`
+                  }
+                  checked={shown}
+                  onChange={() =>
+                    onCommand({ type: 'visibility', id: settingsKey(id), visible: !shown })
+                  }
                 />
-                Show track
+                {isSampleGroup(id) ? 'Show consensus' : 'Show track'}
               </label>
             )}
             {binding && (
