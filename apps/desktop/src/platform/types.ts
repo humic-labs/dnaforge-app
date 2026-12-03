@@ -294,6 +294,7 @@ import type {
 import type {
   RelocateEntityFileInput,
   RelocateEntityFileResult,
+  RetryRelocationDeliveryInput,
 } from '../shared/workspace-relocate-types';
 import type {
   WorkspaceListChildrenRequest,
@@ -766,7 +767,9 @@ export interface PlatformBridge {
 
     readFileBounded(path: string, maxBytes: number): Promise<Uint8Array>;
     readSequenceTextRange?(input: SequenceTextRangeRequest): Promise<SequenceTextRangeResult>;
-    mapIndexedFastaSourcePosition?(input: IndexedFastaSourcePositionRequest): Promise<number | null>;
+    mapIndexedFastaSourcePosition?(
+      input: IndexedFastaSourcePositionRequest
+    ): Promise<number | null>;
 
     writeTextFile(
       path: string,
@@ -956,6 +959,9 @@ export interface PlatformBridge {
     importFile(request: ImportFileRequest): Promise<ImportFileResult>;
     relocateEntityFile(request: RelocateEntityFileInput): Promise<RelocateEntityFileResult>;
     relinkMovedEntityFile(request: RelocateEntityFileInput): Promise<RelocateEntityFileResult>;
+    retryRelocationDelivery(
+      request: RetryRelocationDeliveryInput
+    ): Promise<RelocateEntityFileResult>;
     importFileFromContent(request: ImportContentRequest): Promise<ImportFileResult>;
     importSequenceFromContent(
       request: ImportSequenceContentRequest
@@ -1010,7 +1016,9 @@ export interface PlatformBridge {
     onImportProgress(callback: (event: ImportProgressEvent) => void): () => void;
   };
   shell: {
-    savedFileSource(request:import('../shared/saved-file-source-command').SavedFileSourceRequest):Promise<import('../shared/saved-file-source-command').SavedFileSourceResult>;
+    savedFileSource(
+      request: import('../shared/saved-file-source-command').SavedFileSourceRequest
+    ): Promise<import('../shared/saved-file-source-command').SavedFileSourceResult>;
     projectHistory(
       request: import('../shared/project-history').ProjectHistoryRequest
     ): Promise<import('../shared/project-history').ProjectHistoryResult>;
@@ -1175,7 +1183,9 @@ export interface PlatformBridge {
     setPosition(x: number, y: number): Promise<void>;
     getSize(): Promise<{ width: number; height: number }>;
     getPosition(): Promise<{ x: number; y: number }>;
-    getDisplayColorSpace(): Promise<import('../shared/ipc/window.contract').WindowDisplayColorSpace | null>;
+    getDisplayColorSpace(): Promise<
+      import('../shared/ipc/window.contract').WindowDisplayColorSpace | null
+    >;
     setZoomLevel(level: number): Promise<import('../shared/window-zoom').WindowZoomResult>;
   };
   on<C extends GenericMainSendChannel>(

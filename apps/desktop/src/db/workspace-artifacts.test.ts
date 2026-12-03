@@ -1895,6 +1895,69 @@ describe('workspace artifacts', () => {
     expect(getMockFileContent('/lab/Old Notebook/Old Notebook.md')).toBeNull();
   });
 
+  it('retries an acknowledged rename event without an idempotency conflict or duplicate', async () => {
+    await registerCatalogEntity({
+      id: 'rename-recovery',
+      type: 'design',
+      name: 'Recovery',
+      locator: 'entity://design/rename-recovery',
+      storageType: 'localStorage',
+      workspaceRoot: '/lab',
+    });
+    await createDesignArtifactFile({
+      entityId: 'rename-recovery',
+      designId: 'rename-recovery',
+      name: 'Recovery',
+      design: null,
+      workspaceRoot: '/lab',
+      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
+    });
+    const oldPath = '/lab/Recovery.wpdesign.json';
+    const newPath = '/lab/Moved.wpdesign.json';
+    await platform().fs.rename(oldPath, newPath);
+    const input = {
+      oldPath,
+      newPath,
+      workspaceRoot: '/lab',
+      operationId: '97c5d1a0-6a9b-40c0-b358-1a430ed765ae',
+    };
+    const write = platform().fs.writeTextFile;
+    let failProjection = true;
+    const writer = vi.spyOn(platform().fs, 'writeTextFile').mockImplementation(async (...args) => {
+      if (args[0].endsWith('/entities.jsonl') && failProjection) {
+        failProjection = false;
+        throw new Error('injected projection failure after event acknowledgement');
+      }
+      return write(...args);
+    });
+    await expect(recordWorkspaceArtifactFileRenameInProjectMemory(input)).rejects.toThrow(
+      'injected projection failure'
+    );
+    const admitted = (await readProjectMemory('/lab')).events.filter(
+      (event) => event.eventType === 'artifact_renamed'
+    );
+    expect(admitted).toHaveLength(1);
+    await expect(recordWorkspaceArtifactFileRenameInProjectMemory(input)).resolves.toBe(true);
+    expect(
+      (await readProjectMemory('/lab')).events.filter(
+        (event) => event.eventType === 'artifact_renamed'
+      )
+    ).toEqual(admitted);
+    writer.mockRestore();
+    await platform().fs.rename(newPath, oldPath);
+    await platform().fs.rename(oldPath, newPath);
+    await recordWorkspaceArtifactFileRenameInProjectMemory({
+      ...input,
+      operationId: 'f494a7c5-5a25-4b89-a8fa-f87d1b20ef39',
+    });
+    const renamed = (await readProjectMemory('/lab')).events.filter(
+      (event) => event.eventType === 'artifact_renamed'
+    );
+    expect(renamed).toHaveLength(2);
+    expect(renamed[0]).toEqual(admitted[0]);
+    expect(renamed[1].idempotencyKey).not.toBe(renamed[0].idempotencyKey);
+  });
+
   it('records Project Memory path history when a native artifact is renamed from the file tree', async () => {
     const mkdir = vi.spyOn(platform().fs, 'mkdir');
     await registerCatalogEntity({
