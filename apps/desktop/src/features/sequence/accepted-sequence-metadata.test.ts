@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { serializeGenBank } from '@waypoint/sequence-utils';
 import { buildSequencePackageDocument } from '../../db/sequence-package';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { acceptedSequenceMetadataOwner } from './accepted-sequence-metadata';
 import { useSequenceStore } from './store';
 import type { ScientificAcceptedDocumentRevision } from '@waypoint/domain-services';
@@ -12,9 +13,17 @@ const mocks = vi.hoisted(() => ({
   submit: vi.fn(),
   commit: vi.fn(),
   read: vi.fn(),
+  select: vi.fn(),
+  readNamespace: vi.fn(),
 }));
 vi.mock('../../platform', () => ({
-  platform: () => ({ scientificObjects: { submit: mocks.submit } }),
+  platform: () => ({
+    scientificObjects: { submit: mocks.submit },
+    db: { select: mocks.select },
+  }),
+}));
+vi.mock('../../services/read-scientific-namespace', () => ({
+  readScientificNamespace: mocks.readNamespace,
 }));
 vi.mock('../../services/workspace-mutation-transaction', () => ({
   withRendererWorkspaceMutation: (_root: string, operation: (token: string) => unknown) =>
@@ -251,5 +260,53 @@ describe('accepted metadata publication preserves the live sequence draft', () =
     ).rejects.toThrow('Save or discard sequence edits');
     expect(mocks.submit).not.toHaveBeenCalled();
     expect(useSequenceStore.getState().sequences[id].sequence).toBe('AA');
+  });
+});
+
+describe('accepted metadata load for a project outside the active catalog', () => {
+  const catalogRefusal = new Error(
+    'Scientific request does not match its active owning workspace.'
+  );
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    useWorkspaceStore.setState({
+      folders: [{ path: root, name: 'Metadata project', addedAt: 1, pinned: false }],
+    });
+    mocks.readNamespace.mockRejectedValue(catalogRefusal);
+  });
+
+  it.each([
+    ['archived', { archived_at: 123, trashed_at: null }],
+    ['trashed', { archived_at: null, trashed_at: 456 }],
+  ])('leaves accepted metadata unread when the project is %s', async (_state, row) => {
+    mocks.select.mockResolvedValue([row]);
+
+    await expect(acceptedSequenceMetadataOwner.load(packageRoot)).resolves.toBeNull();
+    expect(mocks.readNamespace).toHaveBeenCalledWith(root);
+    expect(mocks.select).toHaveBeenCalledWith(
+      'SELECT archived_at, trashed_at FROM workspaces WHERE path = ?',
+      [root]
+    );
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
+
+  it('still reports the catalog failure for an active project', async () => {
+    mocks.select.mockResolvedValue([{ archived_at: null, trashed_at: null }]);
+
+    await expect(acceptedSequenceMetadataOwner.load(packageRoot)).rejects.toBe(catalogRefusal);
+  });
+
+  it('still reports the catalog failure when the project row cannot be read', async () => {
+    mocks.select.mockRejectedValue(new Error('database closed'));
+
+    await expect(acceptedSequenceMetadataOwner.load(packageRoot)).rejects.toBe(catalogRefusal);
+  });
+
+  it('still reports the catalog failure when the project is not registered', async () => {
+    mocks.select.mockResolvedValue([]);
+
+    await expect(acceptedSequenceMetadataOwner.load(packageRoot)).rejects.toBe(catalogRefusal);
   });
 });
