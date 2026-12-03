@@ -14,6 +14,7 @@ import { useHistoryPaneObservation } from './chat/useHistoryPaneObservation';
 import { COMMAND_IDS, useCommandRegistry } from '../commands';
 import { useCommandHandler } from '../commands/useCommandHandler';
 import { AISettingsBoundary } from '../features/ai/AISettingsBoundary';
+import { useCanvasStore } from '../features/canvas/store';
 import { useWorkspaceVisibility } from '../features/canvas/workspace-visibility';
 
 import React, {
@@ -380,6 +381,11 @@ function InitializedChatView({
   const workspaceVisible = useWorkspaceVisibility();
   const isOpen = requestedOpen && workspaceVisible;
   const isChatVisible = (isVisible ?? requestedOpen) && workspaceVisible;
+  const focusedPanelShowsChat = useCanvasStore((state) => {
+    const panel = state.focusedPanelId ? state.panels[state.focusedPanelId] : undefined;
+    return panel?.tabs.find((tab) => tab.id === panel.activeTabId)?.type === 'chat';
+  });
+  const ownsHistorySurface = isChatVisible && (isOpen || !focusedPanelShowsChat);
   const navigateConversation = (direction: -1 | 1) => {
     const chat = useChatStore.getState();
     const index = chat.conversations.findIndex(
@@ -2225,7 +2231,7 @@ function InitializedChatView({
       data-conversation-id={viewConversationId ?? undefined}
       data-analytics-block
       data-chat-drop-zone
-      data-history-pinned={!hideHeader && isChatVisible && showHistory ? 'true' : undefined}
+      data-history-pinned={!hideHeader && ownsHistorySurface && showHistory ? 'true' : undefined}
       className="ph-no-capture relative flex h-full flex-col bg-bg"
       onPointerDownCapture={onRequestPanelFocus}
       onFocusCapture={onRequestPanelFocus}
@@ -2250,7 +2256,7 @@ function InitializedChatView({
           pinned={showHistory}
           setPinned={setShowHistory}
           isOpen={isOpen}
-          isVisible={isChatVisible}
+          isVisible={ownsHistorySurface}
           isBusy={isLoading}
           queuedMessageCount={visibleQueuedMessages.length}
           onConversationIdChange={historyObservation.retarget}
