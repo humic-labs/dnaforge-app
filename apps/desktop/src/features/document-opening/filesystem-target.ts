@@ -1,3 +1,11 @@
+import type { WorkspaceFolder } from '../../stores/workspaceStore';
+import { DocumentReadError } from '../../shared/document-read-failure';
+import {
+  isPathInsideBoundary,
+  normalizePathForBoundary,
+  rebasePath,
+  resolveContainingPathBoundary,
+} from '../../shared/path-boundary';
 import type { FilesystemStat } from '../../shared/filesystem-stat';
 import { isLargeFastqForTextPreview } from '../../shared/text-file-limits';
 import { detectDocumentPackage, type DocumentPackageIo } from '../../shared/document-package';
@@ -5,7 +13,9 @@ import type { DocumentTarget } from './types';
 import { typedDocumentKindForPath } from '../../utils/fileTypes';
 
 interface FilesystemDocumentIo extends DocumentPackageIo {
-  stat(path: string): Promise<Pick<FilesystemStat, 'isFile' | 'isDirectory' | 'size'>>;
+  stat(
+    path: string
+  ): Promise<Pick<FilesystemStat, 'isFile' | 'isDirectory' | 'size' | 'canonicalPath'>>;
 }
 type TargetResolution =
   | { status: 'resolved'; target: DocumentTarget; packageRoot?: string }
@@ -15,11 +25,12 @@ type TargetResolution =
 export function resolveFilesystemDocumentTarget(
   target: Extract<DocumentTarget, { kind: 'file' }>,
   io: FilesystemDocumentIo,
+  folders: readonly WorkspaceFolder[],
   signal?: AbortSignal,
   previewLargeReadFile = false
 ): Promise<TargetResolution> {
   if (signal?.aborted) return Promise.resolve({ status: 'cancelled' });
-  const inspection = inspectFilesystemDocumentTarget(target, io, previewLargeReadFile);
+  const inspection = inspectFilesystemDocumentTarget(target, io, folders, previewLargeReadFile);
   if (!signal) return inspection;
   return new Promise((resolve, reject) => {
     const cancel = () => {
@@ -44,10 +55,14 @@ export function resolveFilesystemDocumentTarget(
 async function inspectFilesystemDocumentTarget(
   target: Extract<DocumentTarget, { kind: 'file' }>,
   io: FilesystemDocumentIo,
+  folders: readonly WorkspaceFolder[],
   previewLargeReadFile: boolean
 ): Promise<TargetResolution> {
   const source = await io.stat(target.path);
   if (source.isFile) {
+    if (typedDocumentKindForPath(target.path) === 'sequence') {
+      target = { ...target, path: mountedSequencePath(target.path, source.canonicalPath, folders) };
+    }
     if (typedDocumentKindForPath(target.path) === 'sequence-package') {
       const packageRoot = target.path.replace(/[\\/]\.forge[\\/][^\\/]+$/iu, '');
       return {
@@ -88,4 +103,23 @@ async function inspectFilesystemDocumentTarget(
     return { status: 'unsupported', message: 'This folder is not an openable document package.' };
   }
   return { status: 'unsupported', message: 'This path is not a regular file or document package.' };
+}
+
+function mountedSequencePath(
+  path: string,
+  physicalPath: string,
+  folders: readonly WorkspaceFolder[]
+) {
+  if (physicalPath === path || folders.some((folder) => isPathInsideBoundary(path, folder.path)))
+    return path;
+  const aliases = folders.flatMap((folder) =>
+    (folder.mountedAliases ?? []).map((alias) => ({ path: alias, root: folder.path }))
+  );
+  const mounted = resolveContainingPathBoundary(aliases, path);
+  if (mounted.status === 'none') return path;
+  if (mounted.status === 'ambiguous') throw new DocumentReadError('project');
+  const expected = rebasePath(path, mounted.entry.path, mounted.entry.root);
+  if (normalizePathForBoundary(expected) !== normalizePathForBoundary(physicalPath))
+    throw new DocumentReadError('project');
+  return physicalPath;
 }

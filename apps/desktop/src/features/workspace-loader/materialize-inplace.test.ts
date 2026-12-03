@@ -11,7 +11,7 @@ vi.mock('./managed-workspaces-flag', () => ({
   MANAGED_WORKSPACES_FLAG_KEY: 'waypoint:managed-workspaces',
 }));
 
-import { materializeWorkspaceSource } from './open-workspace-from-source';
+import { materializeWorkspaceSource, projectWorkspaceFolders } from './open-workspace-from-source';
 
 describe('materializeWorkspaceSource — mount in place ', () => {
   beforeEach(() => {
@@ -58,7 +58,10 @@ describe('materializeWorkspaceSource — mount in place ', () => {
       { inPlace: true }
     );
     expect(instance.id).toBe('local-folder:/Users/me/physical-lab');
-    expect(instance.rootFolders).toEqual([{ path: '/Users/me/physical-lab', name: 'My lab' }]);
+    const existing = [{ path: '/Users/me/physical-lab', name: 'My lab', addedAt: 1 }];
+    const mounted = projectWorkspaceFolders(existing, instance, false);
+    expect(mounted).toEqual([{ ...existing[0], mountedAliases: ['/Users/me/lab-alias'] }]);
+    expect(projectWorkspaceFolders(mounted, instance, false)).toEqual(mounted);
     expect(importManaged).not.toHaveBeenCalled();
   });
 
