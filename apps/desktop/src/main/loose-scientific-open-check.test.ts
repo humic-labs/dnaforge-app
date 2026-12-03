@@ -247,6 +247,24 @@ describe('loose scientific Open reads real files', () => {
     await expect(openCheck('sequence', path).read()).resolves.toBeUndefined();
   });
 
+  it('reads a FASTA that the project declares as a generic file by its content', async () => {
+    const path = await write('declared-generic.fasta', fasta);
+    expect(
+      registerWorkspaceFileInDb(db, {
+        path,
+        workspaceRoot: root,
+        entityType: 'file',
+        fileKind: 'fasta',
+      })
+    ).toMatchObject({ type: 'file', status: 'active' });
+    await expect(openCheck('sequence', path).read()).resolves.toBeUndefined();
+    await writeFile(path, '>toy\n?!\n');
+    await expect(openCheck('sequence', path).read()).rejects.toMatchObject({
+      code: 'malformed',
+      recognized: true,
+    });
+  });
+
   it.each(['pdb', 'cif', 'mmcif', 'mcif', 'bcif'])(
     'loads .%s coordinates into a real model and refuses invalid coordinates',
     async (extension) => {
