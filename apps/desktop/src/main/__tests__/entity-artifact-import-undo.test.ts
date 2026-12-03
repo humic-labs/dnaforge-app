@@ -39,7 +39,7 @@ import {
   parseEntityArtifact,
   serializeEntityArtifact,
   type EntityArtifactV2,
-} from '../../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { verifyLimsAuditHashChainInDb } from '../lims-projection-rebuild';
 import { buildPrimerArtifact, serializePrimerArtifact } from '../../shared/primers/primer-artifact';
 import * as publication from '../native-catalog-publication';

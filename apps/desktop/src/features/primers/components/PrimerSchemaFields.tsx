@@ -5,7 +5,7 @@ import {
   SETTINGS_TEXTAREA_CLASS,
   SettingsSelect,
 } from '../../../components/SettingsSubsection';
-import type { LimsFieldDefinition, LimsSchemaDefinitionView } from '../../../shared/lims';
+import type { LimsFieldDefinition, LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
 import { editablePrimerSchemaFields } from '../primer-entity-schema';
 
 export type PrimerSchemaFieldDrafts = Record<string, string | boolean>;

@@ -1,6 +1,6 @@
 import type { ColoredCutSite, ORF } from '@waypoint/sequence-utils';
 import type { PrimerDisplay } from '@waypoint/workspace-editor';
-import type { ResidueLocation } from '../../page/public/embeds/structure3d/types';
+import type { ResidueLocation } from '../../page/embeds/structure3d/types';
 
 export interface ActiveOverlaySnapshot {
   restrictionSites: { visible: boolean; sites: ColoredCutSite[] };

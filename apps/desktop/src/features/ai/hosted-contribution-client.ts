@@ -4,10 +4,7 @@ import { isHostedBrowserRuntime } from '../../utils/environment';
 
 export function hostedAiBridge(): HostedAiBridge | null {
   if (isHostedBrowserRuntime()) return hostedBrowserAiBridge;
-  return typeof window === 'undefined'
-    ? null
-    : ((window as Window & { electronAPI?: { hostedAi?: HostedAiBridge } }).electronAPI?.hostedAi ??
-        null);
+  return typeof window === 'undefined' ? null : (window.electronAPI?.hostedAi ?? null);
 }
 
 export type HostedContributionSettingsResult =

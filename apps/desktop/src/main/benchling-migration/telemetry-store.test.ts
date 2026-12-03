@@ -381,4 +381,87 @@ describe('Benchling migration telemetry durability', () => {
     store.close();
     globalDb.close();
   });
+
+  it('records a retry attempt and eventual unlocked outcome after recoverRun retries a failed local ZIP', () => {
+    const origin = {
+      consentScope: '11111111-1111-4111-8111-111111111111',
+      contextId: '22222222-2222-4222-8222-222222222222',
+      processId: '33333333-3333-4333-8333-333333333333',
+      classification: 'synthetic' as const,
+    };
+    const localDb = createTestDb();
+    const store = new MigrationStore(localDb, false, {}, { captureOrigin: () => origin });
+    const baseRun: MigrationRun = {
+      ...run(),
+      scope: {
+        version: 1,
+        kind: 'file',
+        acquisition: 'local_bundle',
+        source: {
+          id: 'local-export-retry',
+          url: 'urn:dnaforge:benchling-local-export:sha256:retry',
+          objectType: 'notebook',
+        },
+      },
+      state: 'ready_to_unlock',
+      attempt: 1,
+      startedAt: '2026-09-02T10:00:01.000Z',
+      updatedAt: '2026-09-02T10:00:02.000Z',
+      localExportArtifact: {
+        schema: 'dnaforge.benchling.local-export-artifact.v1',
+        format: 'zip',
+        logicalFilename: 'retry.zip',
+        sha256: `sha256:${'a'.repeat(64)}`,
+        sizeBytes: 12,
+        immutableLocalPath: '/tmp/retry.zip',
+        capturedAt: '2026-09-02T10:00:01.000Z',
+        archive: { entryCount: 1, totalCompressedEntryBytes: 12, totalUncompressedEntryBytes: 12 },
+        resources: [],
+      },
+    };
+    store.saveRun(baseRun);
+    const failed = transitionMigrationRun(baseRun, 'failed', '2026-09-02T10:00:03.000Z', {
+      code: 'internal_invariant',
+      message: 'Transient failure.',
+      blocking: true,
+    });
+    store.saveRun(failed);
+    const firstReceipts = store.listMigrationTelemetryTerminalReceipts(baseRun.id);
+    expect(firstReceipts.map((receipt) => receipt.outcome)).toEqual(['failed']);
+
+    const retried = store.recoverRun(failed, {
+      type: 'retry_preserved_local_zip',
+      now: '2026-09-02T10:00:04.000Z',
+    });
+    expect(retried.attempt).toBe(failed.attempt);
+    const activeRetry = store.getActiveMigrationTelemetryAttempt(baseRun.id, 'initial_import');
+    expect(activeRetry).not.toBeNull();
+    expect(activeRetry?.attemptId).not.toBe(firstReceipts[0].identity.attemptId);
+    const retryAcceptance = store.getMigrationTelemetryAcceptance(activeRetry!.attemptId);
+    expect(retryAcceptance?.parentAttemptId).toBe(firstReceipts[0].identity.attemptId);
+
+    const readyAgain: MigrationRun = {
+      ...retried,
+      state: 'ready_to_unlock',
+      updatedAt: '2026-09-02T10:00:05.000Z',
+    };
+    let current = retried;
+    for (const nextState of [
+      'offline_resolution',
+      'targeted_reads',
+      'projecting',
+      'validating',
+      'ready_to_unlock',
+      'unlocked',
+    ] as const) {
+      current = transitionMigrationRun(current, nextState, '2026-09-02T10:00:06.000Z');
+      store.saveRun(current);
+    }
+    expect(readyAgain.attempt).toBe(retried.attempt);
+
+    const allReceipts = store.listMigrationTelemetryTerminalReceipts(baseRun.id);
+    expect(allReceipts.map((receipt) => receipt.outcome)).toEqual(['failed', 'succeeded']);
+    expect(allReceipts[1].identity.attemptId).toBe(activeRetry!.attemptId);
+    store.close();
+  });
 });

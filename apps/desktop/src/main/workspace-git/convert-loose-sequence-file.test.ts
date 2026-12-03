@@ -3,7 +3,9 @@ import { promises as fs } from 'node:fs';
 import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolveLocalReferenceSelection } from '../reference-assets/local-reference-source-resolver';
 import {
   convertLooseSequenceFile,
   convertTreeToPlasmidPackages,
@@ -43,6 +45,37 @@ describe('convertLooseSequenceFile', () => {
     expect(await exists(source)).toBe(false);
     expect(await exists(join(root, 'data', 'clone-1-verified', 'clone-1-verified.gb'))).toBe(true);
   });
+
+  it.each(['individual', 'workspace'])(
+    'keeps FASTA and GFF3 sources through %s conversion',
+    async (entry) => {
+      const fixture = new URL('../../../../../test-fixtures/indexed/pUC19/', import.meta.url);
+      const fasta = await readFile(new URL('pUC19.fa', fixture), 'utf8');
+      const gff = gunzipSync(await readFile(new URL('pUC19.gff3.gz', fixture))).toString('utf8');
+      const fastaPath = await file('raw-reference-source/pUC19.fa', fasta);
+      const gffPath = await file('raw-reference-source/pUC19.gff3', gff);
+      const directory = await fs.realpath(join(root, 'raw-reference-source'));
+      const stagingRoot = join(root, 'prepare');
+
+      if (entry === 'individual') {
+        await convertLooseSequenceFile(root, fastaPath, { automatic: true });
+      } else {
+        await convertTreeToPlasmidPackages(root);
+      }
+
+      await expect(
+        resolveLocalReferenceSelection({ selection: { path: fastaPath }, stagingRoot })
+      ).resolves.toEqual({ kind: 'standalone-fasta', sourcePaths: [join(directory, 'pUC19.fa')] });
+      await expect(
+        resolveLocalReferenceSelection({ selection: { path: directory }, stagingRoot })
+      ).resolves.toEqual({
+        kind: 'generic-folder',
+        sourcePaths: [join(directory, 'pUC19.fa'), join(directory, 'pUC19.gff3')],
+      });
+      expect(await readFile(fastaPath, 'utf8')).toBe(fasta);
+      expect(await readFile(gffPath, 'utf8')).toBe(gff);
+    }
+  );
 
   it('a too-short generic .fasta the heal leaves loose converts once the user declares it DNA', async () => {
     const source = await file('data/probe.fasta', '>probe\nATGTCCGGTGAA\n');
@@ -229,6 +262,37 @@ describe('convertLooseSequenceFile', () => {
     expect(result.reason).toMatch(/not a DNA\/RNA sequence|protein/);
     expect(await exists(source)).toBe(true);
   });
+
+  it.each([
+    'compute/boltz/legacy-job',
+    'Recovered compute 0123456789ab',
+    'test-fixtures/sequences',
+  ])(
+    'an automatic open leaves a sequence under top-level %s unchanged, like the project heal',
+    async (folder) => {
+      const genbank =
+        'LOCUS       retained                  12 bp    DNA     linear   SYN 01-JAN-2026\n' +
+        'ORIGIN\n        1 atgacgatcgat\n//\n';
+      const source = await file(`${folder}/result.gb`, genbank);
+      const nested = await file(`projects/${folder}/result.gb`, genbank);
+
+      expect(await convertLooseSequenceFile(root, source, { automatic: true })).toEqual({
+        converted: false,
+        packageRoots: [],
+        reason: null,
+        disposition: 'source-only',
+      });
+      expect(await readFile(source, 'utf8')).toBe(genbank);
+      expect(await fs.readdir(join(root, folder))).toEqual(['result.gb']);
+      expect(await convertLooseSequenceFile(root, nested, { automatic: true })).toMatchObject({
+        converted: true,
+      });
+      expect(await exists(nested)).toBe(false);
+      expect(await exists(join(root, 'projects', folder, 'result', 'result.gb'))).toBe(true);
+      expect((await convertTreeToPlasmidPackages(root)).converted).toBe(0);
+      expect(await fs.readdir(join(root, folder))).toEqual(['result.gb']);
+    }
+  );
 
   it('inspects a file in a folder whose name starts with two dots', async () => {
     const source = await file('..drafts/clone.fasta', `>clone\n${DNA}\n`);

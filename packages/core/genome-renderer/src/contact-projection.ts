@@ -1,4 +1,4 @@
-import type { DataColorScale } from '@waypoint/platform';
+import type { DataColorScale } from '@waypoint/sequence-utils/rendering';
 
 export interface ContactReference {
   readonly id: string;

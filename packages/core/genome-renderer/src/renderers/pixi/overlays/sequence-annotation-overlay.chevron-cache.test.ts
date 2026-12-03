@@ -210,4 +210,46 @@ describe(' chevron decoration translation cache', () => {
     expect(wide.moveXs.length).toBe(0);
     h.overlay.destroy();
   });
+
+  it('rebuilds both immediate geometry and chevron decorations when vertical scroll changes fwdStrandTop or trackScrollTop', () => {
+    const h = makeHarness();
+    const layoutBase = {
+      fwdStrandTop: 120,
+      revStrandTop: 140,
+      strandHeight: 16,
+      annotationOffset: -24,
+      annotationStep: 20,
+      cdsBarOffset: 10,
+      cdsLaneStep: 18,
+      sequenceVisible: false,
+      sequenceRevealProgress: 0,
+      sequenceOpacity: 0,
+      overviewLaneScale: 1,
+      laneGeometryScale: 1,
+      trackScrollTop: 0,
+      totalHeight: 400,
+    } as unknown as import('../shared/track-layout').UnifiedLayout;
+
+    h.overlay.setLayout(layoutBase);
+    const state = createState();
+    const path = linearPath(state, CENTER - SPAN / 2, CENTER + SPAN / 2);
+    h.overlay.render(path, state, 0, state.height);
+    const firstRebuildCount = h.overlay.getRetainedLinearPresenterForTest().geometryRebuildCount;
+    const firstChevrons = h.draw(CENTER - SPAN / 2, CENTER + SPAN / 2);
+    expect(firstChevrons.builds).toBe(1);
+
+    h.overlay.setLayout({
+      ...layoutBase,
+      fwdStrandTop: 60,
+      trackScrollTop: 60,
+    });
+    h.overlay.render(path, state, 0, state.height);
+    expect(h.overlay.getRetainedLinearPresenterForTest().geometryRebuildCount).toBe(
+      firstRebuildCount + 1
+    );
+
+    const scrolledChevrons = h.draw(CENTER - SPAN / 2, CENTER + SPAN / 2);
+    expect(scrolledChevrons.builds).toBe(2);
+    h.overlay.destroy();
+  });
 });

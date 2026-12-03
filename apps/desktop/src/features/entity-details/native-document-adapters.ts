@@ -1,10 +1,10 @@
-import { isTabDirty } from '../canvas/public/artifact-document-lifecycle';
+import { isTabDirty } from '../canvas/artifact-document-lifecycle';
 import { userMessage, toUserMessage, UserMessageError } from '@waypoint/user-messages';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { platform } from '../../platform';
 import { SavedDocumentCompletionError } from '../../services/saved-document-completion';
 import { getCurrentCatalogFileForEntity } from '../../db/workspace-catalog';
-import type { LimsRegistryPreview } from '../../shared/lims';
+import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import type { EntityDetailsDefinition, EntityDetailsValues } from './types';
 import { managedSequenceEditAccess } from '../lims/public/registry-record-edit-access';
 import {
@@ -60,7 +60,7 @@ export async function nativeDocumentDefinition(
         assertNoNativeDocumentDraft(preview.entity.id, saved.path);
         if (saved.workspaceRoot) await writable(saved.path);
         const { saveTrackView, projectSavedTrackView } =
-          await import('../sequence/public/track-view-library');
+          await import('../sequence/track-view-library');
         const result = await saveTrackView({
           document: { ...saved.document, name: nextName, updatedAt: new Date().toISOString() },
           expectedRevision: saved.revision,
@@ -94,7 +94,7 @@ export async function nativeDocumentDefinition(
         throw new UserMessageError('record.native.open-this-document-s-project-before-editing-it');
       await writable(file.path);
       const { readMolecularDocument, renameMolecularDocument } =
-        await import('../molecular-documents/public/services');
+        await import('../molecular-documents/services');
       const saved = await readMolecularDocument(file.path);
       if (saved.catalogEntityId !== preview.entity.id)
         throw new UserMessageError(

@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { toolSuccess } from '../public/tool-result';
-import { loadSequenceDocumentBiologyFile } from '../../ai/public/tools/path-utils';
-import { sequenceResourceUri } from '../../ai/public/tools/get-sequence';
+import { toolSuccess } from '../tool-result';
+import { loadSequenceDocumentBiologyFile } from '../../ai/tools/path-utils';
+import { sequenceResourceUri } from '../../ai/tools/get-sequence';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 
 export const SEQ_LIST_ANNOTATIONS_DESCRIPTION =

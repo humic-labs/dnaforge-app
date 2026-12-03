@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { platform } from '../../../platform';
 import { isRemoteSshTarget } from '../../../shared/remote-ssh-target';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 
 const target = z
   .string()

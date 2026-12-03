@@ -6,7 +6,7 @@ import {
   assemblyPrimerHandleVisualForMode,
   type AssemblyPrimerHandleVisual,
 } from '@waypoint/genome-renderer';
-import { useDarkMode } from '../../shared/context/DarkModeContext';
+import { useDarkMode } from '../../context/DarkModeContext';
 import type { AssemblyWorkbenchEditableField } from './AssemblyWorkbenchContract';
 import {
   beginAssemblyWorkbenchEditTransaction,
@@ -437,7 +437,8 @@ export function JunctionHandleOverlay({
                   keyboardStep(handle, delta);
                 } else if (event.key === 'Escape') {
                   event.preventDefault();
-                  onCancel?.();
+                  if (dragRef.current) endDrag(false);
+                  else onCancel?.();
                 }
               }}
             >

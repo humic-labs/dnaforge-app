@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCanvasStore } from '../canvas/public/store';
-import { emptyDesignRegion } from '../design/public/assembly-slots';
+import { useCanvasStore } from '../canvas/store';
+import { emptyDesignRegion } from '../design/assembly-slots';
 import { useAssemblyJourneyTelemetry } from './hooks/useAssemblyJourneyTelemetry';
 import {
   assemblyInputObservation,

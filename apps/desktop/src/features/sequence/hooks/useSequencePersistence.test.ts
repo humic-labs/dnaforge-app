@@ -5,8 +5,8 @@ import { WorkspaceCommandProvider as CommandScopeProvider } from '../../../test/
 import {
   useDocumentLifecycle,
   useDocumentSaveCommand,
-} from '../../../shared/use-document-lifecycle';
-import { useCanvasStore } from '../../canvas/public/store';
+} from '../../../hooks/use-document-lifecycle';
+import { useCanvasStore } from '../../canvas/store';
 import { useSequencePersistence } from './useSequencePersistence';
 import type { SequenceDocumentSaveCompletion } from '../complete-sequence-document-save';
 import { useSequenceStore } from '../store';

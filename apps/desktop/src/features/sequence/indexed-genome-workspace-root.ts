@@ -1,4 +1,4 @@
-import { findContainingPathBoundary } from '../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export function pickIndexedGenomeWorkspaceRoot(
   sourcePath: string,

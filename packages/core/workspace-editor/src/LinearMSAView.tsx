@@ -1,5 +1,5 @@
 import React, { useRef, useState, useCallback, useMemo, useEffect } from 'react';
-import { SEQUENCE_FONT_FAMILY } from '@waypoint/platform';
+import { SEQUENCE_FONT_FAMILY } from '@waypoint/sequence-utils/rendering';
 import type { MSATrackData, RefCoordBase, InsertionMarker } from './msa-utils';
 import { CHANGE_COLORS } from './types';
 
@@ -81,7 +81,7 @@ function buildWindowedRowHtml(
     if (hasInsertion) {
       const insBase = insertionMap?.get(i) ?? '';
       parts.push(
-        `<span style="position:absolute;top:-3px;right:-2px;width:6px;height:6px;border-radius:50%;background:${CHANGE_COLORS.insertion.accent};border:1px solid rgba(0,0,0,0.2)" title="Insertion: ${escapeHtml(insBase)}"></span>`
+        `<span style="position:absolute;top:-3px;right:-2px;width:6px;height:6px;border-radius:50%;background:${CHANGE_COLORS.insertion.accent};border:1px solid rgba(0,0,0,0.2)" title="Insertion: ${escapeHtml(insBase).replace(/"/g, '&quot;')}"></span>`
       );
     }
 

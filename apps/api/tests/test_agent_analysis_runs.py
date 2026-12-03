@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.agent_analysis_runs import (
+from src.agent.analysis_runs import (
     build_analysis_run_resource,
     normalize_analysis_run_args,
     register_agent_analysis_run,

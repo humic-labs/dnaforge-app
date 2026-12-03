@@ -11,7 +11,7 @@ import {
   providerObjectReferenceKey,
   providerObjectClassForStableId,
   type ProviderObjectClass,
-} from '../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { inspectNativeExportArchive } from './native-export-archive';
 import { tryAcquireWorkspaceMutationShared } from '../workspace-sync-mutation-lease';
 import { readLocalRegistryTableRows } from './registry-table-input';

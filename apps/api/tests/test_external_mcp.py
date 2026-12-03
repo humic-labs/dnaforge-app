@@ -16,7 +16,7 @@ from src.external_mcp import (
     resolve_mcp_connection,
     workspace_binding_from_result,
 )
-from src.operation_connection import operation_runtime_directory
+from src.operations.connection import operation_runtime_directory
 
 
 def _register(directory: Path, name: str, *, mcp_stdio: bool, scope: str) -> None:
@@ -219,6 +219,7 @@ async def test_bootstrap_mints_low_scope_authority_and_binds_reported_workspace(
         calls.append((request.method, request.url.path, dict(request.headers)))
         if request.url.path == "/agent-grants/local-mcp":
             assert request.headers["x-dnaforge-session"] == "session-app"
+            assert request.headers["x-dnaforge-operation-authority"] == "operation"
             return httpx.Response(
                 200,
                 json={
@@ -231,6 +232,7 @@ async def test_bootstrap_mints_low_scope_authority_and_binds_reported_workspace(
             assert request.headers["x-dnaforge-api-key"] == "dna_key_test"
             assert request.headers["x-dnaforge-agent-identity"] == "agent_stdio_test"
             assert "x-dnaforge-session" not in request.headers
+            assert "x-dnaforge-operation-authority" not in request.headers
             return httpx.Response(
                 200,
                 json={
@@ -249,6 +251,7 @@ async def test_bootstrap_mints_low_scope_authority_and_binds_reported_workspace(
             )
         if request.url.path == "/agent-grants/local-mcp/bind":
             assert request.headers["x-dnaforge-session"] == "session-app"
+            assert request.headers["x-dnaforge-operation-authority"] == "operation"
             return httpx.Response(200, json={"ok": True})
         raise AssertionError(f"unexpected request: {request.method} {request.url.path}")
 
@@ -268,6 +271,104 @@ async def test_bootstrap_mints_low_scope_authority_and_binds_reported_workspace(
         "/mcp/call",
         "/agent-grants/local-mcp/bind",
     ]
+
+
+def _grant_router_transport(project: Path) -> httpx.MockTransport:
+    from src.main import app
+
+    sidecar = httpx.ASGITransport(app=app)
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/mcp/call":
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "status": "completed",
+                    "jobId": "job-1",
+                    "result": {
+                        "workspaceId": f'folders:["{project}"]',
+                        "folders": [{"name": "project", "path": str(project)}],
+                    },
+                },
+            )
+        await request.aread()
+        return await sidecar.handle_async_request(request)
+
+    return httpx.MockTransport(handle)
+
+
+def _stdio_grants(store) -> list[dict]:
+    return [
+        row
+        for row in store.list_agent_identities(include_revoked=True)
+        if row["kind"] == "stdio-mcp"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_and_revoke_pass_the_human_authority_grant_router(
+    tmp_path, monkeypatch
+):
+    from src.control_plane import initialize_control_plane
+    from src.external_mcp import _revoke_grant
+
+    store = initialize_control_plane(tmp_path / "control.sqlite3")
+    monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", "session-app")
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "operation")
+    project = tmp_path / "project"
+    project.mkdir()
+    transport = _grant_router_transport(project)
+    connection = _connection("session-app")
+
+    grant = await bootstrap_local_mcp_grant(
+        connection, requested_workspace=str(project), transport=transport
+    )
+
+    row = store.get_agent_identity(grant.identity_id)
+    assert row is not None
+    assert row["kind"] == "stdio-mcp"
+    assert row["bound_workspace_id"] == f'folder:"{project}"'
+    assert not row["revoked"]
+
+    await _revoke_grant(connection, grant.identity_id, transport=transport)
+
+    revoked = store.get_agent_identity(grant.identity_id)
+    assert revoked is not None
+    assert revoked["revoked"]
+
+
+@pytest.mark.asyncio
+async def test_grant_router_still_refuses_the_session_token_alone(
+    tmp_path, monkeypatch
+):
+    from src.control_plane import initialize_control_plane
+
+    store = initialize_control_plane(tmp_path / "control.sqlite3")
+    monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", "session-app")
+    monkeypatch.setenv("DNAFORGE_HUMAN_OPERATION_TOKEN", "human-only")
+    project = tmp_path / "project"
+    project.mkdir()
+    transport = _grant_router_transport(project)
+
+    async with httpx.AsyncClient(
+        base_url="http://127.0.0.1:8123", transport=transport
+    ) as client:
+        response = await client.post(
+            "/agent-grants/local-mcp",
+            headers={"X-DNAForge-Session": "session-app"},
+            json={"label": "External MCP client"},
+        )
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "OPERATION_AUTHORITY_REQUIRED"
+
+    with pytest.raises(ValueError, match="refused MCP bootstrap"):
+        await bootstrap_local_mcp_grant(
+            _connection("session-app"),
+            requested_workspace=str(project),
+            transport=transport,
+        )
+    assert _stdio_grants(store) == []
 
 
 @pytest.mark.asyncio

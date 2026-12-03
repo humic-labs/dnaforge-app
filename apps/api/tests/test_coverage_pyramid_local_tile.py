@@ -399,3 +399,71 @@ def test_pyramid_tile_fails_closed_when_requested_bins_are_finer_than_base_layer
             bins=1024,
             no_cache=True,
         )
+
+
+def test_local_tile_falls_back_to_python_on_unsupported_platform(monkeypatch, tmp_path):
+    from src.services import coverage_pyramid as cp
+    from src.services.dna_coverage_shellout import DnaCoverageError
+
+    fake_bam = tmp_path / "reads.bam"
+    fake_bam.write_bytes(b"fake-bam")
+
+    def unsupported(**_kwargs):
+        raise DnaCoverageError("UNSUPPORTED_PLATFORM", "not built for host")
+
+    monkeypatch.setattr(cp, "_coverage_tile_from_rust", unsupported)
+    monkeypatch.setattr(cp, "_open_alignment", lambda *_args, **_kwargs: _FakeBam())
+    monkeypatch.setattr(cp, "_resolve_bam_path", lambda p: str(fake_bam))
+    monkeypatch.setattr(cp, "_resolve_index_path", lambda p: None)
+    monkeypatch.setattr(cp, "_resolve_reference_path", lambda p: None)
+    monkeypatch.setenv("DNA_COVERAGE_USE_RUST", "1")
+
+    tile = cp.coverage_tile(str(fake_bam), "chrT", 100, 228, bins=4)
+    assert tile["bins"] == [1.0, 1.0, 1.0, 0.0]
+    assert tile["provenance"] == {"method": "local-window-peak", "exact": True}
+
+
+def test_load_or_build_base_layer_writes_directly_and_records_rust_provenance(
+    monkeypatch, tmp_path
+):
+    import json
+    from src.services import coverage_pyramid as cp
+
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    fake_bam = tmp_path / "reads.bam"
+    fake_bam.write_bytes(b"fake-bam")
+    expected_out = cache_dir / "direct.npy"
+    build_calls: list[tuple[str, object]] = []
+
+    def fake_build_to_path(resolved, resolved_index, resolved_reference, chrom, chrom_len, out_path):
+        del resolved, resolved_index, resolved_reference, chrom, chrom_len
+        build_calls.append(("to_path", out_path))
+        cp._atomic_write_npy(out_path, np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32))
+        return ({"method": "rust-htslib-base-layer", "exact": True}, 4.0, 10)
+
+    def forbid_double_write(*_args, **_kwargs):
+        raise AssertionError("_load_or_build_base_layer must not double-write via _build_base_layer")
+
+    monkeypatch.setenv("WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR", str(cache_dir))
+    monkeypatch.setattr(cp, "BASE_BINS", 4)
+    monkeypatch.setattr(cp, "_open_alignment", lambda *_args, **_kwargs: _FakeBam())
+    monkeypatch.setattr(cp, "_resolve_bam_path", lambda p: str(fake_bam))
+    monkeypatch.setattr(cp, "_resolve_index_path", lambda p: None)
+    monkeypatch.setattr(cp, "_resolve_reference_path", lambda p: None)
+    monkeypatch.setattr(cp, "_base_layer_cache_path", lambda *_args, **_kwargs: expected_out)
+    monkeypatch.setattr(cp, "_build_base_layer_to_path", fake_build_to_path)
+    monkeypatch.setattr(cp, "_build_base_layer", forbid_double_write)
+
+    base, chrom_len = cp._load_or_build_base_layer(
+        str(fake_bam),
+        "chrT",
+        index_path=None,
+        reference_fasta=None,
+        no_cache=False,
+    )
+    assert chrom_len == 100_000_000
+    assert base.tolist() == [1.0, 2.0, 3.0, 4.0]
+    assert build_calls == [("to_path", expected_out)]
+    manifest = json.loads(expected_out.with_suffix(".json").read_text(encoding="utf-8"))
+    assert manifest["provenance"] == {"method": "rust-htslib-base-layer", "exact": True}

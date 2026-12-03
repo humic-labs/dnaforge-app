@@ -25,8 +25,8 @@ import {
   persistImportSet,
   type ImportSetPersistenceDependencies,
 } from '../shared/registry-artifacts/import-set-core';
-import { entityArtifactSchemaSnapshot } from '../shared/entity-artifact';
-import { requireSupportedLimsFieldDefinitions } from '../shared/lims';
+import { entityArtifactSchemaSnapshot } from '@waypoint/scientific-artifacts/shared/entity-artifact';
+import { requireSupportedLimsFieldDefinitions } from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   ImportReviewChanged,
   ImportReviewDocument,
@@ -58,7 +58,7 @@ import { assertKnownWorkspaceContentWritable } from './workspace-content-write-a
 import { commitPathsIfDirty, isGitRepo } from './workspace-git';
 import { importContentIntoWorkspaceRoot } from './workspace-git/import';
 import { registerImportedSequenceFromContent } from './lims-register-import';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   applyNativeSpecializedImport,
   nativeImportNeedsExternalTm,
@@ -75,7 +75,7 @@ import { createNativeCatalogRepository } from './native-catalog-repository';
 import {
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
   readManagedSequenceDocumentRef,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { SEQUENCE_PACKAGE_FILE_KIND } from '../db/sequence-package-contract';
 import { updateLimsEntityInDb } from './lims';
 

@@ -1,11 +1,11 @@
 import type { ParsedWorkspaceArtifact } from '../../db/workspace-artifacts';
 import { useDesignStore } from './store';
-import { presentDocument } from '../canvas/public/present-document';
+import { presentDocument } from '../canvas/present-document';
 import {
   cancelledDocumentOpen,
   type DocumentOpenResult,
   type OpenStrategy,
-} from '../canvas/public/document-presentation';
+} from '../canvas/document-presentation';
 import { registerPendingReadableContent } from '../../lib/readable-content-telemetry';
 
 export function openDesignDocument(input: {

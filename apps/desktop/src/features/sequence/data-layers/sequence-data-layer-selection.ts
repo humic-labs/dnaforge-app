@@ -1,4 +1,4 @@
-import type { SequenceDataLayerViewSelection } from '../../canvas/public/types';
+import type { SequenceDataLayerViewSelection } from '../../canvas/types';
 
 export function visibleSequenceDataLayerIds(
   selection: SequenceDataLayerViewSelection | undefined,

@@ -1,6 +1,6 @@
 """Tests for shared MCP resource catalog descriptors."""
 
-from src.mcp_resource_catalog import (
+from src.agent.mcp_resource_catalog import (
     AGENT_STATUS_RESOURCE_URI,
     agent_status_list_resource,
     mcp_resource_templates,

@@ -6,7 +6,7 @@ import { toUserMessage } from '@waypoint/user-messages';
 import { useEffect, useRef, useState } from 'react';
 import { Button, TextField, UI_MODAL_LAYER_CLASS } from '../../../components/ui';
 import { safeFocus } from '../../../shared/utils/safeFocus';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { previewProteinArtifactPath } from '../record-proteins';
 import { ProteinSaveLocationPicker } from './ProteinSaveLocationPicker';
 
@@ -15,6 +15,7 @@ export interface PendingAminoAcidCreation {
   sequence: string;
   workspaceRoot: string;
   sourceFilePath: string;
+  sourcePackageRoot?: string;
 }
 
 export interface CreateAminoAcidSequenceDialogProps {
@@ -25,10 +26,11 @@ export interface CreateAminoAcidSequenceDialogProps {
   roots: ReadonlyArray<{ path: string; name: string }>;
 }
 
-function defaultProteinFolder(workspaceRoot: string, sourceFilePath: string): string {
-  if (!sourceFilePath) return workspaceRoot.replace(/[\\/]+$/, '');
-  const idx = Math.max(sourceFilePath.lastIndexOf('/'), sourceFilePath.lastIndexOf('\\'));
-  return idx > 0 ? sourceFilePath.slice(0, idx) : workspaceRoot.replace(/[\\/]+$/, '');
+function defaultProteinFolder(workspaceRoot: string, sourcePath: string): string {
+  const path = sourcePath.replace(/[\\/]+$/, '');
+  if (!path) return workspaceRoot.replace(/[\\/]+$/, '');
+  const idx = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  return idx > 0 ? path.slice(0, idx) : workspaceRoot.replace(/[\\/]+$/, '');
 }
 
 function ownerWorkspaceRoot(
@@ -65,7 +67,10 @@ export function CreateAminoAcidSequenceDialog({
   }, [pending]);
 
   const defaultDir = pending
-    ? defaultProteinFolder(pending.workspaceRoot, pending.sourceFilePath)
+    ? defaultProteinFolder(
+        pending.workspaceRoot,
+        pending.sourcePackageRoot ?? pending.sourceFilePath
+      )
     : '';
   const effectiveWorkspaceRoot =
     pending && chosenDir

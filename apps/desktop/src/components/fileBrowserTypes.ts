@@ -1,6 +1,6 @@
 import type { CatalogRecordPresentationKind } from '../shared/catalog-entity';
 import type { DocumentPackageKind } from '../shared/document-package';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 export interface WorkspaceCreationContext {
   targetPath?: string | null;
   targetKind?: 'file' | 'folder' | null;
@@ -64,6 +64,7 @@ export interface FilesystemContextMenuState {
   isNotebookPackage?: boolean;
   packageKind?: DocumentPackageKind;
   sequenceDocument?: ManagedSequenceDocumentRef;
+  documentAvailability?: FileEntry['documentAvailability'];
   isRootFolder: boolean;
   pinned: boolean;
 }

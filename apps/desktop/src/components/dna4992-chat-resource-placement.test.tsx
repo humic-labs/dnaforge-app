@@ -9,7 +9,7 @@ import {
   useWorkspaceStore,
 } from './FullChatView.test-harness';
 import { installEntityReferenceHandler } from '../features/page/entity-ref/install-entity-reference-handler';
-import { presentDocument } from '../features/canvas/public/present-document';
+import { presentDocument } from '../features/canvas/present-document';
 import { finishGenomeViewFileOpen } from '../features/sequence/public/genome-view-open-request';
 import * as navigation from '../services/notebook-resource-navigation';
 import {

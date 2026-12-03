@@ -22,8 +22,10 @@ import type {
   DestructiveFileConfirmRequest,
 } from '../../../shared/agent-confirm-types';
 import { useToastStore } from '../../../stores/toast-store';
-import { useAgentUserInputStore } from './agent-user-input-store';
-import { useDestructiveConfirmStore } from './destructive-confirm-store';
+import {
+  selectPendingPromptForConversation,
+  useApprovalPromptQueueStore,
+} from './approval-prompt-queue';
 import { AgentApprovalCard } from './AgentApprovalCard';
 import {
   AGENT_APPROVAL_QUESTION_ID,
@@ -66,67 +68,66 @@ function selectConfirmationHost(request: { conversationId?: string | null }): sy
 }
 
 function respondToCurrentUserInput(requestId: string, response: AgentUserInputResponse): boolean {
-  const current = useAgentUserInputStore.getState().request;
-  if (!current || current.requestId !== requestId) return false;
+  const current = useApprovalPromptQueueStore.getState().byRequestId[requestId];
+  if (!current || current.kind !== 'user-input') return false;
   try {
     platform().agentConfirm?.respondUserInput?.(requestId, response);
   } finally {
-    useAgentUserInputStore.getState().clear();
+    useApprovalPromptQueueStore.getState().remove(requestId);
   }
   return true;
 }
 
 function respondToCurrentRequest(requestId: string, choice: AgentApprovalChoice): boolean {
-  const current = useDestructiveConfirmStore.getState().request;
-  if (!current || current.requestId !== requestId) return false;
+  const current = useApprovalPromptQueueStore.getState().byRequestId[requestId];
+  if (!current || current.kind !== 'destructive') return false;
   try {
     platform().agentConfirm?.respond?.(requestId, {
       allow: approvalChoiceAllows(choice),
       choice,
     });
   } finally {
-    useDestructiveConfirmStore.getState().clear();
+    useApprovalPromptQueueStore.getState().remove(requestId);
   }
   return true;
 }
 
-function denyRequestAfterLastHostCloses(requestId: string): void {
+function resolvePendingPromptsAfterLastHostCloses(): void {
   queueMicrotask(() => {
-    const current = useDestructiveConfirmStore.getState().request;
-    if (!current || current.requestId !== requestId) return;
     if (confirmationHosts.size > 0) return;
-    try {
-      if (!respondToCurrentRequest(requestId, 'deny')) return;
+    const pending = useApprovalPromptQueueStore.getState().queue;
+    let deniedAnyDestructive = false;
+    let cancelledAnyQuestion = false;
+    for (const entry of pending) {
+      if (entry.kind === 'destructive') {
+        try {
+          if (respondToCurrentRequest(entry.requestId, 'deny')) deniedAnyDestructive = true;
+        } catch (error) {
+          console.error('[AgentConfirm] Failed to deny request after its chat closed:', error);
+        }
+      } else if (entry.request.provider !== 'application') {
+        try {
+          if (respondToCurrentUserInput(entry.requestId, { outcome: 'cancelled', answers: {} })) {
+            cancelledAnyQuestion = true;
+          }
+        } catch (error) {
+          console.error('[AgentConfirm] Failed to cancel question after its chat closed:', error);
+        }
+      }
+    }
+    if (deniedAnyDestructive) {
       useToastStore
         .getState()
         .addToast(userMessage('notice.agent-request-denied-because-its-chat-was-closed'), {
           definition: 'inline-agent-confirmation-agent-request-denied-because-its-chat-was-closed',
         });
-    } catch (error) {
-      console.error('[AgentConfirm] Failed to deny request after its chat closed:', error);
     }
-  });
-}
-
-function cancelUserInputAfterLastHostCloses(requestId: string): void {
-  queueMicrotask(() => {
-    const current = useAgentUserInputStore.getState().request;
-    if (
-      !current ||
-      current.provider === 'application' ||
-      current.requestId !== requestId ||
-      confirmationHosts.size > 0
-    )
-      return;
-    try {
-      if (!respondToCurrentUserInput(requestId, { outcome: 'cancelled', answers: {} })) return;
+    if (cancelledAnyQuestion) {
       useToastStore
         .getState()
         .addToast(userMessage('notice.agent-turn-cancelled-because-its-chat-was-closed'), {
           definition: 'inline-agent-confirmation-agent-turn-cancelled-because-its-chat-was-closed',
         });
-    } catch (error) {
-      console.error('[AgentConfirm] Failed to cancel question after its chat closed:', error);
     }
   });
 }
@@ -334,10 +335,9 @@ export function InlineAgentConfirmationHost({
   scoped: boolean;
   isActive?: boolean;
 }) {
-  const destructiveRequest = useDestructiveConfirmStore((state) => state.request);
-  const userInputRequest = useAgentUserInputStore((state) => state.request);
-  const request =
-    userInputRequest?.provider === 'application' ? null : (userInputRequest ?? destructiveRequest);
+  const pendingEntry = useApprovalPromptQueueStore((state) =>
+    selectPendingPromptForConversation(state.queue, conversationId, scoped)
+  );
   const hostTokenRef = useRef<symbol>(Symbol('agent-confirm-host'));
   const latestRegistrationRef = useRef({ conversationId, scoped, isActive });
   latestRegistrationRef.current = { conversationId, scoped, isActive };
@@ -358,10 +358,9 @@ export function InlineAgentConfirmationHost({
     return () => {
       confirmationHosts.delete(registration.id);
       publishConfirmationHostChange();
-      const pendingRequest = useDestructiveConfirmStore.getState().request;
-      if (pendingRequest) denyRequestAfterLastHostCloses(pendingRequest.requestId);
-      const pendingUserInput = useAgentUserInputStore.getState().request;
-      if (pendingUserInput) cancelUserInputAfterLastHostCloses(pendingUserInput.requestId);
+      if (useApprovalPromptQueueStore.getState().queue.length > 0) {
+        resolvePendingPromptsAfterLastHostCloses();
+      }
     };
   }, []);
 
@@ -377,36 +376,38 @@ export function InlineAgentConfirmationHost({
     publishConfirmationHostChange();
   }, [conversationId, isActive, scoped]);
 
-  const isPresenter = Boolean(request && selectConfirmationHost(request) === hostTokenRef.current);
+  const isPresenter = Boolean(
+    pendingEntry && selectConfirmationHost(pendingEntry.request) === hostTokenRef.current
+  );
 
   const respond = useCallback((requestId: string, choice: AgentApprovalChoice) => {
     respondToCurrentRequest(requestId, choice);
   }, []);
 
-  if (!request || !isPresenter) return null;
+  if (!pendingEntry || !isPresenter) return null;
 
-  if (userInputRequest?.approval) {
+  if (pendingEntry.kind === 'user-input') {
+    const userInputRequest = pendingEntry.request;
     const approval = userInputRequest.approval;
-    return (
-      <AgentApprovalCard
-        requestId={userInputRequest.requestId}
-        title={approval.title}
-        detail={toOptionalUserMessage(approval.detail)}
-        command={approval.command}
-        paths={approval.paths}
-        ruleLabel={approval.rule.label}
-        ruleMessage={approval.rule.catalogMessage}
-        onChoose={(choice) =>
-          respondToCurrentUserInput(userInputRequest.requestId, {
-            outcome: 'submitted',
-            answers: { [AGENT_APPROVAL_QUESTION_ID]: { selectedOptionIds: [choice] } },
-          })
-        }
-      />
-    );
-  }
-
-  if (userInputRequest) {
+    if (approval) {
+      return (
+        <AgentApprovalCard
+          requestId={userInputRequest.requestId}
+          title={approval.title}
+          detail={toOptionalUserMessage(approval.detail)}
+          command={approval.command}
+          paths={approval.paths}
+          ruleLabel={approval.rule.label}
+          ruleMessage={approval.rule.catalogMessage}
+          onChoose={(choice) =>
+            respondToCurrentUserInput(userInputRequest.requestId, {
+              outcome: 'submitted',
+              answers: { [AGENT_APPROVAL_QUESTION_ID]: { selectedOptionIds: [choice] } },
+            })
+          }
+        />
+      );
+    }
     return (
       <InlineAgentQuestion
         request={userInputRequest}
@@ -416,7 +417,7 @@ export function InlineAgentConfirmationHost({
     );
   }
 
-  const confirmation = destructiveRequest as DestructiveFileConfirmRequest;
+  const confirmation = pendingEntry.request;
   return (
     <AgentApprovalCard
       requestId={confirmation.requestId}

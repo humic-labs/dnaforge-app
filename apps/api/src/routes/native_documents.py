@@ -5,8 +5,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..annotation_document_contract import AnnotationDocumentSelection
-from ..managed_annotation_document_actions import ManagedAnnotationDocumentActions
+from ..annotation.document_contract import AnnotationDocumentSelection
+from ..annotation.managed_document_actions import ManagedAnnotationDocumentActions
 from ..operations.document_actions import (
     Digest,
     DocumentJournalResponse,

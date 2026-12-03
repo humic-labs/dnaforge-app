@@ -27,7 +27,7 @@ import {
   type PrimerArtifactV1,
 } from '../features/primers/public/primer-artifact';
 import { primerFromProjectionRow } from '../shared/primer-artifacts/primer-repository';
-import type { DbPrimerRow } from '../shared/primer-artifacts/types';
+import type { DbPrimerRow } from '@waypoint/scientific-artifacts/shared/primers/types';
 
 describe('canonical primer native projection authority', () => {
   let db: Database.Database;

@@ -9,14 +9,14 @@ export type {
   PrimerTmCalculationContext,
   PrimerTmCalculationService,
 } from '../../shared/primer-tm-contract';
-import { makeNebFetch } from '../design/public/algorithms/neb-tm-client';
+import { makeNebFetch } from '../../services/neb-tm-client';
 import {
   LOCAL_TM_CALCULATOR,
   type SyncTmEstimate,
   type TmCalculator,
   type TmCalculatorConfig,
-} from '../design/public/algorithms/tm-service';
-import { createStoredPrimerTmCalculator } from '../junction-workbench/public/settings';
+} from '@waypoint/scientific-artifacts/shared/primers/tm/tm-service';
+import { createStoredPrimerTmCalculator } from '../../shared/cloning/pcr-settings';
 
 function createPrimerTmCalculator(context: PrimerTmCalculationContext = {}): TmCalculator {
   return createStoredPrimerTmCalculator(calculatorContext(context));

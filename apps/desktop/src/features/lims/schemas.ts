@@ -6,7 +6,7 @@ import {
   validateLimsEntityFields,
   type LimsBuiltinSchemaDefinition,
   type LimsSchemaKind,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 export const limsFieldTypeSchema = z.enum([
   'text',

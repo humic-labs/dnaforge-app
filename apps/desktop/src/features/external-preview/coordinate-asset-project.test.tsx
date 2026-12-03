@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openExternalPreview } from '../../lib/open-external-preview';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import { useCanvasStore } from '../canvas/public/store';
-import { openDocument } from '../document-opening/public/open-document';
+import { useCanvasStore } from '../canvas/store';
+import { openDocument } from '../document-opening/open-document';
 import { SourceFileViewer } from './SourceFileViewer';
 
 const native = vi.hoisted(() => ({

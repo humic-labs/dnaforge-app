@@ -12,6 +12,7 @@ import type {
   AssemblyReferenceAssetGenerationV1,
   GenomeAnnotationFeatureModel,
   GenomeOpenIntent,
+  GenomeTrackDescriptor,
 } from '../../../shared/indexed-genome';
 import {
   applyDensityControls,
@@ -224,6 +225,11 @@ export interface AssemblySegmentRouterParams {
   laneLimit?: LaneLimit;
   glyphV2Enabled?: boolean;
   annotationSearchFocusSource?: AssemblyAnnotationSearchFocusSource | null;
+  onTrackError?: (kind: GenomeTrackDescriptor['kind'], message: string) => void;
+}
+
+function isAbortedGenomeRequest(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError';
 }
 
 export interface AssemblyAnnotationSearchFocusSource {
@@ -418,7 +424,10 @@ export function useAssemblySegmentRouter(
     laneLimit = null,
     glyphV2Enabled = isTranscriptGlyphV2Enabled(),
     annotationSearchFocusSource = null,
+    onTrackError,
   } = params;
+  const onTrackErrorRef = useRef(onTrackError);
+  onTrackErrorRef.current = onTrackError;
   const configKey = assemblySessionConfigsIdentity(sessionConfigs);
   const annotationCapableChroms = useMemo(
     () =>
@@ -634,11 +643,22 @@ export function useAssemblySegmentRouter(
   detailPageSourceIdentityRef.current = detailPageSourceIdentity;
   useEffect(() => {
     if (!enabled || !sessionConfigs || sessionConfigs.length === 0) {
+      if (registryRef.current) {
+        tokenRef.current += 1;
+        seqTokenRef.current += 1;
+      }
       registryRef.current?.dispose();
       registryRef.current = null;
+      seqCoverageRef.current.clear();
+      seqPendingCoverageRef.current.clear();
+      setSequenceWindow(null);
       annotationSearchFocusRequestSeqRef.current += 1;
       setAnnotationSearchFocusState(null);
       return;
+    }
+    if (registryRef.current) {
+      tokenRef.current += 1;
+      seqTokenRef.current += 1;
     }
     registryRef.current?.dispose();
     registryRef.current = buildRegistry(sessionConfigs);
@@ -665,6 +685,8 @@ export function useAssemblySegmentRouter(
     setSequenceWindow(null);
     activeChromRef.current = null;
     return () => {
+      tokenRef.current += 1;
+      seqTokenRef.current += 1;
       registryRef.current?.dispose();
       registryRef.current = null;
     };
@@ -941,11 +963,19 @@ export function useAssemblySegmentRouter(
           offsetFeatureCount: loaded.features.length,
         });
       } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : String(err);
         updateFetchDebug({
           status: 'summary-error',
           requestId,
-          message: err instanceof Error ? err.message : String(err),
+          message: errorMessage,
         });
+        if (
+          overviewSummaryRequestTokensRef.current.get(chrom) === requestToken &&
+          registryRef.current === registry &&
+          !isAbortedGenomeRequest(err)
+        ) {
+          onTrackErrorRef.current?.('annotation', errorMessage);
+        }
         if (import.meta.env?.DEV) {
           // eslint-disable-next-line no-console
           console.warn(`[assembly-summary] ${chrom} summary fetch failed:`, err);
@@ -1230,14 +1260,22 @@ export function useAssemblySegmentRouter(
             residentCoordinatePageCount: residentCoordinatePagesRef.current.size,
           });
         } catch (err) {
+          const errorMessage = err instanceof Error ? err.message : String(err);
           updateFetchDebug({
             status: 'page-error',
             requestId,
             requestToken,
             pageStart: range.localStartBp,
             pageEnd: range.localEndBp,
-            message: err instanceof Error ? err.message : String(err),
+            message: errorMessage,
           });
+          if (
+            detailRequestTokensRef.current.get(requestKey) === requestToken &&
+            registryRef.current === registry &&
+            !isAbortedGenomeRequest(err)
+          ) {
+            onTrackErrorRef.current?.('annotation', errorMessage);
+          }
           if (import.meta.env?.DEV) {
             // eslint-disable-next-line no-console
             console.warn(`[assembly-detail] ${chrom} page fetch failed:`, err);
@@ -1501,6 +1539,9 @@ export function useAssemblySegmentRouter(
         );
       } catch (err) {
         if (!isCurrentRequest()) return;
+        if (!isAbortedGenomeRequest(err)) {
+          onTrackErrorRef.current?.('annotation', err instanceof Error ? err.message : String(err));
+        }
         if (import.meta.env?.DEV) {
           // eslint-disable-next-line no-console
           console.warn('[assembly-annotation-search-focus] exact source fetch failed:', err);
@@ -1553,13 +1594,13 @@ export function useAssemblySegmentRouter(
       });
       try {
         const handle = await registry.ensure(chrom);
-        if (!handle || token !== seqTokenRef.current) return;
+        if (!handle || token !== seqTokenRef.current || registryRef.current !== registry) return;
         const window = await platform().genome.getSequenceWindow(
           handle.sessionId,
           { chrom, start: startBp, end: endBp, generation: token },
           requestId
         );
-        if (token !== seqTokenRef.current) return;
+        if (token !== seqTokenRef.current || registryRef.current !== registry) return;
         if (!window || !window.bases || window.bases.length === 0) return;
         const local: AssemblySequenceWindow = {
           startBp: window.start,
@@ -1575,6 +1616,13 @@ export function useAssemblySegmentRouter(
         });
         setSequenceWindow(offsetSequenceWindowToGlobal(local, globalStart));
       } catch (err) {
+        if (
+          token === seqTokenRef.current &&
+          registryRef.current === registry &&
+          !isAbortedGenomeRequest(err)
+        ) {
+          onTrackErrorRef.current?.('sequence', err instanceof Error ? err.message : String(err));
+        }
         if (import.meta.env?.DEV) {
           // eslint-disable-next-line no-console
           console.warn(`[assembly-seq] ${chrom} sequence window failed:`, err);

@@ -16,7 +16,6 @@ from dnaforge_annotation.contract import AnnotationExecutables, AnnotationRuntim
 
 from src import managed_operations_server
 from src.control_plane import ControlPlaneStore
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
 from src.managed_operations_server import resolve_database_path, validate_runtime_name
 from src.operation_kinds import (
     ALIGNMENT_COVERAGE_PREPARATION_OPERATION_KIND,
@@ -32,6 +31,7 @@ from src.operation_kinds import (
     TRACK_REGISTRATION_OPERATION_KIND,
     VARIANT_SOURCE_PREPARATION_OPERATION_KIND,
 )
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 
 API_ROOT = Path(__file__).parents[1]
 REPOSITORY_ROOT = Path(__file__).parents[3]

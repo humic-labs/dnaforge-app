@@ -27,7 +27,7 @@ import { openDocument, resolveFileDocumentKindFromSource } from './open-document
 import { getTabTypeForFile } from '../../utils/fileTypes';
 import { resolveExactNativeCatalogDestination } from '../../services/native-catalog-destination';
 import { openSelectedDocument } from './open-selected-document';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
@@ -418,6 +418,37 @@ describe('checked native protein file opening', () => {
     expect(state.session).toHaveBeenCalledWith(dnaPath);
     expect(state.sequence).toHaveBeenCalledWith(expect.objectContaining({ filePath: dnaPath }));
     expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+  });
+  it('opens a FASTA that the project manifest declares as a generic file by its content', async () => {
+    const sourcePath = join(root, 'query.fasta');
+    writeFileSync(sourcePath, '>query\nACGTACGT\n');
+    const entity = registerCatalogEntityInDb(state.db!, {
+      id: 'protein-project::declared-generic-fasta',
+      type: 'file',
+      name: 'query.fasta',
+      locator: `file://${sourcePath}`,
+      storageType: 'file',
+      workspaceRoot: root,
+    });
+    expect(
+      bindCatalogEntityFileInDb(state.db!, {
+        entityId: entity.id,
+        path: sourcePath,
+        fileKind: 'fasta',
+        workspaceRoot: root,
+      })
+    ).toMatchObject({ file_kind: 'fasta', workspace_id: workspaceId, status: 'current' });
+    const hint = getTabTypeForFile(sourcePath);
+    expect(
+      await resolveFileDocumentKindFromSource({ kind: 'file', path: sourcePath, tabType: hint })
+    ).toBe('sequence');
+    expect(await openSelectedDocument(sourcePath, hint)).toMatchObject({
+      status: 'blocked',
+      message: 'sequence-handler-reached',
+    });
+    expect(state.session).toHaveBeenCalledWith(sourcePath);
+    expect(state.sequence).toHaveBeenCalledWith(expect.objectContaining({ filePath: sourcePath }));
+    expect(state.toast).not.toHaveBeenCalled();
   });
   it('keeps the filename fallback for an uncataloged loose FASTA source', async () => {
     state.db!.prepare('DELETE FROM catalog_entity_files').run();

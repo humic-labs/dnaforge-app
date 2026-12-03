@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TextViewerTab } from './TextViewerTab';
 import { documentLifecycle } from '../shared/document-lifecycle';
-import { ownsNativeFileDocument } from '../features/workspace/public/file-document-client';
+import { ownsNativeFileDocument } from '../features/workspace/file-document-client';
 
 const native = vi.hoisted(() => ({
   inspectLayer: vi.fn(),

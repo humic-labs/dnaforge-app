@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Feature } from '../../../types';
-import { codonCarrierRange, translateCodonCarrier } from './codon-carrier-translation';
+import {
+  codonCarrierIntersectsViewport,
+  codonCarrierRange,
+  translateCodonCarrier,
+} from './codon-carrier-translation';
 
 describe('composite CDS translation and intron ownership', () => {
   it('reads every repeated translation exception from the canonical qualifier values', () => {
@@ -59,5 +63,34 @@ describe('composite CDS translation and intron ownership', () => {
     expect(translateCodonCarrier(composite, resolved, reader, genome)).toEqual(
       translateCodonCarrier(feature, bare, reader, genome)
     );
+  });
+
+  it('translates and culls origin-wrapping circular CDSs with a function base reader', () => {
+    const dna = 'AAAGGTTAAATG';
+    const feature: Feature = {
+      id: 2,
+      type: 'CDS',
+      start: 9,
+      end: 9,
+      direction: 'forward',
+      displayName: 'wrapped',
+      color: 0x3399cc,
+      lane: 0,
+    };
+    const wrappedFeature: Feature = { ...feature, start: 9, end: 6 };
+    const range = codonCarrierRange(wrappedFeature)!;
+    const result = translateCodonCarrier(
+      wrappedFeature,
+      range,
+      (position) => dna[position],
+      { length: dna.length, circular: true }
+    );
+    expect(result.codons.map((codon) => codon.aa).join('')).toBe('MKG');
+    expect(result.introns).toEqual([]);
+
+    const wrapRange = { start: 900, end: 100, segments: undefined, legacy: true };
+    expect(codonCarrierIntersectsViewport(wrapRange, 0, 50)).toBe(true);
+    expect(codonCarrierIntersectsViewport(wrapRange, 950, 1000)).toBe(true);
+    expect(codonCarrierIntersectsViewport(wrapRange, 400, 500)).toBe(false);
   });
 });

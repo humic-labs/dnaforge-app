@@ -1,4 +1,4 @@
-import type { LimsStrainGenomeSummary } from './lims';
+import type { LimsStrainGenomeSummary } from '@waypoint/scientific-artifacts/shared/lims';
 
 export function registryConfidenceLabel(summary: LimsStrainGenomeSummary): string {
   if (summary.verifiedGenome && summary.gap.status === 'mismatch')

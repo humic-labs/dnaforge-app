@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
+import { HTML_VIEWER_DOCUMENT_ORIGIN } from '../html-viewer-document-scheme';
 import {
+  buildHtmlViewerDocumentCsp,
+  buildRendererCspHeader,
   isLocalUrl,
   isSafeExternalProtocol,
   isTrustedRendererUrl,
@@ -170,5 +175,89 @@ describe('SAFE_EXTERNAL_PROTOCOLS', () => {
 
   it('does not contain ftp:', () => {
     expect(SAFE_EXTERNAL_PROTOCOLS.has('ftp:')).toBe(false);
+  });
+});
+
+describe('renderer Content-Security-Policy', () => {
+  const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
+  const metaPolicy = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/)?.[1];
+
+  it('enforces default-src, script-src, object-src, base-uri, and frame-ancestors in production', () => {
+    const prod = buildRendererCspHeader({ isDev: false });
+    expect(prod).toContain("default-src 'self'");
+    expect(prod).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    expect(prod).toContain("object-src 'none'");
+    expect(prod).toContain("base-uri 'self'");
+    expect(prod).toContain("frame-src 'self'");
+    expect(prod).toContain("frame-ancestors 'none'");
+    expect(prod).not.toContain("'unsafe-eval'");
+    const scriptDirective = prod
+      .split(';')
+      .map((s) => s.trim())
+      .find((s) => s.startsWith('script-src '));
+    expect(scriptDirective).not.toContain("'unsafe-inline'");
+  });
+
+  it('allows Vite dev refresh scripts only in dev mode', () => {
+    const dev = buildRendererCspHeader({ isDev: true });
+    expect(dev).toContain("default-src 'self'");
+    expect(dev).toContain("object-src 'none'");
+    expect(dev).toContain("'unsafe-inline'");
+  });
+
+  it('declares a strict meta CSP in index.html for packaged file:// loads', () => {
+    expect(html).toContain('http-equiv="Content-Security-Policy"');
+    expect(html).toContain("default-src 'self'");
+    expect(html).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    expect(html).toContain("object-src 'none'");
+  });
+
+  it.each([
+    ['development header', buildRendererCspHeader({ isDev: true })],
+    ['production header', buildRendererCspHeader({ isDev: false })],
+    ['packaged HTML', metaPolicy ?? ''],
+  ])('admits only the annotation artifact origin in the %s', (_surface, policy) => {
+    const annotationSources = (policy.match(/\bconnect-src\s+([^;]+)/)?.[1] ?? '')
+      .split(/\s+/)
+      .filter((source) => source.startsWith('waypoint-annotation-scene:'));
+    expect(annotationSources).toEqual(['waypoint-annotation-scene://artifact']);
+  });
+
+  it.each([
+    ['development header', buildRendererCspHeader({ isDev: true })],
+    ['production header', buildRendererCspHeader({ isDev: false })],
+    ['packaged HTML', metaPolicy ?? ''],
+  ])('frames only the app and the HTML viewer document origin in the %s', (_surface, policy) => {
+    const frameSources = (policy.match(/\bframe-src\s+([^;]+)/)?.[1] ?? '').trim().split(/\s+/);
+    expect(frameSources).toEqual(["'self'", HTML_VIEWER_DOCUMENT_ORIGIN]);
+  });
+});
+
+describe('HTML viewer document Content-Security-Policy', () => {
+  const directives = new Map(
+    buildHtmlViewerDocumentCsp()
+      .split(';')
+      .map((directive) => directive.trim().split(/\s+/))
+      .map(([name, ...sources]) => [name, sources])
+  );
+
+  it('allows inline page scripts', () => {
+    expect(directives.get('script-src')).toContain("'unsafe-inline'");
+  });
+
+  it('keeps the document in an opaque-origin sandbox that cannot embed or submit', () => {
+    expect(directives.get('sandbox')).toEqual(['allow-scripts']);
+    expect(directives.get('default-src')).toEqual(["'none'"]);
+    expect(directives.get('frame-src')).toEqual(["'none'"]);
+    expect(directives.get('object-src')).toEqual(["'none'"]);
+    expect(directives.get('form-action')).toEqual(["'none'"]);
+    expect(directives.get('base-uri')).toEqual(["'none'"]);
+  });
+
+  it('gives page scripts no route to services on this computer', () => {
+    expect(directives.get('connect-src')).toEqual(['https:', 'blob:', 'data:']);
+    const sources = [...directives.values()].flat();
+    expect(sources.filter((source) => /127\.0\.0\.1|localhost|\[::1\]/i.test(source))).toEqual([]);
+    expect(sources.filter((source) => ['http:', 'ws:', '*'].includes(source))).toEqual([]);
   });
 });

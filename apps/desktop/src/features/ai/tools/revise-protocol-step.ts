@@ -1,4 +1,4 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool } from './paper-tool-result';
 import { z } from 'zod';
 
@@ -9,8 +9,8 @@ import {
   parseScientificDocument,
   reviseProtocolStepWithHistory,
   serializeScientificDocument,
-} from '../../scientific-document/public/model';
-import { saveNativeScientificPackage } from '../../scientific-document/public/native-package';
+} from '../../scientific-document/model';
+import { saveNativeScientificPackage } from '../../scientific-document/native-package';
 import { resolveMultiRootPath } from './path-utils';
 
 export const reviseProtocolStepSchema = z

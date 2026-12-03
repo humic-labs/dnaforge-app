@@ -1,13 +1,14 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import type { DocumentPackageKind } from '../shared/document-package';
 import type { TabType } from '../features/canvas/types';
-import { useCanvasStore } from '../features/canvas/public/store';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
+import { useCanvasStore } from '../features/canvas/store';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { resolveSequencePackageProductPath } from '../features/sequence/sequence-package-product';
 import { scientificPackageMetaPath } from '../shared/scientific-package';
 import { useToastStore } from '../stores/toast-store';
 import { getTabTypeForFile } from '../utils/fileTypes';
 import { tablePackagePaths } from '../shared/table-package';
+import { canOpenDocument, type DocumentAvailability } from '../shared/document-availability';
 
 export async function openFileBrowserFile(
   entry: {
@@ -15,9 +16,11 @@ export async function openFileBrowserFile(
     packageKind?: DocumentPackageKind;
     isNotebookPackage?: boolean;
     sequenceDocument?: ManagedSequenceDocumentRef;
+    documentAvailability?: DocumentAvailability | { state: 'checking' };
   },
   present: (path: string, tabType: TabType) => void
 ): Promise<void> {
+  if (!canOpenDocument(entry.documentAvailability)) return;
   try {
     const ref = entry.sequenceDocument;
     if (

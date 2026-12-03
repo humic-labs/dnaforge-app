@@ -2,7 +2,7 @@ import { withUserMessage } from '@waypoint/user-messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConfirmDialogStore } from '../../components/confirm-dialog-store';
 import { FileLifecycleError, listFileTrash, mutateFileLifecycle } from './file-lifecycle-commands';
-import { workspaceFilesOutputSchema } from '../ai/public/tools/workspace-files';
+import { workspaceFilesOutputSchema } from '../ai/tools/workspace-files';
 import { assertMcpOutput } from '../../test-utils/mcp-output-test-helper';
 
 const native = vi.hoisted(() => ({ fileTrash: vi.fn(), clean: vi.fn(), lease: vi.fn() }));

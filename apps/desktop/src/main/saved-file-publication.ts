@@ -1,4 +1,4 @@
-import { isEntityArtifactPath, parseEntityArtifact } from '../shared/entity-artifact';
+import { isEntityArtifactPath, parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { hashWorkspaceSyncFileOnDisk, SourceDigestChangedError } from './workspace-sync-blob-cache';
@@ -20,7 +20,7 @@ import {
   rejectSavedFileSource,
 } from './saved-file-sources';
 import {
-  WorkspaceFilePreconditionError,
+  WorkspaceFileContentChangedError,
   WorkspaceFilePublicationUncertainError,
 } from './primer-artifact-files';
 
@@ -68,7 +68,7 @@ export async function publishTypedSavedText<T>(
       await captureSavedFileSource(db, { ...source, expectedSha256: input.expectedSha256 });
   } catch (error) {
     if (error instanceof SourceDigestChangedError)
-      throw new WorkspaceFilePreconditionError(error.message);
+      throw new WorkspaceFileContentChangedError(error.message, { cause: error });
     throw error;
   }
   const receipt = await prepareSavedFileSource(db, {

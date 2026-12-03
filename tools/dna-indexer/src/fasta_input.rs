@@ -1,28 +1,73 @@
 
 use anyhow::{anyhow, Result};
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::Path;
 
 use crate::error::IndexerError;
 
-fn open_maybe_gzip(path: &Path) -> Result<Box<dyn BufRead>> {
+const SOURCE_MAP_STRIDE: u64 = 65536;
+
+pub struct FastaSourceMap {
+    sequence_start: u64,
+    checkpoints: Vec<u64>,
+}
+
+impl FastaSourceMap {
+    fn new(sequence_start: u64) -> Self {
+        Self {
+            sequence_start,
+            checkpoints: vec![0; (sequence_start / SOURCE_MAP_STRIDE + 1) as usize],
+        }
+    }
+
+    fn append_line(&mut self, bases: &mut Vec<u8>, mut line: &[u8], mut source_offset: u64) {
+        let end = source_offset + line.len() as u64;
+        let mut checkpoint = self.checkpoints.len() as u64 * SOURCE_MAP_STRIDE;
+        while checkpoint <= end {
+            let (before, after) = line.split_at((checkpoint - source_offset) as usize);
+            append_bases(bases, before);
+            self.checkpoints.push(bases.len() as u64);
+            line = after;
+            source_offset = checkpoint;
+            checkpoint += SOURCE_MAP_STRIDE;
+        }
+        append_bases(bases, line);
+    }
+
+    pub fn write_to(&self, mut writer: impl Write, sequence_length: u64) -> io::Result<()> {
+        writer.write_all(b"DFASM001")?;
+        writer.write_all(&self.sequence_start.to_le_bytes())?;
+        writer.write_all(&sequence_length.to_le_bytes())?;
+        for count in &self.checkpoints {
+            writer.write_all(&count.to_le_bytes())?;
+        }
+        Ok(())
+    }
+}
+
+fn open_maybe_gzip(path: &Path) -> Result<(Box<dyn BufRead>, bool)> {
     let file = File::open(path)
-        .map_err(|e| IndexerError::GenbankParseFailed(format!("{}: {}", path.display(), e)))?;
+        .map_err(|e| IndexerError::IoFailed(format!("{}: {}", path.display(), e)))?;
     let mut buf = BufReader::with_capacity(1 << 20, file);
-    let peek = buf.fill_buf().unwrap_or(&[]);
-    if peek.len() >= 2 && peek[0] == 0x1f && peek[1] == 0x8b {
-        Ok(Box::new(BufReader::with_capacity(
-            1 << 20,
-            flate2::read::MultiGzDecoder::new(buf),
-        )))
+    if buf.fill_buf()?.starts_with(&[0x1f, 0x8b]) {
+        Ok((
+            Box::new(BufReader::with_capacity(
+                1 << 20,
+                flate2::read::MultiGzDecoder::new(buf),
+            )),
+            true,
+        ))
     } else {
-        Ok(Box::new(buf))
+        Ok((Box::new(buf), false))
     }
 }
 
 pub fn looks_like_fasta(path: &Path) -> Result<bool> {
-    let mut reader = open_maybe_gzip(path)?;
+    if !path.exists() {
+        return Ok(false);
+    }
+    let (mut reader, _) = open_maybe_gzip(path)?;
     let mut byte = [0u8; 1];
     loop {
         if reader.read(&mut byte)? == 0 {
@@ -35,15 +80,33 @@ pub fn looks_like_fasta(path: &Path) -> Result<bool> {
 }
 
 pub fn read_single_fasta(path: &Path) -> Result<(String, Vec<u8>)> {
-    let mut reader = open_maybe_gzip(path)?;
+    let (id, bases, _) = parse_single_fasta(path, false)?;
+    Ok((id, bases))
+}
+
+pub fn read_single_fasta_with_source_map(path: &Path) -> Result<(Vec<u8>, Option<FastaSourceMap>)> {
+    let (_, bases, source_map) = parse_single_fasta(path, true)?;
+    Ok((bases, source_map))
+}
+
+fn parse_single_fasta(
+    path: &Path,
+    map_source: bool,
+) -> Result<(String, Vec<u8>, Option<FastaSourceMap>)> {
+    let (mut reader, compressed) = open_maybe_gzip(path)?;
     let mut bases = Vec::new();
     let mut record_id: Option<String> = None;
     let mut line = Vec::new();
+    let mut source_offset = 0;
+    let mut source_map = None;
     loop {
         line.clear();
-        if reader.read_until(b'\n', &mut line)? == 0 {
+        let line_bytes = reader.read_until(b'\n', &mut line)?;
+        if line_bytes == 0 {
             break;
         }
+        let line_start = source_offset;
+        source_offset += line_bytes as u64;
         if line.first() == Some(&b'>') {
             let id = fasta_header_id(&String::from_utf8_lossy(&line))?;
             if let Some(first) = &record_id {
@@ -53,6 +116,9 @@ pub fn read_single_fasta(path: &Path) -> Result<(String, Vec<u8>)> {
                 ));
             }
             record_id = Some(id);
+            if map_source && !compressed {
+                source_map = Some(FastaSourceMap::new(source_offset));
+            }
             continue;
         }
         if record_id.is_none() {
@@ -64,14 +130,23 @@ pub fn read_single_fasta(path: &Path) -> Result<(String, Vec<u8>)> {
                 path.display()
             ));
         }
-        bases.extend(
-            line.iter()
-                .filter(|b| !b.is_ascii_whitespace())
-                .map(u8::to_ascii_lowercase),
-        );
+        if let Some(source_map) = &mut source_map {
+            source_map.append_line(&mut bases, &line, line_start);
+        } else {
+            append_bases(&mut bases, &line);
+        }
     }
     let id = record_id.ok_or_else(|| anyhow!("{}: FASTA contains no record", path.display()))?;
-    Ok((id, bases))
+    Ok((id, bases, source_map))
+}
+
+fn append_bases(bases: &mut Vec<u8>, bytes: &[u8]) {
+    bases.extend(
+        bytes
+            .iter()
+            .filter(|b| !b.is_ascii_whitespace())
+            .map(u8::to_ascii_lowercase),
+    );
 }
 
 pub(crate) fn fasta_header_id(line: &str) -> Result<String> {

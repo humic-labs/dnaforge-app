@@ -1,7 +1,7 @@
-import { stripTrailingSep } from '../shared/path-boundary';
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { resolveSequencePackageRootForProductPath } from '../features/sequence/sequence-package-product';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   reconcileWorkspaceAfterFilesChanged,
   resolveReconcileWorkspaceRoot,

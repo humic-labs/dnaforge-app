@@ -289,6 +289,9 @@ const hostedImplemented: Partial<PlatformBridge> = {
     commitChatTurnTerminalState: hostedChatDb.commitChatTurnTerminalState,
     deleteConversation: hostedChatDb.deleteConversation,
     deleteMessage: hostedChatDb.deleteMessage,
+    toggleConversationPinned: hostedChatDb.toggleConversationPinned,
+    addMessage: hostedChatDb.addMessage,
+    setMessageReferences: hostedChatDb.setMessageReferences,
     allocatePrimerCatalogNumber: (workspaceId) => hostedDb.allocatePrimerCatalogNumber(workspaceId),
     replacePrimerProjection: (input) => hostedDb.replacePrimerProjection(input),
     ...hostedNotebookCommands,
@@ -379,6 +382,9 @@ const hostedImplemented: Partial<PlatformBridge> = {
     fileTrash: async () => unavailable('shell.fileTrash'),
     trashItem: async (path) => {
       await hostedFs.removeFile(path, { atomic: true });
+    },
+    retireDesignWorkingCopy: async (request) => {
+      await hostedFs.removeFile(request.draftPath, { atomic: true });
     },
     execute: async () => unavailable('shell.execute'),
     readGitHead: async () => null,

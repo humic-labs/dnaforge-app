@@ -1,4 +1,4 @@
-import { isAbsolutePathLike, pathIsAtOrUnder, stripTrailingSep } from './path-boundary';
+import { isAbsolutePathLike, pathIsAtOrUnder, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 declare const __DEV_WP_ASSETS_PATH__: string;
 declare const __DEV_TEST_FIXTURES_PATH__: string;

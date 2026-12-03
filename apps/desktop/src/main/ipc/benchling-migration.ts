@@ -1,5 +1,6 @@
 import { handleGroup, mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
 import type { RegistryTableMappingDecision } from '../../shared/benchling-registry-table-review';
+import * as electron from 'electron';
 import {
   BrowserWindow,
   dialog,
@@ -9,6 +10,7 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
+import { unlinkSync } from 'node:fs';
 import { RendererOwnerLifecycle } from '../renderer-owner-lifecycle';
 import { getCurrentRendererLoad } from './shell-readiness';
 import { workspaceMutationCapabilities } from './workspace-mutation-capability';
@@ -67,7 +69,7 @@ import {
   parseExternalProviderSourceRequest,
   type ExternalProviderSourceRequest,
   type ExternalProviderSourceResult,
-} from '../../shared/benchling-migration-raw-source';
+} from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import {
   NATIVE_WORKSPACE_MANIFEST_PATH,
   parseNativeWorkspaceManifest,
@@ -76,7 +78,10 @@ import {
   assertValidationReportIssueDetailsRedacted,
   assertValidationReportRendererPrivacySafe,
 } from '../benchling-migration/validation-report-privacy';
-import type { PreparedLocalBenchlingExportSource } from '../benchling-migration/local-export-source-preparation';
+import {
+  sweepStalePreparedLocalBenchlingExportSources,
+  type PreparedLocalBenchlingExportSource,
+} from '../benchling-migration/local-export-source-preparation';
 import { viewExternalProviderSource } from '../benchling-migration/external-source-viewer';
 import { benchlingMigrationContract } from '../../shared/ipc/benchling-migration.contract';
 
@@ -87,6 +92,10 @@ export type BenchlingMigrationCoordinatorProgress = {
   totalItems?: number | null;
   warnings?: readonly string[];
 };
+
+export type BenchlingMigrationLifecycleEvent =
+  | { kind: 'progress'; progress: BenchlingMigrationCoordinatorProgress }
+  | { kind: 'discarded'; runId: string };
 
 export interface BenchlingMigrationCoordinator {
   getActiveRun(): Promise<MigrationRun | null>;
@@ -144,6 +153,7 @@ export interface BenchlingMigrationCoordinator {
     runId: string,
     listener: (progress: BenchlingMigrationCoordinatorProgress) => void
   ): () => void;
+  subscribeLifecycle?(listener: (event: BenchlingMigrationLifecycleEvent) => void): () => void;
 }
 
 export interface RegisterBenchlingMigrationHandlersDeps {
@@ -217,6 +227,38 @@ export function registerBenchlingMigrationHandlers({
   const unclaimedPreparedArchives = new Set<string>();
   const lastSystemNotificationByRun = new Map<string, string>();
   let progressSequence = 0;
+  let electronApp: typeof import('electron').app | undefined;
+  try {
+    electronApp = (electron as { app?: typeof import('electron').app }).app;
+  } catch {
+    electronApp = undefined;
+  }
+  if (typeof electronApp?.once === 'function') {
+    electronApp.once('will-quit', () => {
+      for (const archivePath of [...managedPreparedArchives]) {
+        unclaimedPreparedArchives.delete(archivePath);
+        managedPreparedArchives.delete(archivePath);
+        try {
+          unlinkSync(archivePath);
+        } catch {}
+      }
+    });
+  }
+  if (typeof electronApp?.getPath === 'function') {
+    const stagingRootDir = join(electronApp.getPath('temp'), 'dnaforge-benchling-prepared-exports');
+    void coordinator
+      .listRuns()
+      .then((runs) => {
+        const retainPaths = new Set<string>(managedPreparedArchives);
+        for (const run of runs) {
+          if (run.state === 'unlocked' || run.state === 'discarded') continue;
+          if (run.externalZipSource?.originalPath) retainPaths.add(run.externalZipSource.originalPath);
+          if (run.localExportIntake?.sourcePath) retainPaths.add(run.localExportIntake.sourcePath);
+        }
+        return sweepStalePreparedLocalBenchlingExportSources(stagingRootDir, { retainPaths });
+      })
+      .catch(() => undefined);
+  }
   const pendingAdmissions = new WeakMap<WebContents, Set<AbortController>>();
   const admissionLifecycle = new RendererOwnerLifecycle((sender) => {
     for (const controller of pendingAdmissions.get(sender) ?? []) controller.abort();
@@ -339,6 +381,10 @@ export function registerBenchlingMigrationHandlers({
       const admission =
         parsed.workspaceDbId !== undefined ? captureAppendAdmission(event) : undefined;
       try {
+        if (parsed.releasePreparedArchivePath) {
+          await releasePreparedArchive(parsed.releasePreparedArchivePath);
+          return { run: null };
+        }
         if (parsed.retryFailedRunId) {
           return {
             run: toBenchlingMigrationRunView(
@@ -353,15 +399,20 @@ export function registerBenchlingMigrationHandlers({
           );
           admission?.assertCurrent();
           const prepared = await prepareSource(droppedPath);
-          admission?.assertCurrent();
-          return await importPreparedSource(
-            prepared.archivePath,
-            parsed.runId,
-            parsed.workspaceName,
-            parsed.workspaceDbId,
-            parsed.reviewedTables,
-            admission
-          );
+          try {
+            admission?.assertCurrent();
+            return await importPreparedSource(
+              prepared.archivePath,
+              parsed.runId,
+              parsed.workspaceName,
+              parsed.workspaceDbId,
+              parsed.reviewedTables,
+              admission
+            );
+          } catch (error) {
+            if (prepared.managed) await releasePreparedArchive(prepared.archivePath);
+            throw error;
+          }
         }
         const owner = BrowserWindow.fromWebContents(event.sender);
         if (!owner) throw new Error('The Benchling export picker requires an owning app window.');
@@ -385,15 +436,20 @@ export function registerBenchlingMigrationHandlers({
           throw new Error('The native picker returned an unsupported Benchling export path.');
         }
         const prepared = await prepareSource(sourcePath);
-        admission?.assertCurrent();
-        return await importPreparedSource(
-          prepared.archivePath,
-          parsed.runId,
-          parsed.workspaceName,
-          parsed.workspaceDbId,
-          parsed.reviewedTables,
-          admission
-        );
+        try {
+          admission?.assertCurrent();
+          return await importPreparedSource(
+            prepared.archivePath,
+            parsed.runId,
+            parsed.workspaceName,
+            parsed.workspaceDbId,
+            parsed.reviewedTables,
+            admission
+          );
+        } catch (error) {
+          if (prepared.managed) await releasePreparedArchive(prepared.archivePath);
+          throw error;
+        }
       } finally {
         admission?.dispose();
       }
@@ -424,26 +480,33 @@ export function registerBenchlingMigrationHandlers({
       await cleanupUnclaimedPreparedArchives();
 
       const prepared = await prepareSource(archivePath);
-      const survey = await surveyImportDestinations({ archivePath: prepared.archivePath });
-      return {
-        ...survey,
-        preparedArchivePath: prepared.archivePath,
-        sourceDisplayName: prepared.sourceDisplayName,
-      };
+      try {
+        const survey = await surveyImportDestinations({ archivePath: prepared.archivePath });
+        return {
+          ...survey,
+          preparedArchivePath: prepared.archivePath,
+          sourceDisplayName: prepared.sourceDisplayName,
+        };
+      } catch (error) {
+        if (prepared.managed) await releasePreparedArchive(prepared.archivePath);
+        throw error;
+      }
     },
     addLinkedItemExports: async (
       event,
       request: unknown
     ): Promise<BenchlingMigrationAddLinkedItemExportsResult> => {
       const parsed = parseBenchlingMigrationAddLinkedItemExportsRequest(request);
-      let sourcePaths: string[];
+      let preparedResult: { archivePaths: string[]; createdManagedPaths: string[] };
       if (parsed.sourcePaths) {
         const canonicalPaths = await Promise.all(
           parsed.sourcePaths.map((sourcePath) =>
             canonicalizeRendererExportPath(sourcePath, 'benchling-migration linked-item export')
           )
         );
-        sourcePaths = await prepareSources([...new Set(canonicalPaths)]);
+        const uniquePaths = [...new Set(canonicalPaths)];
+        await cleanupUnclaimedPreparedArchives(new Set(uniquePaths));
+        preparedResult = await prepareSources(uniquePaths);
       } else {
         const owner = BrowserWindow.fromWebContents(event.sender);
         if (!owner) {
@@ -452,32 +515,40 @@ export function registerBenchlingMigrationHandlers({
         const selection = await dialog.showOpenDialog(owner, LINKED_ITEM_EXPORTS_DIALOG_OPTIONS);
         if (selection.canceled) return { run: null };
         await cleanupUnclaimedPreparedArchives();
-        sourcePaths = await prepareSources([...new Set(selection.filePaths)]);
+        preparedResult = await prepareSources([...new Set(selection.filePaths)]);
       }
-      await assertLinkedItemExportFiles(sourcePaths);
-      const run = await coordinator.addLinkedItemExports(
-        parsed.runId,
-        sourcePaths,
-        ...(parsed.reviewedTables ? [parsed.reviewedTables] : [])
-      );
-      watchPreparedArchivesUntilAttemptFinishes(sourcePaths, run);
-      return {
-        run: toBenchlingMigrationRunView(run),
-      };
+      const { archivePaths: sourcePaths, createdManagedPaths } = preparedResult;
+      try {
+        await assertLinkedItemExportFiles(sourcePaths);
+        const run = await coordinator.addLinkedItemExports(
+          parsed.runId,
+          sourcePaths,
+          ...(parsed.reviewedTables ? [parsed.reviewedTables] : [])
+        );
+        watchPreparedArchivesUntilAttemptFinishes(sourcePaths, run);
+        return {
+          run: toBenchlingMigrationRunView(run),
+        };
+      } catch (error) {
+        await Promise.all(createdManagedPaths.map(releasePreparedArchive));
+        throw error;
+      }
     },
     appendWorkspaceExports: async (
       event,
       request: unknown
     ): Promise<BenchlingMigrationAppendWorkspaceExportsResult> => {
       const parsed = parseBenchlingMigrationAppendWorkspaceExportsRequest(request);
-      let sourcePaths: string[];
+      let preparedResult: { archivePaths: string[]; createdManagedPaths: string[] };
       if (parsed.sourcePaths) {
         const canonicalPaths = await Promise.all(
           parsed.sourcePaths.map((sourcePath) =>
             canonicalizeRendererExportPath(sourcePath, 'benchling-migration appended export')
           )
         );
-        sourcePaths = await prepareSources([...new Set(canonicalPaths)]);
+        const uniquePaths = [...new Set(canonicalPaths)];
+        await cleanupUnclaimedPreparedArchives(new Set(uniquePaths));
+        preparedResult = await prepareSources(uniquePaths);
       } else {
         const owner = BrowserWindow.fromWebContents(event.sender);
         if (!owner) {
@@ -489,18 +560,24 @@ export function registerBenchlingMigrationHandlers({
         );
         if (selection.canceled) return { run: null };
         await cleanupUnclaimedPreparedArchives();
-        sourcePaths = await prepareSources([...new Set(selection.filePaths)]);
+        preparedResult = await prepareSources([...new Set(selection.filePaths)]);
       }
-      await assertLinkedItemExportFiles(sourcePaths);
-      const run = await coordinator.appendWorkspaceExports(
-        parsed.runId,
-        sourcePaths,
-        ...(parsed.reviewedTables ? [parsed.reviewedTables] : [])
-      );
-      watchPreparedArchivesUntilAttemptFinishes(sourcePaths, run);
-      return {
-        run: toBenchlingMigrationRunView(run),
-      };
+      const { archivePaths: sourcePaths, createdManagedPaths } = preparedResult;
+      try {
+        await assertLinkedItemExportFiles(sourcePaths);
+        const run = await coordinator.appendWorkspaceExports(
+          parsed.runId,
+          sourcePaths,
+          ...(parsed.reviewedTables ? [parsed.reviewedTables] : [])
+        );
+        watchPreparedArchivesUntilAttemptFinishes(sourcePaths, run);
+        return {
+          run: toBenchlingMigrationRunView(run),
+        };
+      } catch (error) {
+        await Promise.all(createdManagedPaths.map(releasePreparedArchive));
+        throw error;
+      }
     },
     resolveImportDecision: async (
       _event,
@@ -656,20 +733,22 @@ export function registerBenchlingMigrationHandlers({
     return prepared;
   }
 
-  async function prepareSources(sourcePaths: readonly string[]): Promise<string[]> {
+  async function prepareSources(
+    sourcePaths: readonly string[]
+  ): Promise<{ archivePaths: string[]; createdManagedPaths: string[] }> {
     const archivePaths: string[] = [];
-    const preparedDuringThisCall: string[] = [];
+    const createdManagedPaths: string[] = [];
     try {
       for (const sourcePath of sourcePaths) {
         const prepared = await prepareSource(sourcePath);
         archivePaths.push(prepared.archivePath);
-        if (prepared.managed) preparedDuringThisCall.push(prepared.archivePath);
+        if (prepared.managed) createdManagedPaths.push(prepared.archivePath);
       }
     } catch (error) {
-      await Promise.all(preparedDuringThisCall.map(releasePreparedArchive));
+      await Promise.all(createdManagedPaths.map(releasePreparedArchive));
       throw error;
     }
-    return archivePaths;
+    return { archivePaths, createdManagedPaths };
   }
 
   async function importPreparedSource(
@@ -713,8 +792,8 @@ export function registerBenchlingMigrationHandlers({
     if (!managedPreparedArchives.has(archivePath)) return;
     unclaimedPreparedArchives.delete(archivePath);
     let unsubscribe: (() => void) | null = null;
-    let fallbackPoll: NodeJS.Timeout | null = null;
     let released = false;
+    const trackedRunIds = new Set<string>([initialRun.id]);
     const hasPendingFallback = (run: MigrationRun) =>
       run.state === 'failed' &&
       Array.isArray(run.lastError?.details?.bestEffortFallbackEntryPaths) &&
@@ -722,49 +801,61 @@ export function registerBenchlingMigrationHandlers({
     const release = () => {
       if (released) return;
       released = true;
-      if (fallbackPoll) clearInterval(fallbackPoll);
       unsubscribe?.();
       unsubscribe = null;
       void releasePreparedArchive(archivePath);
     };
-    const inspectDurableResult = async () => {
-      if (released) return;
-      const runs = await coordinator.listRuns();
-      const successor = runs.find(
-        (run) =>
-          run.localBestEffortFallback?.rootRunId === initialRun.id ||
-          run.localBestEffortFallback?.priorRunId === initialRun.id
+    const isTrackedSuccessor = (run: MigrationRun) => {
+      const fallback = run.localBestEffortFallback;
+      if (!fallback) return false;
+      return (
+        fallback.rootRunId === initialRun.id ||
+        fallback.priorRunId === initialRun.id ||
+        trackedRunIds.has(fallback.priorRunId)
       );
-      if (successor) {
-        if (
-          successor.state === 'unlocked' ||
-          (successor.state === 'failed' && !hasPendingFallback(successor))
-        ) {
-          release();
-        }
-      } else {
-        const original = runs.find((run) => run.id === initialRun.id);
-        if (original) inspect(original);
-        else release();
-      }
     };
     const inspect = (run: MigrationRun) => {
-      if (run.localExportArtifact || (run.externalZipSource && run.state === 'unlocked')) {
+      if (released) return;
+      if (run.id === initialRun.id) {
+        if (run.localExportArtifact || (run.externalZipSource && run.state === 'unlocked')) {
+          release();
+        } else if (run.state === 'failed' && !hasPendingFallback(run)) {
+          release();
+        } else if (run.state === 'discarded') {
+          trackedRunIds.delete(run.id);
+          if (trackedRunIds.size === 0) release();
+        }
+        return;
+      }
+      if (!isTrackedSuccessor(run)) return;
+      trackedRunIds.add(run.id);
+      if (
+        run.state === 'unlocked' ||
+        (run.state === 'failed' && !hasPendingFallback(run))
+      ) {
         release();
-      } else if (run.state === 'failed') {
-        if (!hasPendingFallback(run)) release();
+      } else if (run.state === 'discarded') {
+        trackedRunIds.delete(run.id);
+        if (trackedRunIds.size === 0) release();
       }
     };
     inspect(initialRun);
-    if (!managedPreparedArchives.has(archivePath)) return;
-    unsubscribe = coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
-    void coordinator.getRun(initialRun.id).then(inspect, () => undefined);
-    fallbackPoll = setInterval(() => {
-      void inspectDurableResult().catch((error) => {
-        console.warn('[benchling-migration] prepared folder cleanup deferred', error);
-      });
-    }, 1_000);
-    fallbackPoll.unref();
+    if (released || !managedPreparedArchives.has(archivePath)) return;
+    unsubscribe = coordinator.subscribeLifecycle
+      ? coordinator.subscribeLifecycle((event) => {
+          if (event.kind === 'progress') {
+            inspect(event.progress.run);
+            return;
+          }
+          if (!trackedRunIds.has(event.runId)) return;
+          trackedRunIds.delete(event.runId);
+          if (trackedRunIds.size === 0) release();
+        })
+      : coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
+    void coordinator.getRun(initialRun.id).then(inspect, () => {
+      trackedRunIds.delete(initialRun.id);
+      if (trackedRunIds.size === 0) release();
+    });
   }
 
   function watchPreparedArchivesUntilAttemptFinishes(
@@ -775,21 +866,36 @@ export function registerBenchlingMigrationHandlers({
     if (managedPaths.length === 0) return;
     managedPaths.forEach((path) => unclaimedPreparedArchives.delete(path));
     let unsubscribe: (() => void) | null = null;
-    const inspect = (run: MigrationRun) => {
-      const state = run.linkedItemRecovery?.state;
-      if (state !== 'completed' && state !== 'failed') return;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
       unsubscribe?.();
       unsubscribe = null;
       void Promise.all(managedPaths.map(releasePreparedArchive));
     };
+    const inspect = (run: MigrationRun) => {
+      if (released || run.id !== initialRun.id) return;
+      const state = run.linkedItemRecovery?.state;
+      if (state !== 'completed' && state !== 'failed' && run.state !== 'discarded') return;
+      release();
+    };
     inspect(initialRun);
-    if (!managedPaths.some((path) => managedPreparedArchives.has(path))) return;
-    unsubscribe = coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
-    void coordinator.getRun(initialRun.id).then(inspect, () => undefined);
+    if (released || !managedPaths.some((path) => managedPreparedArchives.has(path))) return;
+    unsubscribe = coordinator.subscribeLifecycle
+      ? coordinator.subscribeLifecycle((event) => {
+          if (event.kind === 'progress') inspect(event.progress.run);
+          else if (event.runId === initialRun.id) release();
+        })
+      : coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
+    void coordinator.getRun(initialRun.id).then(inspect, release);
   }
 
-  async function cleanupUnclaimedPreparedArchives(): Promise<void> {
-    await Promise.all([...unclaimedPreparedArchives].map(releasePreparedArchive));
+  async function cleanupUnclaimedPreparedArchives(
+    preservePaths?: ReadonlySet<string>
+  ): Promise<void> {
+    const targets = [...unclaimedPreparedArchives].filter((path) => !preservePaths?.has(path));
+    await Promise.all(targets.map(releasePreparedArchive));
   }
 
   function canonicalizeRendererExportPath(sourcePath: string, errorPrefix: string) {

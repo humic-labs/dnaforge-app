@@ -4,7 +4,7 @@ import {
   PRESERVED_FASTA_MARKER_PREFIX,
 } from '../../shared/preserved-fasta';
 import { isRecoveredComputeResultDirectory } from '../../shared/compute-result-path';
-import { promises as fs } from 'node:fs';
+import { type Dirent, promises as fs } from 'node:fs';
 import type { NucleicAcid } from '@waypoint/sequence-utils';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 import {
@@ -44,6 +44,20 @@ import {
 } from '../../shared/native-workspace-manifest';
 
 const EXCLUDED_DIRS = new Set(['.git', 'node_modules', '.svn', '.hg', '__pycache__']);
+const REFERENCE_ANNOTATION_SUFFIX = /\.gff3?(?:\.gz)?$/iu;
+
+function annotatedReferenceMatcher(entries: readonly Dirent[]): (name: string) => boolean {
+  const annotationStems = new Set(
+    entries
+      .filter((entry) => entry.isFile() && REFERENCE_ANNOTATION_SUFFIX.test(entry.name))
+      .map((entry) => entry.name.replace(REFERENCE_ANNOTATION_SUFFIX, ''))
+  );
+  return (name) => isFastaSource(name) && annotationStems.has(basename(name, extname(name)));
+}
+
+function isRetainedRootDirectory(name: string): boolean {
+  return name === 'compute' || name === 'test-fixtures' || isRecoveredComputeResultDirectory(name);
+}
 
 const MAX_DEPTH = 40;
 const MAX_REMEMBERED_REFUSALS = 10_000;
@@ -59,6 +73,15 @@ async function refusalIdentity(path: string): Promise<string | null> {
     return [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs, parent.mtimeNs].join(':');
   } catch {
     return null;
+  }
+}
+
+async function isRegularFile(path: string): Promise<boolean> {
+  try {
+    return (await fs.lstat(path)).isFile();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
   }
 }
 
@@ -306,34 +329,42 @@ export async function convertLooseSequenceFile(
       disposition: 'source-only',
     };
   }
+  if (options.automatic) {
+    const segments = relative(rootDir, sourcePath).split(sep);
+    if (segments.length > 1 && isRetainedRootDirectory(segments[0]))
+      return { converted: false, packageRoots: [], reason: null, disposition: 'source-only' };
+  }
   const protectedPaths = options.automatic
     ? [...(options.protectedPaths ?? []), ...(await declaredNativeMigrationPaths(rootDir))]
     : options.protectedPaths;
+  let isAnnotatedReference = false;
   if (options.automatic) {
-    if (
-      isFastaSource(sourcePath) &&
-      (await fs.lstat(await preservedFastaMarkerPath(sourcePath)).then(
-        (entry) => entry.isFile(),
-        (err: NodeJS.ErrnoException) => {
-          if (err.code === 'ENOENT') return false;
-          throw err;
-        }
-      ))
-    )
-      return {
-        converted: false,
-        packageRoots: [],
-        reason: 'This FASTA was imported as an original file.',
-        disposition: 'source-only',
-      };
-    for (let directory = dirname(sourcePath); ; directory = dirname(directory)) {
-      if (await isPackageRoot(directory, await fs.readdir(directory, { withFileTypes: true })))
+    if (isFastaSource(sourcePath)) {
+      const indexed = await isRegularFile(`${sourcePath}.fai`);
+      if (indexed || (await isRegularFile(await preservedFastaMarkerPath(sourcePath)))) {
+        return {
+          converted: false,
+          packageRoots: [],
+          reason: indexed
+            ? 'This FASTA has an adjacent index and was left unchanged.'
+            : 'This FASTA was imported as an original file.',
+          disposition: 'source-only',
+        };
+      }
+    }
+    const parent = dirname(sourcePath);
+    for (let directory = parent; ; directory = dirname(directory)) {
+      const entries = await fs.readdir(directory, { withFileTypes: true });
+      if (await isPackageRoot(directory, entries))
         return {
           converted: false,
           packageRoots: [],
           reason: 'This file belongs to an existing package and was left unchanged.',
           disposition: 'owned',
         };
+      if (directory === parent) {
+        isAnnotatedReference = annotatedReferenceMatcher(entries)(basename(sourcePath));
+      }
       if (directory === rootDir || dirname(directory) === directory) break;
     }
   }
@@ -347,6 +378,9 @@ export async function convertLooseSequenceFile(
       reason: 'This file already belongs to an entity and was left unchanged.',
       disposition: 'owned',
     };
+  if (isAnnotatedReference) {
+    return { converted: false, packageRoots: [], reason: null, disposition: 'source-only' };
+  }
   assertMigrationPathsAvailable([sourcePath], { ...options, protectedPaths });
   if (
     options.automatic &&
@@ -532,7 +566,10 @@ async function collectConstructFiles(
   const protectedFile = (path: string) =>
     protectedPaths.some((protectedPath) => migrationPathsIntersect(path, protectedPath));
 
-  async function recoverInterruptedConversion(recoveryRoot: string): Promise<void> {
+  async function recoverInterruptedConversion(
+    recoveryRoot: string,
+    isAnnotatedReference: (name: string) => boolean
+  ): Promise<void> {
     try {
       const sourcePaths = (await fs.readdir(recoveryRoot)).map((name) =>
         join(dirname(recoveryRoot), name)
@@ -545,8 +582,14 @@ async function collectConstructFiles(
         ? await options.withCleanPaths([recoveryRoot, ...sourcePaths], recover)
         : await recover();
       if (recovery.kind === 'restored') {
-        if (isConstructSequenceFile(basename(recovery.path)) && !protectedFile(recovery.path))
+        const name = basename(recovery.path);
+        if (
+          isConstructSequenceFile(name) &&
+          !isAnnotatedReference(name) &&
+          !protectedFile(recovery.path)
+        ) {
           found.push(recovery.path);
+        }
       } else if (recovery.kind === 'stranded') {
         failures.push({ path: recovery.path, message: recovery.reason });
       }
@@ -585,19 +628,19 @@ async function collectConstructFiles(
         .filter((entry) => entry.isFile() && entry.name.startsWith(PRESERVED_FASTA_MARKER_PREFIX))
         .map((entry) => join(dirPath, entry.name))
     );
+    const fastaIndexes = new Set(
+      entries
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.fai'))
+        .map((entry) => entry.name)
+    );
+    const isAnnotatedReference = annotatedReferenceMatcher(entries);
     for (const entry of entries) {
       if (entry.isDirectory()) {
         if (isConversionSourceDirectoryName(entry.name)) {
-          await recoverInterruptedConversion(join(dirPath, entry.name));
+          await recoverInterruptedConversion(join(dirPath, entry.name), isAnnotatedReference);
           continue;
         }
-        if (
-          depth === 0 &&
-          (entry.name === 'compute' ||
-            entry.name === 'test-fixtures' ||
-            isRecoveredComputeResultDirectory(entry.name))
-        )
-          continue;
+        if (depth === 0 && isRetainedRootDirectory(entry.name)) continue;
         if (EXCLUDED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
         await walk(join(dirPath, entry.name), depth + 1);
         continue;
@@ -605,9 +648,10 @@ async function collectConstructFiles(
       if (!entry.isFile() && !entry.isSymbolicLink()) continue;
       const path = join(dirPath, entry.name);
       if (
-        fastaMarkers.size > 0 &&
-        isFastaSource(path) &&
-        fastaMarkers.has(await preservedFastaMarkerPath(path))
+        isAnnotatedReference(entry.name) ||
+        (isFastaSource(path) &&
+          (fastaIndexes.has(`${entry.name}.fai`) ||
+            (fastaMarkers.size > 0 && fastaMarkers.has(await preservedFastaMarkerPath(path)))))
       )
         continue;
       if (isConstructSequenceFile(entry.name) && !protectedFile(path)) found.push(path);
@@ -635,8 +679,24 @@ export async function declaredNativeMigrationPaths(rootDir: string): Promise<str
       if (entity.placement.kind === 'package')
         nativePackages.add(join(rootDir, entity.placement.rootRelativePath));
     }
+  } else if (manifest) {
+    const paths = manifest.entities.map((entity) => join(rootDir, entity.path));
+    const files = await Promise.all(paths.map(isDeclaredFile));
+    paths.forEach((path, index) => {
+      if (files[index]) nativeFiles.add(path);
+    });
   }
   return [...nativeFiles, ...nativePackages];
+}
+
+async function isDeclaredFile(path: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path)).isFile();
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    throw error;
+  }
 }
 
 async function isPackageRoot(

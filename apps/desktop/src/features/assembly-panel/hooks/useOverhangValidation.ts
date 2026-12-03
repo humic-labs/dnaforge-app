@@ -8,7 +8,7 @@ export {
   goldenGateConflictTitle,
   validateAssembly,
   validateGoldenGateAssembly,
-} from '../../design/public/validation/golden-gate-overhangs';
+} from '../../design/validation/golden-gate-overhangs';
 
 export type {
   AssemblyValidationResult,
@@ -17,4 +17,4 @@ export type {
   GoldenGateDigestFragmentLike,
   OverhangConflict,
   OverhangConflictType,
-} from '../../design/public/validation/golden-gate-overhangs';
+} from '../../design/validation/golden-gate-overhangs';

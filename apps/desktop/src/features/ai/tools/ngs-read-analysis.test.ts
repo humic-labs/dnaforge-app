@@ -21,18 +21,18 @@ vi.mock('./path-utils', () => ({
   resolveMultiRootPath: vi.fn(),
 }));
 vi.mock('./open-tab', () => ({ openTabInCanvas: mocked.openTab }));
-vi.mock('../../canvas/public/store', () => ({ useCanvasStore: { getState: mocked.canvas, subscribe: vi.fn(() => () => {}) } }));
-vi.mock('../../alignment-manager/public/ngs-read-analysis', () => ({
+vi.mock('../../canvas/store', () => ({ useCanvasStore: { getState: mocked.canvas, subscribe: vi.fn(() => () => {}) } }));
+vi.mock('../../alignment-manager/ngs-read-analysis', () => ({
   retainNgsReadOperation: mocked.retain,
   importNgsReadAnalysis: mocked.importAnalysis,
 }));
-vi.mock('../../alignment-manager/public/variant-analysis', () => ({ describeVariantCalls: mocked.describeCalls, loadVariantAnalysis: mocked.loadAnalysis }));
+vi.mock('../../alignment-manager/variant-analysis', () => ({ describeVariantCalls: mocked.describeCalls, loadVariantAnalysis: mocked.loadAnalysis }));
 vi.mock('../../alignment-manager/public/ngs-read-telemetry', () => ({
   trackNgsReadAnalysisSettled: mocked.settled,
   trackNgsReadAnalysisStarted: mocked.started,
   trackNgsReadAnalysisSubmitFailed: mocked.submitFailed,
 }));
-vi.mock('../../sequence/public/store', () => ({ useSequenceStore: { getState: () => ({ getSequence: () => ({ sequence: 'ACGT' }) }) } }));
+vi.mock('../../sequence/store', () => ({ useSequenceStore: { getState: () => ({ getSequence: () => ({ sequence: 'ACGT' }) }) } }));
 
 import { createGetNgsAnalysisTool } from './ngs-read-analysis';
 import { createGetVariantAnalysisTool } from './sequence-variant-analysis';

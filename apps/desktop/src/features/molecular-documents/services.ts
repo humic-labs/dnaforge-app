@@ -7,7 +7,10 @@ import {
   getEntityReferenceByLocator,
   type DBEntityReference,
 } from '../../db/entity-references';
-import { molecularDocumentAdapter } from '../../db/entity-substrate/molecular-document-adapter';
+import {
+  molecularDocumentAdapter,
+  rememberMolecularDocumentSource,
+} from '../../db/entity-substrate/molecular-document-adapter';
 import {
   findWorkspaceRootForPath,
   getCatalogFileForPath,
@@ -36,16 +39,18 @@ import {
 import {
   importMolecularPresentationSnapshot,
   prepareMolecularPresentationRevision,
-} from '../page/public/embeds/structure3d/molecularPresentation';
-import type { Structure3dAttrs } from '../page/public/embeds/structure3d/types';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+} from '../page/embeds/structure3d/utils/molecularPresentation';
+import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   molecularDocumentReferenceFor,
   molecularDocumentReferenceLocator,
   type MolecularDocumentReference,
 } from '../../shared/molecular-document-reference';
 import { molecularDocumentOwner } from '../../shared/molecular-document-owner';
+import { molecularDocumentReadMessage } from '../../shared/molecular-document-read-failure';
 import { stripDisplayExtension } from '../../utils/fileTypes';
+import { projectPathIsReadOnly } from '../workspace-loader/public/project-edit-folders';
 
 export type ProjectedMolecularDocument = SavedMolecularDocument & {
   catalogEntityId: string;
@@ -55,7 +60,8 @@ type ProjectionContext = { workspaceRoot: string; workspaceScope: string | null 
 
 async function project(
   saved: SavedMolecularDocument,
-  knownContext?: ProjectionContext
+  knownContext?: ProjectionContext,
+  refreshRegistry = true
 ): Promise<ProjectedMolecularDocument> {
   const context = knownContext ?? {
     workspaceRoot: saved.workspaceRoot,
@@ -68,6 +74,9 @@ async function project(
     context.workspaceScope,
     saved.document
   );
+  const result = { ...saved, catalogEntityId: id, documentReference };
+  if (!refreshRegistry) return result;
+  rememberMolecularDocumentSource(saved);
   await molecularDocumentAdapter.writeProjection(
     saved.document,
     id,
@@ -77,7 +86,7 @@ async function project(
   );
   await molecularDocumentAdapter.reconcileRelationships?.(saved.document, id, saved.path, context);
   emitRegistryChanged();
-  return { ...saved, catalogEntityId: id, documentReference };
+  return result;
 }
 
 export async function readMolecularDocument(
@@ -90,7 +99,12 @@ export async function readMolecularDocument(
     explicitWorkspaceRoot ??
     findWorkspaceRootForPath(folders, path) ??
     path.replace(/[\\/][^\\/]+$/, '');
-  const saved = await platform().molecularDocuments.read({ path, workspaceRoot });
+  const saved = await platform()
+    .molecularDocuments.read({ path, workspaceRoot })
+    .catch((error) => {
+      throw new Error(molecularDocumentReadMessage(error), { cause: error });
+    });
+  if (projectPathIsReadOnly(saved.path, folders)) return project(saved, undefined, false);
   let warning: string | undefined;
   try {
     for (const entry of saved.document.history)
@@ -137,8 +151,8 @@ export async function renameMolecularDocument(input: {
 }
 
 async function updateMolecularDocumentPresentation(saved: SavedMolecularDocument): Promise<void> {
-  const { useCanvasStore } = await import('../canvas/public/store');
-  const { useStructure3dStore } = await import('../page/public/embeds/structure3d/store');
+  const { useCanvasStore } = await import('../canvas/store');
+  const { useStructure3dStore } = await import('../page/embeds/structure3d/store');
   const canvas = useCanvasStore.getState();
   for (const panel of Object.values(canvas.panels))
     for (const tab of panel.tabs) {

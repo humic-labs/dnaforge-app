@@ -2,26 +2,30 @@ import { assertWorkspaceWriteAllowed } from '../workspace-write-admission';
 import type Database from 'better-sqlite3';
 
 import {
-  findKnownWorkspaceRoot,
+  findKnownWorkspaceRoots,
   withKnownWorkspacePathMutation,
   workspaceMutationRootIdentity,
   tryAcquireWorkspaceMutationShared,
   withKnownWorkspacePathsMutationAcrossWorkspaces,
 } from '../workspace-sync-mutation-lease';
+import { workspaceLockKey } from '../workspace-path-canonicalizer';
 import { workspaceMutationCapabilities } from './workspace-mutation-capability';
 import { recoverNativeCatalogRecordPublications } from '../native-catalog-record-mutations';
 import {
   assertRendererDatabaseStatementAllowed,
   notifyRendererDatabaseStatementSettled,
 } from '../workspace-sync-database-fence';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   assertUnversionedSequencePackageMutationAllowed,
   createRegisteredSequencePackagePublicationContext,
 } from '../sequence-package-registry-publication';
 import { assertEnrolledPrimerPathMutationAllowed } from '../primer-artifact-mutation-guard';
 import { assertWorkspaceMigrationActionsSettled } from '../workspace-migration-admission';
-import { assertProjectFilesystemMutationAllowed } from '../project-filesystem-authority';
+import {
+  assertProjectFilesystemMutationAllowed,
+  type ProjectFilesystemMutationOptions,
+} from '../project-filesystem-authority';
 
 interface DeclaredRendererWorkspaceMutationInput<T> {
   db: Database.Database;
@@ -33,6 +37,8 @@ interface DeclaredRendererWorkspaceMutationInput<T> {
   mutationToken?: string;
   operation: (lease?: () => void) => Promise<T>;
   fileWrite?: boolean;
+  allowMocloKitDefinitions?: boolean;
+  allowAppProjectRecords?: boolean;
 }
 
 export async function withDeclaredRendererWorkspaceMutation<T>(
@@ -40,21 +46,32 @@ export async function withDeclaredRendererWorkspaceMutation<T>(
 ): Promise<T> {
   const writePaths = input.mutationPaths?.length ? input.mutationPaths : [input.workspaceRoot];
   if (input.fileWrite) assertWorkspaceWriteAllowed(input.db, writePaths);
-  const owningRoot = findKnownWorkspaceRoot(input.db, input.workspaceRoot);
+  const mutationPaths = input.mutationPaths ?? [];
+  const additionalPaths = input.additionalWorkspacePaths ?? [];
+  const resolvedRoots = findKnownWorkspaceRoots(input.db, [
+    input.workspaceRoot,
+    ...mutationPaths,
+    ...additionalPaths,
+  ]);
+  const owningRoot = resolvedRoots[0];
   if (!owningRoot) throw new Error('WORKSPACE_MUTATION_UNKNOWN_WORKSPACE');
-  for (const path of input.mutationPaths ?? []) {
-    if (findKnownWorkspaceRoot(input.db, path) !== owningRoot) {
+  const owningKey = workspaceLockKey(owningRoot, { allowDanglingSymlink: true });
+  for (let index = 0; index < mutationPaths.length; index += 1) {
+    const pathRoot = resolvedRoots[1 + index];
+    if (!pathRoot || workspaceLockKey(pathRoot, { allowDanglingSymlink: true }) !== owningKey) {
       throw new Error('WORKSPACE_MUTATION_DECLARED_ROOT_MISMATCH');
     }
   }
-  const roots = [
-    ...new Set([
-      owningRoot,
-      ...(input.additionalWorkspacePaths ?? [])
-        .map((path) => findKnownWorkspaceRoot(input.db, path))
-        .filter((root): root is string => root !== null),
-    ]),
-  ].sort();
+  const rootsByKey = new Map<string, string>([[owningKey, owningRoot]]);
+  for (let index = 0; index < additionalPaths.length; index += 1) {
+    const root = resolvedRoots[1 + mutationPaths.length + index];
+    if (root === null) continue;
+    const key = workspaceLockKey(root, { allowDanglingSymlink: true });
+    if (!rootsByKey.has(key)) rootsByKey.set(key, root);
+  }
+  const roots = [...rootsByKey.entries()]
+    .sort(([leftKey], [rightKey]) => (leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0))
+    .map(([, root]) => root);
   const operation = async (lease?: () => void) => {
     if (input.fileWrite) assertWorkspaceWriteAllowed(input.db, writePaths);
     for (const root of roots) {
@@ -79,7 +96,7 @@ export async function withDeclaredRendererWorkspaceMutation<T>(
         const releases: Array<() => void> = [];
         try {
           for (const root of roots) {
-            if (root === owningRoot) continue;
+            if (workspaceLockKey(root, { allowDanglingSymlink: true }) === owningKey) continue;
             const release = tryAcquireWorkspaceMutationShared(root);
             if (!release)
               throw new Error('WORKSPACE_MUTATION_ADDITIONAL_ROOT_BUSY: Retry catalog binding.');
@@ -122,10 +139,14 @@ async function assertScientificFilesystemMutationAllowed(
 export async function assertUnversionedRendererFilesystemMutationAllowed(
   db: Database.Database,
   ownerId: number,
-  paths: readonly string[]
+  paths: readonly string[],
+  options?: Pick<
+    ProjectFilesystemMutationOptions,
+    'allowMocloKitDefinitions' | 'allowAppProjectRecords'
+  >
 ): Promise<void> {
   await assertScientificFilesystemMutationAllowed(db, ownerId, paths);
-  await assertProjectFilesystemMutationAllowed(db, paths);
+  await assertProjectFilesystemMutationAllowed(db, paths, undefined, options);
 }
 
 export async function assertWorkspaceFileTrashMutationAllowed(
@@ -147,7 +168,11 @@ export function withDeclaredRendererFilesystemMutation<T>(
       await assertUnversionedRendererFilesystemMutationAllowed(
         input.db,
         input.ownerId,
-        input.mutationPaths ?? [input.workspaceRoot]
+        input.mutationPaths ?? [input.workspaceRoot],
+        {
+          allowMocloKitDefinitions: input.allowMocloKitDefinitions,
+          allowAppProjectRecords: input.allowAppProjectRecords,
+        }
       );
       return input.operation();
     },
@@ -163,7 +188,7 @@ export async function withKnownRendererFilesystemMutation<T>(input: {
 }): Promise<T> {
   const { db, ownerId, paths, mutationToken } = input;
   assertRendererDatabaseStatementAllowed(db, ownerId);
-  const directRoots = paths.map((path) => findKnownWorkspaceRoot(db, path));
+  const directRoots = findKnownWorkspaceRoots(db, paths);
 
   const canonicalPaths = paths.map(workspaceMutationRootIdentity);
   const containingProjects = (
@@ -175,9 +200,13 @@ export async function withKnownRendererFilesystemMutation<T>(input: {
   )
     .map((row) => workspaceMutationRootIdentity(row.path))
     .filter((root) => canonicalPaths.some((path) => isPathInsideBoundary(root, path)));
-  const roots = [...new Set([...directRoots, ...containingProjects])].filter(
-    (root): root is string => root !== null
-  );
+  const uniqueRoots = new Map<string, string>();
+  for (const root of [...directRoots, ...containingProjects]) {
+    if (root === null) continue;
+    const key = workspaceLockKey(root, { allowDanglingSymlink: true });
+    if (!uniqueRoots.has(key)) uniqueRoots.set(key, root);
+  }
+  const roots = [...uniqueRoots.values()];
   if (roots.length > 1) throw new Error('WORKSPACE_MUTATION_CROSSES_KNOWN_WORKSPACES');
   const operation = async () => {
     await assertUnversionedRendererFilesystemMutationAllowed(db, ownerId, paths);

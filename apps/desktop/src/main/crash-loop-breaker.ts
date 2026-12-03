@@ -19,6 +19,7 @@ export function createCrashLoopBreaker(
       emit('process_gone', details);
       if (
         safeMode ||
+        details.process_type === 'sidecar' ||
         ![
           'killed',
           'crashed',

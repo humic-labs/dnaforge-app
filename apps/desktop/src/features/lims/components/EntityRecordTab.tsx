@@ -1,8 +1,8 @@
-import { useDocumentLifecycle } from '../../../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import type { Tab } from '../../canvas/public/types';
-import { useCanvasStore } from '../../canvas/public/store';
-import { requestTabClose } from '../../canvas/public/artifact-document-lifecycle';
+import type { Tab } from '../../canvas/types';
+import { useCanvasStore } from '../../canvas/store';
+import { requestTabClose } from '../../canvas/artifact-document-lifecycle';
 import { EntityDetails } from '../../entity-details/public/EntityDetails';
 import { getEntityDetailsSession } from '../../entity-details/public/session';
 import {

@@ -1,6 +1,6 @@
 import pytest
 
-from src.agent_design_authority import DESIGN_EDIT_TOOLS, design_authoring_scope
+from src.agent.design_authority import DESIGN_EDIT_TOOLS, design_authoring_scope
 from src.control_plane import initialize_control_plane
 
 SCOPES = ["read-workspace", "read-sequences", "create-entity", "modify-tabs"]

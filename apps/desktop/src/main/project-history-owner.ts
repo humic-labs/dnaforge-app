@@ -18,7 +18,7 @@ import {
   type ProjectHistoryRequest,
   type ProjectHistoryResult,
 } from '../shared/project-history';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { WORKSPACE_GIT_AUTHOR } from '../shared/workspace-git-author';
 import { assertPhysicalWriteDestination } from './workspace-git/package-member-boundary';
 import { withManagedWorkspaceMutationLock } from './workspace-git';

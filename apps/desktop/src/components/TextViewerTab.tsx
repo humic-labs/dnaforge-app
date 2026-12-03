@@ -1,21 +1,22 @@
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { reportSaveFailure } from '../lib/report-save-failure';
-import { useDocumentLifecycle } from '../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { captureWorkspaceSessionIntent } from '../features/workspace-session/public/electron-session';
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import { getLanguageForFile, isBinaryContent, getFilename } from '../utils/fileTypes';
 import { useCanvasStore } from '../features/canvas/store';
-import { useDarkMode } from '../shared/context/DarkModeContext';
-import { findPreservedMigrationRawSource } from '../shared/benchling-migration-raw-source';
+import { useDarkMode } from '../context/DarkModeContext';
+import { findPreservedMigrationRawSource } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import { platform } from '../platform';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../utils/environment';
 import { preservedMigrationRawSourceTabType } from '../shared/benchling-migration-preserved-source-routing';
 import { commitReadableContent, failReadableContent } from '../lib/readable-content-telemetry';
-import { fingerprintText, useUnsavedDraftRecovery } from '../shared/unsaved-draft-recovery';
+import { fingerprintText, useUnsavedDraftRecovery } from '../lib/unsaved-draft-recovery';
 import { useToastStore } from '../stores/toast-store';
 import { useWorkspaceStore } from '../stores/workspaceStore';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { formatFileSize } from '../shared/oversized-guard';
 import { parseSequenceDataLayerPath } from '../shared/sequence-data-layer-path';
 import type { EditorView } from '@codemirror/view';
 import {
@@ -26,16 +27,21 @@ import {
 import {
   FileDocumentClient,
   getFileDocumentClient,
-} from '../features/workspace/public/file-document-client';
+} from '../features/workspace/file-document-client';
 import { terminalTextFromEditor } from '../features/terminal/terminal-editor-input';
 import { runInIntegratedTerminal } from '../features/terminal/terminal-events';
 import { COMMAND_IDS, COMMAND_SCOPES, useCommandHandler } from '../commands';
 
-import { MAX_FULL_TEXT_FILE_SIZE } from '../shared/text-file-limits';
+import {
+  isLargeFastqForTextPreview,
+  MAX_FULL_TEXT_FILE_SIZE,
+  MAX_LARGE_PREVIEW_SOURCE_BYTES,
+} from '../shared/text-file-limits';
+import { SequenceSourceText } from './SequenceSourceText';
+import { Button } from './ui/controls';
 
 const CodeEditor = lazy(() => import('./CodeEditor'));
 
-const MAX_LARGE_PREVIEW_SOURCE_BYTES = 16 * 1024 * 1024;
 const LARGE_PREVIEW_BYTES = 128 * 1024;
 const MAX_PRESERVED_RAW_SOURCE_VERIFICATION_BYTES = 64 * 1024 * 1024;
 
@@ -88,12 +94,17 @@ export function TextViewerTab({
   readOnly: requestedReadOnly = false,
   textCursor,
 }: TextViewerTabProps) {
-  const projectAvailable = useWorkspaceStore((state) =>
-    state.folders.some((folder) => isPathInsideBoundary(filePath, folder.path))
+  const workspaceRoot = useWorkspaceStore(
+    (state) => findContainingPathBoundary(state.folders, filePath)?.path
   );
   const [originalContent, setOriginalContent] = useState<string | null>(null);
   const [editedContent, setEditedContent] = useState<string | null>(null);
   const [largePreview, setLargePreview] = useState<LargeTextPreview | null>(null);
+  const [sequenceSource, setSequenceSource] = useState<{
+    filePath: string;
+    workspaceRoot: string;
+    size: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,7 +118,12 @@ export function TextViewerTab({
   const lastNativeError = useRef<string | null>(null);
   const [nativeReadOnly, setNativeReadOnly] = useState(false);
   const sequenceDataLayer = useMemo(() => parseSequenceDataLayerPath(filePath), [filePath]);
-  const readOnly = requestedReadOnly || nativeReadOnly || Boolean(sequenceDataLayer);
+  const streamingSource =
+    sequenceSource?.filePath === filePath && sequenceSource.workspaceRoot === workspaceRoot
+      ? sequenceSource
+      : null;
+  const readOnly =
+    requestedReadOnly || nativeReadOnly || Boolean(sequenceDataLayer) || Boolean(streamingSource);
   const document = useMemo(
     () =>
       sequenceDataLayer ||
@@ -185,6 +201,10 @@ export function TextViewerTab({
       ) ?? false
     );
   });
+  const activeTextTab = useCanvasStore(
+    (state) =>
+      !canvasTabId || Object.values(state.panels).some((panel) => panel.activeTabId === canvasTabId)
+  );
   const runSelection = useCallback(
     (fresh = false) => {
       if (!editorView || !terminalAvailable) return;
@@ -205,7 +225,13 @@ export function TextViewerTab({
   }, [terminalFileAvailable, filePath]);
   useCommandHandler(COMMAND_IDS.terminalRunActiveFile, runFile, {
     scope: COMMAND_SCOPES.tabText,
-    active: activeTextEditor && terminalFileAvailable && !loading && !error && !isBinary,
+    active:
+      activeTextEditor &&
+      terminalFileAvailable &&
+      !loading &&
+      !error &&
+      !isBinary &&
+      !streamingSource,
     label: 'Run Saved File in Active Terminal',
   });
   const [preservedRawSourceVerification, setPreservedRawSourceVerification] =
@@ -321,6 +347,7 @@ export function TextViewerTab({
       setError(null);
       setIsBinary(false);
       setLargePreview(null);
+      setSequenceSource(null);
 
       await waitForFileDocumentSaves(filePath);
       if (cancelled) return;
@@ -331,8 +358,24 @@ export function TextViewerTab({
         emptyFileIsReal: boolean;
       }): Promise<boolean> => {
         const fileStat = await platform().fs.stat(filePath);
+        if (cancelled) return true;
         if (!emptyFileIsReal && fileStat.size === 0) {
           return false;
+        }
+
+        if (
+          workspaceRoot &&
+          !sourceFileName &&
+          !isBrowserOnly() &&
+          !isHostedBrowserRuntime() &&
+          fileStat.isFile &&
+          isLargeFastqForTextPreview(filePath, fileStat.size)
+        ) {
+          updateOriginalContent(null);
+          updateEditedContent(null);
+          setSequenceSource({ filePath, workspaceRoot, size: fileStat.size });
+          setLoading(false);
+          return true;
         }
 
         if (fileStat.size > MAX_FULL_TEXT_FILE_SIZE) {
@@ -492,20 +535,29 @@ export function TextViewerTab({
     document,
     filePath,
     filename,
-    projectAvailable,
     sequenceDataLayer,
+    sourceFileName,
     updateEditedContent,
     updateOriginalContent,
+    workspaceRoot,
   ]);
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || streamingSource) return;
     if (error || isBinary || (editedContent === null && largePreview?.previewText == null)) {
       failReadableContent(filePath);
       return;
     }
     commitReadableContent(filePath);
-  }, [editedContent, error, filePath, isBinary, largePreview, loading]);
+  }, [editedContent, error, filePath, isBinary, largePreview, loading, streamingSource]);
+
+  const handleSequenceSourceReadable = useCallback(
+    (readable: boolean) => {
+      if (readable) commitReadableContent(filePath);
+      else failReadableContent(filePath);
+    },
+    [filePath]
+  );
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -666,6 +718,31 @@ export function TextViewerTab({
             Copy Path
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (streamingSource) {
+    return (
+      <div data-testid="sequence-text-tab" className="flex h-full flex-col bg-bg">
+        <div className="tab-chrome-surface flex items-center justify-between gap-3 border-b border-border px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm font-medium text-fg" title={filePath}>
+              {filename}
+            </span>
+            <span className="shrink-0 text-xs text-fg-muted">
+              {formatFileSize(streamingSource.size)} · Read-only
+            </span>
+          </div>
+          <Button variant="appbar" onClick={handleCopyPath} title={filePath}>
+            {copied ? 'Copied!' : 'Copy Path'}
+          </Button>
+        </div>
+        <SequenceSourceText
+          {...streamingSource}
+          active={activeTextTab}
+          onReadable={handleSequenceSourceReadable}
+        />
       </div>
     );
   }

@@ -1,5 +1,5 @@
 import type { GenomeFeature } from '@waypoint/genome-data';
-import { uniqueAnnotationLayerTypes } from '../features/sequence/annotation-layer-identity';
+import { uniqueAnnotationLayerTypes } from './annotation-layer-identity';
 import {
   GENOME_ANNOTATION_EXACT_OWNER_MAX_BP,
   GENOME_ANNOTATION_VIEWPORT_TILE_MAX_BP,

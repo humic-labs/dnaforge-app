@@ -20,6 +20,7 @@
   "license": "GPL-3.0-only",
   "dependencies": {
     "@waypoint/scientific-objects": "workspace:*",
+    "@waypoint/sequence-utils": "workspace:*",
     "@waypoint/workspace-revisions": "workspace:*"
   },
   "devDependencies": {

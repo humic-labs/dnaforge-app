@@ -1,4 +1,5 @@
-import { resultTool } from '../../agent-bridge/public/tool-result';
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
+import { resultTool } from '../../agent-bridge/tool-result';
 import { runPaperTool } from './paper-tool-result';
 import { z } from 'zod';
 import {
@@ -134,15 +135,11 @@ export function createCapturePaperUrlTool(folders: WorkspaceFolder[]) {
         }
 
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('waypoint:workspace-files-changed', {
-              detail: {
+          emitDesktopEvent("waypoint:workspace-files-changed", {
                 path: destination.absolutePath,
                 workspaceRoot: destination.folder.path,
                 revealPath: destination.absolutePath,
-              },
-            })
-          );
+              });
         }
         return {
           kind: 'pdf' as const,

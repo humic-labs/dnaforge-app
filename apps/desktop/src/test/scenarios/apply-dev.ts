@@ -7,6 +7,7 @@ import { useDesignStore } from '../../features/design/store';
 import { normalizeAssemblySlots } from '../../features/design/assembly-slots';
 import { useRichSequenceClipboardStore } from '../../features/sequence-clipboard/store';
 import type { SequenceDesign } from '../../features/design/types';
+import { MOCLO_KIT_DIRECTORY } from '../../features/design/moclo-kit-definition';
 import { useSequenceStore } from '../../features/sequence/store';
 import { loadAnnotationCatalogs } from '../../features/sequence/annotation-catalog/annotation-catalog-registry';
 import { useEmptySequenceEntryStore } from '../../features/sequence/empty-sequence-entry-store';
@@ -38,7 +39,7 @@ import type { QuickLookPackageReceipt } from '../../shared/file-association-ipc'
 import { DEFAULT_INDEXED_ANNOTATION_MAPPER_POLICY } from '../../shared/indexed-genome';
 import { isDesktopRuntime } from '../../utils/environment';
 import { createRuntimeProfile, type RuntimeProfile } from '../../shared/runtime-profile';
-import type { LimsImportPlan } from '../../shared/lims';
+import type { LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
 import type { DrawerType } from '../../features/sequence/hooks/useDrawerState';
 import {
   clearRequestedSequenceDrawer,
@@ -692,7 +693,7 @@ async function applyPresetTrackViewCompositionIfAny(
   if (preset.trackViewLocalSources) {
     const [{ platform }, { admitIndexedBigWigRequest }] = await Promise.all([
       import('../../platform'),
-      import('../../features/sequence/public/indexed-track-admission'),
+      import('../../features/sequence/indexed-track-admission'),
     ]);
     const projectRoot = await platform().path.projectRoot();
     if (!projectRoot) {
@@ -1425,7 +1426,7 @@ async function registerScenarioSequenceSources(scenario: AppScenario): Promise<v
   if (!scenario.sequenceSources) return;
 
   const [{ bindCatalogEntityToFile, registerCatalogEntity }, { findContainingPathBoundary }] =
-    await Promise.all([import('../../db/workspace-catalog'), import('../../shared/path-boundary')]);
+    await Promise.all([import('../../db/workspace-catalog'), import('@waypoint/scientific-artifacts/shared/path-boundary')]);
 
   for (const [documentId, source] of Object.entries(scenario.sequenceSources)) {
     if (source.sequenceDocument?.kind === 'managed-sequence') continue;
@@ -1943,9 +1944,15 @@ async function materializeScenarioFilesForRuntime(
       : `${scenarioRoot}/${scenarioRelativePath(sourcePath)}`;
     return { project, targetPath, sourceIsDocument };
   };
+  const mocloKitProjectRoot = (targetPath: string) => {
+    const directory = targetPath.slice(0, targetPath.lastIndexOf('/'));
+    if (!targetPath.toLowerCase().endsWith('.json')) return undefined;
+    return [...authoringRoots].find((root) => directory === `${root}/${MOCLO_KIT_DIRECTORY}`);
+  };
   const directories = new Set(referenceRoots.keys());
   for (const sourcePath of Object.keys(scenario.files)) {
     const { targetPath } = destinationFor(sourcePath);
+    if (mocloKitProjectRoot(targetPath)) continue;
     directories.add(targetPath.slice(0, targetPath.lastIndexOf('/')));
   }
   for (const targetParent of directories) {
@@ -2078,7 +2085,24 @@ async function materializeScenarioFilesForRuntime(
       }
       continue;
     }
-    await bridge.fs.writeTextFile(targetPath, textContent(content, sourcePath));
+    const kitProjectRoot = mocloKitProjectRoot(targetPath);
+    if (kitProjectRoot) {
+      const replacing = reusedRoots.has(kitProjectRoot) && (await bridge.fs.exists(targetPath));
+      await bridge.fs.writeWorkspaceTextFileAtomic({
+        workspaceRoot: kitProjectRoot,
+        path: targetPath,
+        content: textContent(content, sourcePath),
+        mode: replacing ? 'replace' : 'create',
+        ...(replacing
+          ? {
+              expectedContentHash: (await bridge.fs.sha256File(targetPath)).replace(/^sha256:/, ''),
+            }
+          : {}),
+        artifactNoun: 'MoClo kit',
+      });
+    } else {
+      await bridge.fs.writeTextFile(targetPath, textContent(content, sourcePath));
+    }
     pathMap.set(sourcePath, targetPath);
     materializedFiles[targetPath] = content;
   }

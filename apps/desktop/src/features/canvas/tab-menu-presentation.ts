@@ -6,8 +6,8 @@ import { isTabDirty } from './artifact-document-lifecycle';
 import type { PanelState, Tab, TabType } from './types';
 import { sequenceDisplayName } from '../../shared/sequence-presentation';
 import type { EntityColorContext } from '../../shared/entity-color-family';
-import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
-import { sequenceDocumentModel } from '../sequence/public/store';
+import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
+import { sequenceDocumentModel } from '../sequence/store';
 import {
   getCurrentCatalogFileForEntity,
   getCurrentSequenceFileForDocumentId,
@@ -33,6 +33,7 @@ export interface TabStripPresentation {
   readonly isDirty: boolean;
   readonly isIndexedSequence: boolean;
   readonly isMolecularDocument?: boolean;
+  readonly molecularDocumentStatus?: 'checking' | 'blocked';
   readonly isExternalPreview?: boolean;
   readonly iconContext?: EntityColorContext;
 }
@@ -44,6 +45,13 @@ export function projectTabStripTab(tab: Tab): TabStripPresentation {
   const molecule =
     tab.artifactDocument?.orderType ??
     (documentId ? sequenceDocumentModel.getState().sequences[documentId]?.molecule : undefined);
+  const molecular = tab.type === 'structure' ? tab.initialStructureAttrs : undefined;
+  const molecularDocumentStatus =
+    molecular?.molecularDocumentPath && tab.structureRenderError
+      ? 'blocked'
+      : molecular?.molecularDocumentPath && !molecular.molViewSpec && !molecular.sourceId
+        ? 'checking'
+        : undefined;
   const sourcePath =
     tab.trackView?.path ??
     (tab.sequenceDocument?.kind === 'import-source-sequence'
@@ -67,9 +75,10 @@ export function projectTabStripTab(tab: Tab): TabStripPresentation {
       molecule,
       path: sourcePath,
     },
-    ...(tab.type === 'structure' && tab.initialStructureAttrs?.molecularDocumentId
+    ...(molecular?.molecularDocumentId
       ? { isMolecularDocument: true }
       : {}),
+    ...(molecularDocumentStatus ? { molecularDocumentStatus } : {}),
     isIndexedSequence: session.kind === 'sequence' && session.editor === 'indexed',
   };
 }

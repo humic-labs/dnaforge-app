@@ -49,6 +49,18 @@ describe('ensureSchema', () => {
     ).toEqual({ title_locked: 0 });
   });
 
+  it('installs pending reply storage in a current chat database', () => {
+    ensureSchema(db, ':memory:');
+    db.exec(
+      'DROP TRIGGER clear_settled_native_chat_replies; DROP TABLE pending_native_chat_replies'
+    );
+    ensureSchema(db, ':memory:');
+    expect(getTableNames(db)).toContain('pending_native_chat_replies');
+    expect(
+      db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'clear_settled_native_chat_replies'").pluck().get()
+    ).toBe(1);
+  });
+
   it('locks existing chat titles when repairing a current-version database', () => {
     ensureSchema(db, ':memory:');
     db.exec('ALTER TABLE conversations DROP COLUMN title_locked');
@@ -423,6 +435,16 @@ describe('ensureSchema', () => {
     const version = db.pragma('user_version', { simple: true }) as number;
     expect(version).toBe(CURRENT_SCHEMA_VERSION);
     expect(getTableNames(db)).toContain('settings');
+  });
+
+  it('skips write DDL on subsequent boots when the current-version schema is healthy', () => {
+    ensureSchema(db, ':memory:');
+    db.pragma('query_only = ON');
+    try {
+      expect(() => ensureSchema(db, ':memory:')).not.toThrow();
+    } finally {
+      db.pragma('query_only = OFF');
+    }
   });
 
   it('repairs the provider conversation handle onto an already-current database', () => {

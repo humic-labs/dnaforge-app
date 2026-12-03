@@ -7,9 +7,13 @@ import { syncDirectory as syncDirectoryInMain } from './fs-durability';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { scheduleSavedSourceMigration } from './backfill-saved-file-sources';
 import type Database from 'better-sqlite3';
-import { registerAdmittedProjectRoot } from './admitted-project-roots';
-import { dirname, join } from 'node:path';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import {
+  getAdmittedProjectRoots,
+  getDialogWritablePaths,
+  registerAdmittedProjectRoot,
+} from './admitted-project-roots';
+import { basename, dirname, join } from 'node:path';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { ResolveProjectRootRequest, ResolvedProjectRoot } from '../shared/workspace-git-types';
 import {
   MANAGED_WORKSPACE_MARKER,
@@ -39,6 +43,33 @@ export function projectProtectedPaths(repoRoot: string): string[] {
   return ['.git', MANAGED_WORKSPACE_MARKER, '.dnaforge', '.forge', '.waypoint'].map((name) =>
     join(repoRoot, name)
   );
+}
+
+export function isProjectMocloKitDefinitionPath(projectRoot: string, path: string): boolean {
+  const name = basename(path);
+  return (
+    dirname(path) === join(projectRoot, '.forge', 'moclo-kits') &&
+    name.length > '.json'.length &&
+    name.toLowerCase().endsWith('.json')
+  );
+}
+
+const APP_PROJECT_RECORD_DIRECTORIES = [
+  ['.waypoint', 'sheet-sync'],
+  ['.waypoint', 'import-sets'],
+] as const;
+
+export function isAppProjectRecordPath(projectRoot: string, path: string): boolean {
+  return APP_PROJECT_RECORD_DIRECTORIES.some((segments) => {
+    const directory = join(projectRoot, ...segments);
+    return isPathInsideBoundary(path, directory) && !isPathInsideBoundary(directory, path);
+  });
+}
+
+export interface ProjectFilesystemMutationOptions {
+  readonly allowedExtraRoots?: readonly string[];
+  readonly allowMocloKitDefinitions?: boolean;
+  readonly allowAppProjectRecords?: boolean;
 }
 
 export async function resolveProjectRootInMain(
@@ -324,11 +355,18 @@ export async function ensureProjectResourceIdentityInMain(
 export async function assertProjectFilesystemMutationAllowed(
   db: Database.Database,
   paths: readonly string[],
-  managedRootDir: string = managedProjectStorageRoot()
+  managedRootDir: string = managedProjectStorageRoot(),
+  options?: ProjectFilesystemMutationOptions
 ): Promise<void> {
   const managedRoot = workspaceMutationRootIdentity(managedRootDir);
   const appDataRoot = workspaceMutationRootIdentity(dirname(managedRootDir));
-  const scratchRoots = ['cli-scratch', 'hosted-ai-scratch'].map((name) => join(appDataRoot, name));
+  const scratchRoots = ['cli-scratch', 'hosted-ai-scratch', 'logs', 'snapshots', 'scenarios'].map(
+    (name) => join(appDataRoot, name)
+  );
+  const ipcWarmupPath = workspaceMutationRootIdentity(join(appDataRoot, '.ipc-warmup'));
+  const dialogWritableRoots = getDialogWritablePaths().map(workspaceMutationRootIdentity);
+  const admittedProjectRoots = getAdmittedProjectRoots().map(workspaceMutationRootIdentity);
+  const extraRoots = (options?.allowedExtraRoots ?? []).map(workspaceMutationRootIdentity);
   const rows = projectRows(db).map((row) => ({
     ...row,
     root: workspaceMutationRootIdentity(row.path),
@@ -341,16 +379,29 @@ export async function assertProjectFilesystemMutationAllowed(
   for (const value of paths) {
     const path = workspaceMutationRootIdentity(value);
     const owners = rows.filter((row) => isPathInsideBoundary(path, row.root));
+    const insideAllowedScratch =
+      path === ipcWarmupPath || scratchRoots.some((root) => isPathInsideBoundary(path, root));
+    const insideDialogGrant = dialogWritableRoots.some((root) => isPathInsideBoundary(path, root));
+    const insideAdmittedProject = admittedProjectRoots.some(
+      (root) => path !== root && isPathInsideBoundary(path, root)
+    );
+    const insideExtraRoot = extraRoots.some((root) => isPathInsideBoundary(path, root));
     if (
       isPathInsideBoundary(managedRoot, path) ||
       rows.some((row) => isPathInsideBoundary(row.root, path)) ||
       (isPathInsideBoundary(path, managedRoot) && owners.length !== 1) ||
-      (isPathInsideBoundary(path, appDataRoot) &&
-        owners.length === 0 &&
-        !scratchRoots.some((root) => path !== root && isPathInsideBoundary(path, root)))
+      (isPathInsideBoundary(path, appDataRoot) && owners.length === 0 && !insideAllowedScratch) ||
+      (owners.length === 0 &&
+        !insideAllowedScratch &&
+        !insideDialogGrant &&
+        !insideAdmittedProject &&
+        !insideExtraRoot)
     )
       deny();
     for (const owner of owners) {
+      if (options?.allowMocloKitDefinitions && isProjectMocloKitDefinitionPath(owner.root, path))
+        continue;
+      if (options?.allowAppProjectRecords && isAppProjectRecordPath(owner.root, path)) continue;
       for (const protectedPath of projectProtectedPaths(owner.root)) {
         const canonical = workspaceMutationRootIdentity(protectedPath);
         if (isPathInsideBoundary(path, canonical) || isPathInsideBoundary(canonical, path)) deny();

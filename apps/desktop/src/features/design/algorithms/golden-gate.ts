@@ -87,11 +87,15 @@ export function computeGoldenGateJunctions(
   regions: DesignRegion[],
   topology: 'linear' | 'circular',
   spacers: DesignSpacer[] = [],
-  enzyme: GoldenGateEnzyme = 'BsaI'
+  enzyme: GoldenGateEnzyme = 'BsaI',
+  offsetOverrides?: ReadonlyMap<number, number>
 ): GoldenGateJunction[] {
   const composedSequence = getComposedSequence(regions, spacers);
   const junctions = identifyJunctions(regions, topology, spacers);
   const usedOverhangs = new Set<string>();
+  const overhangLength = ENZYME_SPECS[enzyme].overhangLength;
+  const halfLeft = Math.floor(overhangLength / 2);
+  const placeholderOverhang = 'N'.repeat(overhangLength);
 
   return junctions.map((junction) => {
     const leftRegion = regions[junction.leftRegionIndex];
@@ -114,7 +118,7 @@ export function computeGoldenGateJunctions(
       const rightUpstream = rightRegion.rdOverhangs?.upstream ?? '';
 
       if (leftDownstream !== rightUpstream) {
-        overhang = leftDownstream || rightUpstream || 'NNNN';
+        overhang = leftDownstream || rightUpstream || placeholderOverhang;
         rdMismatchError = `Overhang mismatch: left RD ends with ${leftDownstream || '(none)'} but right RD starts with ${rightUpstream || '(none)'}`;
       } else {
         overhang = leftDownstream;
@@ -123,24 +127,24 @@ export function computeGoldenGateJunctions(
         rdSpacerError =
           'Spacer sequence between two restriction digest fragments cannot be encoded without a PCR/synthetic fragment';
       }
-      offset = +2;
+      offset = halfLeft;
       source = { type: 'rd-fixed', fromRegionIndex: junction.leftRegionIndex };
     } else if (leftIsRD) {
-      overhang = leftRegion.rdOverhangs?.downstream ?? 'NNNN';
-      offset = 2 - junction.spacerLength;
+      overhang = leftRegion.rdOverhangs?.downstream ?? placeholderOverhang;
+      offset = halfLeft - junction.spacerLength;
       source = { type: 'pcr-matched-rd', matchedRegionIndex: junction.leftRegionIndex };
     } else if (rightIsRD) {
-      overhang = rightRegion.rdOverhangs?.upstream ?? 'NNNN';
-      offset = +2;
+      overhang = rightRegion.rdOverhangs?.upstream ?? placeholderOverhang;
+      offset = halfLeft;
       source = { type: 'pcr-matched-rd', matchedRegionIndex: junction.rightRegionIndex };
     } else {
-      offset = 0;
+      offset = offsetOverrides?.get(junction.index) ?? 0;
       source = { type: 'pcr-designed' };
 
       const seqLen = composedSequence.length;
-      const overhangStart = junction.position - 2 + offset;
+      const overhangStart = junction.position - halfLeft + offset;
       let extractedOverhang = '';
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < overhangLength; i++) {
         const pos = (((overhangStart + i) % seqLen) + seqLen) % seqLen;
         extractedOverhang += composedSequence[pos];
       }
@@ -164,12 +168,12 @@ export function computeGoldenGateJunctions(
       }
     }
 
-    const overhangStart = junction.position - 2 + offset;
-    const overhangEnd = overhangStart + 4;
+    const overhangStart = junction.position - halfLeft + offset;
+    const overhangEnd = overhangStart + overhangLength;
 
     if (leftIsRD || rightIsRD) {
       let assembledWindow = '';
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < overhangLength; i++) {
         const position = overhangStart + i;
         if (topology === 'linear' && (position < 0 || position >= composedSequence.length)) {
           assembledWindow = '';
@@ -389,6 +393,7 @@ function computeForwardGoldenGateCognateLengths(params: {
     return { cognateOverhangLength: 0, synthetic4bpSpacerLength: 0 };
   }
   const { overhangStart, overhangEnd, junctionPosition } = leftJunction;
+  const overhangLength = Math.max(0, overhangEnd - overhangStart);
   const isOriginSpanning = junctionPosition >= seqLen && regionPos.start === 0;
   const leftSpacerLen =
     leftJunctionIdx !== null ? (spacerLengthByJunction.get(leftJunctionIdx) ?? 0) : 0;
@@ -396,12 +401,12 @@ function computeForwardGoldenGateCognateLengths(params: {
   let synthetic4bpSpacerLength = 0;
   if (isOriginSpanning) {
     if (overhangEnd > seqLen) {
-      cognateOverhangLength = Math.min(4, overhangEnd % seqLen);
+      cognateOverhangLength = Math.min(overhangLength, overhangEnd % seqLen);
     }
   } else if (overhangStart >= junctionPosition) {
-    cognateOverhangLength = 4;
+    cognateOverhangLength = overhangLength;
   } else if (overhangEnd > junctionPosition) {
-    cognateOverhangLength = Math.min(4, overhangEnd - junctionPosition);
+    cognateOverhangLength = Math.min(overhangLength, overhangEnd - junctionPosition);
   }
   if (leftSpacerLen > 0 && overhangStart < junctionPosition) {
     const syntheticEnd = Math.min(overhangEnd, junctionPosition);
@@ -484,15 +489,16 @@ function computeReverseGoldenGateCognateLengths(params: {
     return { cognateOverhangLength: 0, synthetic4bpSpacerLength: 0 };
   }
   const { overhangStart, overhangEnd, junctionPosition } = rightJunction;
+  const overhangLength = Math.max(0, overhangEnd - overhangStart);
   const rightSpacerLen =
     rightJunctionIdx !== null ? (spacerLengthByJunction.get(rightJunctionIdx) ?? 0) : 0;
   const fragmentEnd = regionPos.end;
   let cognateOverhangLength = 0;
   let synthetic4bpSpacerLength = 0;
   if (overhangEnd <= fragmentEnd) {
-    cognateOverhangLength = 4;
+    cognateOverhangLength = overhangLength;
   } else if (overhangStart < fragmentEnd) {
-    cognateOverhangLength = Math.min(4, fragmentEnd - overhangStart);
+    cognateOverhangLength = Math.min(overhangLength, fragmentEnd - overhangStart);
   }
   if (rightSpacerLen > 0) {
     const intersectStart = Math.max(overhangStart, regionPos.end);

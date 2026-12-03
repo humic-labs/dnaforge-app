@@ -9,7 +9,7 @@ import {
 import type { LegacyMigrationFastaRead } from '../../../shared/legacy-migration-read';
 import { readLegacyMigrationFastaSource } from '../../../services/legacy-migration-fasta-read';
 import { parseFastaAminoAcidSequence } from '../../../shared/amino-acid-sequence';
-import { ProteinResidueTrack } from '../../proteins/public/components/ProteinResidueTrack';
+import { ProteinResidueTrack } from '../../proteins/components/ProteinResidueTrack';
 import {
   commitReadableContent,
   failReadableContent,

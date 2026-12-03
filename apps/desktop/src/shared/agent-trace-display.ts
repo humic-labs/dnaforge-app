@@ -25,6 +25,7 @@ type FaultKind =
 type PublicFields = {
   title: UserMessage;
   status?: UserMessage;
+  textDelta?: boolean;
   visibility?: 'chat' | 'diagnostic';
   details?: PublicActionDetail[];
   toolNames?: readonly string[];
@@ -87,6 +88,7 @@ export function publicAgentTraceDisplay(
   const fields = {
     title,
     ...(statusKey ? { status: userMessage(statusKey) } : {}),
+    ...(display.textDelta ? { textDelta: true } : {}),
     ...(display.visibility ? { visibility: display.visibility } : {}),
   };
   switch (display.kind) {

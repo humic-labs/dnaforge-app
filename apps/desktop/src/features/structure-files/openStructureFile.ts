@@ -1,14 +1,14 @@
 import { structureCoordinateScores } from '../page/public/embeds/structure3d/structureScoreState';
-import { useCanvasStore } from '../canvas/public/store';
-import type { TabLoadStatus } from '../canvas/public/types';
-import { presentDocument } from '../canvas/public/present-document';
+import { useCanvasStore } from '../canvas/store';
+import type { TabLoadStatus } from '../canvas/types';
+import { presentDocument } from '../canvas/present-document';
 import {
   cancelledDocumentOpen,
   presentedTabId,
   type DocumentOpenResult,
   type OpenStrategy,
-} from '../canvas/public/document-presentation';
-import { useOversizedDialogStore } from '../sequence/public/oversized-dialog-store';
+} from '../canvas/document-presentation';
+import { useOversizedDialogStore } from '../sequence/oversized-dialog-store';
 import { platform } from '../../platform';
 import {
   findWorkspaceRootForPath,
@@ -17,16 +17,17 @@ import {
   registerWorkspaceFile,
 } from '../../db/workspace-catalog';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { documentReadError } from '../../shared/document-read-failure';
 import { HARD_CAP_BYTES, SOFT_WARN_BYTES } from '../../shared/oversized-guard';
 import { getStructureFileFormat, type StructureFileFormat } from '../../utils/fileTypes';
 import type {
   Structure3dAttrs,
   StructureCoordinateArtifactRef,
-} from '../page/public/embeds/structure3d/types';
+} from '../page/embeds/structure3d/types';
 import {
   createCoordinateOnlyStructureViewIdentity,
   createUnavailableCoordinateViewId,
-} from '../structure-drawer/public/utils/structure-view-identity';
+} from '../structure-drawer/utils/structure-view-identity';
 import {
   clearStructureFileSnapshotsForTests,
   registerStructureFileSnapshot,
@@ -447,6 +448,14 @@ async function openStructureFileOnce(
         format,
         'error'
       );
+    }
+    if (!getActiveOptions()) return cancelledDocumentOpen();
+    try {
+      const { readLooseCoordinateModel } = await import('../../shared/loose-coordinate-reader');
+      await readLooseCoordinateModel(data, format);
+    } catch (error) {
+      if (!getActiveOptions()) return cancelledDocumentOpen();
+      return { status: 'failed', message: documentReadError(error).message };
     }
     if (!getActiveOptions()) return cancelledDocumentOpen();
     const coordinateDigestSha256 = await digestStructureData(data);

@@ -10,8 +10,8 @@ import {
   type SavedTrackView,
 } from '../../shared/track-view';
 import { useToastStore } from '../../stores/toast-store';
-import type { Tab } from '../canvas/public/types';
-import { useCanvasStore } from '../canvas/public/store';
+import type { Tab } from '../canvas/types';
+import { useCanvasStore } from '../canvas/store';
 import {
   trackViewConfigurationKey,
   trackViewMatchesSavedConfiguration,

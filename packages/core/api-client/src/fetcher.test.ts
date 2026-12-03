@@ -7,7 +7,7 @@ import {
   resetApiClientConfigurationForTests,
   type ApiError,
 } from './fetcher';
-import { getJobJobsJobIdGet } from './generated/react-query';
+import { getJobJobsJobIdGet } from './generated/api';
 
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
@@ -237,9 +237,6 @@ describe('customFetch', () => {
         headers: expect.any(Headers),
       });
     });
-  });
-
-  describe('React Query signature', () => {
     it('strips caller session headers from generated request options', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
@@ -258,123 +255,6 @@ describe('customFetch', () => {
       );
       const calledHeaders = mockFetch.mock.calls[0][1].headers as Headers;
       expect(calledHeaders.get('X-DNAForge-Session')).toBeNull();
-    });
-
-    it('makes request with config object', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'content-type': 'application/json' }),
-        json: () => Promise.resolve({ items: [] }),
-      });
-
-      const result = await customFetch({
-        url: '/api/items',
-        method: 'GET',
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:8000/api/items',
-        expect.objectContaining({
-          method: 'GET',
-        })
-      );
-      expect(result).toEqual({
-        data: { items: [] },
-        status: 200,
-        headers: expect.any(Headers),
-      });
-    });
-
-    it('serializes data to JSON body', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'content-type': 'application/json' }),
-        json: () => Promise.resolve({ success: true }),
-      });
-
-      await customFetch({
-        url: '/api/items',
-        method: 'POST',
-        data: { name: 'test', count: 5 },
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:8000/api/items',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ name: 'test', count: 5 }),
-        })
-      );
-    });
-
-    it('serializes query params from config object', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'content-type': 'application/json' }),
-        json: () => Promise.resolve({ items: [] }),
-      });
-
-      await customFetch({
-        url: '/api/items?existing=true',
-        method: 'GET',
-        params: {
-          query: 'alpha beta',
-          missing: undefined,
-          empty: null,
-          tags: ['one', 'two'],
-        },
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:8000/api/items?existing=true&query=alpha+beta&empty=null&tags=one&tags=two',
-        expect.objectContaining({
-          method: 'GET',
-        })
-      );
-    });
-
-    it('passes signal for cancellation', async () => {
-      const controller = new AbortController();
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'content-type': 'application/json' }),
-        json: () => Promise.resolve({}),
-      });
-
-      await customFetch({
-        url: '/api/items',
-        method: 'GET',
-        signal: controller.signal,
-      });
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:8000/api/items',
-        expect.objectContaining({
-          signal: controller.signal,
-        })
-      );
-    });
-
-    it('passes custom headers', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'content-type': 'application/json' }),
-        json: () => Promise.resolve({}),
-      });
-
-      await customFetch({
-        url: '/api/items',
-        method: 'GET',
-        headers: { Authorization: 'Bearer token123' },
-      });
-
-      const calledHeaders = mockFetch.mock.calls[0][1].headers as Headers;
-      expect(calledHeaders.get('Authorization')).toBe('Bearer token123');
     });
   });
 

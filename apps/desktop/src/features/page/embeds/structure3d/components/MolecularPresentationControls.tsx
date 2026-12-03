@@ -336,13 +336,21 @@ export function MolecularPresentationControls({
         timer = setTimeout(check, 180);
       }
     };
+    const recheck = () => {
+      clearTimeout(timer);
+      timer = setTimeout(check, 180);
+    };
     check();
     const sub = plugin.canvas3d?.camera.stateChanged.subscribe(schedule);
     const draw = plugin.canvas3d?.didDraw?.subscribe(schedule);
+    const restyled = attrs.molViewSpec
+      ? undefined
+      : plugin.state?.data.events.changed.subscribe(recheck);
     return () => {
       clearTimeout(timer);
       sub?.unsubscribe();
       draw?.unsubscribe();
+      restyled?.unsubscribe();
     };
   }, [
     plugin,
@@ -395,7 +403,7 @@ export function MolecularPresentationControls({
     setError(null);
     setWarning(null);
     try {
-      const { handleMolSaveView } = await import('../../../../agent-bridge/public/structure-tools');
+      const { handleMolSaveView } = await import('../../../../agent-bridge/structure-tools/index');
       const result = await handleMolSaveView(
         {
           structureViewId: structureId,
@@ -475,14 +483,14 @@ export function MolecularPresentationControls({
       let snapshot = base;
       let documentReference = (
         await (
-          await import('../../../../molecular-documents/public/services')
+          await import('../../../../molecular-documents/services')
         ).inspectMolecularDocumentBinding(
           useStructure3dStore.getState().expandedStructures[structureId]?.data ?? attrs
         )
       ).documentReference;
       if (!snapshot || !matchesCurrentView(snapshot.view, 'capture-current', true)) {
         const { handleMolSaveView } =
-          await import('../../../../agent-bridge/public/structure-tools');
+          await import('../../../../agent-bridge/structure-tools/index');
         const result = await handleMolSaveView({
           structureViewId: structureId,
           title,

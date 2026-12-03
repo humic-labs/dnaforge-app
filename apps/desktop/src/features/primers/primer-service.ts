@@ -2,8 +2,8 @@ import { createPrimerApplicationOwner } from '../../shared/primer-artifacts/prim
 import * as artifacts from './primer-artifact-service';
 import { getCatalogFilesForEntity } from '../../db/workspace-catalog';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
-import { buildFileDnaSequenceRef } from '../lims/public/dna-sequence';
-import { queryLimsEntities } from '../lims/public/operations';
+import { buildFileDnaSequenceRef } from '../lims/dna-sequence';
+import { queryLimsEntities } from '../lims/operations';
 import { platform } from '../../platform';
 import { primerTmCalculationService } from './primer-tm-service';
 import { generateCatalogNumber } from './auto-numbering';

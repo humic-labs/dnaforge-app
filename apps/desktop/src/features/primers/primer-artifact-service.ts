@@ -1,14 +1,14 @@
 import { primerRecoveryServices } from '../../services/primer-recovery-services';
 import { scientificArtifactPort } from '../../services/scientific-artifact-port';
 import { platform } from '../../platform';
-import { buildFileDnaSequenceRef, buildInlineDnaSequenceRef } from '../lims/public/dna-sequence';
+import { buildFileDnaSequenceRef, buildInlineDnaSequenceRef } from '../lims/dna-sequence';
 import {
   archiveLimsEntity,
   queryLimsEntities,
   registerLimsEntity,
   restoreLimsEntity,
   updateLimsEntity,
-} from '../lims/public/operations';
+} from '../lims/operations';
 import { generateCatalogNumber } from './auto-numbering';
 import { gitCommitPaths, gitStatus, isGitRepo } from '../workspace/public/git';
 import { cooperateWithRendererInteraction } from '../../lib/renderer-interaction-activity';
@@ -22,7 +22,7 @@ import {
   registerCatalogEntity,
 } from '../../db/workspace-catalog';
 import { primerTmCalculationService } from './primer-tm-service';
-import { resolveSequenceDocumentById } from '../sequence/public/sequence-document-repository';
+import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import { createPrimerArtifactOwner } from './primer-artifact-owner';
 export * from './primer-artifact-owner';

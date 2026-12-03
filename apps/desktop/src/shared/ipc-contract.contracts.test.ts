@@ -48,7 +48,14 @@ vi.mock('electron', () => ({
   webUtils: { getPathForFile: vi.fn(() => '') },
 }));
 
-import { awaitReply, createClient, handleGroup, sendRendererIpc } from './ipc-contract';
+import {
+  awaitReply,
+  createClient,
+  handleGroup,
+  mainIpc,
+  sendRendererIpc,
+  setTrustedIpcSenderValidator,
+} from './ipc-contract';
 import { entityNavigationContract } from './ipc/entity-navigation.contract';
 import { contractEntries, defineGroup, event, invoke, reply, send } from './ipc/contract';
 import { remoteHostsContract } from './ipc/remote-hosts.contract';
@@ -73,6 +80,7 @@ const demo = defineGroup('demo', {
 });
 
 afterEach(() => {
+  setTrustedIpcSenderValidator(null);
   electron.handlers.clear();
   electron.mainListeners.clear();
   electron.rendererListeners.clear();
@@ -228,7 +236,7 @@ describe('handleGroup', () => {
       report,
     });
     expect([...electron.handlers.keys()].sort()).toEqual(['demo:pair', 'demo:query']);
-    expect(electron.mainListeners.get('demo:reported')?.has(report)).toBe(true);
+    expect(electron.mainListeners.get('demo:reported')?.size).toBe(1);
 
     dispose();
     dispose();
@@ -236,6 +244,49 @@ describe('handleGroup', () => {
     expect(electron.mainListeners.get('demo:reported')?.size).toBe(0);
     expect(electron.ipcMain.removeHandler).toHaveBeenCalledTimes(2);
     expect(electron.ipcMain.removeListener).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects subframe and untrusted senders on handleGroup and mainIpc handlers', async () => {
+    const report = vi.fn();
+    handleGroup(demo, {
+      query: (_event, input) => input.kind ?? 'all',
+      pair: (_event, left, right) => `${left}${right}`,
+      probe: null,
+      report,
+    });
+    mainIpc.handle('app:getVersion', () => '1.0.0');
+
+    const mainFrame = { url: 'file:///app/renderer/index.html' };
+    const subFrame = { url: 'about:srcdoc' };
+    const mainEvent = { sender: { mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+    const subEvent = { sender: { mainFrame, isDestroyed: () => false }, senderFrame: subFrame };
+
+    await expect(electron.handlers.get('demo:pair')!(mainEvent, 'a', 'b')).resolves.toBe('ab');
+    await expect(electron.handlers.get('demo:pair')!(subEvent, 'a', 'b')).rejects.toThrow(
+      /main frame/i
+    );
+    expect(() => electron.handlers.get('app:getVersion')!(subEvent)).toThrow(/main frame/i);
+
+    for (const listener of electron.mainListeners.get('demo:reported') ?? []) {
+      listener(subEvent, true);
+      listener(mainEvent, false);
+    }
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(mainEvent, false);
+
+    setTrustedIpcSenderValidator((event) => event.senderFrame?.url === 'https://trusted.local/');
+    await expect(electron.handlers.get('demo:pair')!(mainEvent, 'a', 'b')).rejects.toThrow(
+      /untrusted sender/i
+    );
+    expect(() => electron.handlers.get('app:getVersion')!(mainEvent)).toThrow(/untrusted sender/i);
+
+    const trustedFrame = { url: 'https://trusted.local/' };
+    const trustedEvent = {
+      sender: { mainFrame: trustedFrame, isDestroyed: () => false },
+      senderFrame: trustedFrame,
+    };
+    await expect(electron.handlers.get('demo:pair')!(trustedEvent, 'x', 'y')).resolves.toBe('xy');
+    expect(electron.handlers.get('app:getVersion')!(trustedEvent)).toBe('1.0.0');
   });
 });
 

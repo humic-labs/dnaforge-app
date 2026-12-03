@@ -1,5 +1,5 @@
 import { TRACK_DEFAULT_COLORS } from '@waypoint/sequence-utils';
-import { SEQUENCE_LABEL_FONT_FAMILY } from '@waypoint/platform';
+import { SEQUENCE_LABEL_FONT_FAMILY } from '@waypoint/sequence-utils/rendering';
 import {
   Container,
   Buffer as PixiBuffer,

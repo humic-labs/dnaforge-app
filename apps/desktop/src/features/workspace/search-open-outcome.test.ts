@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogEntityOpenReceipt } from '../page/public/native-entity-links';
-import type { DocumentContentState } from '../canvas/public/document-presentation';
+import type { DocumentContentState } from '../canvas/document-presentation';
 import type { WorkflowOperation } from '../../shared/workflow-operation';
 import { settleCatalogSearchOpen } from './search-open-outcome';
 

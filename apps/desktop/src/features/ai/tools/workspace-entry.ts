@@ -1,8 +1,8 @@
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { platform } from '../../../platform';
 import { resolveMultiRootPath } from './path-utils';
-import { normalizePathForBoundary } from '../../../shared/path-boundary';
-import { inspectFileLifecycle } from '../../workspace/public/file-lifecycle-commands';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { inspectFileLifecycle } from '../../workspace/file-lifecycle-commands';
 
 export function resolveWorkspaceEntry(
   folders: readonly WorkspaceFolder[],

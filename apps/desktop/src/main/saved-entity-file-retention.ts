@@ -1,11 +1,23 @@
 import type Database from 'better-sqlite3';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import { lstat, readdir } from 'node:fs/promises';
-import { isSavedEntityMember } from '../shared/catalog-file-kind';
-import { retainedEntityMessage } from '../shared/workspace-file-trash';
+import { lstat, readFile, readdir } from 'node:fs/promises';
+import { inferCatalogFileKind, isSavedEntityMember } from '../shared/catalog-file-kind';
+import {
+  retainedEntityMessage,
+  type DesignWorkingCopyRetirementRequest,
+} from '../shared/workspace-file-trash';
+import {
+  parseSequencePackageDocument,
+  sequencePackageMetaPaths,
+  type SequencePackageDocument,
+} from '../shared/sequence-package';
 import { nativeWorkspaceEntityPhysicalRoot } from '../shared/native-workspace-manifest';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
-import { readCatalogManifestSource, type CatalogSourceOwner } from './catalog-source-authority';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  findCatalogManifestEntity,
+  readCatalogManifestSource,
+  type CatalogSourceOwner,
+} from './catalog-source-authority';
 import { ScientificObjectStore, hasAcceptedScientificWorkspace } from './scientific-object-store';
 import {
   findKnownWorkspaceRoot,
@@ -19,7 +31,8 @@ function overlaps(a: string, b: string): boolean {
 export function workspaceEntityOwnsPath(
   db: Database.Database,
   root: string | null,
-  path: string
+  path: string,
+  exceptEntityId: string | null = null
 ): boolean {
   const target = workspaceMutationRootIdentity(path);
   const canonicalRoot = root && workspaceMutationRootIdentity(root);
@@ -32,25 +45,22 @@ export function workspaceEntityOwnsPath(
     throw new Error('RETENTION_OWNER_UNKNOWN: The project owner could not be verified.');
   const owner: CatalogSourceOwner | undefined = owners[0];
   const workspaceId = owner?.id ?? null;
-  const owns = (candidate: string, folder = false) => {
-    const physical = workspaceMutationRootIdentity(candidate);
-    return folder ? pathIsAtOrUnder(physical, target) : overlaps(target, physical);
-  };
+  const owns = (candidate: string) => overlaps(target, workspaceMutationRootIdentity(candidate));
   const bindings = db
     .prepare(
-      `SELECT f.path, f.workspace_id, f.relative_path, e.type FROM catalog_entity_files f
+      `SELECT f.path, f.workspace_id, f.relative_path, e.type, f.entity_id FROM catalog_entity_files f
        JOIN catalog_entities e ON e.id = f.entity_id WHERE (@id IS NULL OR f.workspace_id = @id OR f.workspace_id IS NULL)
-     UNION ALL SELECT r.source_path,r.workspace_id,NULL,'retained-source' FROM retained_file_source_revisions r
+     UNION ALL SELECT r.source_path,r.workspace_id,NULL,'retained-source',r.entity_id FROM retained_file_source_revisions r
        WHERE (@id IS NULL OR r.workspace_id=@id OR r.workspace_id IS NULL) AND r.status='committed'
          AND r.rowid=(SELECT latest.rowid FROM retained_file_source_revisions latest WHERE latest.workspace_id IS r.workspace_id
            AND latest.entity_id=r.entity_id AND latest.status='committed' ORDER BY latest.created_at DESC,latest.rowid DESC LIMIT 1)
-     UNION ALL SELECT substr(locator, 8), workspace_id, NULL, type FROM catalog_entities
+     UNION ALL SELECT substr(locator, 8), workspace_id, NULL, type, id FROM catalog_entities
        WHERE (@id IS NULL OR workspace_id = @id OR workspace_id IS NULL) AND locator LIKE 'file://%'
-     UNION ALL SELECT json_extract(origin_details, '$.artifactPath'), workspace_id, NULL, 'primer'
+     UNION ALL SELECT json_extract(origin_details, '$.artifactPath'), workspace_id, NULL, 'primer', id
        FROM primers WHERE (@id IS NULL OR workspace_id = @id) AND json_type(origin_details, '$.artifactPath') = 'text'
-     UNION ALL SELECT NULL, workspace_id, json_extract(fields, '$.artifact.relativePath'), kind
+     UNION ALL SELECT NULL, workspace_id, json_extract(fields, '$.artifact.relativePath'), kind, id
        FROM lims_entity WHERE (@id IS NULL OR workspace_id = @id) AND json_type(fields, '$.artifact.relativePath') = 'text'
-     UNION ALL SELECT json_extract(fields, '$.sequence.relPath'), json_extract(fields, '$.sequence.workspaceId'), NULL, kind
+     UNION ALL SELECT json_extract(fields, '$.sequence.relPath'), json_extract(fields, '$.sequence.workspaceId'), NULL, kind, id
        FROM lims_entity WHERE json_extract(fields, '$.sequence.mode') = 'file'
        AND json_type(fields, '$.sequence.relPath') = 'text'`
     )
@@ -59,15 +69,15 @@ export function workspaceEntityOwnsPath(
     workspace_id: number | null;
     relative_path: string | null;
     type: string;
+    entity_id: string;
   }[];
   if (
     bindings.some((row) => {
-      if (row.path && isAbsolute(row.path) && owns(row.path, row.type === 'folder')) return true;
+      if (row.type === 'folder' || row.entity_id === exceptEntityId) return false;
+      if (row.path && isAbsolute(row.path) && owns(row.path)) return true;
       if (!owner || row.workspace_id !== owner.id) return false;
       const relativePath = row.relative_path || row.path;
-      return (
-        relativePath !== null && owns(resolve(owner.path, relativePath), row.type === 'folder')
-      );
+      return relativePath !== null && owns(resolve(owner.path, relativePath));
     })
   )
     return true;
@@ -75,6 +85,8 @@ export function workspaceEntityOwnsPath(
   const manifest = readCatalogManifestSource(owner);
   if (
     manifest?.entities.some((entity) => {
+      if (exceptEntityId && findCatalogManifestEntity(owner, exceptEntityId, [entity]))
+        return false;
       const physical = nativeWorkspaceEntityPhysicalRoot(entity);
       return physical !== null && owns(join(owner.path, physical));
     })
@@ -155,4 +167,50 @@ export async function assertSystemTrashAllowed(db: Database.Database, path: stri
   for (const project of projects) await assertProjectTrashAllowed(db, project.id, project.path);
   if (root) await assertWorkspaceTreeCanEnterTrash(db, root, path);
   else if (workspaceEntityOwnsPath(db, null, path)) throw new Error(retainedEntityMessage);
+}
+
+async function readPublishedPackageDocument(
+  packageRoot: string
+): Promise<SequencePackageDocument | null> {
+  for (const metaPath of sequencePackageMetaPaths(packageRoot)) {
+    try {
+      return parseSequencePackageDocument(await readFile(metaPath, 'utf8'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return null;
+}
+
+export async function assertDesignWorkingCopyRetirementAllowed(
+  db: Database.Database,
+  request: DesignWorkingCopyRetirementRequest
+): Promise<void> {
+  const refuse = (reason: string) =>
+    new Error(`DESIGN_WORKING_COPY_RETAINED: ${reason} The working copy was kept.`);
+  const root = findKnownWorkspaceRoot(db, request.draftPath);
+  if (!root || findKnownWorkspaceRoot(db, request.packageRoot) !== root)
+    throw refuse('The design and its published construct must belong to one open project.');
+  if (
+    inferCatalogFileKind(request.draftPath) !== 'waypoint-design' ||
+    !(await lstat(request.draftPath)).isFile()
+  )
+    throw refuse('Only a design working-copy file can be retired.');
+  const target = workspaceMutationRootIdentity(request.draftPath);
+  const bindings = db
+    .prepare(
+      `SELECT path FROM catalog_entity_files
+       WHERE entity_id=? AND file_kind='waypoint-design' AND status='current'`
+    )
+    .all(request.designId) as { path: string }[];
+  if (!bindings.some((row) => workspaceMutationRootIdentity(row.path) === target))
+    throw refuse('The file is not the current working copy of this design.');
+  const published = await readPublishedPackageDocument(request.packageRoot);
+  if (
+    published?.id !== request.constructId ||
+    published.assembly?.accepted?.designId !== request.designId
+  )
+    throw refuse('The construct package was not published from this design.');
+  if (workspaceEntityOwnsPath(db, root, request.draftPath, request.designId))
+    throw new Error(retainedEntityMessage);
 }

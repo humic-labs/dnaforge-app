@@ -14,8 +14,8 @@ import {
   type SavedPrimerLinkOrigin,
   type SavedPrimerLinkState,
   type SourceAttachmentAgreement,
-} from '../design/public/saved-primer-links';
-import type { AssemblyTmContext } from '../junction-workbench/public/settings';
+} from '../design/saved-primer-links';
+import type { AssemblyTmContext } from '../junction-workbench/settings';
 
 export type AssemblyPrimerOligoStatus =
   | 'linked'

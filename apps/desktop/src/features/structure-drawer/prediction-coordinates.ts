@@ -2,12 +2,12 @@ import { CIF } from 'molstar/lib/mol-io/reader/cif';
 import { parsePDB } from 'molstar/lib/mol-io/reader/pdb/parser';
 import { trajectoryFromPDB } from 'molstar/lib/mol-model-formats/structure/pdb';
 import { trajectoryFromMmCIF } from 'molstar/lib/mol-model-formats/structure/mmcif';
-import { readEncodedPolymerChain } from '../page/public/embeds/structure3d/encodedPolymer';
-import { readVerifiedProteinChain } from '../page/public/embeds/structure3d/proteinComparison';
+import { readEncodedPolymerChain } from '../page/embeds/structure3d/utils/encodedPolymer';
+import { readVerifiedProteinChain } from '../page/embeds/structure3d/utils/proteinComparison';
 import {
   coordinateDigest,
   MOLECULAR_VIEW_MAX_COORDINATE_BYTES,
-} from '../page/public/embeds/structure3d/molecularView';
+} from '../page/embeds/structure3d/utils/molecularView';
 
 export async function readPredictionCoordinateModel(text: string, format: 'pdb' | 'cif') {
   if (!text || new TextEncoder().encode(text).byteLength > MOLECULAR_VIEW_MAX_COORDINATE_BYTES)

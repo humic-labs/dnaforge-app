@@ -9,7 +9,7 @@ export {
 import { executeTableModelCommand } from './table-model-commands';
 import type { useTableData } from './hooks/useTableData';
 import type { TableData } from './types';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 
 type Commands = ReturnType<typeof useTableData>;
 interface Control {

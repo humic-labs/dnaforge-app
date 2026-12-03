@@ -1,7 +1,7 @@
 import { platform } from '../platform';
 import { getCatalogEntityForFilePath } from '../db/workspace-catalog';
 import { findPrimerRegistryEntityId } from '../db/primer-reference-search';
-import type { LimsEntity } from '../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 
 export type EntityRegistryReference =
   | { kind: 'entity'; entityId: string }

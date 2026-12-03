@@ -1,1 +1,1 @@
-export * from '../../shared/primers/oligo-order-type';
+export * from '@waypoint/scientific-artifacts/shared/primers/oligo-order-type';

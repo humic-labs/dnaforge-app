@@ -8,7 +8,7 @@ import { EmbedWrapper } from '../components/EmbedWrapper';
 import { InlineSearch } from './components/InlineSearch';
 import { LazyLoadedViewer } from './components/LazyLoadedViewer';
 import { useStructure3dStore } from './store';
-import { useCanvasStore } from '../../../canvas/public/store';
+import { useCanvasStore } from '../../../canvas/store';
 import type { Structure3dAttrs } from './types';
 
 function useStableCallback<Args extends unknown[], R>(

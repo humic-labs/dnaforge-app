@@ -1,15 +1,4 @@
-import {
-  SEQUENCE_FONT_FAMILY,
-  CODON_FONT_WEIGHT,
-  CODON_OUTLINE_WIDTH,
-  CODON_CHEVRON_DEPTH_RATIO,
-  codonFontSize,
-  canvasCdsMetrics,
-  intronTickPitch,
-  intronTickAlpha,
-  TRANSCRIPT_INTRON_STYLE,
-  indexedCodonLettersVisible,
-} from '@waypoint/platform';
+import { SEQUENCE_FONT_FAMILY, CODON_FONT_WEIGHT, CODON_OUTLINE_WIDTH, CODON_CHEVRON_DEPTH_RATIO, codonFontSize, canvasCdsMetrics, intronTickPitch, intronTickAlpha, TRANSCRIPT_INTRON_STYLE, indexedCodonLettersVisible } from '@waypoint/sequence-utils/rendering';
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import {
   translateDnaCodon,

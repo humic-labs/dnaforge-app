@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openFileBrowserFile } from './open-file-browser-file';
-import { useCanvasStore } from '../features/canvas/public/store';
+import { useCanvasStore } from '../features/canvas/store';
 
 const state = vi.hoisted(() => ({ resolve: vi.fn(), toast: vi.fn() }));
 vi.mock('../features/sequence/sequence-package-product', () => ({

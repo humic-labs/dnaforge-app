@@ -11,12 +11,24 @@ from pydantic import TypeAdapter, ValidationError
 
 from src.control_plane import ControlPlaneStore
 from src.managed_operation_agent_tools import managed_operation_tool_definitions
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
-from src.managed_pairwise_session_alignment import (
-    execute_managed_pairwise_session_alignment,
-)
 from src.operation_kinds import (
     PAIRWISE_SESSION_ALIGNMENT_OPERATION_KIND,
+)
+from src.operation_kinds.pairwise_session_alignment.audit import (
+    pairwise_session_alignment_audit_parameters,
+)
+from src.operation_kinds.pairwise_session_alignment.contract import (
+    MAX_PAIRWISE_QUERY_COUNT,
+    MAX_PAIRWISE_SEQUENCE_RESIDUES,
+    PairwiseSessionAlignmentInput,
+    PairwiseSessionAlignmentResult,
+    PairwiseSessionAlignmentSubmission,
+    PairwiseSessionAlignmentToolIdentity,
+    pairwise_session_alignment_input_revision,
+    prepare_pairwise_session_alignment_submission,
+)
+from src.operation_kinds.pairwise_session_alignment.executor import (
+    execute_managed_pairwise_session_alignment,
 )
 from src.operations import (
     ActorKind,
@@ -28,19 +40,7 @@ from src.operations import (
     OperationPrincipal,
     OperationState,
 )
-from src.pairwise_session_alignment_operation_audit import (
-    pairwise_session_alignment_audit_parameters,
-)
-from src.pairwise_session_alignment_operation_contract import (
-    MAX_PAIRWISE_QUERY_COUNT,
-    MAX_PAIRWISE_SEQUENCE_RESIDUES,
-    PairwiseSessionAlignmentInput,
-    PairwiseSessionAlignmentResult,
-    PairwiseSessionAlignmentSubmission,
-    PairwiseSessionAlignmentToolIdentity,
-    pairwise_session_alignment_input_revision,
-    prepare_pairwise_session_alignment_submission,
-)
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 from src.tools.alignment import AlignmentCanceled, AlignmentResult, MafftRuntime
 from tests.managed_operation_kinds import bind_test_executors
 
@@ -243,7 +243,7 @@ async def test_executor_preserves_query_identity_and_forwards_cooperative_cancel
         return _alignment_result(prepared.input)
 
     monkeypatch.setattr(
-        "src.managed_pairwise_session_alignment._execute_pairwise_alignment",
+        "src.operation_kinds.pairwise_session_alignment.executor._execute_pairwise_alignment",
         controlled_pairwise,
     )
     cancel_event = threading.Event()
@@ -299,7 +299,7 @@ async def test_executor_is_atomic_and_drains_siblings_after_one_query_fails(
             sibling_settled.set()
 
     monkeypatch.setattr(
-        "src.managed_pairwise_session_alignment._execute_pairwise_alignment",
+        "src.operation_kinds.pairwise_session_alignment.executor._execute_pairwise_alignment",
         controlled_pairwise,
     )
     cancel_event = threading.Event()
@@ -408,7 +408,7 @@ def managed_tool_runtime(monkeypatch: pytest.MonkeyPatch) -> MafftRuntime:
     """Controlled tool identity for tests whose scientific executor is mocked."""
     runtime = MafftRuntime("/test-only/mafft", {"MAFFT_BINARIES": "/test-only/libexec"})
     monkeypatch.setattr(
-        "src.managed_pairwise_session_alignment.resolve_mafft_runtime", lambda: runtime
+        "src.operation_kinds.pairwise_session_alignment.executor.resolve_mafft_runtime", lambda: runtime
     )
 
     async def version(actual, *, deadline, cancel_event):
@@ -417,7 +417,7 @@ def managed_tool_runtime(monkeypatch: pytest.MonkeyPatch) -> MafftRuntime:
         return "v7.526 (2024/Apr/26)"
 
     monkeypatch.setattr(
-        "src.managed_pairwise_session_alignment.read_mafft_version", version
+        "src.operation_kinds.pairwise_session_alignment.executor.read_mafft_version", version
     )
     return runtime
 
@@ -436,10 +436,10 @@ async def test_invalid_actual_version_never_starts_query_work(
         raise AssertionError("Invalid tool identity must not enter query execution")
 
     monkeypatch.setattr(
-        "src.managed_pairwise_session_alignment.read_mafft_version", invalid_version
+        "src.operation_kinds.pairwise_session_alignment.executor.read_mafft_version", invalid_version
     )
     monkeypatch.setattr(
-        "src.managed_pairwise_session_alignment._execute_pairwise_alignment",
+        "src.operation_kinds.pairwise_session_alignment.executor._execute_pairwise_alignment",
         must_not_align,
     )
     prepared = prepare_pairwise_session_alignment_submission(
@@ -460,7 +460,7 @@ async def test_version_probe_cancellation_preserves_owner_canceled_outcome(
         raise AlignmentCanceled("physically stopped")
 
     monkeypatch.setattr(
-        "src.managed_pairwise_session_alignment.read_mafft_version", canceled
+        "src.operation_kinds.pairwise_session_alignment.executor.read_mafft_version", canceled
     )
     prepared = prepare_pairwise_session_alignment_submission(
         _submission(key="version-cancel")
@@ -483,10 +483,10 @@ async def test_query_work_does_not_start_after_probe_consumes_total_budget(
         raise AssertionError("No query may be created after the request deadline")
 
     monkeypatch.setattr(
-        "src.managed_pairwise_session_alignment.read_mafft_version", exhausted
+        "src.operation_kinds.pairwise_session_alignment.executor.read_mafft_version", exhausted
     )
     monkeypatch.setattr(
-        "src.managed_pairwise_session_alignment._execute_pairwise_alignment",
+        "src.operation_kinds.pairwise_session_alignment.executor._execute_pairwise_alignment",
         must_not_align,
     )
     request = _request()

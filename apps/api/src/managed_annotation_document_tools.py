@@ -4,16 +4,19 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from .annotation_document_contract import (
+from .agent.native_document_dispatch import dispatch_native_document_command
+from .annotation.document_contract import (
     AnnotationDocumentSelection,
     AnnotationDocumentTarget,
 )
-from .annotation_document_responses import (
+from .annotation.document_responses import (
     AnnotationDocumentInspection,
     DocumentNotSaved,
     DocumentOutcomeUnresolved,
     DocumentSaved,
 )
+from .annotation.managed_document_actions import ManagedAnnotationDocumentActions
+from .annotation.managed_documents import ManagedAnnotationDocuments
 from .concurrency.renderer_bridge import RENDERER_TOOL_SPECS, _renderer_tool_spec
 from .concurrency.schema import DNAForgeTool, ToolHome
 from .concurrency.tool_errors import ToolExecutionFailure
@@ -23,8 +26,6 @@ from .concurrency.tool_registry import (
     ToolReplayPolicy,
     agent_tool_registry,
 )
-from .managed_annotation_document_actions import ManagedAnnotationDocumentActions
-from .managed_annotation_documents import ManagedAnnotationDocuments
 from .managed_operation_agent_tools import (
     _link_operation,
     _principal,
@@ -32,7 +33,6 @@ from .managed_operation_agent_tools import (
     _validate_input,
     managed_operation_audit_result,
 )
-from .native_document_dispatch import dispatch_native_document_command
 from .operations import ManagedOperationError
 
 

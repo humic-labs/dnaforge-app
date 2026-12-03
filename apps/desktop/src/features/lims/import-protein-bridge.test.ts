@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LimsImportPlan } from '../../shared/lims';
+import type { LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
 
 const mocks = vi.hoisted(() => ({
   recordProtein: vi.fn(),

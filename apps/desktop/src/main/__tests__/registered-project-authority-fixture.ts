@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import type { AgentProjectScope } from '../../shared/agent-project-scope';
-import { normalizePathForBoundary } from '../../shared/path-boundary';
+import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type {
   RegisteredProject,
   RegisteredProjectAuthority,

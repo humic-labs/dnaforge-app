@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { userMessage } from '@waypoint/user-messages';
+import { platform } from '../platform';
+import { isDesktopRuntime } from '../utils/environment';
 import { reportErrorForDisplay } from './error-details';
 
 export type StartupStage = 'fonts' | 'platform' | 'listeners' | 'shell' | 'workspace';
@@ -31,8 +33,10 @@ const stageGuidance: Record<StartupStage, string> = {
 
 async function saveThenReload(): Promise<void> {
   try {
-    const { saveAllUnsavedWork } = await import('../shared/dirty-reporter');
-    await saveAllUnsavedWork();
+    if (!isDesktopRuntime() || (await platform().startup.getState()).shellReady) {
+      const { saveAllUnsavedWork } = await import('../lib/dirty-reporter');
+      await saveAllUnsavedWork();
+    }
   } catch (error: unknown) {
     console.warn('[StartupSurface] Save before reload failed:', error);
   }

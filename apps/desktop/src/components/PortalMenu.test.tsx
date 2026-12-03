@@ -248,9 +248,11 @@ describe('PortalMenu', () => {
 function FocusHarness({
   onClose,
   role = 'menu',
+  searchOnly = false,
 }: {
   onClose: (reason: MenuCloseReason) => void;
   role?: 'menu' | 'dialog';
+  searchOnly?: boolean;
 }) {
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -274,11 +276,15 @@ function FocusHarness({
         role={role}
         data-testid="focus-menu"
       >
-        <button data-testid="focus-option" onClick={() => menu.activate('dialog')}>
+        <button
+          data-testid="focus-option"
+          tabIndex={searchOnly ? -1 : undefined}
+          onClick={() => menu.activate('dialog')}
+        >
           Open dialog
         </button>
         <input aria-label="Search actions" />
-        {role === 'dialog' && <input aria-label="Additional details" />}
+        {role === 'dialog' && !searchOnly && <input aria-label="Additional details" />}
       </PortalMenu>
       {dialogOpen && (
         <div role="dialog">
@@ -327,6 +333,56 @@ describe('PortalMenu close focus', () => {
     expect(onClose).toHaveBeenCalledExactlyOnceWith('tab');
     expect(restore).not.toHaveBeenCalled();
   });
+
+  it('keeps dialog Shift+Tab native between fields', () => {
+    const onClose = vi.fn();
+    render(<FocusHarness onClose={onClose} role="dialog" />);
+    openFocusMenu();
+    const details = screen.getByRole('textbox', { name: 'Additional details' });
+    act(() => details.focus());
+    const tab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    fireEvent(details, tab);
+    expect(tab.defaultPrevented).toBe(false);
+    expect(screen.getByTestId('focus-menu')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { field: 'Additional details', searchOnly: false, shiftKey: false, destination: 'after-menu' },
+    { field: 'Open dialog', searchOnly: false, shiftKey: true, destination: 'before-menu' },
+    { field: 'Search actions', searchOnly: true, shiftKey: false, destination: 'after-menu' },
+    { field: 'Search actions', searchOnly: true, shiftKey: true, destination: 'before-menu' },
+  ])(
+    'moves Tab out of a dialog from $field (shift=$shiftKey) to $destination',
+    async ({ field, searchOnly, shiftKey, destination }) => {
+      const onClose = vi.fn();
+      render(<FocusHarness onClose={onClose} role="dialog" searchOnly={searchOnly} />);
+      const { trigger } = openFocusMenu();
+      const restore = vi.spyOn(trigger, 'focus');
+      const source = screen.getByRole(field === 'Open dialog' ? 'button' : 'textbox', {
+        name: field,
+      });
+      act(() => source.focus());
+      const tab = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      fireEvent(source, tab);
+      expect(tab.defaultPrevented).toBe(true);
+      await act(async () => {});
+      expect(screen.getByTestId(destination)).toHaveFocus();
+      expect(screen.queryByTestId('focus-menu')).not.toBeInTheDocument();
+      expect(restore).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledExactlyOnceWith('tab');
+    }
+  );
 
   it.each([' ', 'ArrowLeft', 'ArrowRight', 'Home', 'End'])(
     'preserves native text editing for %j bubbling from a search input',

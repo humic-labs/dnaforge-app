@@ -1,0 +1,2086 @@
+{
+  "schemaVersion": 1,
+  "providerToolNames": {
+    "workspace.gitStatus": "workspace_git_status",
+    "external.fetch": "external_fetch",
+    "external.xref": "external_xref",
+    "operations.annotation.inspect": "operations_annotation_inspect",
+    "operations.annotation.apply": "operations_annotation_apply",
+    "operations.genome-indexing.start": "operations_genome_indexing_start",
+    "operations.track-registration.start": "operations_track_registration_start",
+    "operations.alignment-coverage-preparation.start": "operations_alignment_coverage_preparation_start",
+    "operations.alignment-index-preparation.start": "operations_alignment_index_preparation_start",
+    "operations.variant-source-preparation.start": "operations_variant_source_preparation_start",
+    "assembly.listEditableFields": "assembly_list_editable_fields",
+    "assembly.setEditableField": "assembly_set_editable_field",
+    "compute.listProviders": "compute_listProviders",
+    "compute.listTools": "compute_listTools",
+    "compute.getSchema": "compute_getSchema",
+    "compute.validate": "compute_validate",
+    "compute.estimate": "compute_estimate",
+    "compute.submit": "compute_submit",
+    "compute.status": "compute_status",
+    "compute.cancel": "compute_cancel",
+    "compute.importResult": "compute_importResult"
+  },
+  "historyPolicy": {
+    "defaultMode": "inspect-only",
+    "tools": {
+      "open_tab": { "mode": "reactivate", "handler": "open-tab", "label": "Show" },
+      "highlight_range": { "mode": "reactivate", "handler": "highlight-range", "label": "Show" }
+    }
+  },
+  "tools": [
+    {
+      "name": "app_views",
+      "shape": "viz-tab-action",
+      "effects": ["read-only", "ui-bound", "mutating"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["modify-tabs", "write-workspace"],
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "notebook_document",
+      "shape": "app-action",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace", "create-entity"],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "workspace_projects",
+      "shape": "data-service",
+      "effects": ["read-only", "mutating", "ui-bound"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace", "modify-tabs", "create-entity"],
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "workspace_files",
+      "shape": "data-service",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace"],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "file_document",
+      "shape": "data-service",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace", "read-sequences"],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "list_files",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "read_file",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "when-workspace-file",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "search_skills",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_file_changes",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "open_terminal",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "open_tab",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "close_tab",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_remote_hosts",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "manage_remote_host",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["modify-settings"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "report_app_feedback",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["submit-feedback"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_external_agent_access",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "configure_external_agent_access",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["manage-agent-access"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "import_entities",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["edit-primers"],
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_workspace",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "observe_app_state",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "workspace.gitStatus",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "external.fetch",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["external-fetch:annotation"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "external.xref",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["external-fetch:xref-resolution"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_selection_bases",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "when-ref-id",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "highlight_range",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "inspect_annotation_output",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "apply_annotation_output",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "operations.annotation.inspect",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["operations.read", "read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "operations.annotation.apply",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": [
+        "operations.read",
+        "read-workspace",
+        "read-sequences",
+        "write-workspace"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "operations.genome-indexing.start",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["operations.start", "read-workspace", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "operations.track-registration.start",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["operations.start", "read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "operations.alignment-coverage-preparation.start",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["operations.start", "read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "operations.alignment-index-preparation.start",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["operations.start", "read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "operations.variant-source-preparation.start",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["operations.start", "read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "read_pdf",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_protocol_from_pdf",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity", "edit-protocols"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "capture_paper_source",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "capture_paper_url",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity", "external-fetch:paper"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "record_paper_reference_trace",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_paper_reference_graph",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_protocol_candidate",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity", "edit-protocols"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_protocol_candidates",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "select_protocol_candidate",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-protocols"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "preview_finalize_paper_protocol",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "finalize_paper_protocol",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "finalize-protocol"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "reopen_paper_protocol",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-protocols"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "revise_protocol_step",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-protocols"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "open_protocol_review",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["read-workspace", "modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "configure_primer_tm",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["modify-settings"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_primer_tm_config",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_design",
+      "shape": "app-action",
+      "effects": ["mutating", "ui-bound"],
+      "required_capabilities": ["create-entity", "modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "add_design_region",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["create-entity", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "draft_design_assembly",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["create-entity"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "plan_design_regions",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "design_primers",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["external-compute:tm"],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "save_designed_primer",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity", "edit-primers"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "list_oligo_modifications",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_primer",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity", "edit-primers"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "update_primer",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-primers"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "add_primer_binding",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "edit-primers"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "update_primer_binding",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "edit-primers"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_primer",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_design",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_construct_lineage",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_accepted_assembly",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "list_historical_assembly_components",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "inspect_historical_assembly_stage_target",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "preview_historical_assembly_component_stage",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "stage_historical_assembly_components",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": [
+        "read-workspace",
+        "read-sequences",
+        "write-workspace",
+        "edit-assembly"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "preview_finalize_design_assembly",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "finalize_design_assembly",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": [
+        "read-workspace",
+        "read-sequences",
+        "write-workspace",
+        "finalize-assembly"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "reopen_accepted_assembly",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": [
+        "read-workspace",
+        "read-sequences",
+        "create-entity",
+        "edit-assembly",
+        "write-workspace"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "set_junction_spacer",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "set_golden_gate_schema",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_moclo_factory",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "list_moclo_schemas",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "save_moclo_schema",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_moclo_kit",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "save_moclo_kit",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "set_moclo_factory_stage",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "apply_moclo_schema",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "search_moclo_parts",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "virtual_digest",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "place_digest_fragment",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "set_primer_pbs_length",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "set_primer_overhang_length",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "set_golden_gate_offset",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "set_pcr_polymerase",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "remove_design_region",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "reorder_design_regions",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "plan_overhang_optimization",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "apply_overhang_optimization",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "assembly.listEditableFields",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "assembly.setEditableField",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "sequence_data_layers",
+      "shape": "app-action",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["create-entity", "write-workspace"],
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "track_views",
+      "shape": "app-action",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "conditional_required_capabilities": [
+        "read-workspace",
+        "create-entity",
+        "write-workspace",
+        "external-fetch:annotation"
+      ],
+      "requiresWorkspace": false,
+      "conditionallyRequiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_reference",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["create-entity"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["read-workspace", "read-sequences"],
+      "requiresWorkspace": false,
+      "conditionallyRequiresWorkspace": true,
+      "workspaceGrounding": "when-existing-reference",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "inspect_indexed_current_view",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "inspect_reference_interval",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "set_indexed_current_view",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "add_indexed_bigwig_url",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs", "external-fetch:annotation"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "import_genome_sources",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["external-fetch:annotation", "read-workspace"],
+      "requiresWorkspace": false,
+      "conditionallyRequiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "configure_indexed_track",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compose_indexed_track_view",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs", "external-fetch:annotation"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "sequence_document",
+      "shape": "data-service",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace"],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "alignment_session",
+      "shape": "data-service",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace", "operations.start"],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_sequence_genetic_code",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "set_sequence_genetic_code",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "import_sequence",
+      "shape": "app-action",
+      "effects": ["mutating", "ui-bound"],
+      "required_capabilities": ["create-entity", "read-sequences", "modify-tabs"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["external-fetch:annotation"],
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "find_features",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_sequence",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_sequence_package_history",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "read_sequence_package_history_item",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "read_sequence_package_evidence_run",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "preview_sequence_package_restore",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "apply_sequence_package_restore",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "write-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["edit-assembly"],
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "preview_sequence_user_attachment_mutation",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "apply_sequence_user_attachment_mutation",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_sequence_changes",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "analyze_ngs_reads",
+      "shape": "app-action",
+      "effects": ["mutating", "ui-bound"],
+      "required_capabilities": [
+        "read-workspace",
+        "read-sequences",
+        "operations.start",
+        "create-entity",
+        "modify-tabs"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_ngs_analysis",
+      "shape": "app-action",
+      "effects": ["mutating", "ui-bound"],
+      "required_capabilities": ["read-workspace", "read-sequences", "create-entity", "modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "start_variant_calls",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "operations.start"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "import_variant_calls",
+      "shape": "app-action",
+      "effects": ["mutating", "ui-bound"],
+      "required_capabilities": ["read-workspace", "read-sequences", "modify-tabs", "create-entity"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_variant_analysis",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "inspect_variant_call",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": [
+        "read-workspace",
+        "read-sequences",
+        "modify-tabs",
+        "external-fetch:structure"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "analyze_clone",
+      "shape": "app-action",
+      "effects": ["mutating", "ui-bound"],
+      "required_capabilities": [
+        "read-workspace",
+        "read-sequences",
+        "create-entity",
+        "modify-tabs",
+        "operations.start"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_clone_analysis",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "create-entity"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "inspect_sequence_variant",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": [
+        "read-workspace",
+        "read-sequences",
+        "modify-tabs",
+        "external-fetch:structure"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "seq_list_annotations",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "selection_translate",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "when-ref-id",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "run_msa",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["operations.start", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "selection_reverse_complement",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "when-ref-id",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "selection_restriction_sites",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "when-ref-id",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "selection_gc_profile",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "when-ref-id",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "selection_find_orfs",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "when-ref-id",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_save_to_notebook",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_align_structures",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_show_interaction_context",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_protein",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_open_drawer",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": [
+        "read-sequences",
+        "modify-tabs",
+        "external-fetch:annotation",
+        "external-fetch:xref-resolution",
+        "external-fetch:structure"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_open_tab",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["read-workspace", "external-fetch:structure"],
+      "requiresWorkspace": false,
+      "conditionallyRequiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_activate_view",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_list_structures",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_get_state",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_get_scene",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "protein_get_context",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["external-fetch:annotation"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_save_view",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "write-workspace", "create-entity"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "color_variant_protein",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["read-workspace", "read-sequences", "modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "manage_protein_structures",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["read-workspace", "read-sequences", "modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_apply_measurement",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_structures",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_data",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["read-workspace"],
+      "requiresWorkspace": false,
+      "conditionallyRequiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_apply_scene",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["read-workspace"],
+      "requiresWorkspace": false,
+      "conditionallyRequiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_select_story_step",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_select_residues",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_set_representation",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_set_color",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_set_side_chains",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_focus",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "mol_capture_screenshot",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "backtranslate",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "when-ref-id",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "highlight_residues",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "list_saved_residue_selections",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_saved_residue_selection",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "save_active_residue_selection",
+      "shape": "app-action",
+      "effects": ["mutating", "ui-bound"],
+      "required_capabilities": ["read-workspace", "create-entity", "modify-tabs"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["external-fetch:structure"],
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "apply_saved_residue_selection",
+      "shape": "viz-tab-action",
+      "effects": ["mutating", "ui-bound"],
+      "required_capabilities": ["read-workspace", "create-entity", "modify-tabs"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["external-fetch:structure"],
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "entity_discovery",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "registry_records",
+      "shape": "data-service",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace", "create-entity"],
+      "requiresWorkspace": false,
+      "conditionallyRequiresWorkspace": true,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "lims_query_entities",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "lims_query_registry_summaries",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "lims_get_registry_preview",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "lims_get_entity",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "lims_resolve_open_target",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "lims_open_entity",
+      "shape": "viz-tab-action",
+      "effects": ["ui-bound"],
+      "required_capabilities": ["read-workspace", "modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "work_tasks",
+      "shape": "data-service",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace"],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compute.listProviders",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["external-compute:discover"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compute.listTools",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["external-compute:discover"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compute.getSchema",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["external-compute:discover"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compute.validate",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["external-compute:discover"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compute.estimate",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["external-compute:discover"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compute.submit",
+      "shape": "data-service",
+      "effects": ["external-submit"],
+      "required_capabilities": ["external-compute:submit"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compute.status",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["external-compute:discover"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compute.cancel",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["external-compute:manage"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "compute.importResult",
+      "shape": "data-service",
+      "effects": ["mutating", "ui-bound"],
+      "required_capabilities": ["external-compute:discover", "create-entity", "modify-tabs"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "import_review",
+      "shape": "data-service",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace", "external-compute:tm"],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "administration",
+      "shape": "app-action",
+      "effects": ["read-only", "mutating", "external-submit"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": [
+        "modify-settings",
+        "write-workspace",
+        "manage-agent-access"
+      ],
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "search_workspace",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "project_history",
+      "shape": "app-action",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace"],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "inspect_fasta_kind",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "classify_fasta",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "submit_scientific_changes",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_pcr_product",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["create-entity", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "search_primer_matches",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": [
+        "operations.start",
+        "operations.read",
+        "read-workspace",
+        "read-sequences"
+      ],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_sequence_product",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["create-entity", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_entity_link",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "workspaceGrounding": "none",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_notebook_reference",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "read-sequences", "create-entity"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_notebook",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity", "edit-protocols"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "update_notebook",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-protocols"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "get_notebook",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "remove_primer_binding",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-primers"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "delete_primer",
+      "shape": "data-service",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-primers"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "update_assembly_primer",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["edit-assembly"],
+      "audit_required": true,
+      "requiresWorkspace": false,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "save_design_primers",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "edit-assembly", "create-entity", "edit-primers"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "create_strain",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "create-entity"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "list_scientific_objects",
+      "shape": "data-service",
+      "effects": ["read-only"],
+      "required_capabilities": ["read-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
+      "exposure": { "kind": "shared" }
+    }
+  ]
+}

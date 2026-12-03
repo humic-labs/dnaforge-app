@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import {
+  mergeWorkspaceSessionFiles,
   WorkspaceSessionController,
   type WorkspaceSessionAdapter,
   type WorkspaceSessionSnapshot,
@@ -9,7 +10,7 @@ import {
 } from '@waypoint/domain-services';
 import { HostedSyncStore } from './sync-store';
 import { createDurableHostedRuntime } from './sync-runtime';
-import { HostedWorkspaceApiError } from './api';
+import { HostedWorkspaceApiError, sha256Hex } from './api';
 
 const initial: WorkspaceSessionSnapshot = {
   workspaceId: 'workspace',
@@ -707,5 +708,385 @@ describe('durable hosted synchronization', () => {
     );
     await restarted.durable.flush('workspace');
     expect(restarted.authority.commit).not.toHaveBeenCalled();
+  });
+
+  async function multiFileFixture() {
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const blobs = new Map<string, Uint8Array>();
+    async function fileEntry(path: string, text: string, resourceId: string) {
+      const bytes = encoder.encode(text);
+      const digest = await sha256Hex(bytes);
+      const rev = `sha256:${digest}`;
+      blobs.set(`${rev}:${path}`, bytes);
+      return {
+        resourceId,
+        path,
+        contentRevision: rev,
+        contentSha256: digest,
+        sizeBytes: bytes.byteLength,
+        contentType: 'text/plain',
+      };
+    }
+    let head: WorkspaceSessionSnapshot = {
+      workspaceId: 'workspace',
+      revisionId: 'rev-1',
+      revisionNumber: 1,
+      files: [
+        await fileEntry('fileA.txt', 'a-base', 'res-a'),
+        await fileEntry('fileC.txt', 'c-base', 'res-c'),
+      ],
+    };
+    let online = true;
+    const authority: WorkspaceSessionAdapter = {
+      descriptor: {
+        kind: 'hosted-browser',
+        authority: 'dnaforge-manifest-revisions',
+        identityFidelity: 'stable-resource-id',
+        capabilities: {
+          createWorkspace: true,
+          multiFile: true,
+          write: true,
+          rename: true,
+          move: true,
+          delete: true,
+          watch: true,
+          history: true,
+          restore: true,
+        },
+      },
+      listWorkspaces: vi.fn(async () => {
+        if (!online) throw new TypeError('Network unavailable');
+        return {
+          principal: { id: 'alice', label: 'alice' },
+          workspaces: [
+            {
+              workspaceId: 'workspace',
+              displayName: 'Project',
+              latestRevisionId: head.revisionId,
+              latestRevisionNumber: head.revisionNumber,
+            },
+          ],
+        };
+      }),
+      createWorkspace: vi.fn(),
+      loadWorkspace: vi.fn(async () => {
+        if (!online) throw new TypeError('Network unavailable');
+        return head;
+      }),
+      readFile: vi.fn(async ({ file }) => {
+        const found = blobs.get(`${file.contentRevision}:${file.path}`);
+        if (!found) throw new Error(`Missing blob for ${file.path} @ ${file.contentRevision}`);
+        return found.slice();
+      }),
+      commit: vi.fn(async (input) => {
+        if (!online) throw new TypeError('Network unavailable');
+        if (input.snapshot.revisionId !== head.revisionId) {
+          throw new HostedWorkspaceApiError(409, 'SYNC_CONFLICT', 'Stale base');
+        }
+        const nextFiles = mergeWorkspaceSessionFiles(
+          head.files,
+          await Promise.all(
+            input.writes.map(async (write) => {
+              const digest = await sha256Hex(write.bytes);
+              const rev = `sha256:${digest}`;
+              blobs.set(`${rev}:${write.path}`, write.bytes.slice());
+              return {
+                resourceId: write.resourceId ?? `res-${write.path}`,
+                path: write.path,
+                contentRevision: rev,
+                contentSha256: digest,
+                sizeBytes: write.bytes.byteLength,
+                contentType: write.contentType,
+              };
+            })
+          ),
+          { removePaths: input.removePaths }
+        );
+        head = {
+          ...head,
+          revisionId: `rev-${head.revisionNumber + 1}`,
+          revisionNumber: head.revisionNumber + 1,
+          files: nextFiles,
+        };
+        return head;
+      }),
+    };
+    const store = new HostedSyncStore('multi-file-test', new IDBFactory());
+    const lockTails = new Map<string, Promise<unknown>>();
+    const durable = createDurableHostedRuntime(authority, {
+      store,
+      lock: async (key, operation) => {
+        const result = (lockTails.get(key) ?? Promise.resolve()).then(operation, operation);
+        lockTails.set(key, result);
+        return result;
+      },
+      retryDelayMs: 60_000,
+    });
+    cleanups.push(() => {
+      durable.dispose();
+      void store.close();
+    });
+    const controller = new WorkspaceSessionController(durable.runtime);
+    await controller.initialize();
+    const readHeadText = (path: string) => {
+      const file = head.files.find((entry) => entry.path === path);
+      if (!file) return null;
+      const bytes = blobs.get(`${file.contentRevision}:${file.path}`);
+      return bytes ? decoder.decode(bytes) : null;
+    };
+    return {
+      authority,
+      durable,
+      store,
+      controller,
+      encoder,
+      setOnline: (value: boolean) => {
+        online = value;
+      },
+      getHead: () => head,
+      readHeadText,
+      async remoteEdit(path: string, text: string, resourceId: string) {
+        const entry = await fileEntry(path, text, resourceId);
+        head = {
+          ...head,
+          revisionId: `rev-${head.revisionNumber + 1}`,
+          revisionNumber: head.revisionNumber + 1,
+          files: mergeWorkspaceSessionFiles(head.files, [entry]),
+        };
+      },
+    };
+  }
+
+  it('reconciles the full pending queue on auto-rebase so later queued ops never clobber concurrent remote edits', async () => {
+    const f = await multiFileFixture();
+    f.setOnline(false);
+
+    await f.controller.commit([
+      { path: 'fileA.txt', bytes: f.encoder.encode('a-local'), contentType: 'text/plain' },
+    ]);
+    await f.controller.commit([
+      { path: 'fileC.txt', bytes: f.encoder.encode('c-local'), contentType: 'text/plain' },
+    ]);
+    await f.durable.flush('workspace');
+
+    await f.remoteEdit('fileC.txt', 'c-remote', 'res-c');
+    f.setOnline(true);
+    await f.durable.flush('workspace');
+
+    expect(f.readHeadText('fileC.txt')).toBe('c-remote');
+    expect(f.durable.getStatus('workspace')).toMatchObject({ state: 'conflict' });
+  });
+
+  it('auto-rebases a multi-operation queue cleanly when every queued operation is disjoint from remote edits', async () => {
+    const f = await multiFileFixture();
+    f.setOnline(false);
+
+    await f.controller.commit([
+      { path: 'fileA.txt', bytes: f.encoder.encode('a-local'), contentType: 'text/plain' },
+    ]);
+    await f.controller.commit([
+      { path: 'fileB.txt', bytes: f.encoder.encode('b-local'), contentType: 'text/plain' },
+    ]);
+    await f.durable.flush('workspace');
+
+    await f.remoteEdit('fileC.txt', 'c-remote', 'res-c');
+    f.setOnline(true);
+    await f.durable.flush('workspace');
+
+    expect(f.durable.getStatus('workspace')).toMatchObject({ state: 'accepted', pendingCount: 0 });
+    expect(f.readHeadText('fileA.txt')).toBe('a-local');
+    expect(f.readHeadText('fileB.txt')).toBe('b-local');
+    expect(f.readHeadText('fileC.txt')).toBe('c-remote');
+  });
+
+  it('does not advance a late commit from a pre-rebase snapshot past unseen concurrent remote edits', async () => {
+    const f = await multiFileFixture();
+    f.setOnline(false);
+
+    const staleAfterOp1 = await f.controller.commit([
+      { path: 'fileA.txt', bytes: f.encoder.encode('a-local'), contentType: 'text/plain' },
+    ]);
+    await f.durable.flush('workspace');
+
+    await f.remoteEdit('fileC.txt', 'c-remote', 'res-c');
+    f.setOnline(true);
+    await f.durable.flush('workspace');
+    expect(f.readHeadText('fileA.txt')).toBe('a-local');
+    expect(f.readHeadText('fileC.txt')).toBe('c-remote');
+
+    await f.durable.runtime.commit({
+      snapshot: staleAfterOp1,
+      writes: [
+        { path: 'fileC.txt', bytes: f.encoder.encode('c-stale-local'), contentType: 'text/plain' },
+      ],
+    });
+    await f.durable.flush('workspace');
+
+    expect(f.readHeadText('fileC.txt')).toBe('c-remote');
+    expect(f.durable.getStatus('workspace')).toMatchObject({ state: 'conflict' });
+  });
+
+  it('does not block a draining edit when a routine listWorkspaces refresh runs concurrently for the same account', async () => {
+    const f = fixture();
+    await f.controller.initialize();
+    const baseList = f.authority.listWorkspaces;
+    let releaseDrainList!: () => void;
+    let listCalls = 0;
+    f.authority.listWorkspaces = vi.fn(async () => {
+      listCalls += 1;
+      const index = await baseList();
+      if (listCalls === 1) {
+        await new Promise<void>((resolve) => {
+          releaseDrainList = resolve;
+        });
+      }
+      return index;
+    });
+
+    await f.save('concurrent refresh safe draft');
+    await vi.waitFor(() => expect(releaseDrainList).toBeTypeOf('function'));
+
+    await expect(f.durable.runtime.listWorkspaces()).resolves.toMatchObject({
+      principal: { id: 'alice' },
+    });
+    releaseDrainList();
+    await f.durable.flush('workspace');
+
+    expect((await f.store.load('alice', 'workspace'))?.operations).toEqual([]);
+    expect(f.durable.getStatus('workspace')).toMatchObject({ state: 'accepted', pendingCount: 0 });
+    expect(f.getHead().revisionNumber).toBe(2);
+  });
+
+  it('recovers IndexedDB open after onblocked instead of caching a permanently rejected promise', async () => {
+    const realFactory = new IDBFactory();
+    let blockFirstOpen = true;
+    const blockingFactory = {
+      open(name: string, version?: number) {
+        if (blockFirstOpen) {
+          blockFirstOpen = false;
+          const request = {} as IDBOpenDBRequest;
+          queueMicrotask(() => {
+            request.onblocked?.(new Event('blocked') as IDBVersionChangeEvent);
+          });
+          return request;
+        }
+        return realFactory.open(name, version);
+      },
+    } as unknown as IDBFactory;
+
+    const store = new HostedSyncStore('onblocked-recovery', blockingFactory);
+    cleanups.push(() => {
+      void store.close();
+    });
+    await expect(store.loadIndex()).rejects.toThrow(/blocked by another DNAForge tab/);
+    await expect(store.loadIndex()).resolves.toBeUndefined();
+    await store.saveIndex({
+      principal: { id: 'alice', label: 'Alice' },
+      workspaces: [],
+    });
+    await expect(store.loadIndex()).resolves.toMatchObject({ principal: { id: 'alice' } });
+  });
+
+  it('wipes account-scoped workspaces and cached bytes on signOut while preserving other accounts', async () => {
+    const f = fixture();
+    await f.controller.initialize();
+    const aliceBytes = new TextEncoder().encode('alice private file');
+    await f.store.saveBytes('alice', 'workspace', 'sha256:alice-rev', 'secret.txt', aliceBytes);
+    await f.store.saveBytes(
+      'bob',
+      'bob-workspace',
+      'sha256:bob-rev',
+      'bob.txt',
+      new TextEncoder().encode('bob file')
+    );
+    f.setOnline(false);
+    await f.save('alice unsynced draft');
+    await f.durable.flush('workspace');
+
+    expect(await f.store.load('alice', 'workspace')).toBeDefined();
+    expect(
+      await f.store.readBytes('alice', 'workspace', 'sha256:alice-rev', 'secret.txt')
+    ).toEqual(aliceBytes);
+
+    await f.durable.signOut();
+
+    expect(await f.store.loadIndex()).toBeNull();
+    expect(await f.store.load('alice', 'workspace')).toBeUndefined();
+    expect(
+      await f.store.readBytes('alice', 'workspace', 'sha256:alice-rev', 'secret.txt')
+    ).toBeUndefined();
+    expect(
+      await f.store.readBytes('bob', 'bob-workspace', 'sha256:bob-rev', 'bob.txt')
+    ).toEqual(new TextEncoder().encode('bob file'));
+  });
+
+  it('bounds acknowledgements history and evicts cached bytes beyond configured limits', async () => {
+    const factory = new IDBFactory();
+    const store = new HostedSyncStore('bounded-cache', factory, {
+      maxBytesCacheEntries: 3,
+      maxBytesCacheSize: 1024,
+    });
+    cleanups.push(() => {
+      void store.close();
+    });
+    for (let i = 1; i <= 5; i += 1) {
+      await store.saveBytes(
+        'alice',
+        'workspace',
+        `sha256:rev-${i}`,
+        `file-${i}.txt`,
+        new TextEncoder().encode(`payload-${i}`)
+      );
+    }
+    expect(await store.readBytes('alice', 'workspace', 'sha256:rev-1', 'file-1.txt')).toBeUndefined();
+    expect(await store.readBytes('alice', 'workspace', 'sha256:rev-2', 'file-2.txt')).toBeUndefined();
+    expect(await store.readBytes('alice', 'workspace', 'sha256:rev-5', 'file-5.txt')).toEqual(
+      new TextEncoder().encode('payload-5')
+    );
+
+    const f = fixture();
+    await f.controller.initialize();
+    for (let i = 0; i < 40; i += 1) {
+      await f.save(`version-${i}`);
+      await f.durable.flush('workspace');
+    }
+    const record = (await f.store.load('alice', 'workspace'))!;
+    expect(Object.keys(record.acknowledgements ?? {}).length).toBeLessThanOrEqual(32);
+  });
+
+  it('serializes runWorkspaceExclusive with in-flight drain operations on the same workspace actor', async () => {
+    const f = fixture();
+    await f.controller.initialize();
+    const order: string[] = [];
+    const baseCommit = f.authority.commit;
+    let releaseCommit!: () => void;
+    f.authority.commit = vi.fn(async (input) => {
+      order.push('drain-start');
+      await new Promise<void>((resolve) => {
+        releaseCommit = resolve;
+      });
+      const result = await baseCommit(input);
+      order.push('drain-end');
+      return result;
+    });
+
+    await f.save('queued before exclusive');
+    await vi.waitFor(() => expect(releaseCommit).toBeTypeOf('function'));
+
+    const exclusive = f.durable.runWorkspaceExclusive(
+      'workspace',
+      async () => {
+        order.push('exclusive-run');
+        return 'ok';
+      },
+      'alice'
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(order).toEqual(['drain-start']);
+
+    releaseCommit();
+    await expect(exclusive).resolves.toBe('ok');
+    expect(order).toEqual(['drain-start', 'drain-end', 'exclusive-run']);
   });
 });

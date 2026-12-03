@@ -5,11 +5,11 @@ import {
   LIMS_GIT_EXPORT_RELATIVE_PATH,
   type LimsImportPlan,
   type LimsImportPlanRecord,
-} from '../lims';
-import { sha256Hex } from '../primer-artifacts/primer-artifact';
+} from '@waypoint/scientific-artifacts/shared/lims';
+import { sha256Hex } from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
 import { ProteinProjectionError } from '../protein-artifacts/protein-artifact-owner';
 
-import type { EntityArtifactSourceV1 } from '../entity-artifact';
+import type { EntityArtifactSourceV1 } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import type { LimsImportFileProvenance } from './ingress-core';
 import type {
   PersistImportSetOperation,

@@ -3,7 +3,7 @@ import { useCanvasStore } from '../canvas/store';
 import { useOversizedDialogStore } from './oversized-dialog-store';
 import { HARD_CAP_BYTES, SOFT_WARN_BYTES } from '../../shared/oversized-guard';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import type { DocumentTarget } from '../document-opening/public/types';
+import type { DocumentTarget } from '../document-opening/types';
 
 const {
   mockStat,
@@ -171,7 +171,7 @@ describe('openSequenceFile  Layer A)', () => {
     });
   });
 
-  it('automatically packages a convertible writable project source before presenting its sequence', async () => {
+  it('opens a successfully converted sequence when another project file cannot reconcile', async () => {
     const root = '/projects/migration';
     const source = `${root}/incoming.gb`;
     const packageRoot = `${root}/incoming`;
@@ -193,6 +193,9 @@ describe('openSequenceFile  Layer A)', () => {
       productPath: `${packageRoot}/incoming.gb`,
       document: { id: ref.packageId, name: 'Incoming' },
     });
+    mockReconcileAfterFilesChanged.mockImplementation(async ({ strict }) => {
+      if (strict) throw new Error('Workspace reconciliation failed for Broken notebook.');
+    });
 
     const opened = await openSequenceFileResult({ filePath: source, label: 'Incoming' });
 
@@ -204,7 +207,7 @@ describe('openSequenceFile  Layer A)', () => {
     });
     expect(opened.status).toBe('presented');
     expect(mockReconcileAfterFilesChanged).toHaveBeenCalledWith(
-      expect.objectContaining({ workspaceRoot: root, strict: true, healManagedHead: false })
+      expect.objectContaining({ workspaceRoot: root, healManagedHead: false })
     );
     expect(mockReconcileAfterFilesChanged.mock.invocationCallOrder[0]).toBeLessThan(
       mockOpenPackage.mock.invocationCallOrder[0]
@@ -234,13 +237,36 @@ describe('openSequenceFile  Layer A)', () => {
       reason: 'The source changed during conversion.',
     });
 
-    await expect(openSequenceFileResult({ filePath: source, label: 'Incoming' })).resolves.toMatchObject({
+    await expect(
+      openSequenceFileResult({ filePath: source, label: 'Incoming' })
+    ).resolves.toMatchObject({
       status: 'failed',
       message: expect.stringContaining('source changed'),
     });
     expect(mockRegisterWorkspaceFile).not.toHaveBeenCalled();
     expect(totalTabCount()).toBe(0);
   });
+
+  it.each(['fasta', 'gbff'])(
+    'opens a large .%s with one managed index and skips package inspection',
+    async (extension) => {
+      const root = '/projects/reference';
+      const path = `${root}/large.${extension}`;
+      setMockSize(120 * 1024 * 1024);
+      mockExists.mockResolvedValue(true);
+      mockListProjectFolders.mockResolvedValue([
+        { path: root, name: 'Reference', pinned: false, lifecycle: 'active' },
+      ]);
+      useWorkspaceStore.setState({ folders: [{ path: root, name: 'Reference', addedAt: 1 }] });
+
+      await expect(openSequenceFileResult({ filePath: path, label: 'Reference' })).resolves
+        .toMatchObject({ status: 'presented' });
+
+      expect(mockInspectLoose).not.toHaveBeenCalled();
+      expect(mockConvertLoose).not.toHaveBeenCalled();
+      expect(findTabByPath(path)?.loadStatus).toBe('indexed-pending');
+    }
+  );
 
   it('preserves access to a draft-protected loose source without granting new editing authority', async () => {
     const root = '/projects/migration';
@@ -252,7 +278,9 @@ describe('openSequenceFile  Layer A)', () => {
     ]);
     useWorkspaceStore.setState({ folders: [{ path: root, name: 'Migration', addedAt: 1 }] });
     mockInspectLoose.mockResolvedValue({ state: 'convertible', reason: null });
-    mockConvertLoose.mockRejectedValue(new Error('DIRTY_SEQUENCE_DRAFT: A retained draft protects this source.'));
+    mockConvertLoose.mockRejectedValue(
+      new Error('DIRTY_SEQUENCE_DRAFT: A retained draft protects this source.')
+    );
 
     const opened = await openSequenceFileResult({ filePath: source, label: 'Incoming' });
 
@@ -707,6 +735,62 @@ describe('openSequenceFile  Layer A)', () => {
     const tab = findTabByPath('/tmp/chr22.fasta');
     expect(tab?.loadStatus).toBe('indexed-pending');
     expect(tab?.indexedGenome?.chrom).toBe('chr22');
+  });
+
+  it.each(['fa.gz', 'fasta.gz', 'fna.gz', 'gff.gz', 'gff3.gz'])(
+    'opens a small %s source through the indexed reader',
+    async (extension) => {
+      setMockSize(256);
+      const filePath = `/project/sample.${extension}`;
+      const opened = await openSequenceFileResult({ filePath, label: 'sample' });
+      expect(opened).toMatchObject({ status: 'presented' });
+      expect(
+        Object.values(useCanvasStore.getState().panels)
+          .flatMap((panel) => panel.tabs)
+          .find((tab) => tab.indexedGenome?.sourcePath === filePath)
+      ).toMatchObject({ loadStatus: 'indexed-pending' });
+    }
+  );
+
+  it('keeps separate tabs for compressed FASTA files with the same displayed name', async () => {
+    setMockSize(256);
+    const entries = new Map<string, { id: string }>();
+    mockRegisterWorkspaceFile.mockImplementation(async ({ path }: { path: string }) => {
+      const entity = { id: `catalog-fixture-${entries.size + 1}` };
+      entries.set(path, entity);
+      return entity;
+    });
+    mockGetCatalogEntityForFilePath.mockImplementation(async (path: string) => entries.get(path));
+    const sources = ['fa.gz', 'fasta.gz', 'fna.gz'].map(
+      (extension) => `/project/sample.${extension}`
+    );
+    const options = sources.map((filePath) => ({ filePath, label: 'sample' }));
+    const results = await Promise.all(options.map(openSequenceFileResult));
+    const store = useCanvasStore.getState();
+    const tabs = Object.values(store.panels).flatMap((panel) => panel.tabs);
+    expect(tabs).toHaveLength(sources.length);
+    expect(new Set(tabs.map((tab) => tab.indexedGenome?.sourcePath))).toEqual(new Set(sources));
+    for (const [index, result] of results.entries()) {
+      if (result.status !== 'presented') throw new Error(`Open failed for ${sources[index]}`);
+      expect(result.disposition).toBe('created');
+      store.updateTab(result.panelId, result.tabId, { loadStatus: 'indexed' });
+      await expect(openSequenceFileResult(options[index])).resolves.toMatchObject({
+        status: 'presented',
+        disposition: 'reused',
+        tabId: result.tabId,
+      });
+    }
+  });
+
+  it('routes compressed GenBank to the ordinary sequence reader even above the native index threshold', async () => {
+    const filePath = '/project/sample.gbff.gz';
+    setMockSize(25 * 1024 * 1024);
+    const opened = await openSequenceFileResult({ filePath, label: 'sample' });
+    expect(opened).toMatchObject({ status: 'presented' });
+    expect(
+      Object.values(useCanvasStore.getState().panels).flatMap((panel) => panel.tabs)
+    ).toMatchObject([{ loadStatus: 'loaded' }]);
+    expect(mockInspectLoose).not.toHaveBeenCalled();
   });
 
   it('missing file → tab created with loadStatus=missing', async () => {

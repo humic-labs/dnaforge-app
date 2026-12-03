@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LimsImportPlan } from '../../shared/lims';
+import type { LimsImportPlan } from '@waypoint/scientific-artifacts/shared/lims';
 import type { SheetSyncConnection, SheetSyncSnapshot } from './sheet-sync-connection';
 import { parseSheetSyncConnection, sheetSyncConnectionRelativePath } from './sheet-sync-connection';
 import { sha256Hex } from '../primers/public/primer-artifact';

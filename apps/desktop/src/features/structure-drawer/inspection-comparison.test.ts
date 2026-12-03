@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import {
   openStructureInspection,
   inspectionProteinKey,
@@ -14,7 +14,7 @@ import {
   validateMolecularViewCoordinates,
   molecularViewAttrs,
   type MolecularView,
-} from '../page/public/embeds/structure3d/molecularView';
+} from '../page/embeds/structure3d/utils/molecularView';
 import {
   attachSavedInspectionStructure,
   compareInspectionProteins,

@@ -693,6 +693,66 @@ describe('useNotebookFileWatcher', () => {
     }
   );
 
+  it('keeps a superseded outside-edit read failure from displacing the reconciled notebook', async () => {
+    const onReload = vi.fn();
+    const { result } = renderHook(() =>
+      useNotebookFileWatcher({
+        pageId: 'page-1',
+        workspaceRoot: '/workspace',
+        isDirty: false,
+        onReload,
+      })
+    );
+    await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
+    const retired = Promise.withResolvers<string>();
+    readTextFile.mockReturnValueOnce(retired.promise);
+    act(() => listeners.forEach((listener) => listener('/workspace/Notebook/Notebook.md')));
+
+    markdown = 'reconciled markdown';
+    resolveArtifactFile.mockResolvedValue(resolvedNotebook(markdown, markdown));
+    act(() => bumpReferenceGeneration());
+    await waitFor(() =>
+      expect(onReload).toHaveBeenLastCalledWith(notebookContent('reconciled markdown'))
+    );
+    trackRendererEvent.mockClear();
+
+    await act(async () => {
+      retired.reject(new Error('Retired notebook read failed'));
+      await retired.promise.catch(() => undefined);
+    });
+
+    expect(result.current.state).toBe('current');
+    expect(result.current.expectedCanonicalFingerprint()).toBe(
+      contentFingerprint('reconciled markdown')
+    );
+    expect(trackRendererEvent).not.toHaveBeenCalled();
+    expect(watchFile).toHaveBeenCalledOnce();
+  });
+
+  it('does not reread the notebook on a reconcile without a pending outside-edit check', async () => {
+    const onReload = vi.fn();
+    renderHook(() =>
+      useNotebookFileWatcher({
+        pageId: 'page-1',
+        workspaceRoot: '/workspace',
+        isDirty: false,
+        onReload,
+      })
+    );
+    await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
+    readTextFile.mockClear();
+    getCurrentCatalogFileForEntity.mockClear();
+
+    act(() => bumpReferenceGeneration());
+
+    await waitFor(() => expect(getCurrentCatalogFileForEntity).toHaveBeenCalledOnce());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(readTextFile).not.toHaveBeenCalled();
+    expect(onReload).toHaveBeenCalledOnce();
+  });
+
   it('validates an external revision before offering to overwrite dirty edits', async () => {
     const onReload = vi.fn();
     const { result, rerender } = renderHook(
@@ -851,5 +911,62 @@ describe('useNotebookFileWatcher', () => {
     act(() => listeners.forEach((listener) => listener('/workspace/Notebook/Notebook.md')));
     await waitFor(() => expect(onReload).toHaveBeenLastCalledWith(notebookContent(markdown)));
     expect(trackRendererEvent).not.toHaveBeenCalled();
+  });
+
+  it('does not tear down or re-upsert an open notebook when an unrelated workspace file changes', async () => {
+    const onReload = vi.fn();
+    renderHook(() =>
+      useNotebookFileWatcher({
+        pageId: 'page-1',
+        workspaceRoot: '/workspace',
+        isDirty: false,
+        onReload,
+      })
+    );
+    await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
+    expect(watchFile).toHaveBeenCalledOnce();
+    upsertPageFromArtifact.mockClear();
+    onReload.mockClear();
+    readTextFile.mockClear();
+
+    await act(async () => {
+      bumpReferenceGeneration();
+      await Promise.resolve();
+    });
+
+    expect(unwatchFile).not.toHaveBeenCalled();
+    expect(watchFile).toHaveBeenCalledOnce();
+    expect(readTextFile).not.toHaveBeenCalled();
+    expect(upsertPageFromArtifact).not.toHaveBeenCalled();
+    expect(onReload).not.toHaveBeenCalled();
+  });
+
+  it('does not register a disk watcher or upsert pages when disabled', async () => {
+    const onReload = vi.fn();
+    const { rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useNotebookFileWatcher({
+          pageId: 'page-1',
+          workspaceRoot: '/workspace',
+          isDirty: false,
+          enabled,
+          onReload,
+        }),
+      { initialProps: { enabled: false } }
+    );
+
+    await act(async () => {
+      bumpReferenceGeneration();
+      await Promise.resolve();
+    });
+    expect(watchFile).not.toHaveBeenCalled();
+    expect(getCurrentCatalogFileForEntity).not.toHaveBeenCalled();
+    expect(upsertPageFromArtifact).not.toHaveBeenCalled();
+    expect(onReload).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+    await waitFor(() => expect(watchFile).toHaveBeenCalledOnce());
+    rerender({ enabled: false });
+    await waitFor(() => expect(unwatchFile).toHaveBeenCalledOnce());
   });
 });

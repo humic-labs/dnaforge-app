@@ -7,12 +7,12 @@ import {
   classifyLimsEntityFieldIssues,
   type LimsFieldDefinition,
   type LimsFieldType,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   isExactProviderStableId,
   providerObjectClassForStableId,
-} from '../../shared/provider-object-reference';
-import { isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { parseUniqueJson } from '../../shared/unique-json';
 import { localBundleProvenanceUrn } from './native-export-decoder';
 import {

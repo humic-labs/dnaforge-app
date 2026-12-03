@@ -36,10 +36,10 @@ vi.mock('../workspace/public/git', () => ({
   gitCommitFile: mocks.rawCommit,
   gitCommitPaths: mocks.rawCommit,
 }));
-vi.mock('../alignment-manager/public/store', () => ({
+vi.mock('../alignment-manager/store/index', () => ({
   useVerificationStore: { getState: () => ({ checkStaleness: mocks.stale }) },
 }));
-vi.mock('../lims/public/events', () => ({ emitLimsRegistrationChanged: mocks.lims }));
+vi.mock('../lims/events', () => ({ emitLimsRegistrationChanged: mocks.lims }));
 vi.mock('../workspace-session/public/electron-session', () => ({
   refreshElectronWorkspaceSessionForPath: mocks.refresh,
 }));

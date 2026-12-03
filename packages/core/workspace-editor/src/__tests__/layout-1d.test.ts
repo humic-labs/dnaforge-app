@@ -89,6 +89,18 @@ describe('pack1D', () => {
     expect(hasOverflow).toBe(false);
     expect(overflowCounts.length).toBe(100);
   });
+
+  it('separates overlapping origin-wrapping annotations across lanes on circular sequences', () => {
+    const wrapA = ann('wrapA', 85, 15);
+    const wrapB = ann('wrapB', 90, 10);
+    const originStart = ann('originStart', 1, 12);
+    const { placed, laneCount } = pack1D([wrapA, wrapB, originStart], 100, new Set(), true);
+    expect(laneCount).toBe(3);
+    const byName = Object.fromEntries(placed.map((p) => [p.name, p.lane]));
+    expect(byName.wrapA).toBe(0);
+    expect(byName.wrapB).toBe(1);
+    expect(byName.originStart).toBe(2);
+  });
 });
 
 describe('compute1DLayout', () => {

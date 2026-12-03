@@ -1,15 +1,21 @@
-import { userEntityLabel, userMessageWithValues } from '@waypoint/user-messages';
-import { useCanvasStore } from '../features/canvas/public/store';
-import { presentDocument } from '../features/canvas/public/present-document';
-import type { Tab } from '../features/canvas/public/types';
+import {
+  toUserMessage,
+  userEntityLabel,
+  userMessage,
+  userMessageValue,
+  userMessageWithValues,
+} from '@waypoint/user-messages';
+import { useCanvasStore } from '../features/canvas/store';
+import { presentDocument } from '../features/canvas/present-document';
+import type { Tab } from '../features/canvas/types';
 import {
   presentedTabId,
   type DocumentOpenResult,
   type OpenStrategy,
-} from '../features/canvas/public/document-presentation';
+} from '../features/canvas/document-presentation';
 import { REVEAL_OPEN_DOCUMENT_EVENT } from '../features/file-associations/handler-status-source';
-import { openDocument } from '../features/document-opening/public/open-document';
-import type { FileOpenSourceSurface } from '../features/sequence/public/file-open-telemetry';
+import { openDocument } from '../features/document-opening/open-document';
+import type { FileOpenSourceSurface } from '../features/sequence/file-open-telemetry';
 import { platform } from '../platform';
 import { externalFormatForPath } from '../shared/external-preview';
 import type { ExternalPreviewReceipt, ProjectPreviewPackage } from '../shared/file-association-ipc';
@@ -149,11 +155,16 @@ export async function openExternalPreview(
     }
   } catch (error) {
     console.error('[external preview]', error);
-    useToastStore
-      .getState()
-      .addToast(userMessageWithValues('document.quickLookOpenFailed', { name }), {
-        definition: 'file-open-failed',
-      });
+    const reason = toUserMessage(error, 'document.openFailed');
+    useToastStore.getState().addToast(
+      reason === userMessage('document.openFailed')
+        ? userMessageWithValues('document.quickLookOpenFailed', { name })
+        : userMessageWithValues('document.quickLookOpenFailedBecause', {
+            name,
+            reason: userMessageValue(reason),
+          }),
+      { definition: 'file-open-failed' }
+    );
     return null;
   }
 }

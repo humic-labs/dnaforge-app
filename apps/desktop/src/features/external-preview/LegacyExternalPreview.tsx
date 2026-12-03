@@ -4,7 +4,7 @@ import { sourceViewForReceipt, type SourceViewerTab } from '../../lib/open-exter
 import { releasePresentedPreview } from '../../lib/preview-tab-packages';
 import { platform } from '../../platform';
 import { externalFormatForPath, externalPreviewFilters } from '../../shared/external-preview';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 
 export function LegacyExternalPreview({ view, tabId }: { view: SourceViewerTab; tabId: string }) {
   const [path, setPath] = useState(view.path);

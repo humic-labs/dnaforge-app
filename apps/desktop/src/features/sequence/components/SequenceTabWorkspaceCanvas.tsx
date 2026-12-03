@@ -14,13 +14,13 @@ import type { AnnotationDraft } from '../types';
 import type { DiffResult } from '../diff/sequence-diff';
 import type { DrawerType } from '../hooks/useDrawerState';
 import type { SelectionState } from '../selection-state';
-import type { ResolvedAcceptedAssemblyRecord } from '../../assembly/public/accepted-record-reader';
+import type { ResolvedAcceptedAssemblyRecord } from '../../assembly/accepted-record-reader';
 import {
   acceptedAssemblyVersionFromSidecar,
   parseAcceptedAssemblyPayload,
-} from '../../assembly/public/accepted-reopen';
+} from '../../assembly/accepted-reopen';
 import { acceptedHistoryBackboneSegments } from '../../assembly/public/accepted-history-presentation';
-import { useAssemblyColorScheme } from '../../design/public/color-scheme-store';
+import { useAssemblyColorScheme } from '../../design/color-scheme-store';
 import { annotatedSequenceToParsedPlasmid } from '../adapters';
 import { SequencePackageHistoryPanel } from './SequencePackageHistoryPanel';
 import { SequenceDrawer } from './SequenceDrawer';

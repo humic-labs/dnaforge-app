@@ -1,4 +1,4 @@
-import type { DnaSequenceRef, LimsEntity, LimsRegistrySort } from './lims';
+import type { DnaSequenceRef, LimsEntity, LimsRegistrySort } from '@waypoint/scientific-artifacts/shared/lims';
 
 export const LIMS_ENTITY_QUERY_HARD_MAX = 50_000;
 

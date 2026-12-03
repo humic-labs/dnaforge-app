@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DocumentOpenResult } from '../canvas/public/document-presentation';
-import { useCanvasStore } from '../canvas/public/store';
+import type { DocumentOpenResult } from '../canvas/document-presentation';
+import { useCanvasStore } from '../canvas/store';
 import {
   finishGenomeViewFileOpen,
   pendingGenomeViewFileOpen,
@@ -15,7 +15,15 @@ const state = vi.hoisted(() => ({
   close: vi.fn(),
   open: vi.fn(),
   sourceKind: vi.fn(),
+  checkDocument: vi.fn(),
+  stat: vi.fn(),
   toast: vi.fn(),
+}));
+vi.mock('../../platform', () => ({
+  platform: () => ({
+    fs: { stat: state.stat },
+    workspace: { checkDocument: state.checkDocument },
+  }),
 }));
 vi.mock('../../utils/environment', () => ({
   isBrowserOnly: () => state.browser,
@@ -50,6 +58,7 @@ beforeEach(() => {
   state.hosted = false;
   state.session.mockResolvedValue('/PRIVATE_SESSION_PATH');
   state.open.mockResolvedValue(presented);
+  state.checkDocument.mockResolvedValue({ state: 'unchecked' });
   state.sourceKind.mockImplementation(async (target) => target.tabType);
   useCanvasStore.setState({
     panels: { main: { id: 'main', tabs: [], activeTabId: null } },
@@ -64,14 +73,20 @@ describe('selected-document guarded result authority', () => {
   it('returns the original admitted saved-view receipt without presenting it twice', async () => {
     const path = '/PRIVATE_GENOME_VIEW.dnaforge-track-view.json';
     const opening = openSelectedDocument(path, 'sequence');
+    await vi.waitFor(() => expect(state.session).toHaveBeenCalledWith(path));
     const original = pendingGenomeViewFileOpen()!;
     expect(original.path).toBe(path);
+    expect(state.checkDocument).toHaveBeenCalledWith(expect.objectContaining({ path }));
     await state.session.mock.results[0].value;
     finishGenomeViewFileOpen(original.tabId, original.id);
     await expect(opening).resolves.toEqual({ ...presented, tabId: original.tabId });
     expect(state.session).toHaveBeenCalledWith(path);
     expect(state.open).not.toHaveBeenCalled();
-    expect(state.bind).toHaveBeenCalledExactlyOnceWith(original.tabId, '/PRIVATE_SESSION_PATH');
+    expect(state.bind).toHaveBeenCalledExactlyOnceWith(
+      original.tabId,
+      '/PRIVATE_SESSION_PATH',
+      path
+    );
     expect(state.close).not.toHaveBeenCalled();
     expect(useCanvasStore.getState().panels.main.tabs.map((tab) => tab.id)).toEqual([
       original.tabId,
@@ -89,7 +104,11 @@ describe('selected-document guarded result authority', () => {
         target: { kind: 'file', path: '/PRIVATE_FILE.gb', tabType: 'sequence' },
       })
     );
-    expect(state.bind).toHaveBeenCalledWith('opaque-tab', '/PRIVATE_SESSION_PATH');
+    expect(state.bind).toHaveBeenCalledWith(
+      'opaque-tab',
+      '/PRIVATE_SESSION_PATH',
+      '/PRIVATE_FILE.gb'
+    );
     expect(state.close).not.toHaveBeenCalled();
   });
 
@@ -114,7 +133,7 @@ describe('selected-document guarded result authority', () => {
     } satisfies DocumentOpenResult;
     state.open.mockResolvedValue(refused);
     await expect(openSelectedDocument('/PRIVATE_FILE.gb', 'sequence')).resolves.toBe(refused);
-    expect(state.close).toHaveBeenCalledWith('/PRIVATE_SESSION_PATH');
+    expect(state.close).toHaveBeenCalledWith('/PRIVATE_SESSION_PATH', '/PRIVATE_FILE.gb');
     expect(state.bind).not.toHaveBeenCalled();
     expect(state.toast).toHaveBeenCalledOnce();
     expect(state.toast).toHaveBeenCalledWith(
@@ -171,8 +190,30 @@ describe('selected-document guarded result authority', () => {
     controller.abort();
     finish('/PRIVATE_SESSION_PATH');
     await expect(opening).resolves.toMatchObject({ status: 'cancelled' });
-    expect(state.close).toHaveBeenCalledWith('/PRIVATE_SESSION_PATH');
+    expect(state.close).toHaveBeenCalledWith('/PRIVATE_SESSION_PATH', '/PRIVATE_FILE.gb');
     expect(state.open).not.toHaveBeenCalled();
+  });
+
+  it('opens large FASTQ as text without acquiring a sequence workspace session', async () => {
+    const path = '/PRIVATE_READS.fq';
+    const text = { ...presented, tabType: 'text' } satisfies DocumentOpenResult;
+    state.stat.mockResolvedValue({ isFile: true, size: 3 * 1024 * 1024 });
+    state.open.mockResolvedValue(text);
+    await expect(openSelectedDocument(path, 'sequence')).resolves.toBe(text);
+    expect(state.session).not.toHaveBeenCalled();
+    expect(state.open).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ target: { kind: 'file', path, tabType: 'text' } })
+    );
+  });
+
+  it('keeps the sequence workspace session for small FASTQ', async () => {
+    const path = '/PRIVATE_READS.fastq';
+    state.stat.mockResolvedValue({ isFile: true, size: 64 });
+    await expect(openSelectedDocument(path, 'sequence')).resolves.toBe(presented);
+    expect(state.session).toHaveBeenCalledExactlyOnceWith(path);
+    expect(state.open).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ target: { kind: 'file', path, tabType: 'sequence' } })
+    );
   });
 
   it('preserves the ordinary desktop nonsequence route without a sequence session gate', async () => {

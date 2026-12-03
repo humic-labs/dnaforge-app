@@ -9,7 +9,7 @@ import {
   EntityDetailsSession,
   type EntityDetailsDefinition,
 } from '../entity-details/public/session-model';
-import type { LimsEntity, LimsRegistryPreview } from '../../shared/lims';
+import type { LimsEntity, LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 
 const native = vi.hoisted(() => ({
   queryEntities: vi.fn<() => Promise<LimsEntity[]>>(),

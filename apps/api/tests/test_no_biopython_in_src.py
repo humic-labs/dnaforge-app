@@ -1,9 +1,8 @@
 """Guard: production code (apps/api/src) must NEVER import biopython.
 
 biopython is a banned runtime dependency (unmaintained). GenBank parsing lives in
-the Rust ``dna-assembly`` binary; FASTA I/O + reverse-complement in
-``src/seq_io.py``. biopython survives ONLY as a test-only differential oracle
-(see the ``dev`` extra in pyproject.toml). This test fails the build if
+the Rust ``dna-assembly`` binary. biopython survives ONLY as a test-only differential
+oracle (see the ``dev`` extra in pyproject.toml). This test fails the build if
 ``import Bio`` / ``from Bio ...`` ever reappears anywhere under ``src/`` — the
 mechanical enforcement of the "NO BIOPYTHON" constraint. AST-based, so it never
 false-matches a comment or docstring that merely mentions biopython.
@@ -40,6 +39,6 @@ def test_no_biopython_imports_in_src():
     }
     assert not offenders, (
         "biopython is banned in production code (apps/api/src). Move parsing to "
-        "the Rust dna-assembly binary or FASTA/revcomp to src/seq_io.py. "
+        "the Rust dna-assembly binary. "
         f"Offenders: {offenders}"
     )

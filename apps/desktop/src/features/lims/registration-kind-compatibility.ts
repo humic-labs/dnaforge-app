@@ -1,4 +1,4 @@
-import type { DnaSequenceTopology } from '../../shared/lims';
+import type { DnaSequenceTopology } from '@waypoint/scientific-artifacts/shared/lims';
 import type { RegisterableOpenSequenceKind } from './register-open-sequence';
 
 export type RegisterableOpenSequenceSourceType = 'file_dna_sequence';

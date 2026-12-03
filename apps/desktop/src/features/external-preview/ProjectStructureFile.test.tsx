@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SourceFileView } from '../../shared/external-preview';
 import type { PreviewProps } from './use-preview-source';
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import { notifyWorkspaceReconciled } from '../../services/workspace-reconciled-event';
 import { SourceFileViewer } from './SourceFileViewer';
 
@@ -25,7 +25,7 @@ vi.mock('../../platform', () => ({
     },
   }),
 }));
-vi.mock('../molecular-documents/public/open', () => ({ openMolecularDocument: api.open }));
+vi.mock('../molecular-documents/open', () => ({ openMolecularDocument: api.open }));
 vi.mock('./StructurePreview', async (load) => {
   const actual = await load<typeof import('./StructurePreview')>();
   function AcceptedPreview({ onSnapshot, controls }: PreviewProps) {

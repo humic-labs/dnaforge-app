@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { isSafeWorkspaceRelativePath } from '../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isWorkspaceSyncRemoteUuid } from './workspace-sync-remote-id';
 import { parsePrimerArtifact, serializePrimerArtifact } from '../shared/primers/primer-artifact';
 import { primerArtifactRegistryProjection } from '../shared/primers/primer-artifact-projection';

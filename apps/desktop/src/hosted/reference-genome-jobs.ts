@@ -259,15 +259,12 @@ export async function startHostedGenomeIndexing(source: {
   );
 }
 
-async function settledSnapshot(
-  accountId: string,
-  workspaceId: string
-): Promise<WorkspaceSessionSnapshot> {
+async function waitForSettledOperations(accountId: string, workspaceId: string): Promise<void> {
   const deadline = Date.now() + 60_000;
   for (;;) {
     await hostedDurableSync.flush(workspaceId);
     const record = await hostedDurableSync.store.load(accountId, workspaceId);
-    if (!record?.operations.length) break;
+    if (!record?.operations.length) return;
     if (
       record.operations.some(
         (operation) => operation.state === 'blocked' || operation.state === 'conflict'
@@ -280,12 +277,36 @@ async function settledSnapshot(
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  await hostedWorkspaceSessionController.refreshActiveWorkspace();
-  const session = activeSession();
-  if (session.accountId !== accountId || session.workspaceId !== workspaceId) {
-    throw new Error('The account or project changed. The job result is retained.');
+}
+
+async function resolveGenomeOperation(
+  operationId: string,
+  operation?: OperationSnapshot
+): Promise<OperationSnapshot> {
+  const resolved =
+    operation ??
+    managedOperations
+      .getSnapshot?.()
+      .records.find((record) => record.snapshot.id === operationId)?.snapshot ??
+    (await managedOperations.getOperation?.(operationId));
+  if (
+    !resolved ||
+    resolved.id !== operationId ||
+    resolved.kind !== HOSTED_GENOME_KIND ||
+    typeof resolved.subject?.scope_id !== 'string' ||
+    !resolved.subject.scope_id
+  ) {
+    throw new Error('Invalid genome indexing operation identity.');
   }
-  return session.snapshot;
+  return resolved;
+}
+
+function toSessionFile(file: HostedManifestFile): WorkspaceSessionSnapshot['files'][number] {
+  return {
+    resourceId: file.resourceId ?? null,
+    ...file,
+    contentRevision: `sha256:${file.contentSha256}`,
+  };
 }
 
 function manifestFile(file: WorkspaceSessionSnapshot['files'][number]): HostedManifestFile {
@@ -299,7 +320,17 @@ function manifestFile(file: WorkspaceSessionSnapshot['files'][number]): HostedMa
   };
 }
 
-export async function acceptHostedGenomeResult(operationId: string): Promise<HostedGenomeLocation> {
+export async function acceptHostedGenomeResult(
+  operationId: string,
+  operation?: OperationSnapshot
+): Promise<HostedGenomeLocation> {
+  const resolvedOperation = await resolveGenomeOperation(operationId, operation);
+  const { accountId, workspaceId } = activeSession();
+  if (resolvedOperation.subject.scope_id !== workspaceId) {
+    throw new Error(
+      'The genome indexing result belongs to another project. The job result is retained.'
+    );
+  }
   const envelope: unknown = await managedOperations.getResult(operationId);
   if (
     !isRecord(envelope) ||
@@ -310,54 +341,104 @@ export async function acceptHostedGenomeResult(operationId: string): Promise<Hos
   }
   const result = parseHostedGenomeResult(envelope.result);
   const record: HostedGenomeRecord = { ...result, operationId };
-  const { accountId, workspaceId } = activeSession();
   const root = `${HOSTED_GENOME_ROOT}/${result.assembly.id}`;
   const recordPath = `${root}/${RECORD_FILE}`;
   const recordBytes = new TextEncoder().encode(`${JSON.stringify(record, null, 2)}\n`);
   const recordSha256 = await sha256Hex(recordBytes);
   let versionId: string | null = null;
+  let adopted = false;
   for (let attempt = 0; ; attempt += 1) {
-    const snapshot = await settledSnapshot(accountId, workspaceId);
-    const existing = new Map(snapshot.files.map((file) => [file.path, file]));
-    const added: HostedManifestFile[] = result.objects
-      .map((object) => ({
-        path: hostedGenomeObjectPath(result.assembly.id, object.objectKey),
-        contentSha256: object.sha256,
-        sizeBytes: object.byteLength,
-        contentType: object.contentType,
-      }))
-      .filter((file) => existing.get(file.path)?.contentSha256 !== file.contentSha256)
-      .map((file) => ({ resourceId: crypto.randomUUID(), ...file }));
-    if (added.length === 0 && existing.get(recordPath)?.contentSha256 === recordSha256) {
-      versionId = snapshot.revisionId;
-      break;
-    }
-    const addedPaths = new Set(added.map((file) => file.path));
-    const publication = {
-      workspaceId,
-      baseVersionId: snapshot.revisionId,
-      baseFiles: [
-        ...snapshot.files.filter((file) => !addedPaths.has(file.path)).map(manifestFile),
-        ...added,
-      ],
-      files: [
-        {
-          path: recordPath,
-          bytes: recordBytes,
-          contentType: 'application/json',
-          resourceId: existing.get(recordPath)?.resourceId ?? crypto.randomUUID(),
-        },
-      ],
-      expectedAccountId: accountId,
-      operationId,
-    };
+    await waitForSettledOperations(accountId, workspaceId);
     try {
-      versionId = (
-        await publishHostedWorkspaceFiles(
-          publication,
-          await prepareHostedWorkspaceFiles(publication)
-        )
-      ).id;
+      const outcome = await hostedDurableSync.runWorkspaceExclusive(
+        workspaceId,
+        async () => {
+          const preRecord = await hostedDurableSync.store.load(accountId, workspaceId);
+          if (preRecord?.operations.length) {
+            throw new Error(
+              'Sync your saved edits before adding the indexed genome. The job result is retained.'
+            );
+          }
+          await hostedWorkspaceSessionController.refreshActiveWorkspace();
+          const session = activeSession();
+          if (
+            session.accountId !== accountId ||
+            session.workspaceId !== workspaceId ||
+            resolvedOperation.subject.scope_id !== session.workspaceId
+          ) {
+            throw new Error('The account or project changed. The job result is retained.');
+          }
+          if (session.snapshot.localRevisionId) {
+            throw new Error(
+              'Sync your saved edits before adding the indexed genome. The job result is retained.'
+            );
+          }
+          const lockedRecord = await hostedDurableSync.store.load(accountId, workspaceId);
+          if (lockedRecord?.operations.length) {
+            throw new Error(
+              'Sync your saved edits before adding the indexed genome. The job result is retained.'
+            );
+          }
+          const snapshot = session.snapshot;
+          const existing = new Map(snapshot.files.map((file) => [file.path, file]));
+          const added: HostedManifestFile[] = result.objects
+            .map((object) => ({
+              path: hostedGenomeObjectPath(result.assembly.id, object.objectKey),
+              contentSha256: object.sha256,
+              sizeBytes: object.byteLength,
+              contentType: object.contentType,
+            }))
+            .filter((file) => existing.get(file.path)?.contentSha256 !== file.contentSha256)
+            .map((file) => ({ resourceId: crypto.randomUUID(), ...file }));
+          if (added.length === 0 && existing.get(recordPath)?.contentSha256 === recordSha256) {
+            return { versionId: snapshot.revisionId, adopted: true };
+          }
+          const addedPaths = new Set(added.map((file) => file.path));
+          const publication = {
+            workspaceId,
+            baseVersionId: snapshot.revisionId,
+            baseFiles: [
+              ...snapshot.files.filter((file) => !addedPaths.has(file.path)).map(manifestFile),
+              ...added,
+            ],
+            files: [
+              {
+                path: recordPath,
+                bytes: recordBytes,
+                contentType: 'application/json',
+                resourceId: existing.get(recordPath)?.resourceId ?? crypto.randomUUID(),
+              },
+            ],
+            expectedAccountId: accountId,
+            operationId,
+          };
+          const published = await publishHostedWorkspaceFiles(
+            publication,
+            await prepareHostedWorkspaceFiles(publication)
+          );
+          let adoptedSnapshot = false;
+          if (
+            published.id &&
+            Number.isSafeInteger(published.versionNumber) &&
+            Array.isArray(published.files)
+          ) {
+            await hostedDurableSync.adoptAcceptedSnapshot(
+              {
+                workspaceId,
+                revisionId: published.id,
+                revisionNumber: published.versionNumber,
+                files: published.files.map(toSessionFile),
+              },
+              accountId
+            );
+            adoptedSnapshot = true;
+          }
+          return { versionId: published.id, adopted: adoptedSnapshot };
+        },
+        accountId
+      );
+      versionId = outcome.versionId;
+      adopted = outcome.adopted;
       break;
     } catch (error) {
       if (!(error instanceof HostedWorkspaceApiError) || error.status !== 409 || attempt >= 2) {
@@ -367,6 +448,19 @@ export async function acceptHostedGenomeResult(operationId: string): Promise<Hos
   }
   if (!versionId) throw new Error('The indexed genome was not saved to the project.');
   await hostedWorkspaceSessionController.refreshActiveWorkspace();
+  if (!adopted) {
+    const postRecord = await hostedDurableSync.store.load(accountId, workspaceId);
+    const postState = hostedWorkspaceSessionController.getState();
+    if (
+      postRecord?.operations.length &&
+      postRecord.accepted?.revisionId !== versionId &&
+      postState.snapshot?.revisionId !== versionId
+    ) {
+      throw new Error(
+        'Sync your saved edits before refreshing the indexed genome. The job result is retained.'
+      );
+    }
+  }
   await managedOperations.releaseResult(operationId).catch(() => undefined);
   return { workspaceId, versionId, root, record };
 }
@@ -387,10 +481,12 @@ export async function waitForHostedGenomeIndexing(
           : 'Genome indexing failed.')
     );
   }
-  return acceptHostedGenomeResult(operationId);
+  return acceptHostedGenomeResult(operationId, terminal);
 }
 
 export async function reconcileHostedGenomeJobs(): Promise<void> {
+  const activeWorkspaceId = hostedWorkspaceSessionController.getState().activeWorkspaceId;
+  if (!activeWorkspaceId) return;
   const finished = managedOperations
     .getSnapshot()
     .records.map((record) => record.snapshot)
@@ -398,10 +494,11 @@ export async function reconcileHostedGenomeJobs(): Promise<void> {
       (operation) =>
         operation.kind === HOSTED_GENOME_KIND &&
         operation.state === 'succeeded' &&
-        operation.result_status === 'available'
+        operation.result_status === 'available' &&
+        operation.subject.scope_id === activeWorkspaceId
     );
   for (const operation of finished) {
-    await acceptHostedGenomeResult(operation.id).catch((error: unknown) => {
+    await acceptHostedGenomeResult(operation.id, operation).catch((error: unknown) => {
       console.warn(
         '[hosted-genomes] could not attach a finished indexing job',
         operation.id,

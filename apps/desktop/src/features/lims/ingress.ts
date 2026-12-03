@@ -2,7 +2,7 @@ import type {
   LimsImportColumnMappingOverride,
   LimsImportPlan,
   LimsImportPlanMappingConfidence,
-} from '../../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import * as core from './ingress-core';
 export * from './ingress-core';
 

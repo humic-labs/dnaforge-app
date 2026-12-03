@@ -1,10 +1,10 @@
-import type { TabType } from '../features/canvas/types';
 import { TABULAR_DATA_EXTENSIONS } from '../shared/tabular-file-types';
 import {
+  ENTITY_RECORD_ARTIFACT_SUFFIX,
   TRACK_VIEW_FILE_SUFFIX,
   MOLECULAR_DOCUMENT_FILE_SUFFIX,
   TREE_HIDDEN_COMPOUND_SUFFIXES,
-} from '../shared/registry-file-types';
+} from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   getStructureFileFormat,
   isSupportedSequencePath,
@@ -12,6 +12,8 @@ import {
 } from '../shared/scientific-file-types';
 import { scientificPackageKindForMetaPath } from '../shared/scientific-package';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
+import { SEQUENCE_PACKAGE_META_ALIASES } from '../shared/sequence-package-contract';
+import type { TypedDocumentKind } from '../shared/document-availability';
 
 export { getStructureFileFormat, type StructureFileFormat } from '../shared/scientific-file-types';
 
@@ -138,7 +140,7 @@ const TEXT_FILENAMES = new Set([
 ]);
 
 export function getExtension(path: string): string | null {
-  const filename = path.split('/').pop() ?? '';
+  const filename = getFilename(path);
   const lastDot = filename.lastIndexOf('.');
   if (lastDot === -1 || lastDot === 0 || lastDot === filename.length - 1) {
     return null;
@@ -147,10 +149,10 @@ export function getExtension(path: string): string | null {
 }
 
 export function getFilename(path: string): string {
-  return path.split('/').pop() ?? path;
+  return path.split(/[\\/]/u).pop() ?? path;
 }
 
-export function getTabTypeForFile(path: string): TabType {
+export function getTabTypeForFile(path: string) {
   if (isForgePackageMetaPath(path, 'table.json')) return 'table';
   const ext = getExtension(path);
   const filename = getFilename(path);
@@ -218,6 +220,46 @@ export function getTabTypeForFile(path: string): TabType {
   }
 
   return 'text';
+}
+
+export function isMolecularDocumentFile(path: string): boolean {
+  return path.toLowerCase().endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX);
+}
+
+export function typedDocumentKindForPath(path: string): TypedDocumentKind | undefined {
+  const normalized = path.toLowerCase().replace(/\\/g, '/');
+  if (isMolecularDocumentFile(normalized)) return 'molecular-document';
+  if (normalized.endsWith(ENTITY_RECORD_ARTIFACT_SUFFIX)) return 'entity';
+  if (normalized.endsWith(TRACK_VIEW_FILE_SUFFIX)) return 'track-view';
+  if (normalized.endsWith('.wpselection.json')) return 'selection';
+  if (normalized.endsWith('.dnaforge-protocol-run.json')) return 'protocol-run';
+  if (normalized.endsWith('.dnaforge-protocol.json')) return 'protocol';
+  const scientific = scientificPackageKindForMetaPath(normalized);
+  if (scientific) return scientific;
+  if (isForgePackageMetaPath(normalized, 'table.json')) return 'table-package';
+  if (SEQUENCE_PACKAGE_META_ALIASES.some((name) => isForgePackageMetaPath(normalized, name)))
+    return 'sequence-package';
+  const tab = getTabTypeForFile(normalized);
+  switch (tab) {
+    case 'page':
+      return 'notebook';
+    case 'design':
+    case 'primer':
+    case 'structure':
+    case 'sequence':
+    case 'protein':
+    case 'pdf':
+    case 'image':
+    case 'table':
+    case 'html':
+      return tab;
+    default:
+      return undefined;
+  }
+}
+
+export function isTypedDocumentCandidate(path: string): boolean {
+  return typedDocumentKindForPath(path) !== undefined;
 }
 
 export function isBiologyFile(path: string): boolean {

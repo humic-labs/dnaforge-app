@@ -4,6 +4,7 @@ import {
   skillRequestObservationContext,
 } from './skill-observation';
 import type { SkillMutationObservationContext } from './skill-observation-contract';
+import { BrowserWindow, dialog } from 'electron';
 import { isAbsolute } from 'node:path';
 
 import { handleGroup } from '../../shared/ipc-contract';
@@ -56,6 +57,7 @@ import {
   resetGrokProviderMemory,
   setClaudePluginEnabled,
   setGrokPluginEnabled,
+  type ConfirmPluginTrustFn,
 } from './provider-operations';
 import { agentCapabilitiesContract } from '../../shared/ipc/agent-capabilities.contract';
 
@@ -152,6 +154,7 @@ export interface RegisterAgentCapabilityHandlersOptions {
     workspacePath: string | null,
     provider: AgentTransport
   ) => Promise<void>;
+  confirmPluginTrust?: ConfirmPluginTrustFn;
   removeProviderPlugin?: (
     pluginId: string,
     workspacePath: string | null,
@@ -805,9 +808,42 @@ export function registerAgentCapabilityHandlers(
         return mutationError(error);
       }
     },
-    installProviderPlugin: async (_event, value: unknown) => {
+    installProviderPlugin: async (event, value: unknown) => {
       try {
         const request = await pluginManagementRequest(value);
+        const confirmPluginTrust: ConfirmPluginTrustFn =
+          options.confirmPluginTrust ??
+          (async (trustRequest) => {
+            const owner =
+              event?.sender && typeof event.sender.isDestroyed === 'function' && !event.sender.isDestroyed()
+                ? BrowserWindow.fromWebContents(event.sender)
+                : null;
+            const sourceDetail = trustRequest.marketplace
+              ? `Marketplace: ${trustRequest.marketplace}`
+              : trustRequest.scope
+                ? `Scope: ${trustRequest.scope}`
+                : '';
+            const actionLabel = trustRequest.action === 'update' ? 'Update' : 'Install';
+            const dialogOptions = {
+              type: 'warning' as const,
+              title: `${actionLabel} CLI Plugin`,
+              message: `${actionLabel} and trust "${trustRequest.pluginId}"?`,
+              detail: [
+                `Provider: ${trustRequest.provider}`,
+                sourceDetail,
+                'Third-party CLI plugins can run local hooks and tools with your CLI permissions.',
+              ]
+                .filter(Boolean)
+                .join('\n'),
+              buttons: ['Cancel', `${actionLabel} and Trust`],
+              defaultId: 0,
+              cancelId: 0,
+            };
+            const response = owner
+              ? await dialog.showMessageBox(owner, dialogOptions)
+              : await dialog.showMessageBox(dialogOptions);
+            return response.response === 1;
+          });
         if (options.installProviderPlugin) {
           await options.installProviderPlugin(
             request.control.nativeId,
@@ -815,9 +851,13 @@ export function registerAgentCapabilityHandlers(
             request.control.provider
           );
         } else if (request.control.provider === 'claude-agent-sdk') {
-          await installOrUpdateClaudePlugin(request.control.nativeId, request.workspacePath);
+          await installOrUpdateClaudePlugin(request.control.nativeId, request.workspacePath, {
+            confirmPluginTrust,
+          });
         } else if (request.control.provider === 'grok-acp') {
-          await installOrUpdateGrokPlugin(request.control.nativeId, request.workspacePath);
+          await installOrUpdateGrokPlugin(request.control.nativeId, request.workspacePath, {
+            confirmPluginTrust,
+          });
         } else {
           await installOrUpdateCodexPlugin(request.control.nativeId, request.workspacePath, {
             runtimeRoot: getRuntimeAgentCapabilityResources().runtimeRoot,

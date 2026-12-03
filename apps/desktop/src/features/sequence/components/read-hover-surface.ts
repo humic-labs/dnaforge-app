@@ -1,6 +1,7 @@
 const lightBrightness = 0.82;
 const lightSaturation = 2;
 const darkBrightness = 1.18;
+const maxRetainedBackingWidth = 2048;
 
 export const READ_HOVER_FILTERS = {
   light: `brightness(${lightBrightness}) saturate(${lightSaturation})`,
@@ -34,7 +35,7 @@ uniform sampler2D source;
 uniform sampler2D brightness;
 uniform vec4 shape;
 uniform vec2 clipSize;
-uniform float cropHeight;
+uniform float backingHeight;
 uniform float radius;
 uniform bool dark;
 out vec4 pixel;
@@ -44,7 +45,7 @@ float brighten(float channel) {
 }
 
 void main() {
-  vec2 position = vec2(gl_FragCoord.x, cropHeight - gl_FragCoord.y);
+  vec2 position = vec2(gl_FragCoord.x, backingHeight - gl_FragCoord.y);
   if (any(lessThan(position, shape.xy)) || any(greaterThanEqual(position, shape.xy + clipSize))) {
     pixel = vec4(0.0);
     return;
@@ -212,11 +213,13 @@ export function createReadHoverSurface({
   document,
   colorSpace,
   layoutScale,
+  viewportPixelWidth,
   onContextLost,
 }: {
   document: Document;
   colorSpace: PredefinedColorSpace;
   layoutScale: number;
+  viewportPixelWidth: number;
   onContextLost?: () => void;
 }): ReadHoverSurface | null {
   if (
@@ -229,6 +232,12 @@ export function createReadHoverSurface({
   const scratch = input.getContext('2d', { colorSpace, alpha: false });
   if (!scratch || scratch.getContextAttributes().colorSpace !== colorSpace) return null;
   const canvas = document.createElement('canvas');
+  const retainedWidth = Math.max(
+    canvas.width,
+    Math.min(viewportPixelWidth, maxRetainedBackingWidth)
+  );
+  const retainedHeight = canvas.height;
+  canvas.width = retainedWidth;
   const gl = canvas.getContext('webgl2', {
     alpha: true,
     premultipliedAlpha: true,
@@ -264,7 +273,7 @@ export function createReadHoverSurface({
   const shape = uniform('shape');
   const radius = uniform('radius');
   const clipSize = uniform('clipSize');
-  const cropHeight = uniform('cropHeight');
+  const backingHeightUniform = uniform('backingHeight');
   const dark = uniform('dark');
   gl.useProgram(program);
   gl.uniform1i(uniform('source'), 0);
@@ -304,19 +313,33 @@ export function createReadHoverSurface({
     canvas,
     paint(source, rect, theme, cornerRadius) {
       if (disposed || gl.isContextLost()) return hide();
+      const bounds = source.getBoundingClientRect();
       const crop = readHoverCrop(
         source,
-        source.getBoundingClientRect(),
+        bounds,
         rect,
         layoutScale,
         source.ownerDocument.defaultView?.devicePixelRatio
       );
       if (!crop || crop.width > textureLimit || crop.height > textureLimit) return hide();
       const { width, height, left, top, scale } = crop;
-      if (allocatedWidth !== width || allocatedHeight !== height) {
-        if (input.width !== width) canvas.width = input.width = width;
-        if (input.height !== height) canvas.height = input.height = height;
-        gl.viewport(0, 0, width, height);
+      const fitsRetainedBacking =
+        width <= retainedWidth &&
+        height <= retainedHeight &&
+        Number.isInteger(scale) &&
+        (scale === 1 || (Number.isInteger(bounds.left) && Number.isInteger(bounds.top))) &&
+        [left, top, width, height, retainedWidth, retainedHeight].every((px) =>
+          Number.isInteger(px / scale)
+        );
+      const backingWidth = fitsRetainedBacking ? retainedWidth : width;
+      const backingHeight = fitsRetainedBacking ? retainedHeight : height;
+      const cropSizeChanged = allocatedWidth !== width || allocatedHeight !== height;
+      if (cropSizeChanged || canvas.width !== backingWidth || canvas.height !== backingHeight) {
+        if (canvas.width !== backingWidth) canvas.width = backingWidth;
+        if (canvas.height !== backingHeight) canvas.height = backingHeight;
+        gl.viewport(0, backingHeight - height, width, height);
+      }
+      if (cropSizeChanged) {
         gl.texImage2D(
           gl.TEXTURE_2D,
           0,
@@ -344,6 +367,8 @@ export function createReadHoverSurface({
         gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
         gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
       } else {
+        if (input.width !== width) input.width = width;
+        if (input.height !== height) input.height = height;
         if (nativeSize) scratch.drawImage(source, left, top, width, height, 0, 0, width, height);
         else scratch.drawImage(source, -left, -top, crop.presentedWidth, crop.presentedHeight);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, input);
@@ -351,15 +376,18 @@ export function createReadHoverSurface({
       gl.uniform4f(shape, crop.x, crop.y, crop.w, crop.h);
       gl.uniform2f(clipSize, crop.clipW, crop.clipH);
       gl.uniform1f(radius, Math.min(cornerRadius * scale, crop.w / 2, crop.h / 2));
-      gl.uniform1f(cropHeight, height);
+      gl.uniform1f(backingHeightUniform, backingHeight);
       gl.uniform1i(dark, theme === 'dark' ? 1 : 0);
+      if (backingWidth !== width || backingHeight !== height) gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       Object.assign(canvas.style, {
         visibility: 'visible',
         left: left / scale + 'px',
         top: top / scale + 'px',
-        width: width / scale + 'px',
-        height: height / scale + 'px',
+        width: backingWidth / scale + 'px',
+        height: backingHeight / scale + 'px',
+        maxWidth: backingWidth === width ? '' : 'none',
+        maxHeight: backingHeight === height ? '' : 'none',
       });
       return true;
     },

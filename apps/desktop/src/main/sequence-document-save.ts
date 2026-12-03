@@ -43,6 +43,7 @@ import {
   findCurrentSequenceEditHead,
   MAX_SEQUENCE_EDIT_OPERATIONS,
 } from './sequence-edit-lineage';
+import { waitForWorkspaceSyncDatabase } from '../db/workspace-sync-retry';
 import { acquireWorkspaceMutationShared } from './workspace-sync-mutation-lease';
 import { saveEnrolledSequenceDocument } from './scientific-sequence-save';
 import {
@@ -83,12 +84,14 @@ export async function saveSequenceDocumentWithLineage(
   dependencies: SequenceDocumentSaveDependencies
 ): Promise<SequenceDocumentSaveResult> {
   assertSaveInput(input);
+  const runDatabaseWhenReady = <T>(operation: () => T): Promise<T> =>
+    waitForWorkspaceSyncDatabase(async () => dependencies.runDatabase(operation));
   const registeredContext = createRegisteredSequencePackagePublicationContext(dependencies);
   const document = await dependencies.resolve(input.documentId);
-  dependencies.runDatabase(() =>
+  await runDatabaseWhenReady(() =>
     assertNativeSequenceContentWritable(dependencies.db, input.documentId, document.workspaceRoot)
   );
-  dependencies.runDatabase(() =>
+  await runDatabaseWhenReady(() =>
     assertDeclaredFastaKindInDb(
       dependencies.db,
       { path: document.sourcePath, workspaceRoot: document.workspaceRoot },
@@ -125,13 +128,14 @@ export async function saveSequenceDocumentWithLineage(
       ? savedWithReceipt(enrolled, enrolled.fileSha256, true, dependencies)
       : enrolled;
   const release = await acquireWorkspaceMutationShared(bound.root);
-  const assertWriteAccess = () =>
+  const assertWriteAccessNow = () =>
     dependencies.runDatabase(() =>
       assertNativeSequenceContentWritable(dependencies.db, input.documentId, bound.root)
     );
+  const assertWriteAccess = () => runDatabaseWhenReady(assertWriteAccessNow);
   try {
-    assertWriteAccess();
-    dependencies.runDatabase(() =>
+    await assertWriteAccess();
+    await runDatabaseWhenReady(() =>
       assertDeclaredFastaKindInDb(
         dependencies.db,
         { path: resolvedDocument.sourcePath, workspaceRoot: resolvedDocument.workspaceRoot },
@@ -148,6 +152,7 @@ export async function saveSequenceDocumentWithLineage(
     }
     let recoveredPendingPublication = false;
     if (packageExists) {
+      await assertWriteAccess();
       await recoverSequencePackageRevisionPublicationInMain(
         bound.root,
         packageRoot,
@@ -157,7 +162,7 @@ export async function saveSequenceDocumentWithLineage(
             recoveredPendingPublication = true;
           },
           beforePublish: () => {
-            assertWriteAccess();
+            assertWriteAccessNow();
             dependencies.assertCurrent?.();
           },
         }
@@ -266,7 +271,7 @@ export async function saveSequenceDocumentWithLineage(
       linear: !current.sequence.circular,
     });
     const currentTopology = topology(current.sequence);
-    const currentHead = dependencies.runDatabase(() =>
+    const currentHead = await runDatabaseWhenReady(() =>
       findCurrentSequenceEditHead(dependencies.db, input.documentId, current.fileSha256)
     );
     const sameDraftSibling =
@@ -379,7 +384,7 @@ export async function saveSequenceDocumentWithLineage(
         },
         updatedAt: new Date().toISOString(),
       };
-      assertWriteAccess();
+      await assertWriteAccess();
       await publishSequencePackageRevisionInMain(
         {
           workspaceRoot: bound.root,
@@ -395,14 +400,14 @@ export async function saveSequenceDocumentWithLineage(
           expectedMarkerSha256: managedPackage.markerSha256,
           expectedProductSha256: current.fileSha256,
           beforePublish: () => {
-            assertWriteAccess();
+            assertWriteAccessNow();
             dependencies.assertCurrent?.();
           },
         },
         registeredContext
       );
     } else if (dependencies.write) {
-      assertWriteAccess();
+      await assertWriteAccess();
       await dependencies.write({
         workspaceRoot: bound.root,
         path: resolvedDocument.sourcePath,
@@ -410,29 +415,31 @@ export async function saveSequenceDocumentWithLineage(
         content,
       });
     } else {
-      assertWriteAccess();
-      await writeWorkspaceTextFileAtomicInMain(
-        {
-          workspaceRoot: bound.root,
-          path: resolvedDocument.sourcePath,
-          mode: 'replace',
-          expectedContentHash: current.fileSha256.slice('sha256:'.length),
-          content,
-          artifactNoun: 'sequence document',
-        },
-        {
-          durable: true,
-          beforePublish: () => {
-            assertWriteAccess();
-            dependencies.assertCurrent?.();
+      await waitForWorkspaceSyncDatabase(async () => {
+        assertWriteAccessNow();
+        await writeWorkspaceTextFileAtomicInMain(
+          {
+            workspaceRoot: bound.root,
+            path: resolvedDocument.sourcePath,
+            mode: 'replace',
+            expectedContentHash: current.fileSha256.slice('sha256:'.length),
+            content,
+            artifactNoun: 'sequence document',
           },
-        }
-      );
+          {
+            durable: true,
+            beforePublish: () => {
+              assertWriteAccessNow();
+              dependencies.assertCurrent?.();
+            },
+          }
+        );
+      });
     }
 
     dependencies.onPublished?.(afterFileSha256);
     try {
-      const stored = dependencies.runDatabase(() =>
+      const stored = await runDatabaseWhenReady(() =>
         appendSequenceEditTransition({
           db: dependencies.db,
           entityId: input.documentId,

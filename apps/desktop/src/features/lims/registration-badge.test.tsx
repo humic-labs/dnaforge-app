@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import { LimsRegistrationBadge } from './registration-badge';
 import { SequenceRegistrationSection } from './SequenceRegistrationSection';
-import type { FileDnaSequenceRef, LimsEntity } from '../../shared/lims';
+import type { FileDnaSequenceRef, LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { emitLimsRegistrationChanged } from './events';
 
 const mocks = vi.hoisted(() => ({

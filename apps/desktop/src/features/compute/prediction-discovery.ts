@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { platform } from '../../platform';
-import { isPathInsideBoundary } from '../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { getStructureFileFormat } from '../../shared/scientific-file-types';
 import { canonicalPredictionProtein } from '../../shared/compute-protein-sequence';
 import type { ComputeJobRecord } from '../../shared/compute-jobs-ipc';

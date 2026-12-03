@@ -1,4 +1,5 @@
-import { mainIpc } from '../../shared/ipc-contract';
+import { handleGroup } from '../../shared/ipc-contract';
+import { trackStoreContract } from '../../shared/ipc/track-store.contract';
 import type { TrackRef } from '../../shared/track-store';
 import {
   listAssemblies,
@@ -40,25 +41,27 @@ export function seedTrackStoreAtStartup(): void {
 }
 
 export function registerTrackStoreIpcHandlers(): void {
-  mainIpc.handle('trackStore:root', async () => trackStoreLocations().storeRoot);
-  mainIpc.handle('trackStore:listAssemblies', async () => {
-    await ensureSeeded();
-    return listAssemblies(trackStoreLocations().storeRoot);
-  });
-  mainIpc.handle('trackStore:listTracks', async (_event, accession: string) => {
-    await ensureSeeded();
-    return listTracks(trackStoreLocations().storeRoot, accession);
-  });
-  mainIpc.handle('trackStore:readMeta', async (_event, ref: TrackRef) => {
-    await ensureSeeded();
-    return readTrackMeta(trackStoreLocations().storeRoot, ref);
-  });
-  mainIpc.handle('trackStore:readTrackFile', async (_event, ref: TrackRef) => {
-    await ensureSeeded();
-    return readTrackFileText(trackStoreLocations().storeRoot, ref);
-  });
-  mainIpc.handle('trackStore:refresh', async () => {
-    seeding = null;
-    return ensureSeeded();
+  handleGroup(trackStoreContract, {
+    root: async () => trackStoreLocations().storeRoot,
+    listAssemblies: async () => {
+      await ensureSeeded();
+      return listAssemblies(trackStoreLocations().storeRoot);
+    },
+    listTracks: async (_event, accession: string) => {
+      await ensureSeeded();
+      return listTracks(trackStoreLocations().storeRoot, accession);
+    },
+    readMeta: async (_event, ref: TrackRef) => {
+      await ensureSeeded();
+      return readTrackMeta(trackStoreLocations().storeRoot, ref);
+    },
+    readTrackFile: async (_event, ref: TrackRef) => {
+      await ensureSeeded();
+      return readTrackFileText(trackStoreLocations().storeRoot, ref);
+    },
+    refresh: async () => {
+      seeding = null;
+      return ensureSeeded();
+    },
   });
 }

@@ -7,7 +7,8 @@ import {
 import { locateSequencePackageMetaPath } from '../../db/sequence-package-io';
 import { getCurrentCatalogFileForEntity, markCatalogFileMissing } from '../../db/workspace-catalog';
 import { platform } from '../../platform';
-import { pathIsAtOrUnder } from '../../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import type { DesignWorkingCopyRetirementRequest } from '../../shared/workspace-file-trash';
 import { resumeDesignArtifactMirror, retireDesignArtifactMirror } from './design-artifact-mirror';
 
 interface CurrentDesignArtifactBinding {
@@ -29,7 +30,7 @@ export interface DesignArtifactMaturationDeps {
     mutationToken?: string;
   }): Promise<void>;
   markDesignDraftMissing(path: string): Promise<void>;
-  removeDraft(path: string, mutationToken?: string): Promise<void>;
+  removeDraft(request: DesignWorkingCopyRetirementRequest, mutationToken?: string): Promise<void>;
 }
 
 export type DesignArtifactMaturationResult =
@@ -51,7 +52,8 @@ const DEFAULT_DEPS: DesignArtifactMaturationDeps = {
   markDesignDraftMissing: async (path) => {
     await markCatalogFileMissing(path, 'consumed-working-copy');
   },
-  removeDraft: (path, mutationToken) => platform().shell.trashItem(path, mutationToken),
+  removeDraft: (request, mutationToken) =>
+    platform().shell.retireDesignWorkingCopy(request, mutationToken),
 };
 
 async function defaultEnsureConstructBinding(input: {
@@ -68,7 +70,7 @@ async function defaultEnsureConstructBinding(input: {
   const packageDocument = parseSequencePackageDocument(await fs.readTextFile(metaPath));
   if (packageDocument.id !== input.constructId)
     throw new Error('The published package does not belong to the accepted construct.');
-  const { registerAcceptedAssemblyAsLimsEntity } = await import('../lims/public/assembly-bridge');
+  const { registerAcceptedAssemblyAsLimsEntity } = await import('../lims/assembly-bridge');
   await registerAcceptedAssemblyAsLimsEntity({
     packageDocument,
     productGenBankContent: await fs.readTextFile(
@@ -226,7 +228,10 @@ export async function matureDesignArtifactToPlasmidPackage(
   const { draftPath } = resolved.target;
   await deps.retireMirror(input.designId);
   try {
-    await deps.removeDraft(draftPath, input.mutationToken);
+    await deps.removeDraft(
+      { designId: input.designId, constructId, draftPath, packageRoot },
+      input.mutationToken
+    );
     await deps.markDesignDraftMissing(draftPath);
     return { state: 'matured', draftPath, packageRoot };
   } catch (error) {

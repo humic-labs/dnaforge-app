@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerOpenSequenceFile, sequenceEntityNameFromPath } from './register-open-sequence';
 import { subscribeLimsRegistrationChanged } from './events';
-import type { FileDnaSequenceRef, LimsEntity } from '../../shared/lims';
+import type { FileDnaSequenceRef, LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 
 const mocks = vi.hoisted(() => ({
   buildFileDnaSequenceRef: vi.fn(),

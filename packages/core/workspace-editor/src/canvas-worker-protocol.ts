@@ -1,5 +1,5 @@
 import type { CanvasTheme } from './canvas-theme';
-import type { SequenceFontSources } from '@waypoint/platform';
+import type { SequenceFontSources } from '@waypoint/sequence-utils/rendering';
 import type {
   RenderSequenceParams,
   RenderSequenceResult,
@@ -37,6 +37,7 @@ export interface WorkerRenderMessage {
 
 export interface WorkerViewportMessage {
   type: 'viewport';
+  canvasHeight?: number;
   renderVersion?: number;
   presentationVersion?: number;
   presentationBands?: Array<{ top: number; bottom: number; dx: number }>;

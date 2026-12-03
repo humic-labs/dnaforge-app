@@ -54,7 +54,7 @@ vi.mock('../../services/lims-entity-mutations', () => ({
   updateLimsEntity: mocks.updateLimsEntity,
 }));
 
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { parseEntityArtifact, serializeEntityArtifact } from '../lims/entity-artifact';
 import {
   resolveProteinEntityArtifactRevision,

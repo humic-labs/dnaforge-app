@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/public/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { useDesignStore } from '../../design/public/store';
 import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
-} from '../../junction-workbench/public/AssemblyWorkbenchReducer';
-import { getPrimerIdentity } from '../../junction-workbench/public/AssemblyWorkbenchIdentity';
+} from '../../junction-workbench/AssemblyWorkbenchReducer';
+import { getPrimerIdentity } from '../../junction-workbench/AssemblyWorkbenchIdentity';
 import { createDesignMutationClaim } from './agent-mutation';
 import { IUPAC_BASES_PATTERN, OPTIONAL_IUPAC_BASES_PATTERN } from '../../../shared/published-schema-patterns';
 

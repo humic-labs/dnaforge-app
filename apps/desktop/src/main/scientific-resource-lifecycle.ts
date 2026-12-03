@@ -7,7 +7,7 @@ import {
   type LimsEntityRow,
   type LimsEntityActionInput,
   type LimsRevertEntityResult,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { ScientificObjectStore, hasAcceptedScientificWorkspace } from './scientific-object-store';
 import { submitScientificWorkspace } from './scientific-workspace-service';
 import { reconcileScientificProjections } from './scientific-projection-service';

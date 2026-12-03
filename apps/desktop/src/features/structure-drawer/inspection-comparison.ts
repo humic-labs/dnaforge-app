@@ -1,13 +1,13 @@
-import { useCanvasStore } from '../canvas/public/store';
+import { useCanvasStore } from '../canvas/store';
 import {
   coordinateDigest,
   type MolecularView,
-} from '../page/public/embeds/structure3d/molecularView';
+} from '../page/embeds/structure3d/utils/molecularView';
 import {
   buildProteinComparisonCoordinates,
   buildProteinComparisonScene,
   readVerifiedProteinChain,
-} from '../page/public/embeds/structure3d/proteinComparison';
+} from '../page/embeds/structure3d/utils/proteinComparison';
 import { alleleStructureRequest, inspectionAlleleProvenance } from './inspection-allele';
 import { loadInspectionScene } from './inspection-scene';
 import {

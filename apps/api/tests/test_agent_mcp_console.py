@@ -44,7 +44,7 @@ from scripts.agent_mcp_console import (
     summarize_tool_call,
     summarize_workflow_run_metrics,
 )
-from src.agent_workflows import (
+from src.agent.workflows import (
     discover_workflow_ledger_paths,
     load_workflow_manifest,
     summarize_workflow_boundaries,

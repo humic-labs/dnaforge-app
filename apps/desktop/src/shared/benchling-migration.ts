@@ -110,6 +110,77 @@ export type MigrationState =
   | InterruptedMigrationState
   | TerminalMigrationState;
 
+export type MigrationPhase =
+  | 'idle'
+  | 'setup'
+  | 'running'
+  | 'interrupted'
+  | 'ready_to_unlock'
+  | 'unlocked'
+  | 'failed'
+  | 'discarded';
+
+export const ACTIVE_PROGRESS_MIGRATION_STATES: ReadonlySet<MigrationState> = new Set([
+  'export_pending',
+  'downloading',
+  'parsing',
+  'offline_resolution',
+  'targeted_reads',
+  'projecting',
+  'validating',
+]);
+
+export function classifyMigrationPhase(state: MigrationState | null | undefined): MigrationPhase {
+  if (!state) return 'idle';
+  switch (state) {
+    case 'draft':
+    case 'identity_confirmation':
+    case 'scope_planning':
+      return 'setup';
+    case 'export_pending':
+    case 'downloading':
+    case 'parsing':
+    case 'offline_resolution':
+    case 'targeted_reads':
+    case 'projecting':
+    case 'validating':
+      return 'running';
+    case 'paused':
+    case 'action_required':
+    case 'cancelled_preserved':
+      return 'interrupted';
+    case 'ready_to_unlock':
+      return 'ready_to_unlock';
+    case 'unlocked':
+      return 'unlocked';
+    case 'failed':
+      return 'failed';
+    case 'discarded':
+      return 'discarded';
+  }
+}
+
+export function isActiveProgressMigrationState(state: MigrationState | null | undefined): boolean {
+  return state !== null && state !== undefined && ACTIVE_PROGRESS_MIGRATION_STATES.has(state);
+}
+
+export function isLocalImportFailureRun(
+  run:
+    | {
+        scope: { acquisition?: 'local_bundle' };
+        state: MigrationState;
+        lastError?: { blocking: boolean } | null;
+      }
+    | null
+    | undefined
+): boolean {
+  return (
+    run?.scope.acquisition === 'local_bundle' &&
+    (run.state === 'failed' ||
+      (run.state === 'action_required' && run.lastError?.blocking === true))
+  );
+}
+
 export type LocalBenchlingExportArtifact = Readonly<{
   schema: 'dnaforge.benchling.local-export-artifact.v1';
   format: 'zip' | 'html';
@@ -193,6 +264,26 @@ export type LinkedItemRecoveryState =
   | 'validating'
   | 'completed'
   | 'failed';
+
+export const ACTIVE_LINKED_ITEM_RECOVERY_STATES: ReadonlySet<LinkedItemRecoveryState> = new Set([
+  'copying',
+  'parsing',
+  'awaiting_conflict_resolution',
+  'reconciling',
+  'validating',
+]);
+
+export function isActiveLinkedItemRecoveryState(
+  state: LinkedItemRecoveryState | null | undefined
+): boolean {
+  return state !== null && state !== undefined && ACTIVE_LINKED_ITEM_RECOVERY_STATES.has(state);
+}
+
+export function doesLinkedItemRecoveryBlockUnlock(
+  state: LinkedItemRecoveryState | null | undefined
+): boolean {
+  return state !== null && state !== undefined && state !== 'completed';
+}
 
 export type LinkedItemRecoveryVersionConflictPolicy = 'keep_existing' | 'use_incoming';
 

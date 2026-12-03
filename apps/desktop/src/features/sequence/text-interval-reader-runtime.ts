@@ -4,6 +4,10 @@ import TextIntervalReaderWorker from './text-interval-reader-worker?worker&inlin
 let sharedClient: TextIntervalReaderWorkerClient | null = null;
 
 export function getTextIntervalReaderWorkerClient(): TextIntervalReaderWorkerClient {
+  if (sharedClient?.hasFailed()) {
+    sharedClient.dispose();
+    sharedClient = null;
+  }
   if (sharedClient) return sharedClient;
   const worker = new TextIntervalReaderWorker();
   sharedClient = new TextIntervalReaderWorkerClient(worker);

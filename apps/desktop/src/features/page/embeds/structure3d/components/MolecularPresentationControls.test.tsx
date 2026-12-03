@@ -51,7 +51,10 @@ const fixture = vi.hoisted(() => {
     currentCoordinates: { format: 'pdb', text: 'coords' },
     currentSnapshotIndex: undefined as number | undefined,
     loaded: true,
+    nativeView: false,
+    camera: 'opening camera',
     draw: undefined as (() => void) | undefined,
+    cameraChanged: undefined as (() => void) | undefined,
     view,
     reference,
     save: vi.fn(),
@@ -94,7 +97,7 @@ vi.mock('../molstar/molViewSpec', () => ({
     initialSnapshotIndex: fixture.currentSnapshotIndex,
     pinnedAssets: [],
   })),
-  activeMolViewSpecScene: () => fixture.currentScene,
+  activeMolViewSpecScene: () => (fixture.nativeView ? undefined : fixture.currentScene),
   sameLoadedMolViewSpecScene: () => fixture.loaded,
 }));
 vi.mock('../utils/molecularPresentation', () => ({
@@ -112,7 +115,7 @@ vi.mock('../store', () => ({
 vi.mock('../../../../../db/entity-references', () => ({
   getEntityReferenceByLocator: vi.fn().mockResolvedValue(null),
 }));
-vi.mock('../../../../agent-bridge/public/structure-tools', () => ({
+vi.mock('../../../../agent-bridge/structure-tools/index', () => ({
   handleMolSaveView: fixture.save,
 }));
 vi.mock('../../../molecular-presentation-notebook', () => ({
@@ -122,7 +125,7 @@ vi.mock('../../../../ai/public/navigate-to-reference', () => ({
   navigateToReference: fixture.navigate,
 }));
 
-vi.mock('../../../../molecular-documents/public/services', () => ({
+vi.mock('../../../../molecular-documents/services', () => ({
   inspectMolecularDocumentBinding: fixture.binding,
 }));
 
@@ -142,8 +145,11 @@ beforeEach(() => {
     }
   );
   fixture.loaded = true;
+  fixture.nativeView = false;
+  fixture.camera = 'opening camera';
   vi.mocked(captureMolViewSpecView).mockClear();
   fixture.draw = undefined;
+  fixture.cameraChanged = undefined;
   fixture.currentScene = fixture.scene;
   fixture.authoredScene = undefined;
   fixture.currentCoordinates = { format: 'pdb', text: 'coords' };
@@ -189,7 +195,19 @@ function setup(overrides: Partial<Structure3dAttrs> = {}) {
     onRestore = vi.fn();
   const plugin = molstarPluginFixture({
     canvas3d: {
-      camera: { stateChanged: { subscribe: () => ({ unsubscribe() {} }) } },
+      camera: {
+        getSnapshot: () => fixture.camera,
+        stateChanged: {
+          subscribe: (callback: () => void) => {
+            fixture.cameraChanged = callback;
+            return {
+              unsubscribe() {
+                fixture.cameraChanged = undefined;
+              },
+            };
+          },
+        },
+      },
       didDraw: {
         subscribe: (callback: () => void) => {
           fixture.draw = callback;
@@ -224,6 +242,7 @@ function setup(overrides: Partial<Structure3dAttrs> = {}) {
   );
   const rendered = render(controls(attrs));
   return {
+    plugin,
     onSelect,
     onRestore,
     rerenderAttrs: (next: Partial<Structure3dAttrs>) =>
@@ -289,6 +308,43 @@ it('keeps a newly packaged default view clean until its display changes ', async
   });
   await screen.findByText('Unsaved changes');
   expect(save).toBeEnabled();
+});
+
+it('rechecks an imported default view when its automatic styling settles without a camera move', async () => {
+  const defaultView = {
+    ...fixture.view,
+    scene: JSON.stringify({
+      kind: 'single',
+      root: { kind: 'root', custom: { dnaforge_default_view: true } },
+    }),
+  };
+  const defaultReference = { ...fixture.reference, data: JSON.stringify(defaultView) };
+  fixture.read.mockResolvedValue({ reference: defaultReference, view: defaultView });
+  fixture.history.mockResolvedValue([defaultReference]);
+  fixture.nativeView = true;
+  const styled = JSON.stringify({ kind: 'single', root: { kind: 'root', theme: 'confidence' } });
+  fixture.currentScene = styled;
+  const { plugin } = setup({ molViewSpec: undefined, molViewSpecSavedReferenceId: undefined });
+  const controls = screen.getByTestId('molecular-presentation-controls');
+  await waitFor(() => expect(fixture.nativeRead).toHaveBeenCalled());
+  await waitFor(() => expect(captureMolViewSpecView).toHaveBeenCalled());
+  expect(controls).toHaveAttribute('data-save-state', 'Saved');
+
+  fixture.currentScene = JSON.stringify({
+    kind: 'single',
+    root: { kind: 'root', theme: 'element' },
+  });
+  fixture.camera = 'scene radius refreshed';
+  act(() => fixture.cameraChanged?.());
+  await waitFor(() => expect(controls).toHaveAttribute('data-save-state', 'Unsaved changes'));
+
+  fixture.currentScene = styled;
+  act(() => {
+    plugin.state.data.events.changed.next({ state: plugin.state.data, inTransaction: false });
+    fixture.draw?.();
+  });
+  await waitFor(() => expect(controls).toHaveAttribute('data-save-state', 'Saved'));
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 });
 
 it('keeps the toolbar steady while it refreshes its saved revision', async () => {

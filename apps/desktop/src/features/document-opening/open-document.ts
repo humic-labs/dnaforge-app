@@ -1,28 +1,39 @@
 import { isSourceDocumentMarkerPath } from '../../shared/source-document-package';
 import { isFastaSource, isPreservedFasta } from '../../shared/preserved-fasta';
-import { getTabTypeForFile } from '../../utils/fileTypes';
+import {
+  getTabTypeForFile,
+  isMolecularDocumentFile,
+  typedDocumentKindForPath,
+} from '../../utils/fileTypes';
 import { isAdoptableMarkdownPath } from '../../shared/markdown-notebook';
 import { platform } from '../../platform';
 import { findWorkspaceRootForPath } from '../../db/workspace-catalog';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { inferCatalogFileKind } from '../../shared/catalog-file-kind';
 import { resolveNativeFastaSourceAuthority } from '../../services/native-catalog-destination';
-import { isEntityArtifactPath } from '../lims/public/entity-artifact';
-import { presentDocument } from '../canvas/public/present-document';
-import { useCanvasStore } from '../canvas/public/store';
+import { isEntityArtifactPath } from '../../shared/entity-artifact';
+import { presentDocument } from '../canvas/present-document';
+import { useCanvasStore } from '../canvas/store';
 import {
   cancelledDocumentOpen,
   type DocumentOpenResult,
-} from '../canvas/public/document-presentation';
-import type { TabType } from '../canvas/public/types';
+} from '../canvas/document-presentation';
+import type { TabType } from '../canvas/types';
 import type { OpenDocumentRequest, OpenFileDocumentRequest } from './types';
 import { registerPendingReadableContent } from '../../lib/readable-content-telemetry';
 import { beginPdfRead } from '../pdf/public/telemetry';
 import { TRACK_VIEW_SUFFIX } from '../../shared/track-view';
-import { MOLECULAR_DOCUMENT_FILE_SUFFIX } from '../../shared/registry-file-types';
+import { isLiteralDocumentKind } from '../../shared/document-availability';
+import {
+  documentReadError,
+  documentReadReason,
+  isDocumentReadReason,
+} from '../../shared/document-read-failure';
 import { requestGenomeViewFileOpen } from '../sequence/public/genome-view-open-request';
 import { beginImageOpenRequest, admitImageOpen } from './image-view-lifecycle';
 import { resolveFilesystemDocumentTarget } from './filesystem-target';
+import { prepareDocumentOpen } from './check-document-open';
+import { stageLiteralOpenSnapshot, type LiteralOpenSnapshot } from './literal-open-snapshot';
 
 type FileHandler = (request: OpenFileDocumentRequest) => Promise<DocumentOpenResult>;
 type TrackViewOpenRequest = Pick<OpenDocumentRequest, 'signal' | 'placement' | 'label'>;
@@ -47,7 +58,7 @@ type FileDocumentKind =
   | 'table';
 
 const openWorkspace: FileHandler = async (request) =>
-  (await import('../page/public/open-workspace-document')).openWorkspaceDocument(request);
+  (await import('../page/open-workspace-document')).openWorkspaceDocument(request);
 
 async function openLiteral(
   request: OpenFileDocumentRequest,
@@ -64,10 +75,21 @@ async function openLiteral(
     type === 'legacy-fasta'
   )
     return { status: 'unsupported', message: 'Unsupported document view.' };
-  const result = presentDocument(
-    { type, entityId: request.target.path, label: request.label },
-    request.placement
-  );
+  const rollback =
+    request.initialLiteral?.kind === type
+      ? stageLiteralOpenSnapshot(request.target.path, request.initialLiteral)
+      : undefined;
+  let result: DocumentOpenResult;
+  try {
+    result = presentDocument(
+      { type, entityId: request.target.path, label: request.label },
+      request.placement
+    );
+  } catch (error) {
+    rollback?.();
+    throw error;
+  }
+  if (result.status !== 'presented') rollback?.();
   if (result.status === 'presented' && admittedKind === 'protein') {
     const tab = useCanvasStore
       .getState()
@@ -124,7 +146,7 @@ export async function awaitTrackViewPresentation(
 }
 
 const openSequence: FileHandler = async (request) =>
-  (await import('../sequence/public/openSequenceFile')).openSequenceFileResult({
+  (await import('../sequence/openSequenceFile')).openSequenceFileResult({
     ...request.sequenceOptions,
     filePath: request.target.path,
     label: request.label,
@@ -174,16 +196,16 @@ const fileHandlers = {
     return result;
   },
   'molecular-document': async (request) =>
-    (await import('../molecular-documents/public/open')).openMolecularDocument(
+    (await import('../molecular-documents/open')).openMolecularDocument(
       request.target.path,
       request
     ),
   'track-view': async (request) => openTrackViewTarget(request.target.path, request),
   entity: async (request) =>
-    (await import('../lims/public/open-entity-artifact')).openEntityArtifact(request),
+    (await import('../lims/open-entity-artifact')).openEntityArtifact(request),
   sequence: openSequence,
   structure: async (request) =>
-    (await import('../structure-files/public/openStructureFile')).openStructureFileResult({
+    (await import('../structure-files/openStructureFile')).openStructureFileResult({
       ...request.structureOptions,
       filePath: request.target.path,
       label: request.label,
@@ -193,7 +215,7 @@ const fileHandlers = {
   page: openWorkspace,
   design: openWorkspace,
   primer: async (request) =>
-    (await import('../primers/public/open-primer-document')).openPrimerDocument(request),
+    (await import('../primers/open-primer-document')).openPrimerDocument(request),
   protein: (request) => openLiteral(request, 'protein'),
   text: openLiteral,
   file: openLiteral,
@@ -207,9 +229,9 @@ const fileHandlers = {
 export function resolveFileDocumentKind(
   target: OpenFileDocumentRequest['target']
 ): FileDocumentKind | null {
+  if (isMolecularDocumentFile(target.path)) return 'molecular-document';
   if (target.tabType === 'page') return 'page';
   if (target.tabType === 'text' && inferCatalogFileKind(target.path) === 'fastq') return 'text';
-  if (target.path.endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX)) return 'molecular-document';
   if (target.path.endsWith(TRACK_VIEW_SUFFIX)) return 'track-view';
   if (isEntityArtifactPath(target.path)) return 'entity';
   const recognized = getTabTypeForFile(target.path);
@@ -253,14 +275,34 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
         )
       : null;
   try {
+    const previewLargeFastq =
+      request.source === 'file_tree' &&
+      request.target.kind === 'file' &&
+      (request.target.tabType === undefined ||
+        request.target.tabType === 'sequence' ||
+        request.target.tabType === 'text');
     let resolvedRequest = request;
+    let packageRoot: string | undefined;
+    let initialLiteral: LiteralOpenSnapshot | undefined;
     if (request.target.kind === 'file') {
+      const target = request.target;
       const resolution = await resolveFilesystemDocumentTarget(
         request.target,
         platform().fs,
         request.signal,
-        request.source === 'file_tree'
-      );
+        previewLargeFastq
+      ).catch(async (error) => {
+        const kind = resolveFileDocumentKind(target);
+        const { availability } = await prepareDocumentOpen(
+          target.path,
+          false,
+          isLiteralDocumentKind(kind) ? kind : undefined,
+          previewLargeFastq
+        );
+        if (availability.state === 'blocked')
+          throw new Error(availability.reason, { cause: error });
+        throw error;
+      });
       if (request.signal?.aborted || resolution.status === 'cancelled') {
         const result = cancelledDocumentOpen();
         admitImageOpen(imageRequest, result);
@@ -271,8 +313,38 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
         return resolution;
       }
       resolvedRequest = { ...request, target: resolution.target };
+      packageRoot = resolution.packageRoot;
     }
-    const result = await dispatchDocument(resolvedRequest);
+    const target = resolvedRequest.target;
+    if (target.kind === 'file' || target.kind === 'sequence-package') {
+      const path = packageRoot ?? target.path;
+      // This opener reads and validates the molecular revision it presents.
+      if (!isMolecularDocumentFile(path)) {
+        const kind = target.kind === 'file' ? resolveFileDocumentKind(target) : undefined;
+        const { availability, snapshot } = await prepareDocumentOpen(
+          path,
+          Boolean(packageRoot) || target.kind === 'sequence-package',
+          isLiteralDocumentKind(kind) ? kind : undefined,
+          previewLargeFastq
+        );
+        if (request.signal?.aborted) return cancelledDocumentOpen();
+        if (availability.state === 'blocked') {
+          const result = { status: 'blocked', message: availability.reason } as const;
+          admitImageOpen(imageRequest, result);
+          return result;
+        }
+        if (
+          previewLargeFastq &&
+          kind &&
+          inferCatalogFileKind(path) === 'fastq' &&
+          availability.state === 'ready' &&
+          (availability.kind === 'text') !== (kind === 'text')
+        )
+          return { status: 'blocked', message: documentReadReason('changed') };
+        initialLiteral = snapshot;
+      }
+    }
+    const result = await dispatchDocument(resolvedRequest, initialLiteral);
     admitImageOpen(imageRequest, result);
     if (result.status === 'presented' && request.navigation && !request.signal?.aborted) {
       useCanvasStore.getState().setTabViewState(result.panelId, result.tabId, {
@@ -282,15 +354,25 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
     }
     return result;
   } catch (error) {
+    const path = request.target.kind === 'file' ? request.target.path : undefined;
+    const typed = path ? typedDocumentKindForPath(path) : undefined;
+    const message = error instanceof Error ? error.message : String(error);
     const result: DocumentOpenResult = request.signal?.aborted
       ? cancelledDocumentOpen()
-      : { status: 'failed', message: error instanceof Error ? error.message : String(error) };
+      : typed && isDocumentReadReason(message)
+        ? { status: 'blocked', message }
+        : typed
+          ? { status: 'failed', message: documentReadReason(documentReadError(error).code) }
+          : { status: 'failed', message };
     admitImageOpen(imageRequest, result);
     return result;
   }
 }
 
-async function dispatchDocument(request: OpenDocumentRequest): Promise<DocumentOpenResult> {
+async function dispatchDocument(
+  request: OpenDocumentRequest,
+  initialLiteral?: LiteralOpenSnapshot
+): Promise<DocumentOpenResult> {
   const { target } = request;
   if (target.kind === 'legacy-migration-file') {
     const { resolveLegacyMigrationFastaRead } =
@@ -347,11 +429,12 @@ async function dispatchDocument(request: OpenDocumentRequest): Promise<DocumentO
     return fileHandlers[kind]({
       ...request,
       target,
+      initialLiteral,
       label: request.label?.trim() || target.path.split(/[\\/]/).pop() || 'Untitled',
     });
   }
   if (target.kind === 'sequence-document' || target.kind === 'sequence-package') {
-    const opener = await import('../sequence/public/openSequenceFile');
+    const opener = await import('../sequence/openSequenceFile');
     if (request.signal?.aborted) return cancelledDocumentOpen();
     const options = {
       ...request.sequenceOptions,
@@ -378,7 +461,7 @@ async function dispatchDocument(request: OpenDocumentRequest): Promise<DocumentO
           'Molecular results must open through their verified document reference or document file.',
       };
     if (target.tabType === 'record') {
-      return (await import('../lims/public/open-entity-artifact')).openSavedEntityRecord(
+      return (await import('../lims/open-entity-artifact')).openSavedEntityRecord(
         target.entityId,
         request
       );

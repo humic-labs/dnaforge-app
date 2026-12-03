@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from src.agent_workflow_harness.coverage_manifest import (
+from tests.agent_workflow_harness.coverage_manifest import (
     COVERAGE_LEVELS,
     COVERAGE_TRIPLE,
     DEMAND_LEVELS,
@@ -537,7 +537,7 @@ def test_every_closed_loop_assay_in_code_has_a_manifest_row():
 
     repo_root = _resolve_repo_root()
     closed_loop_py = (
-        repo_root / "apps/api/src/agent_workflow_harness/closed_loop.py"
+        repo_root / "apps/api/tests/agent_workflow_harness/closed_loop.py"
     ).read_text(encoding="utf-8")
 
     assay_name_pattern = re.compile(
@@ -654,7 +654,7 @@ def test_evidence_anchor_resolver_catches_simulated_drift(tmp_path):
 
     fake = _valid_flow("drift_demo")
     fake["coverage"]["fakeRenderer"]["evidence"] = [
-        "apps/api/src/agent_workflow_harness/closed_loop.py:thisFunctionDoesNotExist123",
+        "apps/api/tests/agent_workflow_harness/closed_loop.py:thisFunctionDoesNotExist123",
     ]
     parsed = _parse_pointer(fake["coverage"]["fakeRenderer"]["evidence"][0])
     assert parsed is not None

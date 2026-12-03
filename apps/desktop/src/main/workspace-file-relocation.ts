@@ -11,6 +11,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { withUserMessage } from '@waypoint/user-messages';
 import { ScientificObjectStore } from './scientific-object-store';
+import { materializeScientificWorkspace } from './scientific-object-materializer';
 import { submitScientificWorkspace } from './scientific-workspace-service';
 import type Database from 'better-sqlite3';
 import type { NativeDocumentDispatcher } from './native-document-dispatcher';
@@ -28,6 +29,7 @@ import {
 import type {
   RelocateEntityFileInput,
   RelocateEntityFileResult,
+  RetryRelocationDeliveryInput,
 } from '../shared/workspace-relocate-types';
 import { relocateLimsEntityFileRefsInDb } from './lims-engine-core';
 import { materializeLimsGitExportForWorkspaceIds } from './lims-export-sync';
@@ -35,7 +37,7 @@ import {
   restorePrimerArtifactBytes,
   rewriteAffectedPrimerArtifacts,
 } from './relocate-primer-artifacts';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import {
   withDeclaredWorkspaceMutation,
@@ -48,6 +50,7 @@ import { assertWorkspaceMigrationActionsSettled } from './workspace-migration-ad
 import { recoverNativeCatalogRecordPublications } from './native-catalog-record-mutations';
 import {
   assertCommittedDatabaseReadAllowed,
+  acquireWorkspaceSyncDatabaseFence,
   assertRendererDatabaseStatementAllowed,
 } from './workspace-sync-database-fence';
 import {
@@ -55,6 +58,7 @@ import {
   completeNativeWorkspaceManifestMove,
   prepareNativeWorkspaceDirectFileMove,
   restoreNativeWorkspaceManifestMove,
+  recoverSettledNativeWorkspaceManifestMove,
   writeMovedNativeWorkspaceManifest,
   type PreparedNativeWorkspaceManifestMove,
 } from './native-workspace-manifest-mutations';
@@ -66,11 +70,133 @@ export function createWorkspaceFileRelocator(options: {
   fileDocuments(): Pick<NativeDocumentDispatcher, 'withCleanPaths' | 'assertClean' | 'relocate'>;
 }) {
   const getDb = options.db;
+  type DeliveryOwner = {
+    input: RelocateEntityFileInput;
+    rendererOwnerId: number | undefined;
+    rootIdentity: string;
+    destinationIdentity: string;
+    workspaceId: number | null;
+  };
+  type PendingDelivery = DeliveryOwner & { counts: RelocateEntityFileResult['counts'] } & (
+      | { kind: 'legacy'; manifestMove: PreparedNativeWorkspaceManifestMove | null }
+      | { kind: 'scientific'; workspaceId: number; acceptedHead: string | null }
+    );
+  const pendingDeliveries = new Map<string, PendingDelivery>();
+
+  function captureDeliveryOwner(input: RelocateEntityFileInput, rendererOwnerId?: number) {
+    if (pendingDeliveries.size >= 128)
+      throw new Error('RELOCATE_DELIVERY_CAPACITY: Finish a pending move update first.');
+    return {
+      input,
+      rendererOwnerId,
+      rootIdentity: workspaceMutationRootIdentity(input.workspaceRoot ?? input.newPath),
+      destinationIdentity: workspaceMutationRootIdentity(input.newPath),
+      workspaceId: relocationWorkspaceId(input.workspaceRoot),
+    };
+  }
+
+  function relocationWorkspaceId(root: string | null): number | null {
+    if (!root) return null;
+    const row = getDb()
+      .prepare(
+        'SELECT id FROM workspaces WHERE path=? AND archived_at IS NULL AND trashed_at IS NULL'
+      )
+      .get(root) as { id: number } | undefined;
+    if (!row) throw new Error('RELOCATE_DELIVERY_BINDING_CHANGED');
+    return row.id;
+  }
+
+  async function finishRelocationDelivery(
+    pending: PendingDelivery,
+    receiptId = pending.kind === 'legacy'
+      ? (pending.manifestMove?.recovery.nativeActionId ?? randomUUID())
+      : randomUUID()
+  ): Promise<RelocateEntityFileResult> {
+    let reason: 'export_pending' | 'journal_pending' | 'scientific_pending' =
+      pending.kind === 'scientific' ? 'scientific_pending' : 'export_pending';
+    try {
+      if (pending.kind === 'scientific') {
+        const db = getDb();
+        const release = await acquireWorkspaceSyncDatabaseFence(db);
+        try {
+          const delivery = await materializeScientificWorkspace(
+            new ScientificObjectStore(db, pending.workspaceId)
+          );
+          if (delivery.kind !== 'complete')
+            throw new Error('Scientific move delivery remains pending.');
+        } finally {
+          release();
+        }
+        await options.fileDocuments().relocate(pending.input.oldPath, pending.input.newPath);
+      } else {
+        materializeLimsGitExportForWorkspaceIds(getDb(), pending.counts.lims.workspaceIds, {
+          throwOnFailure: true,
+        });
+        reason = 'journal_pending';
+        if (pending.manifestMove) await completeNativeWorkspaceManifestMove(pending.manifestMove);
+      }
+      pendingDeliveries.delete(receiptId);
+      return {
+        newPath: pending.input.newPath,
+        counts: pending.counts,
+        nativeActionId: receiptId,
+        delivery: { status: 'complete' },
+      };
+    } catch {
+      pendingDeliveries.set(receiptId, pending);
+      return {
+        newPath: pending.input.newPath,
+        counts: pending.counts,
+        nativeActionId: receiptId,
+        delivery: { status: 'pending', receiptId, reason },
+      };
+    }
+  }
+
+  async function retryRelocationDelivery(
+    request: RetryRelocationDeliveryInput,
+    rendererOwnerId?: number
+  ): Promise<RelocateEntityFileResult> {
+    const pending = pendingDeliveries.get(request.receiptId);
+    if (!pending || pending.rendererOwnerId !== rendererOwnerId)
+      throw new Error('RELOCATE_DELIVERY_UNAVAILABLE');
+    const input = { ...pending.input, mutationToken: request.mutationToken };
+    return withSafeWritablePaths(
+      [
+        { path: input.oldPath },
+        { path: input.newPath },
+        ...(input.workspaceRoot ? [{ path: input.workspaceRoot }] : []),
+      ],
+      () =>
+        withRelocationAuthority(
+          input,
+          rendererOwnerId,
+          async () => {
+            if (pendingDeliveries.get(request.receiptId) !== pending)
+              throw new Error('RELOCATE_DELIVERY_UNAVAILABLE');
+            if (
+              workspaceMutationRootIdentity(input.workspaceRoot ?? input.newPath) !==
+                pending.rootIdentity ||
+              workspaceMutationRootIdentity(input.newPath) !== pending.destinationIdentity ||
+              relocationWorkspaceId(input.workspaceRoot) !== pending.workspaceId ||
+              (pending.kind === 'scientific'
+                ? new ScientificObjectStore(getDb(), pending.workspaceId).read().head !==
+                  pending.acceptedHead
+                : !(await pathExists(input.newPath)) || (await pathExists(input.oldPath)))
+            )
+              throw new Error('RELOCATE_DELIVERY_BINDING_CHANGED');
+            return finishRelocationDelivery(pending, request.receiptId);
+          },
+          'delivery'
+        )
+    );
+  }
 
   async function withRelocationAuthority(
     input: RelocateEntityFileInput,
     rendererOwnerId: number | undefined,
-    operation: (resolvedInput: RelocateEntityFileInput) => Promise<RelocateEntityFileResult>
+    operation: (resolvedInput: RelocateEntityFileInput) => Promise<RelocateEntityFileResult>,
+    purpose: 'relocation' | 'delivery' = 'relocation'
   ): Promise<RelocateEntityFileResult> {
     const db = getDb();
     assertRendererDatabaseStatementAllowed(db, rendererOwnerId);
@@ -110,7 +236,7 @@ export function createWorkspaceFileRelocator(options: {
     };
     const paths = [resolvedInput.oldPath, resolvedInput.newPath];
 
-    if (root && resolvedInput.oldPath !== resolvedInput.newPath) {
+    if (purpose === 'relocation' && root && resolvedInput.oldPath !== resolvedInput.newPath) {
       const workspace = db.prepare('SELECT id FROM workspaces WHERE path = ?').get(root) as {
         id: number;
       };
@@ -131,12 +257,14 @@ export function createWorkspaceFileRelocator(options: {
             assertRelocationPathSpellings(db, resolvedInput);
             await fileDocuments.assertClean(resolvedInput.oldPath);
             await fileDocuments.assertClean(resolvedInput.newPath);
+            const deliveryOwner = captureDeliveryOwner(resolvedInput, rendererOwnerId);
+            const nativeActionId = randomUUID();
             let counts: RelocateEntityFileResult['counts'] | undefined;
             const result = await submitScientificWorkspace({
               db,
               workspaceId: workspace.id,
               request: {
-                operationId: `scientific-relocate:${randomUUID()}`,
+                operationId: `scientific-relocate:${nativeActionId}`,
                 expectedHead: accepted.head,
                 source: { kind: 'relocate', sourcePath, destinationPath },
               },
@@ -164,14 +292,34 @@ export function createWorkspaceFileRelocator(options: {
             });
             if (result.acceptance.kind !== 'changed' && result.acceptance.kind !== 'no-op')
               throw new Error(`Scientific relocation was not accepted: ${result.acceptance.kind}`);
-            if (result.delivery?.kind !== 'complete')
-              throw new Error(
-                `Move accepted; file delivery remains pending: ${result.delivery?.kind === 'blocked' ? result.delivery.error : 'delivery unavailable'}`
-              );
             if (!counts) throw new Error('Accepted relocation has no native reference projection.');
+            if (result.delivery?.kind !== 'complete') {
+              pendingDeliveries.set(nativeActionId, {
+                ...deliveryOwner,
+                kind: 'scientific',
+                workspaceId: workspace.id,
+                acceptedHead: result.currentHead,
+                counts,
+              });
+              return {
+                newPath: resolvedInput.newPath,
+                counts,
+                nativeActionId,
+                delivery: {
+                  status: 'pending',
+                  receiptId: nativeActionId,
+                  reason: 'scientific_pending',
+                },
+              };
+            }
             try {
               await fileDocuments.relocate(resolvedInput.oldPath, resolvedInput.newPath);
-              return { newPath: resolvedInput.newPath, counts };
+              return {
+                newPath: resolvedInput.newPath,
+                counts,
+                nativeActionId,
+                delivery: { status: 'complete' },
+              };
             } catch (error) {
               return {
                 newPath: resolvedInput.newPath,
@@ -190,9 +338,12 @@ export function createWorkspaceFileRelocator(options: {
       relocateMutex(owner ?? '', () =>
         fileDocuments.withCleanPaths(paths, async () => {
           assertRelocationPathSpellings(db, resolvedInput);
+          if (purpose === 'relocation' && root)
+            await recoverSettledNativeWorkspaceManifestMove({ db, workspaceRoot: root });
           await fileDocuments.assertClean(resolvedInput.oldPath);
           await fileDocuments.assertClean(resolvedInput.newPath);
           const result = await operation(resolvedInput);
+          if (purpose === 'delivery') return result;
           try {
             await fileDocuments.relocate(resolvedInput.oldPath, result.newPath);
           } catch (error) {
@@ -308,30 +459,37 @@ export function createWorkspaceFileRelocator(options: {
       { path: input.newPath },
       ...(input.workspaceRoot ? [{ path: input.workspaceRoot }] : []),
     ];
-    return withSafeWritablePaths(requests, ([oldPath, newPath, canonicalWorkspaceRoot]) => {
-      const canonicalInput: RelocateEntityFileInput = {
-        ...input,
-        oldPath,
-        newPath,
-        workspaceRoot: input.workspaceRoot ? canonicalWorkspaceRoot : null,
-      };
-      if (
-        canonicalInput.workspaceRoot &&
-        canonicalInput.oldPath !== canonicalInput.newPath &&
-        !pathIsAtOrUnder(canonicalInput.newPath, canonicalInput.workspaceRoot)
-      ) {
-        throw new Error(
-          `RELOCATE_CROSS_WORKSPACE: "${canonicalInput.newPath}" is outside its workspace ("${canonicalInput.workspaceRoot}"). ` +
-            `Moving a registry file to a different workspace isn't supported yet.`
-        );
-      }
+    const [oldPath, newPath, canonicalWorkspaceRoot] = await withSafeWritablePaths(
+      requests,
+      async (paths) => paths
+    );
+    const canonicalInput: RelocateEntityFileInput = {
+      ...input,
+      oldPath,
+      newPath,
+      workspaceRoot: input.workspaceRoot ? canonicalWorkspaceRoot : null,
+    };
+    if (
+      canonicalInput.workspaceRoot &&
+      canonicalInput.oldPath !== canonicalInput.newPath &&
+      !pathIsAtOrUnder(canonicalInput.newPath, canonicalInput.workspaceRoot)
+    ) {
+      throw new Error(
+        `RELOCATE_CROSS_WORKSPACE: "${canonicalInput.newPath}" is outside its workspace ("${canonicalInput.workspaceRoot}"). ` +
+          `Moving a registry file to a different workspace isn't supported yet.`
+      );
+    }
 
-      return withRelocationAuthority(canonicalInput, rendererOwnerId, relocateEntityFileLocked);
+    return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) => {
+      return withSafeWritablePaths(requests, () =>
+        relocateEntityFileLocked(lockedInput, rendererOwnerId)
+      );
     });
   }
 
   async function relocateEntityFileLocked(
-    input: RelocateEntityFileInput
+    input: RelocateEntityFileInput,
+    rendererOwnerId?: number
   ): Promise<RelocateEntityFileResult> {
     const { oldPath, newPath, workspaceRoot } = input;
 
@@ -365,6 +523,7 @@ export function createWorkspaceFileRelocator(options: {
       );
     }
 
+    const deliveryOwner = captureDeliveryOwner(input, rendererOwnerId);
     const db = getDb();
     const catalogConflict = detectCatalogRelocationConflict(db, oldPath, newPath);
     if (catalogConflict) {
@@ -408,7 +567,6 @@ export function createWorkspaceFileRelocator(options: {
       }
 
       let primerRewrite: ReturnType<typeof rewriteAffectedPrimerArtifacts> | null = null;
-      let manifestWritten = false;
       let counts: RelocateEntityFileResult['counts'];
       try {
         if (workspaceRoot) {
@@ -437,7 +595,6 @@ export function createWorkspaceFileRelocator(options: {
 
         if (nativeManifestMove) {
           await writeMovedNativeWorkspaceManifest(nativeManifestMove);
-          manifestWritten = true;
         }
 
         counts = db.transaction(() => {
@@ -456,7 +613,7 @@ export function createWorkspaceFileRelocator(options: {
           ? restorePrimerArtifactBytes(primerRewrite.originalBytes, primerRewrite.writtenHashes)
           : [];
         let manifestRestoreError: unknown = null;
-        if (nativeManifestMove && manifestWritten) {
+        if (nativeManifestMove) {
           try {
             await restoreNativeWorkspaceManifestMove(nativeManifestMove);
           } catch (error) {
@@ -486,33 +643,15 @@ export function createWorkspaceFileRelocator(options: {
           );
         throw err;
       }
-      return finishCommittedMove(db, newPath, counts, nativeManifestMove);
+      return finishRelocationDelivery({
+        ...deliveryOwner,
+        kind: 'legacy',
+        counts,
+        manifestMove: nativeManifestMove,
+      });
     } finally {
       releasePrimerMove(primerMove);
     }
-  }
-
-  async function finishCommittedMove(
-    db: Database.Database,
-    newPath: string,
-    counts: RelocateEntityFileResult['counts'],
-    nativeManifestMove: PreparedNativeWorkspaceManifestMove | null
-  ): Promise<RelocateEntityFileResult> {
-    materializeLimsGitExportForWorkspaceIds(db, counts.lims.workspaceIds);
-    if (nativeManifestMove) {
-      try {
-        await completeNativeWorkspaceManifestMove(nativeManifestMove);
-      } catch (error) {
-        return {
-          newPath,
-          counts,
-          warnings: [
-            `The move completed, but its recovery journal could not be cleared: ${errorMessage(error)}`,
-          ],
-        };
-      }
-    }
-    return { newPath, counts };
   }
 
   function nativeManifestSplitStateError(
@@ -540,29 +679,36 @@ export function createWorkspaceFileRelocator(options: {
       { path: input.newPath },
       ...(input.workspaceRoot ? [{ path: input.workspaceRoot }] : []),
     ];
-    return withSafeWritablePaths(requests, ([oldPath, newPath, canonicalWorkspaceRoot]) => {
-      const canonicalInput: RelocateEntityFileInput = {
-        ...input,
-        oldPath,
-        newPath,
-        workspaceRoot: input.workspaceRoot ? canonicalWorkspaceRoot : null,
-      };
-      if (
-        canonicalInput.workspaceRoot &&
-        canonicalInput.oldPath !== canonicalInput.newPath &&
-        !pathIsAtOrUnder(canonicalInput.newPath, canonicalInput.workspaceRoot)
-      ) {
-        throw new Error(
-          `RELOCATE_CROSS_WORKSPACE: "${canonicalInput.newPath}" is outside its workspace ("${canonicalInput.workspaceRoot}"). ` +
-            `Moving a registry file to a different workspace isn't supported yet.`
-        );
-      }
-      return withRelocationAuthority(canonicalInput, rendererOwnerId, relinkMovedEntityFileLocked);
+    const [oldPath, newPath, canonicalWorkspaceRoot] = await withSafeWritablePaths(
+      requests,
+      async (paths) => paths
+    );
+    const canonicalInput: RelocateEntityFileInput = {
+      ...input,
+      oldPath,
+      newPath,
+      workspaceRoot: input.workspaceRoot ? canonicalWorkspaceRoot : null,
+    };
+    if (
+      canonicalInput.workspaceRoot &&
+      canonicalInput.oldPath !== canonicalInput.newPath &&
+      !pathIsAtOrUnder(canonicalInput.newPath, canonicalInput.workspaceRoot)
+    ) {
+      throw new Error(
+        `RELOCATE_CROSS_WORKSPACE: "${canonicalInput.newPath}" is outside its workspace ("${canonicalInput.workspaceRoot}"). ` +
+          `Moving a registry file to a different workspace isn't supported yet.`
+      );
+    }
+    return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) => {
+      return withSafeWritablePaths(requests, () =>
+        relinkMovedEntityFileLocked(lockedInput, rendererOwnerId)
+      );
     });
   }
 
   async function relinkMovedEntityFileLocked(
-    input: RelocateEntityFileInput
+    input: RelocateEntityFileInput,
+    rendererOwnerId?: number
   ): Promise<RelocateEntityFileResult> {
     const { oldPath, newPath, workspaceRoot } = input;
 
@@ -593,6 +739,7 @@ export function createWorkspaceFileRelocator(options: {
       );
     }
 
+    const deliveryOwner = captureDeliveryOwner(input, rendererOwnerId);
     const db = getDb();
     const catalogConflict = detectCatalogRelocationConflict(db, oldPath, newPath);
     if (catalogConflict) {
@@ -616,7 +763,6 @@ export function createWorkspaceFileRelocator(options: {
     if (nativeManifestMove) await beginNativeWorkspaceManifestMove(nativeManifestMove);
 
     let primerRewrite: ReturnType<typeof rewriteAffectedPrimerArtifacts> | null = null;
-    let manifestWritten = false;
     let counts: RelocateEntityFileResult['counts'];
     try {
       if (workspaceRoot) {
@@ -637,7 +783,6 @@ export function createWorkspaceFileRelocator(options: {
 
       if (nativeManifestMove) {
         await writeMovedNativeWorkspaceManifest(nativeManifestMove);
-        manifestWritten = true;
       }
 
       counts = db.transaction(() =>
@@ -654,7 +799,7 @@ export function createWorkspaceFileRelocator(options: {
         ? restorePrimerArtifactBytes(primerRewrite.originalBytes, primerRewrite.writtenHashes)
         : [];
       let manifestRestoreError: unknown = null;
-      if (nativeManifestMove && manifestWritten) {
+      if (nativeManifestMove) {
         try {
           await restoreNativeWorkspaceManifestMove(nativeManifestMove);
         } catch (error) {
@@ -673,8 +818,13 @@ export function createWorkspaceFileRelocator(options: {
         );
       throw err;
     }
-    return finishCommittedMove(db, newPath, counts, nativeManifestMove);
+    return finishRelocationDelivery({
+      ...deliveryOwner,
+      kind: 'legacy',
+      counts,
+      manifestMove: nativeManifestMove,
+    });
   }
 
-  return { relocateEntityFile, relinkMovedEntityFile };
+  return { relocateEntityFile, relinkMovedEntityFile, retryRelocationDelivery };
 }

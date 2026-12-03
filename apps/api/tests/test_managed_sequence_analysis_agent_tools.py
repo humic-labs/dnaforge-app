@@ -10,7 +10,6 @@ from src.concurrency.tool_errors import ToolExecutionFailure
 from src.concurrency.tool_registry import AgentToolRegistry, ToolContext
 from src.concurrency.tool_validation import validate_tool_value
 from src.control_plane import ControlPlaneStore
-from src.managed_operations import MANAGED_OPERATION_SYSTEM
 from src.managed_sequence_analysis_agent_tools import (
     register_sequence_analysis_agent_tools,
     start_clone_analysis,
@@ -24,6 +23,7 @@ from src.operations import (
     OperationPrincipal,
 )
 from src.operations.registration import ExecutableOperationKind
+from src.operations.system import MANAGED_OPERATION_SYSTEM
 
 
 @pytest.mark.asyncio

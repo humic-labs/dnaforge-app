@@ -127,4 +127,37 @@ describe('cdsStartsOnStartCodon', () => {
     expect(cdsStartsOnStartCodon({ start: 6, end: 14, strand: 'reverse' }, REVERSE)).toBe(true);
     expect(cdsStartsOnStartCodon({ start: 0, end: 11, strand: 'reverse' }, REVERSE)).toBe(false);
   });
+
+  it('uses genetic-code-specific stop codons when inspecting and extending a CDS', () => {
+    expect(
+      cdsEndsInStopCodon({ start: 0, end: 5, strand: 'forward', geneticCode: 4 }, 'ATGTGA')
+    ).toBe(false);
+    expect(
+      extendCdsThreePrime({ start: 0, end: 2, strand: 'forward', geneticCode: 4 }, 'ATGTGATAA')
+    ).toEqual({
+      start: 3,
+      end: 8,
+      direction: 'three-prime',
+      openEnded: false,
+      addedBases: 6,
+    });
+    expect(
+      extendCdsFivePrime({ start: 6, end: 11, strand: 'forward', geneticCode: 4 }, 'ATGTGACCCAAA')
+    ).toEqual({
+      start: 0,
+      end: 5,
+      direction: 'five-prime',
+      openEnded: false,
+      addedBases: 6,
+    });
+  });
+
+  it('returns null when a circular CDS leaves no room for another codon', () => {
+    expect(
+      extendCdsThreePrime({ start: 0, end: 5, strand: 'forward' }, 'ATGAAA', { circular: true })
+    ).toBeNull();
+    expect(
+      extendCdsFivePrime({ start: 0, end: 5, strand: 'forward' }, 'ATGAAA', { circular: true })
+    ).toBeNull();
+  });
 });

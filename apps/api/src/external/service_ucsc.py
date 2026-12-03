@@ -1,5 +1,3 @@
-"""UCSC-specific methods mixed into ExternalResourcesService."""
-
 from __future__ import annotations
 
 import asyncio
@@ -21,6 +19,7 @@ from .providers.ucsc import (
     UcscRegionResult,
 )
 from .remote_range import RemoteRangeGrant, RemoteRangeMaterialization, RemoteRangeRead
+from .service_runtime import ExternalServiceRuntime
 from .service_types import CircuitOpen, UnknownProvider
 
 _UCSC_REQUIRED = [Capability.EXTERNAL_FETCH_ANNOTATION.value]
@@ -41,8 +40,9 @@ class UcscTrackAdmissionResult:
     representation_identity_kind: str
 
 
-class UcscServiceMixin:
-    """Search UCSC tracks and fetch complete regional record sets."""
+class UcscDomainService:
+    def __init__(self, runtime: ExternalServiceRuntime) -> None:
+        self._runtime = runtime
 
     async def request_ucsc_api(
         self,
@@ -53,8 +53,6 @@ class UcscServiceMixin:
         workspace_id: str | None = None,
         opts: FetchOptions | None = None,
     ) -> dict[str, Any] | str:
-        """Run one allowlisted UCSC API endpoint through shared resilience."""
-
         async def request(
             provider: UcscProvider,
             request_opts: FetchOptions,
@@ -82,8 +80,6 @@ class UcscServiceMixin:
         workspace_id: str | None = None,
         opts: FetchOptions | None = None,
     ) -> UcscApiPayload:
-        """Run one allowlisted UCSC API endpoint into a bounded disk spool."""
-
         async def request(
             provider: UcscProvider,
             request_opts: FetchOptions,
@@ -111,27 +107,25 @@ class UcscServiceMixin:
         opts: FetchOptions | None,
         request: Callable[[UcscProvider, FetchOptions], Awaitable[_UcscApiResult]],
     ) -> _UcscApiResult:
-        """Apply one resilience and audit boundary to either response shape."""
-
         provider = self._ucsc_provider()
-        self._check_required_capabilities(_UCSC_REQUIRED, granted_capabilities)
+        self._runtime.check_required_capabilities(_UCSC_REQUIRED, granted_capabilities)
         request_opts = opts or FetchOptions()
         target = f"{provider.DEFAULT_BASE_URL}{endpoint.value}"
 
         async def _do() -> _UcscApiResult:
             if provider._client is None:
-                provider._client = self._client
+                provider._client = self._runtime.client
             return await request(provider, request_opts)
 
         t0 = time.perf_counter()
         try:
-            result = await self._run_through_resilience(
+            result = await self._runtime.run_through_resilience(
                 provider,
                 request_opts,
                 _do,
             )
         except (ProviderError, CircuitOpen) as exc:
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=target,
                 granted=granted_capabilities,
@@ -141,7 +135,7 @@ class UcscServiceMixin:
                 required_capabilities=_UCSC_REQUIRED,
             )
             raise
-        self._log_thin_call(
+        self._runtime.log_thin_call(
             provider=provider,
             endpoint=target,
             granted=granted_capabilities,
@@ -161,14 +155,6 @@ class UcscServiceMixin:
         hub_url: str | None = None,
         opts: FetchOptions | None = None,
     ) -> Sequence[UcscCatalogLeaf]:
-        """Every renderable track an assembly's catalog declares.
-
-        The catalog is small enough to hand over whole. Human is the
-        largest assembly UCSC publishes and it is a couple of megabytes of
-        JSON. A caller holding all of it can match, group, and count
-        against the real set, so a folder size and a result total become
-        facts instead of artifacts of how much the server chose to return.
-        """
         return await self._resolve_ucsc_catalog(
             genome,
             granted_capabilities=granted_capabilities,
@@ -188,13 +174,6 @@ class UcscServiceMixin:
         hub_url: str | None = None,
         opts: FetchOptions | None = None,
     ) -> list[UcscCatalogLeaf]:
-        """Substring search kept for callers that want one exact track.
-
-        The picker no longer calls this: it takes the whole catalog once
-        and matches locally, which is the only way its counts can be
-        right. A resolver looking up a single saved track identifier still
-        wants a one-shot answer, so this stays.
-        """
         leaves = await self._resolve_ucsc_catalog(
             genome,
             granted_capabilities=granted_capabilities,
@@ -248,9 +227,8 @@ class UcscServiceMixin:
         hub_url: str | None,
         opts: FetchOptions | None,
     ) -> Sequence[UcscCatalogLeaf]:
-        """Fetch-or-reuse the normalized catalog for one assembly."""
         provider = self._ucsc_provider()
-        self._check_required_capabilities(_UCSC_REQUIRED, granted_capabilities)
+        self._runtime.check_required_capabilities(_UCSC_REQUIRED, granted_capabilities)
         request_opts = opts or FetchOptions()
         clean_hub_url = provider.normalize_hub_url(hub_url) if hub_url else None
         if clean_hub_url:
@@ -266,7 +244,7 @@ class UcscServiceMixin:
 
         async def _do() -> list[UcscCatalogLeaf]:
             if provider._client is None:
-                provider._client = self._client
+                provider._client = self._runtime.client
             return await provider.list_tracks(
                 genome,
                 hub_url=clean_hub_url,
@@ -278,9 +256,11 @@ class UcscServiceMixin:
         cache_hit = leaves is not None
         try:
             if leaves is None:
-                leaves = await self._run_through_resilience(provider, request_opts, _do)
+                leaves = await self._runtime.run_through_resilience(
+                    provider, request_opts, _do
+                )
         except (ProviderError, CircuitOpen) as exc:
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=endpoint,
                 granted=granted_capabilities,
@@ -291,7 +271,7 @@ class UcscServiceMixin:
             )
             raise
         if not cache_hit:
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=endpoint,
                 granted=granted_capabilities,
@@ -317,12 +297,12 @@ class UcscServiceMixin:
         opts: FetchOptions | None = None,
     ) -> UcscRegionResult:
         provider = self._ucsc_provider()
-        self._check_required_capabilities(_UCSC_REQUIRED, granted_capabilities)
+        self._runtime.check_required_capabilities(_UCSC_REQUIRED, granted_capabilities)
         request_opts = opts or FetchOptions()
         clean_hub_url = provider.normalize_hub_url(hub_url) if hub_url else None
         if clean_hub_url is None:
             if provider._client is None:
-                provider._client = self._client
+                provider._client = self._runtime.client
             clean_hub_url = await provider.resolve_genark_hub_url(
                 genome, opts=request_opts
             )
@@ -338,7 +318,7 @@ class UcscServiceMixin:
             )
 
             async def _load_whole_snapshot() -> UcscRegionResult:
-                cache = self._persistent_track_cache
+                cache = self._runtime.persistent_track_cache
                 if cache is not None:
                     cached_payload = await asyncio.to_thread(
                         cache.get_blob,
@@ -356,7 +336,7 @@ class UcscServiceMixin:
 
                 async def _fetch_whole() -> UcscRegionResult:
                     if provider._client is None:
-                        provider._client = self._client
+                        provider._client = self._runtime.client
                     return await provider.fetch_track_region(
                         genome=genome,
                         track=track,
@@ -369,11 +349,11 @@ class UcscServiceMixin:
                     )
 
                 try:
-                    whole = await self._run_through_resilience(
+                    whole = await self._runtime.run_through_resilience(
                         provider, request_opts, _fetch_whole
                     )
                 except (ProviderError, CircuitOpen) as exc:
-                    self._log_thin_call(
+                    self._runtime.log_thin_call(
                         provider=provider,
                         endpoint=endpoint,
                         granted=granted_capabilities,
@@ -383,7 +363,7 @@ class UcscServiceMixin:
                         required_capabilities=_UCSC_REQUIRED,
                     )
                     raise
-                self._log_thin_call(
+                self._runtime.log_thin_call(
                     provider=provider,
                     endpoint=endpoint,
                     granted=granted_capabilities,
@@ -401,7 +381,7 @@ class UcscServiceMixin:
                     )
                 return whole
 
-            return await self._ucsc_snapshot_single_flight.run(
+            return await self._runtime.ucsc_snapshot_single_flight.run(
                 snapshot_identity,
                 _load_whole_snapshot,
             )
@@ -419,7 +399,7 @@ class UcscServiceMixin:
         ) -> list[UcscRegionResult]:
             async def _do() -> UcscRegionResult:
                 if provider._client is None:
-                    provider._client = self._client
+                    provider._client = self._runtime.client
                 return await provider.fetch_track_region(
                     genome=genome,
                     track=track,
@@ -431,7 +411,9 @@ class UcscServiceMixin:
                     opts=request_opts,
                 )
 
-            result = await self._run_through_resilience(provider, request_opts, _do)
+            result = await self._runtime.run_through_resilience(
+                provider, request_opts, _do
+            )
             if result.complete:
                 return [result]
             if depth >= _MAX_SPLIT_DEPTH or slice_end - slice_start <= 1:
@@ -444,7 +426,7 @@ class UcscServiceMixin:
         try:
             slices = await _fetch_slice(start, end, 0)
         except (ProviderError, CircuitOpen) as exc:
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=endpoint,
                 granted=granted_capabilities,
@@ -485,7 +467,7 @@ class UcscServiceMixin:
                 None,
             ),
         )
-        self._log_thin_call(
+        self._runtime.log_thin_call(
             provider=provider,
             endpoint=endpoint,
             granted=granted_capabilities,
@@ -508,15 +490,13 @@ class UcscServiceMixin:
         hub_url: str | None = None,
         opts: FetchOptions | None = None,
     ) -> UcscTrackAdmissionResult:
-        """Resolve a UCSC leaf to an admitted indexed binary source."""
-
         if format_id not in {"bigwig", "bigbed"}:
             raise ProviderContractError(
                 f"UCSC {format_id} sources do not use the BBI reader",
                 status_code=422,
             )
         provider = self._ucsc_provider()
-        self._check_required_capabilities(_UCSC_REQUIRED, granted_capabilities)
+        self._runtime.check_required_capabilities(_UCSC_REQUIRED, granted_capabilities)
 
         async def _probe(chrom: str) -> UcscRegionResult:
             return await self.fetch_ucsc_track_region(
@@ -556,7 +536,7 @@ class UcscServiceMixin:
             resolved_big_data_url,
             hub_url=hub_url,
         )
-        grant = await self._remote_range.admit(
+        grant = await self._runtime.remote_range.admit(
             source_uri,
             expected_format=format_id,
             provenance_id=f"ucsc:{genome}:{track}",
@@ -566,7 +546,7 @@ class UcscServiceMixin:
             representation_sha256,
             representation_identity_kind,
         ) = await self._ucsc_representation_identity(grant)
-        grant = await self._remote_range.current_grant(grant.source_token)
+        grant = await self._runtime.remote_range.current_grant(grant.source_token)
         return UcscTrackAdmissionResult(
             source_uri=source_uri,
             grant=grant,
@@ -577,8 +557,6 @@ class UcscServiceMixin:
     async def _ucsc_representation_identity(
         self, grant: RemoteRangeGrant
     ) -> tuple[str, str]:
-        """Return an exact, portable identity without defeating range streaming."""
-
         if grant.etag is not None and _STRONG_ETAG_RE.fullmatch(grant.etag) is not None:
             receipt = "\0".join(
                 (
@@ -592,22 +570,24 @@ class UcscServiceMixin:
             return hashlib.sha256(receipt.encode()).hexdigest(), "strong-etag"
 
         return (
-            await self._remote_range.content_sha256(grant.source_token),
+            await self._runtime.remote_range.content_sha256(grant.source_token),
             "content-sha256",
         )
 
     async def read_remote_track_range(
         self, source_token: str, start: int, length: int
     ) -> RemoteRangeRead:
-        return await self._remote_range.read_response(source_token, start, length)
+        return await self._runtime.remote_range.read_response(
+            source_token, start, length
+        )
 
     async def get_remote_track_grant(self, source_token: str) -> RemoteRangeGrant:
-        return await self._remote_range.current_grant(source_token)
+        return await self._runtime.remote_range.current_grant(source_token)
 
     async def materialize_remote_track_source(
         self, source_token: str
     ) -> RemoteRangeMaterialization:
-        return await self._remote_range.materialize(source_token)
+        return await self._runtime.remote_range.materialize(source_token)
 
     async def _first_ucsc_chromosome(
         self,
@@ -617,11 +597,9 @@ class UcscServiceMixin:
         hub_url: str | None,
         opts: FetchOptions | None,
     ) -> str | None:
-        """Any chromosome UCSC agrees this assembly has, or None."""
-
         provider = self._ucsc_provider()
         if provider._client is None:
-            provider._client = self._client
+            provider._client = self._runtime.client
         params = {"genome": genome}
         if hub_url:
             params["hubUrl"] = provider.normalize_hub_url(hub_url)
@@ -654,8 +632,6 @@ class UcscServiceMixin:
         granted_capabilities: list[str],
         workspace_id: str | None,
     ) -> None:
-        """Fail before catalog loading when a hub is not exactly compatible."""
-
         endpoint = f"{provider.DEFAULT_BASE_URL}{provider.LIST_HUB_GENOMES_PATH}"
         genomes = provider.get_cached_hub_genomes(hub_url)
         cache_hit = genomes is not None
@@ -663,18 +639,18 @@ class UcscServiceMixin:
 
         async def _do() -> set[str]:
             if provider._client is None:
-                provider._client = self._client
+                provider._client = self._runtime.client
             return await provider.list_hub_genomes(hub_url, opts=request_opts)
 
         try:
             if genomes is None:
-                genomes = await self._run_through_resilience(
+                genomes = await self._runtime.run_through_resilience(
                     provider,
                     request_opts,
                     _do,
                 )
         except (ProviderError, CircuitOpen) as exc:
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=endpoint,
                 granted=granted_capabilities,
@@ -685,7 +661,7 @@ class UcscServiceMixin:
             )
             raise
         if not cache_hit:
-            self._log_thin_call(
+            self._runtime.log_thin_call(
                 provider=provider,
                 endpoint=endpoint,
                 granted=granted_capabilities,
@@ -704,7 +680,7 @@ class UcscServiceMixin:
             )
 
     def _ucsc_provider(self) -> UcscProvider:
-        provider = self._providers.get("ucsc")
+        provider = self._runtime.providers.get("ucsc")
         if provider is None:
             raise UnknownProvider("no provider registered for 'ucsc'")
         if not isinstance(provider, UcscProvider):
@@ -757,8 +733,6 @@ def _persist_ucsc_snapshot(
     identity: str,
     result: UcscRegionResult,
 ) -> bool:
-    """Serialize and publish a snapshot entirely off the asyncio event loop."""
-
     return cache.put_blob(
         _UCSC_SPARSE_SNAPSHOT_NAMESPACE,
         identity,

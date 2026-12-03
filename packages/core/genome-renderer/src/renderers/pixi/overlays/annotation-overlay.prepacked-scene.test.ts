@@ -89,8 +89,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete (globalThis as { __dna708OwnerAudit?: unknown }).__dna708OwnerAudit;
-  delete (globalThis as { __DNA708_FORCE_DOUBLE_DRAW?: boolean }).__DNA708_FORCE_DOUBLE_DRAW;
+  delete (globalThis as { __dnaforgeAnnotationOwnerAudit?: unknown }).__dnaforgeAnnotationOwnerAudit;
+  delete (globalThis as { __DNAFORGE_FORCE_DOUBLE_DRAW?: boolean }).__DNAFORGE_FORCE_DOUBLE_DRAW;
   delete window.__webglDiagnosticsEnabled;
   delete window.__webglExposeForTests;
   vi.restoreAllMocks();
@@ -3015,7 +3015,7 @@ describe('AnnotationOverlay guarded prepacked full-assembly owner', () => {
 
   it('does not construct or retain owner-audit snapshots when production diagnostics are disabled', () => {
     window.__webglDiagnosticsEnabled = false;
-    delete (globalThis as { __dna708OwnerAudit?: unknown }).__dna708OwnerAudit;
+    delete (globalThis as { __dnaforgeAnnotationOwnerAudit?: unknown }).__dnaforgeAnnotationOwnerAudit;
 
     const overlay = new AnnotationOverlay();
     prepare(overlay);
@@ -3035,10 +3035,10 @@ describe('AnnotationOverlay guarded prepacked full-assembly owner', () => {
 
     expect(snapshotBuilder).not.toHaveBeenCalled();
     expect(drawAuditBuilder).not.toHaveBeenCalled();
-    expect((globalThis as { __dna708OwnerAudit?: unknown }).__dna708OwnerAudit).toBeUndefined();
+    expect((globalThis as { __dnaforgeAnnotationOwnerAudit?: unknown }).__dnaforgeAnnotationOwnerAudit).toBeUndefined();
 
     const existingRing = { frames: [] as unknown[], maxFrames: 8_000 };
-    (globalThis as { __dna708OwnerAudit?: typeof existingRing }).__dna708OwnerAudit = existingRing;
+    (globalThis as { __dnaforgeAnnotationOwnerAudit?: typeof existingRing }).__dnaforgeAnnotationOwnerAudit = existingRing;
     expect(
       overlay.updateRetainedCamera({
         path: pathForSpan(160_000_000),
@@ -3056,7 +3056,7 @@ describe('AnnotationOverlay guarded prepacked full-assembly owner', () => {
   it('records owner-audit frames only when a test explicitly leases the recorder', () => {
     window.__webglDiagnosticsEnabled = false;
     window.__webglExposeForTests = true;
-    delete (globalThis as { __dna708OwnerAudit?: unknown }).__dna708OwnerAudit;
+    delete (globalThis as { __dnaforgeAnnotationOwnerAudit?: unknown }).__dnaforgeAnnotationOwnerAudit;
 
     const overlay = new AnnotationOverlay();
     prepare(overlay);
@@ -3076,14 +3076,14 @@ describe('AnnotationOverlay guarded prepacked full-assembly owner', () => {
     ).toBe(true);
 
     expect(snapshotBuilder).not.toHaveBeenCalled();
-    expect((globalThis as { __dna708OwnerAudit?: unknown }).__dna708OwnerAudit).toBeUndefined();
+    expect((globalThis as { __dnaforgeAnnotationOwnerAudit?: unknown }).__dnaforgeAnnotationOwnerAudit).toBeUndefined();
 
     const ownerAudit = {
       frames: [] as Array<{ presenting: string[]; doubleDraw: boolean }>,
       maxFrames: 8_000,
       enabled: true,
     };
-    (globalThis as { __dna708OwnerAudit?: typeof ownerAudit }).__dna708OwnerAudit = ownerAudit;
+    (globalThis as { __dnaforgeAnnotationOwnerAudit?: typeof ownerAudit }).__dnaforgeAnnotationOwnerAudit = ownerAudit;
     expect(
       overlay.updateRetainedCamera({
         path: pathForSpan(160_000_000),
@@ -3105,7 +3105,7 @@ describe('AnnotationOverlay guarded prepacked full-assembly owner', () => {
 
   it('makes the RED control a real second owner for compact prepacked-first assemblies', () => {
     window.__webglExposeForTests = true;
-    (globalThis as { __DNA708_FORCE_DOUBLE_DRAW?: boolean }).__DNA708_FORCE_DOUBLE_DRAW = true;
+    (globalThis as { __DNAFORGE_FORCE_DOUBLE_DRAW?: boolean }).__DNAFORGE_FORCE_DOUBLE_DRAW = true;
     const ownerAudit = {
       frames: [] as Array<{
         presenting: string[];
@@ -3115,7 +3115,7 @@ describe('AnnotationOverlay guarded prepacked full-assembly owner', () => {
       maxFrames: 8_000,
       enabled: true,
     };
-    (globalThis as { __dna708OwnerAudit?: typeof ownerAudit }).__dna708OwnerAudit = ownerAudit;
+    (globalThis as { __dnaforgeAnnotationOwnerAudit?: typeof ownerAudit }).__dnaforgeAnnotationOwnerAudit = ownerAudit;
 
     const overlay = new AnnotationOverlay();
     prepare(overlay);
@@ -3142,7 +3142,7 @@ describe('AnnotationOverlay guarded prepacked full-assembly owner', () => {
     expect(packsAfter.count).toBe(packsBefore.count + 1);
     expect(packsAfter.blocks).toBe(1);
 
-    (globalThis as { __DNA708_FORCE_DOUBLE_DRAW?: boolean }).__DNA708_FORCE_DOUBLE_DRAW = false;
+    (globalThis as { __DNAFORGE_FORCE_DOUBLE_DRAW?: boolean }).__DNAFORGE_FORCE_DOUBLE_DRAW = false;
     const release = overlay.releaseForcedDoubleDrawForTest();
     const restored = overlay.getDebugSnapshot();
     expect(release).toEqual({

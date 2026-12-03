@@ -1,11 +1,11 @@
-import type { SequencePackageDocument } from '../db/sequence-package';
-import { fromPackageRelative } from '../db/sequence-package';
-import type { LimsEntity } from './lims';
+import type { SequencePackageDocument } from './sequence-package';
+import { fromPackageRelative } from './sequence-package';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   BUILTIN_SEQUENCE_SCHEMA_ID,
   createSequenceEntityMetadataForSchema,
   type SequenceSchemaDefinitionView,
-} from './sequence-entity-schema';
+} from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import { validatedSequenceEntityRegistrationStatus } from './entity-record';
 
 export const MANAGED_SEQUENCE_PROJECTION_VERSION_FIELD = '_managedSequenceProjectionVersion';

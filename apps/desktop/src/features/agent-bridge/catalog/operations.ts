@@ -8,44 +8,44 @@ import {
   operationsAlignmentCoveragePreparationStartOutputSchema,
   operationsAlignmentIndexPreparationStartOutputSchema,
   operationsVariantSourcePreparationStartOutputSchema,
-} from '../../ai/public/tools/operation-output-schemas';
+} from '../../ai/tools/operation-output-schemas';
 import {
   annotationOutputApplySchema,
   annotationOutputInspectSchema,
   createApplyAnnotationOutputTool,
   createInspectAnnotationOutputTool,
-} from '../../ai/public/tools/annotation-output';
+} from '../../ai/tools/annotation-output';
 import {
   createApplyManagedAnnotationOperationTool,
   createInspectManagedAnnotationOperationTool,
   managedAnnotationApplySchema,
   managedAnnotationInspectSchema,
-} from '../../ai/public/tools/managed-annotation-operation';
+} from '../../ai/tools/managed-annotation-operation';
 import {
   createPrepareManagedGenomeIndexTool,
   managedGenomeIndexStartSchema,
   projectManagedGenomeIndexPreparation,
-} from '../../ai/public/tools/genome-index-operation';
+} from '../../ai/tools/genome-index-operation';
 import {
   createPrepareManagedTrackRegistrationTool,
   managedTrackRegistrationStartSchema,
   projectManagedTrackRegistrationPreparation,
-} from '../../ai/public/tools/track-registration-operation';
+} from '../../ai/tools/track-registration-operation';
 import {
   createPrepareManagedAlignmentCoverageTool,
   managedAlignmentCoverageStartSchema,
   projectManagedAlignmentCoveragePreparation,
-} from '../../ai/public/tools/alignment-coverage-operation';
+} from '../../ai/tools/alignment-coverage-operation';
 import {
   createPrepareManagedAlignmentIndexTool,
   managedAlignmentIndexStartSchema,
   projectManagedAlignmentIndexPreparation,
-} from '../../ai/public/tools/alignment-index-operation';
+} from '../../ai/tools/alignment-index-operation';
 import {
   createPrepareManagedVariantSourceTool,
   managedVariantSourceStartSchema,
   projectManagedVariantSourcePreparation,
-} from '../../ai/public/tools/variant-source-operation';
+} from '../../ai/tools/variant-source-operation';
 import { resultSdkRendererTool, defineRendererToolCatalog } from './types';
 
 export const operationsTools = defineRendererToolCatalog({

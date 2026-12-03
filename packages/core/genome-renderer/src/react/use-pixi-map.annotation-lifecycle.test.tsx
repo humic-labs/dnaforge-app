@@ -62,7 +62,7 @@ const lifecycle = vi.hoisted(() => ({
   hoverHitTestInvalidationCount: 0,
   intersectionCallbacks: [] as Array<(entries: Array<{ isIntersecting: boolean }>) => void>,
   geometryDependentCamera: false,
-  resizeCallbacks: [] as Array<() => void>,
+  resizeCallbacks: [] as Array<(entries?: Pick<ResizeObserverEntry, 'contentRect'>[]) => void>,
   resizeCalls: [] as Array<{ width: number; height: number; reason: string }>,
   loadGates: new Map<string, Deferred[]>(),
   mutateBeforeLoadAwait: false,
@@ -301,11 +301,12 @@ vi.mock('./pixi-canvas', () => ({
     reason: string
   ) => {
     lifecycle.resizeCalls.push({ width, height, reason });
+    const backingChanged = app.canvas?.width !== width || app.canvas?.height !== height;
     if (app.canvas) {
       app.canvas.width = width;
       app.canvas.height = height;
     }
-    return { width, height, backingChanged: true };
+    return { width, height, backingChanged };
   },
 }));
 vi.mock('./pixi-theme', () => ({
@@ -400,6 +401,9 @@ function residentPages(sourceIdentity: string, generation = 0): AnnotationReside
 }
 
 let latestHandle: PixiMapHandle | null = null;
+let latestFatalFrameError: ReturnType<typeof usePixiMap>['fatalFrameError'] = null;
+let latestWebglContextLost = false;
+let latestRecoverRenderer: (() => void) | null = null;
 
 function Harness(
   props: Pick<
@@ -413,16 +417,21 @@ function Harness(
     | 'onRendererReady'
     | 'onRendererGenomeCommit'
     | 'onCameraChange'
+    | 'onFatalFrameError'
+    | 'onWebGLContextLost'
+    | 'onWebGLContextRestored'
     | 'geometryHeight'
     | 'morph'
     | 'backboneSegments'
     | 'performanceMode'
+    | 'surfaceVisible'
   > &
     Partial<Pick<UsePixiMapOptions, 'width' | 'height'>> & { indexed?: boolean }
 ) {
   const hook = props.indexed ? useIndexedPixiMap : usePixiMap;
-  const { containerRef, handle } = hook({
+  const { containerRef, handle, fatalFrameError, webglContextLost, recoverRenderer } = hook({
     genome: props.genome,
+    surfaceVisible: props.surfaceVisible,
     hiddenMapIdlePolicy: props.hiddenMapIdlePolicy,
     compiledBroadSurfaceRequirement: props.compiledBroadSurfaceRequirement,
     annotationPresentationSnapshot: props.annotationPresentationSnapshot,
@@ -438,8 +447,14 @@ function Harness(
     onRendererReady: props.onRendererReady,
     onRendererGenomeCommit: props.onRendererGenomeCommit,
     onCameraChange: props.onCameraChange,
+    onFatalFrameError: props.onFatalFrameError,
+    onWebGLContextLost: props.onWebGLContextLost,
+    onWebGLContextRestored: props.onWebGLContextRestored,
   });
   latestHandle = handle;
+  latestFatalFrameError = fatalFrameError;
+  latestWebglContextLost = webglContextLost;
+  latestRecoverRenderer = recoverRenderer;
   return <div ref={containerRef} />;
 }
 
@@ -504,7 +519,7 @@ describe('usePixiMap annotation/source lifecycle', () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(callback: () => void) {
+        constructor(callback: (entries?: Pick<ResizeObserverEntry, 'contentRect'>[]) => void) {
           lifecycle.resizeCallbacks.push(callback);
         }
         observe() {}
@@ -1133,6 +1148,75 @@ describe('usePixiMap annotation/source lifecycle', () => {
     expect(lifecycle.renderNowCount).toBe(renderNowCountBeforeResize + 1);
   });
 
+  it('draws a visible resize once when props and the container observer report the same size', async () => {
+    const source = genome('A');
+    const view = render(<Harness genome={source} width={800} height={500} />);
+    await waitFor(() => expect(latestHandle?.getLinearRenderer()).not.toBeNull());
+
+    view.rerender(<Harness genome={source} width={1_200} height={600} />);
+    const drawn = lifecycle.renderNowCount;
+    const resumed = lifecycle.resumeCount;
+    act(() => lifecycle.resizeCallbacks[0]?.());
+
+    expect(lifecycle.renderNowCount).toBe(drawn);
+    expect(lifecycle.resumeCount).toBe(resumed);
+  });
+
+  it('repaints a map shape change before paint when the canvas dimensions stay the same', async () => {
+    const source = genome('A');
+    const view = render(<Harness genome={source} width={800} height={500} morph={0} />);
+    await waitFor(() => expect(latestHandle?.getLinearRenderer()).not.toBeNull());
+    const drawn = lifecycle.renderNowCount;
+
+    view.rerender(<Harness genome={source} width={800} height={500} morph={1} />);
+    expect(lifecycle.renderNowCount).toBe(drawn);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(lifecycle.renderNowCount).toBe(drawn + 1);
+  });
+
+  it('keeps the attached map handle when only the pane dimensions change', async () => {
+    const source = genome('A');
+    const view = render(<Harness genome={source} width={800} height={500} />);
+    await waitFor(() => expect(latestHandle?.getLinearRenderer()).not.toBeNull());
+    const attached = latestHandle;
+
+    view.rerender(<Harness genome={source} width={1_200} height={600} />);
+
+    expect(latestHandle).toBe(attached);
+  });
+
+  it('leaves an occluded map idle when its host reports a zero-sized resize', async () => {
+    render(<Harness genome={genome('A')} />);
+    await waitFor(() => expect(latestHandle?.getLinearRenderer()).not.toBeNull());
+    act(() => lifecycle.intersections[0]?.(false));
+    const drawn = lifecycle.renderNowCount;
+    const resumed = lifecycle.resumeCount;
+
+    act(() => lifecycle.resizeCallbacks[0]?.([{ contentRect: new DOMRectReadOnly(0, 0, 0, 0) }]));
+
+    expect(lifecycle.renderNowCount).toBe(drawn);
+    expect(lifecycle.resumeCount).toBe(resumed);
+  });
+
+  it('paints a retained map on reveal before the intersection observer runs again', async () => {
+    const source = genome('A');
+    const view = render(<Harness genome={source} surfaceVisible={false} />);
+    await waitFor(() => expect(latestHandle?.getLinearRenderer()).not.toBeNull());
+    act(() => lifecycle.intersections[0]?.(false));
+    const host = view.container.firstElementChild as HTMLElement;
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 500));
+    const drawn = lifecycle.renderNowCount;
+
+    view.rerender(<Harness genome={source} surfaceVisible />);
+    expect(lifecycle.renderNowCount).toBe(drawn);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(lifecycle.renderNowCount).toBe(drawn + 1);
+  });
+
   it('preserves the biological camera center across live container resume geometry', async () => {
     lifecycle.geometryDependentCamera = true;
     const source = genome('A');
@@ -1519,5 +1603,86 @@ describe('usePixiMap annotation/source lifecycle', () => {
     view.rerender(<Harness genome={sourceB} annotationPresentationSnapshot={snapshotB} />);
     await waitFor(() => expect(lifecycle.instances[0]?.loadedGenome).toBe(sourceB));
     expect(lifecycle.instances[0]?.currentSnapshot).toBe(snapshotB);
+  });
+
+  it('prevents default on webglcontextlost and rebuilds the renderer on webglcontextrestored', async () => {
+    const source = genome('A');
+    const readyEpochs: number[] = [];
+    const onWebGLContextLost = vi.fn();
+    const onWebGLContextRestored = vi.fn();
+    const view = render(
+      <Harness
+        genome={source}
+        onRendererReady={(epoch) => readyEpochs.push(epoch)}
+        onWebGLContextLost={onWebGLContextLost}
+        onWebGLContextRestored={onWebGLContextRestored}
+      />
+    );
+
+    await waitFor(() => expect(readyEpochs).toEqual([1]));
+    const firstCanvas = view.container.querySelector('canvas');
+    expect(firstCanvas).not.toBeNull();
+    const firstRenderer = lifecycle.instances[0];
+
+    const lostEvent = new Event('webglcontextlost', { cancelable: true });
+    act(() => {
+      firstCanvas!.dispatchEvent(lostEvent);
+    });
+    expect(lostEvent.defaultPrevented).toBe(true);
+    expect(latestWebglContextLost).toBe(true);
+    expect(onWebGLContextLost).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      firstCanvas!.dispatchEvent(new Event('webglcontextrestored'));
+    });
+
+    await waitFor(() => expect(readyEpochs).toEqual([1, 2]));
+    expect(latestWebglContextLost).toBe(false);
+    expect(onWebGLContextRestored).toHaveBeenCalledTimes(1);
+    expect(firstRenderer?.destroyed).toBe(true);
+    expect(lifecycle.appDestroyCount).toBe(1);
+    expect(lifecycle.instances).toHaveLength(2);
+    expect(lifecycle.applications).toHaveLength(2);
+  });
+
+  it('exposes reactive fatalFrameError state and supports explicit renderer recovery', async () => {
+    const source = genome('A');
+    const readyEpochs: number[] = [];
+    const onFatalFrameError = vi.fn();
+    render(
+      <Harness
+        genome={source}
+        onRendererReady={(epoch) => readyEpochs.push(epoch)}
+        onFatalFrameError={onFatalFrameError}
+      />
+    );
+
+    await waitFor(() => expect(readyEpochs).toEqual([1]));
+    expect(latestFatalFrameError).toBeNull();
+
+    const fatalFrame: WebGLFatalFrameError = {
+      instance: 'fatal-recovery-fixture',
+      phase: 'render',
+      name: 'Error',
+      message: 'injected fatal frame',
+      stack: null,
+      consecutiveFrameErrors: 3,
+      frameCount: 4,
+      renderRevision: 2,
+      zoom: 1,
+      viewOffset: 0,
+      width: 800,
+      height: 500,
+    };
+    act(() => lifecycle.fatalFrame?.(fatalFrame));
+
+    expect(latestFatalFrameError?.status).toBe('open');
+    expect(latestFatalFrameError?.message).toBe('injected fatal frame');
+    expect(onFatalFrameError).toHaveBeenCalledTimes(1);
+
+    act(() => latestRecoverRenderer?.());
+    await waitFor(() => expect(readyEpochs).toEqual([1, 2]));
+    expect(latestFatalFrameError).toBeNull();
+    expect(lifecycle.instances).toHaveLength(2);
   });
 });

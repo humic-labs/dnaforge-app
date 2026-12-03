@@ -1,14 +1,14 @@
-import { useCanvasStore } from '../canvas/public/store';
-import type { Tab, TabLoadStatus } from '../canvas/public/types';
-import { presentDocument } from '../canvas/public/present-document';
+import { useCanvasStore } from '../canvas/store';
+import type { Tab, TabLoadStatus } from '../canvas/types';
+import { presentDocument } from '../canvas/present-document';
 import {
   cancelledDocumentOpen,
   presentedTabId,
   type DocumentOpenResult,
   type PresentedDocument,
   type OpenStrategy,
-} from '../canvas/public/document-presentation';
-export type { OpenStrategy } from '../canvas/public/document-presentation';
+} from '../canvas/document-presentation';
+export type { OpenStrategy } from '../canvas/document-presentation';
 import { platform } from '../../platform';
 import { isHostedBrowserRuntime } from '../../utils/environment';
 import { isDeveloperImportSourcePath } from '../../shared/developer-import-sources';
@@ -32,7 +32,11 @@ import {
   extBucket,
   sizeBucket,
 } from '../../shared/oversized-guard';
-import { dispatchRouteFor, sequenceFormatFromFilename } from '@waypoint/sequence-utils';
+import { sequenceFormatFromFilename } from '@waypoint/sequence-utils';
+import {
+  isCompressedGenBankPath,
+  sequenceParserRouteForPath,
+} from '../../shared/scientific-file-types';
 import { useOversizedDialogStore } from './oversized-dialog-store';
 import { logOversizedDecision } from './oversized-telemetry';
 import { registerIndexedGenomeOpen } from './indexed-genome-lifecycle-telemetry';
@@ -51,7 +55,7 @@ import {
   sequenceDocumentKey,
   type ManagedSequenceDocumentRef,
   type SequenceDocumentRef,
-} from '../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { managedSequenceRepository } from './managed-sequence-repository';
 import {
   catalogSequenceDocumentRef,
@@ -88,7 +92,7 @@ export interface OpenSequenceFileOptions {
 export type SequenceOpenRoute = 'indexed' | 'block' | 'warn' | 'load';
 
 export function decideSequenceOpenRoute(filePath: string, sizeBytes: number): SequenceOpenRoute {
-  const parserRoute = dispatchRouteFor({ sizeBytes, ext: extensionForPath(filePath) });
+  const parserRoute = sequenceParserRouteForPath(filePath, sizeBytes);
   if (parserRoute === 'indexed') return 'indexed';
   if (sizeBytes > HARD_CAP_BYTES) return 'block';
   if (sizeBytes >= SOFT_WARN_BYTES) return 'warn';
@@ -207,6 +211,8 @@ async function openSequenceFileWithTelemetry(
     !opts.readOnly &&
     !opts.presentation &&
     !isDeveloperImportSourcePath(opts.filePath) &&
+    !isCompressedGenBankPath(opts.filePath) &&
+    sequenceParserRouteForPath(opts.filePath, 0) !== 'indexed' &&
     MANAGED_DNA_FILE_EXTENSIONS.includes(extensionForPath(opts.filePath))
   ) {
     const folders = mergeProjectEditFolders(
@@ -220,6 +226,10 @@ async function openSequenceFileWithTelemetry(
       typeof fs.exists === 'function' &&
       (await fs.exists(opts.filePath))
     ) {
+      const source = await fs.stat(opts.filePath).catch(() => null);
+      if (opts.signal?.aborted) return cancelledDocumentOpen();
+      if (!source || sequenceParserRouteForPath(opts.filePath, source.size) === 'indexed')
+        return openResolvedSequenceFile(opts, undefined, requestedTelemetry);
       try {
         const packageRoot = await automaticallyPackageSequence(root, opts.filePath);
         if (opts.signal?.aborted) return cancelledDocumentOpen();
@@ -280,10 +290,11 @@ async function automaticallyPackageSequence(
     }
     const { reconcileWorkspaceAfterFilesChanged } =
       await import('../../services/workspace-operations');
+    // Conversion has already committed the package. Its own reader checks the
+    // saved files before presentation. Workspace reconciliation reports other issues separately.
     await reconcileWorkspaceAfterFilesChanged({
       workspaceRoot,
       revealPath: conversion.packageRoots[0],
-      strict: true,
       healManagedHead: false,
     });
     return conversion.packageRoots[0];
@@ -574,7 +585,7 @@ async function openResolvedSequenceFile(
               active.label,
               sizeBytes ?? 0,
               modifiedAt,
-              dispatchRouteFor({ sizeBytes: sizeBytes ?? 0, ext: extensionForPath(filePath) }),
+              sequenceParserRouteForPath(filePath, sizeBytes ?? 0),
               projectFolders()
             );
           }
@@ -942,7 +953,7 @@ async function registerSequenceFileInCatalog(
   label: string,
   sizeBytes: number,
   modifiedAt: number | null,
-  parserRoute: ReturnType<typeof dispatchRouteFor>,
+  parserRoute: ReturnType<typeof sequenceParserRouteForPath>,
   folders: ProjectEditFolder[]
 ): Promise<SequenceDocumentRef> {
   const fileKind = inferCatalogFileKind(filePath);

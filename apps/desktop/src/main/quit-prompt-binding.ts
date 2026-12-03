@@ -16,6 +16,7 @@ export interface QuitPromptControls {
   freezeRenderer: () => void;
   restoreRenderer: () => void;
   concealRenderer: () => void;
+  authorizeQuit: () => void;
 }
 
 export interface QuitPromptBindingDeps {
@@ -69,6 +70,9 @@ export function createQuitPromptBinding(deps: QuitPromptBindingDeps): QuitPrompt
     freezeRenderer() {},
     restoreRenderer() {
       showWindow(deps.getWindow());
+    },
+    authorizeQuit() {
+      quitPhase = 'authorized';
     },
     concealRenderer() {
       quitPhase = 'authorized';
@@ -141,15 +145,15 @@ export function createQuitPromptBinding(deps: QuitPromptBindingDeps): QuitPrompt
           try {
             Promise.resolve(deps.runQuit(controls))
               .then((result) => {
-                if (result.cancelled) {
-                  quitPhase = 'working';
-                }
+                quitPhase = result.cancelled ? 'working' : 'authorized';
                 deps.onQuitSettled?.(result);
               })
               .catch((err: unknown) => {
+                quitPhase = 'authorized';
                 deps.onQuitFailed?.(err);
               });
           } catch (err) {
+            quitPhase = 'authorized';
             deps.onQuitFailed?.(err);
           }
         },

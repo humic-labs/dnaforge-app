@@ -6,7 +6,7 @@ import {
   molAlignStructuresSchema,
   createMolShowInteractionContextTool,
   molShowInteractionContextSchema,
-} from '../../ai/public/tools/molstar-scenes';
+} from '../../ai/tools/molstar-scenes';
 import {
   molSaveToNotebookOutputSchema,
   molAlignStructuresOutputSchema,
@@ -35,7 +35,7 @@ import {
   getSavedResidueSelectionOutputSchema,
   saveActiveResidueSelectionOutputSchema,
   applySavedResidueSelectionOutputSchema,
-} from '../../ai/public/tools/saved-residue-selection-output-schemas';
+} from '../../ai/tools/saved-residue-selection-output-schemas';
 import {
   createProteinOutputSchema,
   backtranslateOutputSchema,
@@ -45,7 +45,7 @@ import {
   proteinMeasurementOutputSchema,
   colorVariantProteinOutputSchema,
   molecularStructuresOutputSchema,
-} from '../../ai/public/tools/protein-output-schemas';
+} from '../../ai/tools/protein-output-schemas';
 import {
   createMolecularStructuresTool,
   molecularStructuresSchema,
@@ -54,33 +54,33 @@ import {
 import {
   createProteinStructureComparisonTool,
   proteinStructureComparisonSchema,
-} from '../../ai/public/tools/protein-structure-comparison';
+} from '../../ai/tools/protein-structure-comparison';
 import {
   COLOR_VARIANT_PROTEIN_DESCRIPTION,
   createColorVariantProteinTool,
   colorVariantProteinSchema,
-} from '../../ai/public/tools/sequence-variant-analysis';
+} from '../../ai/tools/sequence-variant-analysis';
 import {
   createProteinMeasurementTool,
   proteinMeasurementSchema,
   PROTEIN_MEASUREMENT_DESCRIPTION,
-} from '../../ai/public/tools/protein-measurement';
+} from '../../ai/tools/protein-measurement';
 import {
   createMolecularDataTool,
   molDataSchema,
   MOL_DATA_DESCRIPTION,
-} from '../../ai/public/tools/molecular-data';
+} from '../../ai/tools/molecular-data';
 import {
   createProteinGetContextTool,
   proteinContextSchema,
 } from '../../ai/public/tools/protein-context';
-import { createMolSaveViewTool, molSaveViewSchema } from '../../ai/public/tools/molstar-scenes';
-import { createCreateProteinTool, createProteinSchema } from '../../ai/public/tools/create-protein';
-import { createBacktranslateTool, backtranslateSchema } from '../../ai/public/tools/backtranslate';
+import { createMolSaveViewTool, molSaveViewSchema } from '../../ai/tools/molstar-scenes';
+import { createCreateProteinTool, createProteinSchema } from '../../ai/tools/create-protein';
+import { createBacktranslateTool, backtranslateSchema } from '../../ai/tools/backtranslate';
 import {
   createHighlightResiduesTool,
   highlightResiduesSchema,
-} from '../../ai/public/tools/highlight-residues';
+} from '../../ai/tools/highlight-residues';
 import {
   applySavedResidueSelectionSchema,
   createApplySavedResidueSelectionTool,
@@ -90,7 +90,7 @@ import {
   getSavedResidueSelectionSchema,
   listSavedResidueSelectionsSchema,
   saveActiveResidueSelectionSchema,
-} from '../../ai/public/tools/saved-residue-selections';
+} from '../../ai/tools/saved-residue-selections';
 import {
   createMolFocusTool,
   createMolGetStateTool,
@@ -105,7 +105,7 @@ import {
   molSetColorSchema,
   molSetRepresentationSchema,
   molSetSideChainsSchema,
-} from '../../ai/public/tools/molstar-viewer';
+} from '../../ai/tools/molstar-viewer';
 import {
   createMolActivateViewTool,
   createMolApplySceneTool,
@@ -116,7 +116,7 @@ import {
   molGetSceneSchema,
   molSelectStoryStepSchema,
   MOL_SCENE_TOOL_DESCRIPTIONS,
-} from '../../ai/public/tools/molstar-scenes';
+} from '../../ai/tools/molstar-scenes';
 import {
   molCaptureScreenshotSchema,
   molOpenDrawerSchema,

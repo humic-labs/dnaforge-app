@@ -12,17 +12,17 @@ import {
 } from '@waypoint/api-client';
 import { createEntityReference, getEntityReference } from '../../db/entity-references';
 import { getCurrentWorkspaceScope } from '../../stores/workspaceStore';
-import { useCanvasStore } from '../canvas/public/store';
-import { sha256Hex } from '../structure-drawer/public/api/protein-identity';
+import { useCanvasStore } from '../canvas/store';
+import { sha256Hex } from '../structure-drawer/api/protein-identity';
 import { inspectMutationProtein } from './inspect-mutation-protein';
 import { toMutationEffect } from './utils/mutation-computation';
 import { buildMutationProteinContext } from './utils/mutation-protein-context';
 import {
   startVariantSourceOperation,
   waitForVariantSourceResult,
-} from '../sequence/public/variant-source-operation-client';
-import { clearStructureInspection } from '../structure-drawer/public/structure-inspection';
-import { primerBindingToViewState } from '../sequence/public/primer-binding-viewstate';
+} from '../sequence/variant-source-operation-client';
+import { clearStructureInspection } from '../structure-drawer/structure-inspection';
+import { primerBindingToViewState } from '../sequence/primer-binding-viewstate';
 import type { Mutation } from './types';
 
 export const callSchema: z.ZodType<SequenceVariantCall> = z
@@ -210,7 +210,7 @@ export function variantCallMutation(
   const type = !reference ? 'insertion' : !alternate ? 'deletion' : 'substitution';
   const mutation: Mutation = {
     id: call.id,
-    position: type === 'insertion' ? position - 1 : position,
+    position,
     type,
     referenceBase: reference,
     alternateBase: alternate,

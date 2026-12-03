@@ -19,8 +19,12 @@ vi.mock('./credential-storage', () => ({
   credentialStorageFeature: { id: 'credential-storage' },
 }));
 vi.mock('./memory-pressure', () => ({ memoryPressureFeature: { id: 'memory-pressure' } }));
+vi.mock('./download-open', () => ({ downloadOpenFeature: { id: 'download-open' } }));
 vi.mock('./beta-attribution', () => ({ betaAttributionFeature: { id: 'beta-attribution' } }));
 vi.mock('./share-links', () => ({ shareLinksFeature: { id: 'share-links' } }));
+vi.mock('./html-viewer-documents', () => ({
+  htmlViewerDocumentsFeature: { id: 'html-viewer-documents' },
+}));
 vi.mock('./native-documents', () => ({ nativeDocuments: {} }));
 vi.mock('./administration', () => ({ administrationFeature: { id: 'administration' } }));
 vi.mock('./agent-tools-bridge', () => ({ agentToolsBridge: {} }));
@@ -115,12 +119,14 @@ describe('main feature lifecycle', () => {
       'track-store',
       'remote-hosts',
       'third-party-notices',
+      'html-viewer-documents',
       'external-agent-tools',
       'reference-assets',
       'entity-navigation',
       'auth',
       'memory-pressure',
       'beta-attribution',
+      'download-open',
       'share-links',
       'file-associations',
       'app-health',
@@ -313,5 +319,32 @@ describe('main feature lifecycle', () => {
     expect(root.indexOf('mainFeaturesWillQuit();')).toBeGreaterThan(
       root.indexOf("app.once('will-quit', () => {")
     );
+  });
+
+  it('registers untrusted navigation guards once via web-contents-created and awaits async search disposal during before-quit', () => {
+    const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+    expect(root.match(/\.on\('will-navigate'/g)).toHaveLength(1);
+    expect(root.match(/\.on\('will-redirect'/g)).toHaveLength(1);
+    const willQuitBlock = root.slice(
+      root.indexOf("app.once('will-quit', () => {"),
+      root.indexOf('configureUnsavedWorkSaver(')
+    );
+    expect(willQuitBlock).not.toContain('disposeAssemblyAnnotationSearchQuerySessions');
+    expect(willQuitBlock).not.toContain('disposeAssemblyProteinSearchQuerySessions');
+    const shutdownBlock = root.slice(
+      root.indexOf('await runShutdownSteps(['),
+      root.indexOf("{ name: 'database', run: closeDatabase }")
+    );
+    expect(shutdownBlock).toContain('disposeAssemblyAnnotationSearchQuerySessions');
+    expect(shutdownBlock).toContain('disposeAssemblyProteinSearchQuerySessions');
+  });
+
+  it('passes dynamic window accessors to long-lived subsystems and rebinds window-bound features on recreation', () => {
+    const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+    expect(root).toContain('startSidecar(mainFeatureContext.getMainWindow,');
+    expect(root).toContain('initAutoUpdater(mainFeatureContext.getMainWindow,');
+    expect(root).toContain('agentToolsBridge.installRendererPrompts(mainFeatureContext.getMainWindow)');
+    expect(root).toContain('rebindMainFeaturesWithWindow(window, mainFeatureContext)');
+    expect(root).toContain('agentToolsBridge.rebindWindow(window)');
   });
 });

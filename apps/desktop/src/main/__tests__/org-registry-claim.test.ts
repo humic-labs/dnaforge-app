@@ -35,7 +35,7 @@ import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   serializeEntityArtifact,
   type EntityArtifactV2,
-} from '../../shared/entity-artifact';
+} from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { prepareOrganizationRegistryClaimInDb } from '../org-registry-claim';
 import { readCheckedOrganizationRecordReview } from '../org-registry-record-review';
 import { resolveSavedOrganizationRecord } from '../org-registry-record-resolution';
@@ -44,10 +44,10 @@ import {
   orgRegistryRecordPublicationAuthority,
   readReadyOrgRegistryRecordMutations,
 } from '../org-registry-record-sync';
-import { limsEntityFromRow, type LimsEntityRow } from '../../shared/lims';
+import { limsEntityFromRow, type LimsEntityRow } from '@waypoint/scientific-artifacts/shared/lims';
 import { projectManagedSequenceRegistry } from '../../shared/managed-sequence-registry-projection';
 import { readSequenceProductSummary } from '../../db/entity-substrate/sequence-product-summary-runtime';
-import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '../../shared/managed-sequence-document';
+import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import {
   buildSequencePackageDocument,
   fromPackageRelative,

@@ -9,18 +9,19 @@ import {
   AlleleProteinAwaitingStructure,
 } from './InspectionProteinProducts';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useStore } from 'zustand';
-import { useSidecarStatus } from '../../../hooks/use-sidecar-status';
+import { Button } from '../../../components/ui';
+import { useLocalComputeRecovery } from '../../../hooks/use-sidecar-status';
 import { inspectionProteinKey, type StructureInspection } from '../structure-inspection';
-import type { Structure3dAttrs } from '../../page/public/embeds/structure3d/types';
+import type { Structure3dAttrs } from '../../page/embeds/structure3d/types';
 import {
   getStructureInspectionSession,
   isPinnedInspectionViewLoaded,
 } from '../state/structure-inspection-sessions';
 import { candidateRowsForResolved } from '../api/candidates';
 import { focusInspectionSelection, loadInspectionDocument } from '../inspection-scene';
-import type { MolecularView } from '../../page/public/embeds/structure3d/molecularView';
+import type { MolecularView } from '../../page/embeds/structure3d/utils/molecularView';
 import { loadInspectionComparison, type InspectionScene } from '../inspection-comparison';
 import { InspectionMeasurements } from './InspectionMeasurements';
 import { InspectionExport } from './InspectionExport';
@@ -28,14 +29,14 @@ import { applyInspectionMeasurement } from '../apply-inspection-measurement';
 import { StructureDrawerContent } from './StructureDrawerContent';
 import { loadInspectionPrediction, reuseInspectionPrediction } from '../inspection-prediction';
 import { ProteinPredictions } from '../../compute/public/ProteinPredictions';
-import { coordinateDigest } from '../../page/public/embeds/structure3d/molecularView';
+import { coordinateDigest } from '../../page/embeds/structure3d/utils/molecularView';
 import {
   getWorkspaceResidueSelectionsStore,
   getWorkspaceResidueSelectionsStoreVersion,
   subscribeWorkspaceResidueSelectionsStores,
 } from '../state/selected-codon-registry';
 import { textCoordinates } from '../../../shared/binary-coordinates';
-import { useStructureRendererHostId } from '../../page/public/embeds/structure3d/agentStructureRenderers';
+import { useStructureRendererHostId } from '../../page/embeds/structure3d/agentStructureRenderers';
 
 export function StructureInspectionTab({
   inspection,
@@ -58,7 +59,13 @@ export function StructureInspectionTab({
     inspection.viewSettings?.structureViewId
   );
   const nativeReady = useStore(store, (state) => state.status === 'ready');
-  const sidecarStatus = useSidecarStatus();
+  const {
+    status: sidecarStatus,
+    view: computeView,
+    restarting: computeRestarting,
+    restartFailed: computeRestartFailed,
+    restart: restartCompute,
+  } = useLocalComputeRecovery('starting');
   const savedViewCandidateId = inspection.savedViewReferenceId ? inspection.candidateId : undefined;
   const latestAttrs = useRef<Structure3dAttrs | null>(null);
   const [savedScene, setSavedScene] = useState<{
@@ -502,8 +509,34 @@ export function StructureInspectionTab({
         !inspection.prediction &&
         !inspection.catalogSource &&
         !inspection.comparison && (
-          <div role="status" className="border-b border-border px-3 py-2 text-sm text-fg-muted">
-            Waiting for the analysis engine to restore this protein view…
+          <div
+            role={
+              computeView.phase === 'offline' || computeView.phase === 'stopped'
+                ? 'alert'
+                : 'status'
+            }
+            className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-sm text-fg-muted"
+          >
+            {computeView.phase === 'offline' ? (
+              <>
+                <span>
+                  {computeRestartFailed
+                    ? 'Could not restart local compute tools.'
+                    : 'Local compute tools are offline.'}
+                </span>
+                <Button
+                  variant="compact-secondary"
+                  onClick={() => void restartCompute()}
+                  disabled={computeRestarting}
+                >
+                  {computeRestarting ? 'Restarting…' : 'Retry'}
+                </Button>
+              </>
+            ) : computeView.phase === 'stopped' ? (
+              'Local compute tools stopped. Relaunch DNAForge to load this protein view.'
+            ) : (
+              'Starting local compute tools to load this protein view…'
+            )}
           </div>
         )}
       {inspection.message && (
@@ -522,7 +555,7 @@ export function StructureInspectionTab({
             throw new Error('Wait for the structure to finish loading.');
           setApplyingMeasurement(true);
           try {
-            const { handleMolData } = await import('../../agent-bridge/public/structure-tools');
+            const { handleMolData } = await import('../../agent-bridge/structure-tools/index');
             const result = await handleMolData({ operation: 'apply', structureViewId, layer });
             if (!result.ok) throw new Error(result.error);
             if (!('unresolved' in result))

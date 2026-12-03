@@ -62,6 +62,13 @@ const platformMock = vi.hoisted(() => ({
     throw new Error('mock source path unavailable');
   }),
   writeTextFile: vi.fn(async (_path: string, _content: string): Promise<void> => {}),
+  writeWorkspaceTextFileAtomic: vi.fn(
+    async (input: { workspaceRoot: string; path: string; content: string; mode: string }) => ({
+      path: input.path,
+      contentHash: 'mock-content-hash',
+    })
+  ),
+  sha256File: vi.fn(async (_path: string) => 'sha256:mock-existing-hash'),
   stat: vi.fn(async (path: string) => ({
     canonicalPath: path,
     size: path.endsWith('AGS001841.bw') ? 237_968_484 : 0,
@@ -212,11 +219,12 @@ vi.mock('../reference-assembly-entry', () => ({
   referenceAssemblyEntryForTest: referenceAssemblyEntryForTestMock,
 }));
 
-vi.mock('../../features/ai/tools/compose-indexed-track-view', () => ({
+vi.mock('../../features/ai/tools/compose-indexed-track-view', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../features/ai/tools/compose-indexed-track-view')>()),
   composeIndexedTrackView: composeIndexedTrackViewMock,
 }));
 
-vi.mock('../../features/sequence/public/indexed-track-admission', () => ({
+vi.mock('../../features/sequence/indexed-track-admission', () => ({
   admitIndexedBigWigRequest: admitIndexedBigWigRequestMock,
 }));
 
@@ -262,6 +270,8 @@ vi.mock('../../platform', () => {
       exists: platformMock.exists,
       readTextFile: platformMock.readTextFile,
       writeTextFile: platformMock.writeTextFile,
+      writeWorkspaceTextFileAtomic: platformMock.writeWorkspaceTextFileAtomic,
+      sha256File: platformMock.sha256File,
       stat: platformMock.stat,
       resolveInlineReferenceTarget: platformMock.resolveInlineReferenceTarget,
     },
@@ -1217,6 +1227,27 @@ describe('applyScenarioDev', () => {
     );
     expect(copiedIds.has(design.backboneSequenceId!)).toBe(true);
     expect(scenario.files).toEqual(originalFiles);
+  });
+
+  it('publishes CIDAR kit definitions through the atomic project write instead of generic .forge mutations', async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    allowElectronScenarioMutation();
+    const scenario = cidarMocloRedFluorescentTu();
+    await applyScenarioDev(scenario);
+    const root = useWorkspaceStore.getState().folders[0].path;
+    const kitPath = `${root}/.forge/moclo-kits/cidar.json`;
+    expect(platformMock.writeWorkspaceTextFileAtomic).toHaveBeenCalledWith({
+      workspaceRoot: root,
+      path: kitPath,
+      content: scenario.files!['/workspace/.forge/moclo-kits/cidar.json'],
+      mode: 'create',
+      artifactNoun: 'MoClo kit',
+    });
+    const genericForgeMutations = [
+      ...platformMock.mkdir.mock.calls.map(([path]) => path),
+      ...platformMock.writeTextFile.mock.calls.map(([path]) => path),
+    ].filter((path) => path === `${root}/.forge` || path.startsWith(`${root}/.forge/`));
+    expect(genericForgeMutations).toEqual([]);
   });
 
   it('passes the reference-root role through the normal native project mount', async () => {

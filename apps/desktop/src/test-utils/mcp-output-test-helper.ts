@@ -1,6 +1,6 @@
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import type { z } from 'zod';
-import { assertToolOperationResult } from '../features/agent-bridge/public/tool-result';
+import { assertToolOperationResult } from '../features/agent-bridge/tool-result';
 import { portableToolSchema } from '../features/agent-bridge/tool-json-schema';
 
 const provider = new AjvJsonSchemaValidator();

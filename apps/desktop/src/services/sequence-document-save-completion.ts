@@ -1,9 +1,10 @@
+import { emitDesktopEvent } from '../shared/desktop-event-bus';
 import type {
   SequenceDocumentSavePublication,
   SequenceDocumentWriteReceipt,
   SequenceDocumentHistoryResult,
 } from '../shared/sequence-edit-lineage';
-import { emitLimsRegistrationChanged } from '../features/lims/public/events';
+import { emitLimsRegistrationChanged } from '../features/lims/events';
 import { gitCommitFile, gitCommitPaths, gitRepoRoot } from '../features/workspace/public/git';
 import {
   fromPackageRelative,
@@ -11,7 +12,7 @@ import {
   sequencePackagePaths,
 } from '../db/sequence-package';
 import { platform } from '../platform';
-import { pathRelativeToBoundary } from '../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export interface SavedSequenceDocument {
   documentId: string;
@@ -95,16 +96,7 @@ export async function completeSavedSequenceDocument(
           await platform().fs.commitSequenceDocumentHistory({ ...document, ...receipt, message })
         );
       else {
-        const packagePaths = await packageRevisionPathsForSavedFile(document.sourcePath);
-        if (packagePaths) {
-          const relativePaths = packagePaths.map((path) => {
-            const relative = pathRelativeToBoundary(path, repositoryRoot);
-            if (!relative)
-              throw new Error('Sequence package revision files are outside the Git repository.');
-            return relative;
-          });
-          await gitCommitPaths(repositoryRoot, message, relativePaths);
-        } else await gitCommitFile(document.sourcePath, message, repositoryRoot);
+        await commitSequenceFileHistory(document.sourcePath, message, repositoryRoot);
         completion = { status: 'committed', repositoryRoot };
       }
     } catch (error: unknown) {
@@ -121,11 +113,7 @@ export async function completeSavedSequenceDocument(
     }
   }
   try {
-    window.dispatchEvent(
-      new CustomEvent('waypoint:workspace-files-changed', {
-        detail: { path: document.sourcePath },
-      })
-    );
+    emitDesktopEvent('waypoint:workspace-files-changed', { path: document.sourcePath });
   } catch (error) {
     failures.push({ stage: 'workspace', error });
   }
@@ -154,6 +142,22 @@ export async function completeSavedSequenceDocument(
     throw new SequenceDocumentSaveProjectionError(completion, [firstFailure, ...otherFailures]);
 
   return completion;
+}
+
+export async function commitSequenceFileHistory(
+  sourcePath: string,
+  message: string,
+  repositoryRoot: string
+): Promise<void> {
+  const packagePaths = await packageRevisionPathsForSavedFile(sourcePath);
+  if (!packagePaths) return gitCommitFile(sourcePath, message, repositoryRoot);
+  const relativePaths = packagePaths.map((path) => {
+    const relative = pathRelativeToBoundary(path, repositoryRoot);
+    if (!relative)
+      throw new Error('Sequence package revision files are outside the Git repository.');
+    return relative;
+  });
+  await gitCommitPaths(repositoryRoot, message, relativePaths);
 }
 
 async function packageRevisionPathsForSavedFile(sourcePath: string): Promise<string[] | null> {

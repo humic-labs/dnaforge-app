@@ -297,10 +297,16 @@ describe('native annotation owner project authority over real SQLite, files and 
     const execute = databaseIpc.handlers.get('db:execute');
     if (!execute) throw new Error('Production database execute IPC is unavailable.');
     const sender = Object.assign(new EventEmitter(), { id: 785 });
+    await expect(
+      execute(
+        { sender },
+        "UPDATE workspace_sync_bindings SET access_role='editor' WHERE workspace_id=7"
+      )
+    ).rejects.toThrow(/MAIN_AUTHORITY_REQUIRES_NATIVE_COMMAND/);
     await execute({ sender }, 'BEGIN');
     await execute(
       { sender },
-      "UPDATE workspace_sync_bindings SET access_role='editor' WHERE workspace_id=7"
+      "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('foreign-tx-probe', '1', 1)"
     );
     let settled = false;
     const pending = apply().finally(() => {

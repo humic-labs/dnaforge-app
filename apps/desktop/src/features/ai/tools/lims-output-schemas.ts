@@ -1,7 +1,7 @@
 import { ENTITY_TYPE_ICON_KINDS } from '@waypoint/scientific-artifacts/shared/entity-types';
 import { jsonObjectSchema, jsonValueSchema } from '../../../shared/json-value';
 import { z } from 'zod';
-import { LIMS_REGISTRATION_STATUSES } from '../../../shared/lims';
+import { LIMS_REGISTRATION_STATUSES } from '@waypoint/scientific-artifacts/shared/lims';
 
 const count = z.number().int().nonnegative();
 const registrationStatus = z.enum(LIMS_REGISTRATION_STATUSES);

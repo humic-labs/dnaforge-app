@@ -2,7 +2,7 @@ import {
   importItemSkipReason,
   hasUnresolvedImportCollision,
   type ImportItem,
-} from '../workspace-loader/public/import-wizard-state';
+} from '../workspace-loader/import-wizard-state';
 import { isPlaced } from './import-placement';
 
 export type ImportReadiness = 'ready' | 'unplaced' | 'blocked' | 'duplicate' | 'conflict';

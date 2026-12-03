@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import type { AcceptedAssemblySidecarPayload } from '../features/assembly/accepted-types';
-import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '../shared/sequence-entity-schema';
+import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import {
   SEQUENCE_PACKAGE_FORMAT_VERSION,
   DEFAULT_SEQUENCE_ENTITY_METADATA,

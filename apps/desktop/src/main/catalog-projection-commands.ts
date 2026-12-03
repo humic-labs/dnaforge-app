@@ -10,7 +10,7 @@ import {
   type WorkspaceAccess,
   type WorkspaceOwnerDiscovery,
 } from '../shared/workspace-access';
-import { isAbsolutePathLike } from '../shared/path-boundary';
+import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type Database from 'better-sqlite3';
 import type {
   CatalogEntityRollbackRequest,
@@ -18,7 +18,9 @@ import type {
   CatalogProjectionClearResult,
 } from '../shared/catalog-registration';
 import type { CatalogFileBindingRow } from '../shared/catalog-binding';
-import { pathIsAtOrUnder } from '../shared/path-boundary';
+import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
+import { developerImportSourceRootsInDb } from './registry-source-eligibility';
 import { detectCatalogRelocationConflict, rebaseCatalogFileRefsInTx } from './workspace-relocate';
 
 export function rebindCatalogFilesInDb(db: Database.Database, input: CatalogFileRebindRequest) {
@@ -212,6 +214,10 @@ export function ensureWorkspaceOwnerInDb(
         );
       return existing.id;
     }
+    if (isDeveloperImportSourcePath(root, developerImportSourceRootsInDb(db)))
+      throw new Error(
+        'A developer import source cannot be registered as a project. Import a copy instead.'
+      );
     const now = Date.now();
     const name =
       root
@@ -226,6 +232,18 @@ export function ensureWorkspaceOwnerInDb(
         .run(discovery?.name ?? name, root, now, now, access ?? 'writable').lastInsertRowid
     );
   })();
+}
+
+export function normalizeExistingWorkspaceTimestamps(
+  db: Database.Database,
+  root: string
+): number | null {
+  if (typeof root !== 'string' || !root) return null;
+  const existing = db.prepare('SELECT id FROM workspaces WHERE path = ?').get(root) as
+    | { id: number }
+    | undefined;
+  if (!existing) return null;
+  return ensureWorkspaceOwnerInDb(db, root);
 }
 
 export function setCatalogFileStateInDb(

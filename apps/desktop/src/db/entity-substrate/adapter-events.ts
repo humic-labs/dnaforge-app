@@ -1,15 +1,12 @@
-export const ENTITY_PROJECTION_UPDATED_EVENT = 'waypoint:entity-projection-updated';
+import {
+  DESKTOP_EVENTS,
+  emitDesktopEvent,
+  type EntityProjectionUpdatedDetail,
+} from '../../shared/desktop-event-bus';
 
-export interface EntityProjectionUpdatedDetail {
-  kind: string;
-  id: string;
-}
+export const ENTITY_PROJECTION_UPDATED_EVENT = DESKTOP_EVENTS.entityProjectionUpdated;
+export type { EntityProjectionUpdatedDetail };
 
 export function announceProjectionUpdated(kind: string, id: string): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent<EntityProjectionUpdatedDetail>(ENTITY_PROJECTION_UPDATED_EVENT, {
-      detail: { kind, id },
-    })
-  );
+  emitDesktopEvent('waypoint:entity-projection-updated', { kind, id });
 }

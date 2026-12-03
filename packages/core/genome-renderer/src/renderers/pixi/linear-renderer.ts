@@ -804,6 +804,7 @@ export class PixiLinearRenderer {
   >();
   private pileupGlobalGuideColumns: ReadonlyArray<PileupAlternateColumn> = [];
   private laneContractRevision = 0;
+  private readonly laneContractRevisionListeners = new Set<() => void>();
   private chromosome: Chromosome | null = null;
 
   private assembly: Assembly | null = null;
@@ -1264,20 +1265,27 @@ export class PixiLinearRenderer {
   }
 
   setTrackInstances(tracks: ReadonlyArray<Track>): void {
-    const newIds = new Set(tracks.map((t) => t.id));
+    const nextTracksById = new Map(tracks.map((track) => [track.id, track]));
     for (const [id, container] of Array.from(this.trackContainers.entries())) {
-      if (newIds.has(id)) continue;
-      this.unmountTrackContainer(id, container);
+      const nextTrack = nextTracksById.get(id);
+      if (!nextTrack) {
+        this.unmountTrackContainer(id, container, { preserveData: false });
+      } else if (!nextTrack.visible) {
+        this.unmountTrackContainer(id, container, { preserveData: true });
+      }
     }
     this.trackInstances = tracks;
-    this.trackInstancesById = new Map(tracks.map((track) => [track.id, track]));
-    if (this.trackPresentationDrag && !newIds.has(this.trackPresentationDrag.trackId)) {
+    this.trackInstancesById = nextTracksById;
+    if (
+      this.trackPresentationDrag &&
+      !nextTracksById.get(this.trackPresentationDrag.trackId)?.visible
+    ) {
       this.trackPresentationDrag = null;
     }
     this.trackLayoutRevision += 1;
     this.registeredTrackZoneLayout = null;
     this.rebuildPileupGlobalGuideColumns();
-    this.laneContractRevision += 1;
+    this.bumpLaneContractRevision();
   }
 
   setTrackPresentationOrder(orderedDataTrackIds: ReadonlyArray<string>): boolean {
@@ -1305,7 +1313,7 @@ export class PixiLinearRenderer {
     this.trackInstancesById = new Map(this.trackInstances.map((track) => [track.id, track]));
     this.trackLayoutRevision += 1;
     this.registeredTrackZoneLayout = null;
-    this.laneContractRevision += 1;
+    this.bumpLaneContractRevision();
     return true;
   }
 
@@ -1342,7 +1350,7 @@ export class PixiLinearRenderer {
     const next = { ...current, color };
     this.trackInstances = this.trackInstances.map((track) => (track.id === trackId ? next : track));
     this.trackInstancesById.set(trackId, next);
-    this.laneContractRevision += 1;
+    this.bumpLaneContractRevision();
     return true;
   }
 
@@ -1350,7 +1358,7 @@ export class PixiLinearRenderer {
     this.trackDataStore.set(trackId, data);
     this.reconcilePileupAlternateColumns(trackId, data);
     this.invalidateMeasuredTrackLayout(trackId);
-    this.laneContractRevision += 1;
+    this.bumpLaneContractRevision();
   }
 
   updateTrackData<TData>(trackId: string, update: (current: TData) => TData): boolean {
@@ -1361,8 +1369,22 @@ export class PixiLinearRenderer {
     this.trackDataStore.set(trackId, next);
     this.reconcilePileupAlternateColumns(trackId, next);
     this.invalidateMeasuredTrackLayout(trackId);
-    this.laneContractRevision += 1;
+    this.bumpLaneContractRevision();
     return true;
+  }
+
+  private bumpLaneContractRevision(): void {
+    this.laneContractRevision += 1;
+    for (const listener of Array.from(this.laneContractRevisionListeners)) {
+      listener();
+    }
+  }
+
+  subscribeLaneContractRevision(listener: () => void): () => void {
+    this.laneContractRevisionListeners.add(listener);
+    return () => {
+      this.laneContractRevisionListeners.delete(listener);
+    };
   }
 
   private invalidateMeasuredTrackLayout(trackId: string): void {
@@ -2337,12 +2359,11 @@ export class PixiLinearRenderer {
         : null;
       if (!preparedCoding && !biologicalRange && !referenceFeature) continue;
 
-      const featureEnd =
-        feature.start +
-        (feature.end > feature.start
-          ? feature.end - feature.start
-          : this.genome.length - feature.start + feature.end);
-      if (featureEnd < viewStartBp || feature.start > viewEndBp) continue;
+      const wrapsOrigin = feature.end < feature.start;
+      const inViewport = wrapsOrigin
+        ? viewEndBp >= feature.start || viewStartBp <= feature.end
+        : feature.end >= viewStartBp && feature.start <= viewEndBp;
+      if (!inViewport) continue;
 
       if (!codonCarrierIntersectsViewport(codingRange, viewStartBp, viewEndBp)) continue;
 
@@ -2543,7 +2564,17 @@ export class PixiLinearRenderer {
     ): void => {
       for (let i = 0; i < tracksLayout.length; i++) {
         const entry = tracksLayout[i];
-        if (entry.hidden) continue;
+        if (entry.hidden) {
+          const hiddenContainer = this.trackContainers.get(entry.id);
+          if (hiddenContainer) {
+            hiddenContainer.visible = false;
+            const hiddenTrack = this.trackInstancesById.get(entry.id);
+            if (hiddenTrack) {
+              this.trackRenderers.get(hiddenTrack.type)?.clearHover?.(hiddenContainer);
+            }
+          }
+          continue;
+        }
         const track = this.trackInstancesById.get(entry.id);
         if (!track) continue;
         const renderer = this.trackRenderers.get(track.type);
@@ -2560,6 +2591,7 @@ export class PixiLinearRenderer {
           this.trackContainers.set(track.id, container);
           this.attachTrackPointerHandler(track, container, renderer);
         }
+        container.visible = true;
         const parent = track.zone === 'above-legacy' ? this.app.stage : this.scrollingLayer;
         if (container.parent !== parent) {
           const interactionIndex = parent.children.indexOf(this.interactionLayer);
@@ -3271,10 +3303,11 @@ export class PixiLinearRenderer {
   }
 
   screenToBp(screenX: number, _screenY: number, state: RenderState): number {
-    return Math.max(
-      0,
-      Math.min(this.genome.length - 1, this.screenToBoundaryBp(screenX, _screenY, state))
-    );
+    const bpPerPixel = this.genome.length / (state.width * state.zoom);
+    const scrollBp = state.viewOffset * this.genome.length;
+    const xOffset = linearGenomeXOffset(state.width, state.zoom);
+    const bp = scrollBp + (screenX - xOffset) * bpPerPixel;
+    return Math.max(0, Math.min(this.genome.length - 1, Math.floor(bp)));
   }
 
   screenToBoundaryBp(screenX: number, _screenY: number, state: RenderState): number {
@@ -3572,6 +3605,7 @@ export class PixiLinearRenderer {
     this.scrollingLayer.mask = null;
     this.scrollingMask.destroy();
     this.scrollingLayer.destroy();
+    this.laneContractRevisionListeners.clear();
     if (registeredTrackTeardownError !== undefined) throw registeredTrackTeardownError;
   }
 
@@ -3603,7 +3637,11 @@ export class PixiLinearRenderer {
     }
   }
 
-  private unmountTrackContainer(id: string, container: Container): void {
+  private unmountTrackContainer(
+    id: string,
+    container: Container,
+    options: { preserveData?: boolean } = {}
+  ): void {
     const track = this.trackInstancesById.get(id);
     const renderer = track ? this.trackRenderers.get(track.type) : null;
     container.parent?.removeChild(container);
@@ -3613,8 +3651,10 @@ export class PixiLinearRenderer {
       if (!container.destroyed) container.destroy({ children: true });
       this.trackContainers.delete(id);
       this.trackMasks.delete(id);
-      this.trackDataStore.delete(id);
-      this.pileupAlternateColumnsByTrack.delete(id);
+      if (!options.preserveData) {
+        this.trackDataStore.delete(id);
+        this.pileupAlternateColumnsByTrack.delete(id);
+      }
     }
   }
 

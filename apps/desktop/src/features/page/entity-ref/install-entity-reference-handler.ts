@@ -6,14 +6,15 @@ import {
   toUserMessage,
 } from '@waypoint/user-messages';
 
+import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import { platform } from '../../../platform';
 import { useToastStore } from '../../../stores/toast-store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { requestRegistryEntity } from '../../lims/public/registry-presentation';
 import { openSelectedDocument } from '../../document-opening/public/open-selected-document';
-import type { DocumentOpenResult } from '../../canvas/public/document-presentation';
-import type { TabType } from '../../canvas/public/types';
-import { useCanvasStore } from '../../canvas/public/store';
+import type { DocumentOpenResult } from '../../canvas/document-presentation';
+import type { TabType } from '../../canvas/types';
+import { useCanvasStore } from '../../canvas/store';
 import { getTabTypeForFile } from '../../../utils/fileTypes';
 import type { WorkspaceFolderRef } from '../../../shared/resolve-entity-path';
 import { resolveFileByObjectUuid } from '../../../db/resolve-by-object-uuid';
@@ -400,12 +401,12 @@ export function installEntityReferenceHandler({
       );
     }
   };
-  window.addEventListener('waypoint:open-entity', handler);
+  const unsubscribe = onDesktopEvent('waypoint:open-entity', (_detail, event) => handler(event));
   return () => {
     active = false;
     primerRequestId += 1;
     controller.abort();
-    window.removeEventListener('waypoint:open-entity', handler);
+    unsubscribe();
     for (const intent of pending) intent.finish({ kind: 'cancelled' });
     pending.clear();
   };

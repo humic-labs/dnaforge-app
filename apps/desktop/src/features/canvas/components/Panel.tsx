@@ -12,6 +12,7 @@ import { EmptyPanel } from './EmptyPanel';
 import { CloseConfirmationDialog } from './CloseConfirmationDialog';
 import { useCanvasStore } from '../store';
 import type { PanelState, Tab } from '../types';
+import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import { documentLifecycle } from '../../../shared/document-lifecycle';
 import {
   announceArtifactDraftDiscard,
@@ -67,6 +68,7 @@ function PanelBody({ panel, isFocused }: PanelProps) {
   const [pendingCloseTab, setPendingCloseTab] = useState<Tab | null>(null);
   const [waitingForSave, setWaitingForSave] = useState(false);
   const closeQueue = useRef<string[]>([]);
+  const bulkCloseRestoreTabRef = useRef<string | null>(null);
   const pendingVisibleTabSwitchRef = useRef<{
     tabId: string;
     type: Tab['type'];
@@ -190,7 +192,10 @@ function PanelBody({ panel, isFocused }: PanelProps) {
     setPendingCloseTab(null);
     for (;;) {
       const tabId = closeQueue.current.shift();
-      if (!tabId) return;
+      if (!tabId) {
+        bulkCloseRestoreTabRef.current = null;
+        return;
+      }
       const tab = useCanvasStore
         .getState()
         .panels[panel.id]?.tabs.find((candidate) => candidate.id === tabId);
@@ -225,6 +230,7 @@ function PanelBody({ panel, isFocused }: PanelProps) {
         metadata.showError(userMessage('record.finishMetadataBeforeClosing'));
         observeCanvasClose(pendingCloseOperationRef.current, 'refused');
         pendingCloseOperationRef.current = null;
+        bulkCloseRestoreTabRef.current = null;
         return;
       }
       if (tab.type === 'terminal') {
@@ -239,6 +245,7 @@ function PanelBody({ panel, isFocused }: PanelProps) {
         try {
           if (!(await closeTerminalTab(tab.entityId, stillOwned))) {
             closeQueue.current = [];
+            bulkCloseRestoreTabRef.current = null;
             observeCanvasClose(pendingCloseOperationRef.current, 'cancelled');
             pendingCloseOperationRef.current = null;
             return;
@@ -266,9 +273,13 @@ function PanelBody({ panel, isFocused }: PanelProps) {
     (tabIds: readonly string[]) => {
       if (pendingCloseTab || closingTerminal.current) return;
       closeQueue.current = [...new Set(tabIds)];
+      bulkCloseRestoreTabRef.current =
+        closeQueue.current.length > 1
+          ? (useCanvasStore.getState().panels[panel.id]?.activeTabId ?? null)
+          : null;
       advanceCloseQueue();
     },
-    [advanceCloseQueue, pendingCloseTab]
+    [advanceCloseQueue, panel.id, pendingCloseTab]
   );
 
   const handleCloseTab = useCallback(
@@ -292,9 +303,24 @@ function PanelBody({ panel, isFocused }: PanelProps) {
     pendingCloseOperationRef.current = null;
     saveRequestedRef.current = null;
     closeQueue.current = [];
+    bulkCloseRestoreTabRef.current = null;
     setWaitingForSave(false);
     setPendingCloseTab(null);
   }, []);
+
+  const handleUserCancelClose = useCallback(() => {
+    const restoreTabId = bulkCloseRestoreTabRef.current;
+    const promptTabId = pendingCloseTab?.id;
+    handleCancelClose();
+    const current = useCanvasStore.getState().panels[panel.id];
+    if (
+      restoreTabId &&
+      restoreTabId !== promptTabId &&
+      current?.activeTabId === promptTabId &&
+      current.tabs.some((tab) => tab.id === restoreTabId)
+    )
+      setActiveTab(panel.id, restoreTabId);
+  }, [handleCancelClose, panel.id, pendingCloseTab, setActiveTab]);
 
   const pendingTargetIsCurrent = useCallback(() => {
     const current = useCanvasStore
@@ -506,11 +532,9 @@ function PanelBody({ panel, isFocused }: PanelProps) {
 
   useEffect(() => {
     if (!isFocused) return;
-    const handler = () => {
+    return onDesktopEvent('waypoint:close-active-tab', () => {
       if (panel.activeTabId) handleCloseTab(panel.activeTabId);
-    };
-    window.addEventListener('waypoint:close-active-tab', handler);
-    return () => window.removeEventListener('waypoint:close-active-tab', handler);
+    });
   }, [isFocused, panel.activeTabId, handleCloseTab]);
 
   return (
@@ -547,7 +571,7 @@ function PanelBody({ panel, isFocused }: PanelProps) {
           fileName={pendingCloseTab.label}
           onSave={handleSaveAndClose}
           onDontSave={handleDontSave}
-          onCancel={handleCancelClose}
+          onCancel={handleUserCancelClose}
           allowDontSave={!pendingCloseTab.assemblyEditDesignId}
         />
       )}

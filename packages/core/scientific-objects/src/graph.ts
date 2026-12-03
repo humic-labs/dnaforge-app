@@ -43,6 +43,15 @@ export function createScientificReader(input: ScientificGraphInput): ScientificR
 export function createScientificReaderFamily(input: Omit<ScientificGraphInput, 'head'>): {
   readonly at: (head: WorkspaceVersionId | null) => ScientificReader;
 } {
+  return createScientificReaderFamilyWithVerifiedBlobs(input);
+}
+
+export function createScientificReaderFamilyWithVerifiedBlobs(
+  input: Omit<ScientificGraphInput, 'head'>,
+  verifiedBlobs?: ReadonlyMap<string, Uint8Array>
+): {
+  readonly at: (head: WorkspaceVersionId | null) => ScientificReader;
+} {
   const cache = new Map<string, ScientificSnapshot | null>();
   const readers = new Map<WorkspaceVersionId | null, ScientificReader>();
   const revision = (pin: RevisionPin): ScientificSnapshot | null => {
@@ -63,11 +72,21 @@ export function createScientificReaderFamily(input: Omit<ScientificGraphInput, '
       return null;
     }
     if (state.value.layout !== 'file') throw new ScientificDocumentInvalidError(pin.resourceId);
-    const bytes = input.readBlob(state.value.blob);
-    if (!bytes) throw new Error(`Scientific blob unavailable: ${state.value.blob.hash}`);
-    const actual = defineBlob(bytes);
-    if (actual.hash !== state.value.blob.hash || actual.byteLength !== state.value.blob.byteLength)
-      throw new Error(`Scientific blob integrity failure: ${state.value.blob.hash}`);
+    const verified = verifiedBlobs?.get(state.value.blob.hash);
+    let bytes: Uint8Array;
+    if (verified && verified.byteLength === state.value.blob.byteLength) {
+      bytes = verified;
+    } else {
+      const read = input.readBlob(state.value.blob);
+      if (!read) throw new Error(`Scientific blob unavailable: ${state.value.blob.hash}`);
+      const actual = defineBlob(read);
+      if (
+        actual.hash !== state.value.blob.hash ||
+        actual.byteLength !== state.value.blob.byteLength
+      )
+        throw new Error(`Scientific blob integrity failure: ${state.value.blob.hash}`);
+      bytes = read;
+    }
     let defined;
     let text = '';
     const format = state.value.materialMetadata?.representation;

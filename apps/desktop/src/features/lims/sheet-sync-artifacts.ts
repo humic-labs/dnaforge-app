@@ -1,19 +1,19 @@
-import type { LimsEntity } from '../../shared/lims';
+import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { platform } from '../../platform';
 import { resolveWorkspaceId } from '../../db/workspace-catalog';
-import { isSafeWorkspaceRelativePath } from '../../shared/path-boundary';
+import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import { sha256Hex, createBuiltinPrimerSchemaSnapshot } from '../primers/public/primer-artifact';
-import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '../primers/public/primer-schema-contract';
-import { parseIdtOligoNotation } from '../primers/public/oligo-modifications';
-import { recordPrimers } from '../primers/public/record-primers';
+import { PRIMER_MANAGED_SCHEMA_FIELD_KEYS } from '@waypoint/scientific-artifacts/shared/primers/primer-schema-contract';
+import { parseIdtOligoNotation } from '@waypoint/scientific-artifacts/shared/primers/oligo-modifications';
+import { recordPrimers } from '../primers/record-primers';
 import {
   readPrimerArtifactAtPath,
   reconcilePrimerArtifact,
   updatePrimerArtifactContent,
-} from '../primers/public/primer-artifact-service';
+} from '../primers/primer-artifact-service';
 import { parsePrimerArtifact } from '../primers/public/primer-artifact';
-import { recordProtein } from '../proteins/public/record-proteins';
+import { recordProtein } from '../proteins/record-proteins';
 import { recordEntityArtifact } from './record-entity-artifact';
 import {
   ENTITY_ARTIFACT_SUFFIX,

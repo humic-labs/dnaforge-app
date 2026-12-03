@@ -18,7 +18,7 @@ import {
   type DnaSequenceRef,
   type LimsAuditRow,
   type LimsEntityRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { assertWorkspaceProjectionPathSafe } from './workspace-projection-boundary';
 import { assertWorkspaceWriteAllowed } from './workspace-write-admission';
 

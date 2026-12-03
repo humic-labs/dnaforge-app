@@ -8,7 +8,7 @@ import {
   type LegacyPrimerLibraryRecoveryResult,
 } from '../shared/legacy-primer-library-recovery';
 import { readPrimerById } from '../shared/primer-artifacts/primer-repository';
-import type { DbPrimerRow } from '../shared/primer-artifacts/types';
+import type { DbPrimerRow } from '@waypoint/scientific-artifacts/shared/primers/types';
 import { canonicalEntityArtifactValue } from '../shared/entity-artifact-projection';
 import {
   defaultPrimerArtifactPath,
@@ -29,10 +29,12 @@ import {
   assertWorkspaceSyncDatabaseFence,
   waitForRendererWorkspaceMutations,
   withWorkspaceSyncDatabaseFence,
+  workspaceDatabaseWorkIsWaiting,
 } from './workspace-sync-database-fence';
 import {
   assertWorkspaceMutationLease,
   withKnownWorkspacePathsMutationAcrossWorkspaces,
+  workspaceMutationHasWaiters,
   workspaceMutationRootIdentity,
 } from './workspace-sync-mutation-lease';
 import { assertKnownWorkspaceContentWritable } from './workspace-content-write-access';
@@ -40,6 +42,7 @@ import { assertWorkspaceWriteAllowed } from './workspace-write-admission';
 import { syncDirectory } from './fs-durability';
 
 const JOURNAL_KEY = 'primer_legacy_library_recovery_v1';
+const ROWS_VERIFIED_PER_TURN = 16;
 const active = new WeakMap<Database.Database, Promise<LegacyPrimerLibraryRecoveryResult>>();
 const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 type BindingRow = { primer_id: string; [key: string]: unknown };
@@ -316,7 +319,276 @@ async function recover(options: RecoveryOptions): Promise<LegacyPrimerLibraryRec
   if (!destination) throw new Error('The recovered primer destination is unavailable.');
   const errors: Array<{ primerId: string; message: string }> = [];
   let recovered = 0;
-  const publish = async (row?: DbPrimerRow) => {
+  const items: Array<DbPrimerRow | undefined> = [undefined, ...snapshot.rows];
+  let next = 0;
+  const publish = async (
+    row: DbPrimerRow | undefined,
+    lease: () => void,
+    release: () => void
+  ): Promise<'published' | 'verified'> => {
+    assertKnownWorkspaceContentWritable(db, destination.root);
+    if (!isDeepStrictEqual(loadJournal(db), journal))
+      throw new Error('The retained primer recovery journal changed between publications.');
+    const check = () => {
+      assertCurrent();
+      assertWorkspaceMutationLease(lease, destination.root);
+      assertWorkspaceSyncDatabaseFence(db, release);
+      assertWorkspaceWriteAllowed(db, [destination.root]);
+      const project = db
+        .prepare('SELECT repo_uuid FROM workspaces WHERE path=?')
+        .get(destination.root) as { repo_uuid: string } | undefined;
+      if (project?.repo_uuid !== destination.uuid)
+        throw new Error('The recovered primer project identity changed.');
+    };
+    check();
+    const intentProfile = await realpath(options.profileDirectory);
+    const intentDirectory = join(
+      intentProfile,
+      'primer-library-recovery',
+      journal.operationId,
+      'intents'
+    );
+    const persistence: ImportSetPersistenceDependencies = {
+      fs: {
+        exists: fileExists,
+        readFile: async (path) => new Uint8Array(await readFile(path)),
+        readTextFile: (path) => readFile(path, 'utf8'),
+        sha256File: async (path) => hash(await readFile(path)),
+        writeWorkspaceTextFileAtomic: async (request) => {
+          const artifact = request.path.endsWith('.primer.json')
+            ? parsePrimerArtifact(request.content)
+            : null;
+          const row = artifact
+            ? snapshot.rows.find((entry) => entry.id === artifact.id)
+            : undefined;
+          const beforePublish = () => {
+            check();
+            if (row)
+              assertLegacySource(db, row, fingerprint(row, sourceBindings(snapshot, row.id)));
+          };
+          if (artifact) {
+            beforePublish();
+            const intendedHash = hash(request.content);
+            if (
+              Object.hasOwn(journal.files, artifact.id) &&
+              journal.files[artifact.id] !== intendedHash
+            )
+              throw new Error('The primer publication intent differs from its retained bytes.');
+            await mkdir(intentDirectory, { recursive: true, mode: 0o700 });
+            await syncDirectory(join(intentDirectory, '..'));
+            const intentPath = join(intentDirectory, `${intendedHash}.primer.json`);
+            if (await fileExists(intentPath)) {
+              if (hash(await readFile(intentPath)) !== intendedHash)
+                throw new Error('The retained primer publication intent bytes changed.');
+            } else
+              await writeWorkspaceTextFileAtomicInMain(
+                {
+                  workspaceRoot: intentProfile,
+                  path: intentPath,
+                  content: request.content,
+                  mode: 'create',
+                  artifactNoun: 'primer publication intent',
+                },
+                { durable: true, beforePublish }
+              );
+            beforePublish();
+            Object.defineProperty(journal.files, artifact.id, {
+              value: intendedHash,
+              enumerable: true,
+              writable: true,
+              configurable: true,
+            });
+            saveJournal(db, journal);
+          }
+          const written = await writeWorkspaceTextFileAtomicInMain(request, {
+            durable: true,
+            beforePublish,
+          });
+          if (artifact) await options.onCheckpoint?.('published', artifact.id);
+          return written;
+        },
+        writeWorkspaceBinaryFileAtomic: (request) =>
+          writeWorkspaceBinaryFileAtomicInMain(request, {
+            durable: true,
+            beforePublish: check,
+          }),
+      },
+      isGitRepo: async (path) => isGitRepo(path),
+      commitPaths: async (path, message, paths) => {
+        check();
+        await commitPathsIfDirty(path, message, { paths });
+        check();
+      },
+    };
+    if (!row) {
+      const sourceRelativePath = `.forge/recovery/legacy-primer-library-source-${journal.sourceHash}.json`;
+      const sourcePath = join(destination.root, sourceRelativePath);
+      const sourceDirectory = join(
+        options.profileDirectory,
+        'primer-library-recovery',
+        journal.operationId
+      );
+      const addressed = join(sourceDirectory, `${journal.sourceHash}.json`);
+      const sourceBytes = await readFile(
+        (await fileExists(addressed)) ? addressed : join(sourceDirectory, 'source.json'),
+        'utf8'
+      );
+      if (hash(sourceBytes) !== journal.sourceHash)
+        throw new Error('The retained primer source changed before portable backup publication.');
+      const retained = await fileExists(sourcePath);
+      if (retained) {
+        if (hash(await readFile(sourcePath)) !== journal.sourceHash)
+          throw new Error('The project recovery source backup differs from the retained original.');
+      } else {
+        const canonical = await canonicalWorkspacePath({
+          workspaceRoot: destination.root,
+          path: sourcePath,
+          allowMissing: true,
+          artifactNoun: 'primer recovery source',
+        });
+        await mkdir(canonical.parent, { recursive: true, mode: 0o700 });
+        await syncDirectory(destination.root);
+        await syncDirectory(join(destination.root, '.forge'));
+        await persistence.fs.writeWorkspaceTextFileAtomic({
+          workspaceRoot: destination.root,
+          path: sourcePath,
+          content: sourceBytes,
+          mode: 'create',
+          artifactNoun: 'primer recovery source',
+        });
+      }
+      await persistence.commitPaths(
+        destination.root,
+        'Retain original primer library recovery source',
+        [sourceRelativePath]
+      );
+      return retained ? 'verified' : 'published';
+    }
+    const native = createNativePrimerArtifactWriter({
+      db,
+      workspaceRoot: destination.root,
+      operationId: journal.operationId,
+      persistence,
+      assertCurrent: check,
+      publicationAuthority: { mutationLease: lease, databaseFence: release },
+    });
+    try {
+      check();
+      const expected = fingerprint(row, sourceBindings(snapshot, row.id));
+      const existing = db
+        .prepare('SELECT workspace_id,fields FROM lims_entity WHERE id=?')
+        .get(row.id) as { workspace_id: number | null; fields: string } | undefined;
+      if (existing) {
+        const project = db
+          .prepare('SELECT id FROM workspaces WHERE path=? AND repo_uuid=?')
+          .get(destination.root, destination.uuid) as { id: number } | undefined;
+        const fields = JSON.parse(existing.fields) as {
+          artifact?: { relativePath?: string; contentHash?: string };
+        };
+        if (
+          !project ||
+          existing.workspace_id !== project.id ||
+          typeof fields.artifact?.relativePath !== 'string'
+        )
+          throw new Error('A recovered primer identity belongs to another record or project.');
+        const loaded = await native.owner.readPrimerArtifactAtPath(
+          join(destination.root, fields.artifact.relativePath),
+          destination.root
+        );
+        const artifact = loaded.artifact;
+        if (
+          artifact.id !== row.id ||
+          artifact.recovery?.source !== 'legacy' ||
+          artifact.recovery.sourceFingerprint !== expected ||
+          hash(serializePrimerArtifact(artifact)) !==
+            fields.artifact.contentHash?.replace(/^sha256:/, '')
+        )
+          throw new Error(
+            'The saved recovered primer differs from its retained identity or current Registry revision.'
+          );
+        const projected = await native.owner.projectPrimerArtifact(artifact, destination.root);
+        const currentPrimer = await readPrimerById(native.database, row.id);
+        const bindings = db
+          .prepare(
+            "SELECT path,workspace_id,content_hash FROM catalog_entity_files WHERE entity_id=? AND status='current'"
+          )
+          .all(row.id) as Array<{
+          path: string;
+          workspace_id: number | null;
+          content_hash: string | null;
+        }>;
+        if (
+          !isDeepStrictEqual(currentPrimer, projected.primer) ||
+          currentPrimer?.workspaceId !== project.id ||
+          bindings.length !== 1 ||
+          bindings[0].workspace_id !== project.id ||
+          workspaceMutationRootIdentity(bindings[0].path) !==
+            workspaceMutationRootIdentity(
+              join(destination.root, artifact.file.workspaceRelativePath)
+            ) ||
+          bindings[0].content_hash !== `sha256:${hash(serializePrimerArtifact(artifact))}`
+        )
+          throw new Error(
+            'The recovered primer file binding or compatibility projection is incomplete.'
+          );
+        recovered++;
+        return 'verified';
+      }
+      assertLegacySource(db, row, expected);
+      const publishedHash = Object.hasOwn(journal.files, row.id)
+        ? journal.files[row.id]
+        : undefined;
+      const stem = await legacyPrimerRecoveryArtifactStem(row.name, row.id);
+      const path = defaultPrimerArtifactPath(destination.root, stem);
+      if (await fileExists(path)) {
+        if (!publishedHash)
+          throw new Error(
+            'The pending primer file has no retained publication intent; its bytes were preserved.'
+          );
+        if (hash(await readFile(path)) !== publishedHash)
+          throw new Error('The pending recovered primer file changed; its bytes were preserved.');
+      } else if (publishedHash) {
+        const content = await readFile(
+          join(intentDirectory, `${publishedHash}.primer.json`),
+          'utf8'
+        );
+        const retained = parsePrimerArtifact(content);
+        if (
+          hash(content) !== publishedHash ||
+          retained.id !== row.id ||
+          retained.recovery?.sourceFingerprint !== expected ||
+          retained.file.workspaceRelativePath !== `primers/${stem}.primer.json`
+        )
+          throw new Error(
+            'The retained primer publication intent does not match its original record.'
+          );
+        await persistence.fs.writeWorkspaceTextFileAtomic({
+          workspaceRoot: destination.root,
+          path,
+          content,
+          mode: 'create',
+          artifactNoun: 'recovered primer',
+        });
+      }
+      const result = await native.recoverSelectedLegacyPrimers([
+        { id: row.id, sourceFingerprint: expected },
+      ]);
+      if (result.errors.length)
+        throw new Error(result.errors.map((error) => error.message).join('; '));
+      if (result.recovered !== 1)
+        throw new Error(
+          'The selected primer did not acquire its verified file-backed representation.'
+        );
+      recovered++;
+    } catch (error) {
+      errors.push({
+        primerId: row.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return 'published';
+  };
+  const publishTurn = async () => {
     await waitForRendererWorkspaceMutations(db);
     await withKnownWorkspacePathsMutationAcrossWorkspaces(
       db,
@@ -326,285 +598,26 @@ async function recover(options: RecoveryOptions): Promise<LegacyPrimerLibraryRec
         const lease = leases.get(workspaceMutationRootIdentity(destination.root));
         if (!lease) throw new Error('The recovered project mutation lease is unavailable.');
         await withWorkspaceSyncDatabaseFence(db, async (release) => {
-          assertKnownWorkspaceContentWritable(db, destination.root);
-          if (!isDeepStrictEqual(loadJournal(db), journal))
-            throw new Error('The retained primer recovery journal changed between publications.');
-          const check = () => {
-            assertCurrent();
-            assertWorkspaceMutationLease(lease, destination.root);
-            assertWorkspaceSyncDatabaseFence(db, release);
-            assertWorkspaceWriteAllowed(db, [destination.root]);
-            const project = db
-              .prepare('SELECT repo_uuid FROM workspaces WHERE path=?')
-              .get(destination.root) as { repo_uuid: string } | undefined;
-            if (project?.repo_uuid !== destination.uuid)
-              throw new Error('The recovered primer project identity changed.');
-          };
-          check();
-          const intentProfile = await realpath(options.profileDirectory);
-          const intentDirectory = join(
-            intentProfile,
-            'primer-library-recovery',
-            journal.operationId,
-            'intents'
+          let held = 0;
+          do {
+            held +=
+              (await publish(items[next], lease, release)) === 'published'
+                ? ROWS_VERIFIED_PER_TURN
+                : 1;
+            next++;
+          } while (
+            next < items.length &&
+            (held < ROWS_VERIFIED_PER_TURN ||
+              !(
+                workspaceDatabaseWorkIsWaiting(db) || workspaceMutationHasWaiters(destination.root)
+              ))
           );
-          const persistence: ImportSetPersistenceDependencies = {
-            fs: {
-              exists: fileExists,
-              readFile: async (path) => new Uint8Array(await readFile(path)),
-              readTextFile: (path) => readFile(path, 'utf8'),
-              sha256File: async (path) => hash(await readFile(path)),
-              writeWorkspaceTextFileAtomic: async (request) => {
-                const artifact = request.path.endsWith('.primer.json')
-                  ? parsePrimerArtifact(request.content)
-                  : null;
-                const row = artifact
-                  ? snapshot.rows.find((entry) => entry.id === artifact.id)
-                  : undefined;
-                const beforePublish = () => {
-                  check();
-                  if (row)
-                    assertLegacySource(db, row, fingerprint(row, sourceBindings(snapshot, row.id)));
-                };
-                if (artifact) {
-                  beforePublish();
-                  const intendedHash = hash(request.content);
-                  if (
-                    Object.hasOwn(journal.files, artifact.id) &&
-                    journal.files[artifact.id] !== intendedHash
-                  )
-                    throw new Error(
-                      'The primer publication intent differs from its retained bytes.'
-                    );
-                  await mkdir(intentDirectory, { recursive: true, mode: 0o700 });
-                  await syncDirectory(join(intentDirectory, '..'));
-                  const intentPath = join(intentDirectory, `${intendedHash}.primer.json`);
-                  if (await fileExists(intentPath)) {
-                    if (hash(await readFile(intentPath)) !== intendedHash)
-                      throw new Error('The retained primer publication intent bytes changed.');
-                  } else
-                    await writeWorkspaceTextFileAtomicInMain(
-                      {
-                        workspaceRoot: intentProfile,
-                        path: intentPath,
-                        content: request.content,
-                        mode: 'create',
-                        artifactNoun: 'primer publication intent',
-                      },
-                      { durable: true, beforePublish }
-                    );
-                  beforePublish();
-                  Object.defineProperty(journal.files, artifact.id, {
-                    value: intendedHash,
-                    enumerable: true,
-                    writable: true,
-                    configurable: true,
-                  });
-                  saveJournal(db, journal);
-                }
-                const written = await writeWorkspaceTextFileAtomicInMain(request, {
-                  durable: true,
-                  beforePublish,
-                });
-                if (artifact) await options.onCheckpoint?.('published', artifact.id);
-                return written;
-              },
-              writeWorkspaceBinaryFileAtomic: (request) =>
-                writeWorkspaceBinaryFileAtomicInMain(request, {
-                  durable: true,
-                  beforePublish: check,
-                }),
-            },
-            isGitRepo: async (path) => isGitRepo(path),
-            commitPaths: async (path, message, paths) => {
-              check();
-              await commitPathsIfDirty(path, message, { paths });
-              check();
-            },
-          };
-          if (!row) {
-            const sourceRelativePath = `.forge/recovery/legacy-primer-library-source-${journal.sourceHash}.json`;
-            const sourcePath = join(destination.root, sourceRelativePath);
-            const sourceDirectory = join(
-              options.profileDirectory,
-              'primer-library-recovery',
-              journal.operationId
-            );
-            const addressed = join(sourceDirectory, `${journal.sourceHash}.json`);
-            const sourceBytes = await readFile(
-              (await fileExists(addressed)) ? addressed : join(sourceDirectory, 'source.json'),
-              'utf8'
-            );
-            if (hash(sourceBytes) !== journal.sourceHash)
-              throw new Error(
-                'The retained primer source changed before portable backup publication.'
-              );
-            if (await fileExists(sourcePath)) {
-              if (hash(await readFile(sourcePath)) !== journal.sourceHash)
-                throw new Error(
-                  'The project recovery source backup differs from the retained original.'
-                );
-            } else {
-              const canonical = await canonicalWorkspacePath({
-                workspaceRoot: destination.root,
-                path: sourcePath,
-                allowMissing: true,
-                artifactNoun: 'primer recovery source',
-              });
-              await mkdir(canonical.parent, { recursive: true, mode: 0o700 });
-              await syncDirectory(destination.root);
-              await syncDirectory(join(destination.root, '.forge'));
-              await persistence.fs.writeWorkspaceTextFileAtomic({
-                workspaceRoot: destination.root,
-                path: sourcePath,
-                content: sourceBytes,
-                mode: 'create',
-                artifactNoun: 'primer recovery source',
-              });
-            }
-            await persistence.commitPaths(
-              destination.root,
-              'Retain original primer library recovery source',
-              [sourceRelativePath]
-            );
-            return;
-          }
-          const native = createNativePrimerArtifactWriter({
-            db,
-            workspaceRoot: destination.root,
-            operationId: journal.operationId,
-            persistence,
-            assertCurrent: check,
-            publicationAuthority: { mutationLease: lease, databaseFence: release },
-          });
-          try {
-            check();
-            const expected = fingerprint(row, sourceBindings(snapshot, row.id));
-            const existing = db
-              .prepare('SELECT workspace_id,fields FROM lims_entity WHERE id=?')
-              .get(row.id) as { workspace_id: number | null; fields: string } | undefined;
-            if (existing) {
-              const project = db
-                .prepare('SELECT id FROM workspaces WHERE path=? AND repo_uuid=?')
-                .get(destination.root, destination.uuid) as { id: number } | undefined;
-              const fields = JSON.parse(existing.fields) as {
-                artifact?: { relativePath?: string; contentHash?: string };
-              };
-              if (
-                !project ||
-                existing.workspace_id !== project.id ||
-                typeof fields.artifact?.relativePath !== 'string'
-              )
-                throw new Error(
-                  'A recovered primer identity belongs to another record or project.'
-                );
-              const loaded = await native.owner.readPrimerArtifactAtPath(
-                join(destination.root, fields.artifact.relativePath),
-                destination.root
-              );
-              const artifact = loaded.artifact;
-              if (
-                artifact.id !== row.id ||
-                artifact.recovery?.source !== 'legacy' ||
-                artifact.recovery.sourceFingerprint !== expected ||
-                hash(serializePrimerArtifact(artifact)) !==
-                  fields.artifact.contentHash?.replace(/^sha256:/, '')
-              )
-                throw new Error(
-                  'The saved recovered primer differs from its retained identity or current Registry revision.'
-                );
-              const projected = await native.owner.projectPrimerArtifact(
-                artifact,
-                destination.root
-              );
-              const currentPrimer = await readPrimerById(native.database, row.id);
-              const bindings = db
-                .prepare(
-                  "SELECT path,workspace_id,content_hash FROM catalog_entity_files WHERE entity_id=? AND status='current'"
-                )
-                .all(row.id) as Array<{
-                path: string;
-                workspace_id: number | null;
-                content_hash: string | null;
-              }>;
-              if (
-                !isDeepStrictEqual(currentPrimer, projected.primer) ||
-                currentPrimer?.workspaceId !== project.id ||
-                bindings.length !== 1 ||
-                bindings[0].workspace_id !== project.id ||
-                workspaceMutationRootIdentity(bindings[0].path) !==
-                  workspaceMutationRootIdentity(
-                    join(destination.root, artifact.file.workspaceRelativePath)
-                  ) ||
-                bindings[0].content_hash !== `sha256:${hash(serializePrimerArtifact(artifact))}`
-              )
-                throw new Error(
-                  'The recovered primer file binding or compatibility projection is incomplete.'
-                );
-              recovered++;
-              return;
-            }
-            assertLegacySource(db, row, expected);
-            const publishedHash = Object.hasOwn(journal.files, row.id)
-              ? journal.files[row.id]
-              : undefined;
-            const stem = await legacyPrimerRecoveryArtifactStem(row.name, row.id);
-            const path = defaultPrimerArtifactPath(destination.root, stem);
-            if (await fileExists(path)) {
-              if (!publishedHash)
-                throw new Error(
-                  'The pending primer file has no retained publication intent; its bytes were preserved.'
-                );
-              if (hash(await readFile(path)) !== publishedHash)
-                throw new Error(
-                  'The pending recovered primer file changed; its bytes were preserved.'
-                );
-            } else if (publishedHash) {
-              const content = await readFile(
-                join(intentDirectory, `${publishedHash}.primer.json`),
-                'utf8'
-              );
-              const retained = parsePrimerArtifact(content);
-              if (
-                hash(content) !== publishedHash ||
-                retained.id !== row.id ||
-                retained.recovery?.sourceFingerprint !== expected ||
-                retained.file.workspaceRelativePath !== `primers/${stem}.primer.json`
-              )
-                throw new Error(
-                  'The retained primer publication intent does not match its original record.'
-                );
-              await persistence.fs.writeWorkspaceTextFileAtomic({
-                workspaceRoot: destination.root,
-                path,
-                content,
-                mode: 'create',
-                artifactNoun: 'recovered primer',
-              });
-            }
-            const result = await native.recoverSelectedLegacyPrimers([
-              { id: row.id, sourceFingerprint: expected },
-            ]);
-            if (result.errors.length)
-              throw new Error(result.errors.map((error) => error.message).join('; '));
-            if (result.recovered !== 1)
-              throw new Error(
-                'The selected primer did not acquire its verified file-backed representation.'
-              );
-            recovered++;
-          } catch (error) {
-            errors.push({
-              primerId: row.id,
-              message: error instanceof Error ? error.message : String(error),
-            });
-          }
         });
       }
     );
   };
   try {
-    await publish();
-    for (const row of snapshot.rows) await publish(row);
+    while (next < items.length) await publishTurn();
   } catch (error) {
     errors.push({ primerId: '', message: error instanceof Error ? error.message : String(error) });
   }

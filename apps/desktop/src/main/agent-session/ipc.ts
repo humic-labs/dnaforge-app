@@ -23,6 +23,7 @@ import { parseAgentPermissions, type AgentPermissions } from '../../shared/agent
 import { defaultApprovalMemory } from '../agent-sdk/approval-memory';
 import { readAgentPermissionCatalog } from '../agent-sdk/agent-permission-catalog';
 import { MAX_AGENT_EXECUTION_INSTRUCTIONS_LENGTH } from '../../shared/agent-presentation-instructions';
+import { validateAgentCliOverridePath } from '../agent-sdk/cli-override-policy';
 
 let cliMcpBridgeProvider: CliMcpBridgeProvider | null = null;
 let confirmDestructiveFileProvider: (() => ConfirmDestructiveFileFn | null) | null = null;
@@ -136,8 +137,8 @@ function sanitizeOptionalPersonality(value: unknown, provider: AgentProvider): s
 }
 
 function sanitizeShellSupervision(value: unknown): 'auto' | 'destructive-only' | 'always' {
-  if (value === undefined || value === 'auto') return 'auto';
-  if (value === 'destructive-only' || value === 'always') return value;
+  if (value === undefined) return 'always';
+  if (value === 'auto' || value === 'destructive-only' || value === 'always') return value;
   throw new Error('agentSession:start shellSupervision is not supported.');
 }
 
@@ -161,11 +162,15 @@ function sanitizeReachRoots(value: unknown): Array<{ path: string; name: string 
       !root ||
       typeof root.path !== 'string' ||
       !isAbsolute(root.path) ||
+      root.path.includes('\0') ||
+      root.path.split(/[/\\]+/).some((segment) => segment === '..') ||
       root.path.length > 4096 ||
       typeof root.name !== 'string' ||
+      root.name.trim().length === 0 ||
+      root.name.includes('\0') ||
       root.name.length > 512
     ) {
-      throw new Error('agentSession:start reachRoots entries need an absolute path and a name.');
+      throw new Error('agentSession:start reachRoots entries need a valid absolute path and name.');
     }
     return { path: root.path, name: root.name };
   });
@@ -256,19 +261,11 @@ function sanitizeStartRequest(value: unknown): AgentSessionStartRequest {
   }
   let binaryPathOverride: string | undefined;
   if (raw.binaryPathOverride !== undefined) {
-    if (typeof raw.binaryPathOverride !== 'string') {
-      throw new Error('agentSession:start custom harness executable must be a string.');
+    const validated = validateAgentCliOverridePath(raw.provider, raw.binaryPathOverride);
+    if (!validated.ok) {
+      throw new Error(`agentSession:start ${validated.error}`);
     }
-    const normalizedPath = raw.binaryPathOverride.trim();
-    if (
-      normalizedPath.length === 0 ||
-      normalizedPath.length > 4096 ||
-      normalizedPath.includes('\0') ||
-      !isAbsolute(normalizedPath)
-    ) {
-      throw new Error('agentSession:start custom harness executable must be an absolute path.');
-    }
-    binaryPathOverride = normalizedPath;
+    binaryPathOverride = validated.path;
   }
   if (typeof raw.authorityProfileId !== 'string' || raw.authorityProfileId.length === 0) {
     throw new Error('agentSession:start requires authorityProfileId.');

@@ -30,7 +30,7 @@ vi.mock('../../stores/workspaceStore', () => ({
 }));
 vi.mock('./run-import-flow', () => ({ runImportFlow: mocks.runImportFlow }));
 vi.mock('./run-tabular-import-flow', () => ({ runTabularImportFlow: vi.fn() }));
-vi.mock('../lims/public/lims-import-launch-store', () => ({
+vi.mock('../lims/lims-import-launch-store', () => ({
   openLimsImportFromSharedPicker: vi.fn(),
 }));
 vi.mock('../../db/workspace-catalog', () => ({ findWorkspaceRootForPath: vi.fn() }));

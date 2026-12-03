@@ -1,4 +1,5 @@
 import { spawn } from 'child_process';
+import { terminateChildProcess } from './terminate-child-process';
 import { DNAFORGE_MCP_CLIENT_PROTOCOL_VERSION, type CliMcpServerLaunch } from './cli-mcp';
 
 const MAX_STDOUT_LINE_CHARS = 8 * 1024 * 1024;
@@ -96,9 +97,7 @@ export async function proveCliMcpToolsReachable(
     stderrChars > 0 ? ` Companion stderr was withheld (${stderrChars} characters).` : '';
 
   const cleanup = () => {
-    try {
-      child.kill('SIGTERM');
-    } catch {}
+    terminateChildProcess(child);
   };
 
   try {

@@ -28,7 +28,7 @@ import {
   type LimsSeedPracticeDemoResult,
   type LimsSeedStarterRegistryInput,
   type LimsSeedStarterRegistryResult,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { DEV_LIMS_SEED_ID_PREFIXES } from '../shared/lims-dev-seed';
 import {
   LOCAL_ACTOR,
@@ -53,7 +53,7 @@ import {
 import { buildPracticePlasmids } from './lims-practice-plasmids';
 import { getLimsStrainGenomeSummaryInsideTx } from './lims-strain-genome';
 import { currentLimsScenarioSeedContext } from './lims-scenario-context';
-import { isPathInsideBoundary } from '../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export const LIMS_DEMO_BATCH_PREFIX = 'dna509-lims-demo';
 
@@ -1799,7 +1799,12 @@ function ownScenarioSeedInput(
   }
   const path = isPathInsideBoundary(sequence.relPath, scenario.repoPath)
     ? sequence.relPath
-    : join(scenario.repoPath, 'sequences', contentHash, basename(sequence.relPath));
+    : join(
+        scenario.repoPath,
+        'sequences',
+        contentHash.slice('sha256:'.length),
+        basename(sequence.relPath)
+      );
   if (!existsSync(path)) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content, { encoding: 'utf8', flag: 'wx' });

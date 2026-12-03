@@ -10,7 +10,11 @@ import { assertAllowedGitInvocation } from './allowed-git-invocation';
 import { WORKSPACE_GIT_AUTHOR } from '../../shared/workspace-git-author';
 import { assertSafePath, getAllowedRoots, withSafeWritablePath } from './path-allowlist';
 import { getDb } from './database';
-import { assertSystemTrashAllowed, workspaceEntityOwnsPath } from '../saved-entity-file-retention';
+import {
+  assertDesignWorkingCopyRetirementAllowed,
+  assertSystemTrashAllowed,
+  workspaceEntityOwnsPath,
+} from '../saved-entity-file-retention';
 import {
   withKnownWorkspacePathMutation,
   findKnownWorkspaceRoot,
@@ -36,7 +40,10 @@ import {
 } from './git-read-policy';
 import { clipboardContract } from '../../shared/ipc/clipboard.contract';
 import { shellContract } from '../../shared/ipc/shell.contract';
-import { workspaceFileTrashRequestSchema } from '../../shared/workspace-file-trash';
+import {
+  designWorkingCopyRetirementRequestSchema,
+  workspaceFileTrashRequestSchema,
+} from '../../shared/workspace-file-trash';
 import { runWorkspaceFileTrash } from '../workspace-file-trash';
 import { projectHistoryRequestSchema } from '../../shared/project-history';
 
@@ -172,6 +179,10 @@ export function registerShellHandlers(): void {
       shell.showItemInFolder(path);
     },
     trashItem: async (event, path: string, mutationToken?: string) => {
+      const inspectedPath = await assertSafePath(path);
+      if (!findKnownWorkspaceRoot(getDb(), inspectedPath)) {
+        await assertSystemTrashAllowed(getDb(), inspectedPath);
+      }
       return withSafeWritablePath(path, async (safePath) => {
         return nativeDocuments.fileDocuments.withCleanPaths([safePath], async () => {
           await nativeDocuments.fileDocuments.assertClean(safePath);
@@ -189,6 +200,34 @@ export function registerShellHandlers(): void {
           });
         });
       });
+    },
+    retireDesignWorkingCopy: async (event, input, mutationToken?: string) => {
+      const request = designWorkingCopyRetirementRequestSchema.parse(input);
+      const packageRoot = await assertSafePath(request.packageRoot, { requireAbsolute: true });
+      return withSafeWritablePath(
+        request.draftPath,
+        async (draftPath) =>
+          nativeDocuments.fileDocuments.withCleanPaths([draftPath], async () => {
+            await nativeDocuments.fileDocuments.assertClean(draftPath);
+            const assertCurrent = bindShellContentWrite(draftPath);
+            return withKnownRendererFilesystemMutation({
+              db: getDb(),
+              ownerId: event.sender.id,
+              paths: [draftPath],
+              mutationToken,
+              operation: async () => {
+                await assertDesignWorkingCopyRetirementAllowed(getDb(), {
+                  ...request,
+                  draftPath,
+                  packageRoot,
+                });
+                assertCurrent();
+                return shell.trashItem(draftPath);
+              },
+            });
+          }),
+        { requireAbsolute: true }
+      );
     },
     execute: async (
       event,
@@ -330,7 +369,6 @@ export function registerShellHandlers(): void {
     },
     cancelGitRead: async (event, requestId: string, closeGestureToken?: string): Promise<boolean> =>
       gitReadRequestOwner.cancel(event.sender.id, requestId, closeGestureToken),
+    getGitReadLifecycleSnapshot: async () => gitReadRequestOwner.snapshot(),
   });
-
-  mainIpc.handle('shell:getGitReadLifecycleSnapshot', async () => gitReadRequestOwner.snapshot());
 }

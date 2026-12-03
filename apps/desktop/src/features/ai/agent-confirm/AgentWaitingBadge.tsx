@@ -1,14 +1,8 @@
-import { useAgentUserInputStore } from './agent-user-input-store';
-import { useDestructiveConfirmStore } from './destructive-confirm-store';
+import { useApprovalPromptQueueStore } from './approval-prompt-queue';
 
 export function AgentWaitingBadge() {
-  const waiting = useDestructiveConfirmStore(
-    (state) => state.request !== null && state.request !== undefined
-  );
-  const asking = useAgentUserInputStore(
-    (state) => state.request !== null && state.request !== undefined
-  );
-  if (!waiting && !asking) return null;
+  const waiting = useApprovalPromptQueueStore((state) => state.queue.length > 0);
+  if (!waiting) return null;
   return (
     <span
       role="status"

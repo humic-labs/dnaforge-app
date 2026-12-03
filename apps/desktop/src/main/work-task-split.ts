@@ -15,7 +15,7 @@ import {
 } from '@waypoint/workspace-revisions';
 import type { WorkTaskSplitRequest, WorkTaskSplitResult } from '../shared/work-tasks-ipc';
 import { ScientificObjectStore } from './scientific-object-store';
-import { scientificNativeCodecs } from './scientific-native-codecs';
+import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import { submitScientificObjectInMain } from './scientific-object-commands';
 import {
   assertWorkOutcomeReadable,

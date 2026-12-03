@@ -4,11 +4,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { DesktopAuthState } from '../shared/auth-types';
 
 const addToast = vi.fn();
+const setHostedSession = vi.fn();
 vi.mock('./toast-store', () => ({ useToastStore: { getState: () => ({ addToast }) } }));
+vi.mock('./hosted-contribution-store', () => ({
+  useHostedContributionStore: { getState: () => ({ setSession: setHostedSession }) },
+}));
 
 import { hasDesktopAuthBridge, useAuthStore } from './auth-store';
 
 let stateCb: ((s: DesktopAuthState) => void) | null = null;
+const unsubscribeMock = vi.fn(() => {
+  stateCb = null;
+});
 const authMock = {
   startSignIn: vi.fn(async () => ({ ok: true })),
   cancelSignIn: vi.fn(async () => {}),
@@ -18,7 +25,7 @@ const authMock = {
   getState: vi.fn(async () => ({ status: 'signed-out' }) as DesktopAuthState),
   onAuthStateChanged: vi.fn((cb: (s: DesktopAuthState) => void) => {
     stateCb = cb;
-    return () => {};
+    return unsubscribeMock;
   }),
 };
 
@@ -35,6 +42,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 let savedElectronAPI: unknown;
 
 beforeEach(() => {
+  useAuthStore.getState().dispose();
   vi.clearAllMocks();
   stateCb = null;
   savedElectronAPI = (window as unknown as { electronAPI?: unknown }).electronAPI;
@@ -43,6 +51,7 @@ beforeEach(() => {
     state: { status: 'signed-out' },
     initialized: false,
     hydrated: false,
+    hydrationError: null,
   });
 });
 afterEach(() => {
@@ -131,5 +140,44 @@ describe('useAuthStore', () => {
     await useAuthStore.getState().startSignIn();
     expect(authMock.startSignIn).toHaveBeenCalled();
     expect(useAuthStore.getState().state.status).toBe('choosing');
+  });
+
+  it('discards stale hydration when a live auth state event arrives first', async () => {
+    let resolveState!: (value: DesktopAuthState) => void;
+    authMock.getState.mockReturnValueOnce(
+      new Promise<DesktopAuthState>((resolve) => {
+        resolveState = resolve;
+      })
+    );
+
+    useAuthStore.getState().init();
+    stateCb?.({ status: 'signed-in', session: signedInSession, justSignedIn: true });
+    expect(useAuthStore.getState().state).toMatchObject({ status: 'signed-in' });
+
+    resolveState({ status: 'signed-out' });
+    await flush();
+
+    expect(useAuthStore.getState().state).toMatchObject({ status: 'signed-in' });
+    expect(useAuthStore.getState().hydrated).toBe(true);
+  });
+
+  it('records a hydration error without forcing signed-out when IPC hydration fails transiently', async () => {
+    authMock.getState.mockRejectedValueOnce(new Error('IPC channel busy'));
+    authMock.getActiveSession.mockRejectedValueOnce(new Error('Keychain locked'));
+
+    useAuthStore.getState().init();
+    await flush();
+
+    expect(useAuthStore.getState().hydrated).toBe(false);
+    expect(useAuthStore.getState().hydrationError).toBe('Keychain locked');
+    expect(setHostedSession).not.toHaveBeenCalled();
+  });
+
+  it('cleans up the auth state listener on dispose', () => {
+    useAuthStore.getState().init();
+    expect(unsubscribeMock).not.toHaveBeenCalled();
+    useAuthStore.getState().dispose();
+    expect(unsubscribeMock).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().initialized).toBe(false);
   });
 });

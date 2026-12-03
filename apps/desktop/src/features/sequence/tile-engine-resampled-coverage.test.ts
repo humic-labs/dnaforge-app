@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ReadyCoverageSlice } from './tile-engine-coverage';
 import {
   applyRankedCoverageContributors,
@@ -160,9 +160,53 @@ describe('applyReadsDerivedCoverage', () => {
     expect(Array.from(covered)).toEqual([1, 1, 0, 0]);
     expect(bins).toEqual([1, 2, 0, 0]);
   });
+
+  it('preserves reads contained within a single coarse bin and trailing partial bins', () => {
+    const bins = [0, 0, 0, 0];
+    const covered = new Uint8Array(4);
+    applyReadsDerivedCoverage({
+      records: [
+        { start: 2, end: 8 },
+        { start: 5, end: 15 },
+      ],
+      signalStart: 0,
+      outBin: 10,
+      totalBins: 4,
+      windowStartBp: 0,
+      windowEndBp: 40,
+      bins,
+      covered,
+    });
+    expect(Array.from(covered)).toEqual([1, 1, 0, 0]);
+    expect(bins).toEqual([2, 1, 0, 0]);
+  });
 });
 
 describe('applyRankedCoverageContributors', () => {
+  it('skips fallback coverage once all output bins are filled', () => {
+    const reads = [3, 5];
+    const covered = Uint8Array.of(1, 1);
+    const readFallbackBin = vi.fn(() => 30);
+    const fallbackBins = [30, 40];
+    Object.defineProperty(fallbackBins, '0', { get: readFallbackBin });
+
+    applyRankedCoverageContributors({
+      contributors: [{ kind: 'exact', resolution: 1, slices: [slice({ bins: fallbackBins })] }],
+      outBin: 1,
+      signalStart: 0,
+      signalEnd: 2,
+      totalBins: 2,
+      view: view(0, 2),
+      bins: reads,
+      covered,
+      useMeanPool: true,
+    });
+
+    expect(reads).toEqual([3, 5]);
+    expect(Array.from(covered)).toEqual([1, 1]);
+    expect(readFallbackBin).not.toHaveBeenCalled();
+  });
+
   it('skips coarser-than-output sources and fills uncovered exact bins', () => {
     const bins = [0, 0, 0, 0];
     const covered = new Uint8Array(4);

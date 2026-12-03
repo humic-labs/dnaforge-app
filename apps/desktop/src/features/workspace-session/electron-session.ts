@@ -1,5 +1,5 @@
 import { WorkspaceSessionController } from '@waypoint/domain-services';
-import { pathRelativeToBoundary } from '../../shared/path-boundary';
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { createElectronWorkspaceRuntime } from './electron-runtime';
 import { isDeveloperImportSourcePath } from '../../shared/developer-import-sources';
 import { createWorkspaceSessionFileCommands } from './session-file-commands';

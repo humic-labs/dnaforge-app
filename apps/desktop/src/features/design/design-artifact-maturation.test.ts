@@ -59,6 +59,15 @@ describe('design artifact maturation', () => {
     });
 
     expect(order).toEqual(['construct', 'retire', 'remove', 'unbind-design']);
+    expect(deps.removeDraft).toHaveBeenCalledWith(
+      {
+        designId: 'design-1',
+        constructId: 'construct-1',
+        draftPath: '/lab/Construct.wpdesign.json',
+        packageRoot: '/lab/Construct',
+      },
+      'maturation-token'
+    );
     expect(deps.ensureConstructBinding).toHaveBeenCalledWith({
       constructId: 'construct-1',
       packageRoot: '/lab/Construct',

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { buildImportWizardState, type BuildWizardStateCtx } from './build-import-wizard-state';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
-import { canConfirmImport } from '../workspace-loader/public/import-wizard-state';
+import { canConfirmImport } from '../workspace-loader/import-wizard-state';
 
 function folder(path: string): WorkspaceFolder {
   return { path, name: path.split('/').pop() ?? path, addedAt: 0 };

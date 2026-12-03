@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   collectPlasmidPackageGitFiles,
+  convertLooseSequenceFile,
   convertTreeToPlasmidPackages,
 } from './convert-tree-to-packages';
 
@@ -79,6 +80,52 @@ describe('convertTreeToPlasmidPackages', () => {
     expect(await exists(join(root, 'DNA/Unmanaged/Unmanaged.gb'))).toBe(true);
   });
 
+  it('keeps v1 manifest file entities at their declared paths while converting undeclared files beside them', async () => {
+    const declared = await file('sequences/Declared.gb', GB('Declared'));
+    await file('sequences/Undeclared.gb', GB('Undeclared'));
+    const manifest = JSON.stringify({
+      schema: 'dnaforge.native-workspace-manifest.v1',
+      entities: [
+        {
+          id: 'sequence-declared',
+          type: 'sequence',
+          name: 'Declared',
+          path: 'sequences/Declared.gb',
+          fileKind: 'genbank',
+          sourceIdentities: [
+            {
+              provider: 'benchling',
+              stableObjectId: 'seq_E80ZiLEIVE',
+              objectClass: 'sequence',
+              bindingKind: 'observed',
+            },
+          ],
+        },
+        {
+          id: 'sequences',
+          type: 'folder',
+          name: 'sequences',
+          path: 'sequences',
+          fileKind: 'folder',
+        },
+      ],
+      links: [],
+    });
+    await file('.forge/catalog.json', manifest);
+
+    const result = await convertTreeToPlasmidPackages(root);
+
+    expect(result.converted).toBe(1);
+    expect(await readFile(declared, 'utf8')).toBe(GB('Declared'));
+    expect(await exists(join(root, 'sequences/Declared'))).toBe(false);
+    expect(await exists(join(root, 'sequences/Undeclared/Undeclared.gb'))).toBe(true);
+    await expect(
+      convertLooseSequenceFile(root, declared, { automatic: true })
+    ).resolves.toMatchObject({ converted: false, disposition: 'owned' });
+    expect(await readFile(declared, 'utf8')).toBe(GB('Declared'));
+    expect(await readFile(join(root, '.forge/catalog.json'), 'utf8')).toBe(manifest);
+  });
+
   it('refuses conversion before mutating files when the native placement catalog is invalid', async () => {
     const native = await file('Native.gb', GB('Native'));
     await file('.forge/catalog.json', '{"schema":"invalid"}');
@@ -99,6 +146,25 @@ describe('convertTreeToPlasmidPackages', () => {
     expect(result.converted).toBe(1);
   });
 
+  it('keeps an indexed FASTA beside its .fai during individual open and workspace conversion', async () => {
+    const fasta = '>reference DNA\nACGTACGTACGT\n';
+    const index = 'reference\t12\t15\t12\t13\n';
+    const source = await file('reads/reference.fa', fasta);
+    const paired = await file('reads/reference.fa.fai', index);
+    await file('reads/reference.fna', fasta);
+    await file('other/reference.fa', fasta);
+
+    expect(await convertLooseSequenceFile(root, source, { automatic: true })).toMatchObject({
+      converted: false,
+      packageRoots: [],
+    });
+    const result = await convertTreeToPlasmidPackages(root);
+    expect(result.failures).toEqual([]);
+    expect(result.converted).toBe(2);
+    expect(await readFile(source, 'utf8')).toBe(fasta);
+    expect(await readFile(paired, 'utf8')).toBe(index);
+  });
+
   it('leaves an unrelated .gb file in place when it has no GenBank record', async () => {
     const source = await file('Yeast/Collision.gb', 'unmanaged unrelated file');
 
@@ -108,6 +174,18 @@ describe('convertTreeToPlasmidPackages', () => {
     expect(result.skipped).toBe(1);
     expect(await readFile(source, 'utf8')).toBe('unmanaged unrelated file');
     expect(await exists(join(root, 'Yeast/Collision'))).toBe(false);
+  });
+
+  it('leaves a truncated GenBank record at its original path during project migration', async () => {
+    const broken = GB('Interrupted').replace(/\/\/\s*$/u, '');
+    const source = await file('Interrupted.gb', broken);
+
+    const result = await convertTreeToPlasmidPackages(root);
+
+    expect(result.converted).toBe(0);
+    expect(result.skipped).toBe(1);
+    expect(await readFile(source, 'utf8')).toBe(broken);
+    expect(await exists(join(root, 'Interrupted'))).toBe(false);
   });
 
   it('splits a multi-record FASTA into a package per record', async () => {

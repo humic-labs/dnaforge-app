@@ -2,7 +2,7 @@ import { createRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { RegistryCompactDrawer } from './RegistryCompactDrawer';
-import type { LimsRegistrySummary } from '../../../../shared/lims';
+import type { LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
 
 function controls() {
   const add = vi.fn();

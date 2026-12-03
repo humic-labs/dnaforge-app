@@ -1,6 +1,6 @@
 """Compatibility wrapper for shared MCP stdio helpers."""
 
-from src.agent_workflow_harness.stdio_client import (
+from tests.agent_workflow_harness.stdio_client import (
     MCPClientFailure,
     MCPStdioClient,
     read_stdio_message,

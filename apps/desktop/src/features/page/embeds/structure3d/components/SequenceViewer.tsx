@@ -38,6 +38,7 @@ import {
   structureChainDisplayKey,
   type PolymerChainResidueDisplay,
 } from '../utils/polymerResidueDisplay';
+import { useOverflowYWhenNeeded } from '../hooks/useOverflowYWhenNeeded';
 
 export interface SequenceViewerProps {
   chains: ChainSequence[];
@@ -261,6 +262,10 @@ export const SequenceViewer = memo(function SequenceViewer({
       return next;
     });
   }, [collapseKeys, allChainsCollapsed]);
+  const chainTableOverflowsY = useOverflowYWhenNeeded(
+    chainTableRef,
+    `${displayRows.length}:${collapsedChainIds.size}:${chainTableHeightPx}:${sequenceStatus ?? ''}:${ligands?.length ?? 0}`
+  );
 
   const handleDetailControlToggle = useCallback(
     (chainInstanceId: string, visible: boolean, memberId: string) => {
@@ -409,7 +414,8 @@ export const SequenceViewer = memo(function SequenceViewer({
         ref={chainTableRef}
         tabIndex={onKeyDownCapture ? 0 : undefined}
         onKeyDownCapture={onKeyDownCapture}
-        className={`min-h-0 overflow-y-auto divide-y divide-border/30 border-b border-border select-none ${onKeyDownCapture ? 'outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent' : ''}`}
+        data-overflow-y={chainTableOverflowsY ? 'auto' : 'none'}
+        className={`min-h-0 divide-y divide-border/30 border-b border-border select-none ${chainTableOverflowsY ? 'overflow-y-auto' : 'overflow-y-clip'} ${onKeyDownCapture ? 'outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent' : ''}`}
         style={{ maxHeight: chainTableHeightPx, scrollbarWidth: 'thin' }}
       >
         {displayRows.length === 0 && (

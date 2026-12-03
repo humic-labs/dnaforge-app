@@ -2,7 +2,7 @@ import type {
   ProviderObjectClass,
   ProviderObjectReference,
   ProviderReferenceResolution,
-} from '../../../../shared/provider-object-reference';
+} from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 
 export type BenchlingReferenceAttrs = {
   refId: string;

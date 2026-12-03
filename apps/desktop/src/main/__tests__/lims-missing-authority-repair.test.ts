@@ -10,7 +10,7 @@ import {
   sequencePackagePaths,
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
-import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '../../shared/managed-sequence-document';
+import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { archiveLimsEntityInDb, registerLimsEntityInDb, restoreLimsEntityInDb } from '../lims';
 import { repairMissingAuthoritySequenceArchives } from '../lims-missing-authority-repair';
 import { ensureSchema } from '../schema';

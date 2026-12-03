@@ -1,7 +1,7 @@
 import type { ImportDestination } from './resolve-import-destination';
 import type { ImportBlock } from './import-format-guard';
 import type { ImportDedupDecision } from '../../shared/import-dedup';
-import type { DnaSequenceImportIntent } from '../import-wizard/public/entity-import-intent';
+import type { DnaSequenceImportIntent } from '../import-wizard/entity-import-intent';
 import type { SequenceImportPreviewPackage } from '../../shared/workspace-git-types';
 
 export type DedupResolution = 'skip' | 'replace' | 'keep-both' | 'import-anyway';
@@ -31,7 +31,7 @@ export interface ImportItem {
   block?: ImportBlock;
   dedup?: ImportDedupDecision;
   dedupResolution?: DedupResolution;
-  target?: import('../import-wizard/public/import-item-target').ImportItemTarget;
+  target?: import('../import-wizard/import-item-target').ImportItemTarget;
   size?: number;
   plannedSequencePackage?: SequenceImportPreviewPackage;
   spreadsheetImport?: SpreadsheetImport;

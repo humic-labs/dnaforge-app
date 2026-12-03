@@ -1,16 +1,17 @@
+import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { reportSaveFailure } from '../../../lib/report-save-failure';
-import { useDocumentLifecycle } from '../../../shared/use-document-lifecycle';
+import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import { userMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef } from 'react';
 import { useCommandScope } from '../../../commands/useCommandScope';
 import { COMMAND_SCOPES } from '../../../commands/types';
 import { useToastStore } from '../../../stores/toast-store';
-import { useCanvasStore } from '../../canvas/public/store';
-import type { Tab } from '../../canvas/public/types';
+import { useCanvasStore } from '../../canvas/store';
+import type { Tab } from '../../canvas/types';
 import {
   isEphemeralArtifactDraft,
   saveTargetForTab,
-} from '../../canvas/public/artifact-document-lifecycle';
+} from '../../canvas/artifact-document-lifecycle';
 import {
   discardDesignArtifactChanges,
   drainDesignArtifactMirrors,
@@ -165,14 +166,10 @@ export function useDesignSaveOwner({
                 return false;
               for (const draft of drafts) commitDraftDesign(draft.id);
               updateTab(panelId, tab.id, { artifactDocument: undefined });
-              window.dispatchEvent(
-                new CustomEvent('waypoint:workspace-files-changed', {
-                  detail: {
+              emitDesktopEvent("waypoint:workspace-files-changed", {
                     workspaceRoot: draftContext.workspaceRoot,
                     revealPath: activeArtifactPath,
-                  },
-                })
-              );
+                  });
               return { publishedRevision: captured[0] };
             } catch (error) {
               console.warn('[DesignTab] Failed to save draft assembly:', error);

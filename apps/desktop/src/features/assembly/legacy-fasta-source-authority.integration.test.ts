@@ -32,17 +32,17 @@ import { ensureSchema } from '../../main/schema';
 import { registerDatabaseHandlers } from '../../main/ipc/database';
 import { createClient } from '../../shared/ipc-contract';
 import { dbContract } from '../../shared/ipc/db.contract';
-import { buildFileDnaSequenceRef } from '../lims/public/dna-sequence';
-import { createAddDesignRegionTool } from '../ai/public/tools/add-design-region';
+import { buildFileDnaSequenceRef } from '../lims/dna-sequence';
+import { createAddDesignRegionTool } from '../ai/tools/add-design-region';
 import { execTool } from '../../test/ai/exec-tool';
 import { useDesignStore } from '../design/public/store';
-import { useSequenceStore } from '../sequence/public/store';
+import { useSequenceStore } from '../sequence/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { getSequenceWithPath } from '../../db';
 import {
   loadAllSourceSequencesFromDb,
   loadSourceSequenceForKey,
-} from '../junction-workbench/public/SourceContextRegistry';
+} from '../junction-workbench/SourceContextRegistry';
 import { resolveAcceptedSourceIdentity } from './accepted-source-identity';
 import {
   buildPrimerArtifact,

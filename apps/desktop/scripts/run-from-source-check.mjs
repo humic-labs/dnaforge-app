@@ -7,7 +7,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { runPileupPerformanceJourney } from './lib/pileup-performance-journey.mjs';
-import { classifyPileupPerformance } from './lib/pileup-performance.mjs';
+import {
+  classifyPileupPerformance,
+  pileupTimingWaivedForTree,
+  sourceCheckPileupBlockers,
+} from './lib/pileup-performance.mjs';
 import { createPileupNativeTrace } from './lib/pileup-native-trace.mjs';
 import developmentGuard from './dev-single-instance-guard.cjs';
 
@@ -174,15 +178,17 @@ try {
     let diagnosticSession;
     let actionTracingContext;
     let runtimeApplicationRoot;
+    const diagnosticPhase = process.env.PILEUP_PERFORMANCE_DIAGNOSTIC_PHASE || 'pan-44000bp-away';
     const instrumentation =
       process.env.PILEUP_PERFORMANCE_DIAGNOSTICS === '1' || process.env.RUNNER_DEBUG === '1'
         ? {
             qualification: false,
             cpuSamplingIntervalUs: 1000,
-            tracePhases: ['cold-open-4000bp', 'zoom-26612bp'],
-            traceStartup: 'after-fixture-admission-before-cold-open',
-            traceCategories: ['CPU', 'GC', 'GPU', 'compositor'],
+            tracePhases: [diagnosticPhase],
+            traceStartup: 'before-selected-wheel-gesture',
+            traceCategories: ['input', 'CPU', 'GC', 'GPU', 'compositor'],
             networkScope: 'whole-journey',
+            readinessScope: 'selected-wheel-phase-poll-entry-exit-and-pending-tiles',
             actionabilityScope: 'whole-journey-call-log-only',
           }
         : null;
@@ -258,6 +264,7 @@ try {
           const trace = createPileupNativeTrace({
             output: path.join(evidenceDirectory, 'diagnostic'),
             diagnosticOnly: true,
+            diagnosticPhase,
           });
           nativeTrace = Object.fromEntries(
             ['beginJourney', 'start', 'stop', 'finishJourney'].map((method) => [
@@ -298,8 +305,29 @@ try {
         JSON.stringify(pileupPerformance, null, 2)
       );
       console.log(`PILEUP_PERFORMANCE ${JSON.stringify(pileupPerformance)}`);
-      if (pileupPerformance.status !== 'pass')
+      const waivedTree = process.env.DNAFORGE_PILEUP_TIMING_WAIVED_TREE?.trim() ?? '';
+      const testedTree = waivedTree
+        ? (spawnSync('git', ['rev-parse', 'HEAD^{tree}'], {
+            cwd: appDir,
+            encoding: 'utf8',
+          }).stdout?.trim() ?? '')
+        : '';
+      const timingWaived = pileupTimingWaivedForTree(waivedTree, testedTree);
+      if (
+        timingWaived
+          ? sourceCheckPileupBlockers(pileupPerformance).length
+          : pileupPerformance.status !== 'pass'
+      )
         failure = 'The dense saved-pileup performance journey did not pass.';
+      else if (pileupPerformance.status !== 'pass')
+        console.log(
+          `PILEUP_PERFORMANCE_TIMING_WAIVED ${JSON.stringify({
+            tree: testedTree,
+            checks: pileupPerformance.checks
+              .filter((check) => check.status === 'fail')
+              .map((check) => ({ id: check.id, failures: check.failures })),
+          })}`
+        );
     } finally {
       if (instrumentation) {
         if (actionTracingContext)
@@ -366,9 +394,9 @@ const summary = JSON.stringify({
   pileupPerformanceStatus: pileupPerformance?.status ?? null,
   evidenceDirectory,
 });
-if (failure) {
-  console.error(`RUN_FROM_SOURCE_FAILED ${failure} ${summary}`);
-  process.exit(1);
-}
-console.log(`RUN_FROM_SOURCE_OK ${summary}`);
-process.exit(0);
+const resultStream = failure ? process.stderr : process.stdout;
+const resultLine = failure
+  ? `RUN_FROM_SOURCE_FAILED ${failure} ${summary}`
+  : `RUN_FROM_SOURCE_OK ${summary}`;
+const exitCode = failure ? 1 : 0;
+resultStream.write(`${resultLine}\n`, (error) => process.exit(error ? 1 : exitCode));

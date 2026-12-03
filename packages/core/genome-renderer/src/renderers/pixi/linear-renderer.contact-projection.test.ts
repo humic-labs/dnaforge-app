@@ -114,7 +114,8 @@ describe('native contact projection in existing sequence renderers', () => {
           (instruction) => instruction.action === 'fill'
         );
         expect(fills).toHaveLength(2);
-        expect(fills[0].data.style.color).toBe(0xff0000);
+        const firstStyle = fills[0].data.style;
+        expect(typeof firstStyle === 'number' ? firstStyle : firstStyle.color).toBe(0xff0000);
         expect(f.renderer.getContactProjectionDiagnostics()).toMatchObject({
           projectionId: 'GSM2870426',
           sourceCellCount: 2,

@@ -15,7 +15,7 @@ import {
   soleWritableProjectRoot,
   writableProjectRoots,
 } from '../../../shared/project-root-selection';
-import { findContainingPathBoundary } from '../../../shared/path-boundary';
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 export type CreateDestinationRequest =
   | ExplorerEntityCreateRequest

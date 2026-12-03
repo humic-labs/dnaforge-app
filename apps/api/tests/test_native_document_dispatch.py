@@ -4,7 +4,7 @@ import httpx
 import pytest
 from dnaforge_annotation.contract import AnnotationFeature, AnnotationResult
 
-from src.native_document_dispatch import dispatch_native_document_command
+from src.agent.native_document_dispatch import dispatch_native_document_command
 from src.security.native_document_authority import NativeDocumentAuthority
 
 

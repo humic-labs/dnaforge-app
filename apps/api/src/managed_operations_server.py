@@ -28,21 +28,7 @@ from dnaforge_annotation.core import run_annotation
 from fastapi import FastAPI
 from pydantic import ValidationError
 
-from .annotation_provisioning import execute_managed_annotation_provisioning
 from .control_plane import ControlPlaneStore
-from .managed_alignment_coverage import execute_managed_alignment_coverage
-from .managed_alignment_index import execute_managed_alignment_index
-from .managed_genome_index import execute_managed_genome_index
-from .managed_msa import execute_managed_msa
-from .managed_operation_lifecycle import managed_operation_lifespan
-from .managed_operations import MANAGED_OPERATION_SYSTEM
-from .managed_pairwise_session_alignment import (
-    execute_managed_pairwise_session_alignment,
-)
-from .managed_primer_library_search import execute_managed_primer_library_search
-from .managed_track_registration import execute_managed_track_registration
-from .managed_variant_source import execute_managed_variant_source
-from .operation_connection import operation_connection_path, operation_runtime_directory
 from .operation_kinds import (
     ALIGNMENT_COVERAGE_PREPARATION_OPERATION_KIND,
     ALIGNMENT_INDEX_PREPARATION_OPERATION_KIND,
@@ -57,10 +43,28 @@ from .operation_kinds import (
     TRACK_REGISTRATION_OPERATION_KIND,
     VARIANT_SOURCE_PREPARATION_OPERATION_KIND,
 )
+from .operation_kinds.alignment_coverage_preparation.executor import (
+    execute_managed_alignment_coverage,
+)
+from .operation_kinds.alignment_index_preparation.executor import execute_managed_alignment_index
+from .operation_kinds.annotation_provisioning.executor import (
+    execute_managed_annotation_provisioning,
+)
+from .operation_kinds.genome_indexing.executor import execute_managed_genome_index
+from .operation_kinds.multiple_sequence_alignment.executor import execute_managed_msa
+from .operation_kinds.pairwise_session_alignment.executor import (
+    execute_managed_pairwise_session_alignment,
+)
+from .operation_kinds.primer_library_search.executor import execute_managed_primer_library_search
+from .operation_kinds.track_registration.executor import execute_managed_track_registration
+from .operation_kinds.variant_source_preparation.executor import execute_managed_variant_source
 from .operations import (
     ManagedOperationService,
     OperationExecutionError,
 )
+from .operations.connection import operation_connection_path, operation_runtime_directory
+from .operations.lifecycle import managed_operation_lifespan
+from .operations.system import MANAGED_OPERATION_SYSTEM
 from .routes.operations import router as operations_router
 from .security.local_access import LocalAccessMiddleware
 from .services.fastq_preprocessing import execute_fastq_preprocessing

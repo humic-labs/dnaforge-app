@@ -1,5 +1,5 @@
 
-import type { Tab } from '../../canvas/public/types';
+import type { Tab } from '../../canvas/types';
 
 export type IndexedTab = Tab & {
   indexedGenome: NonNullable<Tab['indexedGenome']>;

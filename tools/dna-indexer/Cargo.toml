@@ -18,6 +18,7 @@ clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 gb-io.workspace = true
+dna-genbank.workspace = true
 noodles-fasta.workspace = true
 noodles-gff.workspace = true
 noodles-bgzf.workspace = true

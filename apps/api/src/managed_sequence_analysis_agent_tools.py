@@ -25,24 +25,24 @@ from .managed_operation_agent_tools import (
     _service,
     managed_operation_audit_result,
 )
-from .managed_operation_tool_outputs import (
-    CloneAnalysisAdmissionOutput,
-    NgsAnalysisAdmissionOutput,
-    VariantCallsAdmissionOutput,
-)
-from .ngs_read_analysis_contract import (
+from .operation_kinds.ngs_read_analysis.contract import (
     InvalidRawReadInput,
     NgsReadAnalysisSubmission,
     prepare_ngs_read_submission,
 )
-from .operations import ManagedOperationError
-from .pairwise_session_alignment_operation_contract import (
+from .operation_kinds.pairwise_session_alignment.contract import (
     PairwiseSessionAlignmentSubmission,
     prepare_pairwise_session_alignment_submission,
 )
-from .variant_source_operation_contract import (
+from .operation_kinds.variant_source_preparation.contract import (
     VariantSourceSubmission,
     prepare_variant_source_submission,
+)
+from .operations import ManagedOperationError
+from .operations.tool_outputs import (
+    CloneAnalysisAdmissionOutput,
+    NgsAnalysisAdmissionOutput,
+    VariantCallsAdmissionOutput,
 )
 
 

@@ -1,10 +1,10 @@
 import type Database from 'better-sqlite3';
-import type { LimsApplyImportBatchInput } from '../shared/lims';
-import { isEntityRecordArtifactProjection } from '../shared/registry-file-types';
+import type { LimsApplyImportBatchInput } from '@waypoint/scientific-artifacts/shared/lims';
+import { isEntityRecordArtifactProjection } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import {
   readManagedSequenceDocumentRef,
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
-} from '../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { isSequencePackageFileKind } from '../db/sequence-package';
 import { derivePendingRefsInDb } from './lims-pending-refs';
 import { resolveImportLinkEndpoint, shouldApplyImportRecord } from './lims-import';

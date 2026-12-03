@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
-from ..action_completion import ActionCompletionOwner
+from ..agent.action_completion import ActionCompletionOwner
 from .schema import DNAForgeTool, ToolDuration
 
 if TYPE_CHECKING:
@@ -80,8 +80,8 @@ class RegisteredTool:
         return {AUDIT_RESULT_PROJECTION_KEY: projected}
 
 
-class AgentToolRegistry:
-    """Registry of DNAForgeTool specs and optional in-host handlers."""
+class ToolRegistry:
+    """Canonical registry of DNAForgeTool specs and optional in-host handlers."""
 
     def __init__(self):
         self._tools: dict[str, RegisteredTool] = {}
@@ -152,4 +152,6 @@ class AgentToolRegistry:
         self._tools.clear()
 
 
-agent_tool_registry = AgentToolRegistry()
+AgentToolRegistry = ToolRegistry
+tool_registry = ToolRegistry()
+agent_tool_registry = tool_registry

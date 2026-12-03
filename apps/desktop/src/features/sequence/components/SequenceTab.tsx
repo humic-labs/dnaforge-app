@@ -1,5 +1,6 @@
 import { sequenceMetadataSession } from '../../entity-details/public/session';
-import { useDocumentLifecycle } from '../../../shared/use-document-lifecycle';
+import { onDesktopEvent } from '../../../shared/desktop-event-bus';
+import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
 import {
   toUserMessage,
   userMessage,
@@ -44,9 +45,9 @@ import { sequenceEditorSession, useSequenceStore, type AnnotationEditPatch } fro
 import {
   useRichSequenceClipboard,
   type ReReadPastedFeatures,
-} from '../../sequence-clipboard/public/use-rich-sequence-clipboard';
-import { useAlignmentDerivedState } from '../../alignment-manager/public/hooks/useAlignmentDerivedState';
-import { useVerificationStore } from '../../alignment-manager/public/store';
+} from '../../sequence-clipboard/use-rich-sequence-clipboard';
+import { useAlignmentDerivedState } from '../../alignment-manager/hooks/useAlignmentDerivedState';
+import { useVerificationStore } from '../../alignment-manager/store/index';
 import { selectAlignmentQueryFiles } from '../../alignment-manager/public/select-alignment-query-files';
 import type {
   CoordinateSpace,
@@ -63,12 +64,12 @@ import {
 } from '@waypoint/workspace-editor';
 import { gappedToBioClamped } from '@waypoint/workspace-editor';
 import { getCDSTranslation } from '@waypoint/workspace-editor';
-import { recordProtein } from '../../proteins/public/record-proteins';
+import { recordProtein } from '../../proteins/record-proteins';
 import {
   CreateAminoAcidSequenceDialog,
   type PendingAminoAcidCreation,
-} from '../../proteins/public/components/CreateAminoAcidSequenceDialog';
-import { openLimsEntity } from '../../lims/public/open-entity';
+} from '../../proteins/components/CreateAminoAcidSequenceDialog';
+import { openLimsEntity } from '../../lims/open-entity';
 import { getFeatureColor } from '@waypoint/sequence-utils';
 import type { Annotation } from '@waypoint/sequence-utils';
 import type { DraftQualifiers } from '../types';
@@ -115,7 +116,7 @@ import { useManagedSequenceMetadataRequest } from '../public/managed-sequence-me
 import { useSequenceTabViewerAnnotationGestures } from '../hooks/useSequenceTabViewerAnnotationGestures';
 import { candidatePrimerDisplaysFromSearch } from '../candidate-primer-displays';
 import { annotationVisibilityKey } from './annotations-drawer';
-import { useCanvasStore } from '../../canvas/public/store';
+import { useCanvasStore } from '../../canvas/store';
 import { useGitDiff } from '../hooks/useGitDiff';
 import { useGitHistory } from '../hooks/useGitHistory';
 import { useSequencePackageHistory } from '../hooks/useSequencePackageHistory';
@@ -138,36 +139,36 @@ import type {
   SequenceRendererVisibility,
 } from '../view-state/sequence-view-state';
 
-import { useExternalResourceInvalidationListener } from '../../structure-drawer/public/hooks/useExternalResourceInvalidationListener';
+import { useExternalResourceInvalidationListener } from '../../structure-drawer/hooks/useExternalResourceInvalidationListener';
 import { useStructureDrawerStore } from '../../structure-drawer/public';
-import { buildStructureDrawerRequestFromAnnotation } from '../../structure-drawer/public/api/build-structure-request';
-import { registerViewStructureByLabelHandler } from '../../structure-drawer/public/api/view-structure-handler-registry';
-import { sourceCdsIdentityForRequest } from '../../structure-drawer/public/utils/source-cds-identity';
+import { buildStructureDrawerRequestFromAnnotation } from '../../structure-drawer/api/build-structure-request';
+import { registerViewStructureByLabelHandler } from '../../structure-drawer/api/view-structure-handler-registry';
+import { sourceCdsIdentityForRequest } from '../../structure-drawer/utils/source-cds-identity';
 
-import type { PrimerAutoScopeRequest } from '../../primers/public/components/PrimerSearchPanel';
-import { usePrimers } from '../../primers/public/hooks/usePrimers';
-import { usePrimerSearch } from '../../primers/public/hooks/usePrimerSearch';
-import type { BoundPrimer, PrimerDirection, CreatePrimerInput } from '../../primers/public/types';
-import { dbPrimerToPrimerDisplay } from '../../primers/public/adapters';
+import type { PrimerAutoScopeRequest } from '../../primers/components/PrimerSearchPanel';
+import { usePrimers } from '../../primers/hooks/usePrimers';
+import { usePrimerSearch } from '../../primers/hooks/usePrimerSearch';
+import type { BoundPrimer, PrimerDirection, CreatePrimerInput } from '../../../shared/primer-artifacts/types';
+import { dbPrimerToPrimerDisplay } from '../../primers/adapters';
 import {
   persistRichPastePrimerBindings,
   hasRichPastePrimerBindingOwnership,
-} from '../../sequence-clipboard/public/persist-primer-bindings';
+} from '../../sequence-clipboard/persist-primer-bindings';
 import { ensureSequenceIdentity } from '../../../db';
 import { isDeveloperImportSourcePath } from '../../../shared/developer-import-sources';
 import { findWorkspaceRootForPath } from '../../../db/workspace-catalog';
-import { useReopenAcceptedAssembly } from '../../assembly/public/hooks/useReopenAcceptedAssembly';
+import { useReopenAcceptedAssembly } from '../../assembly/hooks/useReopenAcceptedAssembly';
 import {
   stageHistoricalAssemblyComponents,
   type StageHistoricalAssemblyComponentsInput,
-} from '../../assembly/public/historical-component-workflow';
+} from '../../assembly/historical-component-workflow';
 import { forgetFinalizedPlasmid } from '../../assembly/public/plasmid-identity';
 import { platform } from '../../../platform';
 
-import { emitLimsRegistrationChanged } from '../../lims/public/events';
+import { emitLimsRegistrationChanged } from '../../lims/events';
 import { trackToolOpened } from '../../../lib/analytics';
 import { beginWorkflowAction, observeWorkflowAction } from '../../../lib/workflow-telemetry';
-import { isPathInsideBoundary } from '../../../shared/path-boundary';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   ALIGNMENT_QUERY_FILE_FILTERS,
   pendingAlignmentFilesFromSelection,
@@ -175,13 +176,13 @@ import {
 } from '../alignment-file-selection';
 import { selectionToAnnotationBoundaryRange } from '../annotation-boundaries';
 import type { WireRange } from './annotations-drawer/plannotate-range';
-import { askAiAboutSelection } from '../../ai/public/ask-ai-about-selection';
+import { askAiAboutSelection } from '../../ai/ask-ai-about-selection';
 import { buildAskAiSelectionInput, type AskAiViewerPayload } from './ask-ai-selection-input';
 import { commitVisibleFileOpen, failPendingFileOpen } from '../file-open-telemetry';
 import {
   sequenceDocumentKey,
   type SequenceDocumentRef,
-} from '../../../shared/managed-sequence-document';
+} from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 
 import {
   boundPrimerForDisplay,
@@ -694,9 +695,7 @@ export function SequenceTab({
   });
 
   useEffect(() => {
-    const handleWorkspaceReconciled = (event: Event) => {
-      const detail = (event as CustomEvent<{ path?: string | null; workspaceRoot?: string | null }>)
-        .detail;
+    return onDesktopEvent('waypoint:workspace-reconciled', (detail) => {
       if (detail?.path && detail.path !== filePath) return;
       const workspaceRoot = detail?.workspaceRoot?.replace(/\/+$/, '');
       if (!detail?.path && workspaceRoot && !isPathInsideBoundary(filePath, workspaceRoot)) {
@@ -705,12 +704,7 @@ export function SequenceTab({
 
       refreshHeadContent();
       refreshGitHistoryLog();
-    };
-
-    window.addEventListener('waypoint:workspace-reconciled', handleWorkspaceReconciled);
-    return () => {
-      window.removeEventListener('waypoint:workspace-reconciled', handleWorkspaceReconciled);
-    };
+    });
   }, [filePath, refreshHeadContent, refreshGitHistoryLog]);
 
   const [isDiffViewActive, setIsDiffViewActive] = useState(false);
@@ -1597,9 +1591,10 @@ export function SequenceTab({
         sequence: aminoAcidSequence,
         workspaceRoot: primerWorkspaceRoot,
         sourceFilePath: filePath,
+        sourcePackageRoot: managedDocument?.packageRoot,
       });
     },
-    [sequence, primerWorkspaceRoot, filePath]
+    [sequence, primerWorkspaceRoot, filePath, managedDocument?.packageRoot]
   );
 
   const handleConfirmCreateAminoAcidSequence = useCallback(

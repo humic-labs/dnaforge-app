@@ -216,21 +216,34 @@ async function activeLane(page, bamPath) {
   }, bamPath);
 }
 
-async function observation(page, lane, readLengthBp, receipt = {}) {
+async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) {
+  const traceMarker = tracePrefix ? `${tracePrefix}-readiness-${receipt.index}` : undefined;
   receipt.evaluation = {
     startMs: performance.now(),
     endMs: null,
     outcome: null,
+    rendererTiming: null,
+    ...(traceMarker && { rendererMarker: traceMarker }),
   };
   let result;
   try {
-    result = await page.evaluate(
-      ({ lane, readLengthBp }) => {
+    const evaluation = await page.evaluate(
+      ({ lane, readLengthBp, traceMarker }) => {
+        const startMs = performance.now();
+        if (traceMarker) performance.mark(`${traceMarker}-start`);
+        const finish = (observed) => {
+          const endMs = performance.now();
+          if (traceMarker) performance.mark(`${traceMarker}-end`);
+          return {
+            observed,
+            rendererTiming: { clock: 'rendererMonotonicMs', startMs, endMs },
+          };
+        };
         const renderer = window.__webglRenderer;
         const mapper = renderer?.getCurrentPathMapper?.();
         const diagnostic = renderer?.getTrackDiagnostics?.(lane.trackId);
         const driver = window.__tileEngineDebug?.()?.[lane.trackId];
-        if (!mapper || !diagnostic || !driver) return null;
+        if (!mapper || !diagnostic || !driver) return finish(null);
         const composition = driver.readComposition;
         const startBp = mapper.model.viewStartBp;
         const endBp = mapper.model.viewEndBp;
@@ -509,7 +522,7 @@ async function observation(page, lane, readLengthBp, receipt = {}) {
             reason: 'not-exposed-through-existing-observation',
           }
         );
-        return {
+        const observed = {
           viewport: {
             startBp,
             endBp,
@@ -557,9 +570,21 @@ async function observation(page, lane, readLengthBp, receipt = {}) {
           ],
           retainedPreparation,
         };
+        if (traceMarker) {
+          retainedPreparation.pendingTileKeys = (composition?.visibleTiles ?? [])
+            .filter((tile) => tile.state === 'pending')
+            .map(({ chrom, level, index }) => ({ chrom, level, index }));
+        }
+        return finish(observed);
       },
-      { lane: { trackId: lane.trackId, generationKey: lane.generationKey }, readLengthBp }
+      {
+        lane: { trackId: lane.trackId, generationKey: lane.generationKey },
+        readLengthBp,
+        traceMarker,
+      }
     );
+    result = evaluation.observed;
+    receipt.evaluation.rendererTiming = evaluation.rendererTiming;
     receipt.evaluation.outcome = 'fulfilled';
   } catch (error) {
     receipt.evaluation.outcome = 'rejected';
@@ -593,7 +618,7 @@ async function visibleFlanks(page, lane, viewport) {
       if (typeof window.__webglRenderNowForTests !== 'function') {
         throw new Error('The indexed renderer diagnostic frame bridge is unavailable.');
       }
-      window.__dna119ExposePileupRows = true;
+      window.__dnaforgeExposePileupRows = true;
       try {
         window.__webglRenderNowForTests();
         const diagnostic = window.__webglRenderer.getTrackDiagnostics(lane.trackId);
@@ -605,7 +630,7 @@ async function visibleFlanks(page, lane, viewport) {
           sampleCount: samples.length,
         };
       } finally {
-        window.__dna119ExposePileupRows = false;
+        window.__dnaforgeExposePileupRows = false;
         window.__webglRenderNowForTests();
       }
     },
@@ -613,7 +638,16 @@ async function visibleFlanks(page, lane, viewport) {
   );
 }
 
-async function complete(page, lane, readLengthBp, started, failures, target = {}, collector = {}) {
+async function complete(
+  page,
+  lane,
+  readLengthBp,
+  started,
+  failures,
+  target = {},
+  collector = {},
+  traceToken
+) {
   let latest = null;
   let previous = null;
   const settlement = [];
@@ -630,6 +664,7 @@ async function complete(page, lane, readLengthBp, started, failures, target = {}
     distinctSignatures: 0,
   });
   const signatures = new Set();
+  const tracePrefix = traceToken?.captureInputReplies ? traceToken.rendererMarker : undefined;
   do {
     const poll = {
       index: collector.attempts + 1,
@@ -643,7 +678,7 @@ async function complete(page, lane, readLengthBp, started, failures, target = {}
     collector.polls.push(poll);
     collector.attempts += 1;
     try {
-      latest = await observation(page, lane, readLengthBp, poll);
+      latest = await observation(page, lane, readLengthBp, poll, tracePrefix);
       poll.outcome = latest ? 'observed' : 'absent';
     } catch (error) {
       poll.outcome = 'rejected';
@@ -1076,7 +1111,12 @@ export async function stopCadence(page, expectedDeltaY) {
   }, expectedDeltaY);
 }
 
-async function wheelGesture(page, cdp, { deltaY, modifiers = 0 }, collector = {}) {
+async function wheelGesture(
+  page,
+  cdp,
+  { deltaY, modifiers = 0, captureInputReplies = false },
+  collector = {}
+) {
   Object.assign(collector, {
     clock: 'nodeMonotonicMs',
     lastDispatchMs: null,
@@ -1091,19 +1131,33 @@ async function wheelGesture(page, cdp, { deltaY, modifiers = 0 }, collector = {}
   const inputStartEpochMs = await startCadence(page);
   const started = performance.now();
   const requests = [];
+  const dispatches = captureInputReplies ? [] : null;
+  if (dispatches) {
+    collector.nodeTimeOriginEpochMs = performance.timeOrigin;
+    collector.dispatches = dispatches;
+  }
   let finalInput = started;
   for (let index = 0; index < 120; index += 1) {
     const scheduled = started + index * 10;
     if (performance.now() < scheduled) await delay(scheduled - performance.now());
     finalInput = performance.now();
+    const reply = cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x,
+      y,
+      deltaX: 0,
+      deltaY,
+      modifiers,
+    });
+    if (!dispatches) {
+      requests.push(reply);
+      continue;
+    }
+    const dispatch = { sentMs: finalInput, repliedMs: null };
+    dispatches.push(dispatch);
     requests.push(
-      cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseWheel',
-        x,
-        y,
-        deltaX: 0,
-        deltaY,
-        modifiers,
+      reply.finally(() => {
+        dispatch.repliedMs = performance.now();
       })
     );
   }
@@ -1228,11 +1282,11 @@ export async function runPileupPerformanceJourney({
   let activeTrace = null;
   const previousDebug = await page.evaluate(() => {
     const previous = {
-      rows: window.__dna119ExposePileupRows,
-      coverage: window.__dna119MeasurePileupCoverage,
+      rows: window.__dnaforgeExposePileupRows,
+      coverage: window.__dnaforgeMeasurePileupCoverage,
     };
-    window.__dna119ExposePileupRows = false;
-    window.__dna119MeasurePileupCoverage = false;
+    window.__dnaforgeExposePileupRows = false;
+    window.__dnaforgeMeasurePileupCoverage = false;
     return previous;
   });
   const flush = () =>
@@ -1242,6 +1296,7 @@ export async function runPileupPerformanceJourney({
     );
   try {
     const identity = await sourceIdentity(page, apiPort);
+    report.source = identity;
     report.readiness = await nativeReadiness(page, apiPort);
     await flush();
     assert.equal(
@@ -1305,6 +1360,9 @@ export async function runPileupPerformanceJourney({
       }
       const inputRetention = { label };
       report.diagnostics.inputs.push(inputRetention);
+      if (activeTrace?.token?.captureInputReplies) {
+        options = { ...options, captureInputReplies: true };
+      }
       return wheelGesture(page, cdp, options, inputRetention);
     };
     const finishInput = async (input) => {
@@ -1465,7 +1523,8 @@ export async function runPileupPerformanceJourney({
           startBp: before.viewport.startBp + direction * span * 3,
           spanBp: span,
         },
-        observationRetention
+        observationRetention,
+        activeTrace?.token
       );
       input = await finishInput(input);
       const movement = Math.abs(state.viewport.startBp - before.viewport.startBp);
@@ -1509,7 +1568,8 @@ export async function runPileupPerformanceJourney({
         {
           spanBp: span,
         },
-        observationRetention
+        observationRetention,
+        activeTrace?.token
       );
       input = await finishInput(input);
       if (Math.abs(state.viewport.endBp - state.viewport.startBp - span) > 2) {
@@ -1656,10 +1716,10 @@ export async function runPileupPerformanceJourney({
           document.removeEventListener('wheel', capture.onWheel, true);
           delete window.__pileupPerformanceCapture;
         }
-        if (previous.rows === undefined) delete window.__dna119ExposePileupRows;
-        else window.__dna119ExposePileupRows = previous.rows;
-        if (previous.coverage === undefined) delete window.__dna119MeasurePileupCoverage;
-        else window.__dna119MeasurePileupCoverage = previous.coverage;
+        if (previous.rows === undefined) delete window.__dnaforgeExposePileupRows;
+        else window.__dnaforgeExposePileupRows = previous.rows;
+        if (previous.coverage === undefined) delete window.__dnaforgeMeasurePileupCoverage;
+        else window.__dnaforgeMeasurePileupCoverage = previous.coverage;
       }, previousDebug)
       .catch(() => {});
     page.off('pageerror', onError);

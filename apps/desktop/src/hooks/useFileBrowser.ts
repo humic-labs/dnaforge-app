@@ -6,19 +6,20 @@ import {
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { platform } from '../platform';
 
-import { pathIsAtOrUnder, stripTrailingSep } from '../shared/path-boundary';
+import { pathIsAtOrUnder, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { registerWorkspaceDisplayParticipant } from '../services/workspace-display-participants';
 import { readExpandedPaths, writeExpandedPaths } from '../shared/ui-persistence';
 import { retainExpandedBranch } from '../shared/tree-expansion';
 
 import { isBiologyFile as isBiologySequenceFile } from '../utils/fileTypes';
 import { parseSequencePackageDocument } from '../db/sequence-package';
-import type { ManagedSequenceDocumentRef } from '../shared/managed-sequence-document';
+import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { sequenceDisplayName } from '../shared/sequence-presentation';
 import { detectDocumentPackage, type DocumentPackageKind } from '../shared/document-package';
 import { getCatalogEntityForFilePath } from '../db/workspace-catalog';
 import type { EntityColorContext } from '../shared/entity-color-family';
 import { catalogIconContext } from '../shared/catalog-icon-context';
+import type { DocumentAvailability } from '../shared/document-availability';
 import {
   benchlingImportDisplayName,
   isManagedBenchlingProvenanceSidecar,
@@ -53,6 +54,8 @@ export interface FileEntry {
   sequenceDocument?: ManagedSequenceDocumentRef;
 
   iconContext?: EntityColorContext;
+
+  documentAvailability?: DocumentAvailability | { state: 'checking' };
 
   isNotebookPackage?: boolean;
 
@@ -221,7 +224,7 @@ async function readDirectoryEntries(
             packageRoot: fullPath,
           };
         } catch {
-          packageName = 'Sequence';
+          packageName = entry.name;
         }
       }
       if (!iconContext && !isDir && entry.name.toLowerCase().endsWith('.primer.json')) {

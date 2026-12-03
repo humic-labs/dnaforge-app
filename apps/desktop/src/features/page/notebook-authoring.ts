@@ -2,7 +2,7 @@ import { referenceNavigationLinks } from '../../services/entity-navigation';
 import type { JSONContent } from '@tiptap/core';
 import type { z } from 'zod';
 import { platform } from '../../platform';
-import { getCanonicalOligoEntity } from '../primers/public/primer-references';
+import { getCanonicalOligoEntity } from '../primers/primer-references';
 import { createEntityReference, getEntityReferencesByIds } from '../../db/entity-references';
 import {
   getCatalogEntityForWorkspaceRoot,

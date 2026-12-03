@@ -14,12 +14,14 @@ import { appHealthFeature } from './app-health';
 import { authFeature } from './auth';
 import { credentialStorageFeature } from './credential-storage';
 import { benchlingMigrationFeature } from './benchling-migration';
+import { downloadOpenFeature } from './download-open';
 import { betaAttributionFeature } from './beta-attribution';
 import { memoryPressureFeature } from './memory-pressure';
 import { referenceAssetsFeature } from './reference-assets';
 import { remoteHostsFeature } from './remote-hosts';
 import { shareLinksFeature } from './share-links';
 import { thirdPartyNoticesFeature } from './third-party-notices';
+import { htmlViewerDocumentsFeature } from './html-viewer-documents';
 import { externalAgentToolsFeature } from './external-agent-tools';
 import { fileAssociationsFeature } from './file-associations';
 import { trackStoreFeature } from './track-store';
@@ -66,12 +68,14 @@ export const MAIN_FEATURES: readonly MainFeature[] = [
   trackStoreFeature,
   remoteHostsFeature,
   thirdPartyNoticesFeature,
+  htmlViewerDocumentsFeature,
   externalAgentToolsFeature,
   referenceAssetsFeature,
   entityNavigationFeature,
   authFeature,
   memoryPressureFeature,
   betaAttributionFeature,
+  downloadOpenFeature,
   shareLinksFeature,
   fileAssociationsFeature,
   appHealthFeature,
@@ -126,6 +130,14 @@ export function startMainFeaturesWithWindow(
     markStartupPhase('main-window-ready');
     appendBootLog(formatStartupPhases());
   }
+}
+
+export function rebindMainFeaturesWithWindow(
+  window: BrowserWindow,
+  context: MainFeatureContext,
+  features: readonly MainFeature[] = MAIN_FEATURES
+): void {
+  for (const feature of features) feature.onMainWindowRecreated?.(window, context);
 }
 
 export function openMainFeatureProtocolUrl(

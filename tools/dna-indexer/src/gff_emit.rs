@@ -40,17 +40,21 @@ pub(crate) fn has_distinct_source_interval_strands(
 
 pub fn escape_gff3_attr(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        match b {
-            b';' => out.push_str("%3B"),
-            b'=' => out.push_str("%3D"),
-            b'&' => out.push_str("%26"),
-            b',' => out.push_str("%2C"),
-            b'%' => out.push_str("%25"),
-            b'\t' => out.push_str("%09"),
-            b'\n' => out.push_str("%0A"),
-            b'\r' => out.push_str("%0D"),
-            _ => out.push(b as char),
+    for ch in s.chars() {
+        match ch {
+            ';' => out.push_str("%3B"),
+            '=' => out.push_str("%3D"),
+            '&' => out.push_str("%26"),
+            ',' => out.push_str("%2C"),
+            '%' => out.push_str("%25"),
+            '\t' => out.push_str("%09"),
+            '\n' => out.push_str("%0A"),
+            '\r' => out.push_str("%0D"),
+            c if c.is_ascii_control() => {
+                use std::fmt::Write;
+                let _ = write!(out, "%{:02X}", c as u8);
+            }
+            c => out.push(c),
         }
     }
     out
@@ -785,6 +789,51 @@ mod tests {
         assert_eq!(escape_gff3_attr("a\nb"), "a%0Ab");
         assert_eq!(escape_gff3_attr("a\rb"), "a%0Db");
         assert_eq!(escape_gff3_attr("spaces ok"), "spaces ok");
+        assert_eq!(escape_gff3_attr("a\x00b\x1fc\x7fd"), "a%00b%1Fc%7Fd");
+        assert_eq!(
+            escape_gff3_attr("β-globin (Δ15, 37°C); α=1"),
+            "β-globin (Δ15%2C 37°C)%3B α%3D1"
+        );
+    }
+
+    #[test]
+    fn utf8_attributes_survive_gff3_roundtrip() {
+        let features = vec![feat(
+            "gene",
+            vec![(100, 200)],
+            Strand::Plus,
+            vec![
+                ("gene", "ΔlacZ"),
+                ("product", "β-globin (Δ15, 37°C); 100%"),
+            ],
+        )];
+        let emitted = emit_gff3(&record_with(features, 1000), "chrZ", "0.1.0");
+        assert!(
+            emitted.contains("product=β-globin (Δ15%2C 37°C)%3B 100%25"),
+            "unexpected emitted GFF3:\n{}",
+            emitted
+        );
+
+        let gff_path = std::env::temp_dir().join(format!(
+            "dna-indexer-utf8-roundtrip-{}.gff3",
+            std::process::id()
+        ));
+        std::fs::write(&gff_path, &emitted).unwrap();
+        let parsed = crate::gff3_input::parse_gff3_for_sequence(&gff_path, "chrZ").unwrap();
+        let _ = std::fs::remove_file(&gff_path);
+        let gene = parsed
+            .record
+            .features
+            .iter()
+            .find(|f| f.feature_type == "gene")
+            .unwrap();
+        assert!(gene
+            .qualifiers
+            .iter()
+            .any(|(k, v)| k == "gene" && v.as_deref() == Some("ΔlacZ")));
+        assert!(gene.qualifiers.iter().any(|(k, v)| {
+            k == "product" && v.as_deref() == Some("β-globin (Δ15, 37°C); 100%")
+        }));
     }
 
     #[test]

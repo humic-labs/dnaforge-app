@@ -28,6 +28,11 @@ import type {
 } from '../shared/import-review';
 import type { FileDocumentRequest, FileDocumentSnapshot } from '../shared/file-document';
 import type {
+  IndexedFastaSourcePositionRequest,
+  SequenceTextRangeRequest,
+  SequenceTextRangeResult,
+} from '../shared/sequence-text-range';
+import type {
   SequenceDocumentRequest,
   SequenceDocumentSnapshot,
 } from '../shared/sequence-document';
@@ -289,6 +294,7 @@ import type {
 import type {
   RelocateEntityFileInput,
   RelocateEntityFileResult,
+  RetryRelocationDeliveryInput,
 } from '../shared/workspace-relocate-types';
 import type {
   WorkspaceListChildrenRequest,
@@ -438,7 +444,7 @@ import type {
 import type {
   ExternalProviderSourceRequest,
   ExternalProviderSourceResult,
-} from '../shared/benchling-migration-raw-source';
+} from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import type {
   MigrationRenderValidationRequest,
   MigrationRenderValidationResponse,
@@ -498,7 +504,7 @@ import type {
   LimsEntityHistoryEntry,
   LimsAuditRow,
   LimsSchemaRow,
-} from '../shared/lims';
+} from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   AgentAuthEnvelopeShape,
   AgentAuthOptionsShape,
@@ -540,6 +546,9 @@ export type * from '../shared/agent-capability-controls';
 export interface PlatformBridge {
   entityDiscovery: import('../shared/ipc/contract').ClientOf<
     typeof import('../shared/ipc/entity-discovery.contract').entityDiscoveryContract
+  >;
+  entityReconcile?: import('../shared/ipc/contract').ClientOf<
+    typeof import('../shared/ipc/entity-reconcile.contract').entityReconcileContract
   >;
   notebook: {
     migrateLegacyProjectFiles(request: {
@@ -747,7 +756,8 @@ export interface PlatformBridge {
     beginWorkspaceMutation(
       workspaceRoot: string,
       parentToken?: string,
-      waitForAvailability?: boolean
+      waitForAvailability?: boolean,
+      prepare?: 'loose-catalog-sources'
     ): Promise<string>;
     endWorkspaceMutation(token: string): Promise<void>;
     canonicalPath(path: string): Promise<string>;
@@ -756,6 +766,10 @@ export interface PlatformBridge {
     readTextFileSlice(path: string, maxBytes: number): Promise<{ text: string; bytesRead: number }>;
 
     readFileBounded(path: string, maxBytes: number): Promise<Uint8Array>;
+    readSequenceTextRange?(input: SequenceTextRangeRequest): Promise<SequenceTextRangeResult>;
+    mapIndexedFastaSourcePosition?(
+      input: IndexedFastaSourcePositionRequest
+    ): Promise<number | null>;
 
     writeTextFile(
       path: string,
@@ -871,6 +885,7 @@ export interface PlatformBridge {
   remoteHosts?: RemoteHostsPort;
   looseSequenceFiles?: import('../shared/ipc/loose-sequence-files.contract').LooseSequenceFilesPort;
   thirdPartyNotices?: import('../shared/ipc/third-party-notices.contract').ThirdPartyNoticesPort;
+  htmlViewerDocuments?: import('../shared/ipc/html-viewer-documents.contract').HtmlViewerDocumentsPort;
   remoteGenomics?: {
     listEndpoints(): Promise<RemoteEndpointProfileV1[]>;
     renameEndpoint(
@@ -944,6 +959,9 @@ export interface PlatformBridge {
     importFile(request: ImportFileRequest): Promise<ImportFileResult>;
     relocateEntityFile(request: RelocateEntityFileInput): Promise<RelocateEntityFileResult>;
     relinkMovedEntityFile(request: RelocateEntityFileInput): Promise<RelocateEntityFileResult>;
+    retryRelocationDelivery(
+      request: RetryRelocationDeliveryInput
+    ): Promise<RelocateEntityFileResult>;
     importFileFromContent(request: ImportContentRequest): Promise<ImportFileResult>;
     importSequenceFromContent(
       request: ImportSequenceContentRequest
@@ -984,6 +1002,9 @@ export interface PlatformBridge {
     }): Promise<import('../shared/workspace-git-types').WorkspaceEntityMigrationResult>;
     onMigrationCandidatesChanged?(callback: (event: { workspaceRoot: string }) => void): () => void;
     listChildren(request: WorkspaceListChildrenRequest): Promise<WorkspaceListChildrenResult>;
+    checkDocument?(
+      request: import('../shared/document-availability').DocumentAvailabilityRequest
+    ): Promise<import('../shared/document-availability').DocumentAvailabilityProbe>;
     reconcileNativeRecords(request: NativeCatalogRecordReconcileRequest): Promise<number>;
     setDocumentCommandRoots(request: NativeDocumentWorkspaceRootsRequest): Promise<boolean>;
     resolveRegisteredProject?(
@@ -995,7 +1016,9 @@ export interface PlatformBridge {
     onImportProgress(callback: (event: ImportProgressEvent) => void): () => void;
   };
   shell: {
-    savedFileSource(request:import('../shared/saved-file-source-command').SavedFileSourceRequest):Promise<import('../shared/saved-file-source-command').SavedFileSourceResult>;
+    savedFileSource(
+      request: import('../shared/saved-file-source-command').SavedFileSourceRequest
+    ): Promise<import('../shared/saved-file-source-command').SavedFileSourceResult>;
     projectHistory(
       request: import('../shared/project-history').ProjectHistoryRequest
     ): Promise<import('../shared/project-history').ProjectHistoryResult>;
@@ -1005,6 +1028,10 @@ export interface PlatformBridge {
     ): Promise<import('../shared/workspace-file-trash').WorkspaceFileTrashResult>;
     revealItemInDir(path: string): Promise<void>;
     trashItem(path: string, mutationToken?: string): Promise<void>;
+    retireDesignWorkingCopy(
+      request: import('../shared/workspace-file-trash').DesignWorkingCopyRetirementRequest,
+      mutationToken?: string
+    ): Promise<void>;
     execute(
       program: string,
       args: string[],
@@ -1156,7 +1183,9 @@ export interface PlatformBridge {
     setPosition(x: number, y: number): Promise<void>;
     getSize(): Promise<{ width: number; height: number }>;
     getPosition(): Promise<{ x: number; y: number }>;
-    getDisplayColorSpace(): Promise<import('../shared/ipc/window.contract').WindowDisplayColorSpace | null>;
+    getDisplayColorSpace(): Promise<
+      import('../shared/ipc/window.contract').WindowDisplayColorSpace | null
+    >;
     setZoomLevel(level: number): Promise<import('../shared/window-zoom').WindowZoomResult>;
   };
   on<C extends GenericMainSendChannel>(

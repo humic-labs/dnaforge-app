@@ -2,8 +2,8 @@ import { create } from 'zustand';
 
 import { GUTTER_DEFAULT_WIDTH } from './TrackGutter';
 
-const GUTTER_WIDTH_STORAGE_ID = 'dna708.gutterWidth.v2';
-const CYTOBAND_VISIBLE_STORAGE_ID = 'dna2951.cytobandVisible';
+const GUTTER_WIDTH_STORAGE_ID = 'dnaforge.trackGutter.width.v2';
+const CYTOBAND_VISIBLE_STORAGE_ID = 'dnaforge.trackGutter.cytobandVisible';
 
 function read(key: string): string | null {
   try {
