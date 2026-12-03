@@ -3613,7 +3613,12 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       const c = r.mount(mountArgs);
       const records = makeWindowReads(200, 100_000);
 
-      r.paint(readPaint(c, records));
+      const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      try {
+        r.paint(readPaint(c, records));
+      } finally {
+        preparationClock.mockRestore();
+      }
       const detail = r.getDiagnostics(c)!;
       expect(detail.rowsAssignmentBuildInProgress).toBe(true);
       expect(detail.rowsAssignmentBuildRecordsLastFrame).toBeGreaterThan(0);
