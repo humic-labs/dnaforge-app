@@ -21,6 +21,7 @@ import {
   type SequenceDocumentOperation,
 } from '../../shared/sequence-document';
 import { useToastStore } from '../../stores/toast-store';
+import { onDesktopEvent } from '../../shared/desktop-event-bus';
 import { setSequenceClientPort, isReadOnlySequencePreview } from './sequence-client-port';
 import { canonicalJson } from '../../shared/canonical-json';
 import { bindSangerReadProjection, getSangerReadBinding } from './sanger-read-lifecycle-telemetry';
@@ -46,6 +47,7 @@ interface Client {
   error?: Error;
   offeredRecovery?: string;
   projected?: boolean;
+  awaitingScope?: boolean;
 }
 let bridge: SequenceDocumentClientBridge | undefined;
 export function getNativeSequenceDocumentClient(): SequenceDocumentClientBridge | undefined {
@@ -58,10 +60,15 @@ export function installNativeSequenceDocumentClient(model: StoreApi<SequenceStor
   const detachPort = setSequenceClientPort(current);
   const detach = platform().fs.subscribeSequenceDocuments((snapshot) => current.observe(snapshot));
   const detachFlush = registerNativeDocumentClientFlush((purpose) => current.flush(purpose));
+  const detachReconciled = onDesktopEvent(
+    'waypoint:workspace-reconciled',
+    () => void current.reconnectAwaitingDocuments()
+  );
   current.refreshAvailableDocuments();
   return () => {
     detach();
     detachFlush();
+    detachReconciled();
     detachPort();
     if (bridge === current) bridge = undefined;
   };
@@ -82,6 +89,16 @@ export class SequenceDocumentClientBridge {
     for (const [id, sequence] of Object.entries(this.model.getState().sequences))
       if (!this.clients.get(id)?.projected)
         this.command({ method: 'setSequence', args: [id, sequence] });
+  }
+  async reconnectAwaitingDocuments(): Promise<void> {
+    await Promise.all(
+      [...this.clients.values()].map(async (client) => {
+        if (!client.attached || !client.awaitingScope || client.loading) return;
+        if (await this.scopeIsUnavailable(client.documentId)) return;
+        if (client.attached && client.awaitingScope && !client.loading)
+          await this.load(client, true).catch((error) => this.failed(client, error));
+      })
+    );
   }
   owns(documentId: string): boolean {
     return this.clients.get(documentId)?.attached === true;
@@ -527,6 +544,7 @@ export class SequenceDocumentClientBridge {
     if (client.loading) return client.loading;
     const provisional = automatic ? this.model.getState().sequences[client.documentId] : undefined;
     client.projected = false;
+    client.awaitingScope = false;
     this.model.getState().setLoading(client.documentId, true);
     let loaded = false;
     const run = (async () => {
@@ -535,8 +553,10 @@ export class SequenceDocumentClientBridge {
           client.error ?? new Error('RECOVERY_PENDING: Unacknowledged sequence input is retained.')
         );
       await waitForNativeFileDocumentReadiness();
-      if (automatic && !(await platform().fs.isSequenceDocumentAvailable(client.documentId)))
+      if (automatic && !(await platform().fs.isSequenceDocumentAvailable(client.documentId))) {
+        client.awaitingScope = true;
         return;
+      }
       await waitForNativeFileDocumentReadiness();
       let snapshot = await platform().fs.sequenceDocument({
         documentId: client.documentId,
@@ -555,7 +575,10 @@ export class SequenceDocumentClientBridge {
       client.error = undefined;
       loaded = true;
     })().catch(async (error) => {
-      if (automatic && (await this.scopeIsUnavailable(client.documentId))) return;
+      if (automatic && (await this.scopeIsUnavailable(client.documentId))) {
+        client.awaitingScope = true;
+        return;
+      }
       throw error;
     });
     client.loading = run;
