@@ -49,6 +49,15 @@ describe('ensureSchema', () => {
     ).toEqual({ title_locked: 0 });
   });
 
+  it('upgrades existing chats to keep and clear pending native replies', () => {
+    ensureSchema(db, ':memory:');
+    db.exec('DROP TRIGGER clear_settled_native_chat_replies; DROP TABLE pending_native_chat_replies');
+    db.pragma('user_version = 51');
+    ensureSchema(db, ':memory:');
+    expect(getTableNames(db)).toContain('pending_native_chat_replies');
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'clear_settled_native_chat_replies'").pluck().get()).toBe('clear_settled_native_chat_replies');
+  });
+
   it('locks existing chat titles when repairing a current-version database', () => {
     ensureSchema(db, ':memory:');
     db.exec('ALTER TABLE conversations DROP COLUMN title_locked');
