@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react';
 import { FileBrowser } from './FileBrowser';
+import { fileRelocationOwner } from '../features/workspace/file-relocation';
 import * as sequencePackageProduct from '../features/sequence/sequence-package-product';
 import type { FileEntry } from '../hooks/useFileBrowser';
 import type {
@@ -556,7 +557,27 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  const nativeCalls = platformMocks.relocateEntityFile.mock.calls.length;
+  const memoryCalls =
+    artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory.mock.calls.length;
+  const mutationCalls = mutationMocks.withRendererWorkspaceMutation.mock.calls.length;
+  for (const entry of fileRelocationOwner.getSnapshot()) {
+    expect(entry.stage).toBe('refresh');
+    expect(entry.status).toBe('pending');
+    await expect(fileRelocationOwner.retry(entry.id, async () => {})).resolves.toEqual({
+      status: 'complete',
+      newPath: entry.nativeResult.newPath,
+    });
+  }
+  expect(fileRelocationOwner.getSnapshot()).toEqual([]);
+  expect(platformMocks.relocateEntityFile).toHaveBeenCalledTimes(nativeCalls);
+  expect(artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory).toHaveBeenCalledTimes(
+    memoryCalls
+  );
+  expect(mutationMocks.withRendererWorkspaceMutation).toHaveBeenCalledTimes(mutationCalls);
+});
 
 describe('FileBrowser', () => {
   it('preserves the actual Files file Open action', async () => {
