@@ -1,4 +1,20 @@
 export const USER_MESSAGES = {
+  'file.relocation.destinationOccupied':
+    'The destination is occupied. Choose another folder or name.',
+  'file.relocation.crossProject':
+    'Move this file inside its owning project. Moving between projects is not supported.',
+  'file.relocation.projectBusy':
+    'The project is busy. Wait for its update to finish, then try again.',
+  'file.relocation.sourceMissing':
+    'This file has moved or is missing. Refresh the project before trying again.',
+  'file.relocation.projectChanged':
+    'The project location has changed. Reopen the owning project before moving this file.',
+  'file.relocation.recoveryRequired':
+    'Finish the pending project repair before moving this file again.',
+  'file.relocation.writeDenied':
+    'The file could not be moved. Check write access to its project and destination.',
+  'file.relocation.failed': 'The file could not be moved. Refresh its project and try again.',
+  'file.relocation.retryExpired': 'This move update is no longer pending.',
   'notice.file-change-saved-project-update-incomplete':
     'The file change was saved, but the project update did not finish. Reopen the project to refresh it.',
   'project.relink.unbound-file-document':

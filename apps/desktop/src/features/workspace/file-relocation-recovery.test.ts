@@ -1,8 +1,53 @@
 import { describe, expect, it, vi } from 'vitest';
+import { toUserMessage } from '@waypoint/user-messages';
 import {
   createFileRelocationOwner,
+  relocationRefusalMessage,
   type FileRelocationDependencies,
 } from './file-relocation-recovery';
+
+describe('file relocation message boundary', () => {
+  it.each([
+    ['MOVE_EXISTS', 'The destination is occupied. Choose another folder or name.'],
+    [
+      'RELOCATE_CROSS_WORKSPACE',
+      'Move this file inside its owning project. Moving between projects is not supported.',
+    ],
+    [
+      'WORKSPACE_MUTATION_DECLARED_ROOT_MISMATCH',
+      'Move this file inside its owning project. Moving between projects is not supported.',
+    ],
+    [
+      'WORKSPACE_SYNC_MUTATION_BUSY',
+      'The project is busy. Wait for its update to finish, then try again.',
+    ],
+    [
+      'RELOCATE_SOURCE_MISSING',
+      'This file has moved or is missing. Refresh the project before trying again.',
+    ],
+    [
+      'BINDING_CHANGED',
+      'The project location has changed. Reopen the owning project before moving this file.',
+    ],
+    ['RECOVERY', 'Finish the pending project repair before moving this file again.'],
+    ['EACCES', 'The file could not be moved. Check write access to its project and destination.'],
+    ['UNKNOWN', 'The file could not be moved. Refresh its project and try again.'],
+  ])('preserves the bounded %s hint through the toast sanitizer', (code, expected) => {
+    const message = relocationRefusalMessage(new Error(`${code}: /private/project/secret.gb`));
+    expect(toUserMessage(message, 'operation.failed')).toBe(expected);
+    expect(message).not.toContain('/private');
+  });
+
+  it('preserves an expired retry hint through the toast sanitizer', async () => {
+    const { owner } = fixture();
+    const outcome = await owner.retry('expired-operation');
+    expect(outcome.status).toBe('refused');
+    if (outcome.status !== 'refused') throw new Error('Expected an expired retry refusal');
+    expect(toUserMessage(outcome.message, 'operation.failed')).toBe(
+      'This move update is no longer pending.'
+    );
+  });
+});
 
 const input = {
   workspaceRoot: '/project',
