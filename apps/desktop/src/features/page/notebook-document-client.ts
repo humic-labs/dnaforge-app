@@ -31,12 +31,15 @@ import {
   type NativeTableNotebookSave,
 } from './embeds/table/notebook-observation';
 import {
+  captureNotebookDocumentUpdate,
   captureNotebookSave,
   confirmNativeNotebookSave,
   observeNotebookSaveFailure,
+  retireNotebookDocumentSource,
 } from './notebook-workflow';
 
 const clients = new Map<string, NativeNotebookDocumentClient>();
+const evictedClients = new WeakSet<NativeNotebookDocumentClient>();
 function sameNotebookPositions(before: ProseMirrorNode, after: ProseMirrorNode): boolean {
   if (before.eq(after)) return true;
   if (
@@ -61,12 +64,20 @@ export function evictNativeNotebookDocumentClient(
   const existing = clients.get(pageId);
   if (!existing) return;
   if (expected && existing !== expected) return;
+  evictedClients.add(existing);
+  retireNotebookDocumentSource(existing);
   clients.delete(pageId);
 }
 export function getNativeNotebookDocumentClient(pageId: string): NativeNotebookDocumentClient {
   let client = clients.get(pageId);
-  if (client && client.error && !client.hasAttachedEditors && !client.saving && !client.hasPending) {
-    clients.delete(pageId);
+  if (
+    client &&
+    client.error &&
+    !client.hasAttachedEditors &&
+    !client.saving &&
+    !client.hasPending
+  ) {
+    evictNativeNotebookDocumentClient(pageId, client);
     client = undefined;
   }
   if (!client) {
@@ -78,7 +89,7 @@ export function getNativeNotebookDocumentClient(pageId: string): NativeNotebookD
       clients.get(snapshot.documentId)?.observe(snapshot)
     );
     subscribeNotebookDocumentEviction((pageIds) => {
-      for (const id of pageIds) clients.delete(id);
+      for (const id of pageIds) evictNativeNotebookDocumentClient(id);
     });
     registerNativeDocumentClientFlush(flushNativeNotebookDocumentClients);
     subscribed = true;
@@ -153,7 +164,7 @@ export class NativeNotebookDocumentClient {
   private saves = 0;
   private inputVersion = 0;
   private tableSave: NativeTableNotebookSave | null = null;
-  private notebookContent: JSONContent | null = null;
+  private notebookContent: JSONContent | Promise<JSONContent | null> | null = null;
   private projectedContent: JSONContent | null = null;
   private readonly capturedSaves = new Map<number, Promise<boolean>>();
   private listeners = new Set<() => void>();
@@ -383,6 +394,7 @@ export class NativeNotebookDocumentClient {
     operation: NativeNotebookRequest['operation'],
     intent?: { requestId: string; expectedRevision: string }
   ): Promise<NotebookDocumentSnapshot> {
+    const history = operation.kind === 'undo' || operation.kind === 'redo';
     if (
       !['inspect', 'inspect-copy', 'schema', 'capture-save', 'await-save', 'keep-local'].includes(
         operation.kind
@@ -406,6 +418,25 @@ export class NativeNotebookDocumentClient {
         operation,
       });
       if (
+        history &&
+        canonicalNotebookJson(current.copy.content) !== canonicalNotebookJson(snapshot.copy.content)
+      ) {
+        const model = new NotebookDocumentModel(current.copy.content, current.title);
+        const transaction = model.state.tr.replaceWith(
+          0,
+          model.state.doc.content.size,
+          model.state.schema.nodeFromJSON(snapshot.copy.content).content
+        );
+        captureNotebookDocumentUpdate({
+          owner: this,
+          pageId: this.pageId,
+          workspaceRoot: snapshot.workspaceRoot,
+          transaction,
+          content: snapshot.copy.content,
+        });
+        if (evictedClients.has(this)) retireNotebookDocumentSource(this);
+      }
+      if (
         acknowledgement?.revision === current.revision &&
         ['capture-save', 'save', 'rename', 'set-title', 'table-view'].includes(operation.kind)
       ) {
@@ -420,6 +451,11 @@ export class NativeNotebookDocumentClient {
       return snapshot;
     });
     this.tail = work.catch(() => {});
+    if (history)
+      this.notebookContent = work.then(
+        (snapshot) => snapshot.copy.content,
+        () => null
+      );
     return work;
   }
   async replaceContent(content: JSONContent): Promise<void> {
@@ -447,9 +483,11 @@ export class NativeNotebookDocumentClient {
       previous = this.capturedSaves.get(version);
     if (previous) return previous;
     const tableSave = this.tableSave;
-    const notebookSave = this.notebookContent
-      ? captureNotebookSave(this.pageId, this.notebookContent)
-      : null;
+    const notebookContent = this.notebookContent;
+    let notebookSave =
+      notebookContent && !(notebookContent instanceof Promise)
+        ? captureNotebookSave(this.pageId, notebookContent)
+        : null;
     const persistedFingerprint = this.snapshot?.canonicalFingerprint;
     this.saves++;
     this.notify();
@@ -457,6 +495,10 @@ export class NativeNotebookDocumentClient {
     this.lastSaveSuperseded = false;
     const run = this.command({ kind: 'capture-save' })
       .then(async (capture) => {
+        if (notebookContent instanceof Promise) {
+          const content = await notebookContent;
+          notebookSave = content ? captureNotebookSave(this.pageId, content) : null;
+        }
         if (!capture.saveCaptureId)
           throw new Error('The native notebook owner did not acknowledge its save capture.');
         const committed = await platform().notebook.execute({
@@ -491,7 +533,9 @@ export class NativeNotebookDocumentClient {
     return run;
   }
   async discard(): Promise<void> {
+    retireNotebookDocumentSource(this, 'discarded');
     await this.tail.catch(() => {});
+    retireNotebookDocumentSource(this, 'discarded');
     this.tail = Promise.resolve();
     const current = await platform().notebook.execute({
       documentId: this.nativeDocumentId,
