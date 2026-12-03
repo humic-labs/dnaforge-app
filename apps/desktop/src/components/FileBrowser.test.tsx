@@ -2317,6 +2317,48 @@ describe('FileBrowser', () => {
       });
     });
 
+    it('keeps a cross-project move refusal in the toast without changing project memory', async () => {
+      setMockWorkspaceState({
+        folders: [
+          { path: '/mock/test/workspace', name: 'workspace', addedAt: 1 },
+          { path: '/mock/destination', name: 'destination', addedAt: 2 },
+        ],
+      });
+      platformMocks.relocateEntityFile.mockRejectedValueOnce(
+        new Error('RELOCATE_CROSS_WORKSPACE: /private/other-project')
+      );
+      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+
+      window.dispatchEvent(
+        new CustomEvent('waypoint-file-move', {
+          detail: {
+            sourcePath: '/mock/test/workspace/plasmid.gb',
+            destDir: '/mock/destination/notes',
+          },
+        })
+      );
+
+      await waitFor(() =>
+        expect(useToastStore.getState().toasts).toContainEqual(
+          expect.objectContaining({
+            message:
+              'Move this file inside its owning project. Moving between projects is not supported.',
+            type: 'error',
+            definition: 'file-browser-move-item-into-dir',
+          })
+        )
+      );
+      expect(platformMocks.relocateEntityFile).toHaveBeenCalledTimes(1);
+      expect(
+        artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory
+      ).not.toHaveBeenCalled();
+      expect(telemetryMocks.operations.at(-1)?.fail).toHaveBeenCalledWith(
+        'move_outside_workspace',
+        { status: 'blocked', outcomeKind: 'validation_refused' }
+      );
+      expect(telemetryMocks.operations.at(-1)?.complete).not.toHaveBeenCalled();
+    });
+
     it('does not qualify a failed drag relocation', async () => {
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       platformMocks.relocateEntityFile.mockRejectedValueOnce(new Error('MOVE_FAILED: denied'));
