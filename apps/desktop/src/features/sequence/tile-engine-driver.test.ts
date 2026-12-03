@@ -1533,6 +1533,57 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     }
   });
 
+  it('starts a queued alignment tile when zoom makes it visible with a free request slot', async () => {
+    const assembly = buildAssembly('zoom', 'zoom', [
+      { id: 'chr1', displayName: 'chr1', length: 2048, cytobands: [] },
+    ]);
+    const olderCoverage = deferred<void>();
+    const respond = fakeTransport();
+    const currentTile = vi.fn();
+    const fetchImpl: typeof fetch = async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      const [, , kind, level, index] = path.split('/');
+      if (path === '/tiles/coverage-assembly/0/1') await olderCoverage.promise;
+      if (path === '/tiles/alignment/1/0') currentTile();
+      const result = await respond(
+        {
+          kind: kind as Parameters<TileTransport>[0]['kind'],
+          level: Number(level),
+          tileIndex: Number(index),
+          body: JSON.parse(String(init?.body)),
+        },
+        init!.signal!
+      );
+      return Response.json(result.body, { status: result.status });
+    };
+    const driver = new TileEngineDriver({
+      assembly,
+      source: { bamPath: '/local/reads.bam' },
+      baseUrl: 'http://sidecar',
+      onFeed: () => undefined,
+      fetchImpl,
+      corridorFloorLoader: async () => null,
+    });
+    try {
+      driver.setViewport({ start: 64, end: 576 }, 512);
+      await flushFeedCycle();
+      const queue = driver.debugSnapshot().transportQueue;
+      expect(currentTile).not.toHaveBeenCalled();
+      expect(queue.active).toHaveLength(1);
+      expect(queue.queued).toContainEqual(
+        expect.objectContaining({ kind: 'alignment', level: 1, purpose: 'coarser' })
+      );
+
+      driver.setViewport({ start: 0, end: 640 }, 512);
+      await flushMicrotasks();
+      expect(currentTile).toHaveBeenCalledTimes(1);
+    } finally {
+      driver.dispose();
+      olderCoverage.resolve();
+      await flushMicrotasks();
+    }
+  });
+
   it('keeps a pending read tile when successive pan plans request the same tile ahead', async () => {
     const decode = deferred<void>();
     const requests: AbortSignal[] = [];
