@@ -80,6 +80,52 @@ describe('convertTreeToPlasmidPackages', () => {
     expect(await exists(join(root, 'DNA/Unmanaged/Unmanaged.gb'))).toBe(true);
   });
 
+  it('keeps v1 manifest file entities at their declared paths while converting undeclared files beside them', async () => {
+    const declared = await file('sequences/Declared.gb', GB('Declared'));
+    await file('sequences/Undeclared.gb', GB('Undeclared'));
+    const manifest = JSON.stringify({
+      schema: 'dnaforge.native-workspace-manifest.v1',
+      entities: [
+        {
+          id: 'sequence-declared',
+          type: 'sequence',
+          name: 'Declared',
+          path: 'sequences/Declared.gb',
+          fileKind: 'genbank',
+          sourceIdentities: [
+            {
+              provider: 'benchling',
+              stableObjectId: 'seq_E80ZiLEIVE',
+              objectClass: 'sequence',
+              bindingKind: 'observed',
+            },
+          ],
+        },
+        {
+          id: 'sequences',
+          type: 'folder',
+          name: 'sequences',
+          path: 'sequences',
+          fileKind: 'folder',
+        },
+      ],
+      links: [],
+    });
+    await file('.forge/catalog.json', manifest);
+
+    const result = await convertTreeToPlasmidPackages(root);
+
+    expect(result.converted).toBe(1);
+    expect(await readFile(declared, 'utf8')).toBe(GB('Declared'));
+    expect(await exists(join(root, 'sequences/Declared'))).toBe(false);
+    expect(await exists(join(root, 'sequences/Undeclared/Undeclared.gb'))).toBe(true);
+    await expect(
+      convertLooseSequenceFile(root, declared, { automatic: true })
+    ).resolves.toMatchObject({ converted: false, disposition: 'owned' });
+    expect(await readFile(declared, 'utf8')).toBe(GB('Declared'));
+    expect(await readFile(join(root, '.forge/catalog.json'), 'utf8')).toBe(manifest);
+  });
+
   it('refuses conversion before mutating files when the native placement catalog is invalid', async () => {
     const native = await file('Native.gb', GB('Native'));
     await file('.forge/catalog.json', '{"schema":"invalid"}');
