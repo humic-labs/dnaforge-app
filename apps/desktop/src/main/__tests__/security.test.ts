@@ -253,4 +253,11 @@ describe('HTML viewer document Content-Security-Policy', () => {
     expect(directives.get('form-action')).toEqual(["'none'"]);
     expect(directives.get('base-uri')).toEqual(["'none'"]);
   });
+
+  it('gives page scripts no route to services on this computer', () => {
+    expect(directives.get('connect-src')).toEqual(['https:', 'blob:', 'data:']);
+    const sources = [...directives.values()].flat();
+    expect(sources.filter((source) => /127\.0\.0\.1|localhost|\[::1\]/i.test(source))).toEqual([]);
+    expect(sources.filter((source) => ['http:', 'ws:', '*'].includes(source))).toEqual([]);
+  });
 });

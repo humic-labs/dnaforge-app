@@ -73,7 +73,7 @@ export function buildHtmlViewerDocumentCsp(): string {
     'img-src https: data: blob:',
     'font-src https: data:',
     'media-src https: data: blob:',
-    'connect-src http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https: blob: data:',
+    'connect-src https: blob: data:',
     'worker-src blob:',
     "frame-src 'none'",
     "object-src 'none'",
