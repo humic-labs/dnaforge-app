@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
   githubGraphql,
+  githubRest,
   isSameRepoInternalEntry,
   readCommits,
   resolveUnsignedCommits,
@@ -167,6 +168,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   let entries;
   const branch = contributionQueues.get(event.merge_group?.base_ref);
   const graphql = process.env.GH_TOKEN ? (body) => githubGraphql(body) : null;
+  const api = process.env.GH_TOKEN ? (route) => githubRest(route) : null;
   if (branch) {
     assert.ok(graphql, 'Queue lookup requires a GitHub token');
     entries = await readContributionQueue(event, base, head, graphql);
@@ -177,7 +179,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       branch,
       fetchHead: fetchQueuedHead,
     }),
-    { graphql }
+    { api }
   );
   assert.equal(
     missing.length,
