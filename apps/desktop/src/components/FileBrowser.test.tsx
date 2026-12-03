@@ -1995,6 +1995,7 @@ describe('FileBrowser', () => {
         newPath: '/mock/test/workspace/renamed.gb',
         workspaceRoot: '/mock/test/workspace',
         mutationToken: 'file-browser-rename-token',
+        operationId: expect.any(String),
       });
       expect(mutationMocks.withRendererWorkspaceMutation).toHaveBeenCalledWith(
         '/mock/test/workspace',
@@ -2253,6 +2254,9 @@ describe('FileBrowser', () => {
     }
 
     it('holds one workspace mutation across drag relocation and Project Memory', async () => {
+      fileBrowserMockState.createdEntries.set('/mock/test/workspace/lease-plasmid.gb', {
+        isDirectory: false,
+      });
       setMockWorkspaceState({
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
@@ -2261,7 +2265,7 @@ describe('FileBrowser', () => {
       window.dispatchEvent(
         new CustomEvent('waypoint-file-move', {
           detail: {
-            sourcePath: '/mock/test/workspace/plasmid.gb',
+            sourcePath: '/mock/test/workspace/lease-plasmid.gb',
             destDir: '/mock/test/workspace/notes',
           },
         })
@@ -2270,14 +2274,14 @@ describe('FileBrowser', () => {
       await waitFor(() => {
         expect(platformMocks.relocateEntityFile).toHaveBeenCalledWith({
           workspaceRoot: '/mock/test/workspace',
-          oldPath: '/mock/test/workspace/plasmid.gb',
-          newPath: '/mock/test/workspace/notes/plasmid.gb',
+          oldPath: '/mock/test/workspace/lease-plasmid.gb',
+          newPath: '/mock/test/workspace/notes/lease-plasmid.gb',
           mutationToken: 'file-browser-rename-token',
         });
       });
       expect(artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory).toHaveBeenCalledWith({
-        oldPath: '/mock/test/workspace/plasmid.gb',
-        newPath: '/mock/test/workspace/notes/plasmid.gb',
+        oldPath: '/mock/test/workspace/lease-plasmid.gb',
+        newPath: '/mock/test/workspace/notes/lease-plasmid.gb',
         workspaceRoot: '/mock/test/workspace',
         mutationToken: 'file-browser-rename-token',
         operationId: expect.any(String),
