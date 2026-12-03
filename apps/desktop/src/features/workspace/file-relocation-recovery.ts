@@ -1,4 +1,5 @@
 import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { userMessage, type UserMessage } from '@waypoint/user-messages';
 import type {
   RelocateEntityFileInput,
   RelocateEntityFileResult,
@@ -22,7 +23,7 @@ export interface PendingFileRelocation extends FileRelocationInput {
 export type RelocationRefresh = (root: string | null, newPath?: string) => void | Promise<void>;
 export type FileRelocationOutcome =
   | { status: 'complete' | 'pending'; newPath: string }
-  | { status: 'refused' | 'failed'; message: string };
+  | { status: 'refused' | 'failed'; message: UserMessage };
 export interface FileRelocationDependencies {
   begin(input: {
     workflow: 'file';
@@ -43,23 +44,20 @@ export interface FileRelocationDependencies {
   refresh(input: FileRelocationInput, callback?: RelocationRefresh): Promise<void>;
 }
 
-export function relocationRefusalMessage(error: unknown): string {
+export function relocationRefusalMessage(error: unknown): UserMessage {
   const code = error instanceof Error ? error.message : '';
   if (/MOVE_EXISTS|RELOCATE_CATALOG_CONFLICT|already owned/u.test(code))
-    return 'The destination is occupied. Choose another folder or name.';
+    return userMessage('file.relocation.destinationOccupied');
   if (/RELOCATE_CROSS_WORKSPACE|WORKSPACE_MUTATION_DECLARED_ROOT_MISMATCH/u.test(code))
-    return 'Move this file inside its owning project. Moving between projects is not supported.';
-  if (/WORKSPACE_SYNC_MUTATION_BUSY/u.test(code))
-    return 'The project is busy. Wait for its update to finish, then try again.';
-  if (/RELOCATE_SOURCE_MISSING/u.test(code))
-    return 'This file has moved or is missing. Refresh the project before trying again.';
+    return userMessage('file.relocation.crossProject');
+  if (/WORKSPACE_SYNC_MUTATION_BUSY/u.test(code)) return userMessage('file.relocation.projectBusy');
+  if (/RELOCATE_SOURCE_MISSING/u.test(code)) return userMessage('file.relocation.sourceMissing');
   if (/ALIAS|AMBIGUOUS|UNKNOWN_WORKSPACE|BINDING_CHANGED/u.test(code))
-    return 'The project location has changed. Reopen the owning project before moving this file.';
+    return userMessage('file.relocation.projectChanged');
   if (/RECOVERY|SPLIT_STATE|DELIVERY_CAPACITY/u.test(code))
-    return 'Finish the pending project repair before moving this file again.';
-  if (/EACCES|EPERM|EROFS/u.test(code))
-    return 'The file could not be moved. Check write access to its project and destination.';
-  return 'The file could not be moved. Refresh its project and try again.';
+    return userMessage('file.relocation.recoveryRequired');
+  if (/EACCES|EPERM|EROFS/u.test(code)) return userMessage('file.relocation.writeDenied');
+  return userMessage('file.relocation.failed');
 }
 
 function failureFacts(error: unknown): { suffix: string; refused: boolean } {
@@ -146,7 +144,7 @@ export function createFileRelocationOwner(deps: FileRelocationDependencies) {
     if (!entry)
       return Promise.resolve({
         status: 'refused',
-        message: 'This move update is no longer pending.',
+        message: userMessage('file.relocation.retryExpired'),
       });
     return join(keyFor(entry), async () => {
       const operation = deps.begin({ workflow: 'file', action: 'restore', operationId: entry.id });
