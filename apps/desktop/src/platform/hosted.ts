@@ -383,6 +383,9 @@ const hostedImplemented: Partial<PlatformBridge> = {
     trashItem: async (path) => {
       await hostedFs.removeFile(path, { atomic: true });
     },
+    retireDesignWorkingCopy: async (request) => {
+      await hostedFs.removeFile(request.draftPath, { atomic: true });
+    },
     execute: async () => unavailable('shell.execute'),
     readGitHead: async () => null,
     cancelGitRead: async () => false,
