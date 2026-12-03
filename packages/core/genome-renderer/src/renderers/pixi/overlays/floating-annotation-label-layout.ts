@@ -1183,8 +1183,8 @@ export function floatingAnnotationVisibleLeaderSegments(
 
 interface RepairSlotCache {
   readonly unitScaleSlotIndices: readonly number[];
-  readonly clearances: Map<number, number>;
-  readonly slots: FloatingAnnotationLabelSlot[];
+  readonly clearances: Map<number, number> | null;
+  slots?: FloatingAnnotationLabelSlot[];
 }
 
 const repairSlotsByOptions = new WeakMap<
@@ -1214,16 +1214,29 @@ const REPAIR_INDICES_BY_ROW_COUNT = Array.from(
   (_, rows) => ALL_REPAIR_INDICES.filter((index) => REPAIR_SLOT_ORDER[index].outwardRow < rows)
 );
 
-function repairSlots(candidate: FloatingAnnotationLabelCandidate): RepairSlotCache {
-  const cached = repairSlotsByOptions.get(candidate.placementOptions);
+const REPAIR_OPTION_INDEX = REPAIR_SLOT_ORDER.map(({ tangentStep }) =>
+  FLOATING_LABEL_TANGENT_STEPS.indexOf(tangentStep)
+);
+
+export function prepareFloatingLabelRepairSlots(
+  options: readonly FloatingAnnotationLabelPlacementOption[]
+): RepairSlotCache {
+  const cached = repairSlotsByOptions.get(options);
   if (cached) return cached;
-  const clearances = new Map<number, number>();
-  for (const option of candidate.placementOptions) {
-    clearances.set(option.tangentStep, option.outwardClearance);
+  const ordered =
+    options.length === FLOATING_LABEL_TANGENT_STEPS.length &&
+    options.every((option, index) => option.tangentStep === FLOATING_LABEL_TANGENT_STEPS[index]);
+  let clearances: Map<number, number> | null = null;
+  if (!ordered) {
+    clearances = new Map();
+    for (const option of options) clearances.set(option.tangentStep, option.outwardClearance);
   }
   let minimumGap = Infinity;
-  for (const step of FLOATING_LABEL_TANGENT_STEPS) {
-    minimumGap = Math.min(minimumGap, LABEL_BODY_GAP_PX + (clearances.get(step) ?? 0));
+  for (let index = 0; index < FLOATING_LABEL_TANGENT_STEPS.length; index++) {
+    const clearance = clearances
+      ? (clearances.get(FLOATING_LABEL_TANGENT_STEPS[index]) ?? 0)
+      : options[index].outwardClearance;
+    minimumGap = Math.min(minimumGap, LABEL_BODY_GAP_PX + clearance);
   }
   let rows = REPAIR_OUTWARD_ROW_COUNT;
   while (
@@ -1232,8 +1245,8 @@ function repairSlots(candidate: FloatingAnnotationLabelCandidate): RepairSlotCac
   ) {
     rows -= 1;
   }
-  const cache = { clearances, slots: [], unitScaleSlotIndices: REPAIR_INDICES_BY_ROW_COUNT[rows] };
-  repairSlotsByOptions.set(candidate.placementOptions, cache);
+  const cache = { clearances, unitScaleSlotIndices: REPAIR_INDICES_BY_ROW_COUNT[rows] };
+  repairSlotsByOptions.set(options, cache);
   return cache;
 }
 
@@ -1242,11 +1255,13 @@ function repairSlotAt(
   index: number,
   outwardClearance: number
 ): FloatingAnnotationLabelSlot {
-  const cached = cache.slots[index];
-  if (cached) return cached;
   const slot = REPAIR_SLOT_ORDER[index];
-  const resolved = Object.is(outwardClearance, 0) ? slot : { ...slot, outwardClearance };
-  cache.slots[index] = resolved;
+  if (Object.is(outwardClearance, 0)) return slot;
+  const slots = (cache.slots ??= []);
+  const cached = slots[index];
+  if (cached) return cached;
+  const resolved = { ...slot, outwardClearance };
+  slots[index] = resolved;
   return resolved;
 }
 
@@ -1425,7 +1440,7 @@ export function planFloatingAnnotationLabels(
       candidate.anchor.y <= viewport.height;
     if (anchorOnScreen && !first?.outsideRunway && repairAttemptsRemaining > 0) {
       let repaired: SlotAttempt | null = null;
-      const repairs = repairSlots(candidate);
+      const repairs = prepareFloatingLabelRepairSlots(candidate.placementOptions);
       const indices =
         candidate.normalScale === 1 && !first ? repairs.unitScaleSlotIndices : ALL_REPAIR_INDICES;
       let duplicateCount = 0;
@@ -1433,7 +1448,9 @@ export function planFloatingAnnotationLabels(
       for (const slotIndex of indices) {
         if (slotIndex - duplicateCount >= repairAttemptsRemaining) break;
         const { outwardRow, tangentStep } = REPAIR_SLOT_ORDER[slotIndex];
-        const outwardClearance = repairs.clearances.get(tangentStep) ?? 0;
+        const outwardClearance = repairs.clearances
+          ? (repairs.clearances.get(tangentStep) ?? 0)
+          : candidate.placementOptions[REPAIR_OPTION_INDEX[slotIndex]].outwardClearance;
         if (
           first &&
           outwardRow === first.slot.outwardRow &&

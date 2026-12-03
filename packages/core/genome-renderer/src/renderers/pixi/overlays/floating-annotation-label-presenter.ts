@@ -19,6 +19,7 @@ import {
   floatingLabelOutwardAnchor,
   planFloatingAnnotationLabels,
   precomputeFloatingAnnotationLabelAssignments,
+  prepareFloatingLabelRepairSlots,
   rankFloatingAnnotationLabelFeatureIds,
   type FloatingAnnotationLabelCandidate,
   type FloatingAnnotationLabelDecision,
@@ -1112,6 +1113,7 @@ export class FloatingAnnotationLabelPresenter {
               preparing.maxPixelsPerBp
             );
             if (descriptor) {
+              prepareFloatingLabelRepairSlots(descriptor.placementOptions);
               preparing.descriptors.push(descriptor);
               preparing.descriptorsByFeatureId.set(feature.id, descriptor);
             }
