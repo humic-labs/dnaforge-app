@@ -45,7 +45,17 @@ import {
   isConstructSequenceFile,
   materializeImportedSequencePackages,
 } from './sequence-package-import';
-import { convertTreeToPlasmidPackages, type ConvertTreeResult } from './convert-tree-to-packages';
+import {
+  collectPlasmidPackageGitFiles,
+  convertTreeToPlasmidPackages,
+  type ConvertTreeResult,
+} from './convert-tree-to-packages';
+import {
+  isSequencePackageMetaPath,
+  parseSequencePackageDocument,
+  serializeSequencePackageDocument,
+} from '../../db/sequence-package';
+import { writeTextFileAtomicInMain } from '../text-file-atomic';
 import { assertPhysicalWriteDestination } from './package-member-boundary';
 import { DEFAULT_PROJECT_DISPLAY_NAME } from '../../shared/first-project';
 import {
@@ -95,11 +105,7 @@ import {
   recoverQuickLookDestinationWorkspaces,
   recoverQuickLookPackagePromotions,
 } from './import-modules/quick-look-journals';
-import {
-  copyTree,
-  findLargeWorkspaceFiles,
-  scanImportTree,
-} from './import-modules/tree-ops';
+import { copyTree, findLargeWorkspaceFiles, scanImportTree } from './import-modules/tree-ops';
 
 export type {
   ImportFileIntoWorkspaceDeps,
@@ -246,6 +252,7 @@ export async function importIntoManagedWorkspaceRepo(
     totalFiles: scan.totalFiles,
     totalBytes: scan.totalBytes,
   });
+  await assignIndependentSequencePackageIdentities(db, repoPath);
 
   let requiredGitFiles: string[] = [];
   let unconvertedFiles: ReturnType<typeof unconvertedSequenceFiles> = [];
@@ -302,6 +309,26 @@ export async function importIntoManagedWorkspaceRepo(
     symlinkedLargeFiles: copyResult.symlinkedLargeFiles,
     ...(unconvertedFiles.length > 0 ? { unconvertedSequenceFiles: unconvertedFiles } : {}),
   };
+}
+
+async function assignIndependentSequencePackageIdentities(
+  db: Database.Database,
+  repoPath: string
+): Promise<void> {
+  const known = db.prepare(
+    'SELECT 1 FROM catalog_entities WHERE id = ? UNION ALL SELECT 1 FROM lims_entity WHERE id = ?'
+  );
+  const metaPaths = (await collectPlasmidPackageGitFiles(repoPath)).filter(
+    isSequencePackageMetaPath
+  );
+  for (const path of metaPaths) {
+    const document = parseSequencePackageDocument(await readFile(path, 'utf8'));
+    if (!known.get(document.id, document.id)) continue;
+    await writeTextFileAtomicInMain({
+      path,
+      content: serializeSequencePackageDocument({ ...document, id: randomUUID() }),
+    });
+  }
 }
 
 function unconvertedSequenceFiles(
@@ -1138,4 +1165,3 @@ async function createEmptyManagedWorkspaceOnce(
     symlinkedLargeFiles: [],
   };
 }
-
