@@ -612,7 +612,6 @@ const REQUIRED_REPAIRED_TABLES = [
   'agent_capability_invocations',
   'message_attachments',
   'agent_structured_outputs',
-  'pending_native_chat_replies',
   'entity_projection_sources',
   'notebook_reference_projections',
   'notebook_reference_occurrences',
@@ -720,7 +719,6 @@ const REQUIRED_REPAIRED_INDEXES = [
 ] as const;
 
 const REQUIRED_REPAIRED_TRIGGERS = [
-  'clear_settled_native_chat_replies',
   'retain_saved_reference_for_notebook',
   'scientific_work_dispatch_bound',
   'scientific_work_suspended_deliveries',
@@ -751,6 +749,15 @@ function needsCurrentSchemaRepair(db: Database.Database): boolean {
 
   for (const table of REQUIRED_REPAIRED_TABLES) {
     if (!tables.has(table)) return true;
+  }
+
+  if (
+    tables.has('agent_sessions') &&
+    tables.has('chat_turns') &&
+    (!tables.has('pending_native_chat_replies') ||
+      !triggers.has('clear_settled_native_chat_replies'))
+  ) {
+    return true;
   }
 
   if (tables.has('conversations') && tables.has('messages')) {
@@ -2315,6 +2322,7 @@ function createComputeJobTables(db: Database.Database): void {
 }
 
 function createPendingNativeChatReplies(db: Database.Database): void {
+  if (!tableExists(db, 'agent_sessions') || !tableExists(db, 'chat_turns')) return;
   db.exec(`
     CREATE TABLE IF NOT EXISTS pending_native_chat_replies (
       session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE,
