@@ -214,6 +214,27 @@ describe('document lifecycle authority', () => {
     expect(writes).toEqual([1, 2]);
   });
 
+  it('accepts an active save that settled the later revision without saving again', async () => {
+    const lifecycle = new DocumentLifecycle();
+    const target = { kind: 'tab', tabId: 'settled' } as const;
+    const write = Promise.withResolvers<void>();
+    let revision = 1;
+    let dirty = true;
+    const save = vi.fn(async () => {
+      await write.promise;
+      dirty = false;
+      return { publishedRevision: 1, settledRevision: 2 };
+    });
+    lifecycle.register({ target, readRevision: () => revision, isDirty: () => dirty, save });
+    const first = lifecycle.save(target);
+    await Promise.resolve();
+    revision = 2;
+    const second = lifecycle.save(target);
+    write.resolve();
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses a late ordinary acknowledgement after the original owner is replaced', async () => {
     const lifecycle = new DocumentLifecycle();
     const target = { kind: 'tab', tabId: 'reused' } as const;

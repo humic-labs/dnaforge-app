@@ -26,6 +26,7 @@ import type { FileDocumentRequest, FileDocumentSnapshot } from '../shared/file-d
 import { useToastStore } from '../stores/toast-store';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { saveAllUnsavedWork } from '../lib/dirty-reporter';
+import { saveFocusedDocument } from '../hooks/use-document-lifecycle';
 import type { TextFileAtomicWriteInput } from '../shared/text-file-atomic';
 
 const io = vi.hoisted(() => ({
@@ -393,6 +394,25 @@ describe('text Save and Close durable revision', () => {
       expect(completions[0]?.success).toBe(true);
     }
   );
+
+  it('closes once B is written after the save command wrote A', async () => {
+    await mount();
+    edit(editA);
+    act(() => {
+      expect(saveFocusedDocument()).toBe(true);
+    });
+    await waitFor(() => expect(writes.map((write) => write.text)).toEqual([editA]));
+    edit(editB);
+    closeAndSave();
+    await finish(0);
+    expect(stillOpen()).toBe(true);
+    expect(io.files.get(filePath)).toBe(editA);
+    await waitFor(() => expect(writes.map((write) => write.text)).toEqual([editA, editB]));
+    await finish(1);
+    expect(io.files.get(filePath)).toBe(editB);
+    await waitFor(() => expect(stillOpen()).toBe(false));
+    expect(writes.map((write) => write.text)).toEqual([editA, editB]);
+  });
 
   it('saves C typed during B before closing', async () => {
     await mount();
