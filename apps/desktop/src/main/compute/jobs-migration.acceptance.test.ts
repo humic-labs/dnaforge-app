@@ -28,6 +28,7 @@ import { inventoryComputeSource } from '../workspace-git/compute-result-retentio
 import { createRegisteredProjectAuthority } from '../registered-project-authority';
 import { NativeDocumentWorkspaces } from '../native-document-workspaces';
 import { createNativeFileDocuments } from '../native-file-documents';
+import { createComputeIpcHandlers } from './ipc';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -98,12 +99,16 @@ async function fixture() {
   const successes: ComputeRecoveryResult[] = [];
   const failures: unknown[] = [];
   const attempts: Promise<unknown>[] = [];
+  let insideProtection: (() => Promise<void>) | undefined;
   const recoverLegacyResult = vi.fn((job: ComputeJobRecord) => {
     const task = (async () => {
       if (!job.workspaceRoot || !job.remoteId) throw new Error('Missing compute owner');
       const assertCurrent = workspaces.capture(job.workspaceRoot);
-      const result = await documents.withCleanPaths([job.workspaceRoot], () =>
-        recoverComputeResult(
+      const result = await documents.withCleanPaths([job.workspaceRoot], async () => {
+        const hold = insideProtection;
+        insideProtection = undefined;
+        await hold?.();
+        return recoverComputeResult(
           db,
           {
             workspaceRoot: job.workspaceRoot!,
@@ -111,8 +116,8 @@ async function fixture() {
             remoteId: job.remoteId!,
           },
           { assertCurrent }
-        )
-      );
+        );
+      });
       successes.push(result);
       return result;
     })();
@@ -159,6 +164,9 @@ async function fixture() {
     successes,
     failures,
     attempts,
+    holdNextRecoveryInsideProtection(hold: () => Promise<void>) {
+      insideProtection = hold;
+    },
   };
 }
 
@@ -253,6 +261,57 @@ describe('automatic migration of imported legacy compute results', () => {
     expect(f.failures).toEqual([]);
     expect(f.successes).toHaveLength(1);
     expect(existsSync(join(f.root, f.successes[0].targetRelativePath))).toBe(true);
+  });
+
+  it('a user recovery requested while automatic conversion holds the result waits for it and returns the converted results', async () => {
+    const f = await fixture();
+    const before = await inventoryComputeSource(f.source);
+    const row = f.db
+      .prepare("SELECT imported_paths_json FROM compute_jobs WHERE id='job'")
+      .get() as { imported_paths_json: string };
+    const paths = JSON.parse(row.imported_paths_json) as string[];
+    f.db
+      .prepare("UPDATE compute_jobs SET state='completed',imported_paths_json='[]' WHERE id='job'")
+      .run();
+    let entered!: () => void;
+    const automaticHoldsProtection = new Promise<void>((resolve) => (entered = resolve));
+    let releaseAutomatic!: () => void;
+    f.holdNextRecoveryInsideProtection(() => {
+      entered();
+      return new Promise<void>((resolve) => (releaseAutomatic = resolve));
+    });
+    const registry = f.createRegistry();
+    registry.start();
+    registry.markImported('job', paths);
+    await automaticHoldsProtection;
+    const handlers = createComputeIpcHandlers({
+      sidecarFetch: vi.fn(async () => {
+        throw new Error('Local recovery must not call the provider');
+      }),
+      grantedCapabilities: () => [],
+      jobs: registry,
+    });
+    let outcome: 'pending' | 'resolved' | 'rejected' = 'pending';
+    const userRecovery = handlers.recoverLegacyResult('job');
+    userRecovery.then(
+      () => (outcome = 'resolved'),
+      () => (outcome = 'rejected')
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(outcome).toBe('pending');
+    releaseAutomatic();
+    const recovered = await userRecovery;
+    await Promise.all(f.attempts);
+    expect(f.failures).toEqual([]);
+    expect(f.successes.map((result) => result.kind)).toEqual(['committed', 'already-committed']);
+    expect(recovered).toEqual(f.successes[1]);
+    expect(recovered.targetRelativePath).toBe(f.successes[0].targetRelativePath);
+    const target = join(f.root, recovered.targetRelativePath);
+    expect(registry.get('job')!.importedPaths.every((path) => path.startsWith(`${target}/`))).toBe(
+      true
+    );
+    expect(registry.get('job')!.lastError).toBeNull();
+    expect((await inventoryComputeSource(f.source)).treeSha256).toBe(before.treeSha256);
   });
 
   it.each(['readonly', 'missing-owner'])(
