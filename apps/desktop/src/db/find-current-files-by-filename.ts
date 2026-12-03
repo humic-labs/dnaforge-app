@@ -1,6 +1,16 @@
 import { platform } from '../platform';
-import { pathIsAtOrUnder, pathRelativeToBoundary, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  pathIsAtOrUnder,
+  pathRelativeToBoundary,
+  stripTrailingSep,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { escapeLikeWildcards } from './catalog-reference-search';
+import {
+  parseSequencePackageDocument,
+  sequencePackagePaths,
+  stripSequenceProductExtension,
+} from './sequence-package';
+import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from './sequence-package-contract';
 
 export interface CurrentFileByFilename {
   path: string;
@@ -36,8 +46,9 @@ export async function findCurrentFilesByFilename(
       ORDER BY path`,
     [`%/${escapeLikeWildcards(basename)}`]
   );
+  const packageRows = await findCurrentPackagesWithProduct(basename, root);
 
-  return rows.flatMap((row) => {
+  return [...rows, ...packageRows].flatMap((row) => {
     if (!pathIsAtOrUnder(row.path, root)) return [];
     const relative = row.relative_path ?? pathRelativeToBoundary(row.path, root);
     if (!relative) return [];
@@ -50,4 +61,32 @@ export async function findCurrentFilesByFilename(
       },
     ];
   });
+}
+
+async function findCurrentPackagesWithProduct(productFile: string, root: string): Promise<Row[]> {
+  const stem = stripSequenceProductExtension(productFile);
+  if (!stem || stem === productFile) return [];
+
+  const kinds = SEQUENCE_PACKAGE_FILE_KIND_ALIASES.map(() => '?').join(', ');
+  const rows = await platform().db.select<Row[]>(
+    `SELECT path, relative_path, content_hash, object_uuid, entity_id
+       FROM catalog_entity_files
+      WHERE status = 'current'
+        AND file_kind IN (${kinds})
+        AND path LIKE ? ESCAPE '\\'
+      ORDER BY path`,
+    [...SEQUENCE_PACKAGE_FILE_KIND_ALIASES, `%/${escapeLikeWildcards(stem)}`]
+  );
+  const inRoot = rows.filter((row) => pathIsAtOrUnder(row.path, root));
+  const products = await Promise.all(inRoot.map((row) => packageProductFile(row.path)));
+  return inRoot.filter((_, index) => products[index] === productFile);
+}
+
+async function packageProductFile(packageRoot: string): Promise<string | null> {
+  try {
+    const raw = await platform().fs.readTextFile(sequencePackagePaths(packageRoot).metaPath);
+    return parseSequencePackageDocument(raw).product.file;
+  } catch {
+    return null;
+  }
 }

@@ -5,10 +5,16 @@ import { stageLiteralOpenSnapshot } from '../features/document-opening/literal-o
 
 const mocks = vi.hoisted(() => ({
   readTextFile: vi.fn(),
+  htmlViewerDocuments: undefined as
+    | { open: (html: string) => Promise<string>; close: (url: string) => Promise<void> }
+    | undefined,
 }));
 
 vi.mock('../platform', () => ({
-  platform: () => ({ fs: { readTextFile: mocks.readTextFile } }),
+  platform: () => ({
+    fs: { readTextFile: mocks.readTextFile },
+    htmlViewerDocuments: mocks.htmlViewerDocuments,
+  }),
 }));
 
 vi.mock('../hooks/resolveFilePath', () => ({
@@ -23,6 +29,36 @@ describe('HtmlViewerTab ', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.readTextFile.mockResolvedValue(SAMPLE_HTML);
+    mocks.htmlViewerDocuments = undefined;
+  });
+
+  it('frames the document served by the platform so its scripts are not bound by the app policy', async () => {
+    const open = vi.fn(async (html: string) => `waypoint-html-viewer://document/${html.length}`);
+    const close = vi.fn(async () => undefined);
+    mocks.htmlViewerDocuments = { open, close };
+    const url = `waypoint-html-viewer://document/${SAMPLE_HTML.length}`;
+
+    const { rerender, unmount } = render(<HtmlViewerTab filePath="/ws/report.html" />);
+    const iframe = await screen.findByTestId('html-viewer-iframe');
+    expect(open).toHaveBeenCalledWith(SAMPLE_HTML);
+    expect(iframe).toHaveAttribute('src', url);
+    expect(iframe).not.toHaveAttribute('srcdoc');
+    fireEvent.click(screen.getByTestId('html-viewer-enable-scripts'));
+    expect(screen.getByTestId('html-viewer-iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    expect(screen.getByTestId('html-viewer-iframe')).toHaveAttribute('src', url);
+
+    mocks.readTextFile.mockResolvedValue('<p>next</p>');
+    rerender(<HtmlViewerTab filePath="/ws/next.html" />);
+    await waitFor(() =>
+      expect(screen.getByTestId('html-viewer-iframe')).toHaveAttribute(
+        'src',
+        'waypoint-html-viewer://document/11'
+      )
+    );
+    expect(close).toHaveBeenCalledWith(url);
+
+    unmount();
+    expect(close).toHaveBeenLastCalledWith('waypoint-html-viewer://document/11');
   });
 
   it('renders the HTML in a fully-sandboxed iframe by default (no scripts)', async () => {

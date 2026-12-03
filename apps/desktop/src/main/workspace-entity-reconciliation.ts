@@ -85,6 +85,7 @@ import {
 import { reconcileMolecularDocumentSourceLinksInMain } from './molecular-document-projection-authority';
 import { replaceNotebookReferenceProjectionInDb } from './notebook-reference-projection';
 import { assertOrgRegistryRecordMutationAccount } from './org-registry-record-sync';
+import { developerImportSourceRootsInDb } from './registry-source-eligibility';
 
 const EXCLUDED_DIRS = new Set(['.git', 'node_modules']);
 const MAX_DEPTH = 40;
@@ -263,7 +264,7 @@ function ensureNotebookRegisteredInLimsInTx(
     workspaceId: number | null;
   }
 ): void {
-  if (isDeveloperImportSourcePath(input.packagePath)) return;
+  if (isDeveloperImportSourcePath(input.packagePath, developerImportSourceRootsInDb(db))) return;
   const [entity] = queryLimsEntitiesInDb(db, {
     id: input.id,
     includeArchived: true,
@@ -1014,7 +1015,8 @@ export async function reconcileWorkspaceEntitiesInMain(
   runDatabase: <T>(work: () => T) => T = (work) => work()
 ): Promise<WorkspaceEntityReconcileResponse> {
   const workspaceRoot = request.workspaceRoot;
-  if (isDeveloperImportSourcePath(workspaceRoot)) {
+  const developerRoots = runDatabase(() => developerImportSourceRootsInDb(db));
+  if (isDeveloperImportSourcePath(workspaceRoot, developerRoots)) {
     return { scanned: 0, reconciled: 0, conflicts: 0, errors: [] };
   }
 
@@ -1031,7 +1033,8 @@ export async function reconcileWorkspaceEntitiesInMain(
     [];
 
   const reconcilePath = async (targetPath: string): Promise<void> => {
-    if (acceptedPaths.has(targetPath) || isDeveloperImportSourcePath(targetPath)) return;
+    if (acceptedPaths.has(targetPath) || isDeveloperImportSourcePath(targetPath, developerRoots))
+      return;
     const kind = detectAdapterKind(targetPath);
     if (!kind) return;
     result.scanned += 1;

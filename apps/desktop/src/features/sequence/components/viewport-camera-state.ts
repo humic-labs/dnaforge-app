@@ -20,7 +20,7 @@ export interface PaneViewportHandoff {
 export interface LiveWebglCameraSnapshot {
   scopeKey: string;
   centerBp: number;
-  zoom: number;
+  zoom: number | null;
 }
 
 export interface PendingWebglDrivenCanvasEcho {
@@ -193,21 +193,34 @@ export function beginWebglCameraRestore(
   };
 }
 
+export function completeMapHandoff(
+  state: ViewportCameraState,
+  handoffId: number
+): ViewportCameraState {
+  const handoff = state.paneHandoff;
+  if (!handoff || handoff.id !== handoffId) return state;
+  return {
+    ...state,
+    paneHandoff:
+      handoff.applied && !handoff.sequencePending ? null : { ...handoff, mapPending: false },
+    latestLiveWebglCamera: {
+      scopeKey: state.scopeKey,
+      centerBp: handoff.centerBp,
+      zoom: handoff.mapZoom,
+    },
+  };
+}
+
 export function settleWebglCameraRestore(
   state: ViewportCameraState,
   scopeKey: string,
   handoffId: number | null,
   mapAttached: boolean
 ): ViewportCameraState {
-  let nextHandoff = state.paneHandoff;
-  if (mapAttached && handoffId !== null && state.paneHandoff?.id === handoffId) {
-    nextHandoff = state.paneHandoff.sequencePending
-      ? { ...state.paneHandoff, mapPending: false }
-      : null;
-  }
+  const completed =
+    mapAttached && handoffId !== null ? completeMapHandoff(state, handoffId) : state;
   return {
-    ...state,
-    paneHandoff: nextHandoff,
+    ...completed,
     webglCameraRestoreStatus: {
       scopeKey,
       phase: 'settled',

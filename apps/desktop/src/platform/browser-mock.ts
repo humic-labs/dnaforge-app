@@ -1488,6 +1488,7 @@ ORIGIN
     onProjectHistoryChanged: () => () => undefined,
     revealItemInDir: async () => {},
     trashItem: async () => {},
+    retireDesignWorkingCopy: async () => {},
     fileTrash: async () => {
       throw new Error('File Trash requires the native desktop app.');
     },

@@ -1,4 +1,11 @@
-import { userEntityLabel, userMessageWithValues } from '@waypoint/user-messages';
+import {
+  userEntityLabel,
+  userMessage,
+  userMessagePayload,
+  userMessageValue,
+  userMessageWithValues,
+  withUserMessage,
+} from '@waypoint/user-messages';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { openQuickLookSource } from './open-quick-look-source';
 import { useToastStore } from '../stores/toast-store';
@@ -46,4 +53,32 @@ it('shows a package-read failure after successful Quick Look materialization', a
     }),
   ]);
   expect(useToastStore.getState().toasts[0]?.message).not.toContain('manifest');
+});
+
+it('explains why an oversized source cannot open in Quick Look', async () => {
+  mocks.materialize.mockRejectedValue(
+    withUserMessage(
+      new Error(userMessage('document.quickLookTooLarge')),
+      userMessagePayload('document.quickLookTooLarge')
+    )
+  );
+
+  expect(
+    await openQuickLookSource({
+      sourcePath: '/external/oversized.gb',
+      familyId: 'genbank',
+      sourceSurface: 'unknown',
+    })
+  ).toBeNull();
+  expect(mocks.openPackage).not.toHaveBeenCalled();
+  expect(useToastStore.getState().toasts).toEqual([
+    expect.objectContaining({
+      type: 'error',
+      message: userMessageWithValues('document.quickLookOpenFailedBecause', {
+        name: userEntityLabel('oversized.gb'),
+        reason: userMessageValue(userMessage('document.quickLookTooLarge')),
+      }),
+    }),
+  ]);
+  expect(useToastStore.getState().toasts[0]?.message).toContain('too large for Quick Look');
 });

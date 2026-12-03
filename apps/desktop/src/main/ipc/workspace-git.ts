@@ -11,11 +11,6 @@ import { looseSequenceFilesContract } from '../../shared/ipc/loose-sequence-file
 import { app } from 'electron';
 import { resolveAppCreatedSampleWorkspaceSource } from '../sample-workspaces/factory';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import {
-  MANAGED_WORKSPACE_MARKER,
-  BENCHLING_MIGRATION_WORKSPACE_MARKER,
-} from '../../shared/workspace-git-types';
 import { basename, dirname, join } from 'node:path';
 import {
   assertSafePath,
@@ -196,12 +191,9 @@ export function registerWorkspaceGitHandlers(): void {
                 });
                 if (request.automatic && admission.workspaceId === null)
                   throw new Error('Automatic conversion requires an active owning project.');
-                const managed = [
-                  MANAGED_WORKSPACE_MARKER,
-                  BENCHLING_MIGRATION_WORKSPACE_MARKER,
-                ].some((marker) => existsSync(join(workspaceRoot, marker)));
-                const expectedHead =
-                  request.automatic && managed ? await resolveHeadCommit(workspaceRoot) : null;
+                const expectedHead = request.automatic
+                  ? await resolveHeadCommit(workspaceRoot)
+                  : null;
                 if (request.automatic && hasActiveQuickLookPromotion(workspaceRoot))
                   return {
                     converted: false,
@@ -275,11 +267,22 @@ export function registerWorkspaceGitHandlers(): void {
                 });
                 if (admission.workspaceId === null)
                   throw new Error('Automatic migration requires an active owning project.');
+                const expectedHead = await resolveHeadCommit(repoPath);
                 const migrated = await collectWorkspaceEntityMigrations(repoPath, {
                   ...admission,
                   packageIdForPath: (path) => catalogSequenceIdForPath(db, path),
                   withCleanPaths: createCleanMigrationPaths(),
                 });
+                const paths = Object.keys(migrated.expectedContentSha256);
+                if (expectedHead && paths.length > 0) {
+                  admission.assertCurrent();
+                  await commitOwnedPathsIfDirty(repoPath, 'reconcile: migrate unowned entities', {
+                    paths,
+                    forceInclude: paths,
+                    expectedHead,
+                    expectedContentSha256: migrated.expectedContentSha256,
+                  });
+                }
                 return {
                   healedFileCount: migrated.healedFileCount,
                   migrationIssues: migrated.migrationIssues,
@@ -300,7 +303,7 @@ export function registerWorkspaceGitHandlers(): void {
         if (blocker) return { status: 'rejected' as const, reason: blocker };
         return await nativeDocuments.fileDocuments.withCleanPaths(
           [request.repoPath, request.selectedPath],
-          async () => relinkWorkspaceRoot(getDb(), request)
+          async () => relinkWorkspaceRoot(getDb(), request, managedRootDir())
         );
       } catch (error) {
         if (error instanceof Error && /^DIRTY_(FILE_DRAFT|NOTEBOOK|SEQUENCE)/.test(error.message))

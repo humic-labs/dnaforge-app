@@ -7,27 +7,25 @@ vi.mock('../../workspace/git', () => ({
   gitFileLog: vi.fn(),
   gitShowCommit: vi.fn(),
   gitRevertFile: vi.fn(),
-  gitCommitFile: vi.fn(),
   gitRepoRoot: vi.fn(),
+}));
+
+vi.mock('../../../services/sequence-document-save-completion', () => ({
+  commitSequenceFileHistory: vi.fn(),
 }));
 
 vi.mock('@waypoint/sequence-utils', () => ({
   parseGenBankFull: vi.fn(),
 }));
 
-import {
-  gitFileLog,
-  gitShowCommit,
-  gitRevertFile,
-  gitCommitFile,
-  gitRepoRoot,
-} from '../../workspace/git';
+import { gitFileLog, gitShowCommit, gitRevertFile, gitRepoRoot } from '../../workspace/git';
+import { commitSequenceFileHistory } from '../../../services/sequence-document-save-completion';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 
 const mockGitFileLog = vi.mocked(gitFileLog);
 const mockGitShowCommit = vi.mocked(gitShowCommit);
 const mockGitRevertFile = vi.mocked(gitRevertFile);
-const mockGitCommitFile = vi.mocked(gitCommitFile);
+const mockCommitSequenceFileHistory = vi.mocked(commitSequenceFileHistory);
 const mockGitRepoRoot = vi.mocked(gitRepoRoot);
 const mockParseGenBankFull = vi.mocked(parseGenBankFull);
 
@@ -64,7 +62,7 @@ describe('useGitHistory', () => {
     mockGitFileLog.mockResolvedValue(MOCK_LOG_ENTRIES);
     mockGitShowCommit.mockResolvedValue(MOCK_GENBANK_CONTENT);
     mockParseGenBankFull.mockReturnValue(MOCK_ANNOTATED_SEQUENCE);
-    mockGitCommitFile.mockResolvedValue(undefined);
+    mockCommitSequenceFileHistory.mockResolvedValue(undefined);
     mockGitRevertFile.mockResolvedValue(undefined);
   });
 
@@ -82,8 +80,21 @@ describe('useGitHistory', () => {
       await result.current.commitFile('Accidental commit');
       await result.current.revertFile();
     });
-    expect(mockGitCommitFile).not.toHaveBeenCalled();
+    expect(mockCommitSequenceFileHistory).not.toHaveBeenCalled();
     expect(mockGitRevertFile).not.toHaveBeenCalled();
+  });
+
+  it('creates the untracked baseline through the package-aware sequence history commit', async () => {
+    mockGitFileLog.mockResolvedValueOnce([]).mockResolvedValue(MOCK_LOG_ENTRIES);
+    const { result } = renderHook(() => useGitHistory({ filePath: '/repo/pUC19/pUC19.gb' }));
+
+    await waitFor(() => expect(result.current.log).toHaveLength(2));
+    expect(mockCommitSequenceFileHistory).toHaveBeenCalledTimes(1);
+    expect(mockCommitSequenceFileHistory).toHaveBeenCalledWith(
+      '/repo/pUC19/pUC19.gb',
+      'Initial version',
+      '/repo'
+    );
   });
 
   it('fetches repo root and log on mount when filePath is provided', async () => {
@@ -216,7 +227,7 @@ describe('useGitHistory', () => {
     expect(result.current.selectedCommitSequence).toBeNull();
   });
 
-  it('commitFile calls gitCommitFile, refreshes log, and calls onCommit', async () => {
+  it('commitFile commits the sequence history, refreshes log, and calls onCommit', async () => {
     const onCommit = vi.fn();
 
     const { result } = renderHook(() => useGitHistory({ filePath: '/repo/sequence.gb', onCommit }));
@@ -238,7 +249,7 @@ describe('useGitHistory', () => {
       await result.current.commitFile('feat: add terminator');
     });
 
-    expect(mockGitCommitFile).toHaveBeenCalledWith(
+    expect(mockCommitSequenceFileHistory).toHaveBeenCalledWith(
       '/repo/sequence.gb',
       'feat: add terminator',
       '/repo'
@@ -258,7 +269,7 @@ describe('useGitHistory', () => {
       await result.current.commitFile('should not run');
     });
 
-    expect(mockGitCommitFile).not.toHaveBeenCalled();
+    expect(mockCommitSequenceFileHistory).not.toHaveBeenCalled();
     expect(onCommit).not.toHaveBeenCalled();
   });
 
@@ -410,7 +421,7 @@ describe('useGitHistory', () => {
     await act(async () => {
       await result.current.commitFile('test');
     });
-    expect(mockGitCommitFile).toHaveBeenCalled();
+    expect(mockCommitSequenceFileHistory).toHaveBeenCalled();
 
     await act(async () => {
       await result.current.revertFile();

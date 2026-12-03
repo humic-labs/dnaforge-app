@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { accessSync, constants, lstatSync, readFileSync, realpathSync, type Stats } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
+import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
 import type {
   RelinkWorkspaceRootRequest,
@@ -8,6 +9,8 @@ import type {
   WorkspaceRootStatus,
 } from '../shared/workspace-root-recovery';
 import { rebindWorkspaceRootInDb } from './dev-profile-workspace-path-migration';
+import { isOwnManagedProjectFolder } from './project-root-admission';
+import { workspaceMutationRootIdentity } from './workspace-sync-mutation-lease';
 
 function rootState(path: string): WorkspaceRootStatus['state'] {
   try {
@@ -28,7 +31,8 @@ export function listWorkspaceRootStatus(db: Database.Database): WorkspaceRootSta
 
 export function relinkWorkspaceRoot(
   db: Database.Database,
-  request: RelinkWorkspaceRootRequest
+  request: RelinkWorkspaceRootRequest,
+  managedRootDir: string
 ): RelinkWorkspaceRootResult {
   return db.transaction((): RelinkWorkspaceRootResult => {
     const workspace = db
@@ -79,6 +83,13 @@ export function relinkWorkspaceRoot(
     } catch {
       return { status: 'rejected', reason: 'invalid-target' };
     }
+    const managedRoot = workspaceMutationRootIdentity(managedRootDir);
+    if (
+      isPathInsideBoundary(managedRoot, selectedPath) ||
+      (isPathInsideBoundary(selectedPath, managedRoot) &&
+        !isOwnManagedProjectFolder(selectedPath, workspace.repo_uuid, managedRoot))
+    )
+      return { status: 'rejected', reason: 'invalid-target' };
     const others = db
       .prepare('SELECT id, path FROM workspaces WHERE id <> ?')
       .all(workspace.id) as Array<{ id: number; path: string }>;

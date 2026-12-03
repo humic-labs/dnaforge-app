@@ -245,6 +245,7 @@ export function registerFilesystemHandlers(): void {
         assertCurrent();
         return await withDeclaredRendererFilesystemMutation({
           fileWrite: true,
+          allowMocloKitDefinitions: true,
           db,
           ownerId: event.sender.id,
           workspaceRoot,

@@ -38,6 +38,12 @@ function reasonAppliesDuringZoom(reason: ScrollReason): boolean {
   return reason === 'zoom' || reason === 'user-scroll';
 }
 
+export function ensureScrollTopReaches(container: HTMLElement, top: number): void {
+  for (let next = Math.ceil(top); container.scrollTop < top && next <= top + 2; next += 1) {
+    container.scrollTop = next;
+  }
+}
+
 export function useScrollCoordinator(opts: UseScrollCoordinatorOpts): ScrollCoordinator {
   const isZoomingRef = useRef(false);
   const layoutRef = useRef(opts.layout);
@@ -78,8 +84,10 @@ export function useScrollCoordinator(opts: UseScrollCoordinatorOpts): ScrollCoor
           : placement === 'anchor'
             ? Math.max(0, rowY - (opts?.anchorOffsetPx ?? 0))
             : rowY;
-      if (Math.abs(container.scrollTop - targetPx) < 0.5) return false;
+      const offsetPastTarget = container.scrollTop - targetPx;
+      if (offsetPastTarget >= 0 && offsetPastTarget < 1) return false;
       container.scrollTop = targetPx;
+      ensureScrollTopReaches(container, targetPx);
       return true;
     },
     []

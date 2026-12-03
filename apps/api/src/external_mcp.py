@@ -628,7 +628,10 @@ async def _session_request(
 ) -> dict[str, Any]:
     async with httpx.AsyncClient(
         base_url=connection.url,
-        headers={"X-DNAForge-Session": connection.session_token},
+        headers={
+            "X-DNAForge-Session": connection.session_token,
+            "X-DNAForge-Operation-Authority": connection.operation_token,
+        },
         timeout=30,
         transport=transport,
         trust_env=False,

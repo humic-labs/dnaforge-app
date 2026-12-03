@@ -885,6 +885,7 @@ export interface PlatformBridge {
   remoteHosts?: RemoteHostsPort;
   looseSequenceFiles?: import('../shared/ipc/loose-sequence-files.contract').LooseSequenceFilesPort;
   thirdPartyNotices?: import('../shared/ipc/third-party-notices.contract').ThirdPartyNoticesPort;
+  htmlViewerDocuments?: import('../shared/ipc/html-viewer-documents.contract').HtmlViewerDocumentsPort;
   remoteGenomics?: {
     listEndpoints(): Promise<RemoteEndpointProfileV1[]>;
     renameEndpoint(
@@ -1027,6 +1028,10 @@ export interface PlatformBridge {
     ): Promise<import('../shared/workspace-file-trash').WorkspaceFileTrashResult>;
     revealItemInDir(path: string): Promise<void>;
     trashItem(path: string, mutationToken?: string): Promise<void>;
+    retireDesignWorkingCopy(
+      request: import('../shared/workspace-file-trash').DesignWorkingCopyRetirementRequest,
+      mutationToken?: string
+    ): Promise<void>;
     execute(
       program: string,
       args: string[],
