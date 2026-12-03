@@ -135,6 +135,15 @@ export function supportsWheelMomentum(): boolean {
   return typeof WheelEvent !== 'undefined' && 'momentum' in WheelEvent.prototype;
 }
 
+function wallClockAtEvent(event: Event, clock: Performance): number {
+  return Date.now() - (clock.now() - event.timeStamp);
+}
+
+function sameNativeInstant(packet: NativeWheelMetadata, wallClock: number): boolean {
+  const packetLead = packet.timestamp - wallClock;
+  return packetLead >= -0.5 && packetLead <= 1.5;
+}
+
 export function installNativeWheelMetadataSource(
   document: Document,
   subscribe: (listener: (packet: NativeWheelMetadata) => void) => () => void
@@ -146,10 +155,10 @@ export function installNativeWheelMetadataSource(
     if (packets.length > 512) packets.splice(0, packets.length - 512);
   });
   const onWheel = (event: WheelEvent) => {
-    const origin = document.defaultView?.performance.timeOrigin;
-    if (origin === undefined) return;
-    const timestamp = origin + event.timeStamp;
-    const candidates = packets.filter((packet) => Math.abs(packet.timestamp - timestamp) <= 1);
+    const clock = document.defaultView?.performance;
+    if (!clock) return;
+    const wallClock = wallClockAtEvent(event, clock);
+    const candidates = packets.filter((packet) => sameNativeInstant(packet, wallClock));
     const packet = candidates.at(-1);
     if (packet && candidates.every((candidate) => candidate.precise === packet.precise)) {
       nativePrecision.set(event, packet.precise);
