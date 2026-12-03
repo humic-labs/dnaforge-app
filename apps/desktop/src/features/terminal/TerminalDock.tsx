@@ -52,6 +52,7 @@ import {
   splitTerminalPane,
   terminalGroupViewId,
   migrateTerminalGroupViews,
+  restoreTerminalGroups,
   moveIndividualTerminalToView,
   type TerminalGroup,
   type SavedTerminalGroup,
@@ -507,31 +508,11 @@ export function TerminalDock({
           layout = JSON.parse(localStorage.getItem(storageKey) ?? '{}') ?? {};
         } catch {}
         const ids = new Set(nextSessions.map((session) => session.id));
-        const assigned = new Set<string>();
-        const restored: SavedTerminalGroup[] = [];
-        if (Array.isArray(layout.groups))
-          for (const group of layout.groups) {
-            if (!group || typeof group.id !== 'string' || !Array.isArray(group.sessions)) continue;
-            const valid = [...new Set(group.sessions)].filter(
-              (id) => ids.has(id) && !assigned.has(id)
-            );
-            valid.forEach((id) => assigned.add(id));
-            if (valid.length)
-              restored.push({
-                id: group.id,
-                sessions: valid,
-                placement: group.placement,
-                viewId:
-                  typeof group.viewId === 'string' && group.viewId.length <= 256
-                    ? group.viewId
-                    : undefined,
-                direction: group.direction === 'vertical' ? 'vertical' : 'horizontal',
-                sizes: group.sizes && typeof group.sizes === 'object' ? group.sizes : undefined,
-              });
-          }
-        const remaining = [...ids].filter((id) => !assigned.has(id));
-        for (const id of remaining) restored.push({ id, sessions: [id] });
-        let nextGroups = migrateTerminalGroupViews(restored, layout.presentation, floatingGroupId);
+        let nextGroups = migrateTerminalGroupViews(
+          restoreTerminalGroups(layout.groups, ids, floatingGroupId),
+          layout.presentation,
+          floatingGroupId
+        );
         let nextActiveByView: Record<string, string> =
           layout.activeByView && typeof layout.activeByView === 'object'
             ? Object.fromEntries(
