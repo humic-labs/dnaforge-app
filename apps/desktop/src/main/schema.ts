@@ -5,7 +5,7 @@ import {
   retireBenchlingUndoStorage,
 } from './schema-retire-benchling-undo';
 import { app } from 'electron';
-import { copyFileSync, existsSync, readdirSync, unlinkSync } from 'fs';
+import { existsSync, readdirSync, unlinkSync } from 'fs';
 import { dirname, join } from 'path';
 import { trackEvent } from './analytics';
 import {
@@ -98,7 +98,7 @@ export function backupDatabase(
         return null;
       }
     }
-    copyFileSync(dbPath, backupPath);
+    db.prepare('VACUUM INTO ?').run(backupPath);
     (deps.flushBackupFile ?? flushFileAndParentDirectoryRequired)(backupPath);
 
     db.prepare('ATTACH DATABASE ? AS dnaforge_upgrade_backup').run(backupPath);
