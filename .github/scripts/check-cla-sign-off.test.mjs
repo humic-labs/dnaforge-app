@@ -24,7 +24,7 @@ function makeRepo(t) {
   git('config', 'user.email', 'fixture@example.invalid');
   git('config', 'commit.gpgsign', 'false');
   git('config', 'core.hooksPath', path.join(cwd, 'empty-hooks'));
-  const commit = (file, { name, email, signed = false, message = file }) => {
+  const commit = (file, { name, email, committerName = name, committerEmail = email, signed = false, message = file }) => {
     writeFileSync(path.join(cwd, file), `${file}-${Math.random()}`);
     git('add', file);
     git(
@@ -37,6 +37,24 @@ function makeRepo(t) {
       '-m',
       message
     );
+    if (committerName !== name || committerEmail !== email) {
+      execFileSync(
+        'git',
+        ['commit', '--amend', '--no-edit'],
+        {
+          cwd,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: name,
+            GIT_AUTHOR_EMAIL: email,
+            GIT_COMMITTER_NAME: committerName,
+            GIT_COMMITTER_EMAIL: committerEmail,
+          },
+        }
+      );
+    }
     return git('rev-parse', 'HEAD');
   };
   const base = commit('base.txt', {
@@ -437,4 +455,57 @@ test('merge queue treats same-repo internal PRs as internal while enforcing CLA 
     missing.map((c) => c.sha),
     [spoofedForkHead]
   );
+});
+
+test('internal same-repo PR still rejects mixed-origin commits with unsigned external co-author or external committer', async (t) => {
+  const r = makeRepo(t);
+  const mixedUnsigned = r.commit('mixed-unsigned.txt', {
+    name: 'Peter Ciaccia',
+    email: '23063109+pnciaccia@users.noreply.github.com',
+    signed: false,
+    message: 'feat: mixed\n\nCo-authored-by: Outside Person <outside@example.invalid>',
+  });
+  const mixedSigned = r.commit('mixed-signed.txt', {
+    name: 'Peter Ciaccia',
+    email: '23063109+pnciaccia@users.noreply.github.com',
+    signed: false,
+    message:
+      'feat: mixed signed\n\nCo-authored-by: Outside Person <outside@example.invalid>\nSigned-off-by: Outside Person <outside@example.invalid>',
+  });
+  const externalCommitter = r.commit('external-committer.txt', {
+    name: 'Peter Ciaccia',
+    email: '23063109+pnciaccia@users.noreply.github.com',
+    committerName: 'Outside Committer',
+    committerEmail: 'outside@example.invalid',
+    signed: false,
+    message: 'feat: external committer',
+  });
+  const internalCoAuthor = r.commit('internal-coauthor.txt', {
+    name: 'Peter Ciaccia',
+    email: '23063109+pnciaccia@users.noreply.github.com',
+    signed: false,
+    message: 'feat: internal pair\n\nCo-authored-by: Hassaan Qadir <hassaan@dnaforge.com>',
+  });
+
+  const commits = readCommits(r.base, internalCoAuthor, { cwd: r.cwd });
+  const missing = await resolveUnsignedCommits(commits, {
+    cwd: r.cwd,
+    sameRepoInternal: true,
+    graphql: async ({ variables }) =>
+      repoResponse({
+        oid: variables.oid,
+        author: { email: '23063109+pnciaccia@users.noreply.github.com', user: { login: 'pnciaccia' } },
+        committer:
+          variables.oid === externalCommitter
+            ? { email: 'outside@example.invalid', user: { login: 'outside-user' } }
+            : { email: '23063109+pnciaccia@users.noreply.github.com', user: { login: 'pnciaccia' } },
+        signature: null,
+        associatedPullRequests: { nodes: [] },
+      }),
+  });
+  assert.deepEqual(
+    new Set(missing.map((c) => c.sha)),
+    new Set([mixedUnsigned, externalCommitter])
+  );
+  assert.equal(missing.some((c) => c.sha === mixedSigned || c.sha === internalCoAuthor), false);
 });

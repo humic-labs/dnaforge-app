@@ -13,7 +13,12 @@ const INTERNAL_EMAILS = new Set([
   '292275845+hassaan-dnaforge@users.noreply.github.com',
 ]);
 const INTERNAL_DOMAINS = ['@dnaforge.com', '@humiclabs.com'];
+const GITHUB_COMMITTER_EMAILS = new Set(['noreply@github.com']);
 const PROTECTED_BRANCHES = new Set(['main', 'dev', 'staging', 'prod']);
+
+function trailerAddress(line) {
+  return /<([^>]+)>\s*$/u.exec(line)?.[1]?.trim().toLowerCase();
+}
 
 export function isInternalAuthor({ email, login } = {}) {
   if (typeof login === 'string' && INTERNAL_LOGINS.has(login.toLowerCase())) return true;
@@ -23,6 +28,26 @@ export function isInternalAuthor({ email, login } = {}) {
     INTERNAL_EMAILS.has(normalized) ||
     INTERNAL_DOMAINS.some((domain) => normalized.endsWith(domain))
   );
+}
+
+export function isInternalCommit(commit, info) {
+  if (!isInternalAuthor({ email: commit.email, login: info?.author?.user?.login })) return false;
+  const committerEmail = commit.committerEmail?.trim().toLowerCase();
+  if (
+    committerEmail &&
+    !BOT.test(committerEmail) &&
+    !GITHUB_COMMITTER_EMAILS.has(committerEmail) &&
+    !isInternalAuthor({ email: committerEmail, login: info?.committer?.user?.login })
+  ) {
+    return false;
+  }
+  const signedAddresses = new Set((commit.signOffs ?? []).map(trailerAddress).filter(Boolean));
+  for (const coAuthor of commit.coAuthors ?? []) {
+    const address = trailerAddress(coAuthor);
+    if (!address || BOT.test(address) || isInternalAuthor({ email: address })) continue;
+    if (!signedAddresses.has(address)) return false;
+  }
+  return true;
 }
 
 export function isSameRepoInternalPullRequest(event) {
@@ -60,10 +85,20 @@ export function readCommits(base, head, { cwd, env = process.env } = {}) {
     .map((sha) => ({
       sha,
       email: git(['log', '-1', '--format=%ae', sha]).trim(),
+      committerEmail: git(['log', '-1', '--format=%ce', sha]).trim(),
       signOffs: git([
         'log',
         '-1',
         '--format=%(trailers:key=Signed-off-by,valueonly,unfold,separator=%x00)',
+        sha,
+      ])
+        .split('\0')
+        .map((line) => line.trim())
+        .filter(Boolean),
+      coAuthors: git([
+        'log',
+        '-1',
+        '--format=%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x00)',
         sha,
       ])
         .split('\0')
@@ -98,6 +133,7 @@ const COMMIT_PROVENANCE_QUERY = `query($owner:String!,$name:String!,$oid:GitObje
       ... on Commit{
         oid
         author{email user{login}}
+        committer{email user{login}}
         signature{isValid state wasSignedByGitHub signer{login}}
         associatedPullRequests(first:20){
           nodes{
@@ -246,10 +282,7 @@ export async function resolveUnsignedCommits(
           resolvedCache,
           visited,
         });
-      } else if (
-        sameRepoInternal &&
-        isInternalAuthor({ email: commit.email, login: info?.author?.user?.login })
-      ) {
+      } else if (sameRepoInternal && isInternalCommit(commit, info)) {
         resolved = true;
       }
     } catch {
