@@ -6,6 +6,7 @@ import type Database from 'better-sqlite3';
 import { createTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { ensureWorkspaceOwnerInDb } from '../catalog-projection-commands';
+import { registerWorkspaceFileInDb } from '../catalog-entity-registration';
 import { transitionManagedWorkspaceLifecycle } from './lifecycle';
 
 let db: Database.Database;
@@ -58,6 +59,49 @@ it('archives and trashes a registered project without Git and restores the same 
   expect(readFileSync(join(repoPath, 'experiment.txt'), 'utf8')).toBe(
     'Keep these scientific results.\n'
   );
+});
+
+it('trashes and restores an opened project whose only catalog rows are its folders', async () => {
+  const created = join(repoPath, 'New Folder');
+  mkdirSync(created);
+  registerWorkspaceFileInDb(db, {
+    path: repoPath,
+    name: 'Track views',
+    entityType: 'folder',
+    fileKind: 'folder',
+    workspaceRoot: repoPath,
+    metadata: { discoveredFrom: 'workspace-store', pinned: false, addedAt: 1 },
+  });
+  registerWorkspaceFileInDb(db, {
+    path: created,
+    name: 'New Folder',
+    entityType: 'folder',
+    fileKind: 'folder',
+    workspaceRoot: repoPath,
+    metadata: { createdBy: 'user', parentPath: repoPath },
+  });
+  const before = db.prepare('SELECT * FROM workspaces WHERE path = ?').get(repoPath);
+  await expect(
+    transitionManagedWorkspaceLifecycle(db, { action: 'trash-by-path', repoPath }, 200)
+  ).resolves.toEqual({ changed: 1 });
+  expect(db.prepare('SELECT trashed_at FROM workspaces WHERE path = ?').get(repoPath)).toEqual({
+    trashed_at: 200,
+  });
+  await expect(
+    transitionManagedWorkspaceLifecycle(db, { action: 'restore-trash-by-path', repoPath })
+  ).resolves.toEqual({ changed: 1 });
+  expect(db.prepare('SELECT * FROM workspaces WHERE path = ?').get(repoPath)).toEqual(before);
+  expect(readFileSync(join(repoPath, 'experiment.txt'), 'utf8')).toBe(
+    'Keep these scientific results.\n'
+  );
+
+  writeFileSync(join(created, 'saved.log'), 'saved');
+  db.prepare(
+    "INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES('registered','file','Raw',?,'file','active',?,1,1)"
+  ).run('file://' + join(created, 'saved.log'), (before as { id: number }).id);
+  await expect(
+    transitionManagedWorkspaceLifecycle(db, { action: 'trash-by-path', repoPath })
+  ).rejects.toThrow('SAVED_ENTITY_CONTENT');
 });
 
 it('does not register an unknown path or attach a repository identity during a lifecycle command', async () => {

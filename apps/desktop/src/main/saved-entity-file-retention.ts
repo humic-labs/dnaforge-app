@@ -45,10 +45,7 @@ export function workspaceEntityOwnsPath(
     throw new Error('RETENTION_OWNER_UNKNOWN: The project owner could not be verified.');
   const owner: CatalogSourceOwner | undefined = owners[0];
   const workspaceId = owner?.id ?? null;
-  const owns = (candidate: string, folder = false) => {
-    const physical = workspaceMutationRootIdentity(candidate);
-    return folder ? pathIsAtOrUnder(physical, target) : overlaps(target, physical);
-  };
+  const owns = (candidate: string) => overlaps(target, workspaceMutationRootIdentity(candidate));
   const bindings = db
     .prepare(
       `SELECT f.path, f.workspace_id, f.relative_path, e.type, f.entity_id FROM catalog_entity_files f
@@ -76,13 +73,11 @@ export function workspaceEntityOwnsPath(
   }[];
   if (
     bindings.some((row) => {
-      if (row.entity_id === exceptEntityId) return false;
-      if (row.path && isAbsolute(row.path) && owns(row.path, row.type === 'folder')) return true;
+      if (row.type === 'folder' || row.entity_id === exceptEntityId) return false;
+      if (row.path && isAbsolute(row.path) && owns(row.path)) return true;
       if (!owner || row.workspace_id !== owner.id) return false;
       const relativePath = row.relative_path || row.path;
-      return (
-        relativePath !== null && owns(resolve(owner.path, relativePath), row.type === 'folder')
-      );
+      return relativePath !== null && owns(resolve(owner.path, relativePath));
     })
   )
     return true;
