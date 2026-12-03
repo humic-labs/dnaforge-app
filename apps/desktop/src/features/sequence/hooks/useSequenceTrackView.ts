@@ -187,6 +187,7 @@ export function useSequenceTrackView(
     },
     commitAlignment: () => commit(undefined, true),
     controls: {
+      isSavedSequenceView: Boolean(savedState),
       attachmentOwnerId: ownerId,
       readTrackLayout: tab?.viewState?.sequenceReadTrackLayout ?? savedState?.layout,
       onReadTrackLayoutChange: (layout: ReadTrackLayout) => {

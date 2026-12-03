@@ -150,8 +150,6 @@ import {
 import { useSequenceViewState } from '../view-state/useSequenceViewState';
 import {
   effectiveSequenceMapShape,
-  isMapSurfaceVisible,
-  isSequenceSurfaceVisible,
   mapLayoutForPlacement,
   type SequenceMapPlacement,
   type SequenceMapShape,
@@ -213,7 +211,7 @@ type AutoAnnotateStatus = 'idle' | 'loading' | 'success' | 'error';
 const EMPTY_COLORED_CUT_SITES: ColoredCutSite[] = [];
 
 interface WorkspaceViewerProps {
-  readTrackView?: Pick<
+  readTrackView?: { isSavedSequenceView?: boolean } & Pick<
     React.ComponentProps<typeof SharedSequenceReadViewer>,
     'attachmentOwnerId' | 'readTrackLayout' | 'onReadTrackLayoutChange'
   >;
@@ -767,13 +765,13 @@ function WorkspaceViewerInternal({
   );
   const sharedReadViewerActive =
     !isEditMode &&
-    ((surface === 'sequence' && hasSangerTrace) ||
+    ((surface === 'sequence' && (hasSangerTrace || readTrackView?.isSavedSequenceView)) ||
       coordinateSpace?.mode === 'gapped' ||
       Boolean(comparison));
   const sequenceViewMode: SequenceViewMode = sharedReadViewerActive ? 'tracks' : seqView.canvasMode;
-  const minimumSequencePaneHeight = sharedReadViewerActive
-    ? 280
-    : MIN_VERTICAL_SEQUENCE_PANE_HEIGHT;
+  const singleSequencePane =
+    comparisonMode || sharedReadViewerActive || readTrackView?.isSavedSequenceView;
+  const rendererVisibility = singleSequencePane ? 'sequence' : seqView.rendererVisibility;
   const effectiveMapShape = effectiveSequenceMapShape(seqView, { circular });
   const {
     emptySequenceEditing,
@@ -786,9 +784,7 @@ function WorkspaceViewerInternal({
   } = workspaceViewerSurfaceFlags({
     isEditMode,
     sourceSequenceLength: sequence.length,
-    sequenceSurfaceVisibleFromView: comparisonMode || isSequenceSurfaceVisible(seqView),
-    mapVisibleFromView: !comparisonMode && isMapSurfaceVisible(seqView),
-    rendererVisibility: seqView.rendererVisibility,
+    rendererVisibility,
     mapPlacement: seqView.mapPlacement,
     circular,
     effectiveMapShape,
@@ -803,7 +799,7 @@ function WorkspaceViewerInternal({
   );
   const renderMapSurfaceVisible = workspaceViewerRenderMapSurfaceVisible(
     mapSurfaceVisible,
-    holdMapCollapseForThisRender
+    !singleSequencePane && holdMapCollapseForThisRender
   );
   const previousEffectiveMapShapeRef = useRef(effectiveMapShape);
   const {
@@ -915,14 +911,6 @@ function WorkspaceViewerInternal({
     patchSeqView,
     defaultMinimapHeight: initialStackedMapPaneHeight,
     defaultMinimapGeometryHeight: activeMapLayout === 'vertical' ? 280 : 420,
-    maxPaneHeight:
-      sharedReadViewerActive &&
-      sequenceSurfaceVisible &&
-      renderMapSurfaceVisible &&
-      activeMapLayout === 'vertical' &&
-      surfaceLayoutHeight > 0
-        ? surfaceLayoutHeight - minimumSequencePaneHeight - 4
-        : undefined,
   });
 
   const isWebglSyncLocked = seqView.scrollSynced;
@@ -1732,7 +1720,7 @@ function WorkspaceViewerInternal({
     setMinimapHeights,
     lastSequenceNavigationRef,
     paneLayout: {
-      rendererVisibility: seqView.rendererVisibility,
+      rendererVisibility,
       mapPlacement: seqView.mapPlacement,
     },
     focusedPaneRef,
@@ -2171,7 +2159,7 @@ function WorkspaceViewerInternal({
         handleInvertSelection();
         return;
       }
-      if (matchesAppShortcut(event, 'sequence.linear-circular')) {
+      if (!singleSequencePane && matchesAppShortcut(event, 'sequence.linear-circular')) {
         event.preventDefault();
         setMapShape(effectiveMapShape === 'circular' ? 'linear' : 'circular');
         return;
@@ -2226,6 +2214,7 @@ function WorkspaceViewerInternal({
     surfaceLayoutRef,
     setHighlightedRange,
     setMapShape,
+    singleSequencePane,
     viewCursor,
     ,
     presentationEvents,
@@ -2283,7 +2272,7 @@ function WorkspaceViewerInternal({
       const fixedHeight = Math.max(1, paneRect.height || minimapRenderHeight || layoutRect.height);
       const maxVerticalMapHeight = Math.max(
         MIN_MINIMAP_PANE,
-        layoutRect.height - resizeHandleRect.height - minimumSequencePaneHeight
+        layoutRect.height - resizeHandleRect.height - MIN_VERTICAL_SEQUENCE_PANE_HEIGHT
       );
       let latestSize = {
         width: axis === 'horizontal' ? startWidth : fixedWidth,
@@ -2303,7 +2292,7 @@ function WorkspaceViewerInternal({
           : sequenceLayoutViewportHeight > 0
             ? sequenceLayoutViewportHeight
             : Math.max(
-                minimumSequencePaneHeight,
+                MIN_VERTICAL_SEQUENCE_PANE_HEIGHT,
                 layoutRect.height - startHeight - resizeHandleRect.height
               );
       circularBufferHeightFreezeRef.current = resolveCircularBufferHeightHighWater({
@@ -2401,7 +2390,7 @@ function WorkspaceViewerInternal({
                 layoutHeight: layoutRect.height,
                 mapHeight: latestSize.height,
                 handleHeight: resizeHandleRect.height,
-                minSequenceHeight: minimumSequencePaneHeight,
+                minSequenceHeight: MIN_VERTICAL_SEQUENCE_PANE_HEIGHT,
               })
             : null;
 
@@ -2464,7 +2453,6 @@ function WorkspaceViewerInternal({
       sequenceLayoutViewportHeight,
       MIN_MINIMAP_GEOMETRY,
       MIN_MINIMAP_PANE,
-      minimumSequencePaneHeight,
     ]
   );
   const handleVerticalMapResizeStart = useCallback(
@@ -2597,13 +2585,13 @@ function WorkspaceViewerInternal({
                   zoom={viewerConfig.zoomLevel}
                   minZoom={sequenceViewMode === '2d' ? canvasMinZoom : MIN_SEQUENCE_ZOOM}
                   onModeChange={setSequenceViewMode}
-                  showModeToggle={surface === 'assembly' && !comparisonMode}
+                  showModeToggle={surface === 'assembly' && !singleSequencePane}
                   tracksLabel={
                     comparison
                       ? 'DNA comparison'
                       : coordinateSpace?.mode === 'gapped'
                         ? 'Alignment'
-                        : 'Sanger traces'
+                        : undefined
                   }
                   onZoomChange={handleSequenceZoomChange}
                   tracks={
@@ -3092,10 +3080,10 @@ function WorkspaceViewerInternal({
             onORFToggle={orfState.toggleVisibility}
             aaColorScheme={aaColorScheme}
             onAAColorSchemeChange={setAAColorScheme}
-            rendererVisibility={comparisonMode ? 'sequence' : seqView.rendererVisibility}
-            onRendererVisibilityChange={comparisonMode ? undefined : setRendererVisibility}
+            rendererVisibility={rendererVisibility}
+            onRendererVisibilityChange={singleSequencePane ? undefined : setRendererVisibility}
             mapPlacement={mapPlacement}
-            onMapPlacementChange={setMapPlacement}
+            onMapPlacementChange={singleSequencePane ? undefined : setMapPlacement}
           />
         }
       />

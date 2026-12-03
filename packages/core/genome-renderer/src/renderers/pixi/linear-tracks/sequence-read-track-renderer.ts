@@ -248,8 +248,9 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       args,
       data.kind === 'alignment' ? data.alignedQuery.length : args.chromosome.length
     );
-    const backgroundColor = data.kind === 'sanger' ? 0xfafafa : 0xf8fafc;
-    background.rect(0, 0, width, height).fill({ color: dark ? 0x17212f : backgroundColor });
+    if (data.kind === 'alignment') {
+      background.rect(0, 0, width, height).fill({ color: dark ? 0x17212f : 0xf8fafc });
+    }
     for (const [start, end] of args.selectionSegments ?? []) {
       const left = Math.max(0, args.pathMapper.bpLeftX(start));
       const right = Math.min(width, args.pathMapper.bpLeftX(end));

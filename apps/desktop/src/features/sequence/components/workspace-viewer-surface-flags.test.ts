@@ -36,8 +36,6 @@ function flags(overrides: Partial<Parameters<typeof workspaceViewerSurfaceFlags>
   return workspaceViewerSurfaceFlags({
     isEditMode: false,
     sourceSequenceLength: 100,
-    sequenceSurfaceVisibleFromView: true,
-    mapVisibleFromView: true,
     rendererVisibility: 'both',
     mapPlacement: 'bottom',
     circular: true,
@@ -54,6 +52,14 @@ describe('workspaceViewerSurfaceFlags', () => {
     expect(emptyEdit.sequenceSurfaceVisible).toBe(true);
     expect(emptyEdit.mapSurfaceVisible).toBe(false);
     expect(emptyEdit.mapOnlyVisible).toBe(false);
+  });
+
+  it('draws just the sequence for a single-pane track view', () => {
+    expect(flags({ rendererVisibility: 'sequence' })).toMatchObject({
+      sequenceSurfaceVisible: true,
+      mapSurfaceVisible: false,
+      mapOnlyVisible: false,
+    });
   });
 
   it('marks map-only when the view is map and we are not empty-sequence editing', () => {

@@ -119,8 +119,6 @@ export function workspaceViewerActualWebGLMapVisible(
 export function workspaceViewerSurfaceFlags(args: {
   isEditMode: boolean;
   sourceSequenceLength: number;
-  sequenceSurfaceVisibleFromView: boolean;
-  mapVisibleFromView: boolean;
   rendererVisibility: string;
   mapPlacement: string;
   circular: boolean;
@@ -136,10 +134,10 @@ export function workspaceViewerSurfaceFlags(args: {
   isFeatureOrDetailLod: boolean;
 } {
   const emptySequenceEditing = args.isEditMode && args.sourceSequenceLength === 0;
-  const sequenceSurfaceVisible = emptySequenceEditing || args.sequenceSurfaceVisibleFromView;
+  const sequenceSurfaceVisible = emptySequenceEditing || args.rendererVisibility !== 'map';
   const mapSurfaceVisible = workspaceViewerMapSurfaceVisible(
     emptySequenceEditing,
-    args.mapVisibleFromView
+    args.rendererVisibility !== 'sequence'
   );
   const mapOnlyVisible = !emptySequenceEditing && args.rendererVisibility === 'map';
   const mapPlacedBeforeSequence = args.mapPlacement === 'left' || args.mapPlacement === 'top';

@@ -93,6 +93,7 @@ function draw(
 
 it('paints the selected columns in the background beneath the called letters, quality and peaks', () => {
   const painted = draw(read, 8, 0, [[1, 2]]);
+  expect(painted.backgroundRect.mock.calls).not.toContainEqual([0, 0, 80, 138]);
   expect(painted.backgroundRect.mock.calls).toContainEqual([8, 0, 8, 138]);
   expect(painted.backgroundFill).toHaveBeenCalledWith({
     color: theme.selectionFill,
