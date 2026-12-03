@@ -2105,6 +2105,12 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
     message: userMessage('notice.the-sequence-could-not-be-saved'),
   }),
+  'native-notebook-reload-failed': defineToast({
+    category: 'Notebook',
+    source: 'features/page/hooks/usePageNotebookFileWatcher.ts',
+    type: 'error',
+    message: userMessage('failure.the-notebook-could-not-reload'),
+  }),
   'native-notebook-load-failed': defineToast({
     category: 'Notebook',
     source: 'features/page/components/PageEditor.tsx',
