@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { readCommits, unsignedCommits } from './check-cla-sign-off.mjs';
+import {
+  githubGraphql,
+  isSameRepoInternalEntry,
+  readCommits,
+  resolveUnsignedCommits,
+} from './check-cla-sign-off.mjs';
 
 const SHA = /^[a-f0-9]{40}$/u;
 const contributionQueues = new Map([
@@ -28,6 +33,7 @@ export function queueContributionCommits(
     const parents = git('show', '-s', '--format=%P', sha).split(' ');
     assert.equal(parents[0], previous, 'Queue candidate has an unexpected first parent');
     let contributions = parents.slice(1);
+    let sameRepoInternal = false;
     if (entries !== undefined) {
       const matches = entries.filter((entry) => entry?.headCommit?.oid === sha);
       assert.equal(matches.length, 1, 'Queue candidate has no unique live queue entry');
@@ -57,11 +63,18 @@ export function queueContributionCommits(
         'Queue tree differs from the queued contribution'
       );
       contributions = [pr.headRefOid];
+      sameRepoInternal = isSameRepoInternalEntry(entry);
     } else {
       assert.ok(parents.length >= 2, 'Queue candidate is not a synthesized merge');
     }
     for (const parent of contributions) {
-      for (const commit of readCommits(base, parent, { cwd })) commits.set(commit.sha, commit);
+      for (const commit of readCommits(base, parent, { cwd })) {
+        const existing = commits.get(commit.sha);
+        commits.set(commit.sha, {
+          ...commit,
+          sameRepoInternal: existing ? existing.sameRepoInternal && sameRepoInternal : sameRepoInternal,
+        });
+      }
     }
     previous = sha;
   }
@@ -87,7 +100,7 @@ export async function readContributionQueue(event, base, head, graphql) {
         repository(owner:$owner,name:$name){databaseId nameWithOwner
           mergeQueue(branch:$branch){entries(first:100,after:$after){
             nodes{id baseCommit{oid} headCommit{oid}
-              pullRequest{number state headRefOid baseRefOid baseRefName}}
+              pullRequest{number state headRefOid baseRefOid baseRefName authorAssociation headRepository{nameWithOwner}}}
             pageInfo{hasNextPage endCursor}
           }}
         }
@@ -124,6 +137,28 @@ export function fetchQueuedHead(pr, { cwd } = {}) {
   assert.equal(fetched, pr.headRefOid, 'Queued pull request head changed while fetching');
 }
 
+export async function unresolvedQueueCommits(commits, options = {}) {
+  const internal = commits.filter((commit) => commit.sameRepoInternal === true);
+  const external = commits.filter((commit) => commit.sameRepoInternal !== true);
+  const provenanceCache = options.provenanceCache ?? new Map();
+  const resolvedCache = options.resolvedCache ?? new Map();
+  const [missingInternal, missingExternal] = await Promise.all([
+    resolveUnsignedCommits(internal, {
+      ...options,
+      sameRepoInternal: true,
+      provenanceCache,
+      resolvedCache,
+    }),
+    resolveUnsignedCommits(external, {
+      ...options,
+      sameRepoInternal: false,
+      provenanceCache,
+      resolvedCache,
+    }),
+  ]);
+  return [...missingInternal, ...missingExternal];
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [base, head] = process.argv.slice(2);
   const event = process.env.GITHUB_EVENT_PATH
@@ -131,33 +166,23 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     : {};
   let entries;
   const branch = contributionQueues.get(event.merge_group?.base_ref);
+  const graphql = process.env.GH_TOKEN ? (body) => githubGraphql(body) : null;
   if (branch) {
-    entries = await readContributionQueue(event, base, head, async (body) => {
-      assert.ok(process.env.GH_TOKEN, 'Queue lookup requires a GitHub token');
-      const response = await fetch('https://api.github.com/graphql', {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${process.env.GH_TOKEN}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(30_000),
-      });
-      assert.ok(response.ok, `GitHub queue lookup returned ${response.status}`);
-      return response.json();
-    });
+    assert.ok(graphql, 'Queue lookup requires a GitHub token');
+    entries = await readContributionQueue(event, base, head, graphql);
   }
-  const missing = unsignedCommits(
+  const missing = await unresolvedQueueCommits(
     queueContributionCommits(base, head, {
       entries,
       branch,
       fetchHead: fetchQueuedHead,
-    })
+    }),
+    { graphql }
   );
   assert.equal(
     missing.length,
     0,
     `Unsigned contribution commits: ${missing.map(({ sha }) => sha).join(', ')}`
   );
-  console.log('Every queued contribution commit agrees to the CLA.');
+  console.log('Every queued contribution commit agrees to the Contributor License Agreement.');
 }
