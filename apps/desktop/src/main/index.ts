@@ -148,6 +148,7 @@ import {
 import { installRendererRecovery, isRendererAvailable } from './renderer-recovery';
 import { configureUnsavedWorkSaver, shouldSuppressBlockingDialogs } from './quit-consent';
 import { createQuitPromptBinding, type QuitPromptBinding } from './quit-prompt-binding';
+import { settleStartupInterruptedByQuit } from './startup-quit-interruption';
 import { quitPromptSuppressed } from './quit-prompt-timing';
 import { runShutdownSteps } from './shutdown-steps';
 import {
@@ -1280,23 +1281,26 @@ async function init(): Promise<void> {
   }
 }
 
-export const productStartup = app
-  .whenReady()
-  .then(() => {
-    if (process.platform === 'darwin') {
-      setActiveFilesystemWorkGuard(() => {
-        const id = powerSaveBlocker.start('prevent-app-suspension');
-        return () => {
-          powerSaveBlocker.stop(id);
-        };
-      });
-    }
-  })
-  .then(init)
-  .catch((err) => {
-    console.error('[main] Startup error:', err);
-    throw err;
-  });
+export const productStartup = settleStartupInterruptedByQuit(
+  app
+    .whenReady()
+    .then(() => {
+      if (process.platform === 'darwin') {
+        setActiveFilesystemWorkGuard(() => {
+          const id = powerSaveBlocker.start('prevent-app-suspension');
+          return () => {
+            powerSaveBlocker.stop(id);
+          };
+        });
+      }
+    })
+    .then(init),
+  () => productQuit?.isQuitting() ?? false,
+  () => appendBootLog('startup_interrupted_by_quit')
+).catch((err) => {
+  console.error('[main] Startup error:', err);
+  throw err;
+});
 
 app.once('will-quit', () => {
   if (sidecarResumeListenerRegistered) {
