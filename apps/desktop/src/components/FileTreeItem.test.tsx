@@ -89,6 +89,48 @@ function renderItem(entry: FileEntry) {
 }
 
 describe('file opening feedback', () => {
+  it.each(['ready', 'blocked', 'different workspace', 'selection changed'] as const)(
+    'consumes a notebook double-click once after a recheck: %s',
+    (outcome) => {
+      const entry: FileEntry = { ...makeEntry('Notes', null), packageKind: 'notebook' };
+      const onOpen = vi.fn();
+      const props = {
+        ...treeItemProps,
+        entry,
+        onOpen,
+        rootPath: '/ws',
+        selectedEntryId: entry.entryId,
+      };
+      const check = vi.spyOn(fileAvailability, 'useDocumentAvailability');
+      const ready = { state: 'ready', kind: 'notebook', revision: 'current' } as const;
+      try {
+        check.mockReturnValue({ state: 'checking' });
+        const view = render(<FileTreeItem {...props} />);
+        fireEvent.doubleClick(view.getByRole('treeitem'));
+        expect(onOpen).not.toHaveBeenCalled();
+
+        check.mockReturnValue(
+          outcome === 'blocked'
+            ? { state: 'blocked', recognized: true, code: 'malformed', reason: 'Invalid notebook' }
+            : ready
+        );
+        view.rerender(
+          <FileTreeItem
+            {...props}
+            rootPath={outcome === 'different workspace' ? '/other' : '/ws'}
+            selectedEntryId={outcome === 'selection changed' ? null : entry.entryId}
+          />
+        );
+        check.mockReturnValue({ ...ready });
+        view.rerender(<FileTreeItem {...props} />);
+        expect(onOpen).toHaveBeenCalledTimes(outcome === 'ready' ? 1 : 0);
+        if (outcome === 'ready') expect(onOpen).toHaveBeenCalledWith(entry);
+      } finally {
+        check.mockRestore();
+      }
+    }
+  );
+
   it('shows the ordinary notebook and primer rows without a message about checking', () => {
     const notebook = renderItem(makeEntry('Notes.wpnote.json', 'json'));
     expect(notebook.getByRole('treeitem')).toHaveTextContent('Notes');

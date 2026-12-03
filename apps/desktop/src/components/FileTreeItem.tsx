@@ -275,6 +275,25 @@ function FilesystemTreeItem({
   const lastSubmittedRenameValueRef = useRef<string | null>(null);
   const renameSubmissionRef = useRef<symbol | null>(null);
   const isRenaming = renamingPath === entry.path;
+  const pendingNotebookOpen = useRef<{ root: string; path: string } | null>(null);
+
+  useEffect(() => {
+    const pending = pendingNotebookOpen.current;
+    if (!pending) return;
+    const stillSelected =
+      pending.root === rootPath &&
+      pending.path === entry.path &&
+      selectedEntryId === entry.entryId &&
+      entry.packageKind === 'notebook' &&
+      !entry.isPending &&
+      !isRenaming;
+    if (stillSelected && availability?.state === 'checking') return;
+    pendingNotebookOpen.current = null;
+    if (stillSelected && availability?.state === 'ready' && availability.kind === 'notebook') {
+      onOpen(entry);
+    }
+  }, [availability, entry, isRenaming, onOpen, rootPath, selectedEntryId]);
+
   const currentRenameStem = renameStem(entry);
   const selectWholeRenameValue = entry.isDirectory || Boolean(hiddenRenameSuffix(entry));
   const renameSelectionEnd = editableStemLength(entry);
@@ -323,13 +342,23 @@ function FilesystemTreeItem({
 
   const handleDoubleClick = useCallback(
     (e: MouseEvent<HTMLDivElement>) => {
-      if (isRenaming) return;
-      if (entry.isPending) return;
-      if (entry.isDirectory || !allowOpen) return;
+      if (isRenaming || entry.isPending || entry.isDirectory) return;
+      if (
+        availability?.state === 'checking' &&
+        entry.packageKind === 'notebook' &&
+        rootPath &&
+        !isHostedBrowserRuntime()
+      ) {
+        e.preventDefault();
+        pendingNotebookOpen.current = { root: rootPath, path: entry.path };
+        return;
+      }
+      if (!allowOpen) return;
+      pendingNotebookOpen.current = null;
       e.preventDefault();
       onOpen(entry);
     },
-    [entry, onOpen, isRenaming, allowOpen]
+    [entry, onOpen, isRenaming, allowOpen, availability, rootPath]
   );
 
   const handleContextMenu = useCallback(
