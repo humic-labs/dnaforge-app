@@ -22,7 +22,10 @@ import {
 } from '../sequence-package-registry-publication';
 import { assertEnrolledPrimerPathMutationAllowed } from '../primer-artifact-mutation-guard';
 import { assertWorkspaceMigrationActionsSettled } from '../workspace-migration-admission';
-import { assertProjectFilesystemMutationAllowed } from '../project-filesystem-authority';
+import {
+  assertProjectFilesystemMutationAllowed,
+  type ProjectFilesystemMutationOptions,
+} from '../project-filesystem-authority';
 
 interface DeclaredRendererWorkspaceMutationInput<T> {
   db: Database.Database;
@@ -34,6 +37,7 @@ interface DeclaredRendererWorkspaceMutationInput<T> {
   mutationToken?: string;
   operation: (lease?: () => void) => Promise<T>;
   fileWrite?: boolean;
+  allowMocloKitDefinitions?: boolean;
 }
 
 export async function withDeclaredRendererWorkspaceMutation<T>(
@@ -134,10 +138,11 @@ async function assertScientificFilesystemMutationAllowed(
 export async function assertUnversionedRendererFilesystemMutationAllowed(
   db: Database.Database,
   ownerId: number,
-  paths: readonly string[]
+  paths: readonly string[],
+  options?: Pick<ProjectFilesystemMutationOptions, 'allowMocloKitDefinitions'>
 ): Promise<void> {
   await assertScientificFilesystemMutationAllowed(db, ownerId, paths);
-  await assertProjectFilesystemMutationAllowed(db, paths);
+  await assertProjectFilesystemMutationAllowed(db, paths, undefined, options);
 }
 
 export async function assertWorkspaceFileTrashMutationAllowed(
@@ -159,7 +164,8 @@ export function withDeclaredRendererFilesystemMutation<T>(
       await assertUnversionedRendererFilesystemMutationAllowed(
         input.db,
         input.ownerId,
-        input.mutationPaths ?? [input.workspaceRoot]
+        input.mutationPaths ?? [input.workspaceRoot],
+        { allowMocloKitDefinitions: input.allowMocloKitDefinitions }
       );
       return input.operation();
     },
