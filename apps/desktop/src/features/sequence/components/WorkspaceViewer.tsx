@@ -81,8 +81,8 @@ import { resolveMapRenderShape } from './map-render-shape';
 import {
   clampSideMapPaneWidth,
   defaultSideMapPaneWidth,
+  mapPaneContentWidth,
   usableSideSplitWidth,
-  MAP_PANE_BORDER_WIDTH,
 } from './side-map-pane-width';
 import { clampWebglMapZoom, resolveWebglMapZoomBounds } from './SequenceMapPaneControls';
 import { RestrictionEnzymeDrawerPanel } from './RestrictionEnzymeDrawerPanel';
@@ -2211,9 +2211,12 @@ function WorkspaceViewerInternal({
     sideSplitWidth
   );
   const mapCanvasCapacity = useSequencePaneCapacity(surfaceLayoutWidth ?? 0, surfaceLayoutHeight);
-  const mapContentWidth = horizontalSequenceMapLayout
-    ? Math.max(0, sideMapPaneWidth - MAP_PANE_BORDER_WIDTH)
-    : (surfaceLayoutWidth ?? minimapWidth);
+  const mapContentWidth = mapPaneContentWidth({
+    horizontalSequenceMapLayout,
+    sideMapPaneWidth,
+    surfaceLayoutWidth,
+    measuredMapWidth: minimapWidth,
+  });
   const handleMapPaneResizeStart = useCallback(
     (event: React.MouseEvent<HTMLDivElement>, axis: SequenceMapPaneResizeAxis) => {
       event.preventDefault();

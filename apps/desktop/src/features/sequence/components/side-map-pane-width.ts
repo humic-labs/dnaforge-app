@@ -21,6 +21,18 @@ export function defaultSideMapPaneWidth(totalWidth: number | null): number {
   return Math.round(totalWidth / 2);
 }
 
+export function mapPaneContentWidth(args: {
+  horizontalSequenceMapLayout: boolean;
+  sideMapPaneWidth: number;
+  surfaceLayoutWidth: number | null;
+  measuredMapWidth: number;
+}): number {
+  if (args.horizontalSequenceMapLayout) {
+    return Math.max(0, args.sideMapPaneWidth - MAP_PANE_BORDER_WIDTH);
+  }
+  return args.surfaceLayoutWidth ?? args.measuredMapWidth;
+}
+
 export function clampSideMapPaneWidth(width: number, totalWidth: number | null): number {
   const finiteWidth = Number.isFinite(width) ? width : DEFAULT_SIDE_MAP_PANE_WIDTH;
   if (totalWidth === null || !Number.isFinite(totalWidth)) {
