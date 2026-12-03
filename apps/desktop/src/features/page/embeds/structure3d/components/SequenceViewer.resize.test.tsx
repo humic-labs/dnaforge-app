@@ -59,6 +59,52 @@ describe('SequenceViewer chain table resize', () => {
     expect(screen.getByText('This structure has no polymer sequence.')).toBeVisible();
   });
 
+  it('keeps a fitting chain table from being a vertical scrollport', () => {
+    render(
+      <SequenceViewer
+        chains={[]}
+        colorMode="chain"
+        interactionState={INTERACTION_STATE}
+        onHover={vi.fn()}
+        onSelect={vi.fn()}
+      />
+    );
+    const table = screen.getByTestId('structure-chain-table');
+    expect(table).toHaveAttribute('data-overflow-y', 'none');
+    expect(table).toHaveClass('overflow-y-clip');
+    expect(table).not.toHaveClass('overflow-y-auto');
+  });
+
+  it('scrolls the chain table when the sequence is taller than the pane', () => {
+    const scrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    const clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => 480,
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => 41,
+    });
+    try {
+      render(
+        <SequenceViewer
+          chains={CHAINS}
+          colorMode="chain"
+          interactionState={INTERACTION_STATE}
+          onHover={vi.fn()}
+          onSelect={vi.fn()}
+        />
+      );
+      const table = screen.getByTestId('structure-chain-table');
+      expect(table).toHaveAttribute('data-overflow-y', 'auto');
+      expect(table).toHaveClass('overflow-y-auto');
+    } finally {
+      if (scrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', scrollHeight);
+      if (clientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', clientHeight);
+    }
+  });
+
   it.each([
     ['loading', 'Loading sequence…', 'status'],
     ['unavailable', 'The sequence could not be read from this structure.', 'alert'],

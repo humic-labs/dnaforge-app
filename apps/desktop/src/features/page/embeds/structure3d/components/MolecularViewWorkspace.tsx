@@ -1,4 +1,13 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useOverflowYWhenNeeded } from '../hooks/useOverflowYWhenNeeded';
 import './ColorLegend.css';
 
 interface MolecularViewWorkspaceElements {
@@ -29,7 +38,13 @@ export function MolecularViewWorkspace({
   const [navigation, setNavigation] = useState<HTMLDivElement | null>(null);
   const [library, setLibrary] = useState<HTMLDivElement | null>(null);
   const [legend, setLegend] = useState<HTMLDivElement | null>(null);
+  const legendRef = useRef<HTMLDivElement | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const assignLegend = useCallback((node: HTMLDivElement | null) => {
+    legendRef.current = node;
+    setLegend(node);
+  }, []);
+  const legendOverflowsY = useOverflowYWhenNeeded(legendRef, libraryOpen ? 'library' : 'legend');
   const value = useMemo(
     () => ({ root, footer, navigation, library, legend, libraryOpen, setLibraryOpen }),
     [root, footer, navigation, library, legend, libraryOpen]
@@ -52,8 +67,10 @@ export function MolecularViewWorkspace({
           <div className="molecular-view-key-body">
             <div ref={setLibrary} data-testid="molecular-view-key-browser" />
             <div
-              ref={setLegend}
+              ref={assignLegend}
               data-testid="molecular-view-legend-surface"
+              data-overflow-y={legendOverflowsY ? 'auto' : 'none'}
+              className={legendOverflowsY ? 'overflow-y-auto' : 'overflow-y-clip'}
               aria-hidden={libraryOpen || undefined}
             />
           </div>
