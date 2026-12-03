@@ -11,6 +11,7 @@ import { blockedDocument, DocumentReadError } from '../shared/document-read-fail
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
 import { isLargeFastqForTextPreview } from '../shared/text-file-limits';
+import { isPathInsideBoundary } from '../shared/path-boundary';
 import { isBinaryContent, typedDocumentKindForPath } from '../utils/fileTypes';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { isFastaSource, isPreservedFasta } from '../shared/preserved-fasta';
@@ -32,10 +33,11 @@ export async function checkWorkspaceDocument(
   let source: ReturnType<typeof createDocumentOpenSource> | undefined;
   try {
     const authority = createRegisteredProjectAuthority({ db: () => db });
-    const project = request.workspaceRoot ? authority.resolve(request.workspaceRoot) : undefined;
-    const canonicalRoot = request.workspaceRoot
-      ? await documentOpenPath(request.workspaceRoot)
-      : undefined;
+    const project = request.workspaceRoot
+      ? authority.resolve(request.workspaceRoot)
+      : authority.list().find((candidate) => isPathInsideBoundary(request.path, candidate.path));
+    const projectRoot = request.workspaceRoot ?? project?.path;
+    const canonicalRoot = projectRoot ? await documentOpenPath(projectRoot) : undefined;
     if (
       canonicalRoot &&
       !project &&
@@ -45,7 +47,7 @@ export async function checkWorkspaceDocument(
     const assertProjectCurrent = project ? authority.capture(project.projectId) : undefined;
     const fileParent = dirname(request.path);
     const workspaceRoot =
-      request.workspaceRoot ??
+      projectRoot ??
       (isForgePackageMetaPath(request.path, request.path.split(/[\\/]/u).at(-1) ?? '')
         ? dirname(fileParent)
         : fileParent);
