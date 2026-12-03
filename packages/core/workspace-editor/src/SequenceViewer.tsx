@@ -3640,7 +3640,7 @@ function WorkspaceEditorInner(
         }}
       >
         {containerWidth > 0 && (
-          <div>
+          <div style={{ height: '100%' }}>
             <SequenceCanvas
               onCdsExtensionAnchor={handleCdsExtensionAnchor}
               layout={layout}
@@ -3659,6 +3659,11 @@ function WorkspaceEditorInner(
                 baseConfig.charsPerLine <= 0
               )}
               scrollEndHeadroom={scrollEnd.headroom + scrollEndAnchorHeadroom}
+              scrollEndCenterY={
+                scrollEnd.centerY === undefined
+                  ? undefined
+                  : scrollEnd.centerY + scrollEndAnchorHeadroom
+              }
               config={config}
               geneticCode={recordCode.code}
               geneticCodeBasis={recordCode.basis}

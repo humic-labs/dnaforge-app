@@ -31,9 +31,17 @@ export function linearScrollEndGeometry(layout: LayoutSnapshot2D, viewportHeight
     summary?.rowHeights[lastIndex] ??
     Math.max(0, layout.totalHeight - (lastLine?.y ?? layout.totalHeight) - 32);
   const lastRowTop = summary?.rowYOffsets[lastIndex] ?? lastLine?.y ?? 0;
+  const centerY = layout.isCircular ? undefined : lastRowTop + lastRowHeight / 2;
   const headroom =
-    layout.isCircular || viewportHeight <= 0
+    centerY === undefined || viewportHeight <= 0
       ? 0
-      : Math.max(0, lastRowTop + lastRowHeight / 2 + viewportHeight / 2 - layout.totalHeight);
-  return { headroom, lastRowHeight, lastRowTop, totalHeight: layout.totalHeight, viewportHeight };
+      : Math.max(0, centerY + viewportHeight / 2 - layout.totalHeight);
+  return {
+    headroom,
+    centerY,
+    lastRowHeight,
+    lastRowTop,
+    totalHeight: layout.totalHeight,
+    viewportHeight,
+  };
 }
