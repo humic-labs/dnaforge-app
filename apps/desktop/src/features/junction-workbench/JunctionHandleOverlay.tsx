@@ -437,7 +437,8 @@ export function JunctionHandleOverlay({
                   keyboardStep(handle, delta);
                 } else if (event.key === 'Escape') {
                   event.preventDefault();
-                  onCancel?.();
+                  if (dragRef.current) endDrag(false);
+                  else onCancel?.();
                 }
               }}
             >
