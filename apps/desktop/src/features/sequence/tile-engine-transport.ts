@@ -23,7 +23,10 @@ export interface TileTransportQueueSnapshot {
   readonly activeAborts: number;
 }
 
-type LimitedTileTransport = TileTransport & { debugSnapshot: () => TileTransportQueueSnapshot };
+type LimitedTileTransport = TileTransport & {
+  recheckQueue: () => void;
+  debugSnapshot: () => TileTransportQueueSnapshot;
+};
 
 export function limitConcurrency(
   transport: TileTransport,
@@ -130,7 +133,7 @@ export function limitConcurrency(
     }
   };
   const schedulePump = (): void => {
-    if (pumpScheduled) return;
+    if (pumpScheduled || active >= limit || queue.length === 0) return;
     pumpScheduled = true;
     queueMicrotask(() => {
       pumpScheduled = false;
@@ -162,6 +165,7 @@ export function limitConcurrency(
       schedulePump();
     });
   return Object.assign(limited, {
+    recheckQueue: schedulePump,
     debugSnapshot: (): TileTransportQueueSnapshot => {
       const now = Date.now();
       const describe = (req: Parameters<TileTransport>[0], at: number | undefined) => ({

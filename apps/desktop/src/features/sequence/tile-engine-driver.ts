@@ -1045,6 +1045,7 @@ export class TileEngineDriver {
     this.cache.setPins([]);
     this.cache.setRetained(this.retentionPins(view));
     this.coordinator.setViewport(view);
+    this.transport.recheckQueue();
     this.recomputeFeed();
   }
 
