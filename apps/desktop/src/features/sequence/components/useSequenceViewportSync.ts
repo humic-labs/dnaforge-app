@@ -23,6 +23,7 @@ import {
   beginWebglCameraRestore,
   beginWebglDrivenCanvasScroll,
   cancelWebglCameraRestoreState,
+  completeMapHandoff,
   consumeWebglDrivenCanvasEcho,
   createViewportCameraState,
   endWebglDrivenCanvasScrollSync,
@@ -215,17 +216,9 @@ export function useSequenceViewportSync({
         } finally {
           const latest = cameraStateRef.current;
           if (latest) {
-            const activeHandoff = latest.paneHandoff;
-            const nextHandoff =
-              activeHandoff && activeHandoff.id === handoffId
-                ? activeHandoff.applied && !activeHandoff.sequencePending
-                  ? null
-                  : { ...activeHandoff, mapPending: false }
-                : activeHandoff;
             cameraStateRef.current = {
-              ...latest,
+              ...completeMapHandoff(latest, handoffId),
               applyingWebglRestoreCommand: false,
-              paneHandoff: nextHandoff,
             };
           }
         }

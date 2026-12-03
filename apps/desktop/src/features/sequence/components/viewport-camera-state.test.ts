@@ -5,6 +5,7 @@ import {
   beginWebglCameraRestore,
   beginWebglDrivenCanvasScroll,
   cancelWebglCameraRestoreState,
+  completeMapHandoff,
   consumeWebglDrivenCanvasEcho,
   createViewportCameraState,
   endWebglDrivenCanvasScrollSync,
@@ -100,6 +101,38 @@ describe('viewport-camera-state', () => {
     });
     expect(settled.paneHandoff?.mapPending).toBe(false);
     expect(settled.paneHandoff?.sequencePending).toBe(true);
+  });
+
+  it('keeps a completed map handoff as the restore target after the handoff clears', () => {
+    const initial = createViewportCameraState({
+      scopeKey: 'doc-a.gb',
+      initialCenterBp: null,
+      webglEnabled: false,
+      persistedWebglZoom: 2.5,
+      persistedWebglCenterBp: 1200,
+      paneLayoutKey: 'sequence:right',
+      paneVisibility: 'sequence',
+    });
+    const handed = transitionViewportCameraPaneLayout(
+      { ...initial, lastViewportCenterBp: 213 },
+      {
+        paneLayoutKey: 'map:right',
+        paneVisibility: 'map',
+        focusedPane: null,
+        mapCenterBp: 1200,
+        mapZoom: 2.5,
+        webglEnabled: true,
+      }
+    );
+    const applied = { ...handed, paneHandoff: { ...handed.paneHandoff!, applied: true } };
+
+    const completed = completeMapHandoff(applied, applied.paneHandoff.id);
+
+    expect(completed.paneHandoff).toBeNull();
+    expect(resolveWebglRestoreTarget(completed, { webglZoom: 2.5, webglCenterBp: 1200 })).toEqual({
+      savedZoom: 2.5,
+      savedCenterBp: 213,
+    });
   });
 
   it('cancels a running WebGL restore and preserves cancellation', () => {
