@@ -5,6 +5,7 @@ import { useDesignStore } from '../../design/public/store';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import {
   searchWorkspace,
+  workspaceSearchAgentResult,
   workspaceSearchSchema,
   WorkspaceSearchError,
 } from '../../workspace/search-commands';
@@ -31,18 +32,7 @@ export function createSearchWorkspaceTool(folders: readonly WorkspaceFolder[]) {
           }),
           abortSignal
         );
-        return toolSuccess({
-          ...result,
-          results: result.results.map(
-            ({ entityId, entityType, name, workspaceRoot, workspaceName }) => ({
-              entityId,
-              entityType,
-              name,
-              workspaceRoot,
-              workspaceName,
-            })
-          ),
-        });
+        return toolSuccess(workspaceSearchAgentResult(result));
       } catch (error) {
         return toolFailure({
           code: error instanceof WorkspaceSearchError ? error.code : 'WORKSPACE_SEARCH_FAILED',

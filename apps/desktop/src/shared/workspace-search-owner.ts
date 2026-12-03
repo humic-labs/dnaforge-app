@@ -54,6 +54,33 @@ export interface WorkspaceSearchResult {
   results: MountedCatalogEntitySearchResult[];
   nextCursor: string | null;
 }
+export type WorkspaceSearchAgentHit = Pick<
+  MountedCatalogEntitySearchResult,
+  'entityId' | 'entityType' | 'name' | 'workspaceRoot' | 'workspaceName'
+>;
+export interface WorkspaceSearchAgentResult extends Omit<WorkspaceSearchResult, 'results'> {
+  results: WorkspaceSearchAgentHit[];
+}
+
+export function workspaceSearchAgentResult({
+  query,
+  projects,
+  results,
+  nextCursor,
+}: WorkspaceSearchResult): WorkspaceSearchAgentResult {
+  return {
+    query,
+    projects,
+    results: results.map(({ entityId, entityType, name, workspaceRoot, workspaceName }) => ({
+      entityId,
+      entityType,
+      name,
+      workspaceRoot,
+      workspaceName,
+    })),
+    nextCursor,
+  };
+}
 
 export class WorkspaceSearchError extends Error {
   constructor(
