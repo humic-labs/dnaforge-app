@@ -58,6 +58,7 @@ interface SequenceCanvasProps {
   reservedViewportHeight?: number;
 
   scrollEndHeadroom?: number;
+  scrollEndCenterY?: number;
   config: WorkspaceEditorConfig;
   sequenceLength: number;
 
@@ -213,6 +214,7 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
   canvasSurfaceWidth,
   reservedViewportHeight,
   scrollEndHeadroom = 0,
+  scrollEndCenterY,
   config: partialConfig,
   geneticCode,
   geneticCodeBasis,
@@ -756,6 +758,7 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
         position: 'relative',
         width: layout.totalWidth,
         height: contentHeight + scrollEndHeadroom,
+        minHeight: scrollEndCenterY === undefined ? undefined : `calc(50% + ${scrollEndCenterY}px)`,
       }}
     >
       {renderError && (

@@ -89,15 +89,21 @@ async function readLooseFastaKind(
   async function read(): Promise<FastaKindReadAuthority | null> {
     const binding = source.db
       .prepare(
-        `SELECT e.id, e.workspace_id AS entity_workspace, f.workspace_id AS file_workspace
+        `SELECT e.id, e.type, e.workspace_id AS entity_workspace, f.workspace_id AS file_workspace
          FROM catalog_entity_files f LEFT JOIN catalog_entities e ON e.id = f.entity_id
          WHERE f.path = ? LIMIT 1`
       )
       .get(source.path) as
-      | { id: string | null; entity_workspace: number | null; file_workspace: number | null }
+      | {
+          id: string | null;
+          type: string | null;
+          entity_workspace: number | null;
+          file_workspace: number | null;
+        }
       | undefined;
     if (
       !binding ||
+      binding.type === 'file' ||
       (binding.id && binding.entity_workspace === null && binding.file_workspace === null)
     )
       return null;

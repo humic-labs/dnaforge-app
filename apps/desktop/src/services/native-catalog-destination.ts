@@ -261,6 +261,7 @@ export async function resolveNativeFastaSourceAuthority(
   const binding = await getCatalogFileForPath(path);
   if (!binding) return null;
   const entity = await getCatalogEntity(binding.entity_id);
+  if (entity?.type === 'file') return null;
   if (entity && binding.workspace_id === null && entity.workspace_id === null) return null;
   const workspaceRoot = await getWorkspaceRootById(binding.workspace_id);
   if (
