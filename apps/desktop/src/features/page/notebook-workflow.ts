@@ -48,6 +48,7 @@ interface Revision {
   id: string;
   version: number;
   state: 'editing' | 'saving' | 'failed' | 'committed' | 'retired';
+  nativeBaseline: { fingerprint: string | undefined } | null;
   action: WorkflowOperation;
   guard: Guard;
 }
@@ -137,6 +138,7 @@ export function captureNotebookDocumentUpdate(input: {
         key,
         version: 0,
         state: 'editing',
+        nativeBaseline: null,
       };
       source.revision = revision;
       retain(revision);
@@ -267,7 +269,12 @@ export function confirmNativeNotebookSave(
   captured: Pick<NotebookDocumentSnapshot, 'documentId' | 'revision'>,
   committed: Pick<
     NotebookDocumentSnapshot,
-    'documentId' | 'persistedRevision' | 'workspaceRoot' | 'path' | 'canonicalFingerprint'
+    | 'documentId'
+    | 'persistedRevision'
+    | 'workspaceRoot'
+    | 'path'
+    | 'canonicalFingerprint'
+    | 'publication'
   >,
   expectedFingerprint?: string
 ): void {
@@ -278,6 +285,9 @@ export function confirmNativeNotebookSave(
     observeNotebookSaveFailure(save);
     return;
   }
+  if (save && !save.revision.nativeBaseline) {
+    save.revision.nativeBaseline = { fingerprint: expectedFingerprint };
+  }
   confirmNotebookCommit(save, {
     workspaceRoot: committed.workspaceRoot,
     artifact: {
@@ -285,8 +295,8 @@ export function confirmNativeNotebookSave(
       fileKind: 'waypoint-notebook',
       authorityFingerprint: committed.canonicalFingerprint,
     },
-    projectionSettled: true,
-    expectedFingerprint,
+    projectionSettled: !committed.publication || committed.publication.status === 'settled',
+    expectedFingerprint: save?.revision.nativeBaseline?.fingerprint,
   });
 }
 
