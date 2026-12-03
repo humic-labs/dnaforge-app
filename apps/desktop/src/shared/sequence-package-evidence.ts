@@ -1,3 +1,4 @@
+import type { AlignmentSample } from './alignment-sample';
 import type { PairwiseSessionAlignmentResult } from '@waypoint/api-client/models';
 import type { SequencePackageEvidenceRun } from '../db/sequence-package';
 
@@ -25,7 +26,7 @@ export interface PrepareSequenceEvidenceRunRequest {
   sessionId: string;
   session: { name: string; mode: 'one-per-clone' | 'multi-per-clone'; createdAt: string };
   runId: string;
-  queries: Array<{ id: string; label: string; path: string }>;
+  queries: Array<{ id: string; label: string; sample?: AlignmentSample; path: string }>;
   mutationToken?: string;
 }
 
@@ -78,6 +79,7 @@ export interface FailSequenceEvidenceRunRequest {
 }
 
 export interface SequenceEvidenceTrackState {
+  sample?: AlignmentSample;
   queryId: string;
   label: string;
   alignment: {

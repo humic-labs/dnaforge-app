@@ -61,6 +61,38 @@ describe('read tracks in one ordered view', () => {
     layout = edit(layout, { type: 'ungroup', id: 'group-1' });
     expect(layout.rows).toEqual(['b', 'sanger-direct', 'c'].map((id) => ({ kind: 'track', id })));
   });
+  it('keeps each sample consensus ahead of its reads through a saved reorder and regrouping', () => {
+    const sample = { id: 'clone', label: 'Clone 10' };
+    const consensus = {
+      id: 'alignment-consensus-clone',
+      label: 'Consensus',
+      kind: 'alignment' as const,
+      alignedReference: 'A',
+      alignedQuery: 'A',
+      isConsensus: true as const,
+      sample,
+    };
+    const first = { ...lane('f'), sample };
+    const second = { ...lane('r'), sample };
+    const independent = lane('independent');
+    const lanes = [consensus, first, independent, second];
+    const group = {
+      kind: 'group',
+      id: 'alignment-sample:clone',
+      label: 'Clone 10',
+      trackIds: [consensus.id, 'f', 'r'],
+    };
+    const initial = resolve(lanes);
+    expect(initial.rows).toEqual([group, { kind: 'track', id: 'independent' }]);
+    const reordered = edit(initial, { type: 'move', id: 'r', groupId: group.id, beforeId: 'f' });
+    expect(resolve(lanes, reordered).rows[0]).toEqual({
+      ...group,
+      trackIds: [consensus.id, 'r', 'f'],
+    });
+    expect(resolve([first, second, independent], initial).rows).toEqual(
+      ['f', 'r', 'independent'].map((id) => ({ kind: 'track', id }))
+    );
+  });
   it('ignores invalid drops and retains track identity through gain changes', () => {
     const a = lane('a'),
       b = lane('b');

@@ -1,3 +1,4 @@
+import type { AlignmentSample } from '../../../shared/alignment-sample';
 import type { Genome } from '@waypoint/genome-renderer';
 import { applyAlignmentGaps, reverseComplement, type TraceData } from '@waypoint/sequence-utils';
 import type { CoordinateSpace } from '@waypoint/workspace-editor';
@@ -13,6 +14,9 @@ export interface SharedSequenceAxis {
 }
 
 export interface SharedAlignmentLane {
+  readonly sample?: AlignmentSample;
+  readonly isConsensus?: true;
+  readonly coveredColumns?: ReadonlyArray<{ readonly start: number; readonly end: number }>;
   readonly id: string;
   readonly kind: 'alignment';
   readonly label: string;
@@ -22,6 +26,7 @@ export interface SharedAlignmentLane {
 }
 
 export interface SharedSangerLane {
+  readonly sample?: AlignmentSample;
   readonly id: string;
   readonly kind: 'sanger';
   readonly label: string;
@@ -320,7 +325,15 @@ function includeInsertionColumns(
             },
           ]
         : [])
-    ).map((lane) => ({ ...lane, alignedReference, alignedQuery: expand(lane.alignedQuery) })),
+    ).map((lane: SharedAlignmentLane) => ({
+      ...lane,
+      alignedReference,
+      alignedQuery: expand(lane.alignedQuery),
+      coveredColumns: lane.coveredColumns?.map(({ start, end }) => ({
+        start: inputColumns[start],
+        end: inputColumns[end - 1] + 1,
+      })),
+    })),
   };
 }
 
@@ -385,7 +398,7 @@ export function buildSharedSequenceReadScene(
   };
   const lanes: SharedSequenceReadLane[] = [];
   if (gappedReference && gappedQuery) {
-    const visibleAlignmentLanes = alignmentLanes ?? [
+    const visibleAlignmentLanes: readonly SharedAlignmentLane[] = alignmentLanes ?? [
       {
         id: `alignment-query-${documentId}`,
         kind: 'alignment' as const,
@@ -401,10 +414,13 @@ export function buildSharedSequenceReadScene(
       ) {
         throw new Error(`Alignment row ${lane.label} does not match the shared reference columns`);
       }
-    }
-    lanes.push(...visibleAlignmentLanes);
-    for (const lane of alignmentLanes ?? []) {
-      if (lane.sanger) lanes.push(sangerLane(`sanger-${lane.id}`, lane.label, lane.sanger, axis));
+      lanes.push(lane);
+      if (lane.sanger) {
+        lanes.push({
+          ...sangerLane(`sanger-${lane.id}`, lane.label, lane.sanger, axis),
+          sample: lane.sample,
+        });
+      }
     }
   }
   if (directRead) {

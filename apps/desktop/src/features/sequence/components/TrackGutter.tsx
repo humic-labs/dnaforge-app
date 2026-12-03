@@ -16,7 +16,10 @@ import {
 } from 'react';
 
 import type { TrackPresentationDrag } from '@waypoint/genome-renderer/pure';
-import { UI_TRACK_GUTTER_BACKGROUND_CLASS, UI_READ_TRACK_GUTTER_CLASS } from '../../../components/ui/styles';
+import {
+  UI_TRACK_GUTTER_BACKGROUND_CLASS,
+  UI_READ_TRACK_GUTTER_CLASS,
+} from '../../../components/ui/styles';
 import { cn } from '../../../shared/lib/cn';
 import { Tooltip } from '../../../shared/components/Tooltip';
 import { safeFocus } from '../../../shared/utils/safeFocus';
@@ -1033,8 +1036,9 @@ export function TrackGutter({
       return null;
     }
     const trackId = row.trackId;
-    const candidates =
-      row.kind === 'group' ? movableRows.filter((peer) => !peer.groupId) : movableRows;
+    const candidates = movableRows.filter(
+      (peer) => row.reorderScope === peer.reorderScope && (row.kind !== 'group' || !peer.groupId)
+    );
     const index = candidates.findIndex((candidate) => candidate.trackId === trackId);
     const previous = index > 0 ? candidates[index - 1] : null;
     const next = index >= 0 && index < candidates.length - 1 ? candidates[index + 1] : null;

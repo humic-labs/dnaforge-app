@@ -11,6 +11,7 @@ export interface GutterRow {
   trackId?: string;
   bucket?: string;
   reorderable?: boolean;
+  reorderScope?: string;
   requestedHeightPx?: number;
   band?: LaneBand;
   color?: string;

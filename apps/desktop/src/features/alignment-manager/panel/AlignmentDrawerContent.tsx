@@ -11,7 +11,8 @@ import {
   useAlignmentManagerState,
   useAlignmentManagerActions,
 } from '../hooks/useAlignmentManagerState';
-import type { SessionMode, Mutation, VerificationTrack } from '../types';
+import { SampleFields, assignSamples } from './SampleFields';
+import type { AlignmentSample, SessionMode, Mutation, VerificationTrack } from '../types';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { debugLog } from '../../../utils/debug-log';
 import { SegmentedControl } from '../../../components/ui';
@@ -101,6 +102,13 @@ export function AlignmentDrawerContent({
     setAlignmentPanelOpen(documentId, true);
     return () => setAlignmentPanelOpen(documentId, false);
   }, [documentId, setAlignmentPanelOpen]);
+
+  const [sampleEditor, setSampleEditor] = useState<{
+    sessionId: string;
+    labels: Record<string, string>;
+  } | null>(null);
+  const [savingSamples, setSavingSamples] = useState(false);
+  const setTrackSamples = useVerificationStore((s) => s.setTrackSamples);
 
   const initialSelection = useRef(initialTrackViewAlignment);
   useEffect(() => {
@@ -299,7 +307,12 @@ export function AlignmentDrawerContent({
   );
 
   const handleInlineSubmit = useCallback(
-    async (name: string, mode: SessionMode, queryPaths: string[]) => {
+    async (
+      name: string,
+      mode: SessionMode,
+      queryPaths: string[],
+      samples?: ReadonlyMap<string, AlignmentSample>
+    ) => {
       if (!queryPaths.length) return;
 
       const sessionId = createSession(documentId, {
@@ -312,7 +325,8 @@ export function AlignmentDrawerContent({
 
       try {
         setAlignmentError(null);
-        await runSessionAlignments(documentId, sessionId, queryPaths);
+        if (samples?.size) await runSessionAlignments(documentId, sessionId, queryPaths, samples);
+        else await runSessionAlignments(documentId, sessionId, queryPaths);
         onTrackViewChange?.();
       } catch (err) {
         if (!(err instanceof PairwiseSessionOperationError && err.operationState === 'canceled')) {
@@ -528,9 +542,9 @@ export function AlignmentDrawerContent({
                 <span aria-hidden="true">{expandedReviewSources ? '▾' : '▸'}</span>
                 <span
                   className="truncate"
-                  title={`${activeSession?.name ?? 'Alignment'} · ${selectedTrack?.label ?? 'Choose clone'}`}
+                  title={`${activeSession?.name ?? 'Alignment'} · ${selectedTrack?.label ?? 'Choose read'}`}
                 >
-                  {activeSession?.name ?? 'Alignment'} · {selectedTrack?.label ?? 'Choose clone'}
+                  {activeSession?.name ?? 'Alignment'} · {selectedTrack?.label ?? 'Choose read'}
                 </span>
               </button>
             )}
@@ -610,17 +624,79 @@ export function AlignmentDrawerContent({
                 <>
                   <div className="px-4 py-2 bg-bg-subtle border-y border-border flex items-center justify-between">
                     <span className="text-xs font-semibold text-fg uppercase tracking-wide">
-                      Clones
+                      Reads
                     </span>
-                    {activeSession && (
-                      <span className="text-xs text-fg-muted">{activeSession.name}</span>
+                    {activeSession && activeSession.tracks.length > 1 && (
+                      <button
+                        type="button"
+                        className="rounded bg-bg px-2 py-1 text-xs"
+                        disabled={
+                          activeSession.archived ||
+                          activeSession.alignmentOperation?.status === 'active'
+                        }
+                        onClick={() => setSampleEditor({ sessionId: activeSession.id, labels: {} })}
+                      >
+                        Edit samples
+                      </button>
                     )}
                   </div>
 
+                  {activeSession && sampleEditor?.sessionId === activeSession.id && (
+                    <fieldset disabled={savingSamples} className="space-y-2 px-4 py-2">
+                      <SampleFields
+                        reads={activeSession.tracks}
+                        labels={sampleEditor.labels}
+                        onChange={(labels) =>
+                          setSampleEditor({ sessionId: activeSession.id, labels })
+                        }
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          className="rounded bg-bg-subtle px-2 py-1 text-xs"
+                          onClick={() => setSampleEditor(null)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded bg-accent px-2 py-1 text-xs text-white"
+                          disabled={
+                            savingSamples ||
+                            activeSession.archived ||
+                            activeSession.alignmentOperation?.status === 'active'
+                          }
+                          onClick={async () => {
+                            setSavingSamples(true);
+                            try {
+                              await setTrackSamples(
+                                documentId,
+                                activeSession.id,
+                                assignSamples(activeSession.tracks, sampleEditor.labels)
+                              );
+                              setSampleEditor(null);
+                              onTrackViewChange?.();
+                            } catch (error) {
+                              setAlignmentError(
+                                toUserMessage(
+                                  error,
+                                  'notice.sequencing-review-changes-could-not-be-saved-keep-this-entity-open-and'
+                                )
+                              );
+                            } finally {
+                              setSavingSamples(false);
+                            }
+                          }}
+                        >
+                          Save samples
+                        </button>
+                      </div>
+                    </fieldset>
+                  )}
                   {activeSession && activeSession.tracks.length > 0 ? (
                     <div
                       role="listbox"
-                      aria-label="Clones"
+                      aria-label="Reads"
                       className="max-h-40 shrink-0 overflow-y-auto"
                     >
                       {activeSession.tracks.map((track, index) => {
@@ -693,7 +769,7 @@ export function AlignmentDrawerContent({
                     </div>
                   ) : (
                     <div className="px-4 py-3 text-sm text-fg-muted">
-                      {activeSession ? 'No clones' : 'Select an alignment'}
+                      {activeSession ? 'No reads' : 'Select an alignment'}
                     </div>
                   )}
                 </>
@@ -769,7 +845,7 @@ export function AlignmentDrawerContent({
                       }
                     />
                   ) : (
-                    <div className="px-4 py-3 text-sm text-fg-muted">Select a clone</div>
+                    <div className="px-4 py-3 text-sm text-fg-muted">Select a read</div>
                   )}
                 </div>
               </div>

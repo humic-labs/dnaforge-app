@@ -35,6 +35,75 @@ export function stableReadTrackId(id: string): string {
   return id.startsWith('sanger-direct-') ? 'sanger-direct' : id;
 }
 
+const sampleGroupPrefix = 'alignment-sample:';
+
+export function isSampleGroup(id?: string): boolean {
+  return id?.startsWith(sampleGroupPrefix) ?? false;
+}
+
+function arrangeSampleRows(
+  rows: ReadTrackRow[],
+  lanes: readonly SharedSequenceReadLane[]
+): ReadTrackRow[] {
+  type Group = Extract<ReadTrackRow, { kind: 'group' }>;
+  const groups = new Map<string, Group>();
+  const parent = new Map<string, string>();
+  for (const lane of lanes) {
+    if (lane.kind !== 'alignment' || !lane.isConsensus || !lane.sample) continue;
+    const id = sampleGroupPrefix + lane.sample.id;
+    groups.set(id, { kind: 'group', id, label: lane.sample.label, trackIds: [lane.id] });
+    parent.set(lane.id, id);
+  }
+  if (!groups.size && !rows.some((row) => isSampleGroup(row.id))) return rows;
+  const members = new Map<string, Set<string>>();
+  for (const lane of lanes) {
+    if (!lane.sample || (lane.kind === 'alignment' && lane.isConsensus)) continue;
+    const id = sampleGroupPrefix + lane.sample.id;
+    if (!groups.has(id)) continue;
+    const key = stableReadTrackId(lane.id);
+    parent.set(key, id);
+    if (!members.has(id)) members.set(id, new Set());
+    members.get(id)!.add(key);
+  }
+  const result: ReadTrackRow[] = [];
+  const emitted = new Set<string>();
+  const savedGroups = new Map(
+    rows.filter((r): r is Group => r.kind === 'group').map((r) => [r.id, r])
+  );
+  const appendGroup = (id: string) => {
+    const group = groups.get(id);
+    if (!group || emitted.has(id)) return;
+    emitted.add(id);
+    const keys = members.get(id) ?? new Set<string>();
+    const saved = savedGroups.get(id)?.trackIds.filter((key) => keys.has(key)) ?? [];
+    result.push({ ...group, trackIds: [...group.trackIds, ...new Set([...saved, ...keys])] });
+  };
+  const appendTrack = (key: string) => {
+    const id = parent.get(key);
+    if (id) {
+      if (!savedGroups.has(id)) appendGroup(id);
+    } else if (!key.startsWith('alignment-consensus-')) {
+      result.push({ kind: 'track', id: key });
+    }
+  };
+  for (const row of rows) {
+    if (row.kind === 'track') appendTrack(row.id);
+    else if (isSampleGroup(row.id)) {
+      appendGroup(row.id);
+      for (const key of row.trackIds) {
+        if (parent.get(key) !== row.id) appendTrack(key);
+      }
+    } else {
+      result.push({ ...row, trackIds: row.trackIds.filter((key) => !parent.has(key)) });
+      for (const key of row.trackIds) {
+        const id = parent.get(key);
+        if (id && !savedGroups.has(id)) appendGroup(id);
+      }
+    }
+  }
+  return result;
+}
+
 export function resolveReadTrackLayout(
   lanes: readonly SharedSequenceReadLane[],
   saved?: ReadTrackLayout,
@@ -78,7 +147,7 @@ export function resolveReadTrackLayout(
       };
     }
   }
-  return { ...saved, version: 1, rows, tracks };
+  return { ...saved, version: 1, rows: arrangeSampleRows(rows, lanes), tracks };
 }
 
 function leafIds(rows: readonly ReadTrackRow[]): string[] {

@@ -1129,25 +1129,33 @@ export function SequenceTab({
     viewMode,
     selectedTrackId,
   ]);
-  const alignmentTraces = useAlignmentTraces(
-    filePath,
-    sequence?.sequence ?? '',
-    visibleAlignmentTracks
-  );
+  const projectionTracks =
+    activeSession?.tracks.some((track) => track.sample) && visibleAlignmentTracks.length
+      ? activeSession.tracks
+      : visibleAlignmentTracks;
+  const alignmentTraces = useAlignmentTraces(filePath, sequence?.sequence ?? '', projectionTracks);
   const alignmentProjection = useMemo(() => {
     return buildSharedAlignmentProjection(
       sequence?.sequence ?? '',
-      visibleAlignmentTracks.map((track) => ({
+      projectionTracks.map((track) => ({
         sanger: alignmentTraces.get(track.id),
         referenceOffset: track.alignment.referenceOffset,
         id: track.id,
         label: track.label,
+        sample: track.sample,
         alignedReference: track.alignment.alignedReference,
         alignedQuery: track.alignment.alignedQuery,
       })),
-      selectedTrackId
+      selectedTrackId,
+      new Set(visibleAlignmentTracks.map((track) => track.id))
     );
-  }, [alignmentTraces, visibleAlignmentTracks, selectedTrackId, sequence?.sequence]);
+  }, [
+    alignmentTraces,
+    projectionTracks,
+    visibleAlignmentTracks,
+    selectedTrackId,
+    sequence?.sequence,
+  ]);
 
   const coordinateSpace = useMemo((): CoordinateSpace | undefined => {
     if (alignmentProjection) return alignmentProjection.coordinateSpace;

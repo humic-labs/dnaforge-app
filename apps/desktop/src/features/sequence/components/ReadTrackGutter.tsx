@@ -8,6 +8,7 @@ import {
   type TrackMovePlacement,
 } from './TrackGutter';
 import { buildLaneGutterRows, type GutterRow } from './track-gutter-rows';
+import { isSampleGroup } from './read-track-presentation';
 import type {
   ReadTrackBinding,
   ReadTrackCommand,
@@ -216,9 +217,16 @@ export function ReadTrackGutter({
     const order: string[] = [];
     const append = (key: string, groupId?: string) => {
       const binding = lookup.get(key);
-      const row = binding && byId.get(binding.track.id);
+      if (!binding) return;
+      const row = byId.get(binding.track.id);
       if (row) {
-        rows.push({ ...row, trackId: key, groupId });
+        rows.push({
+          ...row,
+          trackId: key,
+          groupId,
+          reorderable: !(binding.data.kind === 'alignment' && binding.data.isConsensus),
+          reorderScope: isSampleGroup(groupId) ? groupId : undefined,
+        });
         order.push(key);
       }
     };
@@ -251,7 +259,9 @@ export function ReadTrackGutter({
     const sourceIsGroup = groups.some((g) => g.id === id);
     const destination = sourceIsGroup && parent ? parent.id : target;
     const insertInto =
-      !sourceIsGroup && side === 'after' ? groups.find((g) => g.id === destination) : undefined;
+      !sourceIsGroup && side === 'after'
+        ? groups.find((g) => g.id === destination && !isSampleGroup(g.id))
+        : undefined;
     if (insertInto)
       return { type: 'move', id, groupId: insertInto.id, beforeId: insertInto.trackIds[0] };
     const siblings = (
@@ -303,15 +313,17 @@ export function ReadTrackGutter({
           return (
             <>
               {!showInline && parameters}
-              <TrackGroupSettings
-                key={row.id}
-                id={row.trackId}
-                label={row.label}
-                group={row.groupId}
-                groups={groups}
-                isGroup={row.kind === 'group'}
-                onCommand={onCommand}
-              />
+              {!isSampleGroup(row.groupId) && !isSampleGroup(row.trackId) && (
+                <TrackGroupSettings
+                  key={row.id}
+                  id={row.trackId}
+                  label={row.label}
+                  group={row.groupId}
+                  groups={groups.filter((g) => !isSampleGroup(g.id))}
+                  isGroup={row.kind === 'group'}
+                  onCommand={onCommand}
+                />
+              )}
             </>
           );
         return showInline ? parameters : null;

@@ -20,6 +20,8 @@ Open a mixed-case reference with attached reads in the linear viewer. Zoom until
 8. Open two reads that extend different distances before reference base 1. At the start of the reference, compare the peaks and calls with the original chromatograms. Each read’s last upstream call should touch its first aligned call. Any unused columns should precede the shorter read. Select and copy across that boundary.
 9. Click **Align…** in the reference header. With two attached reads, both filenames should be checked. Run **Create & Align** with one read selected, then with both. Compare the completed results with the selected filenames. With no attached reads, **Align…** should open the file chooser.
 
+10. Open a reference with three read files. Choose **Align…**, assign two reads to the same sample, and leave the third separate. Run the alignment. Zoom in to individual bases. Check that the reference is first, that the grouped sample shows its consensus and both reads, and that the independent read appears once. Compare the copied consensus around a disagreement or insertion with the two member reads at those same columns. Reopen the reference and check the same sample names, membership and consensus.
+
 ## Evidence
 
 Record the drag, row switches and fresh drag. Save a screenshot at base zoom and record the column endpoints, target read and clipboard text for each row. Use a disposable copy when changing source case for the check.

@@ -22,6 +22,7 @@ export type SequenceReadTrackData =
       readonly label: string;
       readonly alignedReference: string;
       readonly alignedQuery: string;
+      readonly coveredColumns?: readonly { start: number; end: number }[];
     }
   | {
       readonly kind: 'sanger';
@@ -327,24 +328,33 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     counts: { baseGlyphs: number; mutationColumns: number }
   ): void {
     const pixelsPerBase = args.pathMapper.pixelsPerBp;
-    if (!args.pathMapper.sequenceVisible) {
-      state.marks.rect(0, 25, args.viewportWidthPx, 6).fill({ color: 0x8b5cf6, alpha: 0.55 });
-      return;
-    }
-    for (let column = bounds.start; column < bounds.end; column += 1) {
-      const query = data.alignedQuery[column] ?? '-';
-      const reference = data.alignedReference[column] ?? '-';
-      const x = args.pathMapper.bpLeftX(column);
-      if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
-      const changed = query.toUpperCase() !== reference.toUpperCase();
-      if (changed) {
-        state.marks
-          .rect(x, 19, Math.max(1, pixelsPerBase), 19)
-          .fill({ color: query === '-' || reference === '-' ? 0xf97316 : 0xef4444, alpha: 0.2 });
-        counts.mutationColumns += 1;
+    const spans = data.coveredColumns ?? [bounds];
+    for (const span of spans) {
+      const start = Math.max(span.start, bounds.start);
+      const end = Math.min(span.end, bounds.end);
+      if (start >= end) continue;
+      if (!args.pathMapper.sequenceVisible) {
+        const left = Math.max(0, args.pathMapper.bpLeftX(start));
+        const right = Math.min(args.viewportWidthPx, args.pathMapper.bpLeftX(end));
+        if (right > left)
+          state.marks.rect(left, 25, right - left, 6).fill({ color: 0x8b5cf6, alpha: 0.55 });
+        continue;
       }
-      drawBase(state, args, query, x + pixelsPerBase / 2, 29, changed ? 0xdc2626 : ink);
-      counts.baseGlyphs += 1;
+      for (let column = start; column < end; column += 1) {
+        const query = data.alignedQuery[column] ?? '-';
+        const reference = data.alignedReference[column] ?? '-';
+        const x = args.pathMapper.bpLeftX(column);
+        if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
+        const changed = query.toUpperCase() !== reference.toUpperCase();
+        if (changed) {
+          state.marks
+            .rect(x, 19, Math.max(1, pixelsPerBase), 19)
+            .fill({ color: query === '-' || reference === '-' ? 0xf97316 : 0xef4444, alpha: 0.2 });
+          counts.mutationColumns += 1;
+        }
+        drawBase(state, args, query, x + pixelsPerBase / 2, 29, changed ? 0xdc2626 : ink);
+        counts.baseGlyphs += 1;
+      }
     }
   }
 

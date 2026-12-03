@@ -46,7 +46,7 @@ const read: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {
 };
 
 function draw(
-  data: typeof read,
+  data: SequenceReadTrackData,
   scale: number,
   offset = 0,
   selectionSegments?: TrackPaintArgs['selectionSegments']
@@ -177,4 +177,17 @@ it('retains a visible called-base glyph as the first displayed column changes', 
   paintWindow(0, 2);
   expect(letter('a')).toBe(mixed);
   expect(mixed.visible).toBe(true);
+});
+
+it('draws only covered consensus columns at base and overview zoom', () => {
+  const data: SequenceReadTrackData = {
+    kind: 'alignment',
+    label: 'Consensus',
+    alignedReference: 'AACCGGTTAA',
+    alignedQuery: '---T-G----',
+    coveredColumns: [{ start: 3, end: 6 }],
+  };
+  const bases = draw(data, 8);
+  expect(bases.diagnostics).toMatchObject({ baseGlyphs: 3, mutationColumns: 2 });
+  expect(draw(data, 1).markRect.mock.calls).toEqual([[3, 25, 3, 6]]);
 });

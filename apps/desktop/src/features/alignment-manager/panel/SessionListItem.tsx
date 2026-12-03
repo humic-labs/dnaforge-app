@@ -42,7 +42,9 @@ export function SessionListItem({
     [...session.tracks, ...(session.historicalTracks ?? [])].some((track) =>
       Boolean(track.evidenceRunId)
     );
-  const modeLabel = session.mode === 'one-per-clone' ? '1/clone' : 'multi/clone';
+  const sampleCount = new Set(
+    session.tracks.map((track) => (track.sample ? 'sample:' + track.sample.id : 'read:' + track.id))
+  ).size;
 
   if (isConfirmingDelete) {
     return (
@@ -110,7 +112,8 @@ export function SessionListItem({
           )}
         </div>
         <div className="text-xs text-fg-muted">
-          {session.tracks.length} clone{session.tracks.length !== 1 ? 's' : ''} • {modeLabel}
+          {sampleCount} sample{sampleCount === 1 ? '' : 's'} · {session.tracks.length} read
+          {session.tracks.length === 1 ? '' : 's'}
         </div>
         {session.alignmentOperation?.attachmentError && (
           <p

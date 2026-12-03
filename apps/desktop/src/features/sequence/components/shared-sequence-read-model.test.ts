@@ -61,6 +61,33 @@ describe('shared sequence/read scene', () => {
     ]);
   });
 
+  it('keeps consensus and both individual chromatograms in the same sample on one axis', () => {
+    const sample = { id: 'clone', label: 'My sample' };
+    const projection = buildSharedAlignmentProjection(
+      'ACGT',
+      ['f', 'r'].map((id) => ({
+        id,
+        label: id,
+        alignedReference: 'ACGT',
+        alignedQuery: 'ACGT',
+        sample,
+        sanger: { trace, sequence: 'ACGT', totalColumns: 4 },
+      }))
+    )!;
+    const scene = buildSharedSequenceReadScene({
+      documentId: 'doc',
+      genome: genome(),
+      alignmentLanes: projection.lanes,
+      coordinateSpace: projection.coordinateSpace,
+    });
+    expect(scene.lanes.filter((lane) => lane.kind === 'sanger')).toEqual(
+      ['f', 'r'].map((label) =>
+        expect.objectContaining({ sample, label, trace, baseToColumn: [0, 1, 2, 3] })
+      )
+    );
+    expect(scene.lanes[0]).toMatchObject({ sample, isConsensus: true, alignedQuery: 'ACGT' });
+  });
+
   it('retains source case when aligning against a normalized reference', () => {
     const projection = buildSharedAlignmentProjection('aCgT', [
       { id: 'r', label: 'r', alignedReference: 'AC-GT', alignedQuery: 'aTtgT' },

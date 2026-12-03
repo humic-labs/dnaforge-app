@@ -5,6 +5,7 @@ import { resetAlignmentAutoLoadRegistryForTests } from '../panel/alignment-auto-
 import type {
   ReferenceVerificationState,
   VerificationSession,
+  AlignmentSample,
   AggregatedMutation,
   SessionViewPreferences,
 } from '../types';
@@ -12,7 +13,16 @@ import type {
 const mockSetActiveSession = vi.fn();
 const mockSetSessionViewPreferences = vi.fn();
 const mockCreateSession = vi.fn(() => 'new-session-id');
-const mockRunSessionAlignments = vi.fn(() => Promise.resolve());
+const mockRunSessionAlignments = vi
+  .fn<
+    (
+      documentId: string,
+      sessionId: string,
+      paths: string[],
+      samples?: ReadonlyMap<string, AlignmentSample>
+    ) => Promise<void>
+  >()
+  .mockResolvedValue(undefined);
 const mockEnrichSessionMutations = vi.fn(() => Promise.resolve());
 const mockLoadSidecar = vi.fn(() => Promise.resolve(false));
 const mockRegisterReferenceSource = vi.fn();
@@ -372,12 +382,12 @@ describe('AlignmentDrawerContent', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(toggle).toHaveTextContent('Cloning Run 1');
       expect(toggle).toHaveTextContent('clone1');
-      expect(screen.queryByRole('listbox', { name: 'Clones' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('listbox', { name: 'Reads' })).not.toBeInTheDocument();
       fireEvent.click(toggle);
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByRole('listbox', { name: 'Clones' })).toBeVisible();
+      expect(screen.getByRole('listbox', { name: 'Reads' })).toBeVisible();
       fireEvent.click(toggle);
-      expect(screen.queryByRole('listbox', { name: 'Clones' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('listbox', { name: 'Reads' })).not.toBeInTheDocument();
     });
 
     it('displays session name', () => {
@@ -393,7 +403,7 @@ describe('AlignmentDrawerContent', () => {
       expect(matches.length).toBeGreaterThanOrEqual(1);
     });
 
-    it('displays session mode label', () => {
+    it('displays the number of samples and individual reads', () => {
       render(
         <AlignmentDrawerContent
           documentId={documentId}
@@ -402,7 +412,7 @@ describe('AlignmentDrawerContent', () => {
         />
       );
 
-      expect(screen.getByText(/1\/clone/)).toBeInTheDocument();
+      expect(screen.getByText(/2 samples · 2 reads/)).toBeInTheDocument();
     });
 
     it('does not duplicate in-flight enrichment when the active session switches A to B to A', async () => {
@@ -810,6 +820,42 @@ describe('AlignmentDrawerContent', () => {
       ]);
 
       expect(onClearPendingFiles).toHaveBeenCalledTimes(1);
+    });
+
+    it('aligns two reads assigned to one sample alongside an independent read', async () => {
+      const pendingFiles = ['F.ab1', 'R.ab1', 'third.fa'].map((name) => ({
+        name,
+        path: '/reads/' + name,
+      }));
+      render(
+        <AlignmentDrawerContent
+          documentId={documentId}
+          sourcePath={referencePath}
+          referenceName={referenceName}
+          pendingFiles={pendingFiles}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Group reads by sample' }));
+      for (const name of ['F.ab1', 'R.ab1']) {
+        fireEvent.change(screen.getByRole('combobox', { name: 'Sample for ' + name }), {
+          target: { value: 'Clone 10' },
+        });
+      }
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /create & align/i }));
+      });
+      const samples = new Map([
+        ['/reads/F.ab1', { id: expect.any(String), label: 'Clone 10' }],
+        ['/reads/R.ab1', { id: expect.any(String), label: 'Clone 10' }],
+      ]);
+      expect(mockRunSessionAlignments).toHaveBeenCalledWith(
+        documentId,
+        'new-session-id',
+        pendingFiles.map((f) => f.path),
+        samples
+      );
+      const assigned = mockRunSessionAlignments.mock.lastCall?.[3];
+      expect(assigned?.get('/reads/F.ab1')?.id).toBe(assigned?.get('/reads/R.ab1')?.id);
     });
 
     it('submits only the checked read and requires at least one read', async () => {
