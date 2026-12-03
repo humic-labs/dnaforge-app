@@ -321,6 +321,7 @@ export function floatingLabelOutwardAnchor(
 }
 
 const OBSTACLE_BUCKET_PX = 64;
+const MAX_PLACED_LABEL_ROWS = 32;
 const MAX_REPAIR_ANCHOR_DISTANCE_PX =
   FLOATING_LABEL_MAX_LEADER_PX + FLOATING_LABEL_TEXT_GAP_PX + FLOATING_LABEL_TERMINAL_TICK_PX;
 
@@ -1289,7 +1290,10 @@ export function planFloatingAnnotationLabels(
     break;
   }
   const obstacleBuckets = bucketObstaclesByX(obstacles, viewport);
-  const placedBuckets = new Map<number, FloatingAnnotationLabelObstacle[]>();
+  const rowHeight = Math.max(OBSTACLE_BUCKET_PX, viewport.height / MAX_PLACED_LABEL_ROWS);
+  const placedRow = (y: number): number =>
+    Math.max(0, Math.min(MAX_PLACED_LABEL_ROWS - 1, Math.floor(y / rowHeight)));
+  const placedRows: Map<number, FloatingAnnotationLabelObstacle[]>[] = [];
   const decisionByIndex = new Array<FloatingAnnotationLabelDecision>(ordered.length);
 
   const attempt = (
@@ -1333,14 +1337,20 @@ export function planFloatingAnnotationLabels(
     const lastBucket = Math.floor(bounds.xMax / OBSTACLE_BUCKET_PX);
     let blockers: Set<string> | null = null;
     if (!outsideRunway) {
-      for (let bucket = firstBucket; bucket <= lastBucket; bucket += 1) {
-        const placed = placedBuckets.get(bucket);
-        if (!placed) continue;
-        for (const obstacle of placed) {
-          if (bucket !== firstBucket && obstacle.xMin < bucket * OBSTACLE_BUCKET_PX) continue;
-          if (!overlaps(bounds, obstacle)) continue;
-          if (!assigned) return null;
-          (blockers ??= new Set()).add(obstacle.owner);
+      const firstRow = placedRow(bounds.yMin);
+      const lastRow = placedRow(bounds.yMax);
+      for (let row = firstRow; row <= lastRow; row += 1) {
+        const columns = placedRows[row];
+        if (!columns) continue;
+        for (let bucket = firstBucket; bucket <= lastBucket; bucket += 1) {
+          const placed = columns.get(bucket);
+          if (!placed) continue;
+          for (const obstacle of placed) {
+            if (bucket !== firstBucket && obstacle.xMin < bucket * OBSTACLE_BUCKET_PX) continue;
+            if (!overlaps(bounds, obstacle)) continue;
+            if (!assigned) return null;
+            (blockers ??= new Set()).add(obstacle.owner);
+          }
         }
       }
     }
@@ -1384,13 +1394,18 @@ export function planFloatingAnnotationLabels(
     const obstacle = { ...chosen.bounds, owner: `label:${candidate.featureId}` };
     const firstBucket = Math.floor(obstacle.xMin / OBSTACLE_BUCKET_PX);
     const lastBucket = Math.floor(obstacle.xMax / OBSTACLE_BUCKET_PX);
-    for (let bucket = firstBucket; bucket <= lastBucket; bucket += 1) {
-      let members = placedBuckets.get(bucket);
-      if (!members) {
-        members = [];
-        placedBuckets.set(bucket, members);
+    const firstRow = placedRow(obstacle.yMin);
+    const lastRow = placedRow(obstacle.yMax);
+    for (let row = firstRow; row <= lastRow; row += 1) {
+      const columns = (placedRows[row] ??= new Map());
+      for (let bucket = firstBucket; bucket <= lastBucket; bucket += 1) {
+        let members = columns.get(bucket);
+        if (!members) {
+          members = [];
+          columns.set(bucket, members);
+        }
+        members.push(obstacle);
       }
-      members.push(obstacle);
     }
   };
 
