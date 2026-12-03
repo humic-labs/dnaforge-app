@@ -5,30 +5,52 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTestDb } from './__tests__/test-db';
 import {
+  acquireWorkspaceSyncDatabaseFence,
   assertRendererDatabaseStatementAllowed,
   trackRendererWorkspaceMutation,
   withWorkspaceSyncDatabaseFence,
 } from './workspace-sync-database-fence';
+import { withKnownWorkspacePathsMutationAcrossWorkspaces } from './workspace-sync-mutation-lease';
 import { ensureSchema } from './schema';
 import { recoverLegacyPrimerLibraryInMain } from './legacy-primer-library-recovery';
 import { parsePrimerArtifact } from '../shared/primers/primer-artifact';
+import { readPrimerById } from '../shared/primer-artifacts/primer-repository';
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
   ipcMain: { handle: vi.fn() },
   dialog: { showErrorBox: vi.fn() },
 }));
+vi.mock('./workspace-sync-database-fence', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./workspace-sync-database-fence')>();
+  return {
+    ...actual,
+    acquireWorkspaceSyncDatabaseFence: vi.fn(actual.acquireWorkspaceSyncDatabaseFence),
+    withWorkspaceSyncDatabaseFence: vi.fn(actual.withWorkspaceSyncDatabaseFence),
+  };
+});
+vi.mock('./workspace-sync-mutation-lease', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./workspace-sync-mutation-lease')>();
+  return {
+    ...actual,
+    withKnownWorkspacePathsMutationAcrossWorkspaces: vi.fn(
+      actual.withKnownWorkspacePathsMutationAcrossWorkspaces
+    ),
+  };
+});
+vi.mock('../shared/primer-artifacts/primer-repository', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../shared/primer-artifacts/primer-repository')>();
+  return { ...actual, readPrimerById: vi.fn(actual.readPrimerById) };
+});
 let db: ReturnType<typeof createTestDb>;
 let directory: string;
 const sequence = 'ACGTTGCAAGTCCTGATCGATAGCTAGC';
-beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'primer-portable-recovery-'));
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+const insertLegacyPrimers = (from: number, to: number) => {
   const insert = db.prepare(
     'INSERT INTO primers (id,name,sequence,length,tm,gc_percent,origin,status,notes,vendor,stock_location,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
   );
-  for (let index = 0; index < 3; index++)
+  for (let index = from; index < to; index++)
     insert.run(
       `00000000-0000-4000-9000-${String(index).padStart(12, '0')}`,
       index === 0 ? 'POP5_R' : `Legacy ${index}`,
@@ -44,6 +66,12 @@ beforeEach(async () => {
       1_600_000_000_000,
       1_600_000_010_000
     );
+};
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'primer-portable-recovery-'));
+  db = createTestDb();
+  ensureSchema(db, ':memory:');
+  insertLegacyPrimers(0, 3);
 });
 afterEach(async () => {
   db.close();
@@ -99,6 +127,56 @@ it('keeps the database available through all steps of a foreground workspace mut
   });
   await foreground;
   expect(result).toMatchObject({ status: 'complete', recovered: 3 });
+});
+
+it('saves and later re-verifies a whole library under one project lease and database fence', async () => {
+  insertLegacyPrimers(3, 20);
+  vi.mocked(withKnownWorkspacePathsMutationAcrossWorkspaces).mockClear();
+  vi.mocked(withWorkspaceSyncDatabaseFence).mockClear();
+  expect(await recover()).toMatchObject({ status: 'complete', total: 20, recovered: 20 });
+  expect(withKnownWorkspacePathsMutationAcrossWorkspaces).toHaveBeenCalledTimes(1);
+  expect(withWorkspaceSyncDatabaseFence).toHaveBeenCalledTimes(1);
+
+  vi.mocked(acquireWorkspaceSyncDatabaseFence).mockClear();
+  vi.mocked(withKnownWorkspacePathsMutationAcrossWorkspaces).mockClear();
+  vi.mocked(withWorkspaceSyncDatabaseFence).mockClear();
+  vi.mocked(readPrimerById).mockClear();
+  expect(await recover()).toMatchObject({
+    status: 'complete',
+    total: 20,
+    recovered: 20,
+    errors: [],
+  });
+  expect(readPrimerById).toHaveBeenCalledTimes(20);
+  expect(acquireWorkspaceSyncDatabaseFence).toHaveBeenCalledTimes(1);
+  expect(withKnownWorkspacePathsMutationAcrossWorkspaces).toHaveBeenCalledTimes(1);
+  expect(withWorkspaceSyncDatabaseFence).toHaveBeenCalledTimes(1);
+});
+
+it('lets waiting database work in after a bounded batch of re-verified primers', async () => {
+  insertLegacyPrimers(3, 20);
+  expect(await recover()).toMatchObject({ status: 'complete', recovered: 20 });
+  const fence = vi.mocked(withWorkspaceSyncDatabaseFence);
+  const { withWorkspaceSyncDatabaseFence: actualFence } = await vi.importActual<
+    typeof import('./workspace-sync-database-fence')
+  >('./workspace-sync-database-fence');
+  let verifiedBeforeWaitingWork: Promise<number> | undefined;
+  fence.mockClear();
+  vi.mocked(readPrimerById).mockClear();
+  fence.mockImplementationOnce((database, operation) =>
+    actualFence(database, (release) => {
+      verifiedBeforeWaitingWork = actualFence(
+        database,
+        async () => vi.mocked(readPrimerById).mock.calls.length
+      );
+      return operation(release);
+    })
+  );
+  expect(await recover()).toMatchObject({ status: 'complete', total: 20, recovered: 20 });
+  const verified = await verifiedBeforeWaitingWork;
+  expect(verified).toBeGreaterThan(1);
+  expect(verified).toBeLessThan(20);
+  expect(fence).toHaveBeenCalledTimes(2);
 });
 
 it('preserves a recovery journal changed by foreground work between publications', async () => {
