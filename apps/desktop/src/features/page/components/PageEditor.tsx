@@ -38,7 +38,7 @@ import {
 } from '../embeds/table/notebook-observation';
 import { useNotebookEditorHydration } from '../hooks/useNotebookEditorHydration';
 import { captureNotebookDocumentUpdate, retireNotebookDocumentSource } from '../notebook-workflow';
-import { useNotebookFileWatcher } from '../hooks/useNotebookFileWatcher';
+import { usePageNotebookFileWatcher } from '../hooks/usePageNotebookFileWatcher';
 import { isExternalConflictError } from '../notebook-external-conflict';
 import { useSmoothVerticalScroll } from '../hooks/useSmoothVerticalScroll';
 import { useCanvasStore } from '../../canvas/store';
@@ -293,11 +293,11 @@ function PageEditorInner({
   const discardPendingChangesRef = useRef<(() => void) | null>(null);
   const tableSourceOwnerRef = useRef<Parameters<typeof retireTableNotebookSource>[0]>(null);
 
-  const notebookWatcher = useNotebookFileWatcher({
+  const notebookWatcher = usePageNotebookFileWatcher({
     pageId,
     workspaceRoot: referenceContext?.owningRoot ?? null,
     isDirty: isPageDirty,
-    enabled: !nativeNotebook,
+    nativeNotebook,
     onReload: (content) => {
       retireTableNotebookSource(tableSourceOwnerRef.current);
       retireNotebookDocumentSource(tableSourceOwnerRef.current, 'discarded');
@@ -648,14 +648,12 @@ function PageEditorInner({
             </Button>
           </div>
         )}
-        {!nativeNotebook && (
-          <NotebookSyncStatus
-            state={notebookWatcher.state}
-            onReload={notebookWatcher.acceptExternalChange}
-            onRetry={notebookWatcher.retryExternalReload}
-            onKeepLocal={notebookWatcher.dismissExternalChange}
-          />
-        )}
+        <NotebookSyncStatus
+          state={notebookWatcher.state}
+          onReload={notebookWatcher.acceptExternalChange}
+          onRetry={notebookWatcher.retryExternalReload}
+          onKeepLocal={notebookWatcher.dismissExternalChange}
+        />
       </div>
 
       {}
