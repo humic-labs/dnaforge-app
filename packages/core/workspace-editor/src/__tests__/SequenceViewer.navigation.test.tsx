@@ -366,6 +366,64 @@ describe('SequenceViewer controlled navigation', () => {
     expect(scrollContainer.scrollTop).toBeGreaterThan(0);
   });
 
+  it.each([
+    ['floors', Math.floor],
+    ['rounds', Math.round],
+  ])(
+    'reports base 1, not the last base, after centring a circular origin when the scroller %s to whole pixels',
+    async (_rule, snap) => {
+      viewportWidth = 700;
+      viewportHeight = 517;
+      const offsets = new WeakMap<HTMLElement, number>();
+      Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return offsets.get(this) ?? 0;
+        },
+        set(this: HTMLElement, top: number) {
+          offsets.set(this, Math.max(0, snap(top)));
+        },
+      });
+      try {
+        const plasmid = parseGenBankFull(
+          readFileSync(
+            join(__dirname, '../../../../../test-fixtures/sequences/circular/pUC19.gb'),
+            'utf8'
+          )
+        );
+        const zoomLevel = 90.9;
+        const config = computeScaledConfig(DEFAULT_EDITOR_CONFIG, zoomLevel);
+        const onViewportChange = vi.fn<(range: ViewportRange) => void>();
+        const onComplete = vi.fn();
+        const renderAt = (position: number) => (
+          <SequenceViewer
+            sequence={plasmid}
+            zoomLevel={zoomLevel}
+            config={config}
+            initialContainerWidth={viewportWidth}
+            viewportHeightHint={viewportHeight}
+            scrollToPosition={position}
+            scrollAnimate={false}
+            onScrollToPositionComplete={onComplete}
+            onViewportChange={onViewportChange}
+          />
+        );
+        const { rerender, container } = render(renderAt(500));
+        await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+
+        rerender(renderAt(1));
+        await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(2));
+        const scroller = container.querySelector<HTMLElement>(
+          '[data-testid="sequence-scroll-container"]'
+        )!;
+        expect(scroller.scrollTop).toBeGreaterThan(0);
+        expect(onViewportChange.mock.calls.at(-1)?.[0].centerColumn).toBe(0);
+      } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop');
+      }
+    }
+  );
+
   it('acknowledges an instant jump once and does not replay it on a layout change', async () => {
     const onComplete = vi.fn();
     const { rerender, container } = render(

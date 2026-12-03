@@ -37,7 +37,7 @@ import {
 } from './screen-track-morph';
 import { computeLineTrackPositions, lineTrackBoundaries } from './line-track-layout';
 import { linearScrollEndGeometry, offsetLayoutViewport } from './linear-scroll-headroom';
-import { useScrollCoordinator } from './use-scroll-coordinator';
+import { ensureScrollTopReaches, useScrollCoordinator } from './use-scroll-coordinator';
 import type { ScrollPlacement } from './use-scroll-coordinator';
 import { computeCircularVirtualRowCount } from './circular-buffer-rows';
 import { useEditorState, hasUncommittedSequenceEdits } from './hooks/useEditorState';
@@ -3314,6 +3314,7 @@ function WorkspaceEditorInner(
 
         if (!options?.animate) {
           container.scrollTo({ top: targetScroll, behavior: 'instant' });
+          ensureScrollTopReaches(container, targetScroll);
           if (!hasCircularScrollBuffers(layout)) {
             const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
             for (let i = 0; i < 2; i += 1) {
@@ -3352,6 +3353,7 @@ function WorkspaceEditorInner(
         const startScroll = container.scrollTop;
         const distance = targetScroll - startScroll;
         if (Math.abs(distance) < 0.5) {
+          ensureScrollTopReaches(container, targetScroll);
           onComplete?.();
           return;
         }
@@ -3379,6 +3381,7 @@ function WorkspaceEditorInner(
           if (scrollAnimationDestinationRef.current !== destination) return;
           destination.cancel();
           container.scrollTop = targetScroll;
+          ensureScrollTopReaches(container, targetScroll);
           handleViewportScroll(container.scrollTop, container.clientHeight, container.scrollHeight);
           if (scrollAnimationDestinationRef.current !== destination) return;
           scrollAnimationDestinationRef.current = null;
