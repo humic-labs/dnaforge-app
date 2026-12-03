@@ -50,8 +50,18 @@ export function dispatchNativeWheel(
     cancelable: true,
   });
   Object.defineProperty(event, 'timeStamp', { value: fixture.time });
-  fixture.emit({ ...packet, timestamp: view.performance.timeOrigin + event.timeStamp });
-  target.dispatchEvent(event);
+  const readWallClock = Date.now;
+  const wallClock = readWallClock();
+  Date.now = () => wallClock;
+  try {
+    fixture.emit({
+      ...packet,
+      timestamp: wallClock + 0.5 - (view.performance.now() - event.timeStamp),
+    });
+    target.dispatchEvent(event);
+  } finally {
+    Date.now = readWallClock;
+  }
   dispose?.();
   return true;
 }
