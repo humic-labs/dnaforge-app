@@ -55,6 +55,10 @@ function annotatedReferenceMatcher(entries: readonly Dirent[]): (name: string) =
   return (name) => isFastaSource(name) && annotationStems.has(basename(name, extname(name)));
 }
 
+function isRetainedRootDirectory(name: string): boolean {
+  return name === 'compute' || name === 'test-fixtures' || isRecoveredComputeResultDirectory(name);
+}
+
 const MAX_DEPTH = 40;
 const MAX_REMEMBERED_REFUSALS = 10_000;
 
@@ -324,6 +328,11 @@ export async function convertLooseSequenceFile(
       reason: 'This is not a DNA sequence file type.',
       disposition: 'source-only',
     };
+  }
+  if (options.automatic) {
+    const segments = relative(rootDir, sourcePath).split(sep);
+    if (segments.length > 1 && isRetainedRootDirectory(segments[0]))
+      return { converted: false, packageRoots: [], reason: null, disposition: 'source-only' };
   }
   const protectedPaths = options.automatic
     ? [...(options.protectedPaths ?? []), ...(await declaredNativeMigrationPaths(rootDir))]
@@ -631,13 +640,7 @@ async function collectConstructFiles(
           await recoverInterruptedConversion(join(dirPath, entry.name), isAnnotatedReference);
           continue;
         }
-        if (
-          depth === 0 &&
-          (entry.name === 'compute' ||
-            entry.name === 'test-fixtures' ||
-            isRecoveredComputeResultDirectory(entry.name))
-        )
-          continue;
+        if (depth === 0 && isRetainedRootDirectory(entry.name)) continue;
         if (EXCLUDED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
         await walk(join(dirPath, entry.name), depth + 1);
         continue;
