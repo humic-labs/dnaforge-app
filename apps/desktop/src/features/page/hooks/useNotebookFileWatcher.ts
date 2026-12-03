@@ -29,6 +29,7 @@ interface UseNotebookFileWatcherInput {
   workspaceRoot: string | null;
   isDirty: boolean;
   enabled?: boolean;
+  reloadOnOpen?: boolean;
   onReload?: (content: JSONContent) => void;
   onKeepLocal?: (expectedCanonicalFingerprint: string) => Promise<void>;
 }
@@ -70,6 +71,7 @@ export function useNotebookFileWatcher({
   workspaceRoot,
   isDirty,
   enabled = true,
+  reloadOnOpen = true,
   onReload,
   onKeepLocal,
 }: UseNotebookFileWatcherInput): NotebookFileWatcherResult {
@@ -92,20 +94,20 @@ export function useNotebookFileWatcher({
   const generationRef = useRef(0);
   const localEditGenerationRef = useRef(0);
   const reloadQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const reloadOnOpenRef = useRef(reloadOnOpen);
+  const reinspectPendingRef = useRef<(() => void) | null>(null);
   const subscribeGeneration = useCallback(
     (listener: () => void) => (enabled ? subscribeToReferenceGeneration(listener) : () => {}),
     [enabled]
   );
-  const catalogGeneration = useSyncExternalStore(
-    subscribeGeneration,
-    getReferenceGeneration
-  );
+  const catalogGeneration = useSyncExternalStore(subscribeGeneration, getReferenceGeneration);
   const lastCheckedGenerationRef = useRef(catalogGeneration);
   const wasEnabledRef = useRef(enabled);
   isDirtyRef.current = isDirty;
   onReloadRef.current = onReload;
   onKeepLocalRef.current = onKeepLocal;
   workspaceRootRef.current = workspaceRoot;
+  reloadOnOpenRef.current = reloadOnOpen;
 
   useEffect(() => {
     if (!enabled) return;
@@ -129,6 +131,7 @@ export function useNotebookFileWatcher({
           current?.packageRoot === nextTarget?.packageRoot &&
           current?.markdownPath === nextTarget?.markdownPath
         ) {
+          reinspectPendingRef.current?.();
           return;
         }
         prefetchedTargetRef.current = { pageId, target: nextTarget };
@@ -305,6 +308,22 @@ export function useNotebookFileWatcher({
       console.warn(`[useNotebookFileWatcher] Notebook ${stage} failed:`, error);
       reportReloadFailure(error, stage);
     };
+    let latestInspection = 0;
+    let pendingInspections = 0;
+    const inspectExternalChange = () => {
+      const inspection = ++latestInspection;
+      pendingInspections++;
+      void inspectDiskChange()
+        .catch((error) => {
+          if (inspection === latestInspection) notifyFailure(error, 'external-change');
+        })
+        .finally(() => {
+          pendingInspections--;
+        });
+    };
+    const reinspectPendingExternalChange = () => {
+      if (pendingInspections > 0) inspectExternalChange();
+    };
     void (async () => {
       const prefetched =
         prefetchedTargetRef.current?.pageId === pageId ? prefetchedTargetRef.current : null;
@@ -317,17 +336,19 @@ export function useNotebookFileWatcher({
       await watchRegistration;
       if (!isCurrent()) return;
       watchReady.current = true;
+      reinspectPendingRef.current = reinspectPendingExternalChange;
       const fingerprint = await readFingerprint();
       if (!isCurrent()) return;
       baselineFingerprintRef.current = fingerprint;
-      if (!isDirtyRef.current) await reloadFromDisk();
-      else if (reloadFailureOperationRef.current) await inspectDiskChange(true);
+      if (!isDirtyRef.current) {
+        if (reloadOnOpenRef.current || reloadFailureOperationRef.current) await reloadFromDisk();
+      } else if (reloadFailureOperationRef.current) await inspectDiskChange(true);
     })().catch((error) => notifyFailure(error, watchReady.current ? 'reload' : 'watch'));
 
     const unsubscribe = platform().on('file-changed', (...args: unknown[]) => {
       const changedPath = args[0];
       if (!isCurrent() || typeof changedPath !== 'string' || changedPath !== watchedPath) return;
-      void inspectDiskChange().catch((error) => notifyFailure(error, 'external-change'));
+      inspectExternalChange();
     });
 
     function dispose() {
@@ -335,6 +356,8 @@ export function useNotebookFileWatcher({
       disposed = true;
       generationRef.current++;
       watchReady.current = false;
+      if (reinspectPendingRef.current === reinspectPendingExternalChange)
+        reinspectPendingRef.current = null;
       targetRef.current = null;
       baselineFingerprintRef.current = undefined;
       conflictFingerprintRef.current = undefined;

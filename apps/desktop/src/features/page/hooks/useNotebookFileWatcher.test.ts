@@ -693,6 +693,66 @@ describe('useNotebookFileWatcher', () => {
     }
   );
 
+  it('keeps a superseded outside-edit read failure from displacing the reconciled notebook', async () => {
+    const onReload = vi.fn();
+    const { result } = renderHook(() =>
+      useNotebookFileWatcher({
+        pageId: 'page-1',
+        workspaceRoot: '/workspace',
+        isDirty: false,
+        onReload,
+      })
+    );
+    await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
+    const retired = Promise.withResolvers<string>();
+    readTextFile.mockReturnValueOnce(retired.promise);
+    act(() => listeners.forEach((listener) => listener('/workspace/Notebook/Notebook.md')));
+
+    markdown = 'reconciled markdown';
+    resolveArtifactFile.mockResolvedValue(resolvedNotebook(markdown, markdown));
+    act(() => bumpReferenceGeneration());
+    await waitFor(() =>
+      expect(onReload).toHaveBeenLastCalledWith(notebookContent('reconciled markdown'))
+    );
+    trackRendererEvent.mockClear();
+
+    await act(async () => {
+      retired.reject(new Error('Retired notebook read failed'));
+      await retired.promise.catch(() => undefined);
+    });
+
+    expect(result.current.state).toBe('current');
+    expect(result.current.expectedCanonicalFingerprint()).toBe(
+      contentFingerprint('reconciled markdown')
+    );
+    expect(trackRendererEvent).not.toHaveBeenCalled();
+    expect(watchFile).toHaveBeenCalledOnce();
+  });
+
+  it('does not reread the notebook on a reconcile without a pending outside-edit check', async () => {
+    const onReload = vi.fn();
+    renderHook(() =>
+      useNotebookFileWatcher({
+        pageId: 'page-1',
+        workspaceRoot: '/workspace',
+        isDirty: false,
+        onReload,
+      })
+    );
+    await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
+    readTextFile.mockClear();
+    getCurrentCatalogFileForEntity.mockClear();
+
+    act(() => bumpReferenceGeneration());
+
+    await waitFor(() => expect(getCurrentCatalogFileForEntity).toHaveBeenCalledOnce());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(readTextFile).not.toHaveBeenCalled();
+    expect(onReload).toHaveBeenCalledOnce();
+  });
+
   it('validates an external revision before offering to overwrite dirty edits', async () => {
     const onReload = vi.fn();
     const { result, rerender } = renderHook(
