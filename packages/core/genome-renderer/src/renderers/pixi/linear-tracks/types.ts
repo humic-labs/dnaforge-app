@@ -29,6 +29,8 @@ export interface TrackPaintArgs<TData = unknown> {
   viewportBpRange: BpRange;
   viewportWidthPx: number;
   viewportHeightPx: number;
+  selectionPreview?: boolean;
+  selectionSegments?: ReadonlyArray<readonly [number, number]>;
   contentClipTopPx?: number;
   layoutEntry: TrackLayoutEntry;
   containerTopPx: number;
@@ -113,6 +115,7 @@ export interface PixiLinearTrackRenderer<TData = unknown> {
   paint(args: TrackPaintArgs<TData>): void;
   hasPendingPaintWork?(container: Container): boolean;
   hitTest?(args: TrackHoverArgs): TrackHitResult | null;
+  readonly selectsNucleotides?: boolean;
   updateHover?(args: TrackHoverArgs): void;
   clearHover?(container: Container): void;
   getDiagnostics?(container: Container): object | null;

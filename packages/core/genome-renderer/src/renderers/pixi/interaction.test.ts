@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { markTrackHitConsumed } from './shared/track-hit-consumption';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import {
   dispatchNativeWheel,
@@ -1737,6 +1738,25 @@ describe('setupInteraction selection clearing', () => {
     interaction.cleanup();
   });
 
+  it('retains the text cursor while dragging a range out of the original row', () => {
+    const canvas = document.createElement('canvas');
+    document.body.appendChild(canvas);
+    const interaction = setupInteraction(canvas, makeState());
+    interaction.genomeLength = 100;
+    interaction.screenToBp = (x) => x;
+    interaction.hitTestNucleotideText = (_x, y) => y < 20;
+    const move = (type: string, x: number, y: number) =>
+      canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+    move('pointerdown', 10, 5);
+    move('pointermove', 30, 40);
+    interaction.flushInteraction();
+    expect(canvas.style.cursor).toBe('text');
+    move('pointermove', 60, 50);
+    expect(canvas.style.cursor).toBe('text');
+    move('pointerup', 60, 50);
+    interaction.cleanup();
+  });
+
   it('skips hover hit testing on idle flushes until input changes', () => {
     const canvas = document.createElement('canvas');
     document.body.appendChild(canvas);
@@ -1953,6 +1973,70 @@ describe('setupInteraction selection clearing', () => {
     expect(onSelectionChange).toHaveBeenCalledWith(100, 150);
 
     interaction.cleanup();
+  });
+
+  it('retains the column range for a row-target tap and commits a new drag normally', () => {
+    const canvas = document.createElement('canvas');
+    document.body.appendChild(canvas);
+    const state = makeState({ highlightRange: [3, 7], selectionTapAction: 'retain' });
+    const interaction = setupInteraction(canvas, state);
+    interaction.genomeLength = 100;
+    interaction.screenToBp = (x) => x;
+    try {
+      tap(canvas, 30, 10);
+      expect(state.highlightRange).toEqual([3, 7]);
+      expect(state.cursorPosition).toBeNull();
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: 30, clientY: 10 }));
+      canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 46, clientY: 10 }));
+      canvas.dispatchEvent(new MouseEvent('pointerup', { clientX: 46, clientY: 10 }));
+      expect(state.highlightRange).toEqual([30, 46]);
+    } finally {
+      interaction.cleanup();
+      canvas.remove();
+    }
+  });
+
+  it('clears an outside tap near a resize handle and keeps deliberate handle dragging', () => {
+    const canvas = document.createElement('canvas');
+    const state = makeState({ highlightRange: [3, 7], selectionTapAction: 'clear' });
+    const interaction = setupInteraction(canvas, state);
+    interaction.genomeLength = 100;
+    interaction.screenToBp = (x) => x;
+    interaction.hitTestSelectionHandle = () => 'end';
+    interaction.onPositionClick = vi.fn();
+    try {
+      tap(canvas, 8, 10);
+      expect(state.highlightRange).toBeNull();
+      expect(interaction.onPositionClick).toHaveBeenCalledWith(8);
+      state.highlightRange = [3, 7];
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: 8, clientY: 10 }));
+      canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 25, clientY: 10 }));
+      canvas.dispatchEvent(new MouseEvent('pointerup', { clientX: 25, clientY: 10 }));
+      expect(state.highlightRange).toEqual([3, 25]);
+    } finally {
+      interaction.cleanup();
+    }
+  });
+
+  it('ends the pending drag when a track consumes the pointer release', () => {
+    const canvas = document.createElement('canvas');
+    document.body.appendChild(canvas);
+    const state = makeState({ highlightRange: [3, 7], selectionTapAction: 'retain' });
+    const interaction = setupInteraction(canvas, state);
+    interaction.genomeLength = 100;
+    interaction.screenToBp = (x) => x;
+    try {
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: 30, clientY: 10 }));
+      const release = new MouseEvent('pointerup', { clientX: 30, clientY: 10 });
+      markTrackHitConsumed(release);
+      canvas.dispatchEvent(release);
+      canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 60, clientY: 10, buttons: 0 }));
+      expect(state.highlightRange).toEqual([3, 7]);
+      expect(interaction.isDragging).toBe(false);
+    } finally {
+      interaction.cleanup();
+      canvas.remove();
+    }
   });
 
   it('reports the exact selection handle that begins a range resize', () => {

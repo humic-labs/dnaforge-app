@@ -325,6 +325,8 @@ export const Tab = React.memo(function Tab({
           <input
             ref={inputRef}
             type="text"
+            aria-label={tab.isReadTrackView ? 'Track view name' : 'Tab name'}
+            maxLength={tab.isReadTrackView ? 200 : undefined}
             value={editValue}
             onChange={(e) => setEditValue(e.target.value)}
             onKeyDown={handleRenameKeyDown}
@@ -347,7 +349,7 @@ export const Tab = React.memo(function Tab({
                     : ''
             }`}
           >
-            {TAB_TYPES_SHOWING_RAW_LABEL.has(tab.type)
+            {tab.isReadTrackView || TAB_TYPES_SHOWING_RAW_LABEL.has(tab.type)
               ? tab.label
               : stripDisplayExtension(tab.label)}
           </span>

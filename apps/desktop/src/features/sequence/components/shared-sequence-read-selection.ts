@@ -1,4 +1,4 @@
-import type { SearchMatch } from '@waypoint/sequence-utils';
+import { sequenceReadBaseAt, type SearchMatch } from '@waypoint/sequence-utils';
 import type { SharedSequenceAxis, SharedSequenceReadLane } from './shared-sequence-read-model';
 
 export interface PrimarySequenceSelection {
@@ -57,27 +57,27 @@ export function biologicalViewportForColumns(
   };
 }
 
-function readCallAtColumn(
-  lane: Extract<SharedSequenceReadLane, { kind: 'sanger' }>,
-  column: number
+export function readSelectionForColumns(
+  lane: SharedSequenceReadLane,
+  range: PrimarySequenceSelection,
+  cycleLength?: number
 ) {
-  const first = lane.baseToColumn[0];
-  const virtual = lane.cycleLength
-    ? column + Math.ceil((first - column) / lane.cycleLength) * lane.cycleLength
-    : column;
-  const index = lane.baseToColumn.indexOf(virtual);
-  const base = lane.sequence[index];
-  return base
-    ? {
-        base,
-        position: (lane.sourceBaseIndices?.[index] ?? index) + 1,
-        quality: lane.quality?.[index],
-        sample: lane.sourcePeakPositions?.[index] ?? lane.trace.peakPositions[index],
-      }
-    : null;
+  if (cycleLength && range.start > range.end) {
+    const tail = readSelectionForLinearColumns(lane, { start: range.start, end: cycleLength - 1 });
+    const head = readSelectionForLinearColumns(lane, { start: 0, end: range.end });
+    if (!head || !tail) return tail ?? head;
+    return {
+      bases: tail.bases + head.bases,
+      first: tail.first,
+      last: head.last,
+      quality: undefined,
+      sample: undefined,
+    };
+  }
+  return readSelectionForLinearColumns(lane, range);
 }
 
-export function readSelectionForColumns(
+function readSelectionForLinearColumns(
   lane: SharedSequenceReadLane,
   range: PrimarySequenceSelection
 ) {
@@ -89,14 +89,51 @@ export function readSelectionForColumns(
     const first = lane.alignedQuery.slice(0, start).replace(/-/g, '').length + 1;
     return { bases, first, last: first + bases.length - 1, quality: undefined, sample: undefined };
   }
-  const call = readCallAtColumn(lane, range.start);
-  if (!call || range.start !== range.end) return null;
+  const columns = lane.baseToColumn;
+  if (!columns.length) return null;
+  const start = Math.max(0, Math.min(range.start, range.end));
+  const end = Math.max(range.start, range.end);
+  const cycle = lane.cycleLength;
+  const firstColumn = columns[0];
+  let first = -1;
+  let last = -1;
+  const bases: string[] = [];
+  const collect = (from: number, through: number) => {
+    let low = 0;
+    let high = columns.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (columns[mid] < from) low = mid + 1;
+      else high = mid;
+    }
+    for (let index = low; index < columns.length && columns[index] <= through; index++) {
+      if (index && columns[index] === columns[index - 1]) continue;
+      const base = sequenceReadBaseAt(lane, index);
+      if (base && base !== '-') {
+        if (first === -1) first = index;
+        last = index;
+        bases.push(base);
+      }
+    }
+  };
+  if (cycle) {
+    const origin = firstColumn - (firstColumn % cycle);
+    const split = firstColumn - origin;
+    collect(origin + cycle + start, origin + cycle + Math.min(end, split - 1));
+    collect(origin + Math.max(start, split), origin + Math.min(end, cycle - 1));
+  } else {
+    collect(start, end);
+  }
+  if (first === -1) return null;
   return {
-    bases: call.base,
-    first: call.position,
-    last: call.position,
-    quality: call.quality,
-    sample: call.sample,
+    bases: bases.join(''),
+    first: (lane.sourceBaseIndices?.[first] ?? first) + 1,
+    last: (lane.sourceBaseIndices?.[last] ?? last) + 1,
+    quality: first === last ? lane.quality?.[first] : undefined,
+    sample:
+      first === last
+        ? (lane.sourcePeakPositions?.[first] ?? lane.trace.peakPositions[first])
+        : undefined,
   };
 }
 

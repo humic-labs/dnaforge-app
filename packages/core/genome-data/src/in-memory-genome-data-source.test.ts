@@ -57,13 +57,13 @@ describe('InMemoryGenomeDataSource', () => {
     expect(await source.getSequence('chrI', 7, 7)).toBe('');
   });
 
-  it('returns sequence in upper case regardless of input casing', async () => {
+  it('preserves uppercase and lowercase letters in the same interval', async () => {
     const source = new InMemoryGenomeDataSource({
       chrom: 'chrI',
       sequence: 'acgtACGT',
       features: [],
     });
-    expect(await source.getSequence('chrI', 0, 8)).toBe('ACGTACGT');
+    expect(await source.getSequence('chrI', 0, 8)).toBe('acgtACGT');
   });
 
   it('rejects invalid ranges', async () => {
@@ -276,6 +276,6 @@ describe('InMemoryGenomeDataSource', () => {
       sequence,
       features: [],
     });
-    expect(await source.getSequence('chrI', 0, sequence.length)).toBe(sequence.toUpperCase());
+    expect(await source.getSequence('chrI', 0, sequence.length)).toBe(sequence);
   });
 });

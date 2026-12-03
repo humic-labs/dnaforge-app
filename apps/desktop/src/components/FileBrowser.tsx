@@ -1833,7 +1833,7 @@ export function FileBrowser({
       </div>
 
       <div
-        className="flex-1 overflow-y-auto"
+        className="project-file-tree flex-1 overflow-y-auto"
         data-testid="file-browser-scroll-container"
         role="tree"
         aria-label="Project files"

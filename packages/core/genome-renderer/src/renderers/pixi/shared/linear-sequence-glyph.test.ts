@@ -42,7 +42,7 @@ describe('linear sequence glyph contract', () => {
     expect(styles.muted).toBe(styles.primary);
   });
 
-  it('normalizes, anchors, and scales every consumer through one shared primitive', () => {
+  it('preserves case, anchors, and scales every consumer through one shared primitive', () => {
     const container = new Container();
     const theme = webglThemeForMode('light');
     const styles = createLinearSequenceGlyphStyles();
@@ -59,7 +59,7 @@ describe('linear sequence glyph contract', () => {
 
     expect(glyph).toBeInstanceOf(Text);
     expect(glyph.parent).toBe(container);
-    expect(glyph.text).toBe('t');
+    expect(glyph.text).toBe('T');
     expect(glyph.style).toBe(styles.primary);
     expect(glyph.tint).toBe(theme.text);
     expect(glyph.autoGarbageCollect).toBe(false);

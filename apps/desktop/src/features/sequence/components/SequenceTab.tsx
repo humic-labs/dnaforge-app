@@ -37,6 +37,7 @@ import {
   commitReviewedAnnotations,
   resolveDraftForViewerAnnotation,
 } from '../annotation-review-utils';
+import { Button } from '../../../components/ui';
 import { useToastStore } from '../../../stores/toast-store';
 import { useSequenceEditModeStore } from '../../../stores/sequence-edit-mode-store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
@@ -46,6 +47,7 @@ import {
   type ReReadPastedFeatures,
 } from '../../sequence-clipboard/public/use-rich-sequence-clipboard';
 import { useAlignmentTraces } from './use-alignment-traces';
+import { useAttachedReadsStore } from '../tracks/attached-reads-store';
 import { useAlignmentDerivedState } from '../../alignment-manager/public/hooks/useAlignmentDerivedState';
 import { useVerificationStore } from '../../alignment-manager/public/store';
 import { selectAlignmentQueryFiles } from '../../alignment-manager/public/select-alignment-query-files';
@@ -81,7 +83,6 @@ import { useGeneticCodePrompt } from '../use-genetic-code-prompt';
 import { getTraceData } from '../../trace/public';
 import { useSequenceTrackView } from '../hooks/useSequenceTrackView';
 import { findReadViewTab } from '../sequence-track-view-autosave';
-import { SequenceTrackViewStatus } from './SequenceTrackViewStatus';
 import { SequenceTabWorkspaceCanvas } from './SequenceTabWorkspaceCanvas';
 import { buildSharedAlignmentProjection } from './shared-alignment-projection';
 import { buildSharedSequenceAxis } from './shared-sequence-read-model';
@@ -454,8 +455,9 @@ export function SequenceTab({
   );
   const openDrawer = useCallback(
     (drawer: DrawerType) => {
-      if (drawer !== 'metadata' && !canLeaveMetadata()) return;
+      if (drawer !== 'metadata' && !canLeaveMetadata()) return false;
       openDrawerUnchecked(drawer);
+      return true;
     },
     [canLeaveMetadata, openDrawerUnchecked]
   );
@@ -1719,6 +1721,15 @@ export function SequenceTab({
     }
   }, [filePath]);
 
+  const startAlignmentSetup = () => {
+    if (!openDrawer('alignments')) return;
+    if (pendingAlignmentFiles.length) return;
+    const reads = useAttachedReadsStore.getState().attachedBySequenceId[tabId] ?? [];
+    const paths = reads.flatMap((read) => (read.sourcePath ? [read.sourcePath] : []));
+    if (paths.length) setPendingAlignmentFiles(pendingAlignmentFilesFromSelection(paths));
+    else void handleAddAlignmentFiles();
+  };
+
   const selectedStructureRequest = useMemo(() => {
     if (!sequence?.annotations?.length || !sequence) return null;
 
@@ -2396,7 +2407,7 @@ export function SequenceTab({
                 isHostedBrowserRuntime() ? 'hosted-scientific-editor' : 'sequence-loaded'
               }
               data-document-id={sequenceDocumentId}
-              className="h-full flex flex-col"
+              className="sequence-document h-full flex flex-col"
               {...(() => {
                 if (!isHostedBrowserRuntime()) return {};
                 const identity = hostedDocumentIdentity(filePath);
@@ -2416,6 +2427,7 @@ export function SequenceTab({
             >
               <SequenceHistoryNotice documentId={sequenceDocumentId} />
               <SequenceTabInfoChrome
+                onAlign={startAlignmentSetup}
                 readOnly={readOnly || historicalSequence !== null}
                 presentation={
                   historicalRevision
@@ -2487,13 +2499,16 @@ export function SequenceTab({
                 onAcceptExternalChange={acceptExternalChange}
                 onDismissExternalChange={dismissExternalChange}
               />
-              <SequenceTrackViewStatus
-                saved={trackView.saved}
-                error={trackView.error}
-                onRename={trackView.rename}
-                onRetry={trackView.retry}
-              />
               <div className="flex-1 min-h-0 relative">
+                {trackView.error && (
+                  <div
+                    role="alert"
+                    className="absolute bottom-3 left-3 z-20 flex items-center gap-2 rounded bg-bg px-3 py-2 text-xs shadow"
+                  >
+                    {trackView.error}
+                    <Button onClick={trackView.retry}>Retry</Button>
+                  </div>
+                )}
                 <SequenceTabWorkspaceCanvas
                   readTrackView={trackView.controls}
                   sequenceDocumentId={sequenceDocumentId}

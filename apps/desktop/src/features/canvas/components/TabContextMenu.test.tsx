@@ -423,6 +423,7 @@ describe('TabContextMenu rename', () => {
       entityId: string;
       label: string;
       readOnly?: boolean;
+      trackView?: { document: { sequenceView: object } };
       sequenceDocument?: {
         kind: string;
         packageId?: string;
@@ -474,6 +475,25 @@ describe('TabContextMenu rename', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
 
     expect(onStartRename).toHaveBeenCalledWith('tab-1');
+  });
+
+  it('renames the saved track view separately from its underlying managed reference', async () => {
+    const onStartRename = vi.fn();
+    const onRenameManagedSequence = vi.fn();
+    await renderForTab(
+      {
+        id: 'view-tab',
+        type: 'sequence',
+        entityId: 'source',
+        label: 'Clone A',
+        trackView: { document: { sequenceView: {} } },
+        sequenceDocument: { kind: 'managed-sequence', packageId: 'source' },
+      },
+      { onStartRename, onRenameManagedSequence }
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename track view' }));
+    expect(onStartRename).toHaveBeenCalledWith('view-tab');
+    expect(onRenameManagedSequence).not.toHaveBeenCalled();
   });
 
   it('keeps Rename disabled for a draft assembly tab', async () => {

@@ -596,6 +596,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     moved: boolean;
   } | null = null;
   let dragMode: DragMode = null;
+  let newSelectionCursor: 'text' | 'crosshair' = 'crosshair';
   let dragStartX = 0;
   let dragStartY = 0;
   let dragStartBp = -1;
@@ -834,6 +835,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     }
 
     if (isDragging && handle.screenToBp) {
+      canvas.style.cursor = dragMode === 'new' ? newSelectionCursor : 'ew-resize';
       const currentBp = handle.screenToBp(e.clientX, e.clientY, state);
       if (dragMode === 'start') {
         setHighlightRange(
@@ -1006,6 +1008,9 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     }
 
     if (handle.screenToBp) {
+      newSelectionCursor = handle.hitTestNucleotideText?.(e.clientX, e.clientY, state)
+        ? 'text'
+        : 'crosshair';
       dragStartX = e.clientX;
       dragStartY = e.clientY;
       dragStartBp = ptime('screenToBp(pointerdown)', () =>
@@ -1101,7 +1106,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
           delta: { dx, dy },
           state: selectionDebugState(state),
         });
-        canvas.style.cursor = 'crosshair';
+        canvas.style.cursor = newSelectionCursor;
       }
     }
   };
@@ -1136,7 +1141,10 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       return;
     }
 
-    if (isTrackHitConsumed(e)) return;
+    if (isTrackHitConsumed(e)) {
+      cancelGesture();
+      return;
+    }
     plog('pointerup', { x: e.clientX, y: e.clientY, isDragging });
     markHoverDirty();
     if (isDragging && activeBackbonePart) {
@@ -1210,6 +1218,25 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       canvas.style.cursor = '';
       return;
     }
+    const endedAtPress =
+      Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) < DRAG_THRESHOLD;
+    if (
+      state.selectionTapAction === 'clear' &&
+      endedAtPress &&
+      dragMode !== 'new' &&
+      (isDragging || !handle.hitTestFn?.(e.clientX, e.clientY))
+    ) {
+      cancelGesture();
+      const bp = handle.screenToBp?.(e.clientX, e.clientY, state);
+      if (bp !== undefined) {
+        applySelectionAction(state, { type: 'place-cursor', bp });
+        handle.onPositionClick?.(bp);
+      } else {
+        setHighlightRange(null, { clearSelectedIds: true });
+        handle.onFeatureClick?.(null);
+      }
+      return;
+    }
     if (isDragging) {
       const range = state.highlightRange;
       emitSelectionChange(range);
@@ -1229,12 +1256,12 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     }
 
     dragStartBp = -1;
-    const elapsed = performance.now() - pointerDownTime;
-    const dx = e.clientX - pointerDownX;
-    const dy = e.clientY - pointerDownY;
-    const isTap = elapsed < 300 && Math.sqrt(dx * dx + dy * dy) < DRAG_THRESHOLD;
-
+    const isTap = performance.now() - pointerDownTime < 300 && endedAtPress;
     if (!isTap) return;
+    if (state.selectionTapAction === 'retain' && state.highlightRange && !e.shiftKey) {
+      cancelPendingHostClear();
+      return;
+    }
 
     const now = performance.now();
     const doubleTap =
@@ -1760,7 +1787,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
           setHoveredCodon,
           setHoveredBackbonePart,
         });
-      } else if (suppressHoverHitTest) {
+      } else if (suppressHoverHitTest && !isDragging) {
         applySuppressedHoverFlush({
           state,
           handle,

@@ -665,6 +665,18 @@ interface RetainedRulerTickTopology {
   readonly labels: readonly Text[];
 }
 
+function selectionSegments(
+  [start, end]: readonly [number, number],
+  length: number
+): Array<readonly [number, number]> {
+  return end < start
+    ? [
+        [start, length],
+        [0, end + 1],
+      ]
+    : [[start, Math.min(end + 1, length)]];
+}
+
 const TRACK_CLICK_SLOP_PX = 4;
 
 export class PixiLinearRenderer {
@@ -1968,6 +1980,7 @@ export class PixiLinearRenderer {
       viewEndBp,
       registeredTrackZoneLayout
     );
+
     this.pileupGlobalGuideLayer.paint({
       columns: this.pileupGlobalGuideColumns,
       pathMapper: path,
@@ -2589,12 +2602,22 @@ export class PixiLinearRenderer {
         }
         this.lastTrackContainerTops.set(track.id, containerTopPx);
 
+        const selected =
+          typeof state.highlightRow === 'object' && state.highlightRow.trackId === track.id;
+        const preview =
+          typeof state.selectionPreviewRow === 'object' &&
+          state.selectionPreviewRow.trackId === track.id;
         renderer.paint({
           container,
           pathMapper: path,
           viewportBpRange,
           viewportWidthPx: state.width,
           viewportHeightPx: state.height,
+          selectionPreview: preview && !selected,
+          selectionSegments:
+            (selected || preview) && state.highlightRange
+              ? selectionSegments(state.highlightRange, this.genome.length)
+              : undefined,
           contentClipTopPx: track.zone === 'above-legacy' ? 0 : this.scrollingBounds.y,
           layoutEntry: entry,
           containerTopPx,
@@ -2821,7 +2844,7 @@ export class PixiLinearRenderer {
     if (renderer.hitTest) {
       let pressedAt: { x: number; y: number } | null = null;
       container.on('pointerdown', (event) => {
-        if (this.trackPresentationDrag) return;
+        if (event.button > 0 || this.trackPresentationDrag) return;
         pressedAt = { x: event.global.x, y: event.global.y };
       });
       const forgetPress = () => {
@@ -2830,6 +2853,7 @@ export class PixiLinearRenderer {
       container.on('pointerupoutside', forgetPress);
       container.on('pointercancel', forgetPress);
       container.on('pointerup', (event) => {
+        if (event.button > 0) return;
         const pressed = pressedAt;
         pressedAt = null;
         const handler = this.trackHitHandler;
@@ -2857,6 +2881,30 @@ export class PixiLinearRenderer {
       container.on('pointerout', clearHover);
       container.on('pointercancel', clearHover);
     }
+  }
+
+  private selectionRowBounds(
+    row: RenderState['highlightRow'],
+    layout: UnifiedLayout,
+    defaultTop: number,
+    defaultBottom: number
+  ): { top: number; bottom: number } | null {
+    if (
+      !row ||
+      (row === 'forward' && this.getState()?.sequencePresentation?.alignedQuery === undefined)
+    ) {
+      return { top: defaultTop, bottom: defaultBottom };
+    }
+    if (typeof row === 'object') {
+      const top = this.lastTrackContainerTops.get(row.trackId);
+      const height = this.lastTrackLayoutEntries.get(row.trackId)?.height;
+      return top === undefined || height === undefined ? null : { top, bottom: top + height };
+    }
+    const rows = this.sequenceTrack?.getLinearComparisonRowBounds();
+    if (rows) return rows[row];
+    return row === 'forward'
+      ? { top: layout.fwdStrandTop, bottom: layout.fwdStrandBottom }
+      : { top: layout.revStrandTop, bottom: layout.revStrandBottom };
   }
 
   private drawHighlightAndCursor(
@@ -2909,25 +2957,29 @@ export class PixiLinearRenderer {
 
     if (state.highlightRange) {
       const [rawStart, rawEnd] = state.highlightRange;
-      const segments =
-        rawEnd < rawStart
-          ? [
-              [rawStart, this.genome.length],
-              [0, rawEnd + 1],
-            ]
-          : [[rawStart, Math.min(rawEnd + 1, this.genome.length)]];
       const edgeBoundaries = [rawStart, Math.min(rawEnd + 1, this.genome.length)];
-
-      for (const [start, endBoundary] of segments) {
-        const hlX1 = (start - viewStartBp) / bpPerPixel;
-        const hlX2 = (endBoundary - viewStartBp) / bpPerPixel;
-        if (hlX2 < -50 || hlX1 > state.width + 50) continue;
-        this.selectionGraphics.rect(hlX1, hlTop, Math.max(1, hlX2 - hlX1), hlBot - hlTop);
-        this.selectionGraphics.fill({
-          color: theme.selectionFill,
-          alpha: theme.selectionFillAlpha,
-        });
-      }
+      const drawBand = (
+        row: RenderState['highlightRow'],
+        fill: { color: number; alpha: number }
+      ) => {
+        if (typeof row === 'object') return;
+        const bounds = this.selectionRowBounds(row, layout, hlTop, hlBot);
+        if (!bounds) return;
+        for (const [start, endBoundary] of selectionSegments(
+          [rawStart, rawEnd],
+          this.genome.length
+        )) {
+          const left = (start - viewStartBp) / bpPerPixel;
+          const right = (endBoundary - viewStartBp) / bpPerPixel;
+          if (right < -50 || left > state.width + 50) continue;
+          this.selectionGraphics
+            .rect(left, bounds.top, Math.max(1, right - left), bounds.bottom - bounds.top)
+            .fill(fill);
+        }
+      };
+      drawBand(state.highlightRow, { color: theme.selectionFill, alpha: theme.selectionFillAlpha });
+      if (state.selectionPreviewRow && state.selectionPreviewRow !== state.highlightRow)
+        drawBand(state.selectionPreviewRow, theme.selectionPreviewFill);
 
       g.setStrokeStyle({ width: 2, color: theme.selectionStroke, alpha: 1.0 });
       for (const boundary of edgeBoundaries) {
@@ -3353,6 +3405,14 @@ export class PixiLinearRenderer {
     state.viewOffset = clampLinearViewOffset(targetViewStartBp / this.genome.length, state.zoom);
   }
 
+  hitTestSelectionColumns(screenX: number, range: readonly [number, number]): boolean {
+    const path = this._layout;
+    if (!path) return false;
+    return selectionSegments(range, this.genome.length).some(
+      ([start, end]) => screenX >= path.bpLeftX(start) && screenX < path.bpLeftX(end)
+    );
+  }
+
   hitTestSelectionHandle(
     screenX: number,
     screenY: number,
@@ -3371,9 +3431,13 @@ export class PixiLinearRenderer {
     const endX = bpToX(Math.min(range[1] + 1, this.genome.length));
     const interactionContract = resolveInteractionOverlayContract({ layout, mode: 'linear' });
     const band = requireTrackLaneEnvelope(interactionContract, 'selection-band');
-    const top = layout.fwdStrandTop + band.minOffset - 4;
-    const bottom = layout.fwdStrandTop + band.maxOffset + 4;
-    if (screenY < top || screenY > bottom) return null;
+    const bounds = this.selectionRowBounds(
+      state.highlightRow,
+      layout,
+      layout.fwdStrandTop + band.minOffset,
+      layout.fwdStrandTop + band.maxOffset
+    );
+    if (!bounds || screenY < bounds.top - 4 || screenY > bounds.bottom + 4) return null;
 
     const startDist = Math.abs(screenX - startX);
     const endDist = Math.abs(screenX - endX);
@@ -3383,18 +3447,39 @@ export class PixiLinearRenderer {
     return bestDist <= tolerancePx ? best : null;
   }
 
-  hitTestNucleotideText(screenX: number, screenY: number, state: RenderState): boolean {
-    if (!this.hitTestContentSurface(screenX, screenY)) return false;
-    const layout = this._overlayLayout;
-    if (!layout?.sequenceVisible || layout.sequenceOpacity <= 0) return false;
-    if (screenY < layout.fwdStrandTop || screenY > layout.revStrandBottom) return false;
+  getSelectableSequenceTrackAt(screenY: number): string | null {
+    const inContent = this.hitTestContentSurface(0, screenY);
+    for (const track of this.trackInstances) {
+      if (!track.visible || (!inContent && track.zone !== 'above-legacy')) continue;
+      if (!this.trackRenderers.get(track.type)?.selectsNucleotides) continue;
+      const top = this.lastTrackContainerTops.get(track.id);
+      const entry = this.lastTrackLayoutEntries.get(track.id);
+      if (
+        top !== undefined &&
+        entry &&
+        !entry.hidden &&
+        screenY >= top &&
+        screenY < top + entry.height
+      )
+        return track.id;
+    }
+    return null;
+  }
 
-    const bpPerPixel = this.genome.length / (state.width * state.zoom);
-    const scrollBp = state.viewOffset * this.genome.length;
-    const xOffset = linearGenomeXOffset(state.width, state.zoom);
-    const sequenceStartX = xOffset - scrollBp / bpPerPixel;
-    const sequenceEndX = xOffset + (this.genome.length - scrollBp) / bpPerPixel;
-    return screenX >= sequenceStartX && screenX <= sequenceEndX;
+  hitTestNucleotideText(screenX: number, screenY: number, _state: RenderState): boolean {
+    const path = this._layout;
+    if (
+      !path ||
+      screenX < 0 ||
+      screenX >= this.lastViewportWidthPx ||
+      screenX < path.bpLeftX(0) ||
+      screenX >= path.bpLeftX(this.genome.length)
+    )
+      return false;
+    return (
+      this.getSelectableSequenceTrackAt(screenY) !== null ||
+      (path.sequenceOpacity > 0 && this.getSequenceRowAt(screenY) !== null)
+    );
   }
 
   hitTestCodon(

@@ -1,7 +1,7 @@
 import {
   decodeSequenceDocument,
   parseAb1,
-  reverseComplement as sharedReverseComplement,
+  reverseComplement,
   type TraceData,
 } from '@waypoint/sequence-utils';
 import { getFileSystem } from '../../../hooks/useMockedFileSystem';
@@ -11,10 +11,6 @@ import { captureReadAttachmentTarget } from './read-attachment-target';
 import { buildAlignedChromatogramOptions } from './aligned-chromatogram';
 
 const activeReadAttachments = new Map<string, symbol>();
-
-function reverseComplement(seq: string): string {
-  return sharedReverseComplement(seq.toUpperCase());
-}
 
 async function readReference(refPath: string): Promise<{ sequence: string; isCircular: boolean }> {
   const fs = await getFileSystem();
@@ -96,7 +92,7 @@ export async function attachReadToReference(
     const winning = preferRc ? rcAln : fwdAln;
     const alignedCalls = winning.aligned_query.replace(/-/g, '').toUpperCase();
     const matchesForward = alignedCalls === readSequence.toUpperCase();
-    const matchesReverse = alignedCalls === reverseReadSequence;
+    const matchesReverse = alignedCalls === reverseReadSequence.toUpperCase();
     const useRc = matchesForward !== matchesReverse ? matchesReverse : preferRc;
     const orientedReadSequence = useRc ? reverseReadSequence : readSequence;
     const orientedReadQuality = useRc ? [...quality].reverse() : quality;

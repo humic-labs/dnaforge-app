@@ -190,7 +190,7 @@ export function SequencePaneControls({
   mode,
   onModeChange,
   showModeToggle = false,
-  tracksLabel = 'Sanger traces',
+  tracksLabel,
   zoom,
   minZoom = MIN_SEQUENCE_ZOOM,
   onZoomChange,
@@ -222,7 +222,7 @@ export function SequencePaneControls({
     <PaneControlShell testId="sequence-pane-controls">
       {showModeToggle ? (
         <SequenceViewerModeToggle value={mode} onChange={onModeChange} />
-      ) : (
+      ) : mode !== 'tracks' || tracksLabel ? (
         <span
           data-testid={
             mode === 'tracks'
@@ -235,7 +235,7 @@ export function SequencePaneControls({
         >
           {mode === 'tracks' ? tracksLabel : 'Wrap'}
         </span>
-      )}
+      ) : null}
       <PaneZoomControl
         value={controlZoom}
         min={minimum}

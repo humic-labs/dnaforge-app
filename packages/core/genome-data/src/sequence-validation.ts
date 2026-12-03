@@ -30,5 +30,5 @@ export function validateIupacSequencePayload(sequence: string, expectedLength: n
       );
     }
   }
-  return normalized;
+  return sequence;
 }

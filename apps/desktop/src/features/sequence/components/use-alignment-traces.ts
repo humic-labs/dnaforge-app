@@ -79,6 +79,7 @@ export function useAlignmentTraces(
         reverse = origins[1] >= 0;
         start = reverse ? origins[1] : origins[0];
       }
+      const orientedSequence = reverse ? reverseComplement(read.sequence) : read.sequence;
       const sourceBaseIndices = trace.peakPositions.map((_, index) => {
         const oriented = (index + start) % calls.length;
         return reverse ? calls.length - oriented - 1 : oriented;
@@ -96,7 +97,7 @@ export function useAlignmentTraces(
       const { laneOptions } = buildAlignedChromatogramOptions({
         referenceSequence: reference,
         trace: orientedTrace,
-        readSequence: calls,
+        readSequence: orientedSequence.slice(start) + orientedSequence.slice(0, start),
         readQuality: read.quality?.length
           ? sourceBaseIndices.map((i) => read.quality![i])
           : undefined,

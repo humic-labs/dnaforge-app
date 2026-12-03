@@ -102,11 +102,11 @@ describe('runReferenceIntervalAction — reads', () => {
     expect(result.provenance.sequenceFingerprint).toMatch(/^[0-9a-f]{8}$/);
   });
 
-  it('upper-cases bases to match the indexed data plane', async () => {
-    const result = await run('atgaaatga', request({ operation: 'read', start0: 3, end0: 6 }));
+  it('preserves source case when copying an indexed interval', async () => {
+    const result = await run('atgaAatga', request({ operation: 'read', start0: 3, end0: 6 }));
     expect(isReferenceIntervalFailure(result)).toBe(false);
     if (isReferenceIntervalFailure(result)) return;
-    expect(result.sequence).toBe('AAA');
+    expect(result.sequence).toBe('aAa');
   });
 
   it('reverse-complements through the canonical IUPAC table, including ambiguity codes', async () => {

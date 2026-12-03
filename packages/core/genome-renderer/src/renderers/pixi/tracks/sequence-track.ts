@@ -538,7 +538,7 @@ export class SequenceTrack {
       this.auditRetainedNucleotide(
         forward,
         retained.baseAt(bp, 'forward'),
-        sourceBase.toLowerCase(),
+        sourceBase,
         diagnostics.visible,
         diagnostics.fontFamily
       );
@@ -546,7 +546,7 @@ export class SequenceTrack {
         this.auditRetainedNucleotide(
           reverse,
           retained.baseAt(bp, 'reverse'),
-          (this.linearAlignedQuery?.[bp] ?? this.complement[sourceBase] ?? 'n').toLowerCase(),
+          this.linearAlignedQuery?.[bp] ?? this.complement[sourceBase] ?? 'n',
           diagnostics.visible,
           diagnostics.fontFamily
         );

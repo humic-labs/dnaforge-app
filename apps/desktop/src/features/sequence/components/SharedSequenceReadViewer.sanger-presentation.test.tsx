@@ -1,12 +1,13 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   renderHook,
   waitFor,
   type RenderOptions,
 } from '@testing-library/react';
-import { StrictMode, useLayoutEffect, useMemo, type PropsWithChildren } from 'react';
+import { StrictMode, useLayoutEffect, useMemo, useState, type PropsWithChildren } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Application } from 'pixi.js';
 import type { Genome, IndexedPixiLinearRenderer, RenderState } from '@waypoint/genome-renderer';
@@ -479,6 +480,186 @@ async function mountViewer(
 }
 
 describe('Sanger read caller presentation', () => {
+  it.each(['forward', 'secondary'] as const)(
+    'copies forward bases for a selection begun on the %s strand of one reference',
+    async (strand) => {
+      const loaded = await mountedRead();
+      const sequence = loaded.sequence;
+      const plasmid = { ...annotatedSequenceToParsedPlasmid(sequence), sequence: 'aGaTaC' };
+      const onCopyReference = vi.fn();
+      function Owner() {
+        const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+        return (
+          <SharedSequenceReadViewer
+            sequence={sequence}
+            plasmid={plasmid}
+            selection={selection}
+            onSelectionChange={setSelection}
+            onCopyReference={onCopyReference}
+            onReadTrackLayoutChange={noChange}
+            onViewportChange={noChange}
+            zoomPercent={100}
+          />
+        );
+      }
+      const f = await mountViewer(sequence, undefined, <Owner />);
+      try {
+        const canvas = document.createElement('canvas');
+        f.view.getByTestId('indexed-genome-webgl-map').appendChild(canvas);
+        vi.spyOn(f.renderer, 'getSequenceRowAt').mockReturnValue(strand);
+        fireEvent(canvas, new MouseEvent('pointerdown', { bubbles: true, clientY: 15, button: 0 }));
+        act(() => options().onSelectionChange?.(1, 4));
+        fireEvent.keyDown(canvas, { key: 'c', metaKey: true });
+        expect(onCopyReference).toHaveBeenCalledWith({ start: 1, end: 4 }, 'GaTa');
+        expect(state().highlightRow).toBe('forward');
+      } finally {
+        f.view.unmount();
+        loaded.read.unmount();
+      }
+    }
+  );
+
+  it('previews the click target while keeping the committed columns and row until pointerdown', async () => {
+    const loaded = await mountedRead();
+    const f = await mountViewer(loaded.sequence);
+    try {
+      const canvas = document.createElement('canvas');
+      f.view.getByTestId('indexed-genome-webgl-map').appendChild(canvas);
+      f.renderer.render(state());
+      const id = lane(f.data.mock.calls).id;
+      const y = f.renderer.getLaneScreenSnapshot().trackScreenBounds[id].topPx + 2;
+      const path = f.renderer.getCurrentPathMapper()!;
+      const point = (type: string, init: MouseEventInit = {}) =>
+        fireEvent(
+          canvas,
+          new MouseEvent(type, { bubbles: true, clientX: path.bpCenterX(2), clientY: y, ...init })
+        );
+      point('pointermove');
+      expect(state().selectionPreviewRow).toBeUndefined();
+      state().highlightRange = [1, 3];
+      point('pointermove', { clientX: path.bpLeftX(4) });
+      expect(state().selectionPreviewRow).toBeUndefined();
+      point('pointermove', { clientX: path.bpLeftX(1) - 0.5 });
+      expect(state().selectionPreviewRow).toBeUndefined();
+      point('pointermove');
+      const preview = state().selectionPreviewRow;
+      expect(preview).toEqual({ trackId: id });
+      expect(state().highlightRow).toBeUndefined();
+      expect(state().highlightRange).toEqual([1, 3]);
+      point('pointermove');
+      expect(state().selectionPreviewRow).toBe(preview);
+      point('pointermove', { shiftKey: true });
+      expect(state().selectionPreviewRow).toBeUndefined();
+      point('pointermove');
+      point('pointerout', { relatedTarget: document.body });
+      expect(state().selectionPreviewRow).toBeUndefined();
+      point('pointermove');
+      point('pointerdown');
+      expect(state().selectionPreviewRow).toBeUndefined();
+      expect(state().highlightRow).toEqual({ trackId: id });
+      expect(state().highlightRange).toEqual([1, 3]);
+      point('pointermove');
+      expect(state().selectionPreviewRow).toBeUndefined();
+    } finally {
+      f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
+  it('keeps selected read columns for the read copy menu and returns keyboard copy to the read after Escape', async () => {
+    const loaded = await mountedRead();
+    const f = await mountViewer(loaded.sequence);
+    const savedClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const canvas = document.createElement('canvas');
+      f.view.getByTestId('indexed-genome-webgl-map').appendChild(canvas);
+      f.renderer.render(state());
+      const id = lane(f.data.mock.calls).id;
+      const y = f.renderer.getLaneScreenSnapshot().trackScreenBounds[id].topPx + 2;
+      const open = () => {
+        act(() =>
+          options().onContextMenu?.(new MouseEvent('contextmenu', { button: 2, clientY: y }), {
+            position: 2,
+            featureId: null,
+            orf: null,
+            hitResult: null,
+            highlightRange: [1, 3],
+          })
+        );
+      };
+      open();
+      expect(f.view.getAllByRole('menuitem')).toHaveLength(2);
+      fireEvent.mouseDown(f.view.getByRole('menuitem', { name: /Reverse Complement/ }));
+      expect(writeText).toHaveBeenLastCalledWith('ACG');
+      open();
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(f.view.queryByRole('menu')).toBeNull();
+      expect(f.view.getByTestId('shared-sequence-read-viewer').dataset.selectionTarget).toBe(id);
+      expect(
+        f.view.getByTestId('shared-sequence-read-viewer').contains(document.activeElement)
+      ).toBe(true);
+      fireEvent.keyDown(document.activeElement!, { key: 'c', metaKey: true });
+      expect(writeText).toHaveBeenLastCalledWith('CGT');
+    } finally {
+      if (savedClipboard) Object.defineProperty(navigator, 'clipboard', savedClipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+      f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
+  it('copies the aligned query with its original case and leaves a gap-only range empty', async () => {
+    const loaded = await mountedRead();
+    const element = (
+      <SharedSequenceReadViewer
+        sequence={loaded.sequence}
+        plasmid={annotatedSequenceToParsedPlasmid(loaded.sequence)}
+        coordinateSpace={{ mode: 'gapped', gappedSequence: 'ACGTAC', alignedQuery: 'a--TaC' }}
+        selection={null}
+        onSelectionChange={noChange}
+        onReadTrackLayoutChange={noChange}
+        onViewportChange={noChange}
+        zoomPercent={100}
+      />
+    );
+    const f = await mountViewer(loaded.sequence, undefined, element);
+    const savedClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const canvas = document.createElement('canvas');
+      f.view.getByTestId('indexed-genome-webgl-map').appendChild(canvas);
+      vi.spyOn(f.renderer, 'getSequenceRowAt').mockReturnValue('secondary');
+      const open = (start: number, end: number) =>
+        act(() =>
+          options().onContextMenu?.(new MouseEvent('contextmenu', { button: 2, clientY: 15 }), {
+            position: start,
+            featureId: null,
+            orf: null,
+            hitResult: null,
+            highlightRange: [start, end],
+          })
+        );
+      open(0, 4);
+      fireEvent.mouseDown(f.view.getByRole('menuitem', { name: /Reverse Complement/ }));
+      expect(writeText).toHaveBeenLastCalledWith('tAt');
+      open(1, 2);
+      expect(f.view.queryByRole('menu')).toBeNull();
+      fireEvent.keyDown(document.activeElement!, { key: 'c', metaKey: true });
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(f.view.getByTestId('sequence-read-inspection').textContent).toContain(
+        'No bases in this range'
+      );
+    } finally {
+      if (savedClipboard) Object.defineProperty(navigator, 'clipboard', savedClipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+      f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
   it('joins the actual accepted read and fresh exact lane paint to its current-genome frame', async () => {
     const loaded = await mountedRead();
     boundary.clock.now = 2_000;

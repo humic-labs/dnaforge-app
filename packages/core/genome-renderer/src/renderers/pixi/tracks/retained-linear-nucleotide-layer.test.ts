@@ -80,13 +80,9 @@ function testAtlas(dispose = vi.fn(), uniqueSignatures = true): LinearNucleotide
     format: 'rgba8unorm',
     autoGarbageCollect: false,
   });
-  const characters = [
-    ...new Set(
-      Object.keys(IUPAC_COMPLEMENT)
-        .filter((base) => base.trim().length > 0)
-        .map((base) => base.toLowerCase())
-    ),
-  ].sort();
+  const characters = Object.keys(IUPAC_COMPLEMENT)
+    .filter((base) => base.trim())
+    .sort();
   const glyphs = new Map(
     characters.map((base, index) => [
       base,
@@ -95,9 +91,9 @@ function testAtlas(dispose = vi.fn(), uniqueSignatures = true): LinearNucleotide
         localTop: -8,
         localRight: 4,
         localBottom: 8,
-        uvLeft: uniqueSignatures ? index / 32 : 0,
+        uvLeft: uniqueSignatures ? index / characters.length : 0,
         uvTop: 0,
-        uvRight: uniqueSignatures ? (index + 1) / 32 : 1,
+        uvRight: uniqueSignatures ? (index + 1) / characters.length : 1,
         uvBottom: 1,
       },
     ])
@@ -336,9 +332,7 @@ describe('RetainedLinearNucleotideLayer', () => {
       webglThemeForMode('light'),
       testAtlas()
     );
-    const bases = [...new Set(Object.keys(IUPAC_COMPLEMENT).map((base) => base.toLowerCase()))]
-      .sort()
-      .join('');
+    const bases = Object.keys(IUPAC_COMPLEMENT).sort().join('');
     const normalizedBases = [...bases]
       .map((base) => (base.trim().length > 0 ? base : 'n'))
       .join('');

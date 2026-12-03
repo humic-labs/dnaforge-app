@@ -222,6 +222,7 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
   const menuRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const menuId = useId();
+  const [keyboardSession, setKeyboardSession] = useState<number | null>(null);
   const [adjustedPosition, setAdjustedPosition] = useState({ x, y });
   const sections = sequenceMenuSections(props);
   const actions = sections.flat();
@@ -248,6 +249,7 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
     state: { session },
     stateRef,
   } = menu;
+  const keyboardNavigation = keyboardSession === session;
   const bindMenu = useCallback(
     (node: HTMLDivElement | null) => {
       menuRef.current = node;
@@ -309,10 +311,14 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
       role="menu"
       aria-label="Sequence actions"
       data-testid="sequence-context-menu"
+      surface="context"
       density="compact"
       selection={false}
       shortcuts
-      onKeyDown={menu.handleKeyDown}
+      data-menu-navigation={keyboardNavigation ? 'keyboard' : 'pointer'}
+      onKeyDown={(event) => {
+        if (menu.handleKeyDown(event)) setKeyboardSession(session);
+      }}
       layout={{
         position: 'fixed',
         left: adjustedPosition.x,
@@ -338,7 +344,7 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
               role="menuitem"
               tabIndex={action.id === menu.activeId ? 0 : -1}
               disabled={action.disabled}
-              active={action.id === menu.activeId}
+              active={keyboardNavigation && action.id === menu.activeId}
               tone={action.intent === 'destructive' ? 'danger' : 'default'}
               title={action.title}
               data-testid={action.testId}
@@ -352,7 +358,14 @@ export function SequenceContextMenu(props: SequenceContextMenuProps): React.Reac
                 </span>
               }
               onFocus={() => menu.point(action.id)}
+              onPointerMove={() => {
+                if (keyboardNavigation) {
+                  setKeyboardSession(null);
+                  menu.point(action.id);
+                }
+              }}
               onMouseEnter={() => {
+                setKeyboardSession(null);
                 menu.point(action.id);
                 action.onHoverChange?.(true);
               }}

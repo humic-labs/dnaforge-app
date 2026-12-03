@@ -19,6 +19,7 @@ export interface TabMenuPresentation {
   readonly label: string;
   readonly isDirty: boolean;
   readonly canRenameManagedSequence: boolean;
+  readonly isReadTrackView: boolean;
   readonly canRevealInWorkspace: boolean;
 }
 
@@ -32,6 +33,7 @@ export interface TabStripPresentation {
   readonly label: string;
   readonly isDirty: boolean;
   readonly isIndexedSequence: boolean;
+  readonly isReadTrackView?: boolean;
   readonly isMolecularDocument?: boolean;
   readonly isExternalPreview?: boolean;
   readonly iconContext?: EntityColorContext;
@@ -55,7 +57,7 @@ export function projectTabStripTab(tab: Tab): TabStripPresentation {
     id: tab.id,
     type: editor.type,
     label:
-      tab.type === 'sequence'
+      tab.type === 'sequence' && !tab.trackView?.document.sequenceView
         ? sequenceDisplayName(tab.quickLookSource?.sourceFileName ?? tab.label)
         : tab.label,
     isDirty: isTabDirty(tab),
@@ -70,6 +72,7 @@ export function projectTabStripTab(tab: Tab): TabStripPresentation {
     ...(tab.type === 'structure' && tab.initialStructureAttrs?.molecularDocumentId
       ? { isMolecularDocument: true }
       : {}),
+    ...(tab.trackView?.document.sequenceView ? { isReadTrackView: true } : {}),
     isIndexedSequence: session.kind === 'sequence' && session.editor === 'indexed',
   };
 }
@@ -93,8 +96,12 @@ export function projectTabMenuPanels(
           (tab): TabMenuPresentation => ({
             id: tab.id,
             type: tab.type,
-            label: tab.type === 'sequence' ? sequenceDisplayName(tab.label) : tab.label,
+            label:
+              tab.type === 'sequence' && !tab.trackView?.document.sequenceView
+                ? sequenceDisplayName(tab.label)
+                : tab.label,
             isDirty: isTabDirty(tab),
+            isReadTrackView: !!tab.trackView?.document.sequenceView,
             canRenameManagedSequence:
               tab.type === 'sequence' &&
               !tab.readOnly &&

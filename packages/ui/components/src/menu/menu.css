@@ -59,9 +59,18 @@
   background: transparent;
   box-shadow: none;
 }
+.wp-menu[data-menu-surface='context'][data-menu-navigation='pointer'] .wp-menu-row:focus-visible {
+  outline: none;
+}
+.wp-menu[data-menu-surface='context'] .wp-menu-row-shortcut {
+  font-family: inherit;
+}
+.wp-menu[data-menu-surface='context'] .wp-menu-row,
 .wp-menu[data-menu-surface='inline-workspace'] .wp-menu-row {
   transition: none;
 }
+.wp-menu[data-menu-surface='context'][data-menu-navigation='keyboard']
+  .wp-menu-row[data-active='false']:hover,
 .wp-menu[data-menu-surface='inline-workspace'] .wp-menu-row[data-active='false']:hover {
   background: transparent;
 }

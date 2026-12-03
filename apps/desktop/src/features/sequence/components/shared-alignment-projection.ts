@@ -1,3 +1,4 @@
+import { applyAlignmentGaps } from '@waypoint/sequence-utils';
 import type { CoordinateSpace } from '@waypoint/workspace-editor';
 import type { ChromatogramLaneOptions } from '../tracks/chromatogram-lane';
 import type { SharedAlignmentLane } from './shared-sequence-read-model';
@@ -26,9 +27,11 @@ export function buildSharedAlignmentProjection(
   if (!reference || tracks.length === 0) return null;
   const normalizedReference = reference.toUpperCase();
   const parsed = tracks.map((track) => {
-    const alignedReference = track.alignedReference.toUpperCase();
-    const alignedQuery = track.alignedQuery.toUpperCase();
-    const ungappedReference = alignedReference.replace(/-/g, '');
+    const alignedReference = track.alignedReference;
+    const alignedQuery = track.sanger?.sequence
+      ? applyAlignmentGaps(track.alignedQuery, track.sanger.sequence)
+      : track.alignedQuery;
+    const ungappedReference = alignedReference.replace(/-/g, '').toUpperCase();
     const doubled = normalizedReference + normalizedReference;
     const offset =
       track.referenceOffset ??
@@ -79,16 +82,21 @@ export function buildSharedAlignmentProjection(
   for (let boundary = 0; boundary <= reference.length; boundary += 1) {
     boundaryStart[boundary] = referenceColumns.length;
     for (let i = 0; i < insertionWidths[boundary]; i += 1) referenceColumns.push('-');
-    if (boundary < reference.length) referenceColumns.push(normalizedReference[boundary]);
+    if (boundary < reference.length) referenceColumns.push(reference[boundary]);
   }
   const sharedReference = referenceColumns.join('');
+  const isLeadingOverhang = (row: (typeof rows)[number], boundary: number) =>
+    boundary === 0 && row.boundaryByColumn[0] === 0;
   const lanes: SharedAlignmentLane[] = rows.map((row) => {
     const queryColumns: string[] = [];
     for (let boundary = 0; boundary <= reference.length; boundary += 1) {
-      queryColumns.push(...row.insertions[boundary]);
-      for (let i = row.insertions[boundary].length; i < insertionWidths[boundary]; i += 1) {
-        queryColumns.push('-');
-      }
+      const inserted = row.insertions[boundary].join('');
+      const width = insertionWidths[boundary];
+      queryColumns.push(
+        isLeadingOverhang(row, boundary)
+          ? inserted.padStart(width, '-')
+          : inserted.padEnd(width, '-')
+      );
       if (boundary < reference.length) queryColumns.push(row.bases[boundary]);
     }
     return {
@@ -122,9 +130,11 @@ export function buildSharedAlignmentProjection(
       }
       const boundary = row.boundaryByColumn[column];
       const insertionIndex = row.insertionIndexByColumn[column];
-      return (
-        boundaryStart[boundary] + (insertionIndex >= 0 ? insertionIndex : insertionWidths[boundary])
-      );
+      if (insertionIndex < 0) return boundaryStart[boundary] + insertionWidths[boundary];
+      const left = isLeadingOverhang(row, boundary)
+        ? insertionWidths[0] - row.insertions[0].length
+        : 0;
+      return boundaryStart[boundary] + left + insertionIndex;
     },
   };
 }

@@ -130,7 +130,7 @@ describe('sequence pane controls', () => {
     expect(screen.getByTestId('sequence-pane-zoom-slider')).toBeInTheDocument();
   });
 
-  it('labels the preserved Sanger display without exposing a layout picker', () => {
+  it('shows zoom alone for the Sanger track surface', () => {
     render(
       <SequencePaneControls
         mode="tracks"
@@ -139,7 +139,8 @@ describe('sequence pane controls', () => {
         onZoomChange={vi.fn()}
       />
     );
-    expect(screen.getByTestId('sequence-trace-mode')).toHaveTextContent('Sanger traces');
+    expect(screen.queryByText('Sanger traces')).not.toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Zoom' })).toBeInTheDocument();
     expect(screen.queryByText('Wrap')).not.toBeInTheDocument();
     expect(screen.queryByTestId('sequence-view-mode-toggle')).not.toBeInTheDocument();
   });

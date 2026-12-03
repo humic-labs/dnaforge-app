@@ -140,7 +140,7 @@ describe.skipIf(!hasPysam())('indexed fixture matrix', () => {
       [...capped].map((hit) => hit.start).sort((a, b) => a - b)
     );
     for (const hit of capped) {
-      expect(expectedSequence.slice(hit.start, hit.end)).toBe('ATG');
+      expect(expectedSequence.slice(hit.start, hit.end).toUpperCase()).toBe('ATG');
     }
 
     const exact = expectedSequence.slice(0, 3);

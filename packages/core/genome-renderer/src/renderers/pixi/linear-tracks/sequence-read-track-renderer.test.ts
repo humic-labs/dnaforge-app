@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Graphics, Text } from 'pixi.js';
 import type { SequenceReadTrackData } from './sequence-read-track-renderer';
 import type { TrackPaintArgs } from './types';
-import { webglThemeForMode } from '../shared/theme';
+import { SEQUENCE_FONT_FAMILY, webglThemeForMode } from '../shared/theme';
 
 let ReadRenderer: typeof import('./sequence-read-track-renderer').PixiSequenceReadTrackRenderer;
 beforeAll(async () => {
@@ -31,7 +31,7 @@ const theme = webglThemeForMode('light');
 const read: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {
   kind: 'sanger',
   label: 'read',
-  sequence: 'AC',
+  sequence: 'aC',
   trace: {
     channels: { A: [10, 100], C: [5, 0], G: [0, 0], T: [0, 100] },
     peakPositions: [0, 1],
@@ -45,9 +45,17 @@ const read: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {
   mixedCalls: new Map([[0, 'M']]),
 };
 
-function draw(data: typeof read, scale: number, offset = 0) {
+function draw(
+  data: typeof read,
+  scale: number,
+  offset = 0,
+  selectionSegments?: TrackPaintArgs['selectionSegments']
+) {
   const renderer = new ReadRenderer('chromatogram');
   const container = renderer.mount({ theme, chromosome });
+  const background = container.children[0] as Graphics;
+  const backgroundRect = vi.spyOn(background, 'rect');
+  const backgroundFill = vi.spyOn(background, 'fill');
   const marks = container.children[1] as Graphics;
   const markRect = vi.spyOn(marks, 'rect');
   const curves = container.children[2] as Graphics;
@@ -59,13 +67,41 @@ function draw(data: typeof read, scale: number, offset = 0) {
     chromosome,
     theme,
     data,
-    pathMapper: { pixelsPerBp: scale, bpLeftX: (column: number) => column * scale + offset },
+    selectionSegments,
+    pathMapper: {
+      pixelsPerBp: scale,
+      sequenceFontSize: 11,
+      rowHeight: 14,
+      sequenceOpacity: 1,
+      sequenceVisible: scale >= 4,
+      bpLeftX: (column: number) => column * scale + offset,
+    },
     viewportWidthPx: scale * chromosome.length,
     layoutEntry: { height: 138 },
     viewportBpRange: { start: 0, end: chromosome.length },
   } as TrackPaintArgs<SequenceReadTrackData>);
-  return { moveTo, lineTo, rect, markRect, diagnostics: renderer.getDiagnostics(container) };
+  return {
+    moveTo,
+    lineTo,
+    rect,
+    markRect,
+    backgroundRect,
+    backgroundFill,
+    diagnostics: renderer.getDiagnostics(container),
+  };
 }
+
+it('paints the selected columns in the background beneath the called letters, quality and peaks', () => {
+  const painted = draw(read, 8, 0, [[1, 2]]);
+  expect(painted.backgroundRect.mock.calls).not.toContainEqual([0, 0, 80, 138]);
+  expect(painted.backgroundRect.mock.calls).toContainEqual([8, 0, 8, 138]);
+  expect(painted.backgroundFill).toHaveBeenCalledWith({
+    color: theme.selectionFill,
+    alpha: theme.selectionFillAlpha,
+  });
+  expect(painted.lineTo.mock.calls.length).toBeGreaterThan(0);
+  expect(painted.diagnostics).toMatchObject({ baseGlyphs: 2, qualityBars: 2 });
+});
 
 it('amplifies weak peaks and clips the strongest peaks inside their own band', () => {
   const normal = draw(read, 8);
@@ -111,7 +147,14 @@ it('retains a visible called-base glyph as the first displayed column changes', 
       chromosome,
       theme,
       data: read,
-      pathMapper: { pixelsPerBp: 8, bpLeftX: (column: number) => (column - start) * 8 },
+      pathMapper: {
+        pixelsPerBp: 8,
+        sequenceFontSize: 11,
+        rowHeight: 14,
+        sequenceOpacity: 1,
+        sequenceVisible: true,
+        bpLeftX: (column: number) => (column - start) * 8,
+      },
       viewportWidthPx: (end - start) * 8,
       layoutEntry: { height: 138 },
       viewportBpRange: { start, end },
@@ -120,7 +163,11 @@ it('retains a visible called-base glyph as the first displayed column changes', 
   const letter = (value: string) =>
     container.children.find((child) => 'text' in child && child.text === value) as Text;
   const second = letter('C');
-  const mixed = letter('M');
+  const mixed = letter('a');
+  expect(mixed.style.fontFamily).toBe(SEQUENCE_FONT_FAMILY);
+  expect(mixed.tint).toBe(0xb45309);
+  expect(mixed.anchor.x).toBe(0.5);
+  expect(mixed.x).toBe(4);
   const firstX = second.x;
   paintWindow(1, 2);
   expect(letter('C')).toBe(second);
@@ -128,6 +175,6 @@ it('retains a visible called-base glyph as the first displayed column changes', 
   expect(second.x).toBe(firstX - 8);
   expect(mixed.visible).toBe(false);
   paintWindow(0, 2);
-  expect(letter('M')).toBe(mixed);
+  expect(letter('a')).toBe(mixed);
   expect(mixed.visible).toBe(true);
 });

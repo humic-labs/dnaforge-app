@@ -35,7 +35,7 @@ export class InMemoryGenomeDataSource implements GenomeDataSource {
 
   constructor(manifest: InMemoryGenomeManifest, opts: InMemoryGenomeDataSourceOptions = {}) {
     this.chrom = manifest.chrom;
-    this.sequence = manifest.sequence.toUpperCase();
+    this.sequence = manifest.sequence;
     this.features = manifest.features.filter((feature) => feature.chrom === manifest.chrom);
     this.searchChunkSize = opts.searchChunkSize ?? DEFAULT_SEARCH_CHUNK_SIZE;
     this.defaultMaxSearchResults = opts.defaultMaxSearchResults ?? DEFAULT_MAX_SEARCH_RESULTS;

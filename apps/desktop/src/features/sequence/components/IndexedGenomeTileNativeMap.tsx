@@ -44,6 +44,7 @@ import {
   type Feature,
   type FeatureHitPayload,
   type Genome,
+  type RenderState,
   type CodonMutationInfo,
   type ReadHitPayload,
   PILEUP_READ_QUALITY_STOPS,
@@ -79,6 +80,15 @@ export type IndexedGenomeSelectionChangeHandler = NonNullable<
   UseIndexedPixiMapOptions['onSelectionChange']
 >;
 
+export function sameSelectionRow(
+  left: RenderState['highlightRow'],
+  right: RenderState['highlightRow']
+): boolean {
+  return typeof left === 'object' && typeof right === 'object'
+    ? left.trackId === right.trackId
+    : left === right;
+}
+
 export interface IndexedGenomeTileNativeMapHandle {
   getComparisonCamera: PixiMapHandle['getComparisonCamera'];
   setComparisonCamera: PixiMapHandle['setComparisonCamera'];
@@ -100,6 +110,12 @@ export interface IndexedGenomeTileNativeMapHandle {
   setViewCenter: (centerBp: number) => void;
   setSelection: (startPos: number | null, endPos: number | null) => void;
 
+  setSelectionRow: (row: RenderState['highlightRow']) => void;
+  setSelectionTapAction: (action: RenderState['selectionTapAction']) => void;
+
+  setSelectionPreviewRow: (row: RenderState['highlightRow']) => void;
+  hitTestSelectionColumns: (clientX: number, range: readonly [number, number]) => boolean;
+  clientToCanvasY: (clientY: number) => number | null;
   getSelection: () => readonly [number, number] | null;
 
   setProteinSearchHighlightRanges: (
@@ -163,6 +179,7 @@ export interface IndexedGenomeTileNativeMapProps
   onSelectedAnnotationChange?: (annotation: IndexedGenomeSelectedAnnotation | null) => void;
   onContextMenu?: IndexedGenomeContextMenuHandler;
   onSelectionChange?: IndexedGenomeSelectionChangeHandler;
+  onSelectionStart?: UseIndexedPixiMapOptions['onSelectionStart'];
 
   onSelectionClear?: () => void;
 
@@ -239,6 +256,7 @@ export const IndexedGenomeTileNativeMap = memo(
         onSelectedAnnotationChange,
         onContextMenu,
         onSelectionChange,
+        onSelectionStart,
         onSelectionClear,
         sequenceOverlays = EMPTY_INDEXED_SEQUENCE_OVERLAYS,
         onCameraChange,
@@ -597,6 +615,7 @@ export const IndexedGenomeTileNativeMap = memo(
         onOrfClick: onSelectionClear,
         onPositionClick: onSelectionClear,
         onContextMenu: interactionEnabled ? onContextMenu : undefined,
+        onSelectionStart: interactionEnabled ? onSelectionStart : undefined,
         onSelectionChange: interactionEnabled ? onSelectionChange : undefined,
         onCameraChange: interactionEnabled ? onCameraChange : undefined,
         onRendererReady,
@@ -960,6 +979,43 @@ export const IndexedGenomeTileNativeMap = memo(
             state.highlightRange = startPos != null && endPos != null ? [startPos, endPos] : null;
             if (state.highlightRange) state.cursorPosition = null;
             handle.requestRender();
+          },
+          setSelectionTapAction: (action) => {
+            const state = handle.getState();
+            if (state) state.selectionTapAction = action;
+          },
+          setSelectionRow: (row) => {
+            const state = handle.getState();
+            if (!state) return;
+            state.highlightRow = row;
+            handle.requestRender();
+          },
+          setSelectionPreviewRow: (row) => {
+            const state = handle.getState();
+            if (!state || sameSelectionRow(state.selectionPreviewRow, row)) return;
+            state.selectionPreviewRow = row;
+            handle.requestRender();
+          },
+          hitTestSelectionColumns: (clientX, range) => {
+            const rect = containerRef.current?.querySelector('canvas')?.getBoundingClientRect();
+            const state = handle.getState();
+            const renderer = handle.getLinearRenderer();
+            return !!(
+              rect &&
+              rect.width > 0 &&
+              state &&
+              renderer?.hitTestSelectionColumns(
+                ((clientX - rect.left) * state.width) / rect.width,
+                range
+              )
+            );
+          },
+          clientToCanvasY: (clientY) => {
+            const rect = containerRef.current?.querySelector('canvas')?.getBoundingClientRect();
+            const state = handle.getState();
+            return rect && rect.height > 0 && state
+              ? ((clientY - rect.top) * state.height) / rect.height
+              : null;
           },
           getSelection: () => {
             if (handle.getState()?.contactProjection || handle.getState()?.comparisonProjection)

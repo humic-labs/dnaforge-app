@@ -116,14 +116,13 @@ export async function readFastaSequence(fastaPath: string): Promise<string> {
     if (!chrom) return '';
     const length = (await fasta.getSequenceSize(chrom)) ?? 0;
     const seq = length > 0 ? await fasta.getSequence(chrom, 0, length) : '';
-    return (seq ?? '').toUpperCase();
+    return seq ?? '';
   }
   const raw = await readFile(fastaPath, 'utf8');
   return raw
     .split(/\r?\n/)
     .filter((line) => line && !line.startsWith('>'))
-    .join('')
-    .toUpperCase();
+    .join('');
 }
 
 export async function collectSearchHits(iterable: AsyncIterable<SearchHit>): Promise<SearchHit[]> {
@@ -169,8 +168,7 @@ export async function readIndexedFastaWindow(
     return buffer
       .toString('utf8')
       .replace(/\s/g, '')
-      .slice(0, end - start)
-      .toUpperCase();
+      .slice(0, end - start);
   } finally {
     await handle.close();
   }

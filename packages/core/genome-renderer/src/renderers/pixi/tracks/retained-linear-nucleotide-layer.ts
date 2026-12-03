@@ -10,7 +10,6 @@ import {
   RendererType,
   Shader,
   State,
-  TextStyle,
   type TextureSource,
 } from 'pixi.js';
 
@@ -29,7 +28,7 @@ import {
 } from '../shared/pixi-gpu-program-preparation';
 import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
 import {
-  LINEAR_SEQUENCE_GLYPH_NEUTRAL_FILL,
+  createLinearSequenceGlyphStyles,
   LINEAR_SEQUENCE_GLYPH_RASTER_SIZE,
   type LinearSequenceGlyphVerticalMetrics,
 } from '../shared/linear-sequence-glyph';
@@ -40,13 +39,9 @@ const INSTANCE_FLOATS = 15;
 const MAX_BASES = 3_000;
 const MAX_INSTANCES = MAX_BASES * 2;
 const GLYPH_PADDING_PX = 4;
-const DRAWABLE_SEQUENCE_CHARACTERS = [
-  ...new Set(
-    Object.keys(IUPAC_COMPLEMENT)
-      .filter((character) => character.trim().length > 0)
-      .map((character) => character.toLowerCase())
-  ),
-].sort();
+const DRAWABLE_SEQUENCE_CHARACTERS = Object.keys(IUPAC_COMPLEMENT)
+  .filter((character) => character.trim().length > 0)
+  .sort();
 
 export const RETAINED_LINEAR_NUCLEOTIDE_OWNER = 'retained-linear-nucleotide-instances-v1' as const;
 export const RETAINED_LINEAR_NUCLEOTIDE_GPU_OWNERSHIP_CONTRACT =
@@ -280,18 +275,13 @@ function colorInto(target: Float32Array, color: number): void {
 
 function createGlyphAtlas(renderer: Renderer): LinearNucleotideGlyphAtlas {
   const font = new DynamicBitmapFont({
-    style: new TextStyle({
-      fontFamily: SEQUENCE_FONT_FAMILY,
-      fontSize: LINEAR_SEQUENCE_GLYPH_RASTER_SIZE,
-      lineHeight: LINEAR_SEQUENCE_GLYPH_RASTER_SIZE,
-      fill: LINEAR_SEQUENCE_GLYPH_NEUTRAL_FILL,
-    }),
+    style: createLinearSequenceGlyphStyles().primary,
     resolution: Math.max(1, renderer.resolution),
     padding: GLYPH_PADDING_PX,
     skipKerning: true,
     overrideFill: true,
     overrideSize: false,
-    textureSize: 256,
+    textureSize: 512,
     textureStyle: { scaleMode: 'linear' },
   });
   try {
@@ -371,7 +361,7 @@ function createGlyphAtlas(renderer: Renderer): LinearNucleotideGlyphAtlas {
           };
         };
         const letters = [...glyphs]
-          .filter(([character]) => /^[a-z]$/.test(character))
+          .filter(([character]) => /^[a-z]$/i.test(character))
           .map(([, glyph]) => inkBounds(glyph));
         const body = inkBounds(glyphs.get('a')!);
         verticalMetrics = {
@@ -512,7 +502,7 @@ function sourceBaseAt(
 }
 
 function atlasCharacter(sourceBase: string | undefined, atlas: LinearNucleotideGlyphAtlas): string {
-  const candidate = sourceBase?.slice(0, 1).toLowerCase() ?? 'n';
+  const candidate = sourceBase?.slice(0, 1) ?? 'n';
   return atlas.glyphs.has(candidate) ? candidate : 'n';
 }
 

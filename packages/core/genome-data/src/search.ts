@@ -9,10 +9,10 @@ const IUPAC_CODES: Readonly<Record<string, string>> = IUPAC_REGEX_CLASS;
 export function motifToRegex(motif: string, caseSensitive = false): RegExp | null {
   if (!motif) return null;
   const pattern: string[] = [];
-  for (const ch of motif.toUpperCase()) {
-    const expanded = IUPAC_CODES[ch];
+  for (const ch of motif) {
+    const expanded = IUPAC_CODES[ch.toUpperCase()];
     if (!expanded) return null;
-    pattern.push(expanded);
+    pattern.push(caseSensitive && ch === ch.toLowerCase() ? expanded.toLowerCase() : expanded);
   }
   return new RegExp(pattern.join(''), caseSensitive ? 'g' : 'gi');
 }
@@ -111,5 +111,5 @@ export function collectCoordinateOrderedMatches(
 }
 
 export function reverseComplement(sequence: string): string {
-  return reverseComplementIupac(sequence.toUpperCase());
+  return reverseComplementIupac(sequence);
 }

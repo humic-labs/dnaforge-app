@@ -1,5 +1,5 @@
 import type { Genome } from '@waypoint/genome-renderer';
-import { reverseComplement, type TraceData } from '@waypoint/sequence-utils';
+import { applyAlignmentGaps, reverseComplement, type TraceData } from '@waypoint/sequence-utils';
 import type { CoordinateSpace } from '@waypoint/workspace-editor';
 import type { SequenceViewProjection } from '../view-state/sequence-view-projection';
 import { reverseComplementTrace, detectMixedCall, validateTraceQuality } from '../../trace/public';
@@ -164,11 +164,16 @@ function sangerLane(
   options.trace.peakPositions.forEach((sample, index) => {
     const call = detectMixedCall(options.trace.channels, sample, options.iupacThreshold);
     if (call.iupacCode !== call.dominant) mixedCalls.set(index, call.iupacCode);
-    else if (/^[NRYSWKMBDHV]$/i.test(sequence[index] ?? ''))
-      mixedCalls.set(index, sequence[index].toUpperCase());
+    else if (/^[NRYSWKMBDHV]$/i.test(sequence[index] ?? '')) mixedCalls.set(index, sequence[index]);
   });
   const projectedColumns = sourceColumns.map((column) => remapVirtualColumn(column, axis));
-  for (const { peak, boundary, index } of options.insertionPeaks ?? []) {
+  const insertions = options.insertionPeaks ?? [];
+  const leadingWidth = insertions.filter(({ boundary }) => boundary === 0).length;
+  for (const { peak, boundary, index } of insertions) {
+    if (boundary === 0) {
+      projectedColumns[peak] = axis.bioToColumn(0)! - leadingWidth + index;
+      continue;
+    }
     const length = axis.biologicalLength;
     const turn = options.cycleLength ? Math.floor(boundary / length) : 0;
     const canonical = boundary - turn * length;
@@ -280,7 +285,7 @@ function includeInsertionColumns(
       continue;
     }
     const count = (widths.get(boundary) ?? 0) - gaps;
-    if (count > 0) additional.set(column, count);
+    if (count > 0) additional.set(boundary === 0 ? 0 : column, count);
     boundary++;
     gaps = 0;
   }
@@ -350,7 +355,7 @@ export function buildSharedSequenceReadScene(
   const axis = buildSharedSequenceAxis(genome.sequence, coordinateSpace);
   const alignmentSpace = coordinateSpace?.mode === 'gapped' ? coordinateSpace : null;
   const gappedReference = alignmentSpace
-    ? requireAlignmentColumns(alignmentSpace.gappedSequence)
+    ? applyAlignmentGaps(requireAlignmentColumns(alignmentSpace.gappedSequence), genome.sequence)
     : null;
   const gappedQuery = alignmentSpace ? requireAlignmentColumns(alignmentSpace.alignedQuery) : null;
   const displayedGenome: Genome = {
@@ -390,7 +395,10 @@ export function buildSharedSequenceReadScene(
       },
     ];
     for (const lane of visibleAlignmentLanes) {
-      if (lane.alignedReference !== gappedReference || lane.alignedQuery.length !== axis.length) {
+      if (
+        lane.alignedReference.toUpperCase() !== gappedReference.toUpperCase() ||
+        lane.alignedQuery.length !== axis.length
+      ) {
         throw new Error(`Alignment row ${lane.label} does not match the shared reference columns`);
       }
     }

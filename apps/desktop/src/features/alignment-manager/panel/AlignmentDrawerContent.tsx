@@ -299,10 +299,8 @@ export function AlignmentDrawerContent({
   );
 
   const handleInlineSubmit = useCallback(
-    async (name: string, mode: SessionMode) => {
-      if (!pendingFiles || pendingFiles.length === 0) return;
-
-      const queryPaths = pendingFiles.map((f) => f.path);
+    async (name: string, mode: SessionMode, queryPaths: string[]) => {
+      if (!queryPaths.length) return;
 
       const sessionId = createSession(documentId, {
         name,
@@ -325,14 +323,7 @@ export function AlignmentDrawerContent({
         setTimeout(() => setAlignmentError(null), 10000);
       }
     },
-    [
-      documentId,
-      pendingFiles,
-      createSession,
-      runSessionAlignments,
-      onClearPendingFiles,
-      onTrackViewChange,
-    ]
+    [documentId, createSession, runSessionAlignments, onClearPendingFiles, onTrackViewChange]
   );
 
   const hasPendingFiles = pendingFiles && pendingFiles.length > 0;

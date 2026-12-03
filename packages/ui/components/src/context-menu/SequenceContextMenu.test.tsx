@@ -57,11 +57,29 @@ describe('SequenceContextMenu — "Ask AI about this selection" is selection-gat
     expect(document.activeElement).toBe(copy);
     fireEvent.keyDown(copy, { key: 'End' });
     expect(document.activeElement).toBe(ask);
+    expect(ask.dataset.active).toBe('true');
+    fireEvent.pointerMove(copy);
+    expect(screen.getByRole('menu').dataset.menuNavigation).toBe('pointer');
+    expect(ask.dataset.active).toBe('false');
+    expect(copy.tabIndex).toBe(0);
+    fireEvent.keyDown(copy, { key: 'End' });
     fireEvent.keyDown(ask, { key: 'Enter' });
     expect(onAskAI).toHaveBeenCalledTimes(1);
     expect(onCreate).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('starts a reopened context menu in pointer mode after keyboard navigation', () => {
+    const props = { x: 10, y: 10, onClose: vi.fn(), hasSelection: true, onCopySequence: vi.fn() };
+    const view = render(<SequenceContextMenu {...props} isOpen />);
+    const menu = () => screen.getByRole('menu');
+    fireEvent.keyDown(menu(), { key: 'ArrowDown' });
+    expect(menu().dataset.menuNavigation).toBe('keyboard');
+    view.rerender(<SequenceContextMenu {...props} isOpen={false} />);
+    view.rerender(<SequenceContextMenu {...props} isOpen />);
+    expect(menu().dataset.menuNavigation).toBe('pointer');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Copy Sequence' }));
   });
 
   it('shows caller-bound shortcut hints without changing action names or callbacks', () => {

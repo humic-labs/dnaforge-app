@@ -67,7 +67,7 @@ it('reports the original reverse-read base and quality at a wrapped insertion', 
     kind: 'sanger',
     id: 'reverse',
     label: 'reverse',
-    sequence: 'TGC',
+    sequence: 'tGc',
     quality: [12, 35, 23],
     baseToColumn: [7, 8, 9],
     sourceBaseIndices: [12, 11, 10],
@@ -89,5 +89,24 @@ it('reports the original reverse-read base and quality at a wrapped insertion', 
     quality: 35,
     sample: 424,
   });
+  expect(readSelectionForColumns(lane, { start: 7, end: 0 })).toEqual({
+    bases: 'Gct',
+    first: 12,
+    last: 13,
+    quality: undefined,
+    sample: undefined,
+  });
   expect(readSelectionForColumns(lane, { start: 3, end: 3 })).toBeNull();
+  expect(readSelectionForColumns(lane, { start: 7, end: 0 }, 8)).toMatchObject({
+    bases: 'tG',
+    first: 13,
+    last: 12,
+  });
+  const sparse = { ...lane, cycleLength: undefined, baseToColumn: [13, 15, 16] };
+  expect(readSelectionForColumns(sparse, { start: 16, end: 14 })).toMatchObject({
+    bases: 'Gc',
+    first: 12,
+    last: 11,
+  });
+  expect(readSelectionForColumns(sparse, { start: 14, end: 14 })).toBeNull();
 });
