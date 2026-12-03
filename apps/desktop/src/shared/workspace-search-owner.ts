@@ -58,9 +58,9 @@ export type WorkspaceSearchAgentHit = Pick<
   MountedCatalogEntitySearchResult,
   'entityId' | 'entityType' | 'name' | 'workspaceRoot' | 'workspaceName'
 >;
-export interface WorkspaceSearchAgentResult extends Omit<WorkspaceSearchResult, 'results'> {
+export type WorkspaceSearchAgentResult = Omit<WorkspaceSearchResult, 'results'> & {
   results: WorkspaceSearchAgentHit[];
-}
+};
 
 export function workspaceSearchAgentResult({
   query,
