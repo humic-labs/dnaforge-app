@@ -1037,6 +1037,7 @@ export async function startCadence(page) {
           return null;
         }
       };
+      const frameTime = (value) => (Number.isFinite(value) && value > 0 ? value - started : null);
       capture.recordFrames = (entries) => {
         for (const entry of entries) {
           if (entry.startTime < started) continue;
@@ -1044,10 +1045,20 @@ export async function startCadence(page) {
             capture.longAnimationFrames.omittedEntries += 1;
             continue;
           }
+          const boundaries = Object.fromEntries(
+            Object.entries({
+              renderStartMs: frameTime(entry.renderStart),
+              styleAndLayoutStartMs: frameTime(entry.styleAndLayoutStart),
+              firstUiEventMs: frameTime(entry.firstUIEventTimestamp),
+              paintTimeMs: frameTime(entry.paintTime),
+              presentationTimeMs: frameTime(entry.presentationTime),
+            }).filter(([, time]) => time !== null)
+          );
           capture.longAnimationFrames.entries.push({
             startMs: entry.startTime - started,
             durationMs: entry.duration,
             blockingDurationMs: entry.blockingDuration,
+            ...boundaries,
             omittedScripts: Math.max(0, entry.scripts.length - 4),
             scripts: entry.scripts.slice(0, 4).map((script) => {
               const name = filename(script.sourceURL);
