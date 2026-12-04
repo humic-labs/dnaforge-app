@@ -38,14 +38,21 @@ describe('file relocation message boundary', () => {
     expect(message).not.toContain('/private');
   });
 
-  it('refuses an occupied destination that crossed IPC as its user message', async () => {
-    const { owner, deps, operations } = fixture();
-    deps.relocate.mockRejectedValueOnce(
+  it.each([
+    [
+      'with its message payload',
       withUserMessage(
         new Error('An item with that name already exists in that folder.'),
         'file.moveDestinationExists'
-      )
-    );
+      ),
+    ],
+    [
+      'as plain text across the context bridge',
+      new Error('An item with that name already exists in that folder.'),
+    ],
+  ])('refuses an occupied destination that crossed IPC %s', async (_shape, failure) => {
+    const { owner, deps, operations } = fixture();
+    deps.relocate.mockRejectedValueOnce(failure);
     const outcome = await owner.start(input);
     expect(outcome.status).toBe('refused');
     if (outcome.status !== 'refused') throw new Error('Expected an occupied destination refusal');
