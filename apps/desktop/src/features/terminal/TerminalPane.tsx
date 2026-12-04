@@ -20,6 +20,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { useCommandRegistry } from '../../commands';
 import { confirmDialog } from '../../components/confirm-dialog-store';
+import { usePresentationEligibility } from '../../presentation/PresentationSurface';
 import { createTerminalFileLinkProvider } from './terminal-links';
 import { quoteTerminalPath, splitTerminalInput } from './terminal-input';
 import { platform } from '../../platform';
@@ -133,6 +134,7 @@ export function TerminalPane({
   bell: boolean;
 }) {
   const { dispatchCommand } = useCommandRegistry();
+  const presented = usePresentationEligibility('presentation');
   const location = useRef({ cwd, shellPath, userHome });
   location.current = { cwd, shellPath, userHome };
   const container = useRef<HTMLDivElement>(null);
@@ -1082,6 +1084,11 @@ export function TerminalPane({
     const frame = requestAnimationFrame(() => handle.current?.fit());
     return () => cancelAnimationFrame(frame);
   }, [fixedDimensions?.cols, fixedDimensions?.rows]);
+  useEffect(() => {
+    if (!presented) return;
+    const frame = requestAnimationFrame(() => handle.current?.fit());
+    return () => cancelAnimationFrame(frame);
+  }, [presented]);
   useEffect(() => {
     if (handle.current) handle.current.terminal.options.disableStdin = !running;
   }, [running]);
