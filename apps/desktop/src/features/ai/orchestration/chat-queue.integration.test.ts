@@ -1,3 +1,4 @@
+import { getChatTransportMocks, resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
 import { userMessage, userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
@@ -7,24 +8,7 @@ const {
   mockAgentSessionCancel,
   mockAgentSessionOnEvent,
   mockConversationLedgerAppendEvent,
-  mockScanWorkspaceFiles,
-  mockReconcileCliWorkspaceChanges,
-} = vi.hoisted(() => ({
-  mockAgentSessionStart: vi.fn(),
-  mockAgentSessionCancel: vi.fn(),
-  mockAgentSessionOnEvent: vi.fn(),
-  mockConversationLedgerAppendEvent: vi.fn().mockResolvedValue({ ok: true }),
-  mockScanWorkspaceFiles: vi.fn(),
-  mockReconcileCliWorkspaceChanges: vi.fn(),
-}));
-
-vi.mock('ai', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('ai')>()),
-  streamText: vi.fn(),
-  stepCountIs: vi.fn((n: number) => `stepCountIs(${n})`),
-  hasToolCall: vi.fn(() => vi.fn()),
-  tool: vi.fn((def: any) => def),
-}));
+} = getChatTransportMocks();
 
 vi.mock('./conversation-title', () => ({
   generateCliConversationTitle: vi.fn().mockResolvedValue(null),
@@ -32,88 +16,14 @@ vi.mock('./conversation-title', () => ({
   generateProviderConversationTitle: vi.fn().mockResolvedValue(null),
 }));
 
-vi.mock('../../../db', () => ({
-  createConversation: vi.fn(
-    (
-      id: string,
-      title: string,
-      workspacePath: string | null,
-      provider: string | null,
-      model: string | null
-    ) =>
-      Promise.resolve({
-        id,
-        title,
-        workspace_path: workspacePath,
-        pinned: 0,
-        provider,
-        model,
-        created_at: 0,
-        updated_at: 0,
-      })
-  ),
-  getConversation: vi.fn().mockResolvedValue(null),
-  getConversations: vi.fn().mockResolvedValue([]),
-  getMessages: vi.fn().mockResolvedValue([]),
-  getMessageAttachmentsForMessages: vi.fn().mockResolvedValue(new Map()),
-  getStructuredOutputsForConversation: vi.fn().mockResolvedValue(new Map()),
-  getChatTurns: vi.fn().mockResolvedValue([]),
-  createChatTurnWithUserMessage: vi.fn().mockResolvedValue(undefined),
-  commitChatTurnTerminalState: vi.fn().mockResolvedValue({ committed: true }),
-  updateChatTurnStatus: vi.fn().mockResolvedValue(undefined),
-  addMessage: vi.fn().mockResolvedValue(undefined),
-  updateConversationRoute: vi.fn().mockResolvedValue(undefined),
-  deleteConversation: vi.fn().mockResolvedValue(undefined),
-  updateConversation: vi.fn().mockResolvedValue(undefined),
-  toggleConversationPinned: vi.fn().mockResolvedValue(true),
-  deleteMessage: vi.fn().mockResolvedValue(undefined),
-  getMessageReferences: vi.fn().mockResolvedValue([]),
-  getMessageReferencesForMessages: vi.fn().mockResolvedValue(new Map()),
-  setMessageReferences: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock('../../../db/entity-references', () => ({
-  getEntityReference: vi.fn().mockResolvedValue(null),
-  getEntityReferencesByIds: vi.fn().mockResolvedValue([]),
-}));
-
-vi.mock('../providers', () => {
-  const PROVIDERS = [
-    { name: 'anthropic', label: 'Anthropic', defaultModel: 'claude-sonnet-4-6' },
-    { name: 'openai', label: 'OpenAI', defaultModel: 'gpt-4o' },
-  ];
+vi.mock('../../../db', async () => {
+  const { createChatDatabaseMock } = await import('./chat-store-test-mocks');
   return {
-    createModel: vi.fn().mockReturnValue({ modelId: 'mock-model' }),
-    PROVIDERS,
-    getAllProviderMetas: () => PROVIDERS,
-    getProviderMeta: (name: string) => PROVIDERS.find((provider) => provider.name === name),
+    ...createChatDatabaseMock(),
+    getMessageAttachmentsForMessages: vi.fn().mockResolvedValue(new Map()),
+    getStructuredOutputsForConversation: vi.fn().mockResolvedValue(new Map()),
   };
 });
-
-vi.mock('../settings', () => ({
-  DEFAULT_CLI_REASONING_EFFORTS: {
-    'codex-sdk': 'high',
-    'claude-agent-sdk': 'high',
-  },
-  useAISettingsStore: {
-    getState: vi.fn().mockReturnValue({
-      assistantRoute: {
-        kind: 'provider',
-        provider: 'anthropic',
-        model: 'claude-sonnet-4-6',
-      },
-      provider: 'anthropic',
-      model: 'claude-sonnet-4-6',
-      agentTransport: null,
-      isConfigured: true,
-      providerStatuses: {
-        anthropic: { isConfigured: true },
-        openai: { isConfigured: true },
-      },
-      getApiKey: vi.fn().mockResolvedValue('sk-test-key'),
-    }),
-  },
-}));
 
 vi.mock('../../../platform', async () => {
   const { createRegisteredProjectPlatformFixture } =
@@ -133,11 +43,6 @@ vi.mock('../../../platform', async () => {
     })),
   };
 });
-
-vi.mock('../cli-workspace-reconcile', () => ({
-  scanWorkspaceFiles: mockScanWorkspaceFiles,
-  reconcileCliWorkspaceChanges: mockReconcileCliWorkspaceChanges,
-}));
 
 import { streamText } from 'ai';
 import * as db from '../../../db';
@@ -161,47 +66,12 @@ import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { createEmptyConversationState } from './chat-store-types';
 import { mockTextStream, resetChatStoreFixtures } from './chat-store-test-fixtures';
 
-function resetUUID() {
-  let uuidSuffix = 0;
-  vi.spyOn(crypto, 'randomUUID').mockImplementation(
-    () =>
-      `00000000-0000-0000-0000-${(uuidSuffix++).toString(16).padStart(12, '0')}` as `${string}-${string}-${string}-${string}-${string}`
-  );
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   resetUUID();
 
   resetChatStoreFixtures();
-  mockAgentSessionStart.mockResolvedValue({
-    transport: 'codex-sdk',
-    ok: true,
-    text: 'CLI response',
-    durationMs: 25,
-  });
-  mockAgentSessionCancel.mockResolvedValue({ ok: true, cancelled: true });
-  mockAgentSessionOnEvent.mockReturnValue(() => {});
-  mockConversationLedgerAppendEvent.mockResolvedValue({ ok: true });
-  mockScanWorkspaceFiles.mockResolvedValue({
-    rootPath: '/workspace',
-    files: new Map(),
-    truncated: false,
-    errors: [],
-  });
-  mockReconcileCliWorkspaceChanges.mockResolvedValue({
-    workspaceRoot: '/workspace',
-    beforeAvailable: true,
-    after: {
-      rootPath: '/workspace',
-      files: new Map(),
-      truncated: false,
-      errors: [],
-    },
-    changes: { created: [], modified: [], deleted: [] },
-    representativePath: null,
-    openedPath: null,
-  });
+  resetChatTransportMocks();
 });
 
 describe('useChatStore', () => {
