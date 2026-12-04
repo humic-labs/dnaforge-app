@@ -22,6 +22,7 @@ import { runWorkspaceFileTrash } from '../workspace-file-trash';
 import type { ProjectHistoryResult } from '../../shared/project-history';
 import {
   buildSequencePackageDocument,
+  sequenceManagedMemberPath,
   sequencePackagePaths,
   serializeSequencePackageDocument,
 } from '../../shared/sequence-package';
@@ -1141,6 +1142,63 @@ describe('finalized design working copy retirement', () => {
     const retire = await retireHandler(gitReadEvent(903));
     await expect(retire({ designId, constructId, draftPath, packageRoot })).rejects.toThrow(
       'SAVED_ENTITY_CONTENT'
+    );
+    expect(shell.trashItem).not.toHaveBeenCalled();
+  });
+
+  function reopenInPackage(input: { legacyParent: string; copyParent: string }) {
+    const copyId = '20000000-0000-4000-8000-000000000053';
+    const copyRelative = sequenceManagedMemberPath('assembly-working-copy.wpdesign.json');
+    const paths = sequencePackagePaths(packageRoot);
+    mkdirSync(dirname(join(packageRoot, copyRelative)), { recursive: true });
+    mkdirSync(dirname(paths.metaPath), { recursive: true });
+    writeFileSync(paths.productPath, 'LOCUS       Construct');
+    writeFileSync(
+      paths.metaPath,
+      serializeSequencePackageDocument(
+        buildSequencePackageDocument({
+          id: constructId,
+          name: 'Construct',
+          product: { file: basename(paths.productPath) },
+          assembly: { accepted: { designId: '20000000-0000-4000-8000-000000000099', constructId } },
+          members: [
+            {
+              id: copyId,
+              role: 'assembly-working-copy',
+              path: copyRelative,
+              replaceable: false,
+              createdAt: '2026-12-04T00:00:00.000Z',
+            },
+          ],
+        })
+      )
+    );
+    const artifact = (id: string, parentAcceptedAssemblyVersionId: string) =>
+      JSON.stringify({
+        schema: 'waypoint.design.v1',
+        kind: 'assembly-design',
+        id,
+        design: { id, constructId, parentAcceptedAssemblyVersionId },
+      });
+    writeFileSync(join(packageRoot, copyRelative), artifact(copyId, input.copyParent));
+    writeFileSync(draftPath, artifact(designId, input.legacyParent));
+  }
+
+  it('reopen retires a legacy reopened draft that the package working copy superseded', async () => {
+    reopenInPackage({ legacyParent: 'accepted-1', copyParent: 'accepted-1' });
+    const event = gitReadEvent(905);
+    const osTrash = await getShellHandler('shell:trashItem');
+    await expect(osTrash(event, draftPath)).rejects.toThrow('SAVED_ENTITY_CONTENT');
+    const retire = await retireHandler(event);
+    await retire({ designId, constructId, draftPath, packageRoot });
+    expect(shell.trashItem).toHaveBeenCalledExactlyOnceWith(draftPath);
+  });
+
+  it('keeps a legacy reopened draft of another accepted version', async () => {
+    reopenInPackage({ legacyParent: 'accepted-0', copyParent: 'accepted-1' });
+    const retire = await retireHandler(gitReadEvent(906));
+    await expect(retire({ designId, constructId, draftPath, packageRoot })).rejects.toThrow(
+      'DESIGN_WORKING_COPY_RETAINED'
     );
     expect(shell.trashItem).not.toHaveBeenCalled();
   });

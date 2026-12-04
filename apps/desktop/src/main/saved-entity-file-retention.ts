@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import { inferCatalogFileKind, isSavedEntityMember } from '../shared/catalog-file-kind';
 import {
@@ -7,6 +7,7 @@ import {
   type DesignWorkingCopyRetirementRequest,
 } from '../shared/workspace-file-trash';
 import {
+  fromPackageRelative,
   parseSequencePackageDocument,
   sequencePackageMetaPaths,
   type SequencePackageDocument,
@@ -200,21 +201,58 @@ export async function assertDesignWorkingCopyRetirementAllowed(
     !(await lstat(request.draftPath)).isFile()
   )
     throw refuse('Only a design working-copy file can be retired.');
-  const target = workspaceMutationRootIdentity(request.draftPath);
-  const bindings = db
-    .prepare(
-      `SELECT path FROM catalog_entity_files
-       WHERE entity_id=? AND file_kind='waypoint-design' AND status='current'`
-    )
-    .all(request.designId) as { path: string }[];
-  if (!bindings.some((row) => workspaceMutationRootIdentity(row.path) === target))
-    throw refuse('The file is not the current working copy of this design.');
   const published = await readPublishedPackageDocument(request.packageRoot);
-  if (
-    published?.id !== request.constructId ||
-    published.assembly?.accepted?.designId !== request.designId
-  )
+  if (published?.id !== request.constructId)
     throw refuse('The construct package was not published from this design.');
+  if (published.assembly?.accepted?.designId === request.designId) {
+    const target = workspaceMutationRootIdentity(request.draftPath);
+    const bindings = db
+      .prepare(
+        `SELECT path FROM catalog_entity_files
+       WHERE entity_id=? AND file_kind='waypoint-design' AND status='current'`
+      )
+      .all(request.designId) as { path: string }[];
+    if (!bindings.some((row) => workspaceMutationRootIdentity(row.path) === target))
+      throw refuse('The file is not the current working copy of this design.');
+  } else if (!(await supersededByPackageWorkingCopy(request, published))) {
+    throw refuse('The construct package was not published from this design.');
+  }
   if (workspaceEntityOwnsPath(db, root, request.draftPath, request.designId))
     throw new Error(retainedEntityMessage);
+}
+
+async function readAssemblyDesign(path: string): Promise<Record<string, unknown> | null> {
+  try {
+    const artifact = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown> | null;
+    const design = artifact?.design;
+    return artifact?.kind === 'assembly-design' && design && typeof design === 'object'
+      ? (design as Record<string, unknown>)
+      : null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
+
+async function supersededByPackageWorkingCopy(
+  request: DesignWorkingCopyRetirementRequest,
+  published: SequencePackageDocument
+): Promise<boolean> {
+  if (resolve(dirname(request.draftPath)) !== resolve(dirname(request.packageRoot))) return false;
+  const members = published.members.filter((member) => member.role === 'assembly-working-copy');
+  if (members.length !== 1) return false;
+  const [draft, workingCopy] = await Promise.all([
+    readAssemblyDesign(request.draftPath),
+    readAssemblyDesign(fromPackageRelative(members[0].path, request.packageRoot)),
+  ]);
+  return Boolean(
+    draft &&
+      workingCopy &&
+      draft.id === request.designId &&
+      draft.id !== workingCopy.id &&
+      draft.constructId === request.constructId &&
+      workingCopy.constructId === request.constructId &&
+      typeof draft.parentAcceptedAssemblyVersionId === 'string' &&
+      draft.parentAcceptedAssemblyVersionId === workingCopy.parentAcceptedAssemblyVersionId
+  );
 }
