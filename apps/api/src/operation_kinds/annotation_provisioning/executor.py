@@ -157,6 +157,11 @@ async def execute_managed_annotation_provisioning(
     value: AnnotationProvisioningInput,
     _cancel: threading.Event | None,
 ) -> AnnotationProvisioningResult:
+    with _installation_io_errors():
+        return await _prepare_installation(value)
+
+
+async def _prepare_installation(value: AnnotationProvisioningInput) -> AnnotationProvisioningResult:
     current = current_annotation_provisioning_input()
     if value != current:
         raise OperationExecutionError(
@@ -167,52 +172,51 @@ async def execute_managed_annotation_provisioning(
     lease = AnnotationInstallationLease(get_app_data_base(), owner_id=f"operation-{new_uuid7()}")
     set_initial_annotation_provisioning(True)
     try:
-        with _installation_io_errors():
-            await lease.acquire_async()
-            try:
-                if not annotation_provisioning_required():
-                    readiness = annotation_provisioning_readiness()
-                    return AnnotationProvisioningResult(
-                        installation_revision=value.installation_revision,
-                        disposition="already_current",
-                        tools_ready=readiness.tools_ready,
-                        databases_ready=readiness.databases_ready,
-                        rfam_runtime_ready=readiness.rfam_runtime_ready,
-                    )
-
-                await ensure_tools()
-                download_failure = await ensure_databases()
-                if download_failure:
-                    raise OperationExecutionError(download_failure.code, download_failure.value)
-                if value.offline:
-                    await ensure_rfam_platform_compatible()
-                else:
-                    await ensure_rfam_current()
-                    await ensure_rfam_platform_compatible()
-                    await ensure_plannotate_dbs_current()
-
+        await lease.acquire_async()
+        try:
+            if not annotation_provisioning_required():
                 readiness = annotation_provisioning_readiness()
-                if not readiness.ready:
-                    failure = _incomplete_setup_failure(readiness, value)
-                    raise OperationExecutionError(
-                        failure.code,
-                        failure.value,
-                        details={
-                            "tools_ready": readiness.tools_ready,
-                            "databases_ready": readiness.databases_ready,
-                            "rfam_runtime_ready": readiness.rfam_runtime_ready,
-                            "updates_current": readiness.updates_current,
-                        },
-                    )
                 return AnnotationProvisioningResult(
                     installation_revision=value.installation_revision,
-                    disposition="installed",
+                    disposition="already_current",
                     tools_ready=readiness.tools_ready,
                     databases_ready=readiness.databases_ready,
                     rfam_runtime_ready=readiness.rfam_runtime_ready,
                 )
-            finally:
-                lease.release()
+
+            await ensure_tools()
+            download_failure = await ensure_databases()
+            if download_failure:
+                raise OperationExecutionError(download_failure.code, download_failure.value)
+            if value.offline:
+                await ensure_rfam_platform_compatible()
+            else:
+                await ensure_rfam_current()
+                await ensure_rfam_platform_compatible()
+                await ensure_plannotate_dbs_current()
+
+            readiness = annotation_provisioning_readiness()
+            if not readiness.ready:
+                failure = _incomplete_setup_failure(readiness, value)
+                raise OperationExecutionError(
+                    failure.code,
+                    failure.value,
+                    details={
+                        "tools_ready": readiness.tools_ready,
+                        "databases_ready": readiness.databases_ready,
+                        "rfam_runtime_ready": readiness.rfam_runtime_ready,
+                        "updates_current": readiness.updates_current,
+                    },
+                )
+            return AnnotationProvisioningResult(
+                installation_revision=value.installation_revision,
+                disposition="installed",
+                tools_ready=readiness.tools_ready,
+                databases_ready=readiness.databases_ready,
+                rfam_runtime_ready=readiness.rfam_runtime_ready,
+            )
+        finally:
+            lease.release()
     finally:
         set_initial_annotation_provisioning(False)
 
