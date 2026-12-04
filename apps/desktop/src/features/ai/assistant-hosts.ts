@@ -300,46 +300,48 @@ const CORE_ASSISTANT_HOST_DESCRIPTORS = [
   },
 ] as const satisfies readonly AssistantHostDescriptor[];
 
-const HOSTED_ASSISTANT_HOST_DESCRIPTORS = [
-  {
-    id: 'dnaforge-hosted-auto',
-    kind: 'hosted-gateway',
-    label: 'Auto',
-    detail: userMessage('assistant.host.everyday'),
-    description: 'DNAForge-hosted AI workflow with server-managed routing and allowance.',
-    optionCategory: 'hosted',
-    target: { kind: 'hosted', tier: 'auto' },
-    createSelection: createHostedSelection('auto'),
-    restoreSelection: createHostedSelectionRestorer('auto'),
-    executor: 'hosted',
-    capabilities: {
-      modelSelection: 'static',
-      supportsEffort: false,
-      supportsPermissionMode: false,
-      supportsToolCalls: true,
-      supportsFileWrites: true,
-    },
-  },
-  {
-    id: 'dnaforge-hosted-deep',
-    kind: 'hosted-gateway',
-    label: 'Deep',
-    detail: userMessage('assistant.host.deep'),
-    description: 'DNAForge-hosted AI workflow with server-managed routing and allowance.',
-    optionCategory: 'hosted',
-    target: { kind: 'hosted', tier: 'deep' },
-    createSelection: createHostedSelection('deep'),
-    restoreSelection: createHostedSelectionRestorer('deep'),
-    executor: 'hosted',
-    capabilities: {
-      modelSelection: 'static',
-      supportsEffort: false,
-      supportsPermissionMode: false,
-      supportsToolCalls: true,
-      supportsFileWrites: true,
-    },
-  },
-] as const satisfies readonly AssistantHostDescriptor[];
+const HOSTED_ASSISTANT_HOST_DESCRIPTORS = __DNAFORGE_HOSTED_AI_ENABLED__
+  ? ([
+      {
+        id: 'dnaforge-hosted-auto',
+        kind: 'hosted-gateway',
+        label: 'Auto',
+        detail: userMessage('assistant.host.everyday'),
+        description: 'DNAForge-hosted AI workflow with server-managed routing and allowance.',
+        optionCategory: 'hosted',
+        target: { kind: 'hosted', tier: 'auto' },
+        createSelection: createHostedSelection('auto'),
+        restoreSelection: createHostedSelectionRestorer('auto'),
+        executor: 'hosted',
+        capabilities: {
+          modelSelection: 'static',
+          supportsEffort: false,
+          supportsPermissionMode: false,
+          supportsToolCalls: true,
+          supportsFileWrites: true,
+        },
+      },
+      {
+        id: 'dnaforge-hosted-deep',
+        kind: 'hosted-gateway',
+        label: 'Deep',
+        detail: userMessage('assistant.host.deep'),
+        description: 'DNAForge-hosted AI workflow with server-managed routing and allowance.',
+        optionCategory: 'hosted',
+        target: { kind: 'hosted', tier: 'deep' },
+        createSelection: createHostedSelection('deep'),
+        restoreSelection: createHostedSelectionRestorer('deep'),
+        executor: 'hosted',
+        capabilities: {
+          modelSelection: 'static',
+          supportsEffort: false,
+          supportsPermissionMode: false,
+          supportsToolCalls: true,
+          supportsFileWrites: true,
+        },
+      },
+    ] as const satisfies readonly AssistantHostDescriptor[])
+  : [];
 
 export function createDefaultAssistantHostDescriptors(
   hostedAiEnabled: boolean
