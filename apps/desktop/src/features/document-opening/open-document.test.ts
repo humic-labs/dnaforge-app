@@ -226,12 +226,62 @@ describe('common document opening', () => {
     ]);
   });
 
-  it('does not present an open that a newer open in the same place superseded', async () => {
-    mocks.sequence.mockResolvedValue({ status: 'presented', tabType: 'sequence' });
+  const presentInMain = (documentId: string) => {
+    const tabId = useCanvasStore
+      .getState()
+      .openInFocusedPanel('text', documentId, documentId);
+    return {
+      status: 'presented' as const,
+      tabId,
+      panelId: 'main',
+      tabType: 'text' as const,
+      disposition: 'created' as const,
+      content: 'loading' as const,
+    };
+  };
+
+  it('presents an open that a newer open superseded without taking focus from the newer tab', async () => {
+    presentInMain('earlier-document');
+    let newer = '';
+    mocks.sequence.mockImplementation(async () => {
+      newer = presentInMain('newer-document').tabId;
+      return presentInMain('older-document');
+    });
     await expect(
       openDocument({ target: { kind: 'file', path: '/ws/older.gb' }, superseded: () => true })
-    ).resolves.toEqual(cancelledDocumentOpen());
-    expect(mocks.sequence).not.toHaveBeenCalled();
+    ).resolves.toMatchObject({ status: 'presented' });
+    const panel = useCanvasStore.getState().panels.main;
+    expect(panel.tabs.map((tab) => tab.entityId)).toEqual([
+      'earlier-document',
+      'newer-document',
+      'older-document',
+    ]);
+    expect(panel.activeTabId).toBe(newer);
+  });
+
+  it('keeps a superseded open in front until the newer open presents', async () => {
+    presentInMain('earlier-document');
+    let older = '';
+    mocks.sequence.mockImplementation(async () => {
+      const result = presentInMain('older-document');
+      older = result.tabId;
+      return result;
+    });
+    await openDocument({ target: { kind: 'file', path: '/ws/older.gb' }, superseded: () => true });
+    expect(useCanvasStore.getState().panels.main.activeTabId).toBe(older);
+  });
+
+  it('lets a current open take focus as usual', async () => {
+    presentInMain('earlier-document');
+    let current = '';
+    mocks.sequence.mockImplementation(async () => {
+      presentInMain('other-document');
+      const result = presentInMain('current-document');
+      current = result.tabId;
+      return result;
+    });
+    await openDocument({ target: { kind: 'file', path: '/ws/current.gb' }, superseded: () => false });
+    expect(useCanvasStore.getState().panels.main.activeTabId).toBe(current);
   });
 
   it('checks the real PDF reader even when a caller supplies a PDF hint for an extensionless file', async () => {
