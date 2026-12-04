@@ -1,5 +1,52 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+export function pileupWheelProtocolSession(session) {
+  const protocol = session._connection?.toImpl?.(session);
+  return typeof protocol?.send === 'function' ? protocol : session;
+}
+
+function observeSocketBytes(webSocket) {
+  const socket = webSocket._socket;
+  const receiver = webSocket._receiver;
+  if (!socket || typeof receiver?.consume !== 'function' || receiver._bufferedBytes !== 0) {
+    return null;
+  }
+
+  const chunks = [];
+  const originalConsume = receiver.consume;
+  let receivedBytes = 0;
+  let consumedBytes = 0;
+  let receivedMs = null;
+
+  function onData(buffer) {
+    receivedBytes += buffer.length;
+    chunks.push({ end: receivedBytes, receivedMs: performance.now() });
+  }
+
+  function consume(size) {
+    const buffer = originalConsume.call(this, size);
+    if (size > 0) {
+      consumedBytes += size;
+      while (chunks[0] && chunks[0].end < consumedBytes) chunks.shift();
+      const chunk = chunks[0];
+      receivedMs = chunk?.receivedMs ?? null;
+      if (chunk?.end === consumedBytes) chunks.shift();
+    }
+    return buffer;
+  }
+
+  socket.prependListener('data', onData);
+  receiver.consume = consume;
+  return {
+    receivedMs: () => receivedMs,
+    close() {
+      socket.off('data', onData);
+      if (receiver.consume === consume) receiver.consume = originalConsume;
+      chunks.length = 0;
+    },
+  };
+}
+
 export function observePileupWheelReplies(browser) {
   const transport = browser._connection?.toImpl?.(browser)?._connection?._transport;
   const socket = transport?._ws;
@@ -12,24 +59,31 @@ export function observePileupWheelReplies(browser) {
   }
 
   const activeDispatch = new AsyncLocalStorage();
+  const socketBytes = observeSocketBytes(socket);
   const pending = new Map();
   const originalSend = transport.send;
   const originalReceive = transport.onmessage;
 
   function send(message) {
-    const dispatch = activeDispatch.getStore();
-    if (
-      dispatch &&
+    const capture = activeDispatch.getStore();
+    const wheel =
+      capture?.wheel &&
       message.method === 'Input.dispatchMouseEvent' &&
-      message.params?.type === 'mouseWheel'
-    ) {
-      dispatch.protocol = {
+      message.params?.type === 'mouseWheel';
+    const viewport =
+      capture?.viewport &&
+      (message.method === 'Runtime.evaluate' || message.method === 'Runtime.callFunctionOn');
+    if (wheel || viewport) {
+      const protocol = {
         id: message.id,
         socketSendMs: performance.now(),
+        socketDataMs: null,
         socketReceiveMs: null,
         playwrightReceiveMs: null,
       };
-      pending.set(message.id, dispatch.protocol);
+      if (wheel) capture.wheel.protocol = protocol;
+      else capture.viewport.push(Object.assign(protocol, { method: message.method }));
+      pending.set(message.id, protocol);
     }
     return originalSend.call(this, message);
   }
@@ -40,7 +94,10 @@ export function observePileupWheelReplies(browser) {
     const prefix = typeof data === 'string' ? data.slice(0, 64) : data.toString('utf8', 0, 64);
     const match = /^\s*\{\s*"id"\s*:\s*(\d+)\s*[,}]/u.exec(prefix);
     const protocol = match && pending.get(Number(match[1]));
-    if (protocol) protocol.socketReceiveMs = receivedMs;
+    if (protocol) {
+      protocol.socketDataMs = socketBytes?.receivedMs() ?? null;
+      protocol.socketReceiveMs = receivedMs;
+    }
   }
 
   function receive(message) {
@@ -58,12 +115,19 @@ export function observePileupWheelReplies(browser) {
 
   return {
     dispatch(session, params, receipt) {
-      return activeDispatch.run(receipt, () => session.send('Input.dispatchMouseEvent', params));
+      return activeDispatch.run({ wheel: receipt }, () =>
+        session.send('Input.dispatchMouseEvent', params)
+      );
+    },
+    readViewport(evaluation, read) {
+      evaluation.protocolCalls = [];
+      return activeDispatch.run({ viewport: evaluation.protocolCalls }, read);
     },
     close() {
       socket.off('message', socketMessage);
       if (transport.send === send) transport.send = originalSend;
       if (transport.onmessage === receive) transport.onmessage = originalReceive;
+      socketBytes?.close();
       pending.clear();
     },
   };

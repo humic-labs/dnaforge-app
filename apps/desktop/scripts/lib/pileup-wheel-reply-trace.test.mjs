@@ -3,14 +3,17 @@ import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { chromium } from 'playwright';
-import { observePileupWheelReplies } from './pileup-wheel-reply-trace.mjs';
+import {
+  observePileupWheelReplies,
+  pileupWheelProtocolSession,
+} from './pileup-wheel-reply-trace.mjs';
 
 const require = createRequire(import.meta.url);
 const requirePlaywright = createRequire(require.resolve('playwright/package.json'));
 const { wsServer } = requirePlaywright('playwright-core/lib/utilsBundle');
 
 test('pairs overlapping wheel replies with their own calls on the Playwright socket', async () => {
-  const server = new wsServer({ host: '127.0.0.1', port: 0 });
+  const server = new wsServer({ host: '127.0.0.1', port: 0, perMessageDeflate: true });
   await once(server, 'listening');
   const wheelIds = [];
   server.on('connection', (socket) => {
@@ -34,7 +37,9 @@ test('pairs overlapping wheel replies with their own calls on the Playwright soc
       socket.send(JSON.stringify(reply));
       if (method === 'Input.dispatchMouseEvent' && heldReply) {
         socket.send(JSON.stringify({ method: 'Network.loadingFinished', params: { id } }));
-        socket.send(JSON.stringify(heldReply));
+        const payload = JSON.stringify(heldReply);
+        socket.send(payload.slice(0, 8), { fin: false, compress: true });
+        socket.send(payload.slice(8), { compress: true });
         heldReply = undefined;
       }
     });
@@ -48,26 +53,44 @@ test('pairs overlapping wheel replies with their own calls on the Playwright soc
     const session = await browser.newBrowserCDPSession();
     const observer = observePileupWheelReplies(browser);
     assert.ok(observer, 'The pinned Playwright driver exposes its CDP socket.');
+    const wheelSession = pileupWheelProtocolSession(session);
     const records = [{}, {}];
     const completionOrder = [];
-    await Promise.all(
-      records.map((record, index) =>
-        observer.dispatch(session, { type: 'mouseWheel', deltaY: index + 1 }, record).then(() => {
+    const replies = records.map((record, index) =>
+      observer
+        .dispatch(wheelSession, { type: 'mouseWheel', deltaY: index + 1 }, record)
+        .then(() => {
           record.callbackMs = performance.now();
           completionOrder.push(index);
         })
-      )
     );
+    const sentBeforeYield = records.every(({ protocol }) =>
+      Number.isFinite(protocol?.socketSendMs)
+    );
+    const viewport = {};
+    const read = observer.readViewport(viewport, () => session.send('Runtime.callFunctionOn', {}));
+    await Promise.all([...replies, read]);
 
+    assert.ok(sentBeforeYield, 'Wheel commands reach the existing socket in the sending turn.');
     assert.deepEqual(completionOrder, [1, 0]);
     assert.deepEqual(
       records.map(({ protocol }) => protocol.id),
       wheelIds
     );
+    assert.equal(viewport.protocolCalls.length, 1);
+    const [viewportCall] = viewport.protocolCalls;
+    assert.equal(viewportCall.method, 'Runtime.callFunctionOn');
+    assert.ok(!wheelIds.includes(viewportCall.id));
+    assert.ok(Number.isFinite(viewportCall.socketDataMs));
+    assert.ok(viewportCall.socketSendMs <= viewportCall.socketDataMs);
+    assert.ok(viewportCall.socketDataMs <= viewportCall.socketReceiveMs);
+    assert.ok(viewportCall.socketReceiveMs <= viewportCall.playwrightReceiveMs);
     for (const { protocol, callbackMs } of records) {
+      assert.ok(Number.isFinite(protocol.socketDataMs));
       assert.ok(Number.isFinite(protocol.socketReceiveMs));
       assert.ok(Number.isFinite(protocol.playwrightReceiveMs));
-      assert.ok(protocol.socketSendMs <= protocol.socketReceiveMs);
+      assert.ok(protocol.socketSendMs <= protocol.socketDataMs);
+      assert.ok(protocol.socketDataMs <= protocol.socketReceiveMs);
       assert.ok(protocol.socketReceiveMs <= protocol.playwrightReceiveMs);
       assert.ok(protocol.playwrightReceiveMs <= callbackMs);
     }

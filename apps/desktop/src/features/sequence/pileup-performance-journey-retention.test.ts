@@ -11,6 +11,7 @@ import {
   pileupCoverageCoversViewport,
   pileupRangeMatchesViewport,
 } from '../../../scripts/lib/pileup-performance.mjs';
+import { pileupWheelProtocolSession } from '../../../scripts/lib/pileup-wheel-reply-trace.mjs';
 
 type RecordValue = Record<string, unknown>;
 type SubjectName = 'observation' | 'complete' | 'wheelGesture' | 'open';
@@ -247,6 +248,7 @@ function wheelFixture(failed?: 'acknowledgment' | 'cadenceStop', error?: unknown
     assert,
     performance: time.performance,
     delay: async (milliseconds: number) => time.advance(milliseconds),
+    pileupWheelProtocolSession,
     viewer: () => ({
       locator: (selector: string) => {
         expect(selector).toBe('canvas');
