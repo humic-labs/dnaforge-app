@@ -212,7 +212,7 @@ export function rememberMapLayoutZoom(
   return {
     ...patch,
     mapZoomByLayout: saved,
-    ...(to ? { webglZoom: patch.webglZoom ?? saved[to] ?? carriedZoom ?? 1 } : {}),
+    ...(to ? { webglZoom: patch.webglZoom ?? carriedZoom ?? saved[to] ?? 1 } : {}),
   };
 }
 

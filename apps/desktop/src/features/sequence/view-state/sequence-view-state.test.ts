@@ -842,23 +842,29 @@ describe('map zoom across sequence layouts with scroll sync off', () => {
     mapZoomByLayout: undefined,
   } as const;
 
-  it('keeps the current map zoom in a layout that has no remembered zoom', () => {
+  it('keeps the current map zoom when the map moves to another layout', () => {
     expect(rememberMapLayoutZoom(sideBySide, { mapPlacement: 'bottom' })).toMatchObject({
       webglZoom: 8,
       mapZoomByLayout: { horizontal: 8 },
     });
+    expect(
+      rememberMapLayoutZoom(
+        { ...sideBySide, mapZoomByLayout: { vertical: 1, map: 3 } },
+        { mapPlacement: 'top' }
+      )
+    ).toMatchObject({ webglZoom: 8, mapZoomByLayout: { horizontal: 8, vertical: 1 } });
     expect(rememberMapLayoutZoom(sideBySide, { rendererVisibility: 'map' }, () => 6)).toMatchObject(
       { webglZoom: 6, mapZoomByLayout: { horizontal: 6 } }
     );
   });
 
-  it('returns to the zoom remembered for a layout that was visited before', () => {
+  it('falls back to the zoom remembered for the layout when the current zoom is unknown', () => {
     expect(
       rememberMapLayoutZoom(
-        { ...sideBySide, mapZoomByLayout: { vertical: 3 } },
+        { ...sideBySide, webglZoom: null, mapZoomByLayout: { vertical: 3 } },
         { mapPlacement: 'top' }
       )
-    ).toMatchObject({ webglZoom: 3, mapZoomByLayout: { horizontal: 8, vertical: 3 } });
+    ).toMatchObject({ webglZoom: 3 });
   });
 
   it('carries the last map zoom when the map comes back from the sequence-only view', () => {

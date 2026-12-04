@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe('ordered view-state supersession through the real hook, canvas store and reopen memory', () => {
-  it('remembers each unlocked map layout through rapid switches and reopening', () => {
+  it('keeps the map zoom through rapid unlocked layout switches and reopening', () => {
     const openView = () =>
       useSequenceViewState(documentId, { circular: true, surface: 'sequence' });
     const { result, unmount } = renderHook(openView);
@@ -43,12 +43,12 @@ describe('ordered view-state supersession through the real hook, canvas store an
     expect(result.current[0].webglZoom).toBe(2);
     act(() => patch({ webglZoom: 4 }, { debounce: true }));
     act(() => patch({ mapPlacement: 'left' }));
-    expect(result.current[0].webglZoom).toBe(2);
+    expect(result.current[0].webglZoom).toBe(4);
     act(() => patch({ rendererVisibility: 'map' }));
     act(() => patch({ webglZoom: 3 }, { debounce: true }));
     act(() => patch({ rendererVisibility: 'sequence' }));
     act(() => patch({ rendererVisibility: 'both', mapPlacement: 'top' }));
-    expect(result.current[0].webglZoom).toBe(4);
+    expect(result.current[0].webglZoom).toBe(3);
     unmount();
     useCanvasStore.getState().reset();
     open();
@@ -56,7 +56,7 @@ describe('ordered view-state supersession through the real hook, canvas store an
     act(() => reopened.current[1]({ rendererVisibility: 'map' }));
     expect(reopened.current[0].webglZoom).toBe(3);
     act(() => reopened.current[1]({ rendererVisibility: 'both', mapPlacement: 'right' }));
-    expect(reopened.current[0].webglZoom).toBe(2);
+    expect(reopened.current[0].webglZoom).toBe(3);
   });
 
   it('reads the live camera on departure and carries zoom across locked layouts', () => {
