@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
   email: vi.fn(),
   verify: vi.fn(),
   avatar: vi.fn(),
+  revoke: vi.fn(),
+  onDecrypt: undefined as (() => void) | undefined,
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => h.directory },
@@ -18,7 +20,10 @@ vi.mock('electron', () => ({
   safeStorage: {
     isEncryptionAvailable: () => true,
     encryptString: (value: string) => Buffer.from(value),
-    decryptString: (value: Buffer) => value.toString(),
+    decryptString: (value: Buffer) => {
+      h.onDecrypt?.();
+      return value.toString();
+    },
   },
 }));
 vi.mock('../../sentry', () => ({ reportOperationalFailure: vi.fn() }));
@@ -40,7 +45,7 @@ vi.mock('../client', () => ({
       expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
     },
   }),
-  revoke: async () => true,
+  revoke: (...args: unknown[]) => h.revoke(...args),
 }));
 vi.mock('../materialize-avatar', () => ({
   materializeRendererAvatar: (...args: unknown[]) => h.avatar(...args),
@@ -84,6 +89,8 @@ beforeEach(async () => {
   h.email.mockReset();
   h.verify.mockReset();
   h.avatar.mockReset().mockResolvedValue(null);
+  h.revoke.mockReset().mockResolvedValue(true);
+  h.onDecrypt = undefined;
   await controller.cancelSignIn();
 });
 afterEach(async () => {
@@ -104,6 +111,22 @@ describe('authentication operation ownership with persisted sessions', () => {
     await completing;
     expect(controller.getAuthState().status).toBe('signed-out');
     expect(await store.getActiveStoredSession()).toBeNull();
+  });
+
+  it('revokes a persisted sign-in that sign-out interrupts before it finishes', async () => {
+    h.exchange.mockResolvedValue({ ok: true, tokens });
+    await controller.startSignIn();
+    let signingOut: Promise<void> | undefined;
+    h.onDecrypt = () => {
+      h.onDecrypt = undefined;
+      signingOut = controller.signOut();
+    };
+    await callback();
+    await vi.waitFor(() => expect(signingOut).toBeDefined());
+    await signingOut;
+    expect(h.revoke).toHaveBeenCalledWith('old-access', 'session-a');
+    expect(await store.getActiveStoredSession()).toBeNull();
+    expect(controller.getAuthState().status).toBe('signed-out');
   });
 
   it('does not restore a canceled chooser when startup finishes', async () => {
