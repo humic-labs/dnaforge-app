@@ -14,6 +14,7 @@ import {
   setHostedCodexApprovalObserverForTest,
   didHostedCodexApprovalObservationFailForTest,
   type HostedCodexApprovalObservation,
+  type HostedCodexGatewayWorkflowOptions,
 } from './hosted-gateway-workflow';
 import type { AcceptedResponsesRequest } from './responses-wire';
 
@@ -144,26 +145,35 @@ function claim(overrides: Partial<HostedAiToolClaim> = {}): HostedAiToolClaim {
   };
 }
 
+function createTestWorkflow(
+  options: Pick<HostedCodexGatewayWorkflowOptions, 'stream'> &
+    Partial<HostedCodexGatewayWorkflowOptions>
+) {
+  return createHostedCodexGatewayWorkflow({
+    identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
+    tier: 'auto',
+    gatewayOrigin: 'https://hosted.dnaforge.com',
+    turnBindingToken: 'binding-1',
+    workspaceOpen: true,
+    stagedReferenceIds: [],
+    callLocalTool: vi.fn(),
+    requestUserApproval: vi.fn(),
+    recordObservation: vi.fn(),
+    claimTool: vi.fn(),
+    completeToolClaim: vi.fn(),
+    cancelToolClaim: vi.fn(),
+    idGenerator: () => 'request-1',
+    ...options,
+  });
+}
+
 describe('createHostedCodexGatewayWorkflow', () => {
   it('checks the final projected Hosted request size before gateway egress', async () => {
     const stream = vi.fn(async function* () {
       yield toolCallFinish();
     });
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
-      tier: 'auto',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
+    const workflow = createTestWorkflow({
       stream,
-      callLocalTool: vi.fn(),
-      requestUserApproval: vi.fn(),
-      recordObservation: vi.fn(),
-      claimTool: vi.fn(),
-      completeToolClaim: vi.fn(),
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
     const accepted = acceptedRequest('x'.repeat(2_097_152), 'get_workspace', 'digest');
     await expect(
@@ -175,13 +185,7 @@ describe('createHostedCodexGatewayWorkflow', () => {
     expect(stream).not.toHaveBeenCalled();
   });
   it('forwards a child-owned call without registering DNAForge execution authority', async () => {
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
-      tier: 'auto',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
+    const workflow = createTestWorkflow({
       stream: async function* () {
         yield event({
           seq: 0,
@@ -191,13 +195,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
           input: { cmd: 'pwd' },
         });
       },
-      callLocalTool: vi.fn(),
-      requestUserApproval: vi.fn(),
-      recordObservation: vi.fn(),
-      claimTool: vi.fn(),
-      completeToolClaim: vi.fn(),
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
 
     const forwarded: HostedStreamEvent[] = [];
@@ -235,13 +232,8 @@ describe('createHostedCodexGatewayWorkflow', () => {
       result: { files: ['pUC19.gb'] },
       effectReceiptRef: 'audit-read',
     });
-    const workflow = createHostedCodexGatewayWorkflow({
+    const workflow = createTestWorkflow({
       identity: runtimeIdentity,
-      tier: 'auto',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
       stream: async function* (request) {
         streamedRequests.push(request);
         yield event({
@@ -283,12 +275,7 @@ describe('createHostedCodexGatewayWorkflow', () => {
         });
       },
       callLocalTool,
-      requestUserApproval: vi.fn(),
       recordObservation,
-      claimTool: vi.fn(),
-      completeToolClaim: vi.fn(),
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
 
     const streamed: HostedStreamEvent[] = [];
@@ -349,13 +336,7 @@ describe('createHostedCodexGatewayWorkflow', () => {
     ['workflow run id', { workflowRunId: '99999999-9999-4999-8999-999999999999' }],
     ['workflow step id', { workflowStepId: '99999999-9999-4999-8999-999999999999' }],
   ])('rejects an observation receipt with the wrong %s', async (_label, mismatch) => {
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
-      tier: 'auto',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
+    const workflow = createTestWorkflow({
       stream: async function* () {
         yield event({
           seq: 0,
@@ -372,7 +353,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
         result: { files: ['pUC19.gb'] },
         effectReceiptRef: 'audit-read',
       }),
-      requestUserApproval: vi.fn(),
       recordObservation: vi.fn().mockResolvedValue({
         ok: true,
         receipt: {
@@ -384,10 +364,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
           ...mismatch,
         },
       }),
-      claimTool: vi.fn(),
-      completeToolClaim: vi.fn(),
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
     for await (const _event of workflow.step(
       acceptedRequest('Inspect.', READ_TOOL.name, 'a'.repeat(64))
@@ -407,13 +383,7 @@ describe('createHostedCodexGatewayWorkflow', () => {
         workflowRunId: '33333333-3333-4333-8333-333333333333',
         workflowStepId: '44444444-4444-4444-8444-444444444444',
       };
-      const workflow = createHostedCodexGatewayWorkflow({
-        identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
-        tier: 'auto',
-        gatewayOrigin: 'https://hosted.dnaforge.com',
-        turnBindingToken: 'binding-1',
-        workspaceOpen: true,
-        stagedReferenceIds: [],
+      const workflow = createTestWorkflow({
         stream: async function* () {
           yield event({
             seq: 0,
@@ -437,13 +407,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
             workflowTrace,
           });
         },
-        callLocalTool: vi.fn(),
-        requestUserApproval: vi.fn(),
-        recordObservation: vi.fn(),
-        claimTool: vi.fn(),
-        completeToolClaim: vi.fn(),
-        cancelToolClaim: vi.fn(),
-        idGenerator: () => 'request-1',
       });
       for await (const observed of workflow.step(
         acceptedRequest('Run the bounded fault.', READ_TOOL.name, 'a'.repeat(64))
@@ -462,13 +425,7 @@ describe('createHostedCodexGatewayWorkflow', () => {
   );
 
   it('retains only the safe terminal gateway diagnostic for the desktop banner', async () => {
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
-      tier: 'auto',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
+    const workflow = createTestWorkflow({
       stream: async function* () {
         yield event({
           seq: 0,
@@ -481,13 +438,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
           reservationDisposition: 'settled',
         });
       },
-      callLocalTool: vi.fn(),
-      requestUserApproval: vi.fn(),
-      recordObservation: vi.fn(),
-      claimTool: vi.fn(),
-      completeToolClaim: vi.fn(),
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
 
     for await (const _event of workflow.step(
@@ -504,13 +454,7 @@ describe('createHostedCodexGatewayWorkflow', () => {
 
   it('clears a recovered gateway error when a later step succeeds', async () => {
     let responseSequence = 0;
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
-      tier: 'auto',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
+    const workflow = createTestWorkflow({
       stream: async function* () {
         responseSequence += 1;
         yield event({
@@ -553,12 +497,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
           researchContributionNotice: null,
         });
       },
-      callLocalTool: vi.fn(),
-      requestUserApproval: vi.fn(),
-      recordObservation: vi.fn(),
-      claimTool: vi.fn(),
-      completeToolClaim: vi.fn(),
-      cancelToolClaim: vi.fn(),
       idGenerator: () => `request-${responseSequence + 1}`,
     });
 
@@ -610,13 +548,8 @@ describe('createHostedCodexGatewayWorkflow', () => {
         },
       };
     });
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
+    const workflow = createTestWorkflow({
       tier: 'deep',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
       stream: async function* () {
         yield event({
           seq: 0,
@@ -636,8 +569,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
       recordObservation,
       claimTool,
       completeToolClaim,
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
     for await (const _event of workflow.step(
       acceptedRequest('Create it.', WRITE_TOOL.name, 'b'.repeat(64))
@@ -692,13 +623,8 @@ describe('createHostedCodexGatewayWorkflow', () => {
 
   it('rejects a claim response for a different signed tool ticket before local execution', async () => {
     const callLocalTool = vi.fn();
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
+    const workflow = createTestWorkflow({
       tier: 'deep',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
       stream: async function* () {
         yield event({
           seq: 0,
@@ -712,14 +638,10 @@ describe('createHostedCodexGatewayWorkflow', () => {
       },
       callLocalTool,
       requestUserApproval: vi.fn().mockResolvedValue(true),
-      recordObservation: vi.fn(),
       claimTool: vi.fn().mockResolvedValue({
         ok: true,
         claim: claim({ toolTicketId: '33333333-3333-4333-8333-333333333333' }),
       }),
-      completeToolClaim: vi.fn(),
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
     for await (const _event of workflow.step(
       acceptedRequest('Create it.', WRITE_TOOL.name, 'b'.repeat(64))
@@ -742,13 +664,8 @@ describe('createHostedCodexGatewayWorkflow', () => {
     ['tool ticket id', { toolTicketId: '33333333-3333-4333-8333-333333333333' }],
   ])('rejects a completion response with the wrong %s', async (_label, mismatch) => {
     const recordObservation = vi.fn();
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
+    const workflow = createTestWorkflow({
       tier: 'deep',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
       stream: async function* () {
         yield event({
           seq: 0,
@@ -771,8 +688,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
         ok: true,
         claim: claim({ status: 'completed', ...mismatch }),
       }),
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
     for await (const _event of workflow.step(
       acceptedRequest('Create it.', WRITE_TOOL.name, 'b'.repeat(64))
@@ -800,13 +715,8 @@ describe('createHostedCodexGatewayWorkflow', () => {
     ['tool ticket id', { toolTicketId: '33333333-3333-4333-8333-333333333333' }],
   ])('rejects a cancellation response with the wrong %s', async (_label, mismatch) => {
     const recordObservation = vi.fn();
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
+    const workflow = createTestWorkflow({
       tier: 'deep',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
       stream: async function* () {
         yield event({
           seq: 0,
@@ -824,12 +734,10 @@ describe('createHostedCodexGatewayWorkflow', () => {
       requestUserApproval: vi.fn().mockResolvedValue(true),
       recordObservation,
       claimTool: vi.fn().mockResolvedValue({ ok: true, claim: claim() }),
-      completeToolClaim: vi.fn(),
       cancelToolClaim: vi.fn().mockResolvedValue({
         ok: true,
         claim: claim({ status: 'canceled', ...mismatch }),
       }),
-      idGenerator: () => 'request-1',
     });
     for await (const _event of workflow.step(
       acceptedRequest('Create it.', WRITE_TOOL.name, 'b'.repeat(64))
@@ -886,13 +794,8 @@ describe('createHostedCodexGatewayWorkflow', () => {
           toolName: WRITE_TOOL.name,
         },
       });
-      const workflow = createHostedCodexGatewayWorkflow({
-        identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
+      const workflow = createTestWorkflow({
         tier: 'deep',
-        gatewayOrigin: 'https://hosted.dnaforge.com',
-        turnBindingToken: 'binding-1',
-        workspaceOpen: true,
-        stagedReferenceIds: [],
         stream: async function* () {
           yield event({
             seq: 0,
@@ -910,7 +813,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
         claimTool: vi.fn().mockResolvedValue({ ok: true, claim: claim() }),
         completeToolClaim,
         cancelToolClaim,
-        idGenerator: () => 'request-1',
       });
       for await (const _event of workflow.step(
         acceptedRequest('Create it.', WRITE_TOOL.name, 'b'.repeat(64))
@@ -945,13 +847,8 @@ describe('createHostedCodexGatewayWorkflow', () => {
     const completeToolClaim = vi.fn();
     const cancelToolClaim = vi.fn();
     const recordObservation = vi.fn();
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
+    const workflow = createTestWorkflow({
       tier: 'deep',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
       stream: async function* () {
         yield event({
           seq: 0,
@@ -968,7 +865,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
       claimTool: vi.fn().mockResolvedValue({ ok: true, claim: claim() }),
       completeToolClaim,
       cancelToolClaim,
-      idGenerator: () => 'request-1',
     });
     for await (const _event of workflow.step(
       acceptedRequest('Create it.', WRITE_TOOL.name, 'b'.repeat(64))
@@ -1014,13 +910,8 @@ describe('createHostedCodexGatewayWorkflow', () => {
         toolName: WRITE_TOOL.name,
       },
     });
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
+    const workflow = createTestWorkflow({
       tier: 'deep',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
       stream: async function* () {
         yield event({
           seq: 0,
@@ -1036,9 +927,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
       requestUserApproval: vi.fn().mockResolvedValue(false),
       recordObservation,
       claimTool,
-      completeToolClaim: vi.fn(),
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
     for await (const _event of workflow.step(
       acceptedRequest('Create it.', WRITE_TOOL.name, 'b'.repeat(64))
@@ -1086,13 +974,8 @@ describe('createHostedCodexGatewayWorkflow', () => {
         toolName: WRITE_TOOL.name,
       },
     });
-    const workflow = createHostedCodexGatewayWorkflow({
-      identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },
+    const workflow = createTestWorkflow({
       tier: 'deep',
-      gatewayOrigin: 'https://hosted.dnaforge.com',
-      turnBindingToken: 'binding-1',
-      workspaceOpen: true,
-      stagedReferenceIds: [],
       stream: async function* () {
         yield event({
           seq: 0,
@@ -1108,9 +991,6 @@ describe('createHostedCodexGatewayWorkflow', () => {
       requestUserApproval: vi.fn().mockRejectedValue(new Error('renderer unavailable')),
       recordObservation,
       claimTool,
-      completeToolClaim: vi.fn(),
-      cancelToolClaim: vi.fn(),
-      idGenerator: () => 'request-1',
     });
     for await (const _event of workflow.step(
       acceptedRequest('Create it.', WRITE_TOOL.name, 'b'.repeat(64))
