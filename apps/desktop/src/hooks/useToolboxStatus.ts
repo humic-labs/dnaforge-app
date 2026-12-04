@@ -29,14 +29,8 @@ interface CapabilityStatus {
   components: ComponentStatus[];
 }
 
-interface ToolDownloadStatus {
-  phase: 'pending' | 'downloading' | 'extracting' | 'done' | 'error';
-  percent: number;
-}
-
 interface ToolboxData {
   capabilities: CapabilityStatus[];
-  downloads?: Record<string, ToolDownloadStatus>;
 }
 
 type LoadState = 'loading' | 'loaded' | 'error' | 'unavailable';

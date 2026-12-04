@@ -537,7 +537,7 @@ vi.mock('./stores/toast-store', () => ({
 }));
 
 vi.mock('./components/AppBar', () => ({
-  AppBar: () => null,
+  AppBar: () => <header data-testid="app-bar" />,
 }));
 
 vi.mock('./components/HomePanel', async () => {
@@ -756,6 +756,8 @@ import { loadWorkspaceDeliveryReceipts } from './features/workspace-loader/works
 import { setAnalyticsConsent } from './lib/analytics';
 import { CommandScopeProviderForTest } from './commands';
 import { useWorkspace } from './hooks/useWorkspace';
+import { _clearDevOverride, _setDevOverride } from './hooks/useToolboxStatus';
+import { sidecarScenarios } from './test/scenarios/sidecar';
 import { useSequenceStore } from './features/sequence';
 import { isBrowserOnly } from './utils/environment';
 
@@ -1079,6 +1081,32 @@ describe('App', () => {
       'data-startup-stage',
       'workspace'
     );
+  });
+
+  it('keeps the title bar first while tools are downloading', async () => {
+    vi.mocked(useWorkspace).mockReturnValue({
+      path: null,
+      loading: false,
+      error: null,
+      selectWorkspace: vi.fn(),
+      setWorkspacePath: vi.fn(),
+      clearWorkspace: vi.fn(),
+      refresh: vi.fn(),
+    });
+    const view = renderApp();
+    const titleBar = await screen.findByTestId('app-bar');
+    const progress = {
+      ...sidecarScenarios.downloadingTools(40),
+      downloads: { blast: { phase: 'downloading' as const, percent: 40 } },
+    };
+    try {
+      act(() => _setDevOverride(progress));
+      expect(appTestMocks.latestActivityBarProps?.toolboxBadge).toBe('downloading');
+      expect(titleBar.parentElement?.querySelector(':scope > :not([hidden])')).toBe(titleBar);
+    } finally {
+      view.unmount();
+      _clearDevOverride();
+    }
   });
 
   it('keeps Files available when no workspace is selected', async () => {

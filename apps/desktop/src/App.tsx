@@ -126,7 +126,6 @@ import { GoToFileDialog } from './keyboard/GoToFileDialog';
 import { useAppShortcutActions } from './keyboard/useAppShortcutActions';
 import { startReferenceInvalidationListeners } from './features/page/entity-ref/reference-generation';
 import { useUpdateToasts } from './hooks/useUpdateToasts';
-import { SetupBanner } from './components/SetupBanner';
 import {
   BenchlingMigrationWizard,
   createDesktopBenchlingMigrationWizardBridge,
@@ -387,6 +386,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     dispatchStartup({ type: 'project-collection-restored' });
   }, []);
   const [isDevPanelOpen, setIsDevPanelOpen] = useState(false);
+  const closeDevPanel = useCallback(() => setIsDevPanelOpen(false), []);
   const hostedFileInputRef = useRef<HTMLInputElement>(null);
   const [hostedHistoryOpen, setHostedHistoryOpen] = useState(false);
   const [hostedBrowserReadOpen, setHostedBrowserReadOpen] = useState(false);
@@ -1755,11 +1755,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         ready={shellPrepared}
       />
 
-      {}
-      {}
-      <SetupBanner />
-
-      {}
       <AppBar
         appVersion={__APP_VERSION__}
         extraControls={
@@ -1893,7 +1888,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
       {}
       {DevPanel && DEV_SURFACES.devScenarios ? (
         <Suspense fallback={null}>
-          <DevPanel isOpen={isDevPanelOpen} onClose={() => setIsDevPanelOpen(false)} />
+          <DevPanel isOpen={isDevPanelOpen} onClose={closeDevPanel} />
         </Suspense>
       ) : null}
 

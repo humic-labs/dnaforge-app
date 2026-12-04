@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const { applyDevScenarioPresetMock, resolveApply } = vi.hoisted(() => {
+const { applyDevScenarioPresetMock, resolveApply, useDevFixturesMountedMock } = vi.hoisted(() => {
   let resolveApply!: () => void;
   const applyDevScenarioPresetMock = vi.fn(
     () =>
@@ -12,6 +12,7 @@ const { applyDevScenarioPresetMock, resolveApply } = vi.hoisted(() => {
   return {
     applyDevScenarioPresetMock,
     resolveApply: () => resolveApply(),
+    useDevFixturesMountedMock: vi.fn(() => [true, vi.fn()]),
   };
 });
 
@@ -22,7 +23,7 @@ vi.mock('../test/scenarios/apply-dev', () => ({
 }));
 
 vi.mock('../dev/dev-fixtures-mount', () => ({
-  useDevFixturesMounted: () => [true, vi.fn()],
+  useDevFixturesMounted: useDevFixturesMountedMock,
 }));
 
 vi.mock('../platform', () => ({
@@ -32,6 +33,21 @@ vi.mock('../platform', () => ({
 import { DevPanel } from './DevPanel';
 
 describe('DevPanel Track View showcase', () => {
+  it('reuses the closed panel across parent renders and updates when it opens', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(<DevPanel isOpen={false} onClose={onClose} />);
+    const closedRenderCount = useDevFixturesMountedMock.mock.calls.length;
+
+    expect(screen.getByTestId('devpanel')).toHaveAttribute('data-open', 'false');
+    rerender(<DevPanel isOpen={false} onClose={onClose} />);
+    expect(useDevFixturesMountedMock).toHaveBeenCalledTimes(closedRenderCount);
+
+    rerender(<DevPanel isOpen={true} onClose={onClose} />);
+    expect(screen.getByTestId('devpanel')).toHaveAttribute('data-open', 'true');
+    fireEvent.click(screen.getByTitle('Close'));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('describes fixture visibility without claiming that unmounting resets stored data', () => {
     render(<DevPanel isOpen={true} onClose={vi.fn()} />);
     const toggle = screen.getByTestId('dev-fixtures-toggle');

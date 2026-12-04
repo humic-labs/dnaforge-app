@@ -1871,8 +1871,6 @@ export const USER_MESSAGES = {
   'file.permissionDenied': 'You don’t have permission to open this file or folder.',
   'file.notFolder': 'Choose a folder to continue.',
   'account.signInRequired': 'Sign in to continue.',
-  'setup.tool': 'Required tool',
-  'setup.preparing': 'preparing',
   'failure.the-original-my-project-is-already-identified':
     'The original My Project is already identified.',
   'failure.this-action-is-no-longer-available': 'This action is no longer available.',
