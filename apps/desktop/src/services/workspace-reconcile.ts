@@ -126,6 +126,19 @@ export async function withManagedWorkspaceReconcileMutation<T>(
   return operation(options.mutationToken, managedRepo);
 }
 
+async function isReadOnlyWorkspaceRoot(rootPath: string): Promise<boolean> {
+  const owners = await platform().db.select<
+    Array<{ access_mode?: string | null; access_role?: string | null }>
+  >(
+    'SELECT w.access_mode,b.access_role FROM workspaces w LEFT JOIN workspace_sync_bindings b ON b.workspace_id=w.id WHERE w.path=?',
+    [rootPath]
+  );
+  return (
+    owners.length > 0 &&
+    owners.every((owner) => owner.access_mode === 'reference' || owner.access_role === 'viewer')
+  );
+}
+
 async function reconcileWorkspaceRootWithinMutation(
   rootPath: string,
   options: WorkspaceReconcileOptions,
@@ -190,7 +203,12 @@ async function reconcileWorkspaceRootWithinMutation(
     result.entityArtifactDiscoveryComplete = true;
   } else {
     const migrate = platform().workspace.migrateLegacyProjectFiles;
-    if (options.healManagedHead !== false && !nativeManifestError && migrate) {
+    if (
+      options.healManagedHead !== false &&
+      !nativeManifestError &&
+      migrate &&
+      !(await isReadOnlyWorkspaceRoot(rootPath))
+    ) {
       try {
         fileMigration = await migrate({
           repoPath: rootPath,
