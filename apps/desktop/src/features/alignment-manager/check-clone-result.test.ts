@@ -6,12 +6,15 @@ const f = vi.hoisted(() => ({
   sessions: new Map<string, VerificationSession>(),
   saved: new Map<string, { document: { id: string }; workspaceRoot: string; path: string }>(),
   align: vi.fn(),
+  resume: vi.fn(),
   save: vi.fn(),
   open: vi.fn(async () => 'tab-result'),
   files: new Map<string, Uint8Array>(),
 }));
 vi.mock('../sequence/sequence-document-repository', () => ({}));
 vi.mock('../../db/workspace-catalog', () => ({
+  resolveWorkspaceScope: async () => 'project',
+  getCatalogEntityForWorkspaceRoot: async (id: string) => ({ id }),
   getCatalogEntityForFilePath: async (path: string) => ({
     id: path.endsWith('.ab1') ? path : 'reference',
   }),
@@ -29,7 +32,7 @@ vi.mock('../sequence/track-view-library', () => ({ saveTrackView: f.save }));
 vi.mock('../../platform', () => ({
   platform: () => ({
     fs: { readFile: async (p: string) => f.files.get(p)! },
-    trackViews: { list: async () => ({ views: [...f.saved.values()] }) },
+    trackViews: { list: async () => ({ views: [...f.saved.values()], errors: [] }) },
   }),
 }));
 vi.mock('./store/store', () => ({
@@ -43,6 +46,7 @@ vi.mock('./store/store', () => ({
         f.sessions.set(input.id, { ...input, createdAt: new Date().toISOString(), tracks: [] });
       },
       runSessionAlignments: f.align,
+      resumeSessionAlignmentOperation: f.resume,
       saveSidecar: vi.fn(),
     }),
   },
@@ -128,6 +132,24 @@ describe('clone-check results', () => {
     expect(f.align.mock.calls[0].at(-1)).toMatchObject({ preserveSourceFiles: true });
     expect(f.save).toHaveBeenCalledTimes(1);
     expect(f.open).toHaveBeenCalledTimes(2);
+  });
+  it('waits for an already admitted alignment to finish before opening its saved view', async () => {
+    const complete = f.align.getMockImplementation()!;
+    f.align.mockImplementationOnce(async (_, id) => {
+      Object.assign(f.sessions.get(id)!, { alignmentOperation: { id: 'job', status: 'active' } });
+    });
+    const interrupted = await executeCloneCheck(input);
+    expect(interrupted.view).toBeNull();
+    f.resume.mockImplementation(async (owner, id) => complete(owner, id));
+    const recovered = await executeCloneCheck(input);
+    expect(recovered).toMatchObject({
+      reused: true,
+      sessionId: interrupted.sessionId,
+      operation: { id: 'job', status: 'succeeded' },
+      view: { tabId: 'tab-result' },
+    });
+    expect(f.align).toHaveBeenCalledTimes(1);
+    expect(f.resume).toHaveBeenCalledOnce();
   });
   it('recovers from preflight failure in the original session', async () => {
     f.align.mockRejectedValueOnce(new Error('input changed'));

@@ -179,6 +179,9 @@ export async function executeCloneCheck(input: CloneCheckInput): Promise<CloneCh
       }
       await store.saveSidecar(documentId, { throwOnError: true, preserveStaleChecksum: true });
       session = getSession();
+    } else if (session.alignmentOperation.status === 'active') {
+      await store.resumeSessionAlignmentOperation(documentId, sessionId);
+      session = getSession();
     }
     if (!session) throw new Error('The clone-check session is unavailable.');
     const op = session.alignmentOperation;
