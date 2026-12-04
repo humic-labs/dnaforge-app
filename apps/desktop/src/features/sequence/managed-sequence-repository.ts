@@ -533,6 +533,28 @@ function applyRecordedLocusEdit(
   });
 }
 
+async function currentManagedPackageRoot(packageId: string): Promise<string | null> {
+  const binding = await getCurrentSequenceFileForDocumentId(packageId);
+  if (!binding) return null;
+  if (!isSequencePackageFileKind(binding.file_kind)) {
+    throw new Error(`Sequence package ${packageId} no longer has a current package binding.`);
+  }
+  return binding.path;
+}
+
+export async function resolveManagedSequenceEvidenceSource(
+  ref: ManagedSequenceDocumentRef
+): Promise<string> {
+  const root = (await currentManagedPackageRoot(ref.packageId)) ?? ref.packageRoot;
+  const fs = platformFs();
+  const markerPath = await locateSequencePackageMetaPath(root, fs.exists);
+  if (!markerPath) throw new Error('The saved alignment evidence package is unavailable.');
+  const marker = parseSequencePackageDocument(await fs.readTextFile(markerPath));
+  if (marker.id !== ref.packageId || !marker.product.file)
+    throw new Error('The source package does not own this alignment evidence.');
+  return fromPackageRelative(marker.product.file, root);
+}
+
 export const managedSequenceRepository = createManagedSequenceRepository(
   platformFs,
   async (rootPath) =>
@@ -547,14 +569,7 @@ export const managedSequenceRepository = createManagedSequenceRepository(
     await platform().fileAssociations.prepareQuickLookPackage({ packageRoot });
   },
   (request) => platform().fs.publishSequenceMetadataRevision(request),
-  async (packageId) => {
-    const binding = await getCurrentSequenceFileForDocumentId(packageId);
-    if (!binding) return null;
-    if (!isSequencePackageFileKind(binding.file_kind)) {
-      throw new Error(`Sequence package ${packageId} no longer has a current package binding.`);
-    }
-    return binding.path;
-  },
+  currentManagedPackageRoot,
   acceptedSequenceMetadataOwner,
   (packageRoot) =>
     findWorkspaceRootForPath(useWorkspaceStore.getState().folders, packageRoot) ?? packageRoot

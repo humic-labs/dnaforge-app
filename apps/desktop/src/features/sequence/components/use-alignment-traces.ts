@@ -20,7 +20,7 @@ type TraceRows = ReadonlyMap<string, ChromatogramLaneOptions>;
 const empty: TraceRows = new Map();
 
 export function useAlignmentTraces(
-  referencePath: string,
+  referencePath: string | null,
   reference: string,
   tracks: readonly VerificationTrack[]
 ): TraceRows {
@@ -33,7 +33,7 @@ export function useAlignmentTraces(
   useEffect(() => {
     let active = true;
     const sources = tracks.filter((track) => /\.(ab1|abi)$/i.test(track.queryPath));
-    if (!sources.length || !reference) return;
+    if (!sources.length || !reference || !referencePath) return;
     const runs = new Map<string, ReturnType<typeof retainedEvidencePaths>>();
     const load = async (track: VerificationTrack): Promise<[string, ChromatogramLaneOptions]> => {
       let source = resolveAlignmentQueryPath(track.queryPath, referencePath);

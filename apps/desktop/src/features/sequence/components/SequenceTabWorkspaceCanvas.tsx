@@ -274,6 +274,8 @@ export function SequenceTabWorkspaceCanvas({
     [assemblyColorScheme, historicalAssemblyRecord, historicalSequence, hoveredSavedPart]
   );
   const viewerReadOnly = readOnly || showingHistoricalSequence;
+  const inspectingSavedAlignment =
+    !showingHistoricalSequence && Boolean(readView?.saved && coordinateSpace);
   const viewedSequence = historicalSequence ?? displaySequence;
   const viewedPlasmid = historicalPlasmid ?? parsedPlasmid;
 
@@ -308,9 +310,11 @@ export function SequenceTabWorkspaceCanvas({
       isAnnotationDrawerOpen={isDrawerOpen && activeDrawer === 'annotations'}
       hasReviewSession={isTargetSequence && draftsLength > 0}
       highlightRange={
-        viewerReadOnly
-          ? undefined
-          : (changeHighlight ?? mutationHighlight ?? reviewHighlight ?? referenceHighlight)
+        inspectingSavedAlignment
+          ? mutationHighlight
+          : viewerReadOnly
+            ? undefined
+            : (changeHighlight ?? mutationHighlight ?? reviewHighlight ?? referenceHighlight)
       }
       onHighlightComplete={onHighlightComplete}
       scrollToPosition={scrollToPosition ?? referenceScrollPosition}
@@ -319,7 +323,7 @@ export function SequenceTabWorkspaceCanvas({
           ? columnNavigation.requestId
           : sequenceNavigationRequestId
       }
-      columnNavigation={viewerReadOnly ? undefined : columnNavigation}
+      columnNavigation={viewerReadOnly && !inspectingSavedAlignment ? undefined : columnNavigation}
       onScrollComplete={onScrollComplete}
       isReviewMode={
         isTargetSequence && activeDrawer === 'annotations' && drawerTab === 'plannotate'
@@ -358,9 +362,23 @@ export function SequenceTabWorkspaceCanvas({
             }
       }
       hideReverseComplement={!viewerReadOnly && (isAnyDiffViewActive || !!coordinateSpace)}
-      mutations={viewerReadOnly ? [] : isAnyDiffViewActive ? diffViewMutations : mutations}
-      onMutationClick={viewerReadOnly ? undefined : onMutationClick}
-      coordinateSpace={viewerReadOnly ? undefined : effectiveCoordinateSpace}
+      mutations={
+        inspectingSavedAlignment
+          ? mutations
+          : viewerReadOnly
+            ? []
+            : isAnyDiffViewActive
+              ? diffViewMutations
+              : mutations
+      }
+      onMutationClick={viewerReadOnly && !inspectingSavedAlignment ? undefined : onMutationClick}
+      coordinateSpace={
+        inspectingSavedAlignment
+          ? coordinateSpace
+          : viewerReadOnly
+            ? undefined
+            : effectiveCoordinateSpace
+      }
       drawerSlot={
         activeDrawer === 'git-history' && packageHistory ? (
           <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.onDrawerWidthChange}>

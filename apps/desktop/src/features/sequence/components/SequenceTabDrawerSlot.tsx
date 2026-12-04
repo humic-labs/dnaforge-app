@@ -49,6 +49,7 @@ type HighlightRange = { start: number; end: number };
 export function SequenceTabDrawerSlot({
   readOnly,
   filePath,
+  alignmentSourcePath = filePath,
   documentRef,
   tabId,
   sequenceDocumentId,
@@ -161,6 +162,7 @@ export function SequenceTabDrawerSlot({
 }: {
   readOnly: boolean;
   filePath: string;
+  alignmentSourcePath?: string | null;
   documentRef: SequenceDocumentRef;
   tabId: string;
   sequenceDocumentId: string;
@@ -410,7 +412,7 @@ export function SequenceTabDrawerSlot({
         <SequenceSavedTrackViews
           key={sequenceDocumentId}
           reference={documentRef}
-          referencePath={filePath}
+          referencePath={alignmentSourcePath ?? ''}
           readOnly={readOnly}
           referenceName={sequence.name}
           length={sequence.sequence.length}
@@ -418,13 +420,13 @@ export function SequenceTabDrawerSlot({
           tabId={tabId}
         />
       )}
-      {activeDrawer === 'alignments' && (
+      {activeDrawer === 'alignments' && alignmentSourcePath && (
         <AlignmentDrawerContent
           viewReference={documentRef}
           workspaceRoot={primerWorkspaceRoot ?? undefined}
           documentId={sequenceDocumentId}
-          sourcePath={filePath}
-          referenceName={filePath.split('/').pop() || 'Reference'}
+          sourcePath={alignmentSourcePath}
+          referenceName={alignmentSourcePath.split('/').pop() || 'Reference'}
           pendingFiles={pendingAlignmentFiles}
           onClearPendingFiles={onClearPendingAlignmentFiles}
           onAddFiles={onAddAlignmentFiles}

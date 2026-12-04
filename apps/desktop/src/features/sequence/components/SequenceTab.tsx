@@ -7,6 +7,10 @@ import { rawReadStack } from '../sequence-track-membership';
 import { attachReadToReference } from '../tracks/attach-read-to-reference';
 import { useAttachedReadsStore } from '../tracks/attached-reads-store';
 import { sequenceAlignmentRevision, sequenceTrackStack } from '../sequence-track-view';
+import {
+  isAbsoluteFilesystemPath,
+  resolveAlignmentQueryPath,
+} from '../../alignment-manager/utils/alignment-query-path';
 import { useAlignmentTraces } from './use-alignment-traces';
 import type { VerificationTrack } from '../../alignment-manager/types';
 import { sequenceMetadataSession } from '../../entity-details/public/session';
@@ -206,7 +210,10 @@ import {
 } from '../primer-menu-actions';
 import type { QuickLookPackageReceipt } from '../../../shared/file-association-ipc';
 
-import { managedSequenceRepository } from '../managed-sequence-repository';
+import {
+  managedSequenceRepository,
+  resolveManagedSequenceEvidenceSource,
+} from '../managed-sequence-repository';
 import {
   sequenceDisplayName,
   type SequencePresentation,
@@ -1101,6 +1108,43 @@ export function SequenceTab({
 
   const sequenceView = savedView?.document.sequenceView;
   const savedAlignment = sequenceView?.alignment;
+  const needsEvidence = Boolean(
+    savedAlignment ||
+    sequenceView?.attachments.some((file) => !isAbsoluteFilesystemPath(file.path)) ||
+    activeDrawer === 'saved-track-views' ||
+    activeDrawer === 'alignments'
+  );
+  const [evidenceOwner, setEvidenceOwner] = useState<{
+    ref: SequenceDocumentRef;
+    path: string;
+  }>();
+  const evidencePath = pinnedReference
+    ? evidenceOwner?.ref === documentRef
+      ? evidenceOwner.path
+      : null
+    : filePath;
+  useEffect(() => {
+    if (!pinnedReference || !needsEvidence) return;
+    let active = true;
+    const source =
+      documentRef.kind === 'managed-sequence'
+        ? resolveManagedSequenceEvidenceSource(documentRef)
+        : resolveSequenceDocument(documentRef).then((resolved) => resolved.sourcePath);
+    void source.then(
+      (path) => {
+        if (active) setEvidenceOwner({ ref: documentRef, path });
+      },
+      (error) => {
+        if (active) {
+          setEvidenceOwner(undefined);
+          useToastStore.getState().addToast(toUserMessage(error, 'tracks.loadFailed'), 'error');
+        }
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [documentRef, pinnedReference, needsEvidence]);
   const [missingAttachments, setMissingAttachments] = useState('');
   useEffect(() => {
     if (!sequenceView) return;
@@ -1112,7 +1156,12 @@ export function SequenceTab({
     );
     void Promise.allSettled(
       attachments.map(async (file) => {
-        const result = await attachReadToReference(owner, filePath, file.path, {
+        if (!isAbsoluteFilesystemPath(file.path) && !evidencePath)
+          throw new Error('The source package for this attached read is unavailable.');
+        const readPath = evidencePath
+          ? resolveAlignmentQueryPath(file.path, evidencePath)
+          : file.path;
+        const result = await attachReadToReference(owner, filePath, readPath, {
           readIdOverride: file.id,
           restoreOnly: true,
         });
@@ -1131,38 +1180,25 @@ export function SequenceTab({
     return () => {
       active = false;
     };
-  }, [tabId, filePath, savedView?.document.id]);
+  }, [tabId, filePath, evidencePath, sequenceView?.attachments]);
   const savedSession = useVerificationStore((state) =>
     state.verificationState[sequenceDocumentId]?.sessions.find(
       (session) => session.id === savedAlignment?.sessionId
     )
   );
   useEffect(() => {
-    if (!savedAlignment || savedSession) return;
+    if (!savedAlignment || savedSession || !evidencePath) return;
     const store = useVerificationStore.getState();
     let active = true;
-    void (async () => {
-      const source = pinnedReference
-        ? (await resolveSequenceDocument(documentRef)).sourcePath
-        : filePath;
-      if (!active) return;
-      store.registerReferenceSource(sequenceDocumentId, source);
-      await store.loadSidecar(sequenceDocumentId);
-    })().catch((error) => {
+    store.registerReferenceSource(sequenceDocumentId, evidencePath);
+    void store.loadSidecar(sequenceDocumentId).catch((error) => {
       if (active)
         useToastStore.getState().addToast(toUserMessage(error, 'tracks.loadFailed'), 'error');
     });
     return () => {
       active = false;
     };
-  }, [
-    sequenceDocumentId,
-    filePath,
-    pinnedReference,
-    documentRef,
-    savedAlignment?.sessionId,
-    Boolean(savedSession),
-  ]);
+  }, [sequenceDocumentId, evidencePath, savedAlignment?.sessionId, Boolean(savedSession)]);
   const live = useAlignmentDerivedState(sequenceDocumentId);
   const activeSession = sequenceView ? savedSession : live.activeSession;
   const activeSessionId = activeSession?.id;
@@ -1210,7 +1246,7 @@ export function SequenceTab({
     [sequenceDocumentId, activeSession]
   );
   const waveformByRead = useAlignmentTraces(
-    filePath,
+    evidencePath,
     sequence?.sequence ?? '',
     activeSession?.tracks ?? EMPTY_SESSION_READS
   );
@@ -2743,6 +2779,7 @@ export function SequenceTab({
                   onEditCommit={handleEditCommit}
                   onEditDiscard={handleEditDiscard}
                   drawer={{
+                    alignmentSourcePath: evidencePath,
                     documentRef,
                     tabId,
                     readOnly,

@@ -24,7 +24,10 @@ import {
 import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useSequenceStore } from './store';
-import { managedSequenceRepository } from './managed-sequence-repository';
+import {
+  managedSequenceRepository,
+  resolveManagedSequenceEvidenceSource,
+} from './managed-sequence-repository';
 import { openSequenceDocumentResult, __resetInflightForTests } from './openSequenceFile';
 import { presentResolvedReference } from '../ai/public/navigate-to-reference';
 import type { ManagedSequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
@@ -138,6 +141,33 @@ afterEach(async () => {
 });
 
 describe('native managed source relocation and existing selection opening', () => {
+  it('locates alignment evidence after the package moves and the live sequence file is removed', async () => {
+    const saved = reference();
+    await moveSource();
+    const replacement = sequencePackagePaths(packageRoot);
+    await mkdir(replacement.metaDir, { recursive: true });
+    await writeFile(
+      replacement.metaPath,
+      serializeSequencePackageDocument(
+        buildSequencePackageDocument({
+          id: 'replacement',
+          name: 'Other sequence',
+          product: { file: 'pUC19.gb', topology: 'linear' },
+        })
+      )
+    );
+    const product = join(movedRoot, 'pUC19.gb');
+    await rm(product);
+    await expect(resolveManagedSequenceEvidenceSource(saved)).resolves.toBe(product);
+    await expect(
+      resolveManagedSequenceEvidenceSource({
+        ...saved,
+        packageRoot: movedRoot,
+        packageId: 'another-document',
+      })
+    ).rejects.toThrow('does not own this alignment evidence');
+  });
+
   it('resolves a pending old-directory read through the newly committed native binding', async () => {
     let entered!: () => void;
     let release!: () => void;
