@@ -273,7 +273,7 @@ function colorInto(target: Float32Array, color: number): void {
   target[2] = (color & 0xff) / 255;
 }
 
-function createGlyphAtlas(renderer: Renderer): LinearNucleotideGlyphAtlas {
+export function createLinearNucleotideGlyphAtlas(renderer: Renderer): LinearNucleotideGlyphAtlas {
   const font = new DynamicBitmapFont({
     style: createLinearSequenceGlyphStyles().primary,
     resolution: Math.max(1, renderer.resolution),
@@ -621,7 +621,7 @@ export class RetainedLinearNucleotideLayer {
   constructor(
     private readonly renderer: Renderer,
     theme: WebGLRenderTheme,
-    atlas: LinearNucleotideGlyphAtlas = createGlyphAtlas(renderer)
+    atlas: LinearNucleotideGlyphAtlas = createLinearNucleotideGlyphAtlas(renderer)
   ) {
     if (!RetainedLinearNucleotideLayer.isSupported(renderer)) {
       atlas.dispose();

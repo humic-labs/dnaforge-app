@@ -1,4 +1,6 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, RendererType, Text, type Renderer } from 'pixi.js';
+import { SangerWaveformMesh } from './sanger-waveform-mesh';
+import { firstBaseAtOrAfter, SangerCallLayer } from './sanger-call-layer';
 import {
   configureLinearSequenceGlyph,
   createLinearSequenceGlyph,
@@ -70,6 +72,19 @@ interface MountedState {
   readonly label: Text | null;
   readonly glyphStyle: Text['style'];
   readonly glyphs: Map<string, { texts: Text[]; used: number }>;
+  gpu?: {
+    renderer: Renderer;
+    calls: SangerCallLayer;
+    waveform: SangerWaveformMesh;
+    frame?: TrackPaintArgs<SequenceReadTrackData>;
+  };
+  backgroundKey?: {
+    width: number;
+    height: number;
+    dark: boolean;
+    alignment: boolean;
+    baseline: number;
+  };
   diagnostics: ReadTrackDiagnostics;
   painted: {
     readonly data: Extract<SequenceReadTrackData, { kind: 'sanger' }>;
@@ -105,17 +120,6 @@ function virtualColumn(
   const turn = Math.ceil((first - column) / cycleLength);
   const candidate = column + turn * cycleLength;
   return candidate <= last ? candidate : null;
-}
-
-function firstBaseAtOrAfter(columns: ReadonlyArray<number>, column: number): number {
-  let lo = 0;
-  let hi = columns.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (columns[mid] < column) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
 }
 
 function calledBaseIndex(columns: ReadonlyArray<number>, column: number): number {
@@ -189,6 +193,24 @@ function primitiveIntersectsViewport(
   );
 }
 
+function sangerLayout(args: TrackPaintArgs, hasCaption: boolean) {
+  const height = args.layoutEntry.height;
+  const traceTop = hasCaption ? Math.min(14, Math.floor(height * 0.11)) : 2;
+  const letterHeight = Math.max(14, args.pathMapper.rowHeight);
+  const qualityHeight = 22;
+  const lettersTop = height - Math.min(4, Math.floor(height * 0.03)) - letterHeight;
+  const baseline = lettersTop - qualityHeight;
+  const traceHeight = Math.max(0, baseline - traceTop - 1);
+  return { traceTop, letterHeight, qualityHeight, lettersTop, baseline, traceHeight };
+}
+
+function removeGpuRead(state: MountedState) {
+  if (!state.gpu) return;
+  state.gpu.waveform.destroy();
+  state.gpu.calls.destroy();
+  state.gpu = undefined;
+}
+
 export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<SequenceReadTrackData> {
   readonly selectsNucleotides = true;
 
@@ -249,14 +271,22 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     if (!state) return;
     state.painted = null;
     const { background, marks, curves } = state;
-    background.clear();
-    marks.clear();
-    curves.clear();
-    for (const pool of state.glyphs.values()) pool.used = 0;
     const data = args.data;
+    const useGpu = data?.kind === 'sanger' && args.renderer?.type === RendererType.WEBGL;
+    if (!useGpu || state.gpu?.renderer !== args.renderer) removeGpuRead(state);
+    if (!useGpu || !state.gpu) {
+      marks.clear();
+      curves.clear();
+      for (const pool of state.glyphs.values()) {
+        pool.used = 0;
+        if (useGpu) for (const text of pool.texts) text.visible = false;
+      }
+    }
     if (state.label)
       state.label.visible = Boolean(data) && !(data?.kind === 'alignment' && data.isConsensus);
     if (!data) {
+      background.clear();
+      state.backgroundKey = undefined;
       for (const pool of state.glyphs.values())
         for (const label of pool.texts) label.visible = false;
       return;
@@ -271,28 +301,79 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       args,
       data.kind === 'alignment' ? data.alignedQuery.length : args.chromosome.length
     );
-    if (data.kind === 'alignment') {
-      background.rect(0, 0, width, height).fill({ color: dark ? 0x17212f : 0xf8fafc });
+    const metrics = useGpu ? sangerLayout(args, Boolean(state.label)) : undefined;
+    const baseline = metrics && metrics.traceHeight > 0 ? metrics.baseline : -1;
+    const alignment = data.kind === 'alignment';
+    const key = state.backgroundKey;
+    if (
+      args.selectionSegments?.length ||
+      !key ||
+      key.dark !== dark ||
+      key.width !== width ||
+      key.height !== height ||
+      key.alignment !== alignment ||
+      key.baseline !== baseline
+    ) {
+      background.clear();
+      if (data.kind === 'alignment') {
+        background.rect(0, 0, width, height).fill({ color: dark ? 0x17212f : 0xf8fafc });
+      }
+      for (const [start, end] of args.selectionSegments ?? []) {
+        const left = Math.max(0, args.pathMapper.bpLeftX(start));
+        const right = Math.min(width, args.pathMapper.bpLeftX(end));
+        if (right > left)
+          background.rect(left, 0, right - left, height).fill(
+            args.selectionPreview
+              ? args.theme.selectionPreviewFill
+              : {
+                  color: args.theme.selectionFill,
+                  alpha: args.theme.selectionFillAlpha,
+                }
+          );
+      }
+      background.rect(0, height - 1, width, 1).fill({ color: dark ? 0x334155 : 0xe2e8f0 });
+      if (baseline >= 0)
+        background.rect(0, baseline, width, 1).fill({ color: 0x64748b, alpha: 0.25 });
+      state.backgroundKey = args.selectionSegments?.length
+        ? undefined
+        : { width, height, dark, alignment, baseline };
     }
-    for (const [start, end] of args.selectionSegments ?? []) {
-      const left = Math.max(0, args.pathMapper.bpLeftX(start));
-      const right = Math.min(width, args.pathMapper.bpLeftX(end));
-      if (right > left)
-        background.rect(left, 0, right - left, height).fill(
-          args.selectionPreview
-            ? args.theme.selectionPreviewFill
-            : {
-                color: args.theme.selectionFill,
-                alpha: args.theme.selectionFillAlpha,
-              }
-        );
-    }
-    background.rect(0, height - 1, width, 1).fill({ color: dark ? 0x334155 : 0xe2e8f0 });
     if (state.label) {
       state.label.text = data.label;
       state.label.tint = muted;
     }
 
+    if (useGpu && metrics && data.kind === 'sanger') {
+      if (!state.gpu) {
+        const calls = new SangerCallLayer(args.renderer);
+        const waveform = new SangerWaveformMesh();
+        state.container.addChildAt(calls.container, 1);
+        state.container.addChildAt(waveform.container, 2);
+        state.gpu = { calls, waveform, renderer: args.renderer };
+      }
+      const gpu = state.gpu;
+      gpu.frame = undefined;
+      gpu.calls.paint(args, data, { ...metrics, letterOpacity: readLetterOpacity(args) });
+      gpu.waveform.update(data, args, metrics.traceTop, metrics.traceHeight);
+      state.diagnostics = {
+        ...state.diagnostics,
+        kind: 'sanger',
+        gain: data.gain ?? 1,
+        visibleStart: bounds.start,
+        visibleEnd: bounds.end,
+        paintCount: state.diagnostics.paintCount + 1,
+      };
+      if (
+        state.container.visible &&
+        !args.layoutEntry.hidden &&
+        width > 0 &&
+        height > 0 &&
+        args.containerTopPx < args.viewportHeightPx &&
+        args.containerTopPx + height > 0
+      )
+        gpu.frame = args;
+      return;
+    }
     const counts = {
       gain: data.kind === 'sanger' ? (data.gain ?? 1) : 1,
       mixedCalls: 0,
@@ -435,13 +516,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const deletionSet = new Set(
       data.deletionColumns.map((column) => (cycle ? ((column % cycle) + cycle) % cycle : column))
     );
-    const height = args.layoutEntry.height;
-    const traceTop = state.label ? Math.min(14, Math.floor(height * 0.11)) : 2;
-    const letterHeight = Math.max(14, args.pathMapper.rowHeight);
-    const qualityHeight = 22;
-    const lettersTop = height - Math.min(4, Math.floor(height * 0.03)) - letterHeight;
-    const baseline = lettersTop - qualityHeight;
-    const traceHeight = Math.max(0, baseline - traceTop - 1);
+    const { traceTop, letterHeight, qualityHeight, lettersTop, baseline, traceHeight } =
+      sangerLayout(args, Boolean(state.label));
     const dark = args.theme.mode === 'dark';
     const letterOpacity = readLetterOpacity(args);
     const qualityOpacity = Math.max(0, Math.min(1, (pixelsPerBase - 1) / 2));
@@ -599,20 +675,52 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     };
   }
 
-  getDiagnostics(container: Container): ReadTrackDiagnostics | null {
-    return this.states.get(container)?.diagnostics ?? null;
+  getDiagnostics(container: Container) {
+    const state = this.states.get(container);
+    if (!state) return null;
+    const gpu = state.gpu;
+    if (!gpu?.frame) return state.diagnostics;
+    const waves = gpu.waveform.getDiagnostics();
+    const calls = gpu.calls.getDiagnostics(gpu.frame);
+    return {
+      ...state.diagnostics,
+      channelStrokes: waves.channelStrokes,
+      curveSegments: waves.curveSegments,
+      waveformGeometryBuilds: waves.geometryBuildCount,
+      waveformBufferUploads: waves.bufferUploadCount,
+      qualityBars: calls.qualityBars,
+      baseGlyphs: calls.baseGlyphs,
+      mixedCalls: calls.mixedCalls,
+      deletionColumns: calls.deletionColumns,
+      mutationColumns: calls.mutationColumns,
+      callGeometryBuilds: calls.geometryBuildCount,
+      callBufferUploads: calls.bufferUploadCount,
+    };
   }
 
   getPaintReceipt(
     container: Container,
     expectedData: SequenceReadTrackData
   ): SequenceReadPaintReceipt | null {
-    const painted = this.states.get(container)?.painted;
+    const state = this.states.get(container);
+    if (!state) return null;
+    const gpu = state.gpu;
+    if (gpu) {
+      if (!container.visible || !gpu.frame || gpu.frame.data !== expectedData) return null;
+      return {
+        paintCount: state.diagnostics.paintCount,
+        traceVisible: gpu.waveform.traceVisible(gpu.frame),
+        ...gpu.calls.callVisibility(gpu.frame),
+      };
+    }
+    const painted = state.painted;
     if (!container.visible || !painted || painted.data !== expectedData) return null;
     return painted.receipt;
   }
 
   unmount(container: Container): void {
+    const state = this.states.get(container);
+    if (state) removeGpuRead(state);
     this.states.delete(container);
     container.destroy({ children: true });
   }

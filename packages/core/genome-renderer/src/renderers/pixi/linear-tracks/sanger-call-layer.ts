@@ -1,0 +1,427 @@
+import {
+  Buffer as PixiBuffer,
+  BufferUsage,
+  Container,
+  Geometry,
+  GlProgram,
+  Mesh,
+  type Renderer,
+  Shader,
+  State,
+} from 'pixi.js';
+import { sequenceReadBaseAt } from '@waypoint/sequence-utils';
+import {
+  bpCoordinateChunk,
+  bpCoordinateDelta,
+  BP_COORDINATE_CHUNK_SIZE,
+} from '../overview/bp-coordinate-packing';
+import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
+import {
+  createLinearNucleotideGlyphAtlas,
+  type LinearNucleotideGlyphAtlas,
+} from '../tracks/retained-linear-nucleotide-layer';
+import type { SequenceReadTrackData } from './sequence-read-track-renderer';
+import type { TrackPaintArgs } from './types';
+
+export function firstBaseAtOrAfter(columns: ReadonlyArray<number>, column: number): number {
+  let lo = 0;
+  let hi = columns.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (columns[mid] < column) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+type Read = Extract<SequenceReadTrackData, { kind: 'sanger' }>;
+type Glyph = LinearNucleotideGlyphAtlas['glyphs'] extends ReadonlyMap<string, infer G> ? G : never;
+type Metrics = {
+  traceTop: number;
+  baseline: number;
+  lettersTop: number;
+  letterHeight: number;
+  letterOpacity: number;
+};
+const MUTATION = 0,
+  DELETION = 1,
+  QUALITY = 2,
+  DIVIDER = 3,
+  LETTER = 4,
+  GAPS = 5;
+const STRIDE = 13;
+const corners = new Float32Array([0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]);
+const atlases = new WeakMap<Renderer, { atlas: LinearNucleotideGlyphAtlas; refs: number }>();
+
+const vertex = `
+precision highp float;
+attribute vec2 aCorner;
+attribute vec4 aCall;
+attribute vec4 aGlyph;
+attribute vec4 aUv;
+attribute float aTint;
+uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
+uniform vec4 uCamera, uMetrics;
+uniform vec4 uStyle;
+varying vec4 vColor;
+varying vec2 vUv;
+varying vec4 vRepeat;
+varying vec2 vUvRange;
+varying float vLetter;
+void main() {
+  float scale = uCamera.x;
+  float rel = (aCall.x-uCamera.z)*${BP_COORDINATE_CHUNK_SIZE}.0 + (aCall.y-uCamera.w);
+  float x = uCamera.y + rel * scale;
+  float kind = aCall.z;
+  float value = aCall.w;
+  float fontScale = uStyle.x;
+  float opacity = uStyle.y;
+  float dark = uStyle.z;
+  float qualityOpacity = clamp((scale-1.0)/2.0, 0.0, 1.0);
+  vec2 pos = vec2(x+aCorner.x*scale, mix(uMetrics.x,uMetrics.z+uMetrics.w,aCorner.y));
+  vec3 ink = mix(vec3(51,65,85), vec3(226,232,240), dark);
+  vRepeat = vec4(0.0);
+  vUvRange = aUv.xz;
+  vUv = mix(aUv.xy,aUv.zw,aCorner);
+  vLetter = step(3.5,kind);
+  if (kind < 0.5) {
+    vColor = vec4(vec3(239,68,68)/255.0,0.16*opacity);
+  } else if (kind < 1.5) {
+    vColor = vec4(vec3(249,115,22)/255.0,0.22*opacity);
+  } else if (kind < 2.5) {
+    pos.y = uMetrics.z - (1.0-aCorner.y)*max(1.0,22.0*value);
+    vColor = vec4(mix(vec3(15,23,42), vec3(226,232,240), dark)/255.0,(0.05+0.13*value)*qualityOpacity);
+  } else if (kind < 3.5) {
+    pos = vec2(x+scale-1.0+aCorner.x,uMetrics.y+22.0*aCorner.y);
+    vColor = vec4(vec3(148,163,184)/255.0,0.18*step(2.0,scale));
+  } else {
+    vec2 offset = mix(aGlyph.xy,aGlyph.zw,aCorner)*fontScale;
+    pos = vec2(x+scale*0.5+offset.x, uMetrics.z+uMetrics.w*0.5+offset.y);
+    if (kind > 4.5) {
+      pos.x = x + aCorner.x*value*scale;
+      vRepeat = vec4(aCorner.x*value, scale, aGlyph.x*fontScale, (aGlyph.z-aGlyph.x)*fontScale);
+    }
+    vec3 tint = aTint > 1.5 ? vec3(220,38,38) : (aTint > 0.5 ? vec3(180,83,9) : ink);
+    vColor = vec4(tint/255.0, opacity);
+  }
+  gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(pos,1.0)).xy,0.0,1.0);
+}
+`;
+const fragment = `
+precision highp float;
+uniform sampler2D uGlyphAtlas;
+varying vec4 vColor;
+varying vec2 vUv;
+varying vec4 vRepeat;
+varying vec2 vUvRange;
+varying float vLetter;
+void main() {
+  float alpha = vColor.a;
+  if (alpha <= 0.0) discard;
+  if (vLetter > 0.5) {
+    vec2 uv = vUv;
+    if (vRepeat.y > 0.0) {
+      float t = ((fract(vRepeat.x)-0.5)*vRepeat.y - vRepeat.z) / max(vRepeat.w,0.001);
+      if (t < 0.0 || t > 1.0) discard;
+      uv.x = mix(vUvRange.x,vUvRange.y,t);
+    }
+    alpha *= texture2D(uGlyphAtlas,uv).a;
+  }
+  gl_FragColor = vec4(vColor.rgb * alpha, alpha);
+}
+`;
+
+interface Mark {
+  column: number;
+  kind: number;
+  value: number;
+  glyph?: Glyph;
+  tint?: number;
+}
+function buildMarks(data: Read, atlas: LinearNucleotideGlyphAtlas) {
+  const cycle = data.cycleLength;
+  const normalize = (x: number) => (cycle ? ((x % cycle) + cycle) % cycle : x);
+  const mutated = new Set(data.mutationColumns.map(normalize));
+  const changedColumns = [...mutated].sort((a, b) => a - b);
+  const deleted = new Set(data.deletionColumns.map(normalize));
+  const marks: Mark[] = [];
+  const mixed: number[] = [];
+  const push = (column: number, kind: number, value = 1, glyph?: Glyph, tint?: number) =>
+    marks.push({ column, kind, value, glyph, tint });
+  for (const column of mutated) push(column, MUTATION);
+  for (const column of deleted) push(column, DELETION);
+  const hyphen = atlas.glyphs.get('-')!;
+  const columns = data.baseToColumn;
+  const limit = cycle ? columns[0] + cycle : Infinity;
+  function gap(start: number, end: number) {
+    let bp = start;
+    while (bp < end) {
+      const column = normalize(bp);
+      const nextChange = changedColumns[firstBaseAtOrAfter(changedColumns, column)] ?? Infinity;
+      const highlighted = nextChange === column;
+      const length = Math.min(
+        highlighted ? 1 : nextChange - column,
+        end - bp,
+        cycle ? cycle - column : Infinity,
+        BP_COORDINATE_CHUNK_SIZE
+      );
+      push(column, GAPS, length, hyphen, highlighted ? 2 : 0);
+      bp += length;
+    }
+  }
+  for (let i = 0; i < columns.length; i++) {
+    const pos = columns[i];
+    if (i && data.gapped) gap(columns[i - 1] + 1, Math.min(pos, limit));
+    if (pos >= limit) break;
+    const column = normalize(pos);
+    const quality = Math.min(1, Math.max(0, (data.quality?.[i] ?? 0) / 40));
+    if (quality) push(column, QUALITY, quality);
+    push(column, DIVIDER);
+    const isMixed = data.mixedCalls?.has(i);
+    if (isMixed) mixed.push(column);
+    const base = sequenceReadBaseAt(data, i);
+    if (base && base.trim()) {
+      const glyph = atlas.glyphs.get(base) ?? atlas.glyphs.get('n');
+      if (glyph) push(column, LETTER, 1, glyph, mutated.has(column) ? 2 : isMixed ? 1 : 0);
+    }
+  }
+  marks.sort((a, b) => a.kind - b.kind || a.column - b.column);
+  return { marks, mixed };
+}
+
+export class SangerCallLayer {
+  readonly container = new Container();
+  private readonly atlas: LinearNucleotideGlyphAtlas;
+  private readonly buffer = new PixiBuffer({
+    data: new Float32Array(STRIDE),
+    usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
+  });
+  private readonly geometry: Geometry;
+  private readonly shader: Shader;
+  private readonly mesh: Mesh<Geometry, Shader>;
+  private readonly camera = new Float32Array(4);
+  private readonly layout = new Float32Array(4);
+  private readonly style = new Float32Array(4);
+  private last?: Read;
+  private marks: Mark[] = [];
+  private mixed: number[] = [];
+  private columnsByKind: number[][] = [];
+  private offsets: number[] = [];
+  private builds = 0;
+  constructor(private readonly renderer: Renderer) {
+    let shared = atlases.get(renderer);
+    if (!shared) {
+      shared = { atlas: createLinearNucleotideGlyphAtlas(renderer), refs: 0 };
+      atlases.set(renderer, shared);
+    }
+    shared.refs++;
+    this.atlas = shared.atlas;
+    this.container.label = 'sanger-calls';
+    this.container.eventMode = 'none';
+    const instance = (offset: number, format: 'float32x4' | 'float32' = 'float32x4') => ({
+      buffer: this.buffer,
+      format,
+      stride: STRIDE * 4,
+      offset: offset * 4,
+      instance: true,
+    });
+    this.geometry = new Geometry({
+      attributes: {
+        aCorner: {
+          buffer: new PixiBuffer({ data: corners, usage: BufferUsage.VERTEX }),
+          format: 'float32x2',
+        },
+        aCall: instance(0),
+        aGlyph: instance(4),
+        aUv: instance(8),
+        aTint: instance(12, 'float32'),
+      },
+      topology: 'triangle-list',
+      instanceCount: 0,
+    });
+    this.shader = new Shader({
+      glProgram: GlProgram.from({ name: 'sanger-calls', vertex, fragment }),
+      resources: {
+        uGlyphAtlas: this.atlas.source,
+        callUniforms: {
+          uCamera: { value: this.camera, type: 'vec4<f32>' },
+          uMetrics: { value: this.layout, type: 'vec4<f32>' },
+          uStyle: { value: this.style, type: 'vec4<f32>' },
+        },
+      },
+    });
+    this.mesh = new Mesh({ geometry: this.geometry, shader: this.shader, state: State.for2d() });
+    this.mesh.label = 'sanger-call-quads';
+    this.container.addChild(this.mesh);
+  }
+  paint(args: TrackPaintArgs, data: Read, metrics: Metrics) {
+    const prev = this.last;
+    if (
+      !prev ||
+      prev.baseToColumn !== data.baseToColumn ||
+      prev.sequence !== data.sequence ||
+      prev.quality !== data.quality ||
+      prev.mixedCalls !== data.mixedCalls ||
+      prev.gapped !== data.gapped ||
+      prev.cycleLength !== data.cycleLength ||
+      prev.mutationColumns !== data.mutationColumns ||
+      prev.deletionColumns !== data.deletionColumns
+    )
+      this.rebuild(data);
+    this.last = data;
+    const origin = Math.floor(args.viewportBpRange.start);
+    this.camera.set([
+      args.pathMapper.pixelsPerBp,
+      args.pathMapper.bpLeftX(origin),
+      bpCoordinateChunk(origin),
+      bpCoordinateDelta(origin),
+    ]);
+    this.layout.set([metrics.traceTop, metrics.baseline, metrics.lettersTop, metrics.letterHeight]);
+    this.style.set([
+      args.pathMapper.sequenceFontSize / this.atlas.glyphGeometryFontSizePx,
+      metrics.letterOpacity,
+      Number(args.theme.mode === 'dark'),
+      0,
+    ]);
+    this.mesh.visible =
+      this.marks.length > 0 && (metrics.letterOpacity > 0 || args.pathMapper.pixelsPerBp > 1);
+  }
+  private rebuild(data: Read) {
+    const built = buildMarks(data, this.atlas);
+    this.marks = built.marks;
+    this.mixed = built.mixed.sort((a, b) => a - b);
+    this.columnsByKind = Array.from({ length: GAPS + 1 }, () => []);
+    for (const mark of this.marks) this.columnsByKind[mark.kind].push(mark.column);
+    let offset = 0;
+    this.offsets = this.columnsByKind.map((columns) => {
+      const start = offset;
+      offset += columns.length;
+      return start;
+    });
+    const packed = new Float32Array(Math.max(1, this.marks.length) * STRIDE);
+    const k = this.atlas.glyphCoordinateScale;
+    this.marks.forEach(({ column, kind, value, glyph, tint }, i) => {
+      const at = i * STRIDE;
+      packed.set([bpCoordinateChunk(column), bpCoordinateDelta(column), kind, value], at);
+      if (glyph)
+        packed.set(
+          [
+            glyph.localLeft * k,
+            glyph.localTop * k,
+            glyph.localRight * k,
+            glyph.localBottom * k,
+            glyph.uvLeft,
+            glyph.uvTop,
+            glyph.uvRight,
+            glyph.uvBottom,
+            tint ?? 0,
+          ],
+          at + 4
+        );
+    });
+    this.buffer.data = packed;
+    this.geometry.instanceCount = this.marks.length;
+    this.builds++;
+  }
+  getDiagnostics(args: TrackPaintArgs) {
+    const counts = {
+      qualityBars: 0,
+      baseGlyphs: 0,
+      mutationColumns: 0,
+      deletionColumns: 0,
+      mixedCalls: 0,
+      geometryBuildCount: this.builds,
+      bufferUploadCount: this.builds,
+    };
+    if (!this.mesh.visible) return counts;
+    const scale = args.pathMapper.pixelsPerBp;
+    const start = Math.max(0, Math.floor(args.viewportBpRange.start)),
+      end = Math.min(args.chromosome.length, Math.ceil(args.viewportBpRange.end));
+    const count = (columns: number[]) =>
+      firstBaseAtOrAfter(columns, end) - firstBaseAtOrAfter(columns, start);
+    if (scale > 1) counts.qualityBars = count(this.columnsByKind[QUALITY]);
+    if (this.style[1] > 0) {
+      counts.baseGlyphs = count(this.columnsByKind[LETTER]);
+      counts.mutationColumns = count(this.columnsByKind[MUTATION]);
+      counts.deletionColumns = count(this.columnsByKind[DELETION]);
+      for (const { column, value } of this.visibleMarks(GAPS, start, end)) {
+        counts.baseGlyphs += Math.max(0, Math.min(end, column + value) - Math.max(start, column));
+      }
+    }
+    counts.mixedCalls = count(this.mixed);
+    return counts;
+  }
+  private *visibleMarks(kind: number, start: number, end: number) {
+    const columns = this.columnsByKind[kind];
+    let i = firstBaseAtOrAfter(columns, start);
+    if (kind === GAPS && i > 0) i--;
+    const offset = this.offsets[kind];
+    for (; i < columns.length && columns[i] < end; i++) yield this.marks[offset + i];
+  }
+  callVisibility(args: TrackPaintArgs) {
+    let qualityVisible = false,
+      basesVisible = false;
+    const leftClip = 0,
+      rightClip = args.viewportWidthPx;
+    const top = Math.max(
+      0,
+      (args.contentClipTopPx ?? 0) - args.containerTopPx,
+      -args.containerTopPx
+    );
+    const bottom = Math.min(args.layoutEntry.height, args.viewportHeightPx - args.containerTopPx);
+    if (this.mesh.visible && top < bottom && rightClip > 0) {
+      const scale = args.pathMapper.pixelsPerBp;
+      const lettersTop = this.layout[2],
+        center = lettersTop + this.layout[3] / 2;
+      const padding = 1 + Math.ceil(args.pathMapper.sequenceFontSize / scale);
+      const start = Math.floor(args.viewportBpRange.start) - padding;
+      const end = Math.ceil(args.viewportBpRange.end) + padding;
+      for (const type of [QUALITY, LETTER, GAPS]) {
+        if (
+          type === QUALITY
+            ? scale <= 1 || lettersTop <= top || lettersTop - 22 >= bottom
+            : this.style[1] <= 0 || basesVisible
+        )
+          continue;
+        for (const { column, kind, value, glyph } of this.visibleMarks(type, start, end)) {
+          const x = args.pathMapper.bpLeftX(column);
+          if (kind === QUALITY) {
+            if (
+              scale > 1 &&
+              x < rightClip &&
+              x + scale > leftClip &&
+              lettersTop > top &&
+              lettersTop - Math.max(1, 22 * value) < bottom
+            )
+              qualityVisible = true;
+          } else if (glyph && this.style[1] > 0) {
+            const k = this.style[0] * this.atlas.glyphCoordinateScale;
+            if (center + glyph.localBottom * k <= top || center + glyph.localTop * k >= bottom)
+              continue;
+            const startX = x + scale / 2 + glyph.localLeft * k;
+            const endX = x + scale / 2 + glyph.localRight * k;
+            const firstVisible = Math.max(0, Math.floor((leftClip - endX) / scale) + 1);
+            if (
+              firstVisible < (kind === GAPS ? value : 1) &&
+              startX + firstVisible * scale < rightClip
+            )
+              basesVisible = true;
+          }
+          if (kind === QUALITY ? qualityVisible : basesVisible) break;
+        }
+      }
+    }
+    return { qualityVisible, basesVisible };
+  }
+  destroy() {
+    this.mesh.destroy();
+    this.geometry.destroy(true);
+    destroyLayerShader(this.shader);
+    this.container.destroy();
+    const shared = atlases.get(this.renderer)!;
+    if (--shared.refs === 0) {
+      shared.atlas.dispose();
+      atlases.delete(this.renderer);
+    }
+  }
+}
