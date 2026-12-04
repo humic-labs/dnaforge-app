@@ -197,6 +197,28 @@ test('existing JSX debt belongs to its original control and semantic owner', () 
   }
 });
 
+test('keeps existing styling with the same named component across React memo', () => {
+  const component =
+    "function Panel() { return <><button data-testid='panel-action' className='legacy-action'>Run</button><span className='text-[10px]'>Details</span></>; }";
+  const original = `export ${component}`;
+  const wrapped = `import { memo as retain } from 'react'; export const Panel = retain(${component});`;
+  const compare = (before, after) =>
+    checkDesktopUiStylingChange({
+      before: new Map([[sourcePath, before]]),
+      after: new Map([[sourcePath, after]]),
+    });
+  assert.deepEqual(compare(original, wrapped), []);
+  assert.deepEqual(compare(wrapped, original), []);
+  for (const modified of [
+    wrapped.replace("className='legacy-action'", "className='another-action'"),
+    wrapped.replace("className='text-[10px]'", "className='text-[11px]'"),
+    wrapped.replaceAll('Panel', 'OtherPanel'),
+    wrapped.replace("from 'react'", "from './retain'"),
+  ]) {
+    assert.ok(compare(original, modified).length > 0);
+  }
+});
+
 test('feature CSS cannot override canonical navigation density through tokens or geometry', () => {
   for (const source of [
     '[data-ui-navigation-row] { padding: var(--space-2); }',
