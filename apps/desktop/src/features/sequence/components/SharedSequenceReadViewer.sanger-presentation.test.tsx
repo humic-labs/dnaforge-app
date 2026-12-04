@@ -169,6 +169,8 @@ import { annotatedSequenceToParsedPlasmid } from '../adapters';
 import { SharedSequenceReadViewer } from './SharedSequenceReadViewer';
 import { useSequence } from '../hooks/useSequence';
 import { useSequenceStore } from '../store';
+import { useAttachedReadsStore, type AttachedRead } from '../tracks/attached-reads-store';
+import { getTraceData } from '../../trace/public';
 import {
   getNativeSequenceDocumentClient,
   SequenceDocumentClientBridge,
@@ -606,6 +608,78 @@ describe('Sanger read caller presentation', () => {
       if (savedClipboard) Object.defineProperty(navigator, 'clipboard', savedClipboard);
       else Reflect.deleteProperty(navigator, 'clipboard');
       f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
+  it('retains the aligned scene when represented reads restore and updates independent attachments', async () => {
+    const loaded = await mountedRead();
+    const sequence = loaded.sequence;
+    const trace = getTraceData(sequence);
+    if (!trace) throw new Error('Expected the loaded read to have a chromatogram');
+    const owner = 'saved-track-view';
+    const represented: AttachedRead = {
+      id: '/represented.ab1',
+      label: 'Represented read',
+      identity: 1,
+      coverageStart: 0,
+      coverageEnd: sequence.sequence.length,
+      laneOptions: { trace, sequence: sequence.sequence },
+    };
+    const independent = { ...represented, id: '/independent.ab1', label: 'Independent read' };
+    const plasmid = annotatedSequenceToParsedPlasmid(sequence);
+    const coordinateSpace = {
+      mode: 'gapped' as const,
+      gappedSequence: sequence.sequence,
+      alignedQuery: sequence.sequence,
+    };
+    const alignmentSources = {
+      id: 'session',
+      tracks: [{ id: 'query', queryPath: represented.id }],
+    };
+    const element = (gapped: boolean) => (
+      <SharedSequenceReadViewer
+        sequence={sequence}
+        plasmid={plasmid}
+        attachmentOwnerId={owner}
+        alignmentSources={alignmentSources}
+        coordinateSpace={gapped ? coordinateSpace : undefined}
+        isSavedSequenceView
+        selection={null}
+        onSelectionChange={noChange}
+        onReadTrackLayoutChange={noChange}
+        onViewportChange={noChange}
+        zoomPercent={100}
+      />
+    );
+    const f = await mountViewer(sequence, undefined, element(true));
+    const restore = (...reads: AttachedRead[]) =>
+      act(() => useAttachedReadsStore.getState().restore(owner, reads));
+    const laneIds = () => f.view.getByTestId('shared-sequence-read-viewer').dataset.readLaneIds;
+    try {
+      const initial = options().genome;
+      restore(represented);
+      expect(laneIds()).not.toContain(represented.id);
+      expect(options().genome === initial).toBe(true);
+
+      restore(represented, independent);
+      expect(laneIds()).toContain(independent.id);
+      const withIndependent = options().genome;
+      expect(withIndependent === initial).toBe(false);
+      restore({ ...represented }, independent);
+      expect(options().genome === withIndependent).toBe(true);
+      restore(represented, { ...independent, label: 'Changed read' });
+      expect(options().genome === withIndependent).toBe(false);
+      restore(represented);
+      expect(laneIds()).not.toContain(independent.id);
+
+      f.view.rerender(element(false));
+      expect(laneIds()).toContain(represented.id);
+      f.view.rerender(element(true));
+      expect(laneIds()).not.toContain(represented.id);
+    } finally {
+      f.view.unmount();
+      useAttachedReadsStore.getState().clear(owner);
       loaded.read.unmount();
     }
   });

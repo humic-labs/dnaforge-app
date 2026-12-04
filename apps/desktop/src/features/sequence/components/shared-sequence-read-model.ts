@@ -348,6 +348,22 @@ function includeInsertionColumns(
   };
 }
 
+export function independentReadAttachments<T extends { id: string; sourcePath?: string }>(
+  attachments: readonly T[],
+  sources?: AlignmentReadSources
+): readonly T[] {
+  if (!sources || !attachments.length) return attachments;
+  const queryIds = new Set(sources.tracks.map((track) => track.id));
+  const queryPaths = new Set(sources.tracks.map((track) => track.queryPath));
+  const represented = (path: string) =>
+    Boolean(path) && (queryPaths.has(path) || queryIds.has(alignmentQueryId(sources.id, path)));
+  return attachments.filter(
+    (read) =>
+      !represented(read.id) &&
+      (!read.sourcePath || read.sourcePath === read.id || !represented(read.sourcePath))
+  );
+}
+
 export function buildSharedSequenceReadScene(
   input: SharedSequenceReadSceneInput
 ): SharedSequenceReadScene {
@@ -363,18 +379,7 @@ export function buildSharedSequenceReadScene(
     throw new Error('Shared read viewer requires a complete ordinary reference sequence');
   }
   const sources = inputSpace?.mode === 'gapped' ? input.alignmentSources : undefined;
-  const queryIds = new Set(sources?.tracks.map((track) => track.id));
-  const queryPaths = new Set(sources?.tracks.map((track) => track.queryPath));
-  const independent = sources
-    ? attachments.filter((read) => {
-        const paths = new Set([read.sourcePath, read.id]);
-        for (const path of paths) {
-          if (path && (queryPaths.has(path) || queryIds.has(alignmentQueryId(sources.id, path))))
-            return false;
-        }
-        return true;
-      })
-    : attachments;
+  const independent = independentReadAttachments(attachments, sources);
   const attachedReads = independent.map((read) => ({
     ...read,
     laneOptions: orientAttachment(read.laneOptions, input.viewProjection),

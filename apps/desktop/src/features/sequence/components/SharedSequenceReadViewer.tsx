@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import { MenuNativeSelect, SequenceContextMenu } from '@waypoint/ui-components';
 import { formatShortcut } from '@waypoint/ui-components/keyboard';
 import { matchesAppShortcut, shortcutChord } from '../../../keyboard/shortcutRegistry';
@@ -51,11 +52,12 @@ import {
 } from '@waypoint/genome-renderer';
 import { Button } from '../../../components/ui';
 import { useDarkMode } from '../../../shared/context/DarkModeContext';
-import { useAttachedReadsStore } from '../tracks/attached-reads-store';
+import { useAttachedReadsStore, type AttachedRead } from '../tracks/attached-reads-store';
 import { getTraceData } from '../../trace/public';
 import type { SequenceViewProjection } from '../view-state/sequence-view-projection';
 import {
   buildSharedSequenceReadScene,
+  independentReadAttachments,
   type AlignmentReadSources,
   type SharedAlignmentLane,
   type SharedSequenceReadLane,
@@ -168,10 +170,9 @@ function sceneFor(
   plasmid: ParsedPlasmid,
   coordinateSpace: CoordinateSpace | undefined,
   alignmentLanes: ReadonlyArray<SharedAlignmentLane> | undefined,
-  alignmentSources: AlignmentReadSources | undefined,
   viewProjection: SequenceViewProjection | undefined,
   rawPeakPositions: readonly number[] | undefined,
-  attachedReads: ReturnType<typeof useAttachedReadsStore.getState>['attachedBySequenceId'][string]
+  attachedReads: readonly AttachedRead[]
 ): { scene: SharedSequenceReadScene; error: null } | { scene: null; error: string } {
   try {
     const directTrace = getTraceData(sequence);
@@ -182,7 +183,6 @@ function sceneFor(
         documentId: sequence.id,
         coordinateSpace,
         alignmentLanes,
-        alignmentSources,
         directRead: directTrace
           ? {
               trace: directTrace,
@@ -254,9 +254,21 @@ export function SharedSequenceReadViewer({
   const colorOwnerId = comparison?.id ?? `${sequence.id}:alignment`;
   const comparisonColors =
     colorState.id === colorOwnerId ? colorState.colors : DEFAULT_COMPARISON_COLORS;
-  const attachedReads = useAttachedReadsStore(
-    (state) => state.attachedBySequenceId[attachmentOwnerId ?? sequence.id] ?? EMPTY_READS
-  );
+  const owner = attachmentOwnerId ?? sequence.id;
+  const sources = coordinateSpace?.mode === 'gapped' ? alignmentSources : undefined;
+  const selectReads = useMemo(() => {
+    let previous: readonly AttachedRead[] | undefined;
+    let visible: readonly AttachedRead[] = EMPTY_READS;
+    return (state: ReturnType<typeof useAttachedReadsStore.getState>) => {
+      const reads = state.attachedBySequenceId[owner] ?? EMPTY_READS;
+      if (previous !== reads) {
+        visible = independentReadAttachments(reads, sources);
+        previous = reads;
+      }
+      return visible;
+    };
+  }, [owner, sources]);
+  const attachedReads = useAttachedReadsStore(useShallow(selectReads));
   const {
     scene: sourceScene,
     error,
@@ -269,7 +281,6 @@ export function SharedSequenceReadViewer({
           plasmid,
           coordinateSpace,
           alignmentLanes,
-          alignmentSources,
           viewProjection,
           rawPeakPositions,
           attachedReads
@@ -296,7 +307,6 @@ export function SharedSequenceReadViewer({
     plasmid,
     coordinateSpace,
     alignmentLanes,
-    alignmentSources,
     viewProjection,
     rawPeakPositions,
     attachedReads,
