@@ -43,6 +43,32 @@ describe('discoverWorkspaceArtifacts', () => {
     );
   });
 
+  it('keeps new file hashing deferred when only a package fingerprint is absent from the files', async () => {
+    const source = join(rootPath, 'arrived.fasta');
+    writeFileSync(source, '>ref\nACGT\n');
+    const catalogProjection = (
+      await discoverWorkspaceArtifacts({
+        rootPath,
+        knownFiles: [
+          {
+            path: join(rootPath, 'pUC19'),
+            contentHash: `sha256:${'c'.repeat(64)}`,
+            modifiedAt: null,
+            sizeBytes: null,
+          },
+        ],
+        deferNewSequenceHashes: true,
+      })
+    ).catalogProjection;
+    expect(catalogProjection?.candidates).toContainEqual(
+      expect.objectContaining({
+        path: source,
+        contentHash: null,
+        discoveryRevision: expect.any(String),
+      })
+    );
+  });
+
   it('returns sparse primer/entity candidates and excludes trash and dependency trees', async () => {
     mkdirSync(join(rootPath, 'oligos'), { recursive: true });
     mkdirSync(join(rootPath, 'Lab notes', '.forge'), { recursive: true });

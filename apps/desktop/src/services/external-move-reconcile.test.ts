@@ -126,6 +126,17 @@ describe('applyExternalMovesForRoot', () => {
     expect(res.relinked).toBe(0);
   });
 
+  it('never relinks a sequence package to a loose file carrying its product bytes', async () => {
+    const productHash = `sha256:${'c'.repeat(64)}`;
+    getCatalogFilesUnderPathMock.mockResolvedValue([
+      row('/w/pUC19', productHash, { file_kind: 'waypoint-sequence' }),
+    ]);
+    const res = await applyExternalMovesForRoot(ROOT, [cur('/w/pUC19-copy.gb', productHash)]);
+
+    expect(relinkSpy).not.toHaveBeenCalled();
+    expect(res).toEqual({ relinked: 0, ambiguous: 0, errors: [] });
+  });
+
   it('a relink failure is captured and NON-fatal (never throws, never a mis-link)', async () => {
     getCatalogFilesUnderPathMock.mockResolvedValue([row('/w/old.gb', GIT('a'))]);
     relinkSpy.mockRejectedValueOnce(new Error('RELOCATE_CATALOG_CONFLICT: x'));

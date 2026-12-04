@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { mkdtemp, mkdir, writeFile, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -78,6 +79,88 @@ describe('convertTreeToPlasmidPackages', () => {
     expect(await readFile(native, 'utf8')).toBe(GB('Native'));
     expect(await readFile(nested, 'utf8')).toBe(GB('Template'));
     expect(await exists(join(root, 'DNA/Unmanaged/Unmanaged.gb'))).toBe(true);
+  });
+
+  describe('a declared standalone file moved outside the app', () => {
+    const declare = (relativePath: string) =>
+      file(
+        '.forge/catalog.json',
+        JSON.stringify({
+          schema: 'dnaforge.native-workspace-manifest.v2',
+          entities: [
+            {
+              id: 'standalone-sequence',
+              type: 'sequence',
+              name: 'pUC19',
+              placement: { kind: 'file', relativePath, fileKind: 'genbank' },
+            },
+          ],
+          links: [],
+        })
+      );
+    const sha256 = (content: string) =>
+      `sha256:${createHash('sha256').update(content).digest('hex')}`;
+    const gitBlob = (content: string) =>
+      `git:${createHash('sha1')
+        .update(`blob ${Buffer.byteLength(content)}\0${content}`)
+        .digest('hex')}`;
+
+    it.each([
+      ['a sha256 catalog hash', sha256],
+      ['a Git blob catalog hash', gitBlob],
+    ])(
+      'stays a file when its bytes match the missing declaration by %s',
+      async (_label, hashOf) => {
+        await declare('pUC19.gb');
+        const moved = await file('moved-by-agent.gb', GB('pUC19'));
+        await file('unrelated.gb', GB('Unrelated'));
+        const declaredPath = join(root, 'pUC19.gb');
+
+        const result = await convertTreeToPlasmidPackages(root, {
+          catalogContentForPath: (path) =>
+            path === declaredPath
+              ? { contentHash: hashOf(GB('pUC19')), sizeBytes: Buffer.byteLength(GB('pUC19')) }
+              : undefined,
+        });
+
+        expect(result.converted).toBe(1);
+        expect(await readFile(moved, 'utf8')).toBe(GB('pUC19'));
+        expect(await exists(join(root, 'moved-by-agent'))).toBe(false);
+        expect(await exists(join(root, 'unrelated', 'unrelated.gb'))).toBe(true);
+      }
+    );
+
+    it('converts copies that share the missing declaration bytes', async () => {
+      await declare('pUC19.gb');
+      await file('copy-a.gb', GB('pUC19'));
+      await file('copy-b.gb', GB('pUC19'));
+      const declaredPath = join(root, 'pUC19.gb');
+
+      const result = await convertTreeToPlasmidPackages(root, {
+        catalogContentForPath: (path) =>
+          path === declaredPath
+            ? { contentHash: sha256(GB('pUC19')), sizeBytes: Buffer.byteLength(GB('pUC19')) }
+            : undefined,
+      });
+
+      expect(result.converted).toBe(2);
+      expect(await exists(join(root, 'copy-a', 'copy-a.gb'))).toBe(true);
+      expect(await exists(join(root, 'copy-b', 'copy-b.gb'))).toBe(true);
+    });
+
+    it('converts a new file whose bytes differ from the missing declaration', async () => {
+      await declare('pUC19.gb');
+      await file('different.gb', GB('Different'));
+      const declaredPath = join(root, 'pUC19.gb');
+
+      const result = await convertTreeToPlasmidPackages(root, {
+        catalogContentForPath: (path) =>
+          path === declaredPath ? { contentHash: sha256(GB('pUC19')), sizeBytes: null } : undefined,
+      });
+
+      expect(result.converted).toBe(1);
+      expect(await exists(join(root, 'different', 'different.gb'))).toBe(true);
+    });
   });
 
   it('keeps v1 manifest file entities at their declared paths while converting undeclared files beside them', async () => {

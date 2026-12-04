@@ -17,6 +17,7 @@ import type {
 import {
   convertTreeToPlasmidPackages,
   declaredNativeMigrationPaths,
+  type CatalogFileContent,
 } from './convert-tree-to-packages';
 import {
   convertTreeToMolecularPackages,
@@ -54,6 +55,7 @@ interface HeadIndexOptions extends MigrationPathOptions {
   activeAcceptedPaths?: readonly string[];
   healWorkingTree?: boolean;
   packageIdForPath?: (path: string) => string | undefined;
+  catalogContentForPath?: (path: string) => CatalogFileContent | undefined;
   removeCoordinateSource?: (path: string) => Promise<unknown>;
   ownedMigrationCommit?: boolean;
 }
@@ -122,6 +124,7 @@ export async function collectWorkspaceEntityMigrations(
     const conversion = await convertTreeToPlasmidPackages(repoPath, {
       ...migration,
       packageIdForPath: options.packageIdForPath,
+      catalogContentForPath: options.catalogContentForPath,
     });
     requiredGitFiles = conversion.requiredGitFiles;
     healedFileCount += conversion.converted;

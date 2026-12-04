@@ -29,7 +29,7 @@ import type {
   IdentifyOriginalDefaultProjectRequest,
   OriginalDefaultProjectResolution,
 } from '../../shared/first-project';
-import { catalogSequenceIdForPath } from '../catalog-package-identity';
+import { catalogContentForPath, catalogSequenceIdForPath } from '../catalog-package-identity';
 import { materializeLimsGlobalRegistryExportInDb } from '../lims-git-export';
 import {
   createEmptyManagedWorkspace,
@@ -271,6 +271,7 @@ export function registerWorkspaceGitHandlers(): void {
                 const migrated = await collectWorkspaceEntityMigrations(repoPath, {
                   ...admission,
                   packageIdForPath: (path) => catalogSequenceIdForPath(db, path),
+                  catalogContentForPath: (path) => catalogContentForPath(db, path),
                   withCleanPaths: createCleanMigrationPaths(),
                 });
                 const paths = Object.keys(migrated.expectedContentSha256);
@@ -503,6 +504,7 @@ export function registerWorkspaceGitHandlers(): void {
               healWorkingTree,
               ownedMigrationCommit: admission.enrolled,
               packageIdForPath: (path) => catalogSequenceIdForPath(db, path),
+              catalogContentForPath: (path) => catalogContentForPath(db, path),
               withCleanPaths: createCleanMigrationPaths(),
             });
           }),
@@ -532,6 +534,7 @@ export function registerWorkspaceGitHandlers(): void {
                 healWorkingTree,
                 ownedMigrationCommit: admission.enrolled,
                 packageIdForPath: (path) => catalogSequenceIdForPath(db, path),
+                catalogContentForPath: (path) => catalogContentForPath(db, path),
                 withCleanPaths: createCleanMigrationPaths(),
               });
             },

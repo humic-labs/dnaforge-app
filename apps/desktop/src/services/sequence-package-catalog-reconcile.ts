@@ -1,6 +1,7 @@
 import {
   SEQUENCE_PACKAGE_FILE_KIND,
   parseSequencePackageDocument,
+  sequencePackagePaths,
   sequencePackageRootForMetaPath,
 } from '../db/sequence-package';
 import {
@@ -64,6 +65,23 @@ function adoptedLooseFilePath(
   return path === packageRoot ? undefined : path;
 }
 
+const SHA256_CONTENT_HASH = /^sha256:[0-9a-f]{64}$/;
+
+async function productContentHash(
+  packageRoot: string,
+  document: ReturnType<typeof parseSequencePackageDocument>
+): Promise<string | undefined> {
+  try {
+    const { productPath } = sequencePackagePaths(packageRoot, {
+      productFile: document.product.file,
+    });
+    const hash = await platform().fs.sha256File(productPath);
+    return SHA256_CONTENT_HASH.test(hash) ? hash : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function reconcileSequencePackageCatalogEntity(input: {
   metaPath: string;
   workspaceRoot: string;
@@ -121,7 +139,7 @@ export async function reconcileSequencePackageCatalogEntity(input: {
     path: packageRoot,
     fileKind: SEQUENCE_PACKAGE_FILE_KIND,
     workspaceRoot: input.workspaceRoot,
-    contentHash: input.contentHash,
+    contentHash: (await productContentHash(packageRoot, document)) ?? input.contentHash,
     supersedesMovedPath: looseFilePath,
     status: 'current',
     mutationToken: input.mutationToken,
