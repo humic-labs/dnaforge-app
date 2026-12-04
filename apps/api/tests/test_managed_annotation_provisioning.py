@@ -497,3 +497,53 @@ async def test_startup_skips_a_job_when_the_installation_is_current(
     finally:
         await service.aclose()
         store.close()
+
+
+@pytest.mark.asyncio
+async def test_first_use_failure_then_retry_completes_setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("WAYPOINT_DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("DNAFORGE_OFFLINE_ANNOTATION", raising=False)
+    attempts = 0
+
+    async def install():
+        nonlocal attempts
+        attempts += 1
+
+    async def unchanged():
+        pass
+
+    def readiness():
+        ready = attempts >= 2
+        return provisioning.AnnotationProvisioningReadiness(True, ready, True, ready)
+
+    monkeypatch.setattr(provisioning, "annotation_provisioning_readiness", readiness)
+    monkeypatch.setattr(provisioning, "ensure_databases", install)
+    for name in (
+        "ensure_tools",
+        "ensure_rfam_current",
+        "ensure_rfam_platform_compatible",
+        "ensure_plannotate_dbs_current",
+    ):
+        monkeypatch.setattr(provisioning, name, unchanged)
+
+    with pytest.raises(OperationExecutionError, match="retry Auto-annotate"):
+        await provisioning.prepare_annotation_for_run()
+    await provisioning.prepare_annotation_for_run()
+    await provisioning.prepare_annotation_for_run()
+    assert attempts == 2
+
+
+@pytest.mark.asyncio
+async def test_on_demand_profile_starts_without_preparing_annotation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("WAYPOINT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("DNAFORGE_ANNOTATION_ON_DEMAND", "1")
+    app = FastAPI()
+    async with provisioning.annotation_provisioning_lifespan(
+        app, None, scope_id="runtime-a", owner_id="local-human"
+    ):
+        assert app.state.annotation_provisioning is not None
+        assert not provisioning.is_annotation_provisioning()

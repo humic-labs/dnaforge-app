@@ -20,11 +20,11 @@ describe('runtime build distribution', () => {
     expect(distributionSidecarEnv()).toEqual({});
   });
 
-  it('is community only for the exact community stamp, which keeps the sidecar offline', () => {
+  it('is community only for the exact community stamp, which defers annotation downloads until first use', () => {
     vi.stubGlobal('__DNAFORGE_DISTRIBUTION__', 'community');
     expect(buildDistribution()).toBe('community');
     expect(isCommunityBuild()).toBe(true);
-    expect(distributionSidecarEnv()).toEqual({ DNAFORGE_OFFLINE_ANNOTATION: '1' });
+    expect(distributionSidecarEnv()).toEqual({ DNAFORGE_ANNOTATION_ON_DEMAND: '1' });
   });
 
   it('offers hosted references in a community build only from an explicit base URL', () => {

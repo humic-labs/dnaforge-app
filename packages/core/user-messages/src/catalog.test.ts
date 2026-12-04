@@ -23,6 +23,21 @@ describe('user-messages catalog and sanitization boundary', () => {
     }
   );
 
+  it.each([
+    ['ANNOTATION_SETUP_OFFLINE', 'annotation.setup.offline'],
+    ['ANNOTATION_SETUP_CONNECTION', 'annotation.setup.connection'],
+    ['ANNOTATION_SETUP_SERVER', 'annotation.setup.server'],
+    ['ANNOTATION_SETUP_STORAGE', 'annotation.setup.storage'],
+    ['ANNOTATION_SETUP_WRITE', 'annotation.setup.write'],
+    ['ANNOTATION_SETUP_INCOMPLETE', 'annotation.setup.incomplete'],
+    ['ANNOTATION_SETUP_WINDOWS_TOOLS', 'annotation.setup.windowsTools'],
+    ['ANNOTATION_SETUP_TOOLS', 'annotation.setup.tools'],
+    ['ANNOTATION_SETUP_INDEXES', 'annotation.setup.indexes'],
+    ['ANNOTATION_SETUP_REFERENCE', 'annotation.setup.reference'],
+  ] as const)('renders the recovery action for %s', (code, key) => {
+    expect(toUserMessage({ code, message: 'private diagnostic' })).toBe(userMessage(key));
+  });
+
   it('preserves multiline lists in multiline templates while blocking stack traces and diagnostics', () => {
     const projects = '- Alpha\n- Beta';
     expect(userMessageValue(projects)).toBe(projects);

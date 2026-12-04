@@ -84,6 +84,7 @@ beforeEach(() => {
   useAnnotationOperationState.setState({
     selectedByDocument: {},
     submittedVersions: {},
+    submittedRanges: {},
     presentationRequests: {},
   });
   mocks.beginWorkflow.mockReturnValue({
@@ -107,6 +108,15 @@ beforeEach(() => {
 });
 
 describe('annotation view observes the application-owned run', () => {
+  it('retains the submitted interval when the result is reopened', async () => {
+    const { result } = renderHook(() => useAnnotationRun('document-a'));
+    await act(async () =>
+      result.current.execute({ sequence: 'ACGT', linear: false, start: 1, end: 3 })
+    );
+    act(() => useAnnotationOperationState.getState().presentReview('document-a', 'operation-a'));
+    expect(result.current.submittedRange).toEqual({ start: 1, end: 3 });
+  });
+
   it('keeps starting unavailable until the execution owner connects', () => {
     mocks.snapshot = { ...(mocks.snapshot as ManagedOperationsSnapshot), status: 'connecting' };
     const { result } = renderHook(() => useAnnotationRun('document-a'));
