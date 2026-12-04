@@ -25,6 +25,10 @@ import {
   compiledBroadSteadyRosterPlanStatus,
   planCompiledBroadPresentRoster,
 } from './indexed-compiled-broad-present';
+import {
+  laneStartInCompiledBroadSurfaceLaneStarts,
+  type CompiledBroadSurfaceLaneStarts,
+} from './indexed-compiled-broad-track-layout';
 
 export interface CompiledBroadSurfaceTrackOwnerV2 {
   readonly manifest: CompiledBroadSurfaceManifestV2;
@@ -99,11 +103,10 @@ export type CompiledBroadFrameHost = {
     candidateOwner: CompiledBroadSurfaceTrackOwnerV2 | null;
     owner: CompiledBroadSurfaceTrackOwnerV2 | null;
   }>;
-  laneStart(
-    trackId: string,
+  laneStarts(
     requestedLayerTypes: readonly string[],
     policy: AnnotationPolicyGpuRuntimeV1
-  ): number;
+  ): CompiledBroadSurfaceLaneStarts;
   provenanceIsCurrent(
     manifest: CompiledBroadSurfaceManifestV2,
     provenance: CompiledBroadSurfaceAdmissionProvenanceV1
@@ -410,15 +413,15 @@ export function presentRequestedCompiledBroadSurfaces(
   ) {
     return 'complete';
   }
-  const selected = host
-    .ownerRosterForTheme(requestedLayerTypes, requestedThemeMode)
-    .map(({ trackId, currentOwner, candidateOwner, owner }) => ({
-      trackId,
-      currentOwner,
-      candidateOwner,
-      owner,
-      laneStart: host.laneStart(trackId, requestedLayerTypes, policy),
-    }));
+  const ownerRoster = host.ownerRosterForTheme(requestedLayerTypes, requestedThemeMode);
+  const laneStarts = host.laneStarts(requestedLayerTypes, policy);
+  const selected = ownerRoster.map(({ trackId, currentOwner, candidateOwner, owner }) => ({
+    trackId,
+    currentOwner,
+    candidateOwner,
+    owner,
+    laneStart: laneStartInCompiledBroadSurfaceLaneStarts(laneStarts, trackId),
+  }));
   const retainOrFail = (
     status: 'broad-cells-missing' | 'broad-artifact-required' | 'rejected'
   ): AnnotationBodyReplacementReadiness => {
@@ -632,6 +635,7 @@ export function retainLastCompleteCompiledBroadSurfaceFrame(
     presenter: CompiledBroadSurfacePixiPresenterV2;
     camera: CompiledBroadSurfacePixiCameraV2;
   }> = [];
+  let laneStarts: CompiledBroadSurfaceLaneStarts | null = null;
   for (const trackId of host.lastCompleteTrackIds) {
     const owner = host.ownerForTrack(trackId);
     if (!owner || !host.provenanceIsCurrent(owner.manifest, owner.provenance)) {
@@ -672,7 +676,8 @@ export function retainLastCompleteCompiledBroadSurfaceFrame(
         return false;
       plan = activePlan;
     }
-    const laneStart = host.laneStart(trackId, host.lastCompleteTrackIds, policy);
+    laneStarts ??= host.laneStarts(host.lastCompleteTrackIds, policy);
+    const laneStart = laneStartInCompiledBroadSurfaceLaneStarts(laneStarts, trackId);
     retained.push({
       presenter: owner.presenter,
       camera: {
@@ -750,11 +755,10 @@ export type CompiledBroadFrameOverlayBindings = {
     candidateOwner: CompiledBroadSurfaceTrackOwnerV2 | null;
     owner: CompiledBroadSurfaceTrackOwnerV2 | null;
   }>;
-  compiledBroadSurfaceLaneStart(
-    trackId: string,
+  compiledBroadSurfaceLaneStarts(
     requestedLayerTypes: readonly string[],
     policy: AnnotationPolicyGpuRuntimeV1
-  ): number;
+  ): CompiledBroadSurfaceLaneStarts;
   compiledBroadSurfaceProvenanceIsCurrent(
     manifest: CompiledBroadSurfaceManifestV2,
     provenance: CompiledBroadSurfaceAdmissionProvenanceV1
@@ -860,8 +864,8 @@ export function createCompiledBroadFrameHost(
         requestedThemeMode
       );
     },
-    laneStart(trackId, requestedLayerTypes, policy) {
-      return overlay.compiledBroadSurfaceLaneStart(trackId, requestedLayerTypes, policy);
+    laneStarts(requestedLayerTypes, policy) {
+      return overlay.compiledBroadSurfaceLaneStarts(requestedLayerTypes, policy);
     },
     provenanceIsCurrent(manifest, provenance) {
       return overlay.compiledBroadSurfaceProvenanceIsCurrent(manifest, provenance);

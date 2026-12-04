@@ -136,7 +136,7 @@ describe('compiled-broad frame presenter', () => {
       ownerRosterForTheme: vi.fn(() => [
         { trackId: 'mRNA', currentOwner: owner, candidateOwner: null, owner },
       ]),
-      laneStart: vi.fn(() => 0),
+      laneStarts: vi.fn(() => ({ starts: new Map<string, number>(), endLane: 0 })),
       provenanceIsCurrent: vi.fn(() => true),
       candidateRegistrationMatches: vi.fn(() => true),
       finalizeCandidateOwner: vi.fn(),
@@ -168,6 +168,7 @@ describe('compiled-broad frame presenter', () => {
       presenter: requestedPresenter,
     } as unknown as CompiledBroadSurfaceTrackOwnerV2;
     const retirePresentersOutsideRoster = vi.fn();
+    const laneStarts = vi.fn(() => ({ starts: new Map([['mRNA', 0]]), endLane: 2 }));
     const host = {
       genomeLength: 10_000,
       hasLayout: true,
@@ -193,7 +194,7 @@ describe('compiled-broad frame presenter', () => {
       ownerRosterForTheme: vi.fn(() => [
         { trackId: 'mRNA', currentOwner: owner, candidateOwner: null, owner },
       ]),
-      laneStart: vi.fn(() => 0),
+      laneStarts,
       provenanceIsCurrent: vi.fn(() => true),
       candidateRegistrationMatches: vi.fn(() => true),
       finalizeCandidateOwner: vi.fn(),
@@ -215,5 +216,6 @@ describe('compiled-broad frame presenter', () => {
     expect(presentRequestedCompiledBroadSurfaces(host, camera, ['mRNA'])).toBe('complete');
     expect(retirePresentersOutsideRoster).toHaveBeenCalledOnce();
     expect(retirePresentersOutsideRoster).toHaveBeenCalledWith([requestedPresenter]);
+    expect(laneStarts).toHaveBeenCalledOnce();
   });
 });
