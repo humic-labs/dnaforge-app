@@ -259,64 +259,6 @@ function mockTextStream(text: string) {
   };
 }
 
-function mockFullStream(parts: Array<Record<string, unknown>>, text = '') {
-  return {
-    fullStream: {
-      [Symbol.asyncIterator]: () => {
-        let i = 0;
-        return {
-          async next() {
-            if (i < parts.length) {
-              return { value: parts[i++], done: false };
-            }
-            return { value: undefined, done: true };
-          },
-        };
-      },
-    },
-    textStream: {
-      [Symbol.asyncIterator]: () => ({
-        async next() {
-          return { value: undefined, done: true };
-        },
-      }),
-    },
-    text: Promise.resolve(text),
-    toolCalls: Promise.resolve([]),
-    toolResults: Promise.resolve([]),
-    steps: Promise.resolve([]),
-    finishReason: Promise.resolve('stop' as const),
-    usage: Promise.resolve({ promptTokens: 0, completionTokens: 0, totalTokens: 0 }),
-    response: Promise.resolve({ messages: [] }),
-  };
-}
-
-function mockErrorStream(error: Error) {
-  return {
-    fullStream: {
-      [Symbol.asyncIterator]: () => ({
-        async next() {
-          throw error;
-        },
-      }),
-    },
-    textStream: {
-      [Symbol.asyncIterator]: () => ({
-        async next() {
-          throw error;
-        },
-      }),
-    },
-    text: Promise.resolve(''),
-    toolCalls: Promise.resolve([]),
-    toolResults: Promise.resolve([]),
-    steps: Promise.resolve([]),
-    finishReason: Promise.resolve('error' as const),
-    usage: Promise.resolve({ promptTokens: 0, completionTokens: 0, totalTokens: 0 }),
-    response: Promise.resolve({ messages: [] }),
-  };
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   resetUUID();

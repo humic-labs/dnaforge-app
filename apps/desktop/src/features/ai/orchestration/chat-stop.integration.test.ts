@@ -166,36 +166,6 @@ function resetUUID() {
   );
 }
 
-function decodePromptXml(value: string): string {
-  return value
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
-}
-
-function promptDataFenceRecords(text: string, prefix: string): Array<Record<string, unknown>> {
-  const pattern = new RegExp(
-    `<${prefix}-([A-Za-z0-9]+) trust="untrusted-data">([\\s\\S]*?)<\\/${prefix}-\\1>`,
-    'g'
-  );
-  return Array.from(
-    text.matchAll(pattern),
-    (match) => JSON.parse(decodePromptXml(match[2])) as Record<string, unknown>
-  );
-}
-
-function selectionFenceRecords(text: string): Array<Record<string, unknown>> {
-  return promptDataFenceRecords(text, 'wp-sel');
-}
-
-function cliConversationMessages(prompt: string): Array<{ role: string; content: string }> {
-  const record = promptDataFenceRecords(prompt, 'wp-conversation')[0];
-  expect(record).toBeDefined();
-  return record.messages as Array<{ role: string; content: string }>;
-}
-
 function mockTextStream(text: string) {
   const chunks = text.split(' ').filter(Boolean);
   const fullStreamParts = chunks.map((chunk, index) => ({
@@ -249,64 +219,6 @@ function mockTextStream(text: string) {
     response: Promise.resolve({
       messages: [{ role: 'assistant' as const, content: text }],
     }),
-  };
-}
-
-function mockFullStream(parts: Array<Record<string, unknown>>, text = '') {
-  return {
-    fullStream: {
-      [Symbol.asyncIterator]: () => {
-        let i = 0;
-        return {
-          async next() {
-            if (i < parts.length) {
-              return { value: parts[i++], done: false };
-            }
-            return { value: undefined, done: true };
-          },
-        };
-      },
-    },
-    textStream: {
-      [Symbol.asyncIterator]: () => ({
-        async next() {
-          return { value: undefined, done: true };
-        },
-      }),
-    },
-    text: Promise.resolve(text),
-    toolCalls: Promise.resolve([]),
-    toolResults: Promise.resolve([]),
-    steps: Promise.resolve([]),
-    finishReason: Promise.resolve('stop' as const),
-    usage: Promise.resolve({ promptTokens: 0, completionTokens: 0, totalTokens: 0 }),
-    response: Promise.resolve({ messages: [] }),
-  };
-}
-
-function mockErrorStream(error: Error) {
-  return {
-    fullStream: {
-      [Symbol.asyncIterator]: () => ({
-        async next() {
-          throw error;
-        },
-      }),
-    },
-    textStream: {
-      [Symbol.asyncIterator]: () => ({
-        async next() {
-          throw error;
-        },
-      }),
-    },
-    text: Promise.resolve(''),
-    toolCalls: Promise.resolve([]),
-    toolResults: Promise.resolve([]),
-    steps: Promise.resolve([]),
-    finishReason: Promise.resolve('error' as const),
-    usage: Promise.resolve({ promptTokens: 0, completionTokens: 0, totalTokens: 0 }),
-    response: Promise.resolve({ messages: [] }),
   };
 }
 
