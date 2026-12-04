@@ -53,6 +53,41 @@ function fixture(t) {
   return { root, manifest, manifestFile, baseTree };
 }
 
+test('a release branch push plans under its own workflow revision only', (t) => {
+  const f = fixture(t);
+  const event = path.join(f.root, 'event.json');
+  writeFileSync(event, '{}');
+  const control = spawnSync('git', ['rev-parse', 'HEAD'], {
+    cwd: path.dirname(script),
+    encoding: 'utf8',
+  }).stdout.trim();
+  const workflowRef = 'humic-labs/dnaforge-app/.github/workflows/ci.yml@refs/heads/release/0.11';
+  const plan = (workflowSha) =>
+    spawnSync(process.execPath, [script, 'plan', '--root', f.root, '--out', f.manifestFile], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        CI_OWN_CONTROL: 'true',
+        GITHUB_EVENT_NAME: 'push',
+        GITHUB_EVENT_PATH: event,
+        GITHUB_REF: 'refs/heads/release/0.11',
+        GITHUB_SHA: f.manifest.sourceSha,
+        GITHUB_WORKFLOW_SHA: workflowSha,
+        GITHUB_WORKFLOW_REF: workflowRef,
+        GITHUB_RUN_ID: '123456',
+        GITHUB_RUN_ATTEMPT: '1',
+        GITHUB_OUTPUT: '',
+      },
+    });
+  assert.match(plan('7'.repeat(40)).stderr, /Own control differs from the workflow revision/u);
+  const result = plan(control);
+  assert.equal(result.status, 0, result.stderr);
+  const planned = JSON.parse(readFileSync(f.manifestFile, 'utf8'));
+  assert.equal(planned.lane, 'qualification');
+  assert.equal(planned.controlSha, control);
+  assert.equal(planned.controlRef, workflowRef);
+});
+
 function rawReceipt(f, command) {
   return {
     version: 1,
