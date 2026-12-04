@@ -29,6 +29,9 @@ jobs:
       desktop: ${{ steps.plan.outputs.desktop }}
       shards: ${{ steps.plan.outputs.shards }}
       control: ${{ steps.plan.outputs.control }}
+      controls: ${{ steps.plan.outputs.controls }}
+      rust: ${{ steps.plan.outputs.rust }}
+      python: ${{ steps.plan.outputs.python }}
     steps:
       - &a1
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -92,16 +95,41 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   controls:
-    name: Delivery control regressions
+    name: Delivery control, Rust and Python tests
     needs:
       - plan
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    env:
+      CONTROLS: ${{ needs.plan.outputs.controls != 'false' }}
+      RUST: ${{ needs.plan.outputs.draft == 'false' && needs.plan.outputs.rust != 'false' }}
+      PYTHON: ${{ needs.plan.outputs.draft == 'false' && needs.plan.outputs.python != 'false' }}
     steps:
       - *a1
       - *a3
       - *a2
-      - run: node --test scripts/ci/*.test.mjs .github/scripts/*.test.mjs
+      - if: env.CONTROLS == 'true'
+        run: node --test scripts/ci/*.test.mjs .github/scripts/*.test.mjs
+      - if: env.RUST == 'true'
+        name: Run Rust workspace tests
+        run: cargo test --workspace --locked
+      - if: env.PYTHON == 'true'
+        uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+          enable-cache: false
+      - if: env.PYTHON == 'true'
+        name: Install the security-patched Python the sidecar pins
+        run: node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
+      - if: env.PYTHON == 'true'
+        name: Run the sidecar tests in parallel
+        run: |-
+          set -euo pipefail
+          cargo build --release --bin dna-indexer --bin dna-coverage
+          export DNA_INDEXER_PATH="$PWD/target/release/dna-indexer" DNA_COVERAGE_PATH="$PWD/target/release/dna-coverage"
+          cd apps/api
+          uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python"
+          uv run --frozen pytest -q -n auto --no-cov
   typecheck:
     name: Affected workspace typechecks
     needs:
@@ -117,6 +145,12 @@ jobs:
       - &a6
         name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check shared UI appearance
+        env:
+          BASE_SHA: ${{ needs.plan.outputs.control }}
+        run: |-
+          node --test scripts/guard-ui-styling.test.mjs
+          node scripts/guard-ui-styling.mjs --base "$BASE_SHA"
       - *a5
       - run: node .ci-control/scripts/ci/preflight.mjs typecheck --root "$GITHUB_WORKSPACE" --manifest "$RUNNER_TEMP/candidate/manifest.json" --out "$RUNNER_TEMP/typecheck/report.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -637,6 +637,28 @@ test('documentation and Python-only changes explicitly omit unrelated desktop ch
   assert.throws(() => select([], projects));
 });
 
+test('delivery-control, Rust and Python tests run only when their inputs change', () => {
+  const select = requireFunction(preflight, 'selectPreflightWork');
+  for (const [path, expected] of [
+    ['apps/desktop/src/example.ts', [false, false, false]],
+    ['pnpm-lock.yaml', [false, false, false]],
+    ['scripts/ci/preflight.mjs', [true, false, false]],
+    ['apps/desktop/scripts/lib/native-journey-readiness.mjs', [true, false, false]],
+    ['Cargo.lock', [false, true, false]],
+    ['tools/dna-indexer/src/main.rs', [false, true, false]],
+    ['apps/api/src/main.py', [false, false, true]],
+    ['.python-version', [false, false, true]],
+    ['.github/workflows/pr-preflight.yml', [true, true, true]],
+  ]) {
+    const result = select([path], projects);
+    assert.deepEqual(
+      [result.controlsRequired, result.rustRequired, result.pythonRequired],
+      expected,
+      path
+    );
+  }
+});
+
 function preflightReports() {
   const identity = {
     sourceSha: source,

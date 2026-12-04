@@ -18,6 +18,13 @@ const SHA = /^[a-f0-9]{40}$/u;
 const MAX_SYNTAX_INPUT_BYTES = 2 * 1024 * 1024;
 // The generated renderer tool manifest already exceeds the general input limit.
 const MAX_RENDERER_MANIFEST_BYTES = 4 * 1024 * 1024;
+const PATH_SELECTED = {
+  controlsRequired:
+    /^(?:\.github\/|\.ci\/|scripts\/|apps\/desktop\/scripts\/|apps\/desktop\/src\/main\/automation-profile\.cjs$)/u,
+  rustRequired: /^(?:Cargo\.(?:toml|lock)$|tools\/|\.github\/workflows\/pr-preflight\.yml$)/u,
+  pythonRequired:
+    /^(?:apps\/api\/|packages\/annotation\/|\.python-version$|scripts\/ci-setup-secure-python\.mjs$|\.github\/workflows\/pr-preflight\.yml$)/u,
+};
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const git = (root, ...args) =>
   execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
@@ -147,6 +154,12 @@ export function selectPreflightWork(changedPaths, projects) {
     );
   return {
     desktopRequired,
+    ...Object.fromEntries(
+      Object.entries(PATH_SELECTED).map(([key, inputs]) => [
+        key,
+        relevant.some((file) => inputs.test(file)),
+      ])
+    ),
     typecheckProjects: projects
       .filter((project) => project.typecheck && selected.has(project.name))
       .map((project) => project.name)
@@ -353,7 +366,7 @@ async function main(args) {
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(
         process.env.GITHUB_OUTPUT,
-        `draft=${manifest.preflight.draft}\ndesktop=${manifest.preflight.desktopRequired}\nshards=${JSON.stringify(manifest.desktopShards)}\ncontrol=${manifest.controlSha}\n`
+        `draft=${manifest.preflight.draft}\ndesktop=${manifest.preflight.desktopRequired}\nshards=${JSON.stringify(manifest.desktopShards)}\ncontrol=${manifest.controlSha}\ncontrols=${manifest.preflight.controlsRequired}\nrust=${manifest.preflight.rustRequired}\npython=${manifest.preflight.pythonRequired}\n`
       );
     return;
   }
