@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { toUserMessage } from '@waypoint/user-messages';
+import { toUserMessage, withUserMessage } from '@waypoint/user-messages';
 import {
   createFileRelocationOwner,
   relocationRefusalMessage,
@@ -36,6 +36,26 @@ describe('file relocation message boundary', () => {
     const message = relocationRefusalMessage(new Error(`${code}: /private/project/secret.gb`));
     expect(toUserMessage(message, 'operation.failed')).toBe(expected);
     expect(message).not.toContain('/private');
+  });
+
+  it('refuses an occupied destination that crossed IPC as its user message', async () => {
+    const { owner, deps, operations } = fixture();
+    deps.relocate.mockRejectedValueOnce(
+      withUserMessage(
+        new Error('An item with that name already exists in that folder.'),
+        'file.moveDestinationExists'
+      )
+    );
+    const outcome = await owner.start(input);
+    expect(outcome.status).toBe('refused');
+    if (outcome.status !== 'refused') throw new Error('Expected an occupied destination refusal');
+    expect(toUserMessage(outcome.message, 'operation.failed')).toBe(
+      'The destination is occupied. Choose another folder or name.'
+    );
+    expect(operations[0].fail).toHaveBeenCalledWith('move_destination_conflict', {
+      status: 'blocked',
+      outcomeKind: 'validation_refused',
+    });
   });
 
   it('preserves an expired retry hint through the toast sanitizer', async () => {

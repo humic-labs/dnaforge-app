@@ -1,5 +1,9 @@
 import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
-import { userMessage, type UserMessage } from '@waypoint/user-messages';
+import {
+  userMessage,
+  userMessagePayloadFromError,
+  type UserMessage,
+} from '@waypoint/user-messages';
 import type {
   RelocateEntityFileInput,
   RelocateEntityFileResult,
@@ -44,8 +48,14 @@ export interface FileRelocationDependencies {
   refresh(input: FileRelocationInput, callback?: RelocationRefresh): Promise<void>;
 }
 
+function relocationFailureCode(error: unknown): string {
+  if (!(error instanceof Error)) return '';
+  const key = userMessagePayloadFromError(error)?.key;
+  return key === 'file.moveDestinationExists' ? `MOVE_EXISTS ${error.message}` : error.message;
+}
+
 export function relocationRefusalMessage(error: unknown): UserMessage {
-  const code = error instanceof Error ? error.message : '';
+  const code = relocationFailureCode(error);
   if (/MOVE_EXISTS|RELOCATE_CATALOG_CONFLICT|already owned/u.test(code))
     return userMessage('file.relocation.destinationOccupied');
   if (/RELOCATE_CROSS_WORKSPACE|WORKSPACE_MUTATION_DECLARED_ROOT_MISMATCH/u.test(code))
@@ -61,7 +71,7 @@ export function relocationRefusalMessage(error: unknown): UserMessage {
 }
 
 function failureFacts(error: unknown): { suffix: string; refused: boolean } {
-  const code = error instanceof Error ? error.message : '';
+  const code = relocationFailureCode(error);
   if (/RELOCATE_CROSS_WORKSPACE|WORKSPACE_MUTATION_DECLARED_ROOT_MISMATCH/u.test(code))
     return { suffix: 'outside_workspace', refused: true };
   if (/MOVE_EXISTS|RELOCATE_CATALOG_CONFLICT|already owned/u.test(code))
