@@ -2157,22 +2157,20 @@ describe('LIMS panel workflows', () => {
       .find((row) => row.getAttribute('data-entry-path') === destinationDir);
     if (!destinationRow) throw new Error('nested destination row did not render');
     fireEvent.click(destinationRow);
-    let finishImport: () => void = () => {};
-    const importFinished = new Promise<void>((resolve) => {
-      finishImport = resolve;
-    });
-    const unsubscribe = mocks.importReview!.onChanged((event) => {
-      if (
-        event.workspaceRoot === workspaceRoot &&
-        (event.phase === 'applied' || event.phase === 'partial' || event.phase === 'failed')
-      )
-        finishImport();
-    });
+    const onImportChanged = vi.fn();
+    const unsubscribe = mocks.importReview!.onChanged(onImportChanged);
     try {
-      fireEvent.click(await screen.findByTestId('lims-import-apply'));
-      await act(async () => {
-        await importFinished;
-      });
+      const apply = await screen.findByTestId('lims-import-apply');
+      await waitFor(() => expect(apply).toBeEnabled());
+      fireEvent.click(apply);
+      await waitFor(() =>
+        expect(onImportChanged).toHaveBeenCalledWith(
+          expect.objectContaining({
+            workspaceRoot,
+            phase: expect.stringMatching(/^(applied|partial|failed)$/),
+          })
+        )
+      );
     } finally {
       unsubscribe();
     }
