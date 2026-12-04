@@ -97,7 +97,7 @@ it('trashes and restores an opened project whose only catalog rows are its folde
 
   writeFileSync(join(created, 'saved.log'), 'saved');
   db.prepare(
-    "INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES('registered','file','Raw',?,'file','active',?,1,1)"
+    "INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES('registered','record','Raw',?,'file','active',?,1,1)"
   ).run('file://' + join(created, 'saved.log'), (before as { id: number }).id);
   await expect(
     transitionManagedWorkspaceLifecycle(db, { action: 'trash-by-path', repoPath })

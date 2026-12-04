@@ -841,7 +841,7 @@ describe('registered primer raw shell refusal', () => {
       db.prepare(
         `INSERT INTO catalog_entities
         (id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at)
-        VALUES(?,'file','Local record',?,'file','active',7,1,1)`
+        VALUES(?,'record','Local record',?,'file','active',7,1,1)`
       ).run(localId, `file://${localPath}`);
       db.prepare(
         `INSERT INTO catalog_entity_files
@@ -919,7 +919,7 @@ describe('registered primer raw shell refusal', () => {
       writeFileSync(path, 'global entity bytes');
       db.prepare(
         `INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,created_at,updated_at)
-        VALUES(?,'file','Unscoped registration',?,'file','active',1,1)`
+        VALUES(?,'record','Unscoped registration',?,'file','active',1,1)`
       ).run(randomUUID(), `file://${path}`);
       const osTrash = await getShellHandler('shell:trashItem');
       await expect(osTrash(gitReadEvent(821), path)).rejects.toThrow('SAVED_ENTITY_CONTENT');
@@ -1136,7 +1136,7 @@ describe('finalized design working copy retirement', () => {
     db.prepare(
       `INSERT INTO catalog_entities
       (id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at)
-      VALUES(?,'file','Other owner',?,'file','active',7,1,1)`
+      VALUES(?,'record','Other owner',?,'file','active',7,1,1)`
     ).run(randomUUID(), `file://${draftPath}`);
     const retire = await retireHandler(gitReadEvent(903));
     await expect(retire({ designId, constructId, draftPath, packageRoot })).rejects.toThrow(
