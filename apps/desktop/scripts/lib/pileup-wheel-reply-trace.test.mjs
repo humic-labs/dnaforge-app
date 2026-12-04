@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { chromium } from 'playwright';
+import { observePileupWheelReplies } from './pileup-wheel-reply-trace.mjs';
+
+const require = createRequire(import.meta.url);
+const requirePlaywright = createRequire(require.resolve('playwright/package.json'));
+const { wsServer } = requirePlaywright('playwright-core/lib/utilsBundle');
+
+test('pairs overlapping wheel replies with their own calls on the Playwright socket', async () => {
+  const server = new wsServer({ host: '127.0.0.1', port: 0 });
+  await once(server, 'listening');
+  const wheelIds = [];
+  server.on('connection', (socket) => {
+    let heldReply;
+    socket.on('message', (data) => {
+      const { id, method, params, sessionId } = JSON.parse(data);
+      let result = {};
+      if (method === 'Browser.getVersion') {
+        result = { product: 'Chrome/156.0.0.0', userAgent: 'Chrome/156.0.0.0' };
+      } else if (method === 'Target.attachToBrowserTarget') {
+        result = { sessionId: 'wheel-test' };
+      }
+      const reply = { id, result, sessionId };
+      if (method === 'Input.dispatchMouseEvent') {
+        wheelIds.push(id);
+        if (params.deltaY === 1) {
+          heldReply = reply;
+          return;
+        }
+      }
+      socket.send(JSON.stringify(reply));
+      if (method === 'Input.dispatchMouseEvent' && heldReply) {
+        socket.send(JSON.stringify({ method: 'Network.loadingFinished', params: { id } }));
+        socket.send(JSON.stringify(heldReply));
+        heldReply = undefined;
+      }
+    });
+  });
+
+  let browser;
+  try {
+    browser = await chromium.connectOverCDP(`ws://127.0.0.1:${server.address().port}`, {
+      timeout: 5_000,
+    });
+    const session = await browser.newBrowserCDPSession();
+    const observer = observePileupWheelReplies(browser);
+    assert.ok(observer, 'The pinned Playwright driver exposes its CDP socket.');
+    const records = [{}, {}];
+    const completionOrder = [];
+    await Promise.all(
+      records.map((record, index) =>
+        observer.dispatch(session, { type: 'mouseWheel', deltaY: index + 1 }, record).then(() => {
+          record.callbackMs = performance.now();
+          completionOrder.push(index);
+        })
+      )
+    );
+
+    assert.deepEqual(completionOrder, [1, 0]);
+    assert.deepEqual(
+      records.map(({ protocol }) => protocol.id),
+      wheelIds
+    );
+    for (const { protocol, callbackMs } of records) {
+      assert.ok(Number.isFinite(protocol.socketReceiveMs));
+      assert.ok(Number.isFinite(protocol.playwrightReceiveMs));
+      assert.ok(protocol.socketSendMs <= protocol.socketReceiveMs);
+      assert.ok(protocol.socketReceiveMs <= protocol.playwrightReceiveMs);
+      assert.ok(protocol.playwrightReceiveMs <= callbackMs);
+    }
+
+    observer.close();
+    const afterClose = {};
+    await observer.dispatch(session, { type: 'mouseWheel', deltaY: 2 }, afterClose);
+    assert.deepEqual(afterClose, {});
+  } finally {
+    await browser?.close();
+    for (const socket of server.clients) socket.terminate();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('degrades to an unavailable record for a connection without a CDP socket', () => {
+  assert.equal(observePileupWheelReplies({}), null);
+});
