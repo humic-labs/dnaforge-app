@@ -11,6 +11,7 @@ export interface DocumentOpenSource {
   readonly db: Database.Database;
   readonly path: string;
   readonly workspaceRoot: string;
+  readonly projectRoot?: string;
   observe(path: string): Promise<void>;
   observeRevision(key: string, read: () => string | Promise<string>): Promise<void>;
   localPath(path: string): Promise<string>;
@@ -43,7 +44,8 @@ export function createDocumentOpenSource(
   db: Database.Database,
   workspaceRoot: string,
   initialPath: string,
-  canonicalRoot?: string
+  canonicalRoot?: string,
+  projectRoot?: string
 ) {
   const files = new Map<string, Promise<SourceSnapshot>>();
   const observablePaths = new Set<string>();
@@ -154,6 +156,7 @@ export function createDocumentOpenSource(
       path,
       db,
       workspaceRoot,
+      projectRoot,
       observe: async (target) => {
         await observeFile(target);
       },

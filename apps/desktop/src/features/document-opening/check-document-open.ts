@@ -54,6 +54,15 @@ async function inspectAvailability(
       }
     }
     if (initial.state !== 'inspect') return { availability: initial };
+    if (retainContents && initial.kind === 'image')
+      return {
+        availability: {
+          state: 'ready',
+          kind: initial.kind,
+          revision: initial.revision,
+          paths: initial.paths,
+        },
+      };
     const { readLiteralDocument, inspectLiteralDocument } =
       await import('./literal-document-open-check');
     let snapshot: LiteralOpenSnapshot | undefined;

@@ -23,7 +23,7 @@ import type { OpenDocumentRequest, OpenFileDocumentRequest } from './types';
 import { registerPendingReadableContent } from '../../lib/readable-content-telemetry';
 import { beginPdfRead } from '../pdf/public/telemetry';
 import { TRACK_VIEW_SUFFIX } from '../../shared/track-view';
-import { isLiteralDocumentKind } from '../../shared/document-availability';
+import { isLiteralDocumentKind, opensWithSequenceNotice } from '../../shared/document-availability';
 import {
   documentReadError,
   documentReadReason,
@@ -329,7 +329,10 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
           previewLargeFastq
         );
         if (request.signal?.aborted) return cancelledDocumentOpen();
-        if (availability.state === 'blocked') {
+        if (
+          availability.state === 'blocked' &&
+          !(target.kind === 'file' && !packageRoot && opensWithSequenceNotice(availability, kind))
+        ) {
           const result = { status: 'blocked', message: availability.reason } as const;
           admitImageOpen(imageRequest, result);
           return result;
@@ -344,6 +347,11 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
           return { status: 'blocked', message: documentReadReason('changed') };
         initialLiteral = snapshot;
       }
+    }
+    if (request.superseded?.()) {
+      const result = cancelledDocumentOpen();
+      admitImageOpen(imageRequest, result);
+      return result;
     }
     const result = await dispatchDocument(resolvedRequest, initialLiteral);
     admitImageOpen(imageRequest, result);

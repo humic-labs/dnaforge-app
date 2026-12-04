@@ -36,6 +36,13 @@ import {
   requestGenomeViewFileOpen,
 } from '../sequence/public/genome-view-open-request';
 
+const latestOpenByPlacement = new Map<string, number>();
+let nextOpenId = 0;
+
+function placementKey(placement: OpenStrategy): string {
+  return placement.kind === 'panel' ? `panel:${placement.panelId}` : placement.kind;
+}
+
 export async function openSelectedDocument(
   path: string,
   tabType: TabType,
@@ -44,6 +51,10 @@ export async function openSelectedDocument(
   placement: OpenStrategy = { kind: 'focused' }
 ): Promise<DocumentOpenResult> {
   if (signal?.aborted) return cancelledDocumentOpen();
+  const openId = ++nextOpenId;
+  const placementOwner = placementKey(placement);
+  latestOpenByPlacement.set(placementOwner, openId);
+  const superseded = () => latestOpenByPlacement.get(placementOwner) !== openId;
   let sessionPath: string | null = null;
   let pendingTrackView: ReturnType<typeof pendingGenomeViewFileOpen> = null;
   let trackViewOpening: { promise: Promise<string | null>; previousIds: Set<string> } | null = null;
@@ -63,12 +74,6 @@ export async function openSelectedDocument(
     }
     if (signal?.aborted) return cancelledDocumentOpen();
     if (acceptedTabType === 'sequence' && path.endsWith(TRACK_VIEW_SUFFIX)) {
-      if (platform().workspace?.checkDocument) {
-        const availability = await checkDocumentBeforeOpen(path);
-        if (signal?.aborted) return cancelledDocumentOpen();
-        if (availability.state === 'blocked')
-          return { status: 'blocked', message: availability.reason };
-      }
       const previousIds = new Set(
         Object.values(useCanvasStore.getState().panels).flatMap((panel) =>
           panel.tabs.map((tab) => tab.id)
@@ -79,6 +84,17 @@ export async function openSelectedDocument(
         previousIds,
       };
       pendingTrackView = pendingGenomeViewFileOpen();
+      if (platform().workspace?.checkDocument) {
+        const availability = await checkDocumentBeforeOpen(path);
+        if (signal?.aborted) {
+          if (pendingTrackView) finishGenomeViewFileOpen(null, pendingTrackView.id);
+          return cancelledDocumentOpen();
+        }
+        if (availability.state === 'blocked') {
+          if (pendingTrackView) finishGenomeViewFileOpen(null, pendingTrackView.id);
+          return { status: 'blocked', message: availability.reason };
+        }
+      }
     }
     const shouldOpenWorkspaceSession =
       !legacyFasta &&
@@ -110,6 +126,7 @@ export async function openSelectedDocument(
     ? await awaitTrackViewPresentation(trackViewOpening.promise, trackViewOpening.previousIds)
     : await openDocument({
         signal,
+        superseded,
         target: { kind: 'file', path, tabType: acceptedTabType },
         label,
         placement,

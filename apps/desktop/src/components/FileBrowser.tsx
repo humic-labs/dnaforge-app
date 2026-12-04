@@ -42,7 +42,7 @@ import { ProjectSwitcherPopover } from './ProjectSwitcherPopover';
 import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { platform } from '../platform';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../utils/environment';
-import { getTabTypeForFile } from '../utils/fileTypes';
+import { getTabTypeForFile, typedDocumentKindForPath } from '../utils/fileTypes';
 import { isManagedCatalogHeadCandidate } from '../shared/catalog-file-kind';
 import type { TabType } from '../features/canvas/types';
 import { gitInit } from '../features/workspace/git';
@@ -405,7 +405,9 @@ export function FileBrowser({
         previewLargeFastq: true,
       }).then((availability) => {
         if (disposed || attempt !== latest) return;
-        if (canOpenDocument(availability) !== canOpenDocument(offered)) setContextMenu(null);
+        const kind = typedDocumentKindForPath(menu.path);
+        if (canOpenDocument(availability, kind) !== canOpenDocument(offered, kind))
+          setContextMenu(null);
         else if ('paths' in availability)
           availability.paths?.forEach((member) => paths.add(member));
       });
@@ -2008,12 +2010,19 @@ export function FileBrowser({
           }}
           onOpen={
             filesystemContextMenu.isDirectory ||
-            !canOpenDocument(filesystemContextMenu.documentAvailability)
+            !canOpenDocument(
+              filesystemContextMenu.documentAvailability,
+              typedDocumentKindForPath(filesystemContextMenu.path)
+            )
               ? undefined
               : handleContextMenuOpen
           }
           onOpenInNewPanel={
-            onOpenInNewPanel && canOpenDocument(filesystemContextMenu.documentAvailability)
+            onOpenInNewPanel &&
+            canOpenDocument(
+              filesystemContextMenu.documentAvailability,
+              typedDocumentKindForPath(filesystemContextMenu.path)
+            )
               ? handleContextMenuOpenInNewPanel
               : undefined
           }

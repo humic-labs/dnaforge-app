@@ -155,6 +155,61 @@ describe('common document opening', () => {
     expect(mocks.structure).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['damaged.gb', 'malformed'],
+    ['trace.ab1', 'newer-format'],
+  ] as const)(
+    'opens recognized %s into its sequence tab so the tab can explain the %s refusal',
+    async (name, code) => {
+      const presented = { status: 'presented', tabType: 'sequence', content: 'loading' };
+      mocks.sequence.mockResolvedValue(presented);
+      mocks.checkDocument.mockResolvedValue({
+        state: 'blocked', code, recognized: true, reason: documentReadReason(code),
+      });
+      await expect(
+        openDocument({ target: { kind: 'file', path: `/ws/${name}`, tabType: 'sequence' } })
+      ).resolves.toBe(presented);
+      expect(mocks.sequence).toHaveBeenCalledWith(
+        expect.objectContaining({ filePath: `/ws/${name}` })
+      );
+    }
+  );
+
+  it.each(['sample.pdb', 'sample.primer.json', 'sample.faa'])(
+    'keeps a recognized damaged %s out of its typed viewer',
+    async (name) => {
+      const message = documentReadReason('malformed');
+      mocks.checkDocument.mockResolvedValue({
+        state: 'blocked', code: 'malformed', recognized: true, reason: message,
+      });
+      expect(await openDocument({ target: { kind: 'file', path: `/ws/${name}` } }))
+        .toEqual({ status: 'blocked', message });
+      expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+    }
+  );
+
+  it('presents an image tab before its bytes are read so closing it can cancel the read', async () => {
+    const path = '/ws/sample.jpg';
+    mocks.checkDocument.mockResolvedValue({
+      state: 'inspect', kind: 'image', path, revision: 'current', paths: [path],
+    });
+    await expect(openDocument({ target: { kind: 'file', path } })).resolves.toMatchObject({
+      status: 'presented',
+      tabType: 'image',
+    });
+    expect(useCanvasStore.getState().panels.main.tabs).toMatchObject([
+      { type: 'image', entityId: path },
+    ]);
+  });
+
+  it('does not present an open that a newer open in the same place superseded', async () => {
+    mocks.sequence.mockResolvedValue({ status: 'presented', tabType: 'sequence' });
+    await expect(
+      openDocument({ target: { kind: 'file', path: '/ws/older.gb' }, superseded: () => true })
+    ).resolves.toEqual(cancelledDocumentOpen());
+    expect(mocks.sequence).not.toHaveBeenCalled();
+  });
+
   it('checks the real PDF reader even when a caller supplies a PDF hint for an extensionless file', async () => {
     mocks.checkDocument.mockResolvedValue({
       state: 'blocked', code: 'unsupported-format', recognized: false,

@@ -92,7 +92,7 @@ async function write(relativePath: string, content: string | Uint8Array): Promis
 }
 
 function openCheck(kind: LooseScientificKind, path: string) {
-  const captured = createDocumentOpenSource(db, root, path, root);
+  const captured = createDocumentOpenSource(db, root, path, root, root);
   return {
     ...captured,
     read: () => inspectLooseScientificDocument(kind, captured.forPath(path)),

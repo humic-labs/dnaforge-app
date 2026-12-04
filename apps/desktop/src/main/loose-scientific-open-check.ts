@@ -129,7 +129,7 @@ async function readLooseFastaKind(
 }
 
 async function readWorkspaceSequenceText(source: DocumentOpenSource): Promise<string> {
-  const root = source.workspaceRoot;
+  const root = source.projectRoot;
   if (!root) {
     return isCompressedGenBankPath(source.path)
       ? readCompressedGenBank(await source.readBytes(source.path, HARD_CAP_BYTES))

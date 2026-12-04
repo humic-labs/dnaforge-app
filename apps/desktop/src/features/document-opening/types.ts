@@ -18,6 +18,7 @@ export interface OpenDocumentRequest {
   placement?: OpenStrategy;
   navigation?: TabViewState;
   signal?: AbortSignal;
+  superseded?: () => boolean;
   source?: OpenSequenceFileOptions['sourceSurface'];
   sequenceOptions?: Pick<
     OpenSequenceFileOptions,

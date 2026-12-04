@@ -1553,45 +1553,47 @@ describe('FileBrowser', () => {
       expect(plasmidRow).toHaveAttribute('data-selected', 'true');
     });
 
-    it('keeps file recovery actions and omits ordinary Open when the reader refuses a file', async () => {
-      const admission = vi
-        .spyOn(documentAvailability, 'useDocumentAvailability')
-        .mockImplementation((_root, path) =>
-          path?.endsWith('plasmid.gb')
-            ? {
-                state: 'blocked',
-                code: 'malformed',
-                recognized: true,
-                reason: 'This file is damaged or incomplete. Try another copy.',
-              }
-            : undefined
-        );
-      const open = vi.fn();
-      const openInNewPanel = vi.fn();
-      try {
-        render(
-          <FileBrowser
-            onFileSelect={open}
-            onOpenInNewPanel={openInNewPanel}
-            onAddFolder={vi.fn()}
-          />
-        );
-        const label = await screen.findByText('plasmid');
-        fireEvent.contextMenu(label);
-        const menu = screen.getByRole('menu', { name: 'File actions for plasmid' });
-        expect(within(menu).queryByRole('menuitem', { name: 'Open' })).not.toBeInTheDocument();
-        expect(
-          within(menu).queryByRole('menuitem', { name: /Open in New Panel/ })
-        ).not.toBeInTheDocument();
-        expect(within(menu).getByRole('menuitem', { name: /Show in folder/ })).toBeInTheDocument();
-        expect(within(menu).getByRole('menuitem', { name: /Rename/ })).toBeInTheDocument();
-        fireEvent.doubleClick(label);
-        expect(open).not.toHaveBeenCalled();
-        expect(openInNewPanel).not.toHaveBeenCalled();
-      } finally {
-        admission.mockRestore();
+    it.each([
+      ['offers Open for a recognized damaged sequence', 'malformed', true, true],
+      ['omits ordinary Open for an unrecognized refusal', 'unsupported-format', false, false],
+    ] as const)(
+      '%s and leaves the double-click decision to the open-time check',
+      async (_name, code, recognized, offered) => {
+        const admission = vi
+          .spyOn(documentAvailability, 'useDocumentAvailability')
+          .mockImplementation((_root, path) =>
+            path?.endsWith('plasmid.gb')
+              ? { state: 'blocked', code, recognized, reason: 'PRIVATE_REASON' }
+              : undefined
+          );
+        const open = vi.fn();
+        const openInNewPanel = vi.fn();
+        try {
+          render(
+            <FileBrowser
+              onFileSelect={open}
+              onOpenInNewPanel={openInNewPanel}
+              onAddFolder={vi.fn()}
+            />
+          );
+          const label = await screen.findByText('plasmid');
+          fireEvent.contextMenu(label);
+          const menu = screen.getByRole('menu', { name: 'File actions for plasmid' });
+          expect(Boolean(within(menu).queryByRole('menuitem', { name: 'Open' }))).toBe(offered);
+          expect(
+            Boolean(within(menu).queryByRole('menuitem', { name: /Open in New Panel/ }))
+          ).toBe(offered);
+          expect(within(menu).getByRole('menuitem', { name: /Show in folder/ })).toBeInTheDocument();
+          expect(within(menu).getByRole('menuitem', { name: /Rename/ })).toBeInTheDocument();
+          fireEvent.doubleClick(label);
+          await waitFor(() => expect(open).toHaveBeenCalledOnce());
+          expect(open.mock.calls[0][0]).toMatch(/plasmid\.gb$/u);
+          expect(openInNewPanel).not.toHaveBeenCalled();
+        } finally {
+          admission.mockRestore();
+        }
       }
-    });
+    );
 
     it('keeps a file menu open when a watched save leaves the document openable', async () => {
       const notebook = '/mock/test/workspace/Lab notes';

@@ -146,7 +146,8 @@ export async function openExternalPreview(
           .getState()
           .updateTab(result.panelId, result.tabId, { previewReceipt: durable });
       }
-      if (result.status === 'failed') throw new Error(result.message);
+      if (result.status === 'failed' || result.status === 'blocked')
+        throw new Error(result.message);
       const id = presentedTabId(result);
       if (id) window.dispatchEvent(new Event(REVEAL_OPEN_DOCUMENT_EVENT));
       return id;
