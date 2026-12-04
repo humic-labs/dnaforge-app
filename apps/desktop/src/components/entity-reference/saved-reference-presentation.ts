@@ -5,11 +5,17 @@ import {
 import type { DBEntityReference } from '../../db/entity-references';
 import type { MolecularReference } from '../../shared/molecular-reference';
 import type { ReferenceTypeLookup } from './useReferenceEntityType';
+import { workspaceResourceHref } from './useCatalogResourceType';
 
 export function savedReferencePresentation(
   reference: DBEntityReference,
   molecular: MolecularReference | null
-): { entityType: string; iconKind?: string; typeLookup?: ReferenceTypeLookup } {
+): {
+  entityType: string;
+  iconKind?: string;
+  typeLookup?: ReferenceTypeLookup;
+  resourceLookup?: string;
+} {
   if (molecular) {
     switch (molecular.kind) {
       case 'document':
@@ -36,8 +42,11 @@ export function savedReferencePresentation(
       entityId = route[2];
     }
   }
-  return {
-    entityType: reference.entity_type,
-    ...(entityId ? { typeLookup: { entityId, projectRoot: reference.workspace_root_path } } : {}),
-  };
+  if (entityId)
+    return {
+      entityType: reference.entity_type,
+      typeLookup: { entityId, projectRoot: reference.workspace_root_path },
+    };
+  const resourceLookup = workspaceResourceHref(reference.locator);
+  return { entityType: reference.entity_type, ...(resourceLookup ? { resourceLookup } : {}) };
 }
