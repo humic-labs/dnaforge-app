@@ -494,7 +494,7 @@ export async function executeCliTurn({
       throw error;
     }
     if (failure) {
-      const error = nativeFailureMessage(failure);
+      const error = nativeFailureMessage(failure, result.error);
       await finishTurn('failed', nativeTerminalReason(failure), error);
       setConversationState(set, conversationId, () => ({ error }));
       return 'failed';

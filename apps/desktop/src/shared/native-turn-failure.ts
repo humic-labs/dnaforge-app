@@ -1,4 +1,9 @@
-import { userMessage, type UserMessage, type UserMessageKey } from '@waypoint/user-messages';
+import {
+  toUserMessage,
+  userMessage,
+  type UserMessage,
+  type UserMessageKey,
+} from '@waypoint/user-messages';
 import { AI_TURN_STAGES, type AiTurnStage } from './ai-turn-telemetry';
 
 const messages = {
@@ -27,8 +32,13 @@ export interface NativeTurnFailure {
   stage: AiTurnStage;
 }
 
-export function nativeFailureMessage(failure: NativeTurnFailure): UserMessage {
-  return userMessage(messages[failure.reason]);
+export function nativeFailureMessage(
+  failure: NativeTurnFailure,
+  admissionError?: string | null
+): UserMessage {
+  return failure.reason === 'admission_rejected' && admissionError
+    ? toUserMessage(admissionError, messages.admission_rejected)
+    : userMessage(messages[failure.reason]);
 }
 
 export function nativeFailureStatus(

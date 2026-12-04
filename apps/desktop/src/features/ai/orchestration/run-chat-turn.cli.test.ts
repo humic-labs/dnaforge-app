@@ -438,6 +438,48 @@ describe('runChatTurn CLI execution and trace lifecycle', () => {
   );
 
   it.each([
+    [
+      'the account model message',
+      userMessage('assistant.modelsUnavailable'),
+      userMessage('assistant.modelsUnavailable'),
+    ],
+    [
+      'the generic message instead of provider text',
+      'provider refused request 7f3a',
+      userMessage('assistant.nativeAdmissionRejected'),
+    ],
+    ['the generic message', undefined, userMessage('assistant.nativeAdmissionRejected')],
+  ])('shows and saves %s for an admission refusal', async (_case, error, message) => {
+    vi.mocked(useAISettingsStore.getState).mockReturnValue({
+      ...useAISettingsStore.getState(),
+      assistantRoute: { kind: 'cli', transport: 'codex-sdk', permissionMode: 'native-cli' },
+    });
+    mockAgentSessionStart.mockResolvedValue({
+      ok: false,
+      text: '',
+      ...(error ? { error } : {}),
+      stopState: 'failed',
+      failure: { reason: 'admission_rejected', stage: 'admission' },
+    });
+    await act(async () => {
+      await useChatStore.getState().sendMessage('Preserve this request', null, undefined, [], {
+        activateConversation: true,
+      });
+    });
+    const request = mockAgentSessionStart.mock.calls[0][0];
+    expect(db.commitChatTurnTerminalState).toHaveBeenCalledTimes(1);
+    expect(db.commitChatTurnTerminalState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        turn_id: request.turnId,
+        status: 'failed',
+        terminal_reason: 'native:admission:admission_rejected',
+        error: message,
+      })
+    );
+    expect(useChatStore.getState().error).toBe(message);
+  });
+
+  it.each([
     ['context-window', 'local:context_exceeded', 'assistant.nativeContextLimit'],
     ['request-size', 'local:request_too_large', 'assistant.nativeRequestLimit'],
   ] as const)(
