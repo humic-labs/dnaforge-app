@@ -323,7 +323,8 @@ export function startWebGLRenderLoop(params: {
     if (explicitlyStopped || frameCircuitOpen || params.isDestroyed()) return;
     if (!params.visibleRef.current) return;
 
-    scheduleTick();
+    if (hasPendingPostPresentWork()) scheduleTick();
+    const previousFrameCount = params.frameCountRef.current;
     tickExecuting = true;
 
     const frameT0 = performance.now();
@@ -346,6 +347,7 @@ export function startWebGLRenderLoop(params: {
       }
 
       if (frameT0 < nextRenderAllowedAt) {
+        renderDemandPending = true;
         renderDeferredSince ??= frameT0;
         return;
       }
@@ -413,7 +415,13 @@ export function startWebGLRenderLoop(params: {
       handleFrameError(err, phase);
     } finally {
       tickExecuting = false;
-      scheduleTick();
+      if (
+        hasPendingContinuationWork() ||
+        params.interaction.hasPendingInteraction?.() ||
+        params.frameCountRef.current !== previousFrameCount
+      ) {
+        scheduleTick();
+      }
     }
   };
 
@@ -443,6 +451,10 @@ export function startWebGLRenderLoop(params: {
     },
   };
 
+  params.interaction.requestInteractionFrame = () => {
+    renderDemandPending = true;
+    scheduleTick();
+  };
   scheduleTick();
   return loop;
 }

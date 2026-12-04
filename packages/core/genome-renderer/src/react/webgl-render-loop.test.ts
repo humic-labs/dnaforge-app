@@ -563,6 +563,56 @@ describe('WebGL render loop policy', () => {
     loop.stop();
   });
 
+  it('stops requesting idle frames and coalesces input until the next frame', () => {
+    let callback: FrameRequestCallback | null = null;
+    const requestFrame = vi.fn((next: FrameRequestCallback) => {
+      callback = next;
+      return 1;
+    });
+    vi.stubGlobal('requestAnimationFrame', requestFrame);
+    const frame = () => {
+      const next = callback;
+      callback = null;
+      expect(next).not.toBeNull();
+      next!(performance.now());
+    };
+    const currentState = state();
+    const draw = vi.fn();
+    const interaction = {
+      flushInteraction: vi.fn(),
+      requestInteractionFrame: undefined as (() => void) | undefined,
+    };
+    const loop = startWebGLRenderLoop({
+      instanceId: 'idle-input',
+      app: { render: draw },
+      renderer: { render: vi.fn() },
+      interaction,
+      stateRef: { current: currentState },
+      renderRevisionRef: { current: 1 },
+      visibleRef: { current: true },
+      rafRef: { current: null },
+      frameCountRef: { current: 0 },
+      lastFrameTRef: { current: 0 },
+      presentedFrameListenersRef: { current: new Set() },
+      postPresentWorkRef: { current: new Set() },
+      isDestroyed: () => false,
+      onFatalFrameError: vi.fn(),
+    } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
+    frame();
+    frame();
+    expect(callback).toBeNull();
+    expect(draw).toHaveBeenCalledTimes(1);
+    currentState.zoom = 2;
+    interaction.requestInteractionFrame!();
+    interaction.requestInteractionFrame!();
+    expect(requestFrame).toHaveBeenCalledTimes(3);
+    frame();
+    frame();
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect(callback).toBeNull();
+    loop.stop();
+  });
+
   it('reserves the next animation frame before running post-present work', () => {
     const order: string[] = [];
     let nextRafId = 0;

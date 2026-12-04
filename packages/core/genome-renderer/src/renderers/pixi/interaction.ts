@@ -323,6 +323,8 @@ export interface InteractionHandle {
   isInputEnabled?: (() => boolean) | null;
   cleanup: () => void;
   cancelMotion: () => void;
+  requestInteractionFrame?: () => void;
+  hasPendingInteraction?: () => boolean;
   flushInteraction: (options?: { advanceCamera?: boolean }) => void;
   commitPresentedCamera?: () => void;
   invalidateHoverHitTest: () => void;
@@ -619,6 +621,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
 
   const markHoverDirty = () => {
     hoverDirty = true;
+    handle.requestInteractionFrame?.();
   };
 
   const sameHoveredCodon = (a: HoveredCodon | null | undefined, b: HoveredCodon | null) => {
@@ -1624,6 +1627,13 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       window.removeEventListener('blur', cancelGesture);
       window.removeEventListener('resize', cancelMotion);
     },
+    hasPendingInteraction: () =>
+      acceptsInput() &&
+      (hoverDirty ||
+        mouseMotion.pending ||
+        zoomMotion.pending ||
+        pendingWheelDelta !== 0 ||
+        pendingZoomDelta !== 0),
     flushInteraction: ({ advanceCamera = true } = {}) => {
       if (!acceptsInput()) {
         cancelPendingHostClear();
