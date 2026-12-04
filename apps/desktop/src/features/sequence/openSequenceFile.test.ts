@@ -3,6 +3,7 @@ import { useCanvasStore } from '../canvas/store';
 import { useOversizedDialogStore } from './oversized-dialog-store';
 import { HARD_CAP_BYTES, SOFT_WARN_BYTES } from '../../shared/oversized-guard';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { useToastStore } from '../../stores/toast-store';
 import type { DocumentTarget } from '../document-opening/types';
 
 const {
@@ -161,6 +162,7 @@ describe('openSequenceFile  Layer A)', () => {
     mockRegisterWorkspaceFile.mockResolvedValue({ id: 'catalog-entity-1' });
     mockGetCatalogEntityForFilePath.mockReset();
     mockGetCatalogEntityForFilePath.mockResolvedValue(null);
+    useToastStore.setState({ toasts: [] });
     useWorkspaceStore.setState({
       folders: [],
       activeWorkspaceFile: null,
@@ -245,6 +247,39 @@ describe('openSequenceFile  Layer A)', () => {
     });
     expect(mockRegisterWorkspaceFile).not.toHaveBeenCalled();
     expect(totalTabCount()).toBe(0);
+    expect(
+      useToastStore
+        .getState()
+        .toasts.filter((toast) => toast.definition === 'entity-migration-needs-attention')
+    ).toHaveLength(1);
+  });
+
+  it('opens a sequence its project already declares without reporting it as needing attention', async () => {
+    const root = '/projects/declared';
+    const source = `${root}/declared.gb`;
+    setMockSize(100);
+    mockExists.mockResolvedValue(true);
+    mockListProjectFolders.mockResolvedValue([
+      { path: root, name: 'Declared', pinned: false, lifecycle: 'active' },
+    ]);
+    useWorkspaceStore.setState({ folders: [{ path: root, name: 'Declared', addedAt: 1 }] });
+    mockInspectLoose.mockResolvedValue({ state: 'convertible', reason: null });
+    mockConvertLoose.mockResolvedValue({
+      converted: false,
+      packageRoots: [],
+      reason: 'This file already belongs to an entity and was left unchanged.',
+      disposition: 'owned',
+    });
+
+    const opened = await openSequenceFileResult({ filePath: source, label: 'Declared' });
+
+    expect(opened.status).toBe('presented');
+    expect(findTabByPath(source)).toBeDefined();
+    expect(
+      useToastStore
+        .getState()
+        .toasts.filter((toast) => toast.definition === 'entity-migration-needs-attention')
+    ).toEqual([]);
   });
 
   it.each(['fasta', 'gbff'])(

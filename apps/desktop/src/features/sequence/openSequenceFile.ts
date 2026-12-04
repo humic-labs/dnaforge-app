@@ -274,7 +274,7 @@ async function automaticallyPackageSequence(
     if (inspection?.state !== 'convertible') return null;
     const conversion = await owner.convert({ workspaceRoot, sourcePath, automatic: true });
     if (!conversion.converted || conversion.packageRoots.length === 0) {
-      if (conversion.reason) {
+      if (conversion.reason && conversion.disposition !== 'owned') {
         const { reportEntityMigrationIssues } =
           await import('../../services/workspace-reconcile-report');
         reportEntityMigrationIssues(workspaceRoot, {
