@@ -46,7 +46,9 @@ import { registerDatabaseHandlers } from '../ipc/database';
 import {
   ensureWorkspaceOwnerInDb,
   clearCatalogProjectionInDb,
+  refreshCatalogFileFingerprintsInDb,
 } from '../catalog-projection-commands';
+import type { CatalogFileFingerprint } from '../../shared/catalog-registration';
 import { registerWorkspaceFileInDb } from '../catalog-entity-registration';
 import { bindCatalogEntityFileInDb } from '../catalog-file-binding';
 import { acquireWorkspaceSyncMutationLease } from '../workspace-sync-mutation-lease';
@@ -444,6 +446,99 @@ describe('native FASTA kind authority over actual SQLite and source files', () =
       });
     }
   );
+
+  it('keeps the inspected revision when routine discovery refreshes unchanged records while classification waits for the native lease', async () => {
+    const source = generic();
+    const checked = await inspect(source.path);
+    const rows = () => [
+      db.prepare('SELECT * FROM catalog_entities WHERE id=?').get(source.entity.id),
+      db.prepare('SELECT * FROM catalog_entity_files WHERE id=?').get(source.file.id),
+      db.prepare('SELECT * FROM workspaces WHERE id=?').get(workspaceId),
+    ];
+    const before = rows();
+    const release = await acquireWorkspaceSyncMutationLease(root);
+    let reached!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    native.leaseReached = reached;
+    const classifying = classify(source.path, 'protein', checked.revision);
+    try {
+      await waiting;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+      registerWorkspaceFileInDb(db, {
+        path: source.path,
+        workspaceRoot: root,
+        fileKind: 'fasta',
+        entityType: 'sequence',
+        metadata: { discoveredFrom: 'workspace-main-projection' },
+      });
+      const binding = db
+        .prepare('SELECT * FROM catalog_entity_files WHERE id=?')
+        .get(source.file.id) as CatalogFileFingerprint;
+      refreshCatalogFileFingerprintsInDb(db, [
+        { ...binding, content_hash: 'git:0123456789abcdef0123456789abcdef01234567' },
+      ]);
+      ensureWorkspaceOwnerInDb(db, root, undefined, { recordOpen: true });
+      clock.mockRestore();
+    } finally {
+      release();
+    }
+    const after = rows();
+    before.forEach((row, index) => expect(after[index]).not.toEqual(row));
+    await expect(classifying).resolves.toMatchObject({
+      status: 'declared',
+      kind: 'protein',
+      entityId: source.entity.id,
+      bindingId: source.file.id,
+      objectUuid: source.file.object_uuid,
+      sourceFingerprint: checked.sourceFingerprint,
+    });
+    expect(declarations(source.entity.id)).toHaveLength(1);
+  });
+
+  it('binds the canonical witness to the FASTA manifest entry rather than unrelated entries', async () => {
+    const source = generic();
+    mkdirSync(join(root, '.forge'));
+    const manifest = (name: string, otherName: string) =>
+      writeFileSync(
+        join(root, '.forge/catalog.json'),
+        JSON.stringify({
+          schema: 'dnaforge.native-workspace-manifest.v1',
+          entities: [
+            {
+              id: source.entity.id,
+              type: 'sequence',
+              name,
+              path: 'Legacy.faa',
+              fileKind: 'fasta',
+            },
+            {
+              id: 'other-file',
+              type: 'file',
+              name: otherName,
+              path: 'notes.txt',
+              fileKind: 'text',
+            },
+          ],
+          links: [],
+        })
+      );
+    manifest('DNA declaration', 'Notes');
+    const checked = await inspect(source.path);
+    manifest('Renamed DNA declaration', 'Notes');
+    await expect(classify(source.path, 'sequence', checked.revision)).rejects.toThrow(
+      'FASTA_KIND_STALE'
+    );
+    expect(declarations(source.entity.id)).toEqual([]);
+    manifest('DNA declaration', 'Renamed notes');
+    await expect(classify(source.path, 'sequence', checked.revision)).resolves.toMatchObject({
+      status: 'declared',
+      kind: 'sequence',
+      authority: 'canonical-source',
+      entityId: source.entity.id,
+    });
+  });
 
   it('uses an exact independent canonical manifest witness and refuses a conflicting classification', async () => {
     const source = generic();

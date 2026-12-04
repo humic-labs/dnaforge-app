@@ -142,8 +142,7 @@ function readSnapshot(db: Database.Database, input: FastaKindInspection): KindSn
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   if (manifestBytes) {
-    const bytes = manifestBytes;
-    const manifest = parseNativeWorkspaceManifest(bytes.toString('utf8'));
+    const manifest = parseNativeWorkspaceManifest(manifestBytes.toString('utf8'));
     const portable = findCatalogManifestEntity(owner, entity.id, manifest.entities);
     if (portable) {
       const source = nativeWorkspaceEntityPrimaryFile(portable);
@@ -157,10 +156,7 @@ function readSnapshot(db: Database.Database, input: FastaKindInspection): KindSn
           (portable.type === 'sequence' && portable.lims.kind === 'protein'))
       )
         fail('SCHEMA_CONFLICT', 'The canonical schema and scientific kind disagree.');
-      canonical = {
-        kind: portable.type,
-        fingerprint: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
-      };
+      canonical = { kind: portable.type, fingerprint: `sha256:${hash(portable)}` };
     }
   }
   const registry = db
@@ -169,10 +165,34 @@ function readSnapshot(db: Database.Database, input: FastaKindInspection): KindSn
   return { entity, binding, owner, path, file, declaration, canonical, registry: registry ?? null };
 }
 function snapshotIdentity(snapshot: KindSnapshot) {
+  const { entity, binding, owner } = snapshot;
   return {
-    entity: snapshot.entity,
-    binding: snapshot.binding,
-    owner: snapshot.owner,
+    entity: {
+      id: entity.id,
+      type: entity.type,
+      locator: entity.locator,
+      storage_type: entity.storage_type,
+      status: entity.status,
+      workspace_id: entity.workspace_id,
+    },
+    binding: {
+      id: binding.id,
+      entity_id: binding.entity_id,
+      workspace_id: binding.workspace_id,
+      path: binding.path,
+      relative_path: binding.relative_path,
+      file_kind: binding.file_kind,
+      object_uuid: binding.object_uuid,
+      status: binding.status,
+    },
+    owner: {
+      id: owner.id,
+      path: owner.path,
+      repo_uuid: owner.repo_uuid,
+      access_mode: owner.access_mode,
+      archived_at: owner.archived_at,
+      trashed_at: owner.trashed_at,
+    },
     path: snapshot.path,
     file: snapshot.file,
     declaration: snapshot.declaration,
