@@ -19,7 +19,7 @@ vi.mock('./utils/stage-alignment-query', () => ({
   findSequencePackageRootForReference: async () => null,
 }));
 vi.mock('./utils/alignment-api', () => ({ readSequenceFile: async () => 'ACGT' }));
-vi.mock('../sequence/public/open-track-view', () => ({ openTrackView: f.open }));
+vi.mock('../sequence/public/open-track-view', () => ({ openTrackView: f.open, openSavedTrackView: f.open }));
 vi.mock('../sequence/public/track-view-library', async () => ({
   ...(await vi.importActual('../sequence/sequence-track-view')),
   saveTrackView: f.save,
@@ -54,13 +54,14 @@ beforeEach(() => {
   f.sessions.clear();
   for (const p of [input.referencePath, ...input.reads.map((r) => r.path)])
     f.files.set(p, Uint8Array.of(1));
-  f.save.mockImplementation(async (req) => {
+  f.save.mockImplementation(async (req, present) => {
     const saved = {
       document: req.document,
       path: req.destination.path,
       workspaceRoot: req.destination.workspaceRoot,
     };
     f.saved.set(req.document.id, saved);
+    await present?.(saved);
     return { saved };
   });
   f.align.mockImplementation(async (_, id) => {

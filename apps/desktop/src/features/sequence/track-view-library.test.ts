@@ -8,13 +8,19 @@ import { trackViewFixture } from '../../shared/track-view-fixture';
 
 const mocks = vi.hoisted(() => ({
   writeProjection: vi.fn(),
+  save: vi.fn(),
+  refresh: vi.fn(),
 }));
 
 vi.mock('../../db/entity-substrate/track-view-adapter', () => ({
   trackViewAdapter: { writeProjection: mocks.writeProjection },
 }));
 
-import { projectSavedTrackView } from './track-view-library';
+vi.mock('../../platform', () => ({ platform: () => ({ trackViews: { save: mocks.save } }) }));
+vi.mock('../../stores/workspaceStore', () => ({
+  useWorkspaceStore: { getState: () => ({ bumpFileTreeRefresh: mocks.refresh }) },
+}));
+import { saveTrackView, projectSavedTrackView } from './track-view-library';
 
 function deferred() {
   let resolve!: () => void;
@@ -39,6 +45,42 @@ function savedView(overrides: Partial<SavedTrackView> = {}): SavedTrackView {
 beforeEach(() => vi.resetAllMocks());
 
 describe('Track view Registry projection scheduling', () => {
+  it('presents the saved native file while Registry indexing is pending and reports indexing failure', async () => {
+    const saved = savedView();
+    const indexing = deferred();
+    const presented = deferred();
+    mocks.save.mockResolvedValue(saved);
+    mocks.writeProjection.mockReturnValue(indexing.promise);
+    const open = vi.fn(async (value: SavedTrackView) => {
+      expect(value).toEqual(saved);
+      presented.resolve();
+    });
+    const saving = saveTrackView({ document: saved.document, expectedRevision: null }, open);
+    await presented.promise;
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledOnce();
+    indexing.reject(new Error('Index unavailable'));
+    await expect(saving).resolves.toMatchObject({
+      saved,
+      warning: expect.stringContaining('Registry'),
+    });
+  });
+
+  it('refreshes the file tree and library when the saved view cannot be opened', async () => {
+    const saved = savedView();
+    mocks.save.mockResolvedValue(saved);
+    const notified = vi.fn();
+    window.addEventListener('dnaforge:track-view-library-changed', notified, { once: true });
+    const failed = new Error('Destination tab closed.');
+    await expect(
+      saveTrackView({ document: saved.document, expectedRevision: null }, async () => {
+        throw failed;
+      })
+    ).rejects.toBe(failed);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(notified).toHaveBeenCalledOnce();
+  });
+
   it('coalesces simultaneous projection requests for the same saved file', async () => {
     let finishProjection: (() => void) | undefined;
     mocks.writeProjection.mockImplementationOnce(

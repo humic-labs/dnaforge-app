@@ -4,7 +4,7 @@ import {
   TRACK_VIEW_SUFFIX,
   type SequenceTrackViewState,
 } from '../../shared/track-view';
-import { openTrackView } from '../sequence/public/open-track-view';
+import { openTrackView, openSavedTrackView } from '../sequence/public/open-track-view';
 import { saveTrackView, sequenceTrackViewSnapshot } from '../sequence/public/track-view-library';
 import type { VerificationSession } from './types';
 import { readSequenceFile } from './utils/alignment-api';
@@ -32,24 +32,29 @@ export async function openSessionTrackView({
     (saved) =>
       saved.document.id === documentId && (!workspaceRoot || saved.workspaceRoot === workspaceRoot)
   );
-  let path = existing?.path;
-  let warning: string | undefined;
-  if (!path) {
-    const name = referencePath.split(/[\\/]/).pop() ?? 'Reference';
-    const state: SequenceTrackViewState = {
-      reference,
-      attachments: [],
-      layout: { version: 1, rows: [], tracks: {} },
-      alignment: {
-        sessionId: session.id,
-        viewMode: 'stacked',
-        selectedTrackId: session.tracks[0].id,
-        hiddenTrackIds: [],
-        trackIds: session.tracks.map((track) => track.id),
-        alignmentVisible: true,
-      },
+  if (existing)
+    return {
+      view: { documentId, path: existing.path, tabId: await openTrackView(existing.path) },
+      warning: undefined,
     };
-    const saved = await saveTrackView({
+  let tabId: string | undefined;
+
+  const name = referencePath.split(/[\\/]/).pop() ?? 'Reference';
+  const state: SequenceTrackViewState = {
+    reference,
+    attachments: [],
+    layout: { version: 1, rows: [], tracks: {} },
+    alignment: {
+      sessionId: session.id,
+      viewMode: 'stacked',
+      selectedTrackId: session.tracks[0].id,
+      hiddenTrackIds: [],
+      trackIds: session.tracks.map((track) => track.id),
+      alignmentVisible: true,
+    },
+  };
+  const saved = await saveTrackView(
+    {
       expectedRevision: null,
       ...(workspaceRoot
         ? {
@@ -72,9 +77,17 @@ export async function openSessionTrackView({
         createdAt: session.createdAt,
         updatedAt: session.createdAt,
       },
-    });
-    path = saved.saved.path;
-    warning = saved.warning;
-  }
-  return { view: { documentId, path, tabId: await openTrackView(path) }, warning };
+    },
+    async (result) => {
+      tabId = await openSavedTrackView(result, {});
+    }
+  );
+  return {
+    view: {
+      documentId,
+      path: saved.saved.path,
+      tabId: tabId ?? (await openTrackView(saved.saved.path)),
+    },
+    warning: saved.warning,
+  };
 }

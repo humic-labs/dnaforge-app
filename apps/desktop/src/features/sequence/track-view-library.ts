@@ -59,17 +59,22 @@ export async function listSavedTrackViews(): Promise<TrackViewList> {
 }
 
 export async function saveTrackView(
-  request: SaveTrackViewRequest
+  request: SaveTrackViewRequest,
+  onPersisted?: (saved: SavedTrackView) => Promise<unknown>
 ): Promise<{ saved: SavedTrackView; warning?: string }> {
   const saved = await platform().trackViews.save(request);
-  let warning: string | undefined = saved.warning;
-  try {
-    await projectSavedTrackView(saved);
-    emitRegistryChanged();
-  } catch {
-    warning = 'The view file was saved, but its Registry entry could not be refreshed yet.';
-  }
+  let warning = saved.warning;
+  const [presentation] = await Promise.allSettled([
+    Promise.resolve().then(() => onPersisted?.(saved)),
+    projectSavedTrackView(saved).then(
+      () => emitRegistryChanged(),
+      () => {
+        warning = 'The view file was saved, but its Registry entry could not be refreshed yet.';
+      }
+    ),
+  ]);
   window.dispatchEvent(new Event(TRACK_VIEW_LIBRARY_CHANGED));
   useWorkspaceStore.getState().bumpFileTreeRefresh();
+  if (presentation.status === 'rejected') throw presentation.reason;
   return { saved, warning };
 }
