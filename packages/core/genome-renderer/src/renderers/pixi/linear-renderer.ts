@@ -25,6 +25,7 @@ import {
   type ContactHit,
 } from '../../contact-projection';
 import { Application, Graphics, Container, Rectangle, Text, TextStyle } from 'pixi.js';
+import { prepareUnbatchedGraphicsPipeline } from './shared/pixi-gpu-program-preparation';
 import { compareProjectedCodons } from '../../biology/codon-mutations';
 import { TRACK_STACK_ABOVE_ZONE_PAD_PX } from '../../track-stack-layout-contract';
 import { assemblyScaffoldRulerTicks } from '@waypoint/sequence-utils';
@@ -1456,6 +1457,9 @@ export class PixiLinearRenderer {
     this.annotationOverlay.setRenderer(app.renderer ?? null);
     for (const renderer of this.trackRenderers.values()) {
       renderer.prepareGpuPrograms?.(app.renderer);
+    }
+    if (typeof app.renderer?.generateTexture === 'function') {
+      prepareUnbatchedGraphicsPipeline(app.renderer);
     }
     this.overlayRegistry.register(this.annotationOverlay);
     this.overlayRegistry.register(this.primerOverlay);
