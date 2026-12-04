@@ -405,7 +405,9 @@ export function FileBrowser({
         previewLargeFastq: true,
       }).then((availability) => {
         if (disposed || attempt !== latest) return;
-        if (canOpenDocument(availability) !== canOpenDocument(offered)) setContextMenu(null);
+        const kind = typedDocumentKindForPath(menu.path);
+        if (canOpenDocument(availability, kind) !== canOpenDocument(offered, kind))
+          setContextMenu(null);
         else if ('paths' in availability)
           availability.paths?.forEach((member) => paths.add(member));
       });

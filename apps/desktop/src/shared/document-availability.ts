@@ -97,7 +97,7 @@ export function opensWithSequenceNotice(
 
 export function canOpenDocument(
   availability: DocumentAvailability | { state: 'checking' } | undefined,
-  kind: string | null | undefined
+  kind?: string | null
 ) {
   return availability?.state !== 'blocked' || opensWithSequenceNotice(availability, kind);
 }
