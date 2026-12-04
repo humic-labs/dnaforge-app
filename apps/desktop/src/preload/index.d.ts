@@ -172,104 +172,61 @@ import type {
   LimsUpdateEntityInput,
 } from '../shared/lims';
 
-export interface IndexedGenomeManifest {
-  chrom: string;
-  fastaPath: string;
-  faiPath: string;
-  gziPath?: string | null;
-  gffPath?: string | null;
-  tbiPath?: string | null;
-  length?: number;
-  circular?: boolean;
-  workspaceRootPaths?: string[];
-}
+export type {
+  GenomeAnnotationCompactGlyphGeometryPayloadItem,
+  GenomeAnnotationFeatureModel,
+  GenomeAnnotationGlyphPayloadItem,
+  GenomeCancelRequestResult,
+  GenomeDataInitResult,
+  GenomeDebugBudgets,
+  GenomeDebugOpenTimings,
+  GenomeDebugQueues,
+  GenomeDebugRequestKind,
+  GenomeDebugRequestStatus,
+  GenomeDebugRequestTrace,
+  GenomeDebugSourceIndexes,
+  GenomeFeature,
+  GenomeFeatureDetails,
+  GenomeFeatureDetailsRequest,
+  GenomeSearchHit,
+  GenomeSearchOptions,
+  GenomeSequenceTilePayload,
+  GenomeSequenceWindow,
+  GenomeSequenceWindowRequest,
+  GenomeTileCacheState,
+  GenomeTileFidelity,
+  GenomeTileState,
+  GenomeTrackState,
+  GenomeValidationState,
+  IndexedGenomeManifest,
+} from '../shared/indexed-genome';
 
-export interface GenomeFeature {
-  chrom: string;
-  source: string;
-  type: string;
-  start: number;
-  end: number;
-  score: string | null;
-  strand: '+' | '-' | '.';
-  phase: string | null;
-  attributes: Record<string, string[]>;
-  raw: string;
-  fileOffset?: number;
-}
-
-export interface GenomeFeatureDetailsRequest {
-  chrom: string;
-  start: number;
-  end: number;
-  featureId?: string;
-  maxWindowBp?: number;
-}
-
-export interface GenomeFeatureDetails {
-  chrom: string;
-  featureId?: string;
-  feature: GenomeFeature | null;
-  relatedFeatures: GenomeFeature[];
-  sourceRecordCount: number;
-  window: {
-    start: number;
-    end: number;
-  };
-  truncated: boolean;
-}
-
-export interface GenomeSearchHit {
-  chrom: string;
-  start: number;
-  end: number;
-  strand: 'forward' | 'reverse';
-  motif: string;
-}
-
-export interface GenomeSearchOptions {
-  start?: number;
-  end?: number;
-  chunkSize?: number;
-  maxResults?: number;
-  reverseComplement?: boolean;
-  caseSensitive?: boolean;
-  validateIupacDna?: boolean;
-}
-
-export interface GenomeDataInitResult {
-  length: number;
-}
-
-export type GenomeTrackState =
-  | 'source_accepted'
-  | 'metadata_pending'
-  | 'coordinate_ready'
-  | 'index_required'
-  | 'building_cache'
-  | 'validation_pending'
-  | 'ready'
-  | 'degraded'
-  | 'error';
-
-export type GenomeTileState =
-  | 'missing'
-  | 'queued'
-  | 'loading'
-  | 'building_summary'
-  | 'retained'
-  | 'ready'
-  | 'empty'
-  | 'stale'
-  | 'error';
-
-export type GenomeTileFidelity = 'summary' | 'exact' | 'best_available';
-export type GenomeValidationState = 'unvalidated' | 'metadata_match' | 'strong_match' | 'mismatch';
-export type GenomeAnnotationFeatureModel = 'raw-gff3' | 'resolved-transcript-v2';
-export type GenomeTileCacheState = 'none' | 'hit' | 'miss' | 'written';
 export type GenomeAssemblyCapabilityReadiness = 'pending' | 'ready';
 
 import type {
+  GenomeAnnotationCompactGlyphGeometryPayloadItem,
+  GenomeAnnotationFeatureModel,
+  GenomeAnnotationGlyphPayloadItem,
+  GenomeCancelRequestResult,
+  GenomeDataInitResult,
+  GenomeDebugBudgets,
+  GenomeDebugOpenTimings,
+  GenomeDebugQueues,
+  GenomeDebugRequestTrace,
+  GenomeDebugSourceIndexes,
+  GenomeFeature,
+  GenomeFeatureDetails,
+  GenomeFeatureDetailsRequest,
+  GenomeSearchHit,
+  GenomeSearchOptions,
+  GenomeSequenceTilePayload,
+  GenomeSequenceWindow,
+  GenomeSequenceWindowRequest,
+  GenomeTileCacheState,
+  GenomeTileFidelity,
+  GenomeTileState,
+  GenomeValidationState,
+  IndexedGenomeManifest,
   GenomeOpenIntent,
   GenomeOpenSource,
   GenomeSessionShell,
@@ -340,50 +297,6 @@ export type GenomeAnnotationTileRequest = GenomeTileRequest & {
   trackId: string;
 };
 
-export interface GenomeSequenceWindowRequest {
-  chrom: string;
-  start: number;
-  end: number;
-  generation: number;
-}
-
-export interface GenomeSequenceWindow {
-  sessionId: string;
-  requestId: string;
-  chrom: string;
-  start: number;
-  end: number;
-  generation: number;
-  validationState: GenomeValidationState;
-  byteCount: number;
-  bases: string;
-}
-
-export interface GenomeSequenceTilePayload {
-  type: 'sequence';
-  startBp: number;
-  endBp: number;
-  bases: string;
-}
-
-export interface GenomeAnnotationGlyphPayloadItem {
-  id: string;
-  type: string;
-  trackId?: string;
-  trackLane?: number;
-  trackLaneCapacity?: number;
-  label: string;
-  startBp: number;
-  endBp: number;
-  strand: '+' | '-' | '.';
-  lane: number;
-  color: number;
-  exons?: ReadonlyArray<{ start: number; end: number }>;
-  cds?: ReadonlyArray<{ start: number; end: number }>;
-  transcriptId?: string;
-  qualifiers?: Record<string, string | undefined>;
-}
-
 export type GenomeAnnotationCompactGlyphPayloadBase = [
   id: string,
   type: string,
@@ -404,11 +317,6 @@ export type GenomeAnnotationCompactGlyphPayloadItem =
       trackLane: number,
       trackLaneCapacity: number,
     ];
-
-export type GenomeAnnotationCompactGlyphGeometryPayloadItem =
-  | [id: string, exonRanges: number[]]
-  | [id: string, exonRanges: number[], cdsRanges: number[]]
-  | [id: string, exonRanges: number[], cdsRanges: number[], transcriptId: string];
 
 export interface GenomeAnnotationGlyphPayload {
   type: 'annotation-glyphs';
@@ -447,81 +355,6 @@ export interface GenomeTrackTile {
   payload?: GenomeTrackTilePayload;
   features?: GenomeFeature[];
   message?: string;
-}
-
-export type GenomeDebugRequestKind =
-  | 'open'
-  | 'session_update'
-  | 'track_tile'
-  | 'annotation_tile'
-  | 'sequence_window'
-  | 'feature_details'
-  | 'overview_build';
-export type GenomeDebugRequestStatus = 'started' | 'completed' | 'error' | 'cancelled';
-
-export interface GenomeCancelRequestResult {
-  sessionId: string;
-  requestId: string;
-  cancelled: boolean;
-}
-
-export interface GenomeDebugOpenTimings {
-  acceptedAt: number;
-  shellCreatedAt: number;
-  shellReturnedAt?: number;
-  coordinateReadyAt?: number;
-  readyAt?: number;
-  errorAt?: number;
-  elapsedToShellMs?: number;
-  elapsedToCoordinateReadyMs?: number;
-  elapsedToReadyMs?: number;
-  status: 'source_accepted' | 'metadata_pending' | 'coordinate_ready' | 'ready' | 'error';
-}
-
-export interface GenomeDebugBudgets {
-  maxSequenceWindowBases: number;
-  maxAnnotationViewportTileBases: number;
-  maxAnnotationViewportTileBytes: number;
-}
-
-export interface GenomeDebugQueues {
-  pendingRequests: number;
-  recentRequestCount: number;
-  workerCount: number;
-}
-
-export interface GenomeDebugSourceIndexes {
-  fastaPath?: string;
-  faiPath?: string;
-  gffPath?: string | null;
-  tbiPath?: string | null;
-}
-
-export interface GenomeDebugRequestTrace {
-  traceId: string;
-  requestId: string;
-  kind: GenomeDebugRequestKind;
-  status: GenomeDebugRequestStatus;
-  startedAt: number;
-  completedAt?: number;
-  durationMs?: number;
-  error?: string;
-  trackId?: string;
-  chrom?: string;
-  start?: number;
-  end?: number;
-  lod?: number;
-  generation?: number;
-  fidelity?: GenomeTileFidelity;
-  byteBudget?: number;
-  tileKey?: string;
-  tileState?: GenomeTileState;
-  validationState?: GenomeValidationState;
-  cacheState?: GenomeTileCacheState;
-  byteCount?: number;
-  recordCount?: number;
-  sourceRecordCount?: number;
-  milestonesMs?: Record<string, number>;
 }
 
 export interface GenomeDebugSnapshot {
