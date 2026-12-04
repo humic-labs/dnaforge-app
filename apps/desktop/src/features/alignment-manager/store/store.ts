@@ -97,7 +97,7 @@ import { useToastStore } from '../../../stores/toast-store';
 
 interface SessionAlignmentOptions {
   preserveSourceFiles: true;
-  expectedSourceHashes: ReadonlyMap<string, string>;
+  expectedSourceHashes?: ReadonlyMap<string, string>;
 }
 
 interface VerificationStoreState {
@@ -789,11 +789,12 @@ export const useVerificationStore = create<VerificationStore>()(
                 ),
               }))
             );
-            if (options) {
+            const expectedHashes = options?.expectedSourceHashes;
+            if (expectedHashes) {
               const assertInput = async (path: string, capturedHash?: string) => {
                 const hash =
                   capturedHash ?? 'sha256:' + sha256Hex(await platform().fs.readFile(path));
-                if (options.expectedSourceHashes.get(path) !== hash)
+                if (expectedHashes.get(path) !== hash)
                   throw new Error(
                     'An input changed while the clone check was starting. Check these files again.'
                   );
@@ -929,7 +930,7 @@ export const useVerificationStore = create<VerificationStore>()(
                         resolveAlignmentQueryPath(query.queryPath, sourcePath),
                     })),
                   ],
-                  options ? sessionId : undefined
+                  options?.expectedSourceHashes ? sessionId : undefined
                 );
               } catch (error) {
                 const evidenceRunId = get().verificationState[documentId]?.sessions.find(

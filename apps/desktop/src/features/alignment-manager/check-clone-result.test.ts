@@ -72,7 +72,8 @@ beforeEach(() => {
           id: 'one',
           label: 'one',
           status: 'variants',
-          alignment: { identity: 98, coverageStart: 0, coverageEnd: 3 },
+          alignment: { identity: 98, coverageStart: 1, coverageEnd: 3, alignedReference: 'ACGT-', alignedQuery: 'TCN-N', referenceLength: 5 },
+          structuralAnalysis: { structuralRegions: [{}], overallAssessment: { result: 'REVIEW', reason: 'Review the insertion.' } },
           mutations: [
             {
               position: 1,
@@ -96,7 +97,11 @@ describe('clone-check results', () => {
     expect(concurrent.sessionId).toBe(first.sessionId);
     expect(cloneCheckResultSchema.parse(first)).toMatchObject({
       view: { tabId: 'tab-result' },
-      reads: [{ differenceCount: 1, differences: [{ position: 1 }] }],
+      reads: [{
+        differenceCount: 1, differences: [{ position: 1 }],
+        evidence: { complete: false, unresolved: 2, ambiguousInsertions: 1 },
+        structuralReview: { result: 'REVIEW', regionCount: 1 },
+      }],
     });
     const repeat = await executeCloneCheck({ ...input, reads: [...input.reads].reverse() });
     expect(repeat).toMatchObject({ reused: true, view: first.view });

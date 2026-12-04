@@ -8,7 +8,7 @@ import {
 } from '../../alignment-manager/public/check-sanger-clones';
 
 export const CHECK_SANGER_CLONES_DESCRIPTION =
-  'Check one or more raw Sanger (.ab1) reads or a folder from the current project. Use this for “check these clones”. Pass the dropped project paths. It finds candidate project references using the read data, checks supported matches, and opens saved Track Views. Report differences and unresolved reads. Ask about a reference only for reads that need clarification. Never infer sample group or reference from the filename.';
+  'Check one or more raw Sanger (.ab1) reads or a folder from the current project. Use this for “check these clones”. Pass the dropped project paths. It finds candidate project references using the read data, checks supported matches, and opens saved Track Views. Report called differences, unresolved bases, any structural findings requiring review, and unmatched reads. Ask about a reference only for reads that need clarification. Never infer sample group or reference from the filename.';
 
 export const checkSangerClonesSchema = z
   .object({
@@ -39,6 +39,14 @@ const matchEvidenceSchema = z.object({
 
 export const checkSangerClonesOutputSchema = z.object({
   ok: z.literal(true),
+  skippedReferences: z
+    .array(
+      z.object({
+        referencePath: z.string(),
+        reason: z.enum(['too-large', 'multiple-records', 'not-nucleotide', 'invalid-format']),
+      })
+    )
+    .describe('Project files excluded from matching and the reason each could not be used.'),
   matches: z.array(z.object({ readPath: z.string(), evidence: matchEvidenceSchema })),
   results: z.array(cloneCheckResultSchema),
   unresolved: z.array(
@@ -58,11 +66,15 @@ export function createCheckSangerClonesTool(folders: WorkspaceFolder[]) {
       const results: Awaited<ReturnType<typeof executeCloneCheck>>[] = [];
       let startingResult = false;
       try {
-        const { groups, unresolved } = await discoverCloneCheckInputs(folders, input);
+        const { groups, unresolved, skippedReferences } = await discoverCloneCheckInputs(
+          folders,
+          input
+        );
         const matches = groups.flatMap((group) =>
           group.reads.map(({ readPath, evidence }) => ({ readPath, evidence }))
         );
-        if (input.mode === 'inspect-matches') return toolSuccess({ matches, results, unresolved });
+        if (input.mode === 'inspect-matches')
+          return toolSuccess({ matches, results, unresolved, skippedReferences });
         for (const group of groups) {
           const labels = new Map<string, number>();
           for (const read of group.reads) {
@@ -83,7 +95,7 @@ export function createCheckSangerClonesTool(folders: WorkspaceFolder[]) {
           results.push(result);
           startingResult = false;
         }
-        return toolSuccess({ matches, results, unresolved });
+        return toolSuccess({ matches, results, unresolved, skippedReferences });
       } catch (error) {
         return toolFailure({
           code: 'CLONE_CHECK_FAILED',

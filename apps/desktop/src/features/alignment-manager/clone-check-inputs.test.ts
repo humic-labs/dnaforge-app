@@ -63,6 +63,37 @@ describe('project Sanger input discovery', () => {
     ]);
     expect(mocks.readFile).toHaveBeenCalledTimes(1);
   });
+  it('reports unsuitable project references while aligning against a valid reference', async () => {
+    const multiple = '/p/collection.fa',
+      large = '/p/chromosome.fa';
+    mocks.readDir.mockResolvedValue(
+      ['one.ab1', 'ref.fa', 'collection.fa', 'chromosome.fa'].map((name) => ({
+        name,
+        isDirectory: false,
+      }))
+    );
+    mocks.stat.mockImplementation(async (path: string) => ({
+      canonicalPath: path,
+      isDirectory: path === '/p',
+      isFile: path !== '/p',
+      size: path === large ? 40 * 1024 * 1024 : 128,
+    }));
+    mocks.readTextFile.mockImplementation(async (p: string) =>
+      p === multiple ? '>a\n' + reference + '\n>b\n' + reverse : '>reference\n' + reference
+    );
+    const r = await discoverCloneCheckInputs(folders, { inputPaths: ['/p/one.ab1'] });
+    expect(r.referencePaths).toEqual(['/p/ref.fa']);
+    expect(r.groups[0].referencePath).toBe('/p/ref.fa');
+    expect(r.skippedReferences).toEqual([
+      { referencePath: large, reason: 'too-large' },
+      { referencePath: multiple, reason: 'multiple-records' },
+    ]);
+    expect(mocks.readTextFile).not.toHaveBeenCalledWith(large);
+    for (const path of [large, multiple])
+      await expect(
+        discoverCloneCheckInputs(folders, { inputPaths: ['/p/one.ab1'], referencePath: path })
+      ).rejects.toThrow(path);
+  });
   it('retains both reference identities for equally good matches', async () => {
     mocks.readDir.mockResolvedValue(
       ['one.ab1', 'ref.fa', 'other.fa'].map((name) => ({ name, isDirectory: false }))

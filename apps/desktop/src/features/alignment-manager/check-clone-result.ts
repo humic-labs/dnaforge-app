@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getAlignmentEvidence } from './utils/mutation-computation';
 import { parseSequencePackageDocument, sequencePackagePaths } from '../../db/sequence-package';
 import {
   getCatalogEntityForFilePath,
@@ -11,16 +12,10 @@ import type { AlignmentSample } from '../../shared/alignment-sample';
 import { sequenceDocumentKey } from '../../shared/managed-sequence-document';
 import { findContainingPathBoundary, pathRelativeToBoundary } from '../../shared/path-boundary';
 import { sha256Hex } from '../../shared/sha256-sync';
-import {
-  TRACK_VIEW_SCHEMA,
-  TRACK_VIEW_SUFFIX,
-  type SequenceTrackViewState,
-} from '../../shared/track-view';
+import type { SequenceTrackViewState } from '../../shared/track-view';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
-import { openTrackView } from '../sequence/public/open-track-view';
-import { saveTrackView, sequenceTrackViewSnapshot } from '../sequence/public/track-view-library';
+import { openSessionTrackView } from './session-track-view';
 import { useVerificationStore } from './store/store';
-import { readSequenceFile } from './utils/alignment-api';
 import { findSequencePackageRootForReference } from './utils/stage-alignment-query';
 
 export const cloneCheckResultSchema = z.object({
@@ -41,7 +36,24 @@ export const cloneCheckResultSchema = z.object({
       identity: z.number(),
       coverageStart: z.number(),
       coverageEnd: z.number(),
-      differenceCount: z.number(),
+      evidence: z.object({
+        total: z.number(),
+        unresolved: z.number(),
+        ambiguousInsertions: z.number(),
+        complete: z.boolean(),
+      }),
+      structuralReview: z
+        .object({
+          result: z.enum(['PASS', 'FAIL', 'REVIEW']),
+          reason: z.string(),
+          regionCount: z.number(),
+        })
+        .optional(),
+      differenceCount: z
+        .number()
+        .describe(
+          'Number of called substitutions, insertions and deletions. Report structural review findings and unresolved bases separately.'
+        ),
       differences: z.array(
         z.object({
           position: z.number(),
@@ -186,6 +198,15 @@ export async function executeCloneCheck(input: CloneCheckInput): Promise<CloneCh
         identity: track.alignment.identity,
         coverageStart: track.alignment.coverageStart,
         coverageEnd: track.alignment.coverageEnd,
+        evidence: getAlignmentEvidence(
+          track.alignment.alignedReference,
+          track.alignment.alignedQuery,
+          track.alignment.referenceLength
+        ),
+        structuralReview: track.structuralAnalysis && {
+          ...track.structuralAnalysis.overallAssessment,
+          regionCount: track.structuralAnalysis.structuralRegions.length,
+        },
         differenceCount: track.mutations.length,
         differences: track.mutations
           .slice(0, 25)
@@ -200,45 +221,15 @@ export async function executeCloneCheck(input: CloneCheckInput): Promise<CloneCh
       warnings,
     };
     if (op?.status !== 'succeeded' || !session.tracks.length) return result;
-    const viewId = 'track-view-' + key;
-    const existing = (await platform().trackViews.list()).views.find(
-      (v) => v.document.id === viewId && v.workspaceRoot === workspaceRoot
-    );
-    let path = existing?.path;
-    if (!path) {
-      const state: SequenceTrackViewState = {
-        reference: ref,
-        attachments: [],
-        layout: { version: 1, rows: [], tracks: {} },
-        alignment: {
-          sessionId,
-          viewMode: 'stacked',
-          selectedTrackId: session.tracks[0].id,
-          hiddenTrackIds: [],
-          trackIds: session.tracks.map((t) => t.id),
-          alignmentVisible: true,
-        },
-      };
-      const saved = await saveTrackView({
-        expectedRevision: null,
-        destination: {
-          workspaceRoot: workspaceRoot,
-          path: workspaceRoot + '/Clone check ' + key.slice(0, 16) + TRACK_VIEW_SUFFIX,
-        },
-        document: {
-          ...sequenceTrackViewSnapshot(state, name, (await readSequenceFile(referencePath)).length),
-          id: viewId,
-          kind: 'track-view',
-          schema: TRACK_VIEW_SCHEMA,
-          name: session.name,
-          createdAt: session.createdAt,
-          updatedAt: session.createdAt,
-        },
-      });
-      if (saved.warning) warnings.push(saved.warning);
-      path = saved.saved.path;
-    }
-    result.view = { documentId: viewId, path, tabId: await openTrackView(path) };
+    const { view, warning } = await openSessionTrackView({
+      reference: ref,
+      referencePath,
+      workspaceRoot,
+      session,
+      cloneCheckKey: key,
+    });
+    if (warning) warnings.push(warning);
+    result.view = view;
     return result;
   }
 }

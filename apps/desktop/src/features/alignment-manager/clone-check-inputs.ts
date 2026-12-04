@@ -151,22 +151,46 @@ export async function discoverCloneCheckInputs(
   } else {
     await collect(folder.path, 'references', new Set(), false);
   }
-  const referencePaths = [...refs].sort();
+  const skippedReferences: {
+    referencePath: string;
+    reason: 'too-large' | 'multiple-records' | 'not-nucleotide' | 'invalid-format';
+  }[] = [];
+  const skip = (
+    referencePath: string,
+    reason: (typeof skippedReferences)[number]['reason'],
+    message: string
+  ) => {
+    if (input.referencePath) throw new Error(message + ': ' + referencePath);
+    skippedReferences.push({ referencePath, reason });
+  };
   const referenceSequences = [];
-  for (const path of referencePaths) {
+  for (const path of [...refs].sort()) {
     const stat = await checked(path);
-    if (stat.size > 32 * 1024 * 1024)
-      throw new Error('Reference is too large for a small-reference clone check: ' + path);
+    if (stat.size > 32 * 1024 * 1024) {
+      skip(path, 'too-large', 'Reference is too large for a small-reference clone check');
+      continue;
+    }
     const content = /\.dna$/i.test(path) ? await fs.readFile(path) : await fs.readTextFile(path);
-    if (
-      typeof content === 'string' &&
-      /^>/m.test(content) &&
-      (content.match(/^>/gm)?.length ?? 0) > 1
-    )
-      throw new Error('Choose a single-record reference rather than a multi-record file: ' + path);
-    const { sequence } = decodeSequenceDocument(content, { path, filename: path.split('/').pop() });
+    if (typeof content === 'string' && (content.match(/^(?:>|LOCUS[ \t])/gm)?.length ?? 0) > 1) {
+      skip(path, 'multiple-records', 'Choose a single-record reference');
+      continue;
+    }
+    let sequence: ReturnType<typeof decodeSequenceDocument>['sequence'];
+    try {
+      sequence = decodeSequenceDocument(content, {
+        path,
+        filename: path.split('/').pop(),
+      }).sequence;
+    } catch (error) {
+      skip(
+        path,
+        'invalid-format',
+        error instanceof Error ? error.message : 'Invalid sequence reference'
+      );
+      continue;
+    }
     if (!sequence.sequence || !/^[ACGTURYSWKMBDHVN]+$/i.test(sequence.sequence)) {
-      if (input.referencePath) throw new Error('Choose a nucleotide reference.');
+      skip(path, 'not-nucleotide', 'Choose a nucleotide reference');
       continue;
     }
     referenceSequences.push({
@@ -234,7 +258,8 @@ export async function discoverCloneCheckInputs(
   }
   return {
     projectRoot: folder.path,
-    referencePaths,
+    referencePaths: referenceSequences.map((ref) => ref.path),
+    skippedReferences,
     unresolved,
     groups: [...groups].map(([referencePath, reads]) => ({ referencePath, reads })),
   };

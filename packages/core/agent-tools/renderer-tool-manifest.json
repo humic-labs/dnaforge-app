@@ -26739,7 +26739,7 @@
     },
     {
       "name": "check_sanger_clones",
-      "description": "Check one or more raw Sanger (.ab1) reads or a folder from the current project. Use this for “check these clones”. Pass the dropped project paths. It finds candidate project references using the read data, checks supported matches, and opens saved Track Views. Report differences and unresolved reads. Ask about a reference only for reads that need clarification. Never infer sample group or reference from the filename.",
+      "description": "Check one or more raw Sanger (.ab1) reads or a folder from the current project. Use this for “check these clones”. Pass the dropped project paths. It finds candidate project references using the read data, checks supported matches, and opens saved Track Views. Report called differences, unresolved bases, any structural findings requiring review, and unmatched reads. Ask about a reference only for reads that need clarification. Never infer sample group or reference from the filename.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -26771,6 +26771,22 @@
             "type": "object",
             "properties": {
               "ok": { "type": "boolean", "const": true },
+              "skippedReferences": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "referencePath": { "type": "string" },
+                    "reason": {
+                      "type": "string",
+                      "enum": ["too-large", "multiple-records", "not-nucleotide", "invalid-format"]
+                    }
+                  },
+                  "required": ["referencePath", "reason"],
+                  "additionalProperties": false
+                },
+                "description": "Project files excluded from matching and the reason each could not be used."
+              },
               "matches": {
                 "type": "array",
                 "items": {
@@ -26862,7 +26878,31 @@
                           "identity": { "type": "number" },
                           "coverageStart": { "type": "number" },
                           "coverageEnd": { "type": "number" },
-                          "differenceCount": { "type": "number" },
+                          "evidence": {
+                            "type": "object",
+                            "properties": {
+                              "total": { "type": "number" },
+                              "unresolved": { "type": "number" },
+                              "ambiguousInsertions": { "type": "number" },
+                              "complete": { "type": "boolean" }
+                            },
+                            "required": ["total", "unresolved", "ambiguousInsertions", "complete"],
+                            "additionalProperties": false
+                          },
+                          "structuralReview": {
+                            "type": "object",
+                            "properties": {
+                              "result": { "type": "string", "enum": ["PASS", "FAIL", "REVIEW"] },
+                              "reason": { "type": "string" },
+                              "regionCount": { "type": "number" }
+                            },
+                            "required": ["result", "reason", "regionCount"],
+                            "additionalProperties": false
+                          },
+                          "differenceCount": {
+                            "type": "number",
+                            "description": "Number of called substitutions, insertions and deletions. Report structural review findings and unresolved bases separately."
+                          },
                           "differences": {
                             "type": "array",
                             "items": {
@@ -26895,6 +26935,7 @@
                           "identity",
                           "coverageStart",
                           "coverageEnd",
+                          "evidence",
                           "differenceCount",
                           "differences"
                         ],
@@ -26934,7 +26975,7 @@
                 }
               }
             },
-            "required": ["ok", "matches", "results", "unresolved"],
+            "required": ["ok", "skippedReferences", "matches", "results", "unresolved"],
             "additionalProperties": false
           }
         },

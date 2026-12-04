@@ -26,13 +26,13 @@ beforeEach(() => {
 
 it('returns ambiguous reads for clarification without creating a result for them', async () => {
   const unresolved = [{ readPath: '/project/a.ab1', status: 'ambiguous', candidates: [] }];
-  discover.mockResolvedValue({ groups: [], unresolved });
+  discover.mockResolvedValue({ groups: [], unresolved, skippedReferences: [] });
   expect(await run()).toMatchObject({ ok: true, results: [], unresolved });
   expect(execute).not.toHaveBeenCalled();
 });
 
 it('checks the supported reads and groups repeated recorded sample names within their reference', async () => {
-  discover.mockResolvedValue({ groups: [group], unresolved: [] });
+  discover.mockResolvedValue({ groups: [group], unresolved: [], skippedReferences: [] });
   execute.mockResolvedValue({ view: { documentId: 'v', path: '/project/result', tabId: 'tab' } });
   expect(await run()).toMatchObject({ ok: true, results: [{ view: { documentId: 'v' } }] });
   const options = execute.mock.calls[0][0];
