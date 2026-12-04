@@ -12,6 +12,8 @@ on:
       - dev
       - staging
       - prod
+      - release/*
+      - '!release/0.10.1'
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -22,7 +24,7 @@ jobs:
   plan:
     name: Qualification plan
     env:
-      CI_BOOTSTRAP_MAIN: ${{ github.ref == 'refs/heads/main' || github.event.pull_request.base.ref == 'main' || github.event.merge_group.base_ref == 'refs/heads/main' }}
+      CI_OWN_CONTROL: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/') || github.event.pull_request.base.ref == 'main' || github.event.merge_group.base_ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -39,7 +41,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ env.CI_BOOTSTRAP_MAIN == 'true' && github.workflow_sha || 'dev' }}
+          ref: ${{ env.CI_OWN_CONTROL == 'true' && github.workflow_sha || 'dev' }}
           path: .ci-control
           persist-credentials: false
       - &a2
