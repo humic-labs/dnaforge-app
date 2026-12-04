@@ -156,12 +156,19 @@ describe('stageCodexAppServer', () => {
     const packageJson = JSON.parse(
       readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')
     ) as { scripts: Record<string, string> };
-    for (const name of ['package', 'package:dir', 'package:local']) {
-      const script = packageJson.scripts[name];
-      expect(script.indexOf('node scripts/stage-codex-app-server.cjs')).toBeGreaterThan(-1);
-      expect(script.indexOf('node scripts/stage-codex-app-server.cjs')).toBeLessThan(
-        script.indexOf('node scripts/run-electron-builder.cjs')
-      );
+    expect(packageJson.scripts['package:local']).toBe('node scripts/package-unsigned.mjs');
+    const unsigned = readFileSync(
+      path.resolve(process.cwd(), 'scripts/package-unsigned.mjs'),
+      'utf8'
+    );
+    for (const script of [
+      packageJson.scripts.package,
+      packageJson.scripts['package:dir'],
+      unsigned,
+    ]) {
+      const stage = script.indexOf('scripts/stage-codex-app-server.cjs');
+      expect(stage).toBeGreaterThan(-1);
+      expect(stage).toBeLessThan(script.indexOf('scripts/run-electron-builder.cjs'));
       expect(script).not.toContain('stage-codex-app-server.cjs --best-effort');
     }
     expect(packageJson.scripts.postinstall).toContain(
