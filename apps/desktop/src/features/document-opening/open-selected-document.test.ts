@@ -113,7 +113,7 @@ describe('selected-document guarded result authority', () => {
     expect(state.session).not.toHaveBeenCalled();
   });
 
-  it('lets only the latest open in the same place present when two opens overlap', async () => {
+  it('marks only the latest open in the same place as current when two opens overlap', async () => {
     const older = Promise.withResolvers<string>();
     state.session.mockReturnValueOnce(older.promise);
     const first = openSelectedDocument('/PRIVATE_SLOW.gb', 'sequence');
