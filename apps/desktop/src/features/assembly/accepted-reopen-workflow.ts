@@ -30,6 +30,7 @@ const inFlightReopens = new Map<string, Promise<ReopenAcceptedAssemblyResult>>()
 type ReopenedDesign = ReturnType<typeof sequenceDesignFromAcceptedAssemblyVersion>;
 
 interface LegacyReopen {
+  id: string;
   path: string;
   name: string;
   checksum: string;
@@ -135,6 +136,7 @@ async function performReopenAcceptedAssemblyWorkflow(input: {
       await retireMatchingLegacyDrafts(
         await findLegacyReopens(record),
         activeCopy.design,
+        record,
         mutationToken
       );
       useDesignStore.getState().resolveExistingDraft({
@@ -166,11 +168,14 @@ async function performReopenAcceptedAssemblyWorkflow(input: {
       design,
       mutationToken,
     });
-    await retireMatchingLegacyDrafts(legacyDrafts, copy.design, mutationToken);
+    await retireMatchingLegacyDrafts(legacyDrafts, copy.design, record, mutationToken);
     useDesignStore.getState().upsertDesignFromArtifact(copy.design);
     await recordReopenEvent(record, copy.design.id, copy.path, actor, input.idempotencyKey);
     if (typeof window !== 'undefined') {
-      emitDesktopEvent("waypoint:workspace-files-changed", { path: record.packageRoot, workspaceRoot });
+      emitDesktopEvent('waypoint:workspace-files-changed', {
+        path: record.packageRoot,
+        workspaceRoot,
+      });
     }
     return result(record, acceptedVersion.id, copy.design.id, copy.path, false);
   });
@@ -192,6 +197,7 @@ async function findLegacyReopens(record: ResolvedAcceptedAssemblyRecord): Promis
         artifact.design.parentAcceptedAssemblyVersionId
       ) {
         matches.push({
+          id: artifact.id,
           path,
           name: entry.name,
           checksum: await computeChecksum(raw),
@@ -266,6 +272,7 @@ function resumableLegacyDesign(
 async function retireMatchingLegacyDrafts(
   drafts: LegacyReopen[],
   activeDesign: SequenceDesign,
+  record: ResolvedAcceptedAssemblyRecord,
   mutationToken?: string
 ): Promise<void> {
   const comparison = comparableLegacyDesign(activeDesign);
@@ -278,7 +285,15 @@ async function retireMatchingLegacyDrafts(
         `Legacy assembly ${draft.name} changed during migration; it was not removed.`
       );
     }
-    await platform().shell.trashItem(draft.path, mutationToken);
+    await platform().shell.retireDesignWorkingCopy(
+      {
+        designId: draft.id,
+        constructId: record.constructId,
+        draftPath: draft.path,
+        packageRoot: record.packageRoot,
+      },
+      mutationToken
+    );
   }
 }
 

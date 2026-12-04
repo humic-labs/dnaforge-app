@@ -7,10 +7,12 @@ import {
   type DesignWorkingCopyRetirementRequest,
 } from '../shared/workspace-file-trash';
 import {
+  fromPackageRelative,
   parseSequencePackageDocument,
   sequencePackageMetaPaths,
   type SequencePackageDocument,
 } from '../shared/sequence-package';
+import { stripWorkspaceScope } from '../shared/workspace-scoped-identity';
 import { nativeWorkspaceEntityPhysicalRoot } from '../shared/native-workspace-manifest';
 import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
@@ -182,6 +184,58 @@ async function readPublishedPackageDocument(
   return null;
 }
 
+async function readAssemblyDesignIdentity(path: string): Promise<{
+  id: string;
+  constructId: unknown;
+  parentAcceptedAssemblyVersionId: unknown;
+} | null> {
+  let artifact: { kind?: unknown; id?: unknown; design?: unknown };
+  try {
+    artifact = JSON.parse(await readFile(path, 'utf8')) as typeof artifact;
+  } catch {
+    return null;
+  }
+  const design = artifact?.design as
+    | { constructId?: unknown; parentAcceptedAssemblyVersionId?: unknown }
+    | null
+    | undefined;
+  if (artifact?.kind !== 'assembly-design' || typeof artifact.id !== 'string' || !design)
+    return null;
+  return {
+    id: stripWorkspaceScope(artifact.id),
+    constructId: design.constructId,
+    parentAcceptedAssemblyVersionId: design.parentAcceptedAssemblyVersionId,
+  };
+}
+
+async function legacyDraftMigratedIntoPackage(
+  request: DesignWorkingCopyRetirementRequest,
+  published: SequencePackageDocument
+): Promise<boolean> {
+  if (
+    pathIsAtOrUnder(
+      workspaceMutationRootIdentity(request.draftPath),
+      workspaceMutationRootIdentity(request.packageRoot)
+    )
+  )
+    return false;
+  const copies = published.members.filter((entry) => entry.role === 'assembly-working-copy');
+  const member = copies.length === 1 ? copies[0] : null;
+  if (!member || member.replaceable || member.id === request.designId) return false;
+  const [copy, draft] = await Promise.all([
+    readAssemblyDesignIdentity(fromPackageRelative(member.path, request.packageRoot)),
+    readAssemblyDesignIdentity(request.draftPath),
+  ]);
+  return (
+    copy?.id === member.id &&
+    copy.constructId === published.id &&
+    typeof copy.parentAcceptedAssemblyVersionId === 'string' &&
+    draft?.id === request.designId &&
+    draft.constructId === published.id &&
+    draft.parentAcceptedAssemblyVersionId === copy.parentAcceptedAssemblyVersionId
+  );
+}
+
 export async function assertDesignWorkingCopyRetirementAllowed(
   db: Database.Database,
   request: DesignWorkingCopyRetirementRequest
@@ -196,21 +250,24 @@ export async function assertDesignWorkingCopyRetirementAllowed(
     !(await lstat(request.draftPath)).isFile()
   )
     throw refuse('Only a design working-copy file can be retired.');
-  const target = workspaceMutationRootIdentity(request.draftPath);
-  const bindings = db
-    .prepare(
-      `SELECT path FROM catalog_entity_files
-       WHERE entity_id=? AND file_kind='waypoint-design' AND status='current'`
-    )
-    .all(request.designId) as { path: string }[];
-  if (!bindings.some((row) => workspaceMutationRootIdentity(row.path) === target))
-    throw refuse('The file is not the current working copy of this design.');
   const published = await readPublishedPackageDocument(request.packageRoot);
-  if (
-    published?.id !== request.constructId ||
-    published.assembly?.accepted?.designId !== request.designId
-  )
+  if (published?.id !== request.constructId)
     throw refuse('The construct package was not published from this design.');
+  if (published.assembly?.accepted?.designId === request.designId) {
+    const target = workspaceMutationRootIdentity(request.draftPath);
+    const bindings = db
+      .prepare(
+        `SELECT path FROM catalog_entity_files
+         WHERE entity_id=? AND file_kind='waypoint-design' AND status='current'`
+      )
+      .all(request.designId) as { path: string }[];
+    if (!bindings.some((row) => workspaceMutationRootIdentity(row.path) === target))
+      throw refuse('The file is not the current working copy of this design.');
+  } else if (!(await legacyDraftMigratedIntoPackage(request, published))) {
+    throw refuse(
+      'The construct package was neither published from this design nor holds its working copy.'
+    );
+  }
   if (workspaceEntityOwnsPath(db, root, request.draftPath, request.designId))
     throw new Error(retainedEntityMessage);
 }
