@@ -66,15 +66,3 @@ test('a failed retained push reports its exact attempt, failed jobs and contribu
   assert.match(output, /^- Contribution #72$/mu);
   assert.doesNotMatch(output, /Package inventory/u);
 });
-
-test('the retained-push workflow writes only its job summary with a read-only token', () => {
-  const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const job = workflow.match(/^  main-result:\s*\n((?:^ {4}.*(?:\n|$))+)/mu)?.[1];
-  assert.ok(job, 'Missing retained-push reporting job');
-  const permissions = job.match(/^    permissions:\s*\n((?:^ {6}.*(?:\n|$))+)/mu)?.[1];
-  assert.ok(permissions, 'The reporting job must declare its permissions');
-  const scopes = permissions.trim().split('\n').map((line) => line.trim()).sort();
-  assert.deepEqual(scopes, ['actions: read', 'contents: read', 'pull-requests: read']);
-  const commands = [...job.matchAll(/^        run: (.*)$/gmu)].map((match) => match[1]);
-  assert.deepEqual(commands, ['node .ci-control/scripts/ci/report-main-result.mjs >> "$GITHUB_STEP_SUMMARY"']);
-});

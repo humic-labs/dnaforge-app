@@ -35,7 +35,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run src/index.test.ts src/consent-regime.test.ts src/desktop-replay.test.ts src/sentry-error-policy.test.ts && node --test src/telemetry-actor-assertion.test.mjs src/telemetry-suppression-fence.test.mjs src/web-maintainer-session.test.mjs"
+    "test": "node --test src/telemetry-actor-assertion.test.mjs src/telemetry-suppression-fence.test.mjs src/web-maintainer-session.test.mjs && vitest run src/index.test.ts src/consent-regime.test.ts src/desktop-replay.test.ts src/sentry-error-policy.test.ts"
   },
   "license": "GPL-3.0-only",
   "dependencies": {

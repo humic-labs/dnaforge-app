@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.workflow_ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.workflow_ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref != 'refs/heads/dev' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   plan:
@@ -25,6 +25,9 @@ jobs:
       CI_BOOTSTRAP_MAIN: ${{ github.ref == 'refs/heads/main' || github.event.pull_request.base.ref == 'main' || github.event.merge_group.base_ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       native: ${{ steps.plan.outputs.native }}
@@ -50,7 +53,13 @@ jobs:
         name: Bind selection to source and trusted control
         env:
           BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
-        run: node .ci-control/scripts/ci/qualification.mjs plan --root "$GITHUB_WORKSPACE" --base "${BASE_SHA:-$(git rev-parse HEAD^1)}" --out "$RUNNER_TEMP/candidate/manifest.json"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/dev ]]; then
+            BASE_SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=dev&event=push&per_page=50" --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID and .conclusion != \"cancelled\")][0].head_sha // \"\"")
+            [[ "$BASE_SHA" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$BASE_SHA" HEAD || BASE_SHA=
+          fi
+          node .ci-control/scripts/ci/qualification.mjs plan --root "$GITHUB_WORKSPACE" --base "${BASE_SHA:-$(git rev-parse HEAD^1)}" --out "$RUNNER_TEMP/candidate/manifest.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -87,7 +96,7 @@ jobs:
 
       - name: Check shared UI appearance
         env:
-          STYLING_BASE_SHA: ${{ github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before || needs.plan.outputs.base }}
+          STYLING_BASE_SHA: ${{ github.event_name == 'push' && github.ref != 'refs/heads/dev' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before || needs.plan.outputs.base }}
         run: |
           [[ "$STYLING_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags origin "$STYLING_BASE_SHA"
@@ -193,7 +202,14 @@ jobs:
       - *a4
       - *a2
       - *a5
-      - run: pnpm -r --filter "./packages/**" run --if-present test
+      - run: pnpm -r --no-bail --filter "./packages/**" run --if-present test --reporter=default --reporter=json --outputFile.json=ci-test-results.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: test-results-packages
+          path: packages/*/*/ci-test-results.json
+          if-no-files-found: ignore
+          retention-days: 30
   desktop:
     name: Desktop build, typecheck and tests
     needs:
@@ -253,13 +269,23 @@ jobs:
           echo "DNA_INDEXER_PATH=$PWD/target/release/dna-indexer" >> "$GITHUB_ENV"
           echo "DNA_COVERAGE_PATH=$PWD/target/release/dna-coverage" >> "$GITHUB_ENV"
       - name: Run Rust workspace tests
-        run: cargo test --workspace --locked
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/test-results"
+          cargo test --workspace --locked 2>&1 | tee "$RUNNER_TEMP/test-results/rust.log"
       - name: Install the sidecar's dependencies
         working-directory: apps/api
         run: uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python"
       - name: Run the sidecar tests
         working-directory: apps/api
-        run: uv run --frozen pytest -q
+        run: uv run --frozen pytest -q --junitxml="$RUNNER_TEMP/test-results/python.xml"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: test-results-sidecar
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+          retention-days: 30
   run-from-source:
     name: Run the app from source on macOS
     env:
@@ -460,24 +486,33 @@ jobs:
           path: ${{ runner.temp }}/result/*.json
           if-no-files-found: error
           retention-days: 30
-  main-result:
-    name: Retain integration failure ownership
+  test-results:
+    name: Record test results
     needs:
       - plan
       - qualification
-    if: always() && github.event_name == 'push' && contains(fromJSON('["main","dev","staging","prod"]'), github.ref_name)
+    if: always() && needs.plan.result == 'success' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
-      pull-requests: read
     steps:
       - *a3
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .ci-control/.nvmrc
-      - name: Summarize the integration result
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: '{candidate,desktop-*,test-results-*}'
+          path: ${{ runner.temp }}/reports
+      - name: Write one result for every test
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .ci-control/scripts/ci/report-main-result.mjs >> "$GITHUB_STEP_SUMMARY"
+        run: node .ci-control/scripts/ci/test-results.mjs --root "$GITHUB_WORKSPACE" --reports "$RUNNER_TEMP/reports" --out "$RUNNER_TEMP/test-results/test-results.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: test-results
+          path: ${{ runner.temp }}/test-results/test-results.json
+          if-no-files-found: error
+          retention-days: 30
