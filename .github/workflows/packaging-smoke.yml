@@ -18,6 +18,7 @@ on:
     paths:
       - .github/workflows/packaging-smoke.yml
       - apps/desktop/scripts/package-unsigned.mjs
+      - apps/desktop/scripts/after-pack-unsigned.cjs
       - apps/desktop/scripts/check-packaged-startup.cjs
 permissions:
   contents: read
@@ -35,7 +36,7 @@ jobs:
         platform: ${{ fromJSON((inputs.platform || 'all') == 'all' && '["macos-arm64","macos-x64","windows-x64"]' || format('["{0}"]', inputs.platform)) }}
     defaults:
       run:
-        shell: bash
+        shell: ${{ matrix.platform == 'windows-x64' && 'pwsh' || 'bash' }}
     env:
       SIDECAR_NUITKA_JOBS: ${{ fromJSON('{"macos-arm64":"1","macos-x64":"2","windows-x64":"3"}')[matrix.platform] }}
     steps:

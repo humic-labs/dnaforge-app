@@ -59,7 +59,12 @@ function packageTarget(platform = process.platform, arch = hostArch()) {
       arch,
       triple: arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin',
       helpers: ['dna-indexer'],
-      builder: ['--mac', '--dir', '-c.mac.identity=-'],
+      builder: [
+        '--mac',
+        '--dir',
+        '-c.mac.identity=-',
+        '-c.afterPack=scripts/after-pack-unsigned.cjs',
+      ],
     };
   }
   if (platform === 'win32' && arch === 'x64') {
