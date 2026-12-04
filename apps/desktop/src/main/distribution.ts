@@ -11,7 +11,7 @@ export function isCommunityBuild(): boolean {
 }
 
 export function distributionSidecarEnv(): Record<string, string> {
-  return isCommunityBuild() ? { DNAFORGE_OFFLINE_ANNOTATION: '1' } : {};
+  return isCommunityBuild() ? { DNAFORGE_ANNOTATION_ON_DEMAND: '1' } : {};
 }
 
 export function hostedReferenceCatalogForDistribution<T>(

@@ -5,6 +5,7 @@ Infernal databases required for plasmid annotation.
 """
 
 import asyncio
+import errno
 import json
 import logging
 import os
@@ -14,6 +15,7 @@ import sys
 import tarfile
 import tempfile
 import uuid
+from enum import Enum
 from pathlib import Path
 from typing import AsyncGenerator
 
@@ -329,6 +331,35 @@ def _publish_staged_databases(data_dir: Path, transaction: Path) -> None:
     shutil.rmtree(committed, ignore_errors=True)
 
 
+class AnnotationSetupFailure(Enum):
+    OFFLINE = "Annotation files are missing or out of date and downloads are disabled. Restart with annotation downloads enabled, then retry Auto-annotate."
+    CONNECTION = "DNAForge could not download the annotation reference data. Check your connection and retry Auto-annotate."
+    SERVER = "The download server could not supply the annotation reference data. Retry Auto-annotate later."
+    STORAGE = (
+        "There is insufficient space for the annotation files. Free space and retry Auto-annotate."
+    )
+    WRITE = "DNAForge cannot write its annotation files. Check available storage and write access, then retry Auto-annotate."
+    INCOMPLETE = "The downloaded annotation reference data was incomplete. Retry Auto-annotate to download it again."
+    WINDOWS_TOOLS = "Required annotation tools are missing. Repair or reinstall DNAForge, then retry Auto-annotate."
+    TOOLS = "DNAForge could not install the annotation tools. Check your connection and retry Auto-annotate."
+    INDEXES = (
+        "DNAForge could not prepare the RNA reference indexes. Retry Auto-annotate to repair them."
+    )
+    REFERENCE = "DNAForge could not prepare the annotation reference data. Check your connection and available storage, then retry Auto-annotate."
+
+    @property
+    def code(self) -> str:
+        return f"ANNOTATION_SETUP_{self.name}"
+
+
+def _download_failure(curl_exit: int) -> AnnotationSetupFailure:
+    if curl_exit == 23:
+        return AnnotationSetupFailure.WRITE
+    if curl_exit == 22:
+        return AnnotationSetupFailure.SERVER
+    return AnnotationSetupFailure.CONNECTION
+
+
 def download_databases(data_dir: Path | None = None) -> dict:
     """Download and extract annotation databases.
 
@@ -358,7 +389,11 @@ def download_databases(data_dir: Path | None = None) -> dict:
             timeout=600,
         )
         if result.returncode != 0:
-            return {"success": False, "error": f"Download failed: {result.stderr}"}
+            return {
+                "success": False,
+                "error": f"Download failed: {result.stderr}",
+                "failure": _download_failure(result.returncode),
+            }
 
         if not tarball_path.exists():
             return {"success": False, "error": "Download completed but file not found"}
@@ -379,12 +414,14 @@ def download_databases(data_dir: Path | None = None) -> dict:
             return {
                 "success": False,
                 "error": f"swissprot.csv.gz download failed: {err}",
+                "failure": _download_failure(result.returncode if result else 0),
             }
 
         if not validate_databases(staging):
             return {
                 "success": False,
                 "error": "Extraction completed but validation failed",
+                "failure": AnnotationSetupFailure.INCOMPLETE,
             }
 
         _publish_staged_databases(data_dir, transaction)
@@ -393,6 +430,14 @@ def download_databases(data_dir: Path | None = None) -> dict:
 
     except Exception as e:
         tarball_path.unlink(missing_ok=True)
+        if isinstance(e, OSError) and e.errno in (
+            errno.ENOSPC,
+            errno.EROFS,
+            errno.EACCES,
+            errno.EPERM,
+        ):
+            failure = AnnotationSetupFailure.STORAGE if e.errno == errno.ENOSPC else AnnotationSetupFailure.WRITE
+            return {"success": False, "error": str(e), "failure": failure}
         return {"success": False, "error": str(e)}
     finally:
         if transaction.exists():
@@ -434,7 +479,7 @@ def is_annotation_provisioning() -> bool:
     )
 
 
-async def ensure_databases(data_dir: Path | None = None) -> None:
+async def ensure_databases(data_dir: Path | None = None) -> AnnotationSetupFailure | None:
     """Ensure annotation databases are present, downloading if needed.
 
     Called during sidecar startup. Runs download in a thread to avoid
@@ -474,17 +519,13 @@ async def ensure_databases(data_dir: Path | None = None) -> None:
     try:
         result = await asyncio.to_thread(download_databases, data_dir)
         if result["success"]:
-            print(
-                f"[annotation] Databases downloaded successfully (v{result.get('version', '?')})"
-            )
+            print(f"[annotation] Databases downloaded successfully (v{result.get('version', '?')})")
         else:
-            print(
-                f"[annotation] Database download failed: {result.get('error', 'unknown')}"
-            )
-            print("[annotation] Annotation will be unavailable. Retry from Settings.")
+            print(f"[annotation] Database download failed: {result.get('error', 'unknown')}")
+            return result.get("failure") or AnnotationSetupFailure.REFERENCE
     except Exception as e:
         print(f"[annotation] Database download error: {e}")
-        print("[annotation] Annotation will be unavailable. Retry from Settings.")
+        return AnnotationSetupFailure.REFERENCE
     finally:
         _downloading = False
 

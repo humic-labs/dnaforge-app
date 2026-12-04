@@ -69,7 +69,7 @@ describe('AnnotationsDrawerContent — pLannotate range control ', () => {
     expect(onRunPlannotate).toHaveBeenCalledWith({ start: 9, end: 20 });
   });
 
-  it('shows the wrapping affordance and falls back to full sequence', () => {
+  it('requires an explicit choice for a selection that crosses the origin', () => {
     const onRunPlannotate = vi.fn();
     render(
       <AnnotationsDrawerContent
@@ -81,7 +81,71 @@ describe('AnnotationsDrawerContent — pLannotate range control ', () => {
     );
     fireEvent.click(screen.getByTestId('plannotate-range-enabled'));
     expect(screen.getByTestId('plannotate-range-wraps-note')).toBeDefined();
+    expect(runBtn()).toBeDisabled();
     fireEvent.click(runBtn());
+    expect(onRunPlannotate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('plannotate-range-enabled'));
+    fireEvent.click(runBtn());
+    expect(onRunPlannotate).toHaveBeenCalledWith(undefined);
+  });
+
+  it.each([
+    ['100', ''],
+    ['150', '100'],
+    ['1', '3001'],
+    ['1.5', '10'],
+  ])('does not submit an invalid selection %s–%s', (start, end) => {
+    const onRunPlannotate = vi.fn();
+    render(<AnnotationsDrawerContent {...base} onRunPlannotate={onRunPlannotate} />);
+    fireEvent.click(screen.getByTestId('plannotate-range-enabled'));
+    fireEvent.change(startField(), { target: { value: start } });
+    fireEvent.change(endField(), { target: { value: end } });
+    expect(runBtn()).toBeDisabled();
+    fireEvent.click(runBtn());
+    expect(onRunPlannotate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['zero matches', false],
+    ['unmappable edits', true],
+  ])('restores the submitted interval after %s and allows a new search', (_reason, stale) => {
+    const onRunPlannotate = vi.fn();
+    render(
+      <AnnotationsDrawerContent
+        {...base}
+        plannotateStatus="success"
+        hasReviewSession
+        offerAnotherRun
+        runVersion={stale ? -1 : 0}
+        submittedRange={{ start: 19, end: 40 }}
+        reviewPanel={<div>{stale ? 'Sequence changed' : 'No annotations found'}</div>}
+        currentSelectionRange={{ start: 100, end: 200 }}
+        onRunPlannotate={onRunPlannotate}
+      />
+    );
+    const rerun = screen.getByRole('button', { name: 'Rerun annotation' });
+    fireEvent.click(rerun);
+    expect(onRunPlannotate).toHaveBeenLastCalledWith({ start: 19, end: 40 });
+    fireEvent.change(endField(), { target: { value: '80' } });
+    fireEvent.click(rerun);
+    expect(onRunPlannotate).toHaveBeenLastCalledWith({ start: 19, end: 80 });
+  });
+
+  it('requires an explicit scope when reopening a result without its original interval', () => {
+    const onRunPlannotate = vi.fn();
+    render(
+      <AnnotationsDrawerContent
+        {...base}
+        plannotateStatus="success"
+        offerAnotherRun
+        currentSelectionRange={{ start: 100, end: 200 }}
+        onRunPlannotate={onRunPlannotate}
+      />
+    );
+    const rerun = screen.getByRole('button', { name: 'Rerun annotation' });
+    expect(rerun).toBeDisabled();
+    fireEvent.click(screen.getByTestId('plannotate-range-enabled'));
+    fireEvent.click(rerun);
     expect(onRunPlannotate).toHaveBeenCalledWith(undefined);
   });
 

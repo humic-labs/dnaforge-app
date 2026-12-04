@@ -16,7 +16,7 @@ describe('displayRangeToWire', () => {
     expect(displayRangeToWire('1', '3000', 3000)).toEqual({ start: 0, end: 3000 });
   });
 
-  it('returns null for empty or partial fields (→ full sequence)', () => {
+  it('returns null for empty or partial fields', () => {
     expect(displayRangeToWire('', '', 3000)).toBeNull();
     expect(displayRangeToWire('100', '', 3000)).toBeNull();
     expect(displayRangeToWire('', '150', 3000)).toBeNull();

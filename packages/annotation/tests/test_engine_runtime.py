@@ -194,3 +194,22 @@ def test_annotate_sequence_returns_plain_rows_and_passes_explicit_runtime(
         "is_detailed": False,
         "runtime": runtime,
     }
+
+
+@pytest.mark.parametrize("query", ["A", "AC", "ACG"])
+def test_translation_search_requires_a_complete_codon(monkeypatch, query):
+    from dnaforge_annotation import engine
+
+    databases = {name: {"method": name} for name in ("blastn", "diamond", "infernal")}
+    monkeypatch.setattr(engine, "get_yaml", lambda _: databases)
+    searched = []
+
+    def search(seq, db, **options):
+        searched.append(db["method"])
+        return engine.pd.DataFrame()
+
+    monkeypatch.setattr(engine, "BLAST", search)
+    assert engine.get_raw_hits(query, True, "db.yml").empty
+    assert searched == [
+        name for name in databases if name != "diamond" or len(query) >= 3
+    ]

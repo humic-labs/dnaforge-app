@@ -170,7 +170,7 @@ class TestEngineAndReadinessFailuresKeepTheErrorField:
             "Annotation failed without a message from the engine."
         )
 
-    def test_missing_system_tool_keeps_its_settings_pointer(
+    def test_missing_system_tool_points_to_retry(
         self, client, ready_engine, monkeypatch
     ):
         service = registry.get(PLANNOTATE_SERVICE_NAME)
@@ -184,7 +184,7 @@ class TestEngineAndReadinessFailuresKeepTheErrorField:
 
         assert response.status_code == 200
         assert response.json()["error"] == (
-            "Missing system tool: blastn. Check the Annotation Engine section in Settings."
+            "Missing system tool: blastn. Retry Auto-annotate to prepare the required tools."
         )
 
     def test_malformed_engine_row_is_a_reported_failure_not_a_partial_feature(
@@ -204,7 +204,7 @@ class TestEngineAndReadinessFailuresKeepTheErrorField:
         assert body["features"] == []
         assert "validation error" in body["error"]
 
-    def test_missing_tools_message_points_at_settings(
+    def test_missing_tools_message_points_to_retry(
         self, client, ready_engine, monkeypatch
     ):
         import src.services.plannotate as pm
@@ -220,7 +220,7 @@ class TestEngineAndReadinessFailuresKeepTheErrorField:
 
         assert response.status_code == 200
         assert response.json()["error"] == (
-            "Missing required tools: blastn. Check the Annotation Engine section in Settings."
+            "Missing required tools: blastn. Retry Auto-annotate to prepare the required tools."
         )
         assert ready_engine == []
 

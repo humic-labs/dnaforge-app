@@ -8,10 +8,11 @@ export function displayRangeToWire(
   endText: string,
   sequenceLength: number
 ): WireRange | null {
-  const startNum = Number.parseInt(startText.trim(), 10);
-  const endNum = Number.parseInt(endText.trim(), 10);
-  if (!Number.isFinite(startNum) || !Number.isFinite(endNum)) return null;
+  if (!/^\d+$/.test(startText) || !/^\d+$/.test(endText)) return null;
+  const startNum = Number(startText);
+  const endNum = Number(endText);
+  if (!Number.isSafeInteger(startNum) || !Number.isSafeInteger(endNum)) return null;
   if (startNum < 1 || endNum < startNum) return null;
-  if (sequenceLength > 0 && endNum > sequenceLength) return null;
+  if (endNum > sequenceLength) return null;
   return { start: startNum - 1, end: endNum };
 }

@@ -171,7 +171,6 @@ interface AnnotationReviewPanelProps {
     transitionCount: number;
   };
   onRefreshReview?: () => void;
-  onRerunReview?: () => void;
   isApplying?: boolean;
   onCancel: () => void;
 }
@@ -189,7 +188,6 @@ export function AnnotationReviewPanel({
   commitBlockedReason,
   coordinateProvenance,
   onRefreshReview,
-  onRerunReview,
   isApplying = false,
   onCancel,
 }: AnnotationReviewPanelProps) {
@@ -713,14 +711,7 @@ export function AnnotationReviewPanel({
       {commitBlockedReason && (
         <div className="px-3 pb-2 text-xs text-fg-muted">
           <p role="status">{toUserMessage(commitBlockedReason, 'tracks.loadFailed')}</p>
-          {onRerunReview ? (
-            <button
-              onClick={onRerunReview}
-              className="mt-1 underline underline-offset-2 hover:text-fg"
-            >
-              Rerun annotation
-            </button>
-          ) : onRefreshReview ? (
+          {onRefreshReview ? (
             <button
               onClick={onRefreshReview}
               className="mt-1 underline underline-offset-2 hover:text-fg"

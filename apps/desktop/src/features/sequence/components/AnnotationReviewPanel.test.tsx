@@ -109,24 +109,6 @@ describe('AnnotationReviewPanel', () => {
     expect(screen.getByText('retained candidate')).toBeVisible();
   });
 
-  it('offers one explicit rerun when coordinate history cannot be verified', () => {
-    const refresh = vi.fn();
-    const rerun = vi.fn();
-    render(
-      <AnnotationReviewPanel
-        {...defaultProps}
-        drafts={[createTestDraft()]}
-        commitBlockedReason="No verified saved edit history reaches the current document."
-        onRefreshReview={refresh}
-        onRerunReview={rerun}
-      />
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Rerun annotation', exact: true }));
-    expect(rerun).toHaveBeenCalledOnce();
-    expect(refresh).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Refresh review', exact: true })).toBeNull();
-  });
-
   it('explains mapped coordinates, unrecalculated scores and substitution overlap', () => {
     render(
       <AnnotationReviewPanel

@@ -972,6 +972,8 @@ export function SequenceTab({
   const {
     status: annotateStatus,
     operationId: annotationOperationId,
+    submittedRange,
+    runKey: annotationRunKey,
     data: annotateData,
     error: annotateError,
     unavailableReason: annotateUnavailableReason,
@@ -2637,14 +2639,15 @@ export function SequenceTab({
                               void prepareNativeAnnotationReview(operationId, { refresh: true });
                           }
                         : undefined,
-                    onRerunReview:
-                      session?.operationId &&
-                      session.disposition === 'in-review' &&
-                      session.nativeInspection?.status === 'unavailable' &&
-                      session.nativeInspection.recovery === 'rerun' &&
-                      annotateStatus !== 'loading'
-                        ? () => handleAutoAnnotate()
-                        : undefined,
+                    submittedRange,
+                    annotationRunKey,
+                    offerAnotherRun:
+                      !drafts.length ||
+                      (!!session?.operationId &&
+                        session.disposition === 'in-review' &&
+                        session.nativeInspection?.status === 'unavailable' &&
+                        session.nativeInspection.recovery === 'rerun' &&
+                        annotateStatus !== 'loading'),
                     editTargetIndex,
                     onClearEditTarget: clearEditTarget,
                     drawerTab,

@@ -75,7 +75,9 @@ export function SequenceTabDrawerSlot({
   reviewBlockedReason,
   reviewCoordinateProvenance,
   onRefreshReview,
-  onRerunReview,
+  submittedRange,
+  annotationRunKey,
+  offerAnotherRun,
   reviewIsApplying,
   editTargetIndex,
   onClearEditTarget,
@@ -188,7 +190,9 @@ export function SequenceTabDrawerSlot({
     transitionCount: number;
   };
   onRefreshReview?: () => void;
-  onRerunReview?: () => void;
+  submittedRange?: WireRange | null;
+  annotationRunKey?: string;
+  offerAnotherRun?: boolean;
   reviewIsApplying?: boolean;
   editTargetIndex: number | null;
   onClearEditTarget: () => void;
@@ -320,6 +324,9 @@ export function SequenceTabDrawerSlot({
           plannotateUnavailableReason={annotateUnavailableReason}
           sequenceVersion={sequenceVersion}
           runVersion={reviewRunVersion}
+          submittedRange={submittedRange}
+          runKey={annotationRunKey}
+          offerAnotherRun={offerAnotherRun}
           editTargetIndex={editTargetIndex}
           onClearEditTarget={onClearEditTarget}
           activeTab={drawerTab}
@@ -352,7 +359,6 @@ export function SequenceTabDrawerSlot({
                 commitBlockedReason={reviewBlockedReason}
                 coordinateProvenance={reviewCoordinateProvenance}
                 onRefreshReview={onRefreshReview}
-                onRerunReview={onRerunReview}
                 isApplying={reviewIsApplying}
                 onCancel={onCancelReview}
               />

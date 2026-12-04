@@ -21,6 +21,51 @@ type SortKey = 'position' | 'name' | 'type';
 type SortDir = 'asc' | 'desc';
 type DrawerTab = 'annotations' | 'plannotate';
 
+interface RunFormProps {
+  selection: AnnotationRange | null | undefined;
+  wraps: boolean;
+  length: number;
+  previousRange?: WireRange | null;
+  requireScope: boolean;
+  unavailable: boolean;
+  onRun: (range?: WireRange) => void;
+  label: string;
+}
+
+function RunForm({
+  selection,
+  wraps,
+  length,
+  previousRange,
+  requireScope,
+  unavailable,
+  onRun,
+  label,
+}: RunFormProps) {
+  const control = usePlannotateRangeControl(selection, wraps, length, previousRange, requireScope);
+  return (
+    <>
+      <button
+        className="w-full px-3 py-1.5 text-sm bg-accent text-white rounded hover:bg-accent/90 disabled:opacity-50"
+        disabled={unavailable || (control.enabled && !control.range)}
+        onClick={() => {
+          if (!control.enabled) onRun(undefined);
+          else if (control.range) onRun(control.range);
+        }}
+      >
+        {label}
+      </button>
+      {requireScope && (
+        <p className="mt-1 text-xs text-fg-muted">
+          The previous range is unavailable. Enter a range or clear “Annotate selection only” to use
+          the whole sequence.
+        </p>
+      )}
+      <PlannotateRangeControl control={control} />
+    </>
+  );
+}
+
 interface AnnotationsDrawerContentProps {
   filePath: string;
   annotations: Annotation[];
@@ -42,6 +87,9 @@ interface AnnotationsDrawerContentProps {
   sequenceVersion: number;
   runVersion?: number;
   reviewPanel?: React.ReactNode;
+  submittedRange?: WireRange | null;
+  runKey?: string;
+  offerAnotherRun?: boolean;
   editTargetIndex?: number | null;
   onAnnotationEditCancel?: (abandonedIndex: number) => void;
   onClearEditTarget?: () => void;
@@ -60,6 +108,7 @@ interface AnnotationsDrawerContentProps {
 }
 
 export function AnnotationsDrawerContent({
+  filePath,
   annotations,
   circular,
   sequenceLength,
@@ -79,6 +128,9 @@ export function AnnotationsDrawerContent({
   sequenceVersion,
   runVersion,
   reviewPanel,
+  submittedRange,
+  runKey,
+  offerAnotherRun,
   editTargetIndex,
   onAnnotationEditCancel,
   onClearEditTarget,
@@ -98,13 +150,6 @@ export function AnnotationsDrawerContent({
   const presentationEvents = usePresentationListener();
 
   const hasReviewSession = hasReviewSessionProp && !!reviewPanel;
-
-  const rangeControl = usePlannotateRangeControl(
-    currentSelectionRange,
-    currentSelectionWraps,
-    sequenceLength ?? 0
-  );
-  const runPlannotate = () => onRunPlannotate(rangeControl.resolveWireRange());
 
   const tab: DrawerTab = activeTabProp ?? 'annotations';
   const [isAddingNew, setIsAddingNew] = useState(false);
@@ -369,6 +414,10 @@ export function AnnotationsDrawerContent({
   }, [plannotateStatus]);
 
   const isStale = runVersion !== undefined && runVersion !== sequenceVersion;
+  const showRunForm =
+    !importedOutputName &&
+    plannotateStatus !== 'loading' &&
+    (plannotateStatus !== 'success' || isStale || offerAnotherRun || !hasReviewSession);
 
   return (
     <div className="h-full flex flex-col">
@@ -646,7 +695,7 @@ export function AnnotationsDrawerContent({
             </div>
           )}
           <div
-            className={`flex-shrink-0 ${plannotateStatus === 'success' && !isStale ? '' : 'px-3 py-2'}`}
+            className={`flex-shrink-0 ${showRunForm || isStale || plannotateStatus === 'loading' ? 'px-3 py-2' : ''}`}
           >
             {}
             {isStale && plannotateStatus === 'success' && (
@@ -657,35 +706,37 @@ export function AnnotationsDrawerContent({
                     the current document.
                   </>
                 ) : (
-                  <>
-                    Sequence modified since last run. Results may be outdated.
-                    <button
-                      className="ml-2 underline font-medium disabled:opacity-50"
-                      disabled={Boolean(plannotateUnavailableReason)}
-                      onClick={runPlannotate}
-                    >
-                      Re-run
-                    </button>
-                  </>
+                  <>Sequence modified since last run. Results may be outdated.</>
                 )}
               </div>
             )}
 
             {}
-            {plannotateStatus === 'idle' && (
-              <>
-                <button
-                  className="w-full px-3 py-1.5 text-sm bg-accent text-white rounded hover:bg-accent/90 disabled:opacity-50"
-                  disabled={Boolean(plannotateUnavailableReason)}
-                  onClick={runPlannotate}
-                >
-                  Run pLannotate
-                </button>
-                <PlannotateRangeControl control={rangeControl} />
-              </>
+            {plannotateStatus === 'error' && (
+              <div className="text-sm text-red-500 mb-2">
+                {plannotateError ?? userMessage('failure.annotation-failed')}
+              </div>
+            )}
+            {showRunForm && (
+              <RunForm
+                key={runKey ?? filePath}
+                selection={currentSelectionRange}
+                wraps={currentSelectionWraps}
+                length={sequenceLength ?? 0}
+                previousRange={submittedRange}
+                requireScope={plannotateStatus !== 'idle' && submittedRange === undefined}
+                unavailable={Boolean(plannotateUnavailableReason)}
+                onRun={onRunPlannotate}
+                label={
+                  plannotateStatus === 'error'
+                    ? 'Retry'
+                    : plannotateStatus === 'success'
+                      ? 'Rerun annotation'
+                      : 'Run pLannotate'
+                }
+              />
             )}
 
-            {}
             {plannotateStatus === 'loading' && (
               <div className="flex justify-center py-3">
                 <div className="flex items-center gap-2">
@@ -701,20 +752,6 @@ export function AnnotationsDrawerContent({
             )}
 
             {}
-            {plannotateStatus === 'error' && (
-              <div>
-                <div className="text-sm text-red-500 mb-2">
-                  {plannotateError ? plannotateError : userMessage('failure.annotation-failed')}
-                </div>
-                <button
-                  className="w-full px-3 py-1.5 text-sm bg-accent text-white rounded hover:bg-accent/90 disabled:opacity-50"
-                  disabled={Boolean(plannotateUnavailableReason)}
-                  onClick={runPlannotate}
-                >
-                  Retry
-                </button>
-              </div>
-            )}
           </div>
 
           {plannotateUnavailableReason && !importedOutputName && (

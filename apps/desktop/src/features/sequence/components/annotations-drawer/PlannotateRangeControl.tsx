@@ -49,10 +49,15 @@ export function PlannotateRangeControl({ control }: { control: RangeControl }) {
 
           {wraps && startText === '' && endText === '' && (
             <p className="mt-1 pl-5 text-fg-muted" data-testid="plannotate-range-wraps-note">
-              Selection crosses the origin. Annotating the whole sequence instead.
+              This selection crosses the origin. Enter a range on one side of the origin.
             </p>
           )}
 
+          {!control.range && (startText !== '' || endText !== '') && (
+            <p role="status" className="mt-1 pl-5 text-fg-muted">
+              Enter whole-base positions within the sequence, with the start at or before the end.
+            </p>
+          )}
           {!wraps && !hasSelection && startText === '' && endText === '' && (
             <p className="mt-1 pl-5 text-fg-muted">
               No selection — type a range or highlight one in the viewer.

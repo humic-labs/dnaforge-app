@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 import os
 import threading
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 
 from fastapi import FastAPI
@@ -18,6 +19,7 @@ from ...annotation.provisioning_lock import (
     annotation_installation_needs_recovery,
 )
 from ...annotation.setup import (
+    AnnotationSetupFailure,
     _plannotate_dbs_spec,
     _rfam_spec,
     ensure_databases,
@@ -27,6 +29,7 @@ from ...annotation.setup import (
     get_annotation_data_dir,
     get_app_data_base,
     get_database_status,
+    is_annotation_provisioning,
     is_rfam_runtime_ready,
     set_initial_annotation_provisioning,
 )
@@ -84,9 +87,7 @@ def _tools_ready() -> bool:
 def annotation_provisioning_readiness() -> AnnotationProvisioningReadiness:
     data_dir = get_annotation_data_dir()
     database = get_database_status(data_dir)
-    databases_ready = bool(database["downloaded"]) and not bool(
-        database["needs_update"]
-    )
+    databases_ready = bool(database["downloaded"]) and not bool(database["needs_update"])
     offline = os.environ.get("DNAFORGE_OFFLINE_ANNOTATION") == "1"
     updates_current = (
         databases_ready
@@ -111,10 +112,56 @@ def annotation_provisioning_required() -> bool:
     return not annotation_provisioning_readiness().ready
 
 
+@contextmanager
+def _installation_io_errors():
+    try:
+        yield
+    except OSError as error:
+        if error.errno == errno.ENOSPC:
+            failure = AnnotationSetupFailure.STORAGE
+        elif error.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            failure = AnnotationSetupFailure.WRITE
+        else:
+            raise
+        raise OperationExecutionError(failure.code, failure.value) from error
+
+
+async def prepare_annotation_for_run() -> None:
+    with _installation_io_errors():
+        readiness = annotation_provisioning_readiness()
+        if (
+            readiness.tools_ready
+            and readiness.databases_ready
+            and readiness.rfam_runtime_ready
+            and not is_annotation_provisioning()
+        ):
+            return
+        await execute_managed_annotation_provisioning(current_annotation_provisioning_input(), None)
+
+
+def _incomplete_setup_failure(
+    readiness: AnnotationProvisioningReadiness, value: AnnotationProvisioningInput
+) -> AnnotationSetupFailure:
+    if not readiness.tools_ready and value.platform == "x86_64-pc-windows-msvc":
+        return AnnotationSetupFailure.WINDOWS_TOOLS
+    if value.offline:
+        return AnnotationSetupFailure.OFFLINE
+    if not readiness.tools_ready:
+        return AnnotationSetupFailure.TOOLS
+    if not readiness.databases_ready or not readiness.updates_current:
+        return AnnotationSetupFailure.REFERENCE
+    return AnnotationSetupFailure.INDEXES
+
+
 async def execute_managed_annotation_provisioning(
     value: AnnotationProvisioningInput,
     _cancel: threading.Event | None,
 ) -> AnnotationProvisioningResult:
+    with _installation_io_errors():
+        return await _prepare_installation(value)
+
+
+async def _prepare_installation(value: AnnotationProvisioningInput) -> AnnotationProvisioningResult:
     current = current_annotation_provisioning_input()
     if value != current:
         raise OperationExecutionError(
@@ -122,9 +169,7 @@ async def execute_managed_annotation_provisioning(
             "The annotation setup target changed before this attempt started.",
         )
 
-    lease = AnnotationInstallationLease(
-        get_app_data_base(), owner_id=f"operation-{new_uuid7()}"
-    )
+    lease = AnnotationInstallationLease(get_app_data_base(), owner_id=f"operation-{new_uuid7()}")
     set_initial_annotation_provisioning(True)
     try:
         await lease.acquire_async()
@@ -140,7 +185,9 @@ async def execute_managed_annotation_provisioning(
                 )
 
             await ensure_tools()
-            await ensure_databases()
+            download_failure = await ensure_databases()
+            if download_failure:
+                raise OperationExecutionError(download_failure.code, download_failure.value)
             if value.offline:
                 await ensure_rfam_platform_compatible()
             else:
@@ -150,9 +197,10 @@ async def execute_managed_annotation_provisioning(
 
             readiness = annotation_provisioning_readiness()
             if not readiness.ready:
+                failure = _incomplete_setup_failure(readiness, value)
                 raise OperationExecutionError(
-                    "ANNOTATION_PROVISIONING_FAILED",
-                    "Annotation setup did not produce a usable installation.",
+                    failure.code,
+                    failure.value,
                     details={
                         "tools_ready": readiness.tools_ready,
                         "databases_ready": readiness.databases_ready,
@@ -214,8 +262,7 @@ class AnnotationProvisioningCoordinator:
             for operation in existing:
                 if (
                     operation.kind == "annotation-provisioning"
-                    and operation.subject.input_revision
-                    == current.installation_revision
+                    and operation.subject.input_revision == current.installation_revision
                     and operation.state in ACTIVE_STATES
                 ):
                     return operation
@@ -248,16 +295,17 @@ async def annotation_provisioning_lifespan(
         owner_id=owner_id,
     )
     app.state.annotation_provisioning = coordinator
-    set_initial_annotation_provisioning(True)
     try:
-        try:
-            operation = await coordinator.start_if_needed()
-        except Exception:
-            set_initial_annotation_provisioning(False)
-            logger.exception("Could not start managed annotation provisioning")
-        else:
-            if operation is None:
+        if os.environ.get("DNAFORGE_ANNOTATION_ON_DEMAND") != "1":
+            set_initial_annotation_provisioning(True)
+            try:
+                operation = await coordinator.start_if_needed()
+            except Exception:
                 set_initial_annotation_provisioning(False)
+                logger.exception("Could not start managed annotation provisioning")
+            else:
+                if operation is None:
+                    set_initial_annotation_provisioning(False)
         yield coordinator
     finally:
         set_initial_annotation_provisioning(False)
@@ -271,4 +319,5 @@ __all__ = [
     "annotation_provisioning_readiness",
     "annotation_provisioning_required",
     "execute_managed_annotation_provisioning",
+    "prepare_annotation_for_run",
 ]

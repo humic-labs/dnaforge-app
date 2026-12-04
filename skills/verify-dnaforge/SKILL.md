@@ -8,6 +8,9 @@ description:
 
 # Verify DNAForge desktop workflows
 
+For local annotation setup, range validation and retries, follow the
+[auto-annotation workflow](features/auto-annotation.md).
+
 For window and divider resizing with a wrapped sequence above its plasmid map,
 follow the [split sequence viewer checks](features/split-sequence-map.md).
 

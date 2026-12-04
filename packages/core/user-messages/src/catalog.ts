@@ -628,6 +628,26 @@ export const USER_MESSAGES = {
     'This result is no longer available. Check Jobs for its retained output.',
   'annotation.invalidResult':
     'The annotation result could not be read. Check Jobs before trying again.',
+  'annotation.setup.offline':
+    'Annotation files are missing or out of date and downloads are disabled. Restart with annotation downloads enabled, then retry Auto-annotate.',
+  'annotation.setup.connection':
+    'DNAForge could not download the annotation reference data. Check your connection and retry Auto-annotate.',
+  'annotation.setup.server':
+    'The download server could not supply the annotation reference data. Retry Auto-annotate later.',
+  'annotation.setup.storage':
+    'There is insufficient space for the annotation files. Free space and retry Auto-annotate.',
+  'annotation.setup.write':
+    'DNAForge cannot write its annotation files. Check available storage and write access, then retry Auto-annotate.',
+  'annotation.setup.incomplete':
+    'The downloaded annotation reference data was incomplete. Retry Auto-annotate to download it again.',
+  'annotation.setup.windowsTools':
+    'Required annotation tools are missing. Repair or reinstall DNAForge, then retry Auto-annotate.',
+  'annotation.setup.tools':
+    'DNAForge could not install the annotation tools. Check your connection and retry Auto-annotate.',
+  'annotation.setup.indexes':
+    'DNAForge could not prepare the RNA reference indexes. Retry Auto-annotate to repair them.',
+  'annotation.setup.reference':
+    'DNAForge could not prepare the annotation reference data. Check your connection and available storage, then retry Auto-annotate.',
   'annotation.canceled': 'Annotation was canceled.',
   'annotation.interrupted': 'Annotation was interrupted. Check Jobs before trying again.',
   'annotation.reviewApplied': 'This result has already been applied.',
@@ -3023,6 +3043,19 @@ export class UserMessageError extends Error {
   }
 }
 
+const annotationSetupErrors = new Map<string, UserMessageKey>([
+  ['ANNOTATION_SETUP_OFFLINE', 'annotation.setup.offline'],
+  ['ANNOTATION_SETUP_CONNECTION', 'annotation.setup.connection'],
+  ['ANNOTATION_SETUP_SERVER', 'annotation.setup.server'],
+  ['ANNOTATION_SETUP_STORAGE', 'annotation.setup.storage'],
+  ['ANNOTATION_SETUP_WRITE', 'annotation.setup.write'],
+  ['ANNOTATION_SETUP_INCOMPLETE', 'annotation.setup.incomplete'],
+  ['ANNOTATION_SETUP_WINDOWS_TOOLS', 'annotation.setup.windowsTools'],
+  ['ANNOTATION_SETUP_TOOLS', 'annotation.setup.tools'],
+  ['ANNOTATION_SETUP_INDEXES', 'annotation.setup.indexes'],
+  ['ANNOTATION_SETUP_REFERENCE', 'annotation.setup.reference'],
+]);
+
 export function toUserMessage(
   failure: unknown,
   fallback: UserMessageKey = 'operation.failed'
@@ -3053,6 +3086,8 @@ export function toUserMessage(
     }
     if (failure !== null && typeof failure === 'object' && 'code' in failure) {
       const code = (failure as { code: unknown }).code;
+      const annotationError = typeof code === 'string' ? annotationSetupErrors.get(code) : undefined;
+      if (annotationError) return userMessage(annotationError);
       if (code === 'ENOENT' || code === 'NOT_FOUND') return userMessage('file.notFound');
       if (code === 'EACCES' || code === 'EPERM' || code === 'FORBIDDEN')
         return userMessage('file.permissionDenied');

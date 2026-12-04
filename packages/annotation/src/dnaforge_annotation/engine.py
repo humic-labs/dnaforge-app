@@ -696,6 +696,8 @@ def get_raw_hits(query, linear, yaml_file_loc, env=None, drop_rfam=False, runtim
     raw_hits = []
     for database_name in databases:
         database = databases[database_name]
+        if database["method"] == "diamond" and len(query) < 3:
+            continue
         try:
             blast_options = {"env": env, "drop_rfam": drop_rfam}
             if runtime is not None:
