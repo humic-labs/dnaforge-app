@@ -51,7 +51,15 @@ test('pairs overlapping wheel replies with their own calls on the Playwright soc
       timeout: 5_000,
     });
     const session = await browser.newBrowserCDPSession();
-    const observer = observePileupWheelReplies(browser);
+    const receiver = browser._connection.toImpl(browser)._connection._transport._ws._receiver;
+    const bufferedBytes = receiver._bufferedBytes;
+    receiver._bufferedBytes += 1;
+    let observer;
+    try {
+      observer = observePileupWheelReplies(browser);
+    } finally {
+      receiver._bufferedBytes = bufferedBytes;
+    }
     assert.ok(observer, 'The pinned Playwright driver exposes its CDP socket.');
     const wheelSession = pileupWheelProtocolSession(session);
     const records = [{}, {}];

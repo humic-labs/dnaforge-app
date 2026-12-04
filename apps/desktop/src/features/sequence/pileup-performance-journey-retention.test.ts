@@ -14,7 +14,7 @@ import {
 import { pileupWheelProtocolSession } from '../../../scripts/lib/pileup-wheel-reply-trace.mjs';
 
 type RecordValue = Record<string, unknown>;
-type SubjectName = 'observation' | 'complete' | 'wheelGesture' | 'open';
+type SubjectName = 'observation' | 'complete' | 'startCadence' | 'wheelGesture' | 'open';
 type Callable = (...args: unknown[]) => unknown;
 
 const sourcePath = resolve(
@@ -71,9 +71,8 @@ function subject(name: SubjectName, bindings: RecordValue): Callable {
     }
   }
   assert.equal(matches.length, 1, `The existing ${name} body must be unambiguous`);
-  return callable(
-    runInNewContext(`(${matches[0].getText(parsed)})`, bindings, { filename: sourcePath })
-  );
+  const expression = matches[0].getText(parsed).replace(/^export\s+/u, '');
+  return callable(runInNewContext(`(${expression})`, bindings, { filename: sourcePath }));
 }
 
 function clock(initial = 0) {
@@ -526,6 +525,57 @@ function unavailable(value: unknown, field: string): void {
 }
 
 describe('existing pileup journey diagnostic retention', () => {
+  it('retains the browser frame boundaries on the gesture clock', async () => {
+    class FrameObserver {
+      static supportedEntryTypes = ['long-animation-frame'];
+      constructor(private deliver: Callable) {}
+      observe() {
+        this.deliver({
+          getEntries: () => [
+            {
+              startTime: 110,
+              duration: 80,
+              blockingDuration: 0,
+              renderStart: 160,
+              styleAndLayoutStart: 170,
+              firstUIEventTimestamp: 105,
+              paintTime: 189,
+              presentationTime: 0,
+              scripts: [],
+            },
+          ],
+        });
+      }
+    }
+    const window: RecordValue = {};
+    const page = {
+      evaluate: (read: Callable) =>
+        runInNewContext(`(${read})()`, {
+          window,
+          document: { addEventListener: () => {} },
+          performance: { now: () => 100, timeOrigin: 1000 },
+          PerformanceObserver: FrameObserver,
+          requestAnimationFrame: () => 1,
+        }),
+    };
+    expect(await subject('startCadence', {})(page)).toBe(1100);
+    const frames = record(window.__pileupPerformanceCapture).longAnimationFrames;
+    expect(plain(frames)).toMatchObject({
+      status: 'available',
+      entries: [
+        {
+          startMs: 10,
+          durationMs: 80,
+          renderStartMs: 60,
+          styleAndLayoutStartMs: 70,
+          firstUiEventMs: 5,
+          paintTimeMs: 89,
+          presentationTimeMs: null,
+        },
+      ],
+    });
+  });
+
   it('1 retains visible Files-panel awaits without changing the original opening', async () => {
     const f = openFixture(true);
     await f.run('cold', 'cold-open', '/unit/saved.json');

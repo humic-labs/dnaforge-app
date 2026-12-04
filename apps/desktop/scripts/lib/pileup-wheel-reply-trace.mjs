@@ -59,7 +59,7 @@ export function observePileupWheelReplies(browser) {
   }
 
   const activeDispatch = new AsyncLocalStorage();
-  const socketBytes = observeSocketBytes(socket);
+  let socketBytes = null;
   const pending = new Map();
   const originalSend = transport.send;
   const originalReceive = transport.onmessage;
@@ -74,6 +74,7 @@ export function observePileupWheelReplies(browser) {
       capture?.viewport &&
       (message.method === 'Runtime.evaluate' || message.method === 'Runtime.callFunctionOn');
     if (wheel || viewport) {
+      socketBytes ??= observeSocketBytes(socket);
       const protocol = {
         id: message.id,
         socketSendMs: performance.now(),
@@ -114,6 +115,9 @@ export function observePileupWheelReplies(browser) {
   transport.onmessage = receive;
 
   return {
+    get socketBytesAttached() {
+      return socketBytes !== null;
+    },
     dispatch(session, params, receipt) {
       return activeDispatch.run({ wheel: receipt }, () =>
         session.send('Input.dispatchMouseEvent', params)

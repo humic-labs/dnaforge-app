@@ -310,6 +310,7 @@ try {
           `PILEUP_WHEEL_REPLIES ${JSON.stringify({
             status: report.diagnostics.wheelReplyTrace,
             commands: wheelCommands.length,
+            byteCaptureAttached: wheelReplyTrace?.socketBytesAttached ?? false,
             byteReceipts: wheelCommands.filter(({ protocol }) =>
               Number.isFinite(protocol?.socketDataMs)
             ).length,
