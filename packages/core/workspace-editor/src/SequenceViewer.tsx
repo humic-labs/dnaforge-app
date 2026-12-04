@@ -3382,6 +3382,15 @@ function WorkspaceEditorInner(
           destination.cancel();
           container.scrollTop = targetScroll;
           ensureScrollTopReaches(container, targetScroll);
+          if (options?.continuousCircular !== true) {
+            pendingScrollTargetRef.current = {
+              position: pos,
+              placement: 'center',
+              capturedGappedSequence: destination.capturedGappedSequence,
+              cause: 'navigation',
+            };
+            setNavigationEpoch((epoch) => epoch + 1);
+          }
           handleViewportScroll(container.scrollTop, container.clientHeight, container.scrollHeight);
           if (scrollAnimationDestinationRef.current !== destination) return;
           scrollAnimationDestinationRef.current = null;

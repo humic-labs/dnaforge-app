@@ -578,6 +578,59 @@ describe('SequenceViewer controlled navigation', () => {
       vi.useRealTimers();
     }
   });
+  it('centers an animated jump requested before measurement on its base after rows move', async () => {
+    vi.useFakeTimers({
+      toFake: [
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'performance',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    try {
+      viewportHeight = 0;
+      const viewer = createRef<WorkspaceEditorHandle>();
+      const onViewportChange = vi.fn<(range: ViewportRange) => void>();
+      const longSequence = {
+        ...sequence,
+        id: 'long-navigation-relayout',
+        sequence: 'ACGT'.repeat(7500),
+        length: 30000,
+      };
+      const view = render(
+        <SequenceViewer ref={viewer} sequence={longSequence} onViewportChange={onViewportChange} />
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(65);
+      });
+      act(() => viewer.current!.scrollToBiologicalPosition(20001, { animate: true }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(32);
+      });
+      viewportHeight = 96;
+      view.rerender(
+        <SequenceViewer
+          ref={viewer}
+          sequence={{
+            ...longSequence,
+            annotations: [
+              { name: 'early', type: 'misc_feature', start: 1, end: 1200, direction: 1 },
+            ],
+          }}
+          onViewportChange={onViewportChange}
+        />
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(800);
+      });
+      const range = onViewportChange.mock.calls.at(-1)![0];
+      expect(range.start).toBeLessThanOrEqual(20000);
+      expect(range.end).toBeGreaterThanOrEqual(20000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('does not move a detached viewport when the animation deadline expires', async () => {
     vi.useFakeTimers({
       toFake: [
