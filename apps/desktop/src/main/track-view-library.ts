@@ -29,6 +29,7 @@ import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path
 import {
   TRACK_VIEW_SUFFIX,
   getSavedTrackViewState,
+  bindTrackViewDocument,
   withSavedTrackViewState,
   parseTrackViewDocument,
   serializeTrackViewDocument,
@@ -622,13 +623,7 @@ export class TrackViewLibrary {
       !draft.reference.sequenceIdentity && bound.resolvedReference.kind === 'prepared-assembly'
         ? { ...draft.reference, ...bound.resolvedReference.entry.referenceIdentity }
         : draft.reference;
-    const document = validateTrackViewDocument({
-      ...draft,
-      reference,
-      schema: TRACK_VIEW_SCHEMA_V5,
-      referenceBinding: bound.binding,
-      state: getSavedTrackViewState(draft),
-    });
+    const document = bindTrackViewDocument({ ...draft, reference }, bound.binding);
     const content = serializeTrackViewDocument(document);
     const path =
       !request.destination && document.legacyOrigin ? versionPath(location.path) : location.path;
@@ -679,16 +674,7 @@ export class TrackViewLibrary {
         throw Error('Create a new view to use a different reference revision.');
       if (current.document.id !== document.id)
         throw new Error('This file belongs to another Track view.');
-      if (
-        current.document.schema === TRACK_VIEW_SCHEMA_V5 &&
-        document.schema !== TRACK_VIEW_SCHEMA_V5
-      )
-        throw new Error('The saved Track View has been upgraded. Reopen it before editing.');
-      if (
-        current.document.schema !== TRACK_VIEW_SCHEMA_V5 &&
-        !current.document.legacyOrigin &&
-        document.schema === TRACK_VIEW_SCHEMA_V5
-      ) {
+      if (current.document.schema !== TRACK_VIEW_SCHEMA_V5 && !current.document.legacyOrigin) {
         if (current.revision !== request.expectedRevision) {
           const recovered = await this.movedRevision(path, current);
           if (recovered?.revision !== request.expectedRevision)

@@ -1,5 +1,5 @@
 import { savedReferenceContentIdentity } from './reference-content-identity';
-import { trackViewReferenceBindingSchema, type TrackViewFileProof } from './track-view-reference';
+import { trackViewReferenceBindingSchema, type TrackViewFileProof, type TrackViewReferenceBinding } from './track-view-reference';
 import { sha256Hex } from './sha256-sync';
 import { parseTrackStack, type TrackStack } from '@waypoint/genome-data';
 import { sequencePresentationSchema } from './sequence-track-presentation';
@@ -937,7 +937,10 @@ export interface SavedTrackView {
   path: string;
   workspaceRoot?: string;
 }
+declare const resolvedTrackView: unique symbol;
 export type ResolvedSavedTrackView = SavedTrackView & {
+  readonly [resolvedTrackView]: true;
+  referenceProblem?: never;
   resolvedReference: NonNullable<SavedTrackView['resolvedReference']>;
 };
 
@@ -959,7 +962,7 @@ export function requireResolvedTrackView(saved: SavedTrackView): ResolvedSavedTr
       (document.reference.sequenceIdentity ?? savedReferenceContentIdentity(document.reference,source.entry.referenceVersionHistory)?.sequenceIdentity)) {
     throw new Error('The verified assembly does not belong to this saved view.');
   }
-  return {...saved, resolvedReference: source};
+  return saved as ResolvedSavedTrackView;
 }
 
 export interface SessionViewReceipt {
@@ -1028,6 +1031,32 @@ export function validateTrackViewDocument(value: unknown): TrackViewDocument {
   const parsed = documentSchema.parse(value);
   validateSavedTrackBindings(parsed);
   return parsed;
+}
+
+export type BoundTrackViewDocument = TrackViewDocument & {
+  schema: typeof TRACK_VIEW_SCHEMA_V5;
+  state: SavedTrackViewState;
+  referenceBinding: TrackViewReferenceBinding;
+};
+
+export function bindTrackViewDocument(
+  draft: TrackViewDocument,
+  binding: TrackViewReferenceBinding
+): BoundTrackViewDocument {
+  const document = validateTrackViewDocument({
+    ...draft,
+    schema: TRACK_VIEW_SCHEMA_V5,
+    referenceBinding: binding,
+    state: getSavedTrackViewState(draft),
+  });
+  if (document.schema !== TRACK_VIEW_SCHEMA_V5 || !document.referenceBinding || !document.state)
+    throw Error('The track view requires a verified reference and track stack.');
+  return {
+    ...document,
+    schema: document.schema,
+    referenceBinding: document.referenceBinding,
+    state: document.state,
+  };
 }
 
 export function parseTrackViewDocument(bytes: string): TrackViewDocument {
