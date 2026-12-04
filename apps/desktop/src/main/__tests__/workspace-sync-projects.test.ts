@@ -1,3 +1,4 @@
+import './workspace-sync-test-environment';
 import { userMessage } from '@waypoint/user-messages';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -42,17 +43,6 @@ const journalIoFault = vi.hoisted(() => ({
   durabilityEvents: [] as string[],
 }));
 
-vi.mock('electron', () => ({
-  app: { getVersion: vi.fn(() => '1.0.0'), isPackaged: false, getPath: vi.fn(() => '/tmp') },
-  dialog: { showErrorBox: vi.fn() },
-  shell: { openExternal: vi.fn() },
-  safeStorage: {
-    isEncryptionAvailable: vi.fn(() => true),
-    encryptString: vi.fn((value: string) => Buffer.from(value)),
-    decryptString: vi.fn((value: Buffer) => value.toString('utf8')),
-  },
-}));
-
 vi.mock('@sentry/electron/main', () => ({
   captureMessage: vi.fn(),
 }));
@@ -78,12 +68,6 @@ vi.mock('../database-recovery', async (importOriginal) => {
     },
   };
 });
-
-vi.mock('../auth/auth-config', () => ({
-  getWebBaseUrl: vi.fn(() => 'https://web.test'),
-  getAuthChannel: vi.fn(() => 'dev'),
-  getRedirectScheme: vi.fn(() => 'dnaforge-dev'),
-}));
 
 vi.mock('../auth/session-store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../auth/session-store')>();
