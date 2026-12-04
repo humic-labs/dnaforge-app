@@ -1,4 +1,6 @@
-export function trackViewFixture(id = 'track-view-11111111'): Record<string, unknown> {
+import type { TrackViewDocument } from './track-view';
+
+export function trackViewFixture(id = 'track-view-11111111'): TrackViewDocument {
   return {
     schema: 'dnaforge.track-view.v3',
     kind: 'track-view',
