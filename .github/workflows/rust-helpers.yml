@@ -1,0 +1,44 @@
+name: Rust helpers
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+jobs:
+  build:
+    name: Build
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: &helpers |
+            apps/desktop/resources/helpers/dna-*
+            apps/desktop/resources/helpers/coverage-build-provenance.json
+          key: rust-helpers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'tools/**', 'apps/desktop/scripts/build-helpers.cjs', 'apps/desktop/scripts/lib/native-binary.cjs', 'apps/desktop/scripts/lib/verify-package-helpers.cjs', 'scripts/coverage-helper-artifact.mjs') }}
+      - name: Build the helpers
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |-
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends musl-tools
+            rustup target add x86_64-unknown-linux-musl
+          fi
+          node apps/desktop/scripts/build-helpers.cjs
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: *helpers
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rust-helpers-${{ runner.os }}
+          path: *helpers
+          if-no-files-found: error
+          retention-days: 1

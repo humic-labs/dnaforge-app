@@ -113,7 +113,11 @@ jobs:
       - *a1
       - *a3
       - *a4
-      - *a2
+      - &node-pnpm
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .ci-control/.nvmrc
+          cache: pnpm
       - &a6
         name: Install locked dependencies
         run: pnpm install --frozen-lockfile
@@ -137,7 +141,7 @@ jobs:
       - *a1
       - *a3
       - *a4
-      - *a2
+      - *node-pnpm
       - *a6
       - *a5
       - name: Verify discovery against real test partitions
@@ -158,11 +162,20 @@ jobs:
           path: ${{ runner.temp }}/inventory/report.json
           if-no-files-found: error
           retention-days: 30
+  helpers:
+    name: Rust helpers
+    needs:
+      - plan
+    if: needs.plan.outputs.draft == 'false' && needs.plan.outputs.desktop == 'true'
+    uses: ./.github/workflows/rust-helpers.yml
+    with:
+      runner: ubuntu-latest
   desktop-tests:
     name: Affected desktop shard ${{ matrix.shard }}
     needs:
       - plan
       - desktop-discovery
+      - helpers
     if: needs.plan.outputs.draft == 'false' && needs.plan.outputs.desktop == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -174,20 +187,18 @@ jobs:
       - *a1
       - *a3
       - *a4
-      - *a2
+      - *node-pnpm
       - *a6
       - *a5
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: preflight-app-bundle
           path: apps/desktop/out
-      - name: Build the native helpers used by desktop tests
-        run: |-
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends musl-tools
-          rustup target add x86_64-unknown-linux-musl
-          pnpm --dir apps/desktop helpers:build
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: rust-helpers-${{ runner.os }}
+          path: apps/desktop/resources/helpers
+      - run: chmod +x apps/desktop/resources/helpers/dna-*
       - run: node .ci-control/scripts/ci/qualification.mjs desktop --root "$GITHUB_WORKSPACE" --manifest "$RUNNER_TEMP/candidate/manifest.json" --shard "${{ matrix.shard }}" --out "$RUNNER_TEMP/shard/report.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
