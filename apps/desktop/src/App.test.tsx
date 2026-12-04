@@ -768,6 +768,18 @@ type MockRichToastInput = {
   actions?: Array<{ label: string; onClick: () => void }>;
 };
 
+function mockWorkspace(path: string | null, { loading = false } = {}) {
+  vi.mocked(useWorkspace).mockReturnValue({
+    path,
+    loading,
+    error: null,
+    selectWorkspace: vi.fn(),
+    setWorkspacePath: vi.fn(),
+    clearWorkspace: vi.fn(),
+    refresh: vi.fn(),
+  });
+}
+
 function renderApp() {
   return render(
     <CommandScopeProviderForTest>
@@ -807,15 +819,7 @@ describe('App', () => {
     window.history.replaceState({}, '', '/?e2e=true');
     const root = '/workspace/jobs-runtime-status';
     mockGetFolders.mockReturnValue([{ path: root, name: 'Jobs status', addedAt: 1 }]);
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: root,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(root);
     const view = renderApp();
     let initialComputeRetirements = 0;
     let initialAgentRetirements = 0;
@@ -866,15 +870,7 @@ describe('App', () => {
     window.history.replaceState({}, '', '/?e2e=true');
     const folders = [{ path: '/workspace/restored', name: 'Restored', addedAt: 1 }];
     mockGetFolders.mockReturnValue(folders);
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: folders[0].path,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(folders[0].path);
     appTestMocks.reconcileWorkspaceOnMount.mockImplementation(
       (_root: string, { signal }: { signal: AbortSignal }) =>
         new Promise((_resolve, reject) => {
@@ -945,15 +941,7 @@ describe('App', () => {
   });
 
   it('installs the files-changed notification adapter and owns no reconcile command', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
     renderApp();
     await waitFor(() => expect(mockAddFolder).toHaveBeenCalled());
 
@@ -1066,15 +1054,7 @@ describe('App', () => {
   });
 
   it('shows loading state initially', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: true,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null, { loading: true });
 
     renderApp();
     expect(screen.getByTestId('startup-surface')).toHaveAttribute(
@@ -1084,15 +1064,7 @@ describe('App', () => {
   });
 
   it('keeps the title bar first while tools are downloading', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
     const view = renderApp();
     const titleBar = await screen.findByTestId('app-bar');
     const progress = {
@@ -1110,15 +1082,7 @@ describe('App', () => {
   });
 
   it('keeps Files available when no workspace is selected', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -1128,15 +1092,7 @@ describe('App', () => {
   });
 
   it('shows Home in the Files main pane when no tabs are open ', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
 
@@ -1149,15 +1105,7 @@ describe('App', () => {
 
   it('hides the Files Home overlay once a tab is open ', async () => {
     appTestMocks.canvasPanels = { main: { tabs: [{ id: 'open-tab' }] } };
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
 
@@ -1168,15 +1116,7 @@ describe('App', () => {
   });
 
   it('keeps Home full-screen and hides the file tree ', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
 
@@ -1189,15 +1129,7 @@ describe('App', () => {
   });
 
   it('opens References as a permanent workspace tool without creating a tab', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
 
@@ -1219,15 +1151,7 @@ describe('App', () => {
       },
     };
     appTestMocks.canvasFocusedPanelId = 'main';
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
 
@@ -1240,15 +1164,7 @@ describe('App', () => {
   });
 
   it('keeps the same Home panel instance across Files ↔ Home switches ', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
 
@@ -1278,15 +1194,7 @@ describe('App', () => {
   });
 
   it('may unmount Home on Search/Settings and still remount it ', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
     await waitFor(() => expect(screen.getByTestId('home-panel')).toBeInTheDocument());
@@ -1430,15 +1338,7 @@ describe('App', () => {
       error: null,
       observedAtMs: 2_000,
     };
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
     await waitFor(() => expect(screen.getByTestId('canvas-layout')).toBeInTheDocument());
@@ -1504,15 +1404,7 @@ describe('App', () => {
           finishRecording = resolve;
         })
     );
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
     await waitFor(() => expect(screen.getByTestId('canvas-layout')).toBeInTheDocument());
@@ -1615,15 +1507,7 @@ describe('App', () => {
         },
       },
     });
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: '/Users/test/my-workspace',
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace('/Users/test/my-workspace');
 
     renderApp();
     await waitFor(() => expect(screen.getByTestId('canvas-layout')).toBeInTheDocument());
@@ -1694,15 +1578,7 @@ describe('App', () => {
   });
 
   it('keeps ordinary workspace, sidebar, modal, and portaled controls observable', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -1728,15 +1604,7 @@ describe('App', () => {
   });
 
   it('defaults analytics on and acknowledges the surface-dismissible disclosure only on dismiss', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -1766,15 +1634,7 @@ describe('App', () => {
   });
 
   it('starts analytics on a fresh desktop profile without waiting for a toast action', async () => {
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -1793,15 +1653,7 @@ describe('App', () => {
       if (key === 'privacy_policy_update_seen') return '2026-10-31';
       return null;
     });
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -1820,15 +1672,7 @@ describe('App', () => {
       if (key === 'analytics_banner_seen') return 'true';
       return null;
     });
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -1847,15 +1691,7 @@ describe('App', () => {
       if (key === 'analytics_banner_seen') return 'false';
       return null;
     });
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -1875,15 +1711,7 @@ describe('App', () => {
       if (key === 'analytics_consent_version') return '2';
       return null;
     });
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -1899,15 +1727,7 @@ describe('App', () => {
     vi.mocked(getSetting).mockImplementation(async (key: string) =>
       key === 'analytics_consent' ? 'false' : null
     );
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -1920,15 +1740,7 @@ describe('App', () => {
 
   it('marks the first-launch privacy toast seen without rendering it in E2E mode', async () => {
     window.history.replaceState({}, '', '/?e2e=true');
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: null,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(null);
 
     renderApp();
 
@@ -2165,15 +1977,7 @@ describe('App', () => {
     mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
     appTestMocks.selectedPath = selectedPath;
 
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: testPath,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(testPath);
 
     renderApp();
 
@@ -2185,15 +1989,7 @@ describe('App', () => {
   it('opens the Search sidebar when FileBrowser requests Find in Folder', async () => {
     const testPath = '/Users/test/my-workspace';
     mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: testPath,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(testPath);
 
     renderApp();
     await screen.findByTestId('file-browser');
@@ -2208,15 +2004,7 @@ describe('App', () => {
   it('opens a notebook tab and writes the requested notebook artifact from FileBrowser creation context', async () => {
     const testPath = '/Users/test/my-workspace';
     mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: testPath,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(testPath);
 
     renderApp();
     await screen.findByTestId('file-browser');
@@ -2255,15 +2043,7 @@ describe('App', () => {
   it('keeps a created notebook visible and writes its package when catalog registration fails', async () => {
     const testPath = '/Users/test/my-workspace';
     mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: testPath,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(testPath);
     appTestMocks.registerContextualCatalogEntity.mockRejectedValueOnce(
       new Error('catalog unavailable')
     );
@@ -2306,15 +2086,7 @@ describe('App', () => {
 
     async function openWith(folders: (typeof project)[]) {
       mockGetFolders.mockReturnValue(folders);
-      vi.mocked(useWorkspace).mockReturnValue({
-        path: null,
-        loading: false,
-        error: null,
-        selectWorkspace: vi.fn(),
-        setWorkspacePath: vi.fn(),
-        clearWorkspace: vi.fn(),
-        refresh: vi.fn(),
-      });
+      mockWorkspace(null);
       renderApp();
       await screen.findByTestId('file-browser');
     }
@@ -2413,15 +2185,7 @@ describe('App', () => {
   it('opens a design tab and writes the requested assembly artifact from FileBrowser creation context', async () => {
     const testPath = '/Users/test/my-workspace';
     mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: testPath,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(testPath);
 
     renderApp();
     await screen.findByTestId('file-browser');
@@ -2464,15 +2228,7 @@ describe('App', () => {
   it('keeps a created design visible when its workspace artifact cannot be registered', async () => {
     const testPath = '/Users/test/my-workspace';
     mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
-    vi.mocked(useWorkspace).mockReturnValue({
-      path: testPath,
-      loading: false,
-      error: null,
-      selectWorkspace: vi.fn(),
-      setWorkspacePath: vi.fn(),
-      clearWorkspace: vi.fn(),
-      refresh: vi.fn(),
-    });
+    mockWorkspace(testPath);
     appTestMocks.registerContextualCatalogEntity.mockRejectedValueOnce(
       new Error('catalog unavailable')
     );
