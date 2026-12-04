@@ -3,7 +3,6 @@ import type { UnifiedLayout } from '../shared/track-layout';
 import type { PathMapper } from '../shared/path-mapper';
 import {
   AnnotationDensityAtlasBudgetExceededError,
-  DEFAULT_DENSITY_ATLAS_MAX_TOTAL_BINS,
   buildAnnotationDensityAtlas,
   densityAtlasBinBp,
   densityAtlasLevelBinBps,
@@ -14,7 +13,6 @@ import {
 } from './annotation-density-atlas';
 import {
   OVERVIEW_AGGREGATE_MAX_PIXELS_PER_BP,
-  OVERVIEW_LOD_COMPRESSED_PIXELS_PER_BP,
   OVERVIEW_DENSITY_ATLAS_SAMPLE_SCREEN_PX,
 } from './annotation-lod-policy';
 
@@ -91,11 +89,9 @@ export class AnnotationOverviewCacheManager {
   private retainedOverviewDensityAtlasCache: OverviewDensityAtlasCache | null = null;
   private readonly retainedOverviewDensityLevels = new Map<string, OverviewDensityAtlasCache>();
 
-  private generation = 0;
   lastCacheHit = false;
 
   invalidate(): void {
-    this.generation += 1;
     this.overviewAggregationCache = null;
     this.overviewDensityAtlasCache = null;
     this.overviewDensityLevels.clear();
@@ -174,90 +170,13 @@ export class AnnotationOverviewCacheManager {
         OVERVIEW_AGGREGATE_MAX_PIXELS_PER_BP,
         OVERVIEW_DENSITY_ATLAS_SAMPLE_SCREEN_PX
       ).toFixed(3),
-      featureScoped ? L?.annotationOffset : L?.annotationOffset?.toFixed(2),
-      featureScoped ? L?.annotationStep : L?.annotationStep?.toFixed(2),
-      featureScoped ? L?.cdsBarOffset : L?.cdsBarOffset?.toFixed(2),
-      featureScoped ? L?.cdsLaneStep : L?.cdsLaneStep?.toFixed(2),
+      L?.annotationOffset?.toFixed(2) ?? '',
+      L?.annotationStep?.toFixed(2) ?? '',
+      L?.cdsBarOffset?.toFixed(2) ?? '',
+      L?.cdsLaneStep?.toFixed(2) ?? '',
       ctx.maxAnnotationLane,
       ctx.maxCdsLane,
     ].join('|');
-  }
-
-  private selectedBinBp(ctx: AnnotationOverviewCacheContext, pixelsPerBp: number): number {
-    const minBinBp = densityAtlasBinBp(
-      OVERVIEW_AGGREGATE_MAX_PIXELS_PER_BP,
-      OVERVIEW_DENSITY_ATLAS_SAMPLE_SCREEN_PX
-    );
-    const desiredBinBp = densityAtlasBinBp(pixelsPerBp, OVERVIEW_DENSITY_ATLAS_SAMPLE_SCREEN_PX);
-    const levels = densityAtlasLevelBinBps(minBinBp, ctx.genomeLength);
-    return levels.reduce((closest, candidate) =>
-      Math.abs(Math.log2(candidate / desiredBinBp)) < Math.abs(Math.log2(closest / desiredBinBp))
-        ? candidate
-        : closest
-    );
-  }
-
-  private buildLevel(
-    featureScoped: boolean,
-    ctx: AnnotationOverviewCacheContext,
-    binBp: number,
-    maxTotalBins = DEFAULT_DENSITY_ATLAS_MAX_TOTAL_BINS
-  ): AnnotationDensityAtlas {
-    return buildAnnotationDensityAtlas({
-      features: ctx.features,
-      genomeLength: ctx.genomeLength,
-      sampleScreenPx: OVERVIEW_DENSITY_ATLAS_SAMPLE_SCREEN_PX,
-      minBinBp: binBp,
-      maxBinBp: binBp,
-      maxTotalBins,
-      minVisiblePixels: 0,
-      aggregateBelowPixels: featureScoped ? undefined : ctx.minAggregateFeaturePixels,
-      featureScoped,
-      getEndBp: ctx.getEndBp,
-      getOffset: ctx.getOffset,
-      getHalfHeight: ctx.getHalfHeight,
-      getColor: ctx.getColor,
-      getAlpha: (feature) => ctx.getAlpha(feature, featureScoped),
-      shouldPassThrough: (feature) => ctx.shouldPassThrough(feature, featureScoped),
-    });
-  }
-
-  async prepareRetainedLevels(
-    ctx: AnnotationOverviewCacheContext,
-    pixelsPerBp: number
-  ): Promise<void> {
-    const finest = this.selectedBinBp(ctx, OVERVIEW_LOD_COMPRESSED_PIXELS_PER_BP);
-    const coarsest = this.selectedBinBp(ctx, pixelsPerBp);
-    if (coarsest < finest) return;
-    const levels = densityAtlasLevelBinBps(finest, coarsest).slice(0, MAX_RESIDENT_DENSITY_LEVELS);
-
-    const generation = this.generation;
-    const contextKey = this.overviewDensityAtlasKey(true, ctx);
-    let remainingBins = DEFAULT_DENSITY_ATLAS_MAX_TOTAL_BINS;
-    for (const binBp of levels.reverse()) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      if (generation !== this.generation) return;
-      const key = `${contextKey}|bin:${binBp}`;
-      const existing = this.retainedOverviewDensityLevels.get(key);
-      if (existing) {
-        if (!existing.atlas) return;
-        remainingBins -= existing.atlas.estimatedBinCount;
-        continue;
-      }
-      if (
-        this.retainedOverviewDensityLevels.size >= MAX_RESIDENT_DENSITY_LEVELS ||
-        remainingBins <= 0
-      )
-        return;
-      try {
-        const atlas = this.buildLevel(true, ctx, binBp, remainingBins);
-        this.retainedOverviewDensityLevels.set(key, { key, atlas, budgetExceeded: null });
-        remainingBins -= atlas.estimatedBinCount;
-      } catch (error) {
-        if (error instanceof AnnotationDensityAtlasBudgetExceededError) return;
-        throw error;
-      }
-    }
   }
 
   private getOverviewDensityAtlas(
@@ -265,7 +184,17 @@ export class AnnotationOverviewCacheManager {
     ctx: AnnotationOverviewCacheContext,
     pixelsPerBp: number
   ): OverviewDensityAtlasCache {
-    const selectedBinBp = this.selectedBinBp(ctx, pixelsPerBp);
+    const minBinBp = densityAtlasBinBp(
+      OVERVIEW_AGGREGATE_MAX_PIXELS_PER_BP,
+      OVERVIEW_DENSITY_ATLAS_SAMPLE_SCREEN_PX
+    );
+    const desiredBinBp = densityAtlasBinBp(pixelsPerBp, OVERVIEW_DENSITY_ATLAS_SAMPLE_SCREEN_PX);
+    const levels = densityAtlasLevelBinBps(minBinBp, ctx.genomeLength);
+    const selectedBinBp = levels.reduce((closest, candidate) =>
+      Math.abs(Math.log2(candidate / desiredBinBp)) < Math.abs(Math.log2(closest / desiredBinBp))
+        ? candidate
+        : closest
+    );
     const key = `${this.overviewDensityAtlasKey(featureScoped, ctx)}|bin:${selectedBinBp}`;
     const resident = featureScoped
       ? this.retainedOverviewDensityLevels
@@ -282,7 +211,22 @@ export class AnnotationOverviewCacheManager {
     let atlas: AnnotationDensityAtlas | null = null;
     let budgetExceeded: AnnotationDensityAtlasBudgetExceededError | null = null;
     try {
-      atlas = this.buildLevel(featureScoped, ctx, selectedBinBp);
+      atlas = buildAnnotationDensityAtlas({
+        features: ctx.features,
+        genomeLength: ctx.genomeLength,
+        sampleScreenPx: OVERVIEW_DENSITY_ATLAS_SAMPLE_SCREEN_PX,
+        minBinBp: selectedBinBp,
+        maxBinBp: selectedBinBp,
+        minVisiblePixels: 0,
+        aggregateBelowPixels: featureScoped ? undefined : ctx.minAggregateFeaturePixels,
+        featureScoped,
+        getEndBp: ctx.getEndBp,
+        getOffset: ctx.getOffset,
+        getHalfHeight: ctx.getHalfHeight,
+        getColor: ctx.getColor,
+        getAlpha: (feature) => ctx.getAlpha(feature, featureScoped),
+        shouldPassThrough: (feature) => ctx.shouldPassThrough(feature, featureScoped),
+      });
     } catch (error) {
       if (!(error instanceof AnnotationDensityAtlasBudgetExceededError)) throw error;
       budgetExceeded = error;
