@@ -97,7 +97,17 @@ export class TrackViewSession implements TrackViewControl {
     this.registration.changed();
   }
   ownsTab(tab: Tab) {
-    return tab.entityId === this.tab.entityId || tab.entityId === this.saved?.document.id;
+    return (
+      tab.id === this.tab.id &&
+      ((tab.entityId === this.tab.entityId &&
+        tab.sequenceDocument?.kind === 'indexed-sequence' &&
+        this.tab.sequenceDocument?.kind === 'indexed-sequence' &&
+        tab.sequenceDocument.documentId === this.tab.sequenceDocument.documentId) ||
+        (!!this.saved &&
+          tab.trackView?.path === this.saved.path &&
+          tab.trackView.document.id === this.saved.document.id &&
+          tab.trackView.workspaceRoot === this.saved.workspaceRoot))
+    );
   }
   receiveTab(tab: Tab) {
     this.tab = tab;
@@ -137,7 +147,7 @@ export class TrackViewSession implements TrackViewControl {
     if (
       !this.tab.isDirty ||
       !saved ||
-      this.tab.entityId !== saved.id ||
+      this.tab.trackView?.document.id !== saved.id ||
       !state ||
       !viewport ||
       state.assembly?.assemblyId !== saved.reference.assemblyId ||
@@ -376,7 +386,7 @@ export class TrackViewSession implements TrackViewControl {
         trackViewMatchesSavedConfiguration(this.current(), projectSavedTrackView(document));
       if (mode === 'copy') {
         const { openTrackView } = await import('./open-track-view');
-        if (!this.closed()) await openTrackView(result.saved.document.id);
+        if (!this.closed()) await openTrackView(result.saved.path);
       } else if (!(result.saved.reconciliation === 'merged' && !unchanged)) {
         this.saved = result.saved;
         if (result.saved.reconciliation === 'merged' && unchanged) {
@@ -432,7 +442,7 @@ export class TrackViewSession implements TrackViewControl {
         tab.id,
         {
           type: 'sequence',
-          sequenceDocument: { kind: 'indexed-sequence', documentId: document.id },
+          sequenceDocument: { kind: 'indexed-sequence', documentId: document.reference.assemblyId },
         },
         {
           label: document.name,

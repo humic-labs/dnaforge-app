@@ -1,3 +1,4 @@
+import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { afterEach, expect, it, vi } from 'vitest';
 import { saveAllUnsavedWork } from '../../lib/dirty-reporter';
 import {
@@ -139,9 +140,9 @@ it.each(['partially loaded', 'explicitly cleared'])(
     const state = useCanvasStore.getState();
     const tabId = state.openTab('main', {
       type: 'sequence',
-      entityId: document.id,
+      entityId: savedSequenceViewTabId({document}),
       label: document.name,
-      sequenceDocument: { kind: 'indexed-sequence', documentId: document.id },
+      sequenceDocument: { kind: 'indexed-sequence', documentId: document.reference.assemblyId },
       trackView: { document, path: '/project/genes.json', revision: 'a'.repeat(64) },
       isDirty: true,
       indexedGenome: {

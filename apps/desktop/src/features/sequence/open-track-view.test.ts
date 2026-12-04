@@ -1,10 +1,14 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi, beforeEach } from 'vitest';
 import { validateTrackViewDocument, type SavedTrackView } from '../../shared/track-view';
 import { trackViewFixture } from '../../shared/track-view-fixture';
 import type { IndexedGenomeTabState } from '../../shared/indexed-genome';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
+  panels: {} as Record<string, { id: string; tabs: import('../canvas/types').Tab[] }>,
+  focus: vi.fn(),
+  activate: vi.fn(),
+  retarget: vi.fn(),
   listHosted: vi.fn(),
   installHosted: vi.fn(),
   openAssembly: vi.fn(),
@@ -16,7 +20,16 @@ vi.mock('../../platform', () => ({
     referenceAssets: { listHosted: mocks.listHosted, installHosted: mocks.installHosted },
   }),
 }));
-vi.mock('../canvas/store', () => ({ useCanvasStore: { getState: () => ({ panels: {} }) } }));
+vi.mock('../canvas/store', () => ({
+  useCanvasStore: {
+    getState: () => ({
+      panels: mocks.panels,
+      focusPanel: mocks.focus,
+      setActiveTab: mocks.activate,
+      retargetTab: mocks.retarget,
+    }),
+  },
+}));
 vi.mock('./openAssembly', () => ({ openAssembly: mocks.openAssembly }));
 vi.mock('./track-view-library', () => ({ projectSavedTrackView: async () => undefined }));
 vi.mock('./recover-scenario-track-view', () => ({ recoverScenarioTrackView: mocks.recover }));
@@ -56,6 +69,14 @@ function referenceState(): IndexedGenomeTabState {
 beforeEach(() => vi.clearAllMocks());
 
 describe('saved Track View reference compatibility', () => {
+  it('keeps track layout keys outside the indexed reference contract', () => {
+    type Reference = import('../../shared/indexed-genome').IndexedGenomeReferenceState;
+    type View = import('../../shared/indexed-genome').IndexedGenomeViewState;
+    expectTypeOf<Extract<keyof Reference, keyof View>>().toBeNever();
+    expectTypeOf<Parameters<typeof assertTrackViewReference>[1]>().toEqualTypeOf<
+      Readonly<Reference>
+    >();
+  });
   it('runs source recovery for the direct file-opening entry point before opening the reference', async () => {
     mocks.recover.mockRejectedValueOnce(new Error('source recovery refused'));
     await expect(
@@ -75,9 +96,9 @@ describe('saved Track View reference compatibility', () => {
     const document = savedDocument();
     const before = JSON.stringify(document);
     const state = referenceState();
-    assertTrackViewReference(document, state);
-    expect(state.referenceAnnotationUpdateNotice).toContain('annotations were updated');
-    expect(state.referenceAnnotationUpdateNotice).toContain('Removed tracks: gene');
+    const notice = assertTrackViewReference(document, state);
+    expect(notice).toContain('annotations were updated');
+    expect(notice).toContain('Removed tracks: gene');
     expect(JSON.stringify(document)).toBe(before);
   });
 
@@ -133,7 +154,6 @@ describe('saved Track View reference compatibility', () => {
         entry,
         expect.objectContaining({
           restoreView: expect.objectContaining({
-            annotationTrackTypes: ['mRNA'],
             indexedViewport: document.viewport,
             command: expect.objectContaining({
               orderedAnnotationTrackIds: ['mRNA'],
@@ -144,4 +164,52 @@ describe('saved Track View reference compatibility', () => {
       );
     }
   );
+});
+
+describe('reopening a mounted saved layout', () => {
+  it('applies a newer saved sequence layout to its existing tab and preserves a dirty tab', async () => {
+    const indexed = savedDocument();
+    const reference = { kind: 'catalog-sequence' as const, entityId: indexed.reference.assemblyId };
+    const document = validateTrackViewDocument({
+      ...indexed,
+      sequenceView: {
+        reference,
+        presentation: {},
+        attachments: [],
+        layout: { version: 1, rows: [], tracks: {} },
+      },
+    });
+    const saved = {
+      document,
+      path: '/test/example.json',
+      workspaceRoot: '/test',
+      revision: 'a'.repeat(64),
+    };
+    const tab: import('../canvas/types').Tab = {
+      type: 'sequence',
+      id: 'mounted',
+      entityId: 'view-key',
+      label: 'test',
+      sequenceDocument: reference,
+      trackView: saved,
+    };
+    mocks.panels.main = { id: 'main', tabs: [tab] };
+    const latest = { ...saved, revision: 'b'.repeat(64) };
+    mocks.read.mockResolvedValue(latest);
+    try {
+      tab.isDirty = true;
+      await expect(openTrackView(saved.path)).rejects.toThrow('changed on disk');
+      expect(mocks.retarget).not.toHaveBeenCalled();
+      tab.isDirty = false;
+      await expect(openTrackView(saved.path)).resolves.toBe('mounted');
+      expect(mocks.retarget).toHaveBeenCalledWith(
+        'main',
+        'mounted',
+        expect.objectContaining({ sequenceDocument: reference }),
+        expect.objectContaining({ trackView: latest })
+      );
+    } finally {
+      delete mocks.panels.main;
+    }
+  });
 });

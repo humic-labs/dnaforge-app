@@ -25,6 +25,7 @@ import { useVerificationStore } from '../../alignment-manager/store';
 import { openSessionTrackView } from '../../alignment-manager/public/session-track-view';
 
 type Props = {
+  indexedViewer?: 'prepared-assembly' | 'project-file';
   referencePath: string;
   readOnly: boolean;
   reference: SequenceDocumentRef;
@@ -38,6 +39,7 @@ const actionClass =
   'rounded px-2 py-1 text-xs font-medium text-fg-muted wp-interactive focus-visible:outline-accent disabled:opacity-50';
 
 export function SequenceSavedTrackViews({
+  indexedViewer,
   referencePath,
   readOnly,
   reference,
@@ -55,6 +57,7 @@ export function SequenceSavedTrackViews({
   useEffect(() => {
     if (
       !referencePath ||
+      indexedViewer ||
       reference.kind === 'indexed-sequence' ||
       /\.(ab1|abi)$/i.test(referencePath)
     )
@@ -69,7 +72,7 @@ export function SequenceSavedTrackViews({
     return () => {
       active = false;
     };
-  }, [sequenceId, referencePath, reference.kind]);
+  }, [sequenceId, referencePath, reference.kind, indexedViewer]);
   const [library, setLibrary] = useState<TrackViewList | null>(null);
   const [projectScope, setProjectScope] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -216,7 +219,7 @@ export function SequenceSavedTrackViews({
     if (editor.type === 'rename') void run(() => edit(editor.saved, { type: 'rename', name }));
     if (editor.type === 'create')
       void run(async () => {
-        if (reference.kind === 'indexed-sequence') {
+        if (indexedViewer || reference.kind === 'indexed-sequence') {
           const control = getTrackViewControl(tabId);
           if (!control) throw new Error('Wait for the reference to finish loading before saving.');
           const current = control.inspect();
@@ -274,7 +277,12 @@ export function SequenceSavedTrackViews({
         <div className="flex flex-wrap gap-1">
           <button
             type="button"
-            disabled={busy || !canWrite}
+            disabled={busy || !canWrite || indexedViewer === 'project-file'}
+            title={
+              indexedViewer === 'project-file'
+                ? 'Saving an indexed layout currently requires a prepared reference.'
+                : undefined
+            }
             className={actionClass}
             onClick={() => {
               setEditor({ type: 'create' });
@@ -477,6 +485,7 @@ export function SequenceSavedTrackViews({
         ))}
       </ul>
       {workspaceRoot &&
+        !indexedViewer &&
         reference.kind !== 'indexed-sequence' &&
         !archived &&
         !pinnedProject &&

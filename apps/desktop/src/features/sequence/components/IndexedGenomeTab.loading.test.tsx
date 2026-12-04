@@ -20,7 +20,8 @@ import {
   resetIndexedLiveViewportForTests,
   waitForIndexedLiveViewport,
 } from '../indexed-live-viewport';
-import { IndexedGenomeTab } from './IndexedGenomeTab';
+import { IndexedGenomeTab as IndexedGenomeViewerTab } from './IndexedGenomeTab';
+import { isIndexedViewerTab } from '../../canvas/tab-document-session';
 import { computeLoadPhase } from './indexed-genome-load-phase';
 
 const {
@@ -221,6 +222,11 @@ function createDeferred<T>(): Deferred<T> {
     reject = rej;
   });
   return { promise, resolve, reject };
+}
+
+function IndexedGenomeTab({ tab, isActive }: { tab: Tab; isActive?: boolean }) {
+  if (!isIndexedViewerTab(tab)) throw new Error('Expected a resolved indexed reference in this fixture.');
+  return <IndexedGenomeViewerTab tab={tab} isActive={isActive} />;
 }
 
 function resetCanvasStore(tab: Tab): void {

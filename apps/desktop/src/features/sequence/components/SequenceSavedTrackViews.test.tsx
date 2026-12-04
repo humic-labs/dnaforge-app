@@ -135,3 +135,27 @@ it('links an existing view to the active sequence without changing its reference
   });
   expect(f.edit).toHaveBeenCalledWith(existing, { type: 'link', sequenceId: 'current' });
 });
+
+it('opens associations for a directly indexed project file using its catalog identity', async () => {
+  const existing = view('Coverage', 'catalog-file', 'explicit');
+  f.list.mockResolvedValue({ views: [existing], errors: [] });
+  render(
+    <SequenceSavedTrackViews
+      indexedViewer="project-file"
+      reference={{ kind: 'catalog-sequence', entityId: 'catalog-file' }}
+      referenceName="Chromosome"
+      referencePath="/p/chromosome.fa"
+      readOnly={false}
+      length={2000000}
+      workspaceRoot="/p"
+      tabId="viewer-tab"
+    />
+  );
+  const associated = await screen.findByRole('button', { name: /^Coverage/ });
+  expect(screen.getByRole('button', { name: 'Link existing view' })).toBeEnabled();
+  await act(async () => {
+    fireEvent.click(associated);
+  });
+  expect(f.open).toHaveBeenCalledWith(existing.path);
+  expect(f.loadHistory).not.toHaveBeenCalled();
+});

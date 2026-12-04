@@ -1,3 +1,13 @@
+import {
+  finishGenomeViewFileOpen,
+  pendingGenomeViewFileOpen,
+  requestGenomeViewFileOpen,
+} from './public/genome-view-open-request';
+import { openSavedTrackView } from './open-track-view';
+import { fileBackedTabPath } from '../canvas/oversize-scan';
+import { trackViewFixture } from '../../shared/track-view-fixture';
+import { validateTrackViewDocument } from '../../shared/track-view';
+import { migratePersistedCanvasState } from '../canvas/store';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -264,6 +274,111 @@ describe('openAssembly  assembly entity open path)', () => {
     expect(useCanvasStore.getState().panels.main.activeTabId).toBe(second);
   });
 
+  it.each(['sequence', 'indexed'] as const)(
+    'resolves a pending file to its actual %s reference in the same tab',
+    async (family) => {
+      const template = trackViewFixture();
+      const reference = { kind: 'catalog-sequence' as const, entityId: 'grch38' };
+      const document = validateTrackViewDocument({
+        ...template,
+        reference: { ...(template.reference as object), assemblyId: 'grch38' },
+        ...(family === 'sequence' && {
+          sequenceView: {
+            reference,
+            presentation: {},
+            attachments: [],
+            layout: { version: 1, rows: [], tracks: {} },
+          },
+        }),
+      });
+      const savedView = {
+        document,
+        path: '/project/view.json',
+        workspaceRoot: '/project',
+        revision: 'a'.repeat(64),
+      };
+      const request = requestGenomeViewFileOpen(savedView.path);
+      const intoTabId = pendingGenomeViewFileOpen()!.tabId;
+      try {
+        const pending = tabsOf().find((tab) => tab.id === intoTabId)!;
+        expect(pending.type).toBe('file');
+        expect(pending.sequenceDocument).toBeUndefined();
+        expect(fileBackedTabPath(pending)).toBeNull();
+        const id =
+          family === 'sequence'
+            ? await openSavedTrackView(savedView, { intoTabId })
+            : await openAssembly(grch38(), {
+                savedView,
+                intoTabId,
+                viewEntity: { id: document.id, name: document.name },
+              });
+        expect(id).toBe(intoTabId);
+        expect(tabsOf()).toHaveLength(1);
+        expect(tabsOf()[0].sequenceDocument).toEqual(
+          family === 'sequence' ? reference : { kind: 'indexed-sequence', documentId: 'grch38' }
+        );
+        expect(tabsOf()[0].openingTrackViewPath).toBeUndefined();
+        finishGenomeViewFileOpen(id);
+        await expect(request).resolves.toBe(intoTabId);
+      } finally {
+        finishGenomeViewFileOpen(null);
+      }
+    }
+  );
+
+  it('keeps copied layouts independent across projects and restores their common reference identity', async () => {
+    const template = trackViewFixture();
+    const document = validateTrackViewDocument({
+      ...template,
+      reference: { ...(template.reference as object), assemblyId: 'grch38' },
+    });
+    const copies = ['/one', '/two'].map((workspaceRoot) => ({
+      workspaceRoot,
+      path: workspaceRoot + '/view.json',
+      document,
+      revision: 'a'.repeat(64),
+    }));
+    const ids = [];
+    for (const savedView of copies)
+      ids.push(
+        await openAssembly(grch38(), {
+          savedView,
+          viewEntity: { id: document.id, name: document.name },
+        })
+      );
+    expect(new Set(ids).size).toBe(2);
+    const state = useCanvasStore.getState();
+    const tabs = tabsOf();
+    expect(tabs[0].entityId).not.toBe(tabs[1].entityId);
+    expect(tabs.map((t) => t.sequenceDocument)).toEqual(
+      copies.map(() => ({ kind: 'indexed-sequence', documentId: 'grch38' }))
+    );
+    const oldTabs = tabs.map((tab) => ({
+      ...tab,
+      entityId: document.id,
+      sequenceDocument: { kind: 'indexed-sequence', documentId: document.id },
+    }));
+    const restored = migratePersistedCanvasState(
+      { ...state, panels: { main: { ...state.panels.main, tabs: oldTabs } } },
+      8
+    );
+    expect(restored.panels.main.tabs.map((t) => [t.entityId, t.sequenceDocument])).toEqual(
+      tabs.map((t) => [t.entityId, t.sequenceDocument])
+    );
+  });
+
+  it('removes the indexed session when the tab is reused for an ordinary sequence', async () => {
+    const id = await openAssembly(grch38());
+    const sequenceDocument = { kind: 'catalog-sequence' as const, entityId: 'sample' };
+    useCanvasStore.getState().retargetTab('main', id!, { type: 'sequence', sequenceDocument }, {});
+    const tab = tabsOf().find((t) => t.id === id);
+    expect(tab?.entityId).toBe('sample');
+    expect(tab?.sequenceDocument).toEqual(sequenceDocument);
+    expect(tab?.indexedGenome).toBeUndefined();
+    expect(tab?.indexedViewInstanceId).toBeUndefined();
+    expect(tab?.trackView).toBeUndefined();
+  });
+
   it('opens one sequence tab carrying the full 24-chromosome assembly at scope:all', async () => {
     const tabId = await openAssembly(grch38());
     expect(tabId).toBeTruthy();
@@ -273,7 +388,7 @@ describe('openAssembly  assembly entity open path)', () => {
     expect(tab.isDirty).toBe(true);
     expect(tab.sequenceDocument).toEqual({
       kind: 'indexed-sequence',
-      documentId: tab.entityId,
+      documentId: 'grch38',
     });
     expect(tab.label).toBe('GRCh38 (human)');
     expect(tab.loadStatus).toBe('indexed-pending');
@@ -1030,7 +1145,6 @@ describe('openAssembly  assembly entity open path)', () => {
         dataTracks: [UCSC_TRACK],
         bamTracks: [BAM_TRACK],
         signalReadPileupViews: [SIGNAL_READ_VIEW],
-        annotationTrackTypes: ['gene', 'mRNA'],
         indexedViewport: { start0: 120, end0: 420 },
         command: restoreCommand,
       },
@@ -1044,7 +1158,7 @@ describe('openAssembly  assembly entity open path)', () => {
         dataTracks: [UCSC_TRACK],
         bamTracks: [BAM_TRACK],
         signalReadPileupViews: [SIGNAL_READ_VIEW],
-        assemblyAnnotationTrackTypes: ['gene', 'mRNA'],
+        assemblyAnnotationTrackTypes: ['enhancer', 'lnc_RNA', 'mRNA'],
       },
       viewState: {
         indexedViewport: { start0: 120, end0: 420 },

@@ -142,6 +142,8 @@ export type TabLoadStatus =
   | 'indexed-error';
 
 export interface Tab {
+  indexedViewInstanceId?: string;
+  indexedReferenceRebind?: { savedReferenceId: string; admittedReferenceId: string };
   trackView?: SavedTrackView;
 
   openingTrackViewPath?: string;

@@ -26,6 +26,8 @@ import {
   type IndexedGenomeDataTrackState,
   type IndexedGenomeScope,
   type IndexedGenomeTabState,
+  type IndexedGenomeViewState,
+  type IndexedGenomeReferenceState,
   type IndexedGenomeViewRestoreCommand,
   type IndexedGenomeInitialAnnotationMapperPolicy,
 } from '../../shared/indexed-genome';
@@ -38,11 +40,16 @@ import {
 } from './prepareAssemblyAnnotationProductSet';
 import { INDEXED_ANNOTATION_COLOR_BASIS_THEME } from '@waypoint/genome-renderer/pure';
 
+import type { SavedTrackView } from '../../shared/track-view';
+import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
+
 export interface OpenAssemblyOptions {
+  savedView?: SavedTrackView;
+  indexedReferenceRebind?: import('../canvas/types').Tab['indexedReferenceRebind'];
   placement?: OpenStrategy;
   intoTabId?: string;
   viewEntity?: { id: string; name: string };
-  validateReference?: (reference: IndexedGenomeTabState) => void;
+  validateReference?: (reference: Readonly<IndexedGenomeReferenceState>) => string | void;
   initialAnnotationMapperPolicy?: IndexedGenomeInitialAnnotationMapperPolicy;
   annotationThemeMode?: 'light' | 'dark';
   onProgress?: (progress: OpenAssemblyProgress) => void;
@@ -52,19 +59,18 @@ export interface OpenAssemblyOptions {
 }
 
 export interface OpenAssemblyViewRestore {
-  readonly sequenceDataLayers?: IndexedGenomeTabState['sequenceDataLayers'];
-  readonly contactProjection?: IndexedGenomeTabState['contactProjection'];
-  readonly comparisonProjection?: IndexedGenomeTabState['comparisonProjection'];
-  readonly bamTracks?: IndexedGenomeTabState['bamTracks'];
-  readonly signalReadPileupViews?: IndexedGenomeTabState['signalReadPileupViews'];
-  readonly variantSource?: IndexedGenomeTabState['variantSource'];
+  readonly sequenceDataLayers?: IndexedGenomeViewState['sequenceDataLayers'];
+  readonly contactProjection?: IndexedGenomeViewState['contactProjection'];
+  readonly comparisonProjection?: IndexedGenomeViewState['comparisonProjection'];
+  readonly bamTracks?: IndexedGenomeViewState['bamTracks'];
+  readonly signalReadPileupViews?: IndexedGenomeViewState['signalReadPileupViews'];
+  readonly variantSource?: IndexedGenomeViewState['variantSource'];
   readonly scope: IndexedGenomeScope;
   readonly dataTracks: ReadonlyArray<IndexedGenomeDataTrackState>;
-  readonly annotationTrackTypes: ReadonlyArray<string>;
   readonly indexedViewport: Readonly<{ start0: number; end0: number }>;
   readonly command: IndexedGenomeViewRestoreCommand;
-  readonly primerBindings?: IndexedGenomeTabState['primerBindings'];
-  readonly userAnnotations?: IndexedGenomeTabState['userAnnotations'];
+  readonly primerBindings?: IndexedGenomeViewState['primerBindings'];
+  readonly userAnnotations?: IndexedGenomeViewState['userAnnotations'];
 }
 
 export type OpenAssemblyProgressPhase =
@@ -171,24 +177,24 @@ async function resolvePreparedReferenceSourceReadiness(args: {
 }
 
 function buildOpenAssemblyIndexedGenomeFields(args: {
-  retainedViewState: Partial<IndexedGenomeTabState>;
+  retainedViewState: IndexedGenomeViewState;
   anchorSource: string;
   activeProductWorkspaceRoot: string;
-  catalogAnchor: { chrom: string; manifest: IndexedGenomeTabState['manifest'] };
+  catalogAnchor: { chrom: string; manifest: IndexedGenomeReferenceState['manifest'] };
   assembly: ReturnType<typeof buildGenomeAssembly>;
   sourceReady: boolean;
   productAdmission: {
-    annotationProductsReadiness: IndexedGenomeTabState['assemblyAnnotationProductsReadiness'];
-    searchReadiness: IndexedGenomeTabState['assemblySearchReadiness'];
-    searchSource?: IndexedGenomeTabState['assemblySearchSource'];
-    generation?: IndexedGenomeTabState['assemblyAssetGeneration'];
+    annotationProductsReadiness: IndexedGenomeReferenceState['assemblyAnnotationProductsReadiness'];
+    searchReadiness: IndexedGenomeReferenceState['assemblySearchReadiness'];
+    searchSource?: IndexedGenomeReferenceState['assemblySearchSource'];
+    generation?: IndexedGenomeReferenceState['assemblyAssetGeneration'];
     trackTypes?: readonly string[];
   };
   assemblyAssetGenerationsByTheme: AssemblyReferenceAssetGenerationByThemeV1 | undefined;
   usingPortableProductAdmission: boolean;
   portableBundleFingerprint?: string;
-  referenceIdentity?: IndexedGenomeTabState['assemblyReferenceIdentity'];
-  referenceVersionHistory?: IndexedGenomeTabState['assemblyReferenceVersionHistory'];
+  referenceIdentity?: IndexedGenomeReferenceState['assemblyReferenceIdentity'];
+  referenceVersionHistory?: IndexedGenomeReferenceState['assemblyReferenceVersionHistory'];
   restoreView?: OpenAssemblyViewRestore;
 }): IndexedGenomeTabState {
   const { retainedViewState, productAdmission } = args;
@@ -217,11 +223,9 @@ function buildOpenAssemblyIndexedGenomeFields(args: {
     ...(args.usingPortableProductAdmission
       ? { assemblyPortableBundleFingerprint: args.portableBundleFingerprint! }
       : {}),
-    ...(args.restoreView
-      ? { assemblyAnnotationTrackTypes: [...args.restoreView.annotationTrackTypes] }
-      : productAdmission.trackTypes
-        ? { assemblyAnnotationTrackTypes: [...productAdmission.trackTypes] }
-        : {}),
+    ...(productAdmission.trackTypes
+      ? { assemblyAnnotationTrackTypes: [...productAdmission.trackTypes] }
+      : {}),
     ...(args.restoreView
       ? {
           scope: { ...args.restoreView.scope },
@@ -342,8 +346,11 @@ function mountOpenAssemblyTab(args: {
   initialAnnotationMapperPolicy: IndexedGenomeInitialAnnotationMapperPolicy;
   indexedGenome: IndexedGenomeTabState;
 }): string | null {
-  args.options.validateReference?.(args.indexedGenome);
+  const notice = args.options.validateReference?.(args.indexedGenome);
+  if (notice) args.indexedGenome.referenceAnnotationUpdateNotice = notice;
   const assemblyEntityId = args.assemblyEntityId;
+  const referenceId = args.indexedGenome.assembly!.assemblyId;
+  const indexedReferenceRebind = args.options.indexedReferenceRebind;
   const currentExistingTab = Object.values(useCanvasStore.getState().panels)
     .flatMap((panel) => panel.tabs)
     .find((tab) =>
@@ -378,8 +385,11 @@ function mountOpenAssemblyTab(args: {
           {
             type: 'sequence',
             entityId: assemblyEntityId,
+            indexedViewInstanceId: assemblyEntityId,
+            trackView: args.options.savedView,
+            indexedReferenceRebind,
             label: args.options.viewEntity?.name ?? args.entryName,
-            sequenceDocument: { kind: 'indexed-sequence', documentId: assemblyEntityId },
+            sequenceDocument: { kind: 'indexed-sequence', documentId: referenceId },
           },
           args.options.placement
         );
@@ -402,6 +412,12 @@ function mountOpenAssemblyTab(args: {
           ? (currentTab.initialAnnotationMapperPolicy ?? args.initialAnnotationMapperPolicy)
           : args.initialAnnotationMapperPolicy;
       const updates: import('../canvas/types').TabUpdates = {
+        indexedViewInstanceId: assemblyEntityId,
+        openingTrackViewPath: undefined,
+        ...(args.options.savedView && {
+          trackView: args.options.savedView,
+          indexedReferenceRebind,
+        }),
         loadStatus: 'indexed-pending',
         initialAnnotationMapperPolicy: { ...annotationPolicy },
         indexedGenome: args.indexedGenome,
@@ -436,7 +452,7 @@ function mountOpenAssemblyTab(args: {
           tabId,
           {
             type: 'sequence',
-            sequenceDocument: { kind: 'indexed-sequence', documentId: assemblyEntityId },
+            sequenceDocument: { kind: 'indexed-sequence', documentId: referenceId },
           },
           { ...updates, label: args.options.viewEntity?.name ?? args.entryName }
         );
@@ -455,6 +471,7 @@ export async function openAssembly(
 ): Promise<string | null> {
   reportOpenAssemblyProgress(options.onProgress, 'validating-reference');
   const assemblyEntityId =
+    (options.savedView && savedSequenceViewTabId(options.savedView)) ??
     options.viewEntity?.id ??
     (options.refreshExistingTabOnly ? `assembly:${entry.id}` : `track-view-${crypto.randomUUID()}`);
   const initialExistingTab = Object.values(useCanvasStore.getState().panels)
@@ -640,34 +657,21 @@ export async function openAssembly(
 }
 
 function retainViewStateAcrossAssemblyRefresh(
-  current: IndexedGenomeTabState | undefined
-): Partial<IndexedGenomeTabState> {
+  current: IndexedGenomeViewState | undefined
+): IndexedGenomeViewState {
   if (!current) return {};
-  const {
-    sourcePath: _sourcePath,
-    workspaceRoot: _workspaceRoot,
-    sourceSizeBytes: _sourceSizeBytes,
-    sourceMtimeMs: _sourceMtimeMs,
-    sourceCtimeMs: _sourceCtimeMs,
-    sourceExt: _sourceExt,
-    chrom: _chrom,
-    outputDir: _outputDir,
-    manifest: _manifest,
-    metadata: _metadata,
-    indexedAt: _indexedAt,
-    error: _error,
-    assembly: _assembly,
-    assemblySearchSource: _assemblySearchSource,
-    assemblyAssetGeneration: _assemblyAssetGeneration,
-    assemblyAssetGenerationsByTheme: _assemblyAssetGenerationsByTheme,
-    assemblyPortableBundleFingerprint: _assemblyPortableBundleFingerprint,
-    assemblyReferenceIdentity: _assemblyReferenceIdentity,
-    assemblyReferenceVersionHistory: _assemblyReferenceVersionHistory,
-    assemblyAnnotationTrackTypes: _assemblyAnnotationTrackTypes,
-    assemblySourceReadiness: _assemblySourceReadiness,
-    assemblyAnnotationProductsReadiness: _assemblyAnnotationProductsReadiness,
-    assemblySearchReadiness: _assemblySearchReadiness,
-    ...viewState
-  } = current;
-  return viewState;
+  return {
+    sequenceDataLayers: current.sequenceDataLayers,
+    contactProjection: current.contactProjection,
+    comparisonProjection: current.comparisonProjection,
+    referenceAnnotationUpdateNotice: current.referenceAnnotationUpdateNotice,
+    scope: current.scope,
+    bamTracks: current.bamTracks,
+    dataTracks: current.dataTracks,
+    signalReadPileupViews: current.signalReadPileupViews,
+    ucscTracks: current.ucscTracks,
+    variantSource: current.variantSource,
+    userAnnotations: current.userAnnotations,
+    primerBindings: current.primerBindings,
+  };
 }

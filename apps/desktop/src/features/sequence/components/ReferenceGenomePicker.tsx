@@ -1,3 +1,4 @@
+import { savedSequenceViewTabId } from '../../../shared/sequence-track-view-identity';
 import {
   usePresentationOverlay,
   usePresentationScope,
@@ -1148,14 +1149,32 @@ export function ReferenceGenomePicker({
         visibleAnnotationTrackIds,
         orderedAnnotationTrackIds: [...annotation.orderedTrackIds],
       };
+      const mountedView =
+        managedView &&
+        Object.values(useCanvasStore.getState().panels)
+          .flatMap((panel) => panel.tabs)
+          .find((tab) => tab.entityId === savedSequenceViewTabId(managedView));
+      if (mountedView?.isDirty)
+        throw new Error('Save or discard the open edits before reloading the changed view.');
+      const destinationId =
+        mountedView?.id ?? (backgroundFileOpen ? pendingGenomeViewFileOpen()?.tabId : undefined);
       const placementOptions = {
-        ...(backgroundFileOpen && pendingGenomeViewFileOpen()?.tabId
-          ? { intoTabId: pendingGenomeViewFileOpen()!.tabId }
-          : {}),
+        ...(destinationId ? { intoTabId: destinationId } : {}),
         ...(pendingGenomeViewFileOpen()?.placement
           ? { placement: pendingGenomeViewFileOpen()!.placement }
           : {}),
-        commitGuard: () => isCurrentPortableViewOperation(operationId),
+        commitGuard: () =>
+          isCurrentPortableViewOperation(operationId) &&
+          (!mountedView ||
+            Object.values(useCanvasStore.getState().panels).some((panel) =>
+              panel.tabs.some(
+                (tab) =>
+                  tab.id === mountedView.id &&
+                  !tab.isDirty &&
+                  tab.entityId === mountedView.entityId &&
+                  tab.trackView?.revision === mountedView.trackView?.revision
+              )
+            )),
       };
       const tabId = useManagedReferenceAdmission
         ? await openSavedTrackView(
@@ -1174,8 +1193,15 @@ export function ReferenceGenomePicker({
             ...placementOptions,
             ...(managedView
               ? {
+                  savedView: managedView,
+                  indexedReferenceRebind: reboundReference
+                    ? {
+                        savedReferenceId: managedView.document.reference.assemblyId,
+                        admittedReferenceId: assembly.assemblyId,
+                      }
+                    : undefined,
                   viewEntity: {
-                    id: managedView.document.id,
+                    id: savedSequenceViewTabId(managedView),
                     name: managedView.document.name,
                   },
                   validateReference: (state: Parameters<typeof assertTrackViewReference>[1]) =>
@@ -1201,7 +1227,6 @@ export function ReferenceGenomePicker({
               ...(restoredTracks.variantSource
                 ? { variantSource: restoredTracks.variantSource }
                 : {}),
-              annotationTrackTypes,
               indexedViewport: {
                 start0: restoredViewport.globalStart0,
                 end0: restoredViewport.globalEnd0,
@@ -1321,16 +1346,44 @@ export function ReferenceGenomePicker({
         if (!selected) return;
         let managedView = selected.kind === 'track-view' ? selected.saved : undefined;
         if (managedView) {
-          const managedViewId = managedView.document.id;
+          const managedViewId = savedSequenceViewTabId(managedView);
           const existing = Object.entries(useCanvasStore.getState().panels)
             .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
-            .find(({ tab }) => tab.entityId === managedViewId);
-          if (existing) {
+            .find(
+              ({ tab }) =>
+                tab.entityId === managedViewId && tab.trackView?.path === managedView?.path
+            );
+          if (
+            existing &&
+            existing.tab.trackView?.revision !== managedView.revision &&
+            existing.tab.isDirty
+          )
+            throw new Error(
+              'This saved view changed on disk. Save or discard the open edits before reloading.'
+            );
+          if (existing && existing.tab.trackView?.revision === managedView.revision) {
             if (activation.isCurrent()) {
               useCanvasStore.getState().setActiveTab(existing.panelId, existing.tab.id);
               useCanvasStore.getState().focusPanel(existing.panelId);
             }
             finishBackgroundFileOpen(existing.tab.id);
+            completePortableViewOpen();
+            return;
+          }
+          if (existing && !managedView.document.portableReference) {
+            const tabId = await openSavedTrackView(managedView, {
+              intoTabId: existing.tab.id,
+              commitGuard: () =>
+                isCurrentPortableViewOperation(operationId) &&
+                !!useCanvasStore
+                  .getState()
+                  .panels[
+                    existing.panelId
+                  ]?.tabs.some((t) => t.id === existing.tab.id && !t.isDirty && t.trackView?.revision === existing.tab.trackView?.revision),
+            });
+            if (activation.isCurrent())
+              useCanvasStore.getState().setActiveTab(existing.panelId, tabId);
+            finishBackgroundFileOpen(tabId);
             completePortableViewOpen();
             return;
           }

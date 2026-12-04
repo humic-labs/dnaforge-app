@@ -1012,7 +1012,6 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         scope: { kind: 'locus', chrom: 'chr1', start: 120, end: 420 },
         dataTracks: [],
         indexedViewport: { start0: 120, end0: 420 },
-        annotationTrackTypes: ['gene', 'mRNA'],
         command: {
           viewport: { kind: 'locus', chrom: 'chr1', start0: 120, end0: 420 },
           annotationPolicy: { isoformMode: 'expanded', laneLimit: 12 },
@@ -1078,7 +1077,6 @@ describe('ReferenceGenomePicker — assemblies section', () => {
             validateReference: expect.any(Function),
             restoreView: expect.objectContaining({
               indexedViewport: saved.document.viewport,
-              annotationTrackTypes: ['gene', 'exon'],
               command: expect.objectContaining({
                 visibleAnnotationTrackIds: ['gene'],
                 orderedAnnotationTrackIds: ['gene', 'exon'],

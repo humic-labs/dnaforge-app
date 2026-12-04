@@ -68,10 +68,11 @@ function loadingTab() {
   expect(panel.tabs).toHaveLength(1);
   expect(panel.activeTabId).toBe(panel.tabs[0].id);
   expect(panel.tabs[0]).toMatchObject({
-    type: 'sequence',
+    type: 'file',
     label: 'Instant genes',
     loadStatus: 'pending',
   });
+  expect(panel.tabs[0].sequenceDocument).toBeUndefined();
   return panel.tabs[0].id;
 }
 

@@ -1,6 +1,6 @@
 import { SequenceSavedTrackViews } from './SequenceSavedTrackViews';
 import { toOptionalUserMessage } from '@waypoint/user-messages';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { RestrictionEnzymeDropdown } from '@waypoint/ui-components';
 
@@ -44,7 +44,7 @@ export function useIndexedGenomeTools({
   openPrimerDocument,
 }: {
   scopeKey: string;
-  trackViewTab?: { id: string; referenceName: string };
+  trackViewTab?: ComponentProps<typeof SequenceSavedTrackViews>;
   structureEntityId: string;
   viewport: Readonly<{ start: number; end: number }> | null;
   selection: IndexedPrimerSelection | null;
@@ -171,7 +171,9 @@ export function useIndexedGenomeTools({
   const toolRail = (
     <SequenceToolbarSidebar
       tools={INDEXED_TOOLS}
-      onOpenSavedTrackViews={trackViewTab ? () => drawer.toggleDrawer('saved-track-views') : undefined}
+      onOpenSavedTrackViews={
+        trackViewTab ? () => drawer.toggleDrawer('saved-track-views') : undefined
+      }
       isSavedTrackViewsOpen={drawer.activeDrawer === 'saved-track-views'}
       config={config}
       onConfigChange={handleConfigChange}
@@ -189,50 +191,51 @@ export function useIndexedGenomeTools({
     />
   );
 
-  const drawerSlot = drawer.activeDrawer === 'saved-track-views' && trackViewTab ? (
-    <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
-      <SequenceSavedTrackViews key={scopeKey} reference={{kind:'indexed-sequence', documentId:scopeKey}} referencePath="" readOnly={false} referenceName={trackViewTab.referenceName} length={0} tabId={trackViewTab.id} workspaceRoot={primerWorkspaceRoot ?? undefined} />
-    </SequenceDrawer>
-  ) : primersDrawerOpen ? (
-    <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
-      {primers.drawerContent}
-    </SequenceDrawer>
-  ) : structureDrawerOpen ? (
-    <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
-      <StructureDrawerContent onCloseDrawer={drawer.closeDrawer} />
-    </SequenceDrawer>
-  ) : enzymeDrawerOpen ? (
-    <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
-      <div data-testid="restriction-enzymes-drawer" className="flex h-full flex-col bg-bg">
-        <RestrictionEnzymeDropdown
-          availableEnzymes={cutSitesState.availableEnzymes}
-          activeEnzymes={cutSitesState.activeEnzymes}
-          sequence={availability.kind === 'ready' ? cut.scannedBases : ''}
-          activeCutSites={cutSitesState.cutSites}
-          activeCutSitePhase={cutSitesState.scanPhase}
-          enzymeCutCounts={cutSitesState.enzymeCutCounts}
-          enzymeCutCountPhase={cutSitesState.enzymeCutCountPhase}
-          enzymeCutCountLimit={cutSitesState.enzymeCutCountLimit}
-          vendor={cutSitesState.vendor}
-          cutterFilter={cutSitesState.cutterFilter}
-          onAddEnzyme={cutSitesActions.addEnzyme}
-          onRemoveEnzyme={cutSitesActions.removeEnzyme}
-          onClearEnzymes={cutSitesActions.clearAllEnzymes}
-          onVendorChange={cutSitesActions.setVendor}
-          onCutterFilterChange={cutSitesActions.setCutterFilter}
-          onClose={drawer.closeDrawer}
-          isLoading={cutSitesState.isLoading}
-          disableClickOutside
-          layout="embedded"
-          onPositionClick={handlePositionClick}
-          scope={{
-            note: enzymeDrawerScopeNote(availability),
-            positionOffset: scannedWindow?.start0 ?? 0,
-          }}
-        />
-      </div>
-    </SequenceDrawer>
-  ) : null;
+  const drawerSlot =
+    drawer.activeDrawer === 'saved-track-views' && trackViewTab ? (
+      <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
+        <SequenceSavedTrackViews key={trackViewTab.tabId} {...trackViewTab} />
+      </SequenceDrawer>
+    ) : primersDrawerOpen ? (
+      <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
+        {primers.drawerContent}
+      </SequenceDrawer>
+    ) : structureDrawerOpen ? (
+      <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
+        <StructureDrawerContent onCloseDrawer={drawer.closeDrawer} />
+      </SequenceDrawer>
+    ) : enzymeDrawerOpen ? (
+      <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
+        <div data-testid="restriction-enzymes-drawer" className="flex h-full flex-col bg-bg">
+          <RestrictionEnzymeDropdown
+            availableEnzymes={cutSitesState.availableEnzymes}
+            activeEnzymes={cutSitesState.activeEnzymes}
+            sequence={availability.kind === 'ready' ? cut.scannedBases : ''}
+            activeCutSites={cutSitesState.cutSites}
+            activeCutSitePhase={cutSitesState.scanPhase}
+            enzymeCutCounts={cutSitesState.enzymeCutCounts}
+            enzymeCutCountPhase={cutSitesState.enzymeCutCountPhase}
+            enzymeCutCountLimit={cutSitesState.enzymeCutCountLimit}
+            vendor={cutSitesState.vendor}
+            cutterFilter={cutSitesState.cutterFilter}
+            onAddEnzyme={cutSitesActions.addEnzyme}
+            onRemoveEnzyme={cutSitesActions.removeEnzyme}
+            onClearEnzymes={cutSitesActions.clearAllEnzymes}
+            onVendorChange={cutSitesActions.setVendor}
+            onCutterFilterChange={cutSitesActions.setCutterFilter}
+            onClose={drawer.closeDrawer}
+            isLoading={cutSitesState.isLoading}
+            disableClickOutside
+            layout="embedded"
+            onPositionClick={handlePositionClick}
+            scope={{
+              note: enzymeDrawerScopeNote(availability),
+              positionOffset: scannedWindow?.start0 ?? 0,
+            }}
+          />
+        </div>
+      </SequenceDrawer>
+    ) : null;
 
   const visiblePrimers = useMemo(
     () =>

@@ -1,3 +1,4 @@
+import { findWorkspaceRootForPath } from '../../../db/workspace-catalog';
 import { useIndexedTrackPresentation } from '../use-indexed-track-presentation';
 import { useIndexedSequenceDataLayers } from '../data-layers/useIndexedSequenceDataLayers';
 import { useComparisonProjectionSource } from './useComparisonProjectionSource';
@@ -30,6 +31,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { Tab } from '../../canvas/types';
+import type { IndexedViewerTab } from '../../canvas/tab-document-session';
 import { useCanvasStore } from '../../canvas/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { useToastStore } from '../../../stores/toast-store';
@@ -178,7 +180,7 @@ import type { PrimerArtifactLocation } from '../primer-menu-actions';
 const NO_PRIMER_BINDINGS: readonly IndexedGenomePrimerBinding[] = [];
 
 interface IndexedGenomeTabProps {
-  tab: Tab;
+  tab: IndexedViewerTab;
   isActive?: boolean;
 }
 
@@ -526,7 +528,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
           viewEntity: { id: tab.entityId, name: tab.label },
           ...(tab.trackView
             ? {
-                validateReference: (state: IndexedGenomeTabState) =>
+                validateReference: (state) =>
                   assertTrackViewReference(tab.trackView!.document, state),
               }
             : {}),
@@ -537,7 +539,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
         }
         const refreshedState = Object.values(useCanvasStore.getState().panels)
           .flatMap((panel) => panel.tabs)
-          .find((candidate) => candidate.entityId === tab.entityId)?.indexedGenome;
+          .find((candidate) => candidate.id === refreshedTabId)?.indexedGenome;
         if (refreshedState) {
           latestAdmittedAssemblyProductRef.current =
             preparedAssemblyProductFromAdmittedTabState(refreshedState);
@@ -819,7 +821,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     indexedStateRef.current = next;
     setIndexedState(next);
   }, [externallyAttachedVariantSource]);
-  const genomeOpenSourcePath = indexedState?.sourcePath ?? tab.entityId;
+  const genomeOpenSourcePath = indexedState?.sourcePath ?? tab.indexedGenome.sourcePath;
   const viewerPresentationOwnerKey = assembly?.assemblyId
     ? `assembly:${assembly.assemblyId}`
     : genomeOpenSourcePath;
@@ -2574,7 +2576,21 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     [openInFocusedPanel]
   );
   const indexedTools = useIndexedGenomeTools({
-    trackViewTab: assembly ? {id:tab.id, referenceName:assembly.displayName} : undefined,
+    trackViewTab: tab.sequenceDocument
+      ? {
+          indexedViewer: assembly ? 'prepared-assembly' : 'project-file',
+          reference: tab.sequenceDocument,
+          referencePath: genomeOpenSourcePath,
+          referenceName: assembly?.displayName ?? fileName,
+          length,
+          readOnly: Boolean(tab.readOnly),
+          tabId: tab.id,
+          workspaceRoot:
+            tab.trackView?.workspaceRoot ??
+            (assembly ? primerWorkspaceRoot : findWorkspaceRootForPath(workspaceFolders, genomeOpenSourcePath)) ??
+            undefined,
+        }
+      : undefined,
     scopeKey: assembly?.assemblyId ?? indexedState?.sourcePath ?? tab.id,
     structureEntityId: `indexed-genome:${tab.id}`,
     viewport: liveViewportRange,

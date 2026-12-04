@@ -32,7 +32,7 @@ import {
 } from '../utils/alignment-history-persist';
 import { debugLog, debugWarn } from '../../../utils/debug-log';
 import { withAlignmentHistoryAccess } from '../utils/alignment-history-access';
-import { generateId, resolveSessionViewPreferences, prefsKey } from '../utils/helpers';
+import { resolveSessionViewPreferences, prefsKey } from '../utils/helpers';
 import {
   computePairwiseQueryId,
   computePairwiseSessionSubjectId,
@@ -584,7 +584,7 @@ export const useVerificationStore = create<VerificationStore>()(
             );
           }
 
-          const sessionId = input.id ?? generateId();
+          const sessionId = input.id ?? crypto.randomUUID();
           if (get().verificationState[documentId]?.sessions.some((s) => s.id === sessionId))
             throw new Error('An alignment session already has this ID.');
           const now = new Date().toISOString();

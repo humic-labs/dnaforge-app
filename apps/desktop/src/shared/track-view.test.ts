@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createIndexedBbiTrackId } from '@waypoint/genome-data';
 import {
   parseTrackViewDocument,
+  getSavedTrackViewState,
   serializeTrackViewDocument,
   TRACK_VIEW_SCHEMA,
   TRACK_VIEW_SCHEMA_V2,
@@ -95,6 +96,20 @@ describe('native saved Track view document', () => {
       bundleFingerprint: 'c'.repeat(64),
     };
     const view = { ...base, reference, portableReference };
+    const indexed = parseTrackViewDocument(JSON.stringify(view));
+    const duplicatedOwner = {
+      ...view,
+      schema: 'dnaforge.track-view.v4',
+      state: getSavedTrackViewState(indexed),
+      sequenceView: {
+        reference: { kind: 'catalog-sequence', entityId: reference.assemblyId },
+        attachments: [],
+        layout: { version: 1, rows: [], tracks: {} },
+      },
+    };
+    expect(() => parseTrackViewDocument(JSON.stringify(duplicatedOwner))).toThrow(
+      'cannot both own the view reference'
+    );
     expect(parseTrackViewDocument(serializeTrackViewDocument(view)).portableReference).toEqual(
       portableReference
     );

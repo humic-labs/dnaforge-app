@@ -1,3 +1,4 @@
+import { savedSequenceViewTabId } from '../shared/sequence-track-view-identity';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -146,9 +147,9 @@ function createTarget(kind: 'view' | 'file', panelId = 'main') {
     kind === 'view'
       ? {
           type: 'sequence',
-          entityId: document.id,
+          entityId: savedSequenceViewTabId(saved),
           label: labels.view,
-          sequenceDocument: { kind: 'indexed-sequence', documentId: document.id },
+          sequenceDocument: { kind: 'indexed-sequence', documentId: document.reference.assemblyId },
           trackView: saved,
           indexedGenome: { sourcePath: '/owner/reference.fa', sourceExt: 'fa', chrom: 'chr1' },
           loadStatus: 'loaded',

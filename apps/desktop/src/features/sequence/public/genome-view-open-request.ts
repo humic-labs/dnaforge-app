@@ -36,21 +36,13 @@ export function requestGenomeViewFileOpen(
     }
     finishGenomeViewFileOpen(null, pending.id);
   }
-  const existing = Object.entries(useCanvasStore.getState().panels)
-    .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
-    .find(({ tab }) => tab.trackView?.path === path && !tab.openingTrackViewPath);
-  if (existing) {
-    useCanvasStore.getState().setActiveTab(existing.panelId, existing.tab.id);
-    return Promise.resolve(existing.tab.id);
-  }
   const requestId = ++nextRequestId;
   const openingId = `track-view-opening-${requestId}`;
   const presentation = presentDocument(
     {
-      type: 'sequence',
+      type: 'file',
       entityId: openingId,
       label: stripDisplayExtension(label?.trim() || path.split(/[\\/]/).pop() || 'Saved view'),
-      sequenceDocument: { kind: 'indexed-sequence', documentId: openingId },
       loadStatus: 'pending',
       openingTrackViewPath: path,
     },

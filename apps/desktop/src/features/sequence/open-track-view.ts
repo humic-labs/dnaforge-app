@@ -1,7 +1,7 @@
 import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { projectSavedTrackView as indexedPresentation } from '../../shared/track-view';
 import { withUserMessage } from '@waypoint/user-messages';
-import type { IndexedGenomeTabState } from '../../shared/indexed-genome';
+import type { IndexedGenomeReferenceState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
 import { presentDocument } from '../canvas/present-document';
 import { useCanvasStore } from '../canvas/store';
@@ -29,7 +29,9 @@ function assertCurrentRequest(options: OpenTrackViewOptions): void {
     throw new Error('The opening request was cancelled.');
 }
 
-export function trackViewReference(state: IndexedGenomeTabState): TrackViewDocument['reference'] {
+export function trackViewReference(
+  state: Readonly<IndexedGenomeReferenceState>
+): TrackViewDocument['reference'] {
   const assembly = state.assembly;
   if (!assembly) throw new Error('A Track view must be built against a reference assembly.');
   return {
@@ -45,8 +47,8 @@ export function trackViewReference(state: IndexedGenomeTabState): TrackViewDocum
 
 export function assertTrackViewReference(
   document: TrackViewDocument,
-  state: IndexedGenomeTabState
-): void {
+  state: Readonly<IndexedGenomeReferenceState>
+): string | undefined {
   const current = trackViewReference(state);
   const saved = document.reference;
   const savedIdentity = savedReferenceContentIdentity(saved, state.assemblyReferenceVersionHistory);
@@ -60,7 +62,7 @@ export function assertTrackViewReference(
     const compatibility = referenceViewCompatibility(savedIdentity, contentIdentity);
     if (compatibility.compatible) {
       if (compatibility.annotationsUpdated) {
-        state.referenceAnnotationUpdateNotice = reconcileReferenceAnnotationTracks(
+        return reconcileReferenceAnnotationTracks(
           document.annotation,
           state.assemblyAnnotationTrackTypes ?? []
         ).notice;
@@ -102,6 +104,26 @@ export async function openTrackView(
         tab.trackView.workspaceRoot === saved.workspaceRoot &&
         (tab.trackView.path === saved.path || tab.trackView.path === saved.legacyPath)
     );
+  if (mounted && mounted.tab.trackView?.revision !== saved.revision) {
+    if (mounted.tab.isDirty)
+      throw new Error(
+        'This saved view changed on disk. Save or discard the open edits before reloading.'
+      );
+    const tabId = await openSavedTrackView(saved, {
+      ...options,
+      intoTabId: mounted.tab.id,
+      commitGuard: () =>
+        options.commitGuard?.() !== false &&
+        !!useCanvasStore
+          .getState()
+          .panels[
+            mounted.panelId
+          ]?.tabs.some((t) => t.id === mounted.tab.id && !t.isDirty && t.trackView?.revision === mounted.tab.trackView?.revision),
+    });
+    useCanvasStore.getState().setActiveTab(mounted.panelId, tabId);
+    useCanvasStore.getState().focusPanel(mounted.panelId);
+    return tabId;
+  }
   if (mounted) {
     useCanvasStore.getState().setActiveTab(mounted.panelId, mounted.tab.id);
     useCanvasStore.getState().focusPanel(mounted.panelId);
@@ -214,7 +236,8 @@ export async function openSavedTrackView(
     placement: options.placement,
     intoTabId: options.intoTabId,
     commitGuard: () => !options.signal?.aborted && options.commitGuard?.() !== false,
-    viewEntity: { id: document.id, name: document.name },
+    savedView: saved,
+    viewEntity: { id: savedSequenceViewTabId(saved), name: document.name },
     initialAnnotationMapperPolicy: document.annotation.policy,
     validateReference: (state) => assertTrackViewReference(document, state),
     restoreView: {
@@ -228,7 +251,6 @@ export async function openSavedTrackView(
       variantSource: document.variantSource,
       primerBindings: document.primerBindings,
       userAnnotations: document.userAnnotations,
-      annotationTrackTypes: annotation.orderedTrackIds,
       indexedViewport: document.viewport,
       command: {
         id: crypto.randomUUID(),

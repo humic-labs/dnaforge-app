@@ -1,3 +1,4 @@
+import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentLifecycle } from '../../shared/document-lifecycle';
 import { trackViewFixture } from '../../shared/track-view-fixture';
@@ -12,12 +13,13 @@ vi.mock('../../stores/toast-store', () => ({
 }));
 function open() {
   const document = validateTrackViewDocument(trackViewFixture());
+  const trackView = { document, revision: 'a'.repeat(64), path: '/project/view.json' };
   const tabId = useCanvasStore.getState().openTab('main', {
     type: 'sequence',
-    entityId: document.id,
+    entityId: savedSequenceViewTabId(trackView),
     label: document.name,
-    sequenceDocument: { kind: 'indexed-sequence', documentId: document.id },
-    trackView: { document, revision: 'a'.repeat(64), path: '/project/view.json' },
+    sequenceDocument: { kind: 'indexed-sequence', documentId: document.reference.assemblyId },
+    trackView,
   });
   const owner = getTrackViewSession(tabId)!;
   return { owner, document, tabId };
@@ -189,28 +191,48 @@ describe('Track view command settlement', () => {
     });
     await vi.waitFor(() => expect(boundary.save).toHaveBeenCalledOnce());
     const replacement = { ...document, id: 'track-view-22222222', name: 'Replacement' };
-    useCanvasStore
-      .getState()
-      .retargetTab(
-        'main',
-        tabId,
-        {
-          type: 'sequence',
-          sequenceDocument: { kind: 'indexed-sequence', documentId: replacement.id },
+    useCanvasStore.getState().retargetTab(
+      'main',
+      tabId,
+      {
+        type: 'sequence',
+        sequenceDocument: {
+          kind: 'indexed-sequence',
+          documentId: replacement.reference.assemblyId,
         },
-        {
-          trackView: {
-            document: replacement,
-            revision: 'c'.repeat(64),
-            path: '/project/replacement.json',
-          },
-        }
-      );
+      },
+      {
+        trackView: {
+          document: replacement,
+          revision: 'c'.repeat(64),
+          path: '/project/replacement.json',
+        },
+      }
+    );
     pending.resolve({ saved: { document, revision: 'b'.repeat(64), path: '/project/view.json' } });
     expect((await write).ok).toBe(false);
     expect(
       useCanvasStore.getState().panels.main.tabs.find((tab) => tab.id === tabId)?.entityId
-    ).toBe(replacement.id);
+    ).toBe(savedSequenceViewTabId({ document: replacement }));
     expect(getTrackViewSession(tabId)?.inspect().document.name).toBe('Replacement');
   });
+});
+
+it('releases an unsaved view owner when its tab is retargeted to another indexed reference', () => {
+  const tabId = useCanvasStore.getState().openTab('main', {
+    type: 'sequence',
+    entityId: 'draft-a',
+    indexedViewInstanceId: 'draft-a',
+    label: 'A',
+    sequenceDocument: { kind: 'indexed-sequence', documentId: 'ref-a' },
+  });
+  const owner = getTrackViewSession(tabId)!;
+  const tab = useCanvasStore.getState().panels.main.tabs.find((item) => item.id === tabId)!;
+  expect(
+    owner.ownsTab({
+      ...tab,
+      entityId: 'draft-a',
+      sequenceDocument: { kind: 'indexed-sequence', documentId: 'ref-b' },
+    })
+  ).toBe(false);
 });

@@ -572,12 +572,12 @@ const documentSchema = z
     )
       fail('The Track View is missing its reference association.');
     if (doc.sequenceView) {
+      if (doc.portableReference) fail('A sequence document and a portable indexed genome cannot both own the view reference.');
       if (sequenceDocumentKey(doc.sequenceView.reference) !== doc.reference.assemblyId)
         fail('The saved sequence view belongs to a different reference.');
       if (
         doc.schema !== TRACK_VIEW_SCHEMA_V4 &&
-        (doc.portableReference ||
-          doc.dataTracks.length ||
+        (doc.dataTracks.length ||
           doc.bamTracks.length ||
           doc.contactProjection ||
           doc.comparisonProjection ||

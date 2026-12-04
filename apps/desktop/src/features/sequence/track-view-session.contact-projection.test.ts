@@ -1,3 +1,4 @@
+import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentLifecycle } from '../../shared/document-lifecycle';
 import { validateTrackViewDocument } from '../../shared/track-view';
@@ -50,9 +51,9 @@ async function fixture(hasSavedIdentity = false) {
   };
   const tabId = useCanvasStore.getState().openTab('main', {
     type: 'sequence',
-    entityId: document.id,
+    entityId: savedSequenceViewTabId({document}),
     label: document.name,
-    sequenceDocument: { kind: 'indexed-sequence', documentId: document.id },
+    sequenceDocument: { kind: 'indexed-sequence', documentId: document.reference.assemblyId },
     trackView: {
       document: hasSavedIdentity ? { ...document, portableReference } : document,
       revision: 'a'.repeat(64),
