@@ -65,6 +65,7 @@ import {
 } from '../../features/file-associations/handler-status-source';
 import { setUsageAnalyticsDevOverride } from '../../lib/usage-analytics-setting-source';
 import { openSettingsEntry } from '../../features/auth/cloud-surface-store';
+export { getDevScenarioPresetById } from './dev-presets';
 
 type BrowserMockUtils = {
   setMockFileContent?: (path: string, content: string | Uint8Array) => void;
