@@ -266,17 +266,6 @@ function emptyFloatingLabelFrame(): FloatingAnnotationLabelFrameReceipt {
   };
 }
 
-function withLazyFingerprint(
-  frame: Omit<FloatingAnnotationLabelFrameReceipt, 'fingerprint'>,
-  plan: FloatingAnnotationLabelPlan
-): FloatingAnnotationLabelFrameReceipt {
-  return Object.defineProperty(frame, 'fingerprint', {
-    enumerable: true,
-    configurable: true,
-    get: () => plan.fingerprint,
-  }) as FloatingAnnotationLabelFrameReceipt;
-}
-
 function floatingAnnotationLabelZoomBand(pixelsPerBp: number): FloatingAnnotationLabelZoomBand {
   const positivePixelsPerBp = Math.max(pixelsPerBp, 1e-12);
   const rawIndex = Math.log2(positivePixelsPerBp) * FLOATING_LABEL_ZOOM_BANDS_PER_OCTAVE;
@@ -1206,6 +1195,8 @@ export class FloatingAnnotationLabelPresenter {
     path: PathMapper,
     state: RenderState,
     preloadMargin: number,
+    barHeight: number,
+    normalScale: number,
     radialCenter: { readonly x: number; readonly y: number } | null
   ): FloatingAnnotationLabelCandidate | null {
     const { startBp, endBp, offset } = descriptor;
@@ -1213,7 +1204,6 @@ export class FloatingAnnotationLabelPresenter {
     if (!Number.isFinite(pixelWidth) || pixelWidth > MIN_BAR_FOR_LABEL) return null;
     const center = path.featureLabelPosAt(descriptor.sequenceCenterBp, offset);
 
-    const barHeight = this.host.barHeight();
     const reach = preloadMargin + descriptor.textWidth + pixelWidth + barHeight;
     if (
       center.x < -reach ||
@@ -1248,8 +1238,15 @@ export class FloatingAnnotationLabelPresenter {
     }
 
     return {
-      ...descriptor,
-      normalScale: path.scaleNormalOffset?.(1) ?? 1,
+      featureId: descriptor.featureId,
+      text: descriptor.text,
+      stableOrder: descriptor.stableOrder,
+      sequenceCenterBp: descriptor.sequenceCenterBp,
+      outwardSide: descriptor.outwardSide,
+      textWidth: descriptor.textWidth,
+      textHeight: descriptor.textHeight,
+      placementOptions: descriptor.placementOptions,
+      normalScale,
       anchor: floatingLabelOutwardAnchor(center, outward, bodyPoints),
       outward,
       bodyBounds,
@@ -1269,8 +1266,18 @@ export class FloatingAnnotationLabelPresenter {
     const pool = assignmentCache.descriptorsByFeatureId;
     const windowFeatures = this.windowFeatures(path, preloadMargin, pool.size);
     const candidates: FloatingAnnotationLabelCandidate[] = [];
+    const barHeight = this.host.barHeight();
+    const normalScale = path.scaleNormalOffset?.(1) ?? 1;
     const collect = (descriptor: FloatingAnnotationBodyDescriptor): void => {
-      const candidate = this.candidate(descriptor, path, state, preloadMargin, radialCenter);
+      const candidate = this.candidate(
+        descriptor,
+        path,
+        state,
+        preloadMargin,
+        barHeight,
+        normalScale,
+        radialCenter
+      );
       if (candidate) candidates.push(candidate);
     };
     if (windowFeatures) {
@@ -1445,17 +1452,13 @@ export class FloatingAnnotationLabelPresenter {
 
     this.hideUnusedLabels();
     ptime('annotation.floating-label-receipt', () => {
-      const placedCount = plan.decisions.filter((decision) => decision.status === 'placed').length;
-      this._frame = withLazyFingerprint(
-        {
-          ...this.buildFrame(path, state, preloadMargin, assignmentCache),
-          candidateCount: candidates.length,
-          decisionCount: plan.decisions.length,
-          placedCount,
-          rejectedCount: plan.decisions.length - placedCount,
-          decisions: plan.decisions,
-        },
-        plan
+      this._frame = this.buildFrame(
+        path,
+        state,
+        preloadMargin,
+        assignmentCache,
+        plan,
+        candidates.length
       );
     });
   }
@@ -1464,10 +1467,25 @@ export class FloatingAnnotationLabelPresenter {
     path: PathMapper,
     state: RenderState,
     preloadMargin: number,
-    assignmentCache: FloatingAnnotationLabelAssignmentCache | null
+    assignmentCache: FloatingAnnotationLabelAssignmentCache | null,
+    plan?: FloatingAnnotationLabelPlan,
+    candidateCount = 0
   ): FloatingAnnotationLabelFrameReceipt {
+    const decisions = plan?.decisions ?? [];
+    let placedCount = 0;
+    for (const decision of decisions) {
+      if (decision.status === 'placed') placedCount++;
+    }
     return {
-      ...emptyFloatingLabelFrame(),
+      contract: 'floating-annotation-label-frame.v3',
+      candidateCount,
+      decisionCount: decisions.length,
+      placedCount,
+      rejectedCount: decisions.length - placedCount,
+      decisions,
+      get fingerprint() {
+        return plan?.fingerprint ?? '';
+      },
       cameraKey: `${state.zoom}|${state.viewOffset}|${state.morph}|${state.width}|${state.height}`,
       pathMode: path.isArcMode ? 'circular' : 'linear',
       preloadMarginPx: preloadMargin,
