@@ -1117,15 +1117,24 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     }),
     [sourceCtimeMs, sourceMtimeMs]
   );
+  const retainedFile = indexedState?.fileReference;
   const workspaceRoot = useMemo(
     () =>
-      indexedState?.workspaceRoot ??
-      pickIndexedGenomeWorkspaceRoot(
-        genomeOpenSourcePath,
-        workspace.path,
-        workspaceFolders.map((folder) => folder.path)
-      ),
-    [genomeOpenSourcePath, indexedState?.workspaceRoot, workspace.path, workspaceFolders]
+      retainedFile
+        ? (retainedFile.project ?? null)
+        : (indexedState?.workspaceRoot ??
+          pickIndexedGenomeWorkspaceRoot(
+            genomeOpenSourcePath,
+            workspace.path,
+            workspaceFolders.map((folder) => folder.path)
+          )),
+    [
+      genomeOpenSourcePath,
+      indexedState?.workspaceRoot,
+      retainedFile,
+      workspace.path,
+      workspaceFolders,
+    ]
   );
   const fileName = useMemo(
     () => genomeOpenSourcePath.replace(/\\/g, '/').split('/').pop() || tab.label,
@@ -1602,14 +1611,14 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
 
   useEffect(() => {
     if (!sessionActivated) return;
-    if (!workspace.loading && !workspaceRoot) {
+    if (!retainedFile && !workspace.loading && !workspaceRoot) {
       liveSession.refuse(
         tab.id,
         userMessage('failure.open-a-project-containing-this-genome-before-indexing-it')
       );
       return;
     }
-    if (workspace.loading || !workspaceRoot) return;
+    if (!retainedFile && (workspace.loading || !workspaceRoot)) return;
     if (assemblyIdeogramOnly) {
       liveSession.showIdeogram(viewerPresentationOwnerKey);
       return;
@@ -1650,30 +1659,31 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
           persistedAtOpen?.assemblyAnnotationProductsReadiness === 'ready' &&
           /^[0-9a-f]{64}$/.test(persistedAtOpen.assemblyPortableBundleFingerprint ?? '')
         );
-        const productReady = assembly
-          ? portableAdmissionReady
-            ? {
-                assembly,
-                ...(persistedAtOpen?.assemblySearchSource
-                  ? { searchSource: persistedAtOpen.assemblySearchSource }
-                  : {}),
-                ...(persistedAtOpen?.assemblyAssetGeneration
-                  ? { generation: persistedAtOpen.assemblyAssetGeneration }
-                  : {}),
-                ...(persistedAtOpen?.assemblyAnnotationTrackTypes
-                  ? { trackTypes: persistedAtOpen.assemblyAnnotationTrackTypes }
-                  : {}),
-                annotationProductsReadiness: 'ready' as const,
-                searchReadiness:
-                  persistedAtOpen?.assemblySearchReadiness === 'ready'
-                    ? ('ready' as const)
-                    : ('pending' as const),
-              }
-            : await prepareCurrentAssemblyAnnotationProductSet(assembly, {
-                workspaceRoot,
-                ...assemblyProductPreparationOptionsRef.current,
-              })
-          : null;
+        const productReady =
+          assembly && workspaceRoot
+            ? portableAdmissionReady
+              ? {
+                  assembly,
+                  ...(persistedAtOpen?.assemblySearchSource
+                    ? { searchSource: persistedAtOpen.assemblySearchSource }
+                    : {}),
+                  ...(persistedAtOpen?.assemblyAssetGeneration
+                    ? { generation: persistedAtOpen.assemblyAssetGeneration }
+                    : {}),
+                  ...(persistedAtOpen?.assemblyAnnotationTrackTypes
+                    ? { trackTypes: persistedAtOpen.assemblyAnnotationTrackTypes }
+                    : {}),
+                  annotationProductsReadiness: 'ready' as const,
+                  searchReadiness:
+                    persistedAtOpen?.assemblySearchReadiness === 'ready'
+                      ? ('ready' as const)
+                      : ('pending' as const),
+                }
+              : await prepareCurrentAssemblyAnnotationProductSet(assembly, {
+                  workspaceRoot,
+                  ...assemblyProductPreparationOptionsRef.current,
+                })
+            : null;
         preparedAssemblyProduct = productReady;
         const openedManifest = productReady
           ? (productReady.assembly.chromosomes.find(
@@ -1710,6 +1720,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     viewerPresentationOwnerKey,
     tab.id,
     genomeOpenSourceSizeBytes,
+    retainedFile,
     workspace.loading,
     workspaceRoot,
   ]);

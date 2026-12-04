@@ -225,7 +225,8 @@ function createDeferred<T>(): Deferred<T> {
 }
 
 function IndexedGenomeTab({ tab, isActive }: { tab: Tab; isActive?: boolean }) {
-  if (!isIndexedViewerTab(tab)) throw new Error('Expected a resolved indexed reference in this fixture.');
+  if (!isIndexedViewerTab(tab))
+    throw new Error('Expected a resolved indexed reference in this fixture.');
   return <IndexedGenomeViewerTab tab={tab} isActive={isActive} />;
 }
 
@@ -622,6 +623,45 @@ describe('computeLoadPhase', () => {
 
 describe('IndexedGenomeTab loading screen — phase transitions', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each(['/project-owner', undefined])(
+    'opens a retained indexed file owned by %s outside mounted project paths and preserves its binding when ready',
+    async (project) => {
+      const tab = freshIndexedTab();
+      const sourcePath = '/private/profile/track-view-reference-files/sha/reference.fa';
+      const fileReference = {
+        project,
+        binding: {
+          kind: 'project-file' as const,
+          scope: project ?? 'personal',
+          sourceId: 'raw-sequence',
+          extension: '.fa',
+          sha256: 'a'.repeat(64),
+        },
+        reference: { kind: 'catalog-sequence' as const, entityId: 'raw-sequence' },
+      };
+      tab.indexedGenome = { ...tab.indexedGenome!, sourcePath, fileReference };
+      resetCanvasStore(tab);
+      render(<IndexedGenomeTab tab={tab} />);
+      await waitForSessionSubscription();
+      expect(mockOpen).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourcePath,
+          workspaceRoot: project ?? null,
+          intent: { kind: 'reference-single' },
+        })
+      );
+      const ready = { ...reopenIndexedTab().indexedGenome!, sourcePath };
+      act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(ready)));
+      await waitFor(() => {
+        const state = Object.values(useCanvasStore.getState().panels)
+          .flatMap((panel) => panel.tabs)
+          .find((candidate) => candidate.id === tab.id);
+        expect(state?.indexedGenome?.manifest).toBeDefined();
+        expect(state?.indexedGenome?.fileReference).toEqual(fileReference);
+      });
+    }
+  );
 
   beforeEach(() => {
     mockCanvasGetContext.mockReset();

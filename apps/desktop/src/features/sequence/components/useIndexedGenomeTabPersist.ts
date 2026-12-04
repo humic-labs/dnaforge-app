@@ -32,6 +32,10 @@ export function mergeIndexedGenomePersistState(
 ): IndexedGenomeTabState {
   return {
     ...next,
+    fileReference:
+      next.fileReference ??
+      (persisted?.sourcePath === next.sourcePath ? persisted.fileReference : undefined) ??
+      (prev?.sourcePath === next.sourcePath ? prev.fileReference : undefined),
     workspaceRoot: next.workspaceRoot ?? persisted?.workspaceRoot ?? prev?.workspaceRoot,
     assembly: next.assembly ?? persisted?.assembly ?? prev?.assembly,
     assemblySearchSource:
