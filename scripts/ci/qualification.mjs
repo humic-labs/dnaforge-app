@@ -425,30 +425,6 @@ async function main(args) {
             journeys: manifest.coverage.journeys,
           })
         : { journeys: [], reason: manifest.coverage.reason };
-      const baseline = reports.filter((report) => report.kind === 'baseline-native');
-      if (manifest.coverage.nativeRequired) {
-        assert.deepEqual(
-          baseline.map((report) => report.journey).sort(),
-          [...manifest.coverage.journeys].sort(),
-          'Missing or duplicate baseline journeys'
-        );
-        for (const report of baseline) {
-          assert.equal(report.sourceSha, manifest.baseSha);
-          assert.equal(report.candidateSha, manifest.sourceSha);
-          for (const key of ['controlSha', 'runId', 'attempt'])
-            assert.equal(report[key], manifest[key], `Baseline ${key} mismatch`);
-          assert.ok(['passed', 'failed'].includes(report.status), 'Baseline did not settle');
-        }
-        native.baseline = baseline.map(({ journey, sourceSha, sourceTree, status }) => ({
-          journey,
-          sourceSha,
-          sourceTree,
-          status,
-        }));
-        native.comparison = baseline.every(({ status }) => status === 'passed')
-          ? 'both-pass'
-          : 'baseline-failure-needs-classification';
-      }
       if (!manifest.coverage.nativeRequired)
         assert.equal(nativeReports.length, 0, 'Unexpected native results for documented exclusion');
       return write(opt.out, { ...manifest, kind: 'native-summary', status: 'passed', native });

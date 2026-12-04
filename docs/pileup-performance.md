@@ -2,7 +2,10 @@
 
 `pnpm --dir apps/desktop run check:run-from-source` starts the real desktop app
 and sidecar, then exercises a saved alignment view before stopping its own
-stack. The existing source-start CI job runs the same command.
+stack. The existing source-start CI job runs the same command. The command fails
+on incomplete, stale or blank views and on cache or heap limits. It reports
+loading and input-cadence times against the limits below but does not fail on
+them, because shared CI machines vary too much for fixed millisecond limits.
 
 The journey generates a local, indexed BAM containing 120,000 synthetic 150-base
 reads at approximately 80-fold depth, plus a two-contig reference with known

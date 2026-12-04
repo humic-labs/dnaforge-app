@@ -37,11 +37,8 @@ node scripts/ci/native-journeys.mjs \
 ```
 
 The runner's own checkout supplies the unchanged control scripts. `--root`
-selects the product checkout that is launched and exercised. Baseline and
-candidate runs must use the same control checkout, distinct evidence paths and
-their respective exact source commits. A failed baseline stays a failed
-baseline; the caller decides whether a regression or behavior-preserving
-comparison is required.
+selects the product checkout that is launched and exercised. CI drives each
+journey once, on the candidate commit.
 
 In CI, the qualification plan pins the protected development control commit.
 Receipts retain both that control commit and GitHub's actual workflow revision;
