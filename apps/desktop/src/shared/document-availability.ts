@@ -83,13 +83,14 @@ export type DocumentAvailabilityRequest = Readonly<{
   previewLargeFastq?: boolean;
 }>;
 
-export function opensWithSequenceNotice(
+export function opensWithReaderNotice(
   availability: DocumentAvailability | { state: 'checking' } | undefined,
   kind: string | null | undefined
 ): boolean {
+  if (availability?.state !== 'blocked') return false;
+  if (kind === 'table') return availability.code === 'malformed';
   return (
     kind === 'sequence' &&
-    availability?.state === 'blocked' &&
     availability.recognized &&
     (availability.code === 'malformed' || availability.code === 'newer-format')
   );
@@ -99,5 +100,5 @@ export function canOpenDocument(
   availability: DocumentAvailability | { state: 'checking' } | undefined,
   kind?: string | null
 ) {
-  return availability?.state !== 'blocked' || opensWithSequenceNotice(availability, kind);
+  return availability?.state !== 'blocked' || opensWithReaderNotice(availability, kind);
 }

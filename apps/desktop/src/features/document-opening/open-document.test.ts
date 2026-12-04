@@ -188,6 +188,30 @@ describe('common document opening', () => {
     }
   );
 
+  it('opens a table its reader cannot parse into the table viewer so it can offer raw text', async () => {
+    const path = '/ws/bad.csv';
+    mocks.checkDocument.mockResolvedValue({
+      state: 'blocked', code: 'malformed', recognized: false, reason: documentReadReason('malformed'),
+    });
+    await expect(openDocument({ target: { kind: 'file', path } })).resolves.toMatchObject({
+      status: 'presented',
+      tabType: 'table',
+    });
+    expect(useCanvasStore.getState().panels.main.tabs).toMatchObject([
+      { type: 'table', entityId: path },
+    ]);
+  });
+
+  it('keeps a password-protected workbook out of the table viewer', async () => {
+    const message = documentReadReason('password');
+    mocks.checkDocument.mockResolvedValue({
+      state: 'blocked', code: 'password', recognized: true, reason: message,
+    });
+    expect(await openDocument({ target: { kind: 'file', path: '/ws/locked.xlsx' } }))
+      .toEqual({ status: 'blocked', message });
+    expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+  });
+
   it('presents an image tab before its bytes are read so closing it can cancel the read', async () => {
     const path = '/ws/sample.jpg';
     mocks.checkDocument.mockResolvedValue({

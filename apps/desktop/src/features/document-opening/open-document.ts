@@ -23,7 +23,7 @@ import type { OpenDocumentRequest, OpenFileDocumentRequest } from './types';
 import { registerPendingReadableContent } from '../../lib/readable-content-telemetry';
 import { beginPdfRead } from '../pdf/public/telemetry';
 import { TRACK_VIEW_SUFFIX } from '../../shared/track-view';
-import { isLiteralDocumentKind, opensWithSequenceNotice } from '../../shared/document-availability';
+import { isLiteralDocumentKind, opensWithReaderNotice } from '../../shared/document-availability';
 import {
   documentReadError,
   documentReadReason,
@@ -331,7 +331,7 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
         if (request.signal?.aborted) return cancelledDocumentOpen();
         if (
           availability.state === 'blocked' &&
-          !(target.kind === 'file' && !packageRoot && opensWithSequenceNotice(availability, kind))
+          !(target.kind === 'file' && !packageRoot && opensWithReaderNotice(availability, kind))
         ) {
           const result = { status: 'blocked', message: availability.reason } as const;
           admitImageOpen(imageRequest, result);
