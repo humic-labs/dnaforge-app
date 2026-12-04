@@ -1,7 +1,7 @@
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { usePresentationListener } from '../presentation/PresentationSurface';
 import { toUserMessage } from '@waypoint/user-messages';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { platform } from '../platform';
 import { safeFocus } from '../shared/utils/safeFocus';
 import type { UpdateSimulationArguments } from '../shared/update-ipc';
@@ -25,7 +25,7 @@ interface DevPanelProps {
   onClose: () => void;
 }
 
-export function DevPanel({ isOpen, onClose }: DevPanelProps) {
+export const DevPanel = memo(function DevPanel({ isOpen, onClose }: DevPanelProps) {
   const presentationEvents = usePresentationListener();
 
   const [view, setView] = useState<'scenarios' | 'toasts'>('scenarios');
@@ -364,4 +364,4 @@ export function DevPanel({ isOpen, onClose }: DevPanelProps) {
       )}
     </div>
   );
-}
+});

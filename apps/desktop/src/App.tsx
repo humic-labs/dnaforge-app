@@ -387,6 +387,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     dispatchStartup({ type: 'project-collection-restored' });
   }, []);
   const [isDevPanelOpen, setIsDevPanelOpen] = useState(false);
+  const closeDevPanel = useCallback(() => setIsDevPanelOpen(false), []);
   const hostedFileInputRef = useRef<HTMLInputElement>(null);
   const [hostedHistoryOpen, setHostedHistoryOpen] = useState(false);
   const [hostedBrowserReadOpen, setHostedBrowserReadOpen] = useState(false);
@@ -1893,7 +1894,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
       {}
       {DevPanel && DEV_SURFACES.devScenarios ? (
         <Suspense fallback={null}>
-          <DevPanel isOpen={isDevPanelOpen} onClose={() => setIsDevPanelOpen(false)} />
+          <DevPanel isOpen={isDevPanelOpen} onClose={closeDevPanel} />
         </Suspense>
       ) : null}
 
