@@ -678,12 +678,19 @@ async function openResolvedSequenceFile(
       const route = decideSequenceOpenRoute(filePath, size);
       if (route === 'indexed') {
         const project = findWorkspaceRootForPath(projectFolders(), filePath) ?? undefined;
-        const pinned = isDesktopRuntime() && sequenceDocument && sequenceDocument.kind !== 'indexed-sequence' &&
+        const pinned =
+          isDesktopRuntime() &&
+          sequenceDocument &&
+          sequenceDocument.kind !== 'indexed-sequence' &&
           (project || sequenceDocument.kind === 'catalog-sequence')
-          ? await platform().trackViews.pinFile({workspaceRoot:project, reference:sequenceDocument})
-          : undefined;
+            ? await platform().trackViews.pinFile({
+                workspaceRoot: project,
+                reference: sequenceDocument,
+              })
+            : undefined;
         const retainedStat = pinned ? await platform().fs.stat(pinned.sourcePath) : undefined;
-        if (pinned && !retainedStat) throw new Error('The verified indexed reference is unavailable.');
+        if (pinned && !retainedStat)
+          throw new Error('The verified indexed reference is unavailable.');
         const active = getActivePresentation();
         if (!active) return cancelledDocumentOpen();
         const opened = openInPanel(
@@ -702,7 +709,11 @@ async function openResolvedSequenceFile(
             fileSizeBytes: size,
             indexedGenome: {
               sourcePath: pinned?.sourcePath ?? filePath,
-              ...(pinned && sequenceDocument && sequenceDocument.kind !== 'indexed-sequence' && {fileReference:{binding:pinned.binding,reference:sequenceDocument,project}}),
+              ...(pinned &&
+                sequenceDocument &&
+                sequenceDocument.kind !== 'indexed-sequence' && {
+                  fileReference: { binding: pinned.binding, reference: sequenceDocument, project },
+                }),
               sourceSizeBytes: retainedStat?.size ?? size,
               sourceMtimeMs: retainedStat?.mtime ?? sourceMtimeMs,
               sourceCtimeMs: retainedStat?.ctime ?? sourceCtimeMs,

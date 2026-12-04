@@ -128,7 +128,7 @@ export function useFileContent(
           request.sanger?.parseStarted();
           const parsed = pinnedSha256
             ? await parseVerifiedSequenceBytes(new Uint8Array(bytes), filePath, pinnedSha256)
-            : {...parseBinarySequenceFileAsAnnotated(bytes, filePath), rawContent: null};
+            : { ...parseBinarySequenceFileAsAnnotated(bytes, filePath), rawContent: null };
           if (!isCurrent()) return;
           setState({
             phase: 'ready',
@@ -147,7 +147,11 @@ export function useFileContent(
           );
           if (!isCurrent()) return;
           try {
-            const parsed = parseTextSequenceFileAsAnnotated(loaded.content, filePath, loaded.sourceSha256);
+            const parsed = parseTextSequenceFileAsAnnotated(
+              loaded.content,
+              filePath,
+              loaded.sourceSha256
+            );
             setState({
               phase: 'ready',
               path: filePath,

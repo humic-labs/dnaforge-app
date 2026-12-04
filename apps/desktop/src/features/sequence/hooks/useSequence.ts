@@ -37,11 +37,12 @@ function keepReadCacheUntilTabClose(
   if ((!pinnedSha256 && metadata?.format !== 'ab1') || metadata?.source.path !== path) return;
   const isOpen = (state: ReturnType<typeof useCanvasStore.getState>) =>
     Object.values(state.panels).some((panel) =>
-      panel.tabs.some(
-        (tab) => pinnedSha256 ?
-          tab.trackView?.resolvedReference?.kind === 'project-file' &&
-          tab.trackView.resolvedReference.sourcePath === path && tab.trackView.resolvedReference.binding.sha256 === pinnedSha256 :
-          tab.entityId === documentKey && (tab.type === 'sequence' || tab.type === 'file')
+      panel.tabs.some((tab) =>
+        pinnedSha256
+          ? tab.trackView?.resolvedReference?.kind === 'project-file' &&
+            tab.trackView.resolvedReference.sourcePath === path &&
+            tab.trackView.resolvedReference.binding.sha256 === pinnedSha256
+          : tab.entityId === documentKey && (tab.type === 'sequence' || tab.type === 'file')
       )
     );
   if (!isOpen(useCanvasStore.getState())) return;
@@ -70,7 +71,11 @@ function keepReadCacheUntilTabClose(
   readCacheOwners.set(documentKey, owner);
 }
 
-export function useSequence(filePath: string, documentKey: string, pinnedSha256?: string): UseSequenceResult {
+export function useSequence(
+  filePath: string,
+  documentKey: string,
+  pinnedSha256?: string
+): UseSequenceResult {
   const cachedData = useSequenceStore((state) => state.sequences[documentKey]);
   const storeIsLoading = useSequenceStore((state) => state.isLoading(documentKey));
   const setSequence = useSequenceStore((state) => state.setSequence);
@@ -98,7 +103,8 @@ export function useSequence(filePath: string, documentKey: string, pinnedSha256?
 
   const { sequence, acceptedRevision, loading, error, errorClass, reload } = useFileContent(
     isGuarded || cachedData ? null : filePath,
-    { documentKey, sourcePath: filePath }, pinnedSha256
+    { documentKey, sourcePath: filePath },
+    pinnedSha256
   );
 
   useEffect(() => {
@@ -119,12 +125,20 @@ export function useSequence(filePath: string, documentKey: string, pinnedSha256?
           );
         });
     }
-  }, [sequence, acceptedRevision, cachedData, documentKey, setSequence, isReadOnlyPreview, pinnedSha256]);
+  }, [
+    sequence,
+    acceptedRevision,
+    cachedData,
+    documentKey,
+    setSequence,
+    isReadOnlyPreview,
+    pinnedSha256,
+  ]);
 
   useEffect(() => {
     if (cachedData && useSequenceStore.getState().sequences[documentKey] === cachedData)
       keepReadCacheUntilTabClose(filePath, documentKey, cachedData, pinnedSha256);
-  }, [cachedData, filePath, documentKey,pinnedSha256]);
+  }, [cachedData, filePath, documentKey, pinnedSha256]);
 
   const data = cachedData ?? sequence;
   const isLoading = loading || storeIsLoading;

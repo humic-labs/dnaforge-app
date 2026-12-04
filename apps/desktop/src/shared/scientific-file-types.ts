@@ -11,7 +11,7 @@ const SEQUENCE_COMPOUND_GZ_EXTENSIONS = new Set([
   'fa.gz',
   'fasta.gz',
   'fna.gz',
-  ...['gb','gbk','gbff','genbank'].map(ext => ext + '.gz'),
+  ...['gb', 'gbk', 'gbff', 'genbank'].map((ext) => ext + '.gz'),
 ]);
 
 const STRUCTURE_FILE_FORMATS = {

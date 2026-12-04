@@ -330,7 +330,9 @@ export function SequenceTab({
 
   useExternalResourceInvalidationListener();
 
-  const revisionDocumentId = pinnedReference ? JSON.stringify([sequenceDocumentId,pinnedReference.sha256]) : sequenceDocumentId;
+  const revisionDocumentId = pinnedReference
+    ? JSON.stringify([sequenceDocumentId, pinnedReference.sha256])
+    : sequenceDocumentId;
   const {
     data: storedSequence,
     isLoading,
@@ -1140,13 +1142,27 @@ export function SequenceTab({
     const store = useVerificationStore.getState();
     let active = true;
     void (async () => {
-      const source = pinnedReference ? (await resolveSequenceDocument(documentRef)).sourcePath : filePath;
+      const source = pinnedReference
+        ? (await resolveSequenceDocument(documentRef)).sourcePath
+        : filePath;
       if (!active) return;
       store.registerReferenceSource(sequenceDocumentId, source);
       await store.loadSidecar(sequenceDocumentId);
-    })().catch(error => {if (active) useToastStore.getState().addToast(toUserMessage(error,'tracks.loadFailed'),'error');});
-    return () => {active=false};
-  }, [sequenceDocumentId, filePath, pinnedReference, documentRef, savedAlignment?.sessionId, Boolean(savedSession)]);
+    })().catch((error) => {
+      if (active)
+        useToastStore.getState().addToast(toUserMessage(error, 'tracks.loadFailed'), 'error');
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    sequenceDocumentId,
+    filePath,
+    pinnedReference,
+    documentRef,
+    savedAlignment?.sessionId,
+    Boolean(savedSession),
+  ]);
   const live = useAlignmentDerivedState(sequenceDocumentId);
   const activeSession = sequenceView ? savedSession : live.activeSession;
   const activeSessionId = activeSession?.id;

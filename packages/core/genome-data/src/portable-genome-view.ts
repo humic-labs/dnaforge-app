@@ -377,7 +377,11 @@ function parseReference(value: unknown): PortableGenomeViewReference {
     );
     return {
       kind: 'workspace-reference',
-      ...(input.sequenceIdentity === undefined ? {} : {sequenceIdentity: prefixedSha256(input.sequenceIdentity,'Reference sequence identity')}),
+      ...(input.sequenceIdentity === undefined
+        ? {}
+        : {
+            sequenceIdentity: prefixedSha256(input.sequenceIdentity, 'Reference sequence identity'),
+          }),
       entityId: identifier(input.entityId, 'Portable workspace reference entity ID'),
       assemblyId: identifier(input.assemblyId, 'Portable workspace reference assembly ID'),
       contentFingerprint: prefixedSha256(

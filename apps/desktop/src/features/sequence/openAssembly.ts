@@ -471,7 +471,8 @@ export async function openAssembly(
 ): Promise<string | null> {
   if (options.savedView) {
     const reference = requireResolvedTrackView(options.savedView).resolvedReference;
-    if (reference.kind !== 'prepared-assembly') throw new Error('A saved assembly view requires a verified assembly.');
+    if (reference.kind !== 'prepared-assembly')
+      throw new Error('A saved assembly view requires a verified assembly.');
     entry = reference.entry;
   }
   reportOpenAssemblyProgress(options.onProgress, 'validating-reference');
@@ -495,14 +496,16 @@ export async function openAssembly(
   const assemblyCacheRoot = referenceAssemblyCacheRoot(sharedCacheRoot, entry);
   const publicationAssemblyRoot = referenceAssemblyCacheRoot(publicationRoot, entry);
   const pinned = options.savedView?.resolvedReference?.kind === 'prepared-assembly';
-  const currentPublication = pinned ? null : await resolveCurrentReferenceAssetPublicationV1({
-    assemblyCacheRoot,
-    publicationAssemblyRoot,
-    fallbackPublicationAssemblyRoot:
-      publicationAssemblyRoot === assemblyCacheRoot ? null : assemblyCacheRoot,
-    assetCacheKey: entry.assetCacheKey,
-    readTextFile: (path) => platform().fs.readTextFile(path),
-  });
+  const currentPublication = pinned
+    ? null
+    : await resolveCurrentReferenceAssetPublicationV1({
+        assemblyCacheRoot,
+        publicationAssemblyRoot,
+        fallbackPublicationAssemblyRoot:
+          publicationAssemblyRoot === assemblyCacheRoot ? null : assemblyCacheRoot,
+        assetCacheKey: entry.assetCacheKey,
+        readTextFile: (path) => platform().fs.readTextFile(path),
+      });
   const portableViewAvailable = Boolean(
     entry.portableView && /^[0-9a-f]{64}$/.test(entry.portableView.bundleFingerprint)
   );

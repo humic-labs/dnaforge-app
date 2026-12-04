@@ -1,4 +1,4 @@
-import {sequenceDocumentKey} from '../../../shared/managed-sequence-document';
+import { sequenceDocumentKey } from '../../../shared/managed-sequence-document';
 import { useRestoredTrackView } from '../../sequence/use-restored-track-view';
 import { toUserMessage } from '@waypoint/user-messages';
 import { panelContentPropsEqual } from './panel-content-props';
@@ -174,13 +174,20 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
     const pinned = tab.trackView?.resolvedReference;
     const opening = tab.trackView
       ? pinned?.kind === 'project-file'
-        ? Promise.resolve({ref,documentId:sequenceDocumentKey(ref),sourcePath:pinned.sourcePath,name:tab.label})
-        : Promise.reject(new Error(tab.trackView.referenceProblem ?? 'The reference revision is unavailable.'))
+        ? Promise.resolve({
+            ref,
+            documentId: sequenceDocumentKey(ref),
+            sourcePath: pinned.sourcePath,
+            name: tab.label,
+          })
+        : Promise.reject(
+            new Error(tab.trackView.referenceProblem ?? 'The reference revision is unavailable.')
+          )
       : tab.quickLookSource
-      ? import('../../external-preview/restore-quick-look-sequence').then(
-          ({ restoreQuickLookSequence }) => restoreQuickLookSequence(tab)
-        )
-      : resolveSequenceDocument(ref);
+        ? import('../../external-preview/restore-quick-look-sequence').then(
+            ({ restoreQuickLookSequence }) => restoreQuickLookSequence(tab)
+          )
+        : resolveSequenceDocument(ref);
     void opening
       .catch(async (error: unknown) => {
         if (tab.trackView || !isHostedBrowserRuntime()) throw error;
@@ -193,7 +200,8 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
       })
       .then(async (resolved) => {
         const authority =
-          !pinned && resolved.ref.kind === 'catalog-sequence' &&
+          !pinned &&
+          resolved.ref.kind === 'catalog-sequence' &&
           inferCatalogFileKind(resolved.sourcePath) === 'fasta'
             ? await resolveNativeFastaSourceAuthority(resolved.sourcePath)
             : null;
@@ -269,7 +277,11 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
       tabId={tab.id}
       filePath={state.document.sourcePath}
       documentRef={state.document.ref}
-      pinnedReference={tab.trackView?.resolvedReference?.kind === 'project-file' ? tab.trackView.resolvedReference.binding : undefined}
+      pinnedReference={
+        tab.trackView?.resolvedReference?.kind === 'project-file'
+          ? tab.trackView.resolvedReference.binding
+          : undefined
+      }
       presentation={sequencePresentation(tab.label)}
       readOnly={readOnly}
       quickLookSource={tab.quickLookSource}
@@ -577,8 +589,14 @@ function PanelContentInternal({
     if (found) closeTab(found.panelId, found.tabId);
   };
 
-  if (tab.trackView && referenceAdmission !== 'ready') return referenceAdmission
-    ? <div role="alert" className="p-6 text-sm text-fg-muted">{referenceAdmission}</div> : <LoadingTab />;
+  if (tab.trackView && referenceAdmission !== 'ready')
+    return referenceAdmission ? (
+      <div role="alert" className="p-6 text-sm text-fg-muted">
+        {referenceAdmission}
+      </div>
+    ) : (
+      <LoadingTab />
+    );
   if (tab.sourceFileView) {
     return (
       <TabErrorBoundary key={tab.id} label={tab.label} onClose={handleClose}>

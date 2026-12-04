@@ -326,11 +326,20 @@ interface PortableReferenceRecoverySession {
   readonly error: string | null;
 }
 
-function assertPortableWorkspaceRevision(reference: PortableWorkspaceReference, entry: PreparedReferenceAssemblyEntryV1) {
+function assertPortableWorkspaceRevision(
+  reference: PortableWorkspaceReference,
+  entry: PreparedReferenceAssemblyEntryV1
+) {
   if (!reference.sequenceIdentity)
-    throw withUserMessage(new Error('This portable view has no recorded reference sequence revision.'),'reference.savedRevisionUnavailable');
+    throw withUserMessage(
+      new Error('This portable view has no recorded reference sequence revision.'),
+      'reference.savedRevisionUnavailable'
+    );
   if (reference.sequenceIdentity !== 'sha256:' + entry.referenceIdentity?.sequenceIdentity)
-    throw withUserMessage(new Error('The reference sequence has changed since this view was saved.'),'reference.sequenceChanged');
+    throw withUserMessage(
+      new Error('The reference sequence has changed since this view was saved.'),
+      'reference.sequenceChanged'
+    );
 }
 
 async function preparedReferenceNote(
@@ -1033,7 +1042,11 @@ export function ReferenceGenomePicker({
         assertPreparedReferenceMatchesPortableView(installed.entry, reference);
         return installed.entry;
       }
-      if (!reference.sequenceIdentity) throw withUserMessage(new Error('This portable view has no recorded reference sequence revision.'),'reference.savedRevisionUnavailable');
+      if (!reference.sequenceIdentity)
+        throw withUserMessage(
+          new Error('This portable view has no recorded reference sequence revision.'),
+          'reference.savedRevisionUnavailable'
+        );
       const library = await platform().referenceAssets.listLocal();
       const local = library.find(
         (entry) => entry.id === reference.entityId || entry.id === reference.assemblyId
@@ -1041,7 +1054,8 @@ export function ReferenceGenomePicker({
       if (!local) {
         const candidates: PreparedReferenceAssemblyEntryV1[] = [];
         for (const entry of library.filter(isSelectableWholeAssembly)) {
-          if (reference.sequenceIdentity !== 'sha256:'+entry.referenceIdentity?.sequenceIdentity) continue;
+          if (reference.sequenceIdentity !== 'sha256:' + entry.referenceIdentity?.sequenceIdentity)
+            continue;
           const chromosomes = buildGenomeAssembly(
             entry,
             (relativePath) => relativePath
@@ -1077,7 +1091,8 @@ export function ReferenceGenomePicker({
   const openRestoredPortableView = useCallback(
     async (session: PortableRecoverySession) => {
       const { operationId, restored, prepared, managedView } = session;
-      if (!managedView && restored.reference.kind === 'workspace-reference') assertPortableWorkspaceRevision(restored.reference, prepared);
+      if (!managedView && restored.reference.kind === 'workspace-reference')
+        assertPortableWorkspaceRevision(restored.reference, prepared);
       const assembly = buildGenomeAssembly(prepared, (relativePath) => relativePath);
       const restoredViewport = resolvePortableGenomeViewViewport(
         restored.indexedGenomeView.viewport,
@@ -1088,7 +1103,7 @@ export function ReferenceGenomePicker({
         length: chromosome.length,
       }));
       const compatibility =
-        restored.reference.kind === 'hosted-reference' && !managedView
+        restored.reference.kind === 'hosted-reference' && (!managedView || prepared.portableView)
           ? assertPreparedReferenceMatchesPortableView(prepared, restored.reference)
           : { annotationsUpdated: false };
       const annotation =
@@ -1209,8 +1224,7 @@ export function ReferenceGenomePicker({
         throw new Error(`Reference ${prepared.name} was admitted but could not be opened.`);
       }
       if (managedView) {
-        const changedSource =
-          admitted.outcomes.some((outcome) => outcome.status !== 'restored');
+        const changedSource = admitted.outcomes.some((outcome) => outcome.status !== 'restored');
         for (const [panelId, panel] of Object.entries(useCanvasStore.getState().panels)) {
           if (panel.tabs.some((tab) => tab.id === tabId)) {
             useCanvasStore.getState().updateTab(panelId, tabId, {
@@ -1316,7 +1330,11 @@ export function ReferenceGenomePicker({
         if (!selected) return;
         let managedView = selected.kind === 'track-view' ? selected.saved : undefined;
         if (managedView) {
-          if (!managedView.resolvedReference) throw withUserMessage(new Error(managedView.referenceProblem),'reference.savedRevisionUnavailable');
+          if (!managedView.resolvedReference)
+            throw withUserMessage(
+              new Error(managedView.referenceProblem),
+              'reference.savedRevisionUnavailable'
+            );
           const managedViewId = savedSequenceViewTabId(managedView);
           const existing = Object.entries(useCanvasStore.getState().panels)
             .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))

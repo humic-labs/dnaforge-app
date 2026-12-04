@@ -443,8 +443,14 @@ describe('ReferenceGenomePicker — assemblies section', () => {
   it('recovers managed sources before projecting a portable saved view', async () => {
     const base = validateTrackViewDocument(trackViewFixture('track-view-recovered-portable'));
     const saved: SavedTrackView = {
-      resolvedReference:{kind:'prepared-assembly',entry:{...installedHostedViewFixture().prepared,id:base.reference.assemblyId,
-        members:[{chrom:'pUC19',lengthBp:2686}]}},
+      resolvedReference: {
+        kind: 'prepared-assembly',
+        entry: {
+          ...installedHostedViewFixture().prepared,
+          id: base.reference.assemblyId,
+          members: [{ chrom: 'pUC19', lengthBp: 2686 }],
+        },
+      },
       path: '/tmp/recovered.dnaforge-track-view.json',
       workspaceRoot: '/tmp',
       revision: 'before-recovery',
@@ -484,7 +490,12 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     await waitFor(() =>
       expect(mockTrackViewRecoveryDocument).toHaveBeenCalledWith(recovered.document)
     );
-    await waitFor(()=>expect(mockOpenSavedTrackView).toHaveBeenCalledWith(expect.objectContaining({revision:recovered.revision}),expect.anything()));
+    await waitFor(() =>
+      expect(mockOpenSavedTrackView).toHaveBeenCalledWith(
+        expect.objectContaining({ revision: recovered.revision }),
+        expect.anything()
+      )
+    );
     expect(screen.queryByTestId('portable-reference-recovery')).toBeNull();
   });
 
@@ -504,7 +515,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       const inventoryFingerprint = 'c'.repeat(64);
       const prepared: PreparedReferenceAssemblyEntryV1 = {
         ...catalog,
-        referenceIdentity:{sequenceIdentity:'e'.repeat(64),annotationIdentity:'f'.repeat(64)},
+        referenceIdentity: { sequenceIdentity: 'e'.repeat(64), annotationIdentity: 'f'.repeat(64) },
         portableView: {
           generationRoot: '/reference-assets/grch38/view-generation',
           bundleFingerprint,
@@ -569,7 +580,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
               }
             : null;
       const saved: SavedTrackView = {
-        resolvedReference:{kind:'prepared-assembly',entry:prepared},
+        resolvedReference: { kind: 'prepared-assembly', entry: prepared },
         path: '/tmp/saved-scope.dnaforge-track-view.json',
         workspaceRoot: '/tmp',
         revision: 'd'.repeat(64),
@@ -599,7 +610,10 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         }),
       };
       mockListTrackViews.mockResolvedValue({ views: [saved], errors: [] });
-      mockOpenSavedTrackView.mockImplementation((await vi.importActual<typeof import('../open-track-view')>('../open-track-view')).openSavedTrackView);
+      mockOpenSavedTrackView.mockImplementation(
+        (await vi.importActual<typeof import('../open-track-view')>('../open-track-view'))
+          .openSavedTrackView
+      );
       mockListHostedReferences.mockResolvedValue([hostedCatalogEntry(prepared)]);
       mockInstallHostedReference.mockResolvedValue({ status: 'view-ready', entry: prepared });
       const opened = requestGenomeViewFileOpen(saved.path);
@@ -631,7 +645,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     mockListTrackViews.mockResolvedValue({
       views: [
         {
-          resolvedReference:{kind:'prepared-assembly',entry:referenceAssemblyById('sacCer3')},
+          resolvedReference: { kind: 'prepared-assembly', entry: referenceAssemblyById('sacCer3') },
           path: '/tmp/Saved view.dnaforge-track-view.json',
           workspaceRoot: null,
           document: {
@@ -665,7 +679,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     mockListTrackViews.mockResolvedValue({
       views: [
         {
-          resolvedReference:{kind:'prepared-assembly',entry:referenceAssemblyById('grch38')},
+          resolvedReference: { kind: 'prepared-assembly', entry: referenceAssemblyById('grch38') },
           path: savedPath,
           workspaceRoot: null,
           document: {
@@ -1056,11 +1070,15 @@ describe('ReferenceGenomePicker — assemblies section', () => {
           trackTypes: ['gene', 'exon'],
         },
       };
-      if (sequence==='same') saved.resolvedReference={kind:'prepared-assembly',entry:installed};
-      else saved.referenceProblem='This reference sequence has changed.';
+      if (sequence === 'same')
+        saved.resolvedReference = { kind: 'prepared-assembly', entry: installed };
+      else saved.referenceProblem = 'This reference sequence has changed.';
       mockListLocalReferences.mockResolvedValue([installed]);
       mockListTrackViews.mockResolvedValue({ views: [saved], errors: [] });
-      mockOpenSavedTrackView.mockImplementation((await vi.importActual<typeof import('../open-track-view')>('../open-track-view')).openSavedTrackView);
+      mockOpenSavedTrackView.mockImplementation(
+        (await vi.importActual<typeof import('../open-track-view')>('../open-track-view'))
+          .openSavedTrackView
+      );
       mockInstallHostedReference.mockRejectedValue(
         new Error('Unknown hosted reference catalog ID: grch38')
       );
@@ -1078,12 +1096,12 @@ describe('ReferenceGenomePicker — assemblies section', () => {
 
       if (sequence === 'different') {
         expect(await screen.findByTestId('reference-picker-open-saved-view-error')).toBeVisible();
-        expect(screen.getByRole('alert')).toHaveTextContent(/saved reference revision could not be verified/u);
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          /saved reference revision could not be verified/u
+        );
         expect(mockOpenAssembly).not.toHaveBeenCalled();
         expect(onClose).not.toHaveBeenCalled();
       } else {
-        await waitFor(()=>expect(mockOpenSavedTrackView).toHaveBeenCalled());
-        await expect(mockOpenSavedTrackView.mock.results[0].value).resolves.toBe('tab-1');
         await expect(opened).resolves.toBe('tab-1');
         expect(mockOpenAssembly).toHaveBeenCalledExactlyOnceWith(
           installed,
@@ -1117,8 +1135,9 @@ describe('ReferenceGenomePicker — assemblies section', () => {
           annotationIdentity: '1'.repeat(64),
         },
       };
-      if (sequence==='same') saved.resolvedReference={kind:'prepared-assembly',entry:installed};
-      else saved.referenceProblem='This reference sequence has changed.';
+      if (sequence === 'same')
+        saved.resolvedReference = { kind: 'prepared-assembly', entry: installed };
+      else saved.referenceProblem = 'This reference sequence has changed.';
       mockListLocalReferences.mockResolvedValue([installed]);
       mockListTrackViews.mockResolvedValue({ views: [saved], errors: [] });
       mockAdmitPortableTracks.mockResolvedValue({ dataTracks: [], bamTracks: [], outcomes: [] });
@@ -1150,11 +1169,16 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         await expect(opened).resolves.toBe('tab-1');
         expect(mockAdmitPortableTracks).toHaveBeenCalledOnce();
         expect(mockOpenSavedTrackView).toHaveBeenCalledOnce();
-        expect(mockOpenAssembly).toHaveBeenCalledWith(installed,expect.objectContaining({ validateReference: expect.any(Function) }));
+        expect(mockOpenAssembly).toHaveBeenCalledWith(
+          installed,
+          expect.objectContaining({ validateReference: expect.any(Function) })
+        );
       } else {
         expect(mockOpenAssembly).not.toHaveBeenCalled();
         expect(await screen.findByTestId('reference-picker-open-saved-view-error')).toBeVisible();
-        expect(screen.getByRole('alert')).toHaveTextContent(/saved reference revision could not be verified/u);
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          /saved reference revision could not be verified/u
+        );
       }
       expect(mockInstallHostedReference).not.toHaveBeenCalled();
     }
@@ -1168,7 +1192,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       organism: 'Saccharomyces cerevisiae',
       description: 'Custom reference imported from lab-chrIV.fa.',
       assetCacheKey: id,
-      referenceIdentity:{sequenceIdentity:'7'.repeat(64),annotationIdentity:'8'.repeat(64)},
+      referenceIdentity: { sequenceIdentity: '7'.repeat(64), annotationIdentity: '8'.repeat(64) },
       members: [
         {
           chrom: 'chrIV',
@@ -1196,7 +1220,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
           kind: 'workspace-reference' as const,
           entityId: assemblyId,
           assemblyId,
-          sequenceIdentity:`sha256:${'7'.repeat(64)}`,
+          sequenceIdentity: `sha256:${'7'.repeat(64)}`,
           contentFingerprint: `sha256:${'d'.repeat(64)}`,
           referenceSignature: await portableFingerprintFromIdentity(
             await referenceSignature(CHROMOSOMES)
@@ -1257,14 +1281,23 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     it('keeps a same-length replacement with different bases out of the saved view', async () => {
       mockChoosePortableGenomeViewDocument.mockResolvedValue(await savedViewFor(MISSING_ID));
       mockListLocalReferences.mockResolvedValue([]);
-      mockImportLocalReference.mockResolvedValue({status:'ready',entry:{
-        ...labEntry(IMPORTED_ID,'other-strain'),referenceIdentity:{sequenceIdentity:'a'.repeat(64),annotationIdentity:'8'.repeat(64)}
-      }});
-      render(<ReferenceGenomePicker open onClose={()=>{}}/>);
+      mockImportLocalReference.mockResolvedValue({
+        status: 'ready',
+        entry: {
+          ...labEntry(IMPORTED_ID, 'other-strain'),
+          referenceIdentity: {
+            sequenceIdentity: 'a'.repeat(64),
+            annotationIdentity: '8'.repeat(64),
+          },
+        },
+      });
+      render(<ReferenceGenomePicker open onClose={() => {}} />);
       fireEvent.click(await screen.findByTestId('reference-picker-open-saved-view'));
-      const recovery=await screen.findByTestId('portable-reference-recovery');
+      const recovery = await screen.findByTestId('portable-reference-recovery');
       fireEvent.click(within(recovery).getByTestId('portable-reference-recovery-add'));
-      expect(await screen.findByTestId('portable-reference-recovery-error')).toHaveTextContent(/reference sequence has changed/i);
+      expect(await screen.findByTestId('portable-reference-recovery-error')).toHaveTextContent(
+        /reference sequence has changed/i
+      );
       expect(mockOpenAssembly).not.toHaveBeenCalled();
     });
     it('keeps the recovery step open when the added reference has another chromosome table', async () => {

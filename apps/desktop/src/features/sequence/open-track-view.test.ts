@@ -126,11 +126,22 @@ describe('saved Track View reference compatibility', () => {
     ).rejects.toThrow('source recovery refused');
     expect(mocks.openAssembly).not.toHaveBeenCalled();
   });
-  it('refuses a matching filename with a different content identity before mounting',async()=>{
-    const document=savedDocument();
-    const source=preparedSource();
-    const resolvedReference={...source,entry:{...source.entry,referenceIdentity:{sequenceIdentity:'9'.repeat(64),annotationIdentity:'c'.repeat(64)}}};
-    await expect(openSavedTrackView({document,path:'/project/view.json',revision:'1'.repeat(64),resolvedReference},{})).rejects.toThrow('does not belong');
+  it('refuses a matching filename with a different content identity before mounting', async () => {
+    const document = savedDocument();
+    const source = preparedSource();
+    const resolvedReference = {
+      ...source,
+      entry: {
+        ...source.entry,
+        referenceIdentity: { sequenceIdentity: '9'.repeat(64), annotationIdentity: 'c'.repeat(64) },
+      },
+    };
+    await expect(
+      openSavedTrackView(
+        { document, path: '/project/view.json', revision: '1'.repeat(64), resolvedReference },
+        {}
+      )
+    ).rejects.toThrow('does not belong');
     expect(mocks.recover).not.toHaveBeenCalled();
     expect(mocks.openAssembly).not.toHaveBeenCalled();
   });

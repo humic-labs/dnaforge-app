@@ -7,7 +7,6 @@ import {
 } from '../../shared/track-view-reference';
 import { readPreparedFaiLength } from '../reference-assets/reference-preparation-file-integrity';
 import { stableFileDigest } from '../stable-file-digest';
-import { syncDirectory } from '../fs-durability';
 import { canonicalWorkspacePath } from '../primer-artifact-files';
 import { basename, dirname, join, relative, sep } from 'node:path';
 
@@ -133,23 +132,23 @@ async function indexedProductDigest(
   sha256: string,
   companionSha256?: string
 ) {
-  const digests: string[] = [];
-  for (const path of [
+  const files = [
     manifest.fastaPath,
     manifest.faiPath,
     manifest.gziPath,
     manifest.gffPath,
     manifest.tbiPath,
-  ]) {
-    if (path) {
+  ].filter((path): path is string => Boolean(path));
+  const digests = await Promise.all(
+    files.map(async (path) => {
       await canonicalWorkspacePath({
         workspaceRoot: root,
         path,
         artifactNoun: 'indexed reference',
       });
-      digests.push(await stableFileDigest(path));
-    }
-  }
+      return stableFileDigest(path);
+    })
+  );
   return createHash('sha256')
     .update(
       JSON.stringify([
@@ -832,10 +831,8 @@ async function writePersistedMetadata(
       await writeFile(temporary, JSON.stringify(metadata, null, 2), {
         flag: 'wx',
         mode: 0o600,
-        flush: true,
       });
       await rename(temporary, path);
-      await syncDirectory(dirname(path));
     } finally {
       await rm(temporary, { force: true });
     }

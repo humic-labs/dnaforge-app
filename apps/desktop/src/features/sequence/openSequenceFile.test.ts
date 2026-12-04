@@ -22,7 +22,7 @@ const {
   mockOpenPackage,
   mockReconcileAfterFilesChanged,
 } = vi.hoisted(() => ({
-  mockPinFile:vi.fn(),
+  mockPinFile: vi.fn(),
   mockStat: vi.fn(),
   mockReveal: vi.fn(),
   mockRegisterWorkspaceFile: vi.fn(),
@@ -46,7 +46,7 @@ vi.mock('../workspace-loader/project-edit-folders', async (importOriginal) => ({
 
 vi.mock('../../platform', () => ({
   platform: () => ({
-    trackViews:{pinFile:mockPinFile},
+    trackViews: { pinFile: mockPinFile },
     fs: {
       stat: mockStat,
       canonicalPath: mockCanonicalPath,
@@ -262,8 +262,9 @@ describe('openSequenceFile  Layer A)', () => {
       ]);
       useWorkspaceStore.setState({ folders: [{ path: root, name: 'Reference', addedAt: 1 }] });
 
-      await expect(openSequenceFileResult({ filePath: path, label: 'Reference' })).resolves
-        .toMatchObject({ status: 'presented' });
+      await expect(
+        openSequenceFileResult({ filePath: path, label: 'Reference' })
+      ).resolves.toMatchObject({ status: 'presented' });
 
       expect(mockInspectLoose).not.toHaveBeenCalled();
       expect(mockConvertLoose).not.toHaveBeenCalled();
@@ -681,18 +682,48 @@ describe('openSequenceFile  Layer A)', () => {
   });
 
   it('indexes a personal catalog file from its retained generation and uses that generation’s timestamps', async () => {
-    vi.stubGlobal('electronAPI',{});
-    const original='/tmp/chr11.gbff', retained='/evidence/revision/reference.gbff';
-    const binding={kind:'project-file',sourceId:'source-11',scope:'personal',extension:'.gbff',sha256:'7'.repeat(64)};
-    mockGetCatalogEntityForFilePath.mockResolvedValue({id:binding.sourceId});
-    mockPinFile.mockResolvedValue({binding,sourcePath:retained});
-    mockStat.mockImplementation(async(path:string)=>({size:HARD_CAP_BYTES+1,isFile:true,isDirectory:false,mtime:path===retained?98:11,ctime:path===retained?76:22}));
+    vi.stubGlobal('electronAPI', {});
+    const original = '/tmp/chr11.gbff',
+      retained = '/evidence/revision/reference.gbff';
+    const binding = {
+      kind: 'project-file',
+      sourceId: 'source-11',
+      scope: 'personal',
+      extension: '.gbff',
+      sha256: '7'.repeat(64),
+    };
+    mockGetCatalogEntityForFilePath.mockResolvedValue({ id: binding.sourceId });
+    mockPinFile.mockResolvedValue({ binding, sourcePath: retained });
+    mockStat.mockImplementation(async (path: string) => ({
+      size: HARD_CAP_BYTES + 1,
+      isFile: true,
+      isDirectory: false,
+      mtime: path === retained ? 98 : 11,
+      ctime: path === retained ? 76 : 22,
+    }));
     try {
-      const id=await openSequenceFile({filePath:original,label:'chr11',strategy:{kind:'focused'}});
-      expect(mockPinFile).toHaveBeenCalledWith({workspaceRoot:undefined,reference:{kind:'catalog-sequence',entityId:'source-11'}});
-      const tab=Object.values(useCanvasStore.getState().panels).flatMap(p=>p.tabs).find(t=>t.id===id);
-      expect(tab?.indexedGenome).toMatchObject({sourcePath:retained,chrom:'reference',sourceMtimeMs:98,sourceCtimeMs:76,fileReference:{binding}});
-    } finally {vi.unstubAllGlobals();}
+      const id = await openSequenceFile({
+        filePath: original,
+        label: 'chr11',
+        strategy: { kind: 'focused' },
+      });
+      expect(mockPinFile).toHaveBeenCalledWith({
+        workspaceRoot: undefined,
+        reference: { kind: 'catalog-sequence', entityId: 'source-11' },
+      });
+      const tab = Object.values(useCanvasStore.getState().panels)
+        .flatMap((p) => p.tabs)
+        .find((t) => t.id === id);
+      expect(tab?.indexedGenome).toMatchObject({
+        sourcePath: retained,
+        chrom: 'reference',
+        sourceMtimeMs: 98,
+        sourceCtimeMs: 76,
+        fileReference: { binding },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('chromosome-scale GenBank opens as indexed without warn/block dialog', async () => {
