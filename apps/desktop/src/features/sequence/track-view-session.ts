@@ -6,6 +6,7 @@ import type { PortableGenomeViewReference } from '@waypoint/genome-data';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { contentFingerprint } from '../../db/entity-substrate/adapter';
 import { reportSaveFailure } from '../../lib/report-save-failure';
+import { canonicalJson } from '../../shared/canonical-json';
 import { documentLifecycle, type DocumentSaveScope } from '../../shared/document-lifecycle';
 import {
   trackViewIdSchema,
@@ -97,16 +98,28 @@ export class TrackViewSession implements TrackViewControl {
     this.registration.changed();
   }
   ownsTab(tab: Tab) {
-    return (
-      tab.id === this.tab.id &&
-      ((tab.entityId === this.tab.entityId &&
-        tab.sequenceDocument?.kind === 'indexed-sequence' &&
+    if (tab.id !== this.tab.id) return false;
+    if (this.saved || tab.trackView) {
+      return Boolean(
+        this.saved &&
+        tab.trackView?.path === this.saved.path &&
+        tab.trackView.document.id === this.saved.document.id &&
+        tab.trackView.workspaceRoot === this.saved.workspaceRoot
+      );
+    }
+    if (tab.entityId !== this.tab.entityId) return false;
+    if (tab.sequenceDocument?.kind === 'indexed-sequence') {
+      return (
         this.tab.sequenceDocument?.kind === 'indexed-sequence' &&
-        tab.sequenceDocument.documentId === this.tab.sequenceDocument.documentId) ||
-        (!!this.saved &&
-          tab.trackView?.path === this.saved.path &&
-          tab.trackView.document.id === this.saved.document.id &&
-          tab.trackView.workspaceRoot === this.saved.workspaceRoot))
+        tab.sequenceDocument.documentId === this.tab.sequenceDocument.documentId
+      );
+    }
+    const previous = this.tab.indexedGenome?.fileReference?.binding;
+    const current = tab.indexedGenome?.fileReference?.binding;
+    return Boolean(
+      previous &&
+      current &&
+      (previous === current || canonicalJson(previous) === canonicalJson(current))
     );
   }
   receiveTab(tab: Tab) {
@@ -329,7 +342,7 @@ export class TrackViewSession implements TrackViewControl {
       const now = new Date().toISOString();
       const snapshot = validateTrackViewDocument({
         ...captured,
-        referenceBinding:undefined,
+        referenceBinding: undefined,
         state: undefined,
         legacyOrigin: undefined,
         creationRequest: undefined,
@@ -353,7 +366,8 @@ export class TrackViewSession implements TrackViewControl {
           ? { ...previous.document, name: snapshot.name, updatedAt: now }
           : captureIndexedTrackView(snapshot, this.saved?.document)),
         ...((captured.referenceBinding ?? previous?.document.referenceBinding) && {
-          schema:'dnaforge.track-view.v5',referenceBinding:captured.referenceBinding ?? previous?.document.referenceBinding,
+          schema: 'dnaforge.track-view.v5',
+          referenceBinding: captured.referenceBinding ?? previous?.document.referenceBinding,
         }),
         legacyOrigin: previous?.document.legacyOrigin,
       });
@@ -382,9 +396,18 @@ export class TrackViewSession implements TrackViewControl {
                 },
               }
             : {}),
-        ...(!destination && !previous && this.tab.indexedGenome?.fileReference?.project && {
-          destination:{workspaceRoot:this.tab.indexedGenome.fileReference.project,path:this.tab.indexedGenome.fileReference.project+'/'+document.id+'.dnaforge-track-view.json'}
-        }),
+        ...(!destination &&
+          !previous &&
+          this.tab.indexedGenome?.fileReference?.project && {
+            destination: {
+              workspaceRoot: this.tab.indexedGenome.fileReference.project,
+              path:
+                this.tab.indexedGenome.fileReference.project +
+                '/' +
+                document.id +
+                '.dnaforge-track-view.json',
+            },
+          }),
         document,
       });
       if (this.closed()) return { ok: false, error: 'The file was saved after its tab closed.' };

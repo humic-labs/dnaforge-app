@@ -236,3 +236,44 @@ it('releases an unsaved view owner when its tab is retargeted to another indexed
     })
   ).toBe(false);
 });
+
+it('keeps a raw indexed draft across canvas updates and releases it when the companion changes', () => {
+  const reference = { kind: 'catalog-sequence', entityId: 'local-gff' } as const;
+  const binding = {
+    kind: 'project-file',
+    sourceId: 'local-gff',
+    scope: 'project',
+    sha256: 'a'.repeat(64),
+    extension: '.gff3',
+    companion: { extension: '.fna', sha256: 'b'.repeat(64) },
+  } as const;
+  const indexedGenome = {
+    sourcePath: '/retained/reference.gff3',
+    sourceExt: 'gff3',
+    chrom: 'reference',
+    fileReference: { reference, binding },
+  };
+  const store = useCanvasStore.getState();
+  const tabId = store.openTab('main', {
+    type: 'sequence',
+    label: 'Features',
+    entityId: reference.entityId,
+    sequenceDocument: reference,
+    indexedGenome,
+    loadStatus: 'indexed-pending',
+  });
+  const original = getTrackViewSession(tabId);
+  expect(original).toBeTruthy();
+  store.updateTab('main', tabId, { loadStatus: 'indexed' });
+  expect(getTrackViewSession(tabId) === original).toBe(true);
+  store.updateTab('main', tabId, {
+    indexedGenome: {
+      ...indexedGenome,
+      fileReference: {
+        reference,
+        binding: { ...binding, companion: { ...binding.companion, sha256: 'c'.repeat(64) } },
+      },
+    },
+  });
+  expect(getTrackViewSession(tabId) === original).toBe(false);
+});
