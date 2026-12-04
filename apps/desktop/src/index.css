@@ -1472,15 +1472,20 @@ a[data-benchling-link-destination='external']::after {
 .track-gutter-group,
 .track-gutter-member {
   border-inline-start: 3px solid hsl(var(--color-accent) / 0.65);
+  background-color: color-mix(
+    in srgb,
+    hsl(var(--color-accent)) var(--track-gutter-tint),
+    var(--indexed-viewer-track-background, hsl(var(--color-bg)))
+  );
 }
 
 .track-gutter-group {
-  background-color: hsl(var(--color-accent) / 0.12);
+  --track-gutter-tint: 12%;
   padding-inline-start: 8px;
 }
 
 .track-gutter-member {
-  background-color: hsl(var(--color-accent) / 0.045);
+  --track-gutter-tint: 4.5%;
   padding-inline-start: 20px;
 }
 
