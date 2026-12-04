@@ -1203,6 +1203,78 @@ describe('finalized design working copy retirement', () => {
     expect(shell.trashItem).not.toHaveBeenCalled();
   });
 
+  function consumedInPackage(input: { listed: boolean; acceptedDesignId: string }) {
+    const copyRelative = sequenceManagedMemberPath('assembly-working-copy.wpdesign.json');
+    const copyPath = join(packageRoot, copyRelative);
+    const paths = sequencePackagePaths(packageRoot);
+    mkdirSync(dirname(copyPath), { recursive: true });
+    mkdirSync(dirname(paths.metaPath), { recursive: true });
+    writeFileSync(paths.productPath, 'LOCUS       Construct');
+    writeFileSync(
+      paths.metaPath,
+      serializeSequencePackageDocument(
+        buildSequencePackageDocument({
+          id: constructId,
+          name: 'Construct',
+          product: { file: basename(paths.productPath) },
+          assembly: { accepted: { designId: input.acceptedDesignId, constructId } },
+          members: input.listed
+            ? [
+                {
+                  id: designId,
+                  role: 'assembly-working-copy',
+                  path: copyRelative,
+                  replaceable: false,
+                  createdAt: '2026-12-04T00:00:00.000Z',
+                },
+              ]
+            : [],
+        })
+      )
+    );
+    writeFileSync(
+      copyPath,
+      JSON.stringify({
+        schema: 'waypoint.design.v1',
+        kind: 'assembly-design',
+        id: designId,
+        design: { id: designId, constructId, parentAcceptedAssemblyVersionId: 'accepted-1' },
+      })
+    );
+    db.prepare(
+      `INSERT INTO catalog_entities
+      (id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at)
+      VALUES(?,'sequence','Construct',?,'file','active',7,1,1)`
+    ).run(constructId, `file://${packageRoot}`);
+    return copyPath;
+  }
+
+  it('finalize retires the package working copy that the accepted version consumed', async () => {
+    const copyPath = consumedInPackage({ listed: false, acceptedDesignId: designId });
+    const event = gitReadEvent(907);
+    const osTrash = await getShellHandler('shell:trashItem');
+    await expect(osTrash(event, copyPath)).rejects.toThrow('SAVED_ENTITY_CONTENT');
+    const retire = await retireHandler(event);
+    await retire({ designId, constructId, draftPath: copyPath, packageRoot });
+    expect(shell.trashItem).toHaveBeenCalledExactlyOnceWith(copyPath);
+  });
+
+  it('keeps a package working copy the marker still lists or another design produced', async () => {
+    for (const [index, input] of [
+      { listed: true, acceptedDesignId: designId },
+      { listed: false, acceptedDesignId: '20000000-0000-4000-8000-000000000099' },
+    ].entries()) {
+      db.prepare('DELETE FROM catalog_entities WHERE id=?').run(constructId);
+      const copyPath = consumedInPackage(input);
+      const retire = await retireHandler(gitReadEvent(908 + index));
+      await expect(
+        retire({ designId, constructId, draftPath: copyPath, packageRoot })
+      ).rejects.toThrow(/DESIGN_WORKING_COPY_RETAINED|SAVED_ENTITY_CONTENT/);
+      expect(existsSync(copyPath)).toBe(true);
+    }
+    expect(shell.trashItem).not.toHaveBeenCalled();
+  });
+
   it('keeps a file that is not the current working copy of the named design', async () => {
     publishConstruct(designId);
     const other = join(root, 'Other.wpdesign.json');

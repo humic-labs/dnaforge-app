@@ -13,6 +13,7 @@ import {
   type SequencePackageDocument,
 } from '../shared/sequence-package';
 import { nativeWorkspaceEntityPhysicalRoot } from '../shared/native-workspace-manifest';
+import { ASSEMBLY_WORKING_COPY_RELATIVE_PATH } from '../db/sequence-package-working-copy';
 import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   findCatalogManifestEntity,
@@ -204,6 +205,7 @@ export async function assertDesignWorkingCopyRetirementAllowed(
   const published = await readPublishedPackageDocument(request.packageRoot);
   if (published?.id !== request.constructId)
     throw refuse('The construct package was not published from this design.');
+  if (await consumedPackageWorkingCopy(request, published)) return;
   if (published.assembly?.accepted?.designId === request.designId) {
     const target = workspaceMutationRootIdentity(request.draftPath);
     const bindings = db
@@ -232,6 +234,29 @@ async function readAssemblyDesign(path: string): Promise<Record<string, unknown>
     if (error instanceof SyntaxError) return null;
     throw error;
   }
+}
+
+async function consumedPackageWorkingCopy(
+  request: DesignWorkingCopyRetirementRequest,
+  published: SequencePackageDocument
+): Promise<boolean> {
+  const draftPath = resolve(request.draftPath);
+  if (
+    draftPath !==
+    resolve(fromPackageRelative(ASSEMBLY_WORKING_COPY_RELATIVE_PATH, request.packageRoot))
+  )
+    return false;
+  if (published.assembly?.accepted?.designId !== request.designId) return false;
+  if (
+    published.members.some(
+      (member) => resolve(fromPackageRelative(member.path, request.packageRoot)) === draftPath
+    )
+  )
+    return false;
+  const draft = await readAssemblyDesign(draftPath);
+  return Boolean(
+    draft && draft.id === request.designId && draft.constructId === request.constructId
+  );
 }
 
 async function supersededByPackageWorkingCopy(
