@@ -197,7 +197,7 @@ describe('ReferenceChip', () => {
     fireEvent.click(screen.getByTestId('ref-chip-ref-saved-view'));
     expect(onClick).toHaveBeenCalledWith(savedViewReference);
     expect(screen.getByTestId('ref-chip-ref-saved-view').textContent).toBe(
-      'ABL1–imatinib binding pocket'
+      'View · ABL1–imatinib binding pocket'
     );
     expect(screen.getByTestId('ref-chip-ref-saved-view')).toHaveAccessibleName(
       'ABL1–imatinib binding pocket, View'
@@ -226,7 +226,7 @@ describe('ReferenceChip', () => {
       <ReferenceChip reference={ref} inline onClick={onClick} onTarget={onTarget} />
     );
     expect(screen.getByTestId('ref-chip-ref-structure').textContent).toBe(
-      '3OAA catalytic residues'
+      'View · 3OAA catalytic residues'
     );
     expect(screen.getByTestId('ref-chip-ref-structure')).toHaveAccessibleName(
       '3OAA catalytic residues, View'
@@ -245,7 +245,7 @@ describe('ReferenceChip', () => {
     );
     rerender(<ReferenceChip reference={selection} inline onTarget={onTarget} />);
     expect(screen.getByTestId('ref-chip-ref-structure').textContent).toBe(
-      '3OAA catalytic residues'
+      'Selection · 3OAA catalytic residues'
     );
     expect(screen.getByTestId('ref-chip-ref-structure')).toHaveAccessibleName(
       '3OAA catalytic residues, Selection'
@@ -513,7 +513,7 @@ describe('shared AI chat reference formatting', () => {
     ['protein', 'Protein'],
     ['annotation', 'Annotation'],
   ])(
-    'shows the same name and icon while retaining the kind in the tooltip for %s',
+    'shows the kind, name and icon and retains the kind in the tooltip for %s',
     (entityType, kindLabel) => {
       const reference = structureReference(null, {
         id: `style-${entityType}`,
@@ -523,7 +523,7 @@ describe('shared AI chat reference formatting', () => {
       });
       render(<ReferenceChip reference={reference} phase="draft" />);
       const chip = screen.getByTestId(`ref-chip-${reference.id}`);
-      expect(chip.textContent).toBe('Example reference');
+      expect(chip.textContent).toBe(`${kindLabel} · Example reference`);
       expect(chip).toHaveAccessibleName(`Example reference, ${kindLabel}`);
       fireEvent.focus(chip);
       expect(screen.getByRole('tooltip')).toHaveTextContent(`Example reference · ${kindLabel}`);
@@ -550,7 +550,7 @@ it('formats uploaded attachments through the shared chat control while retaining
     />
   );
   const chip = screen.getByTestId('entity-reference-chip');
-  expect(chip.textContent).toBe('notes.txt');
+  expect(chip.textContent).toBe('File · notes.txt');
   expect(chip).toHaveAccessibleName('notes.txt, File');
   fireEvent.focus(chip);
   expect(screen.getByRole('tooltip')).toHaveTextContent('notes.txt · File');

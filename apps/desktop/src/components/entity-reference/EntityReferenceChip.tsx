@@ -26,6 +26,7 @@ import { ActionMenu } from '../ActionMenu';
 import { useReferenceEntityType, type ReferenceTypeLookup } from './useReferenceEntityType';
 import { useCatalogResourceType } from './useCatalogResourceType';
 import { ReferenceChipSurface } from '../ui/controls';
+import { UI_ENTITY_REFERENCE_KIND_CLASS } from '../ui/styles';
 
 function pointerIsOnChipRemove(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest('.entity-reference-chip__remove'));
@@ -41,7 +42,6 @@ export interface EntityReferenceChipProps {
   iconKind?: string;
   iconOverride?: ReactNode;
   iconContext?: EntityColorContext;
-  showKindLabel?: boolean;
   label: string;
   preserveExtension?: boolean;
   detail?: unknown;
@@ -73,7 +73,6 @@ function EntityReferenceChipInner({
   iconKind: iconKindOverride,
   iconOverride,
   iconContext,
-  showKindLabel = false,
   label,
   preserveExtension = false,
   primaryAction,
@@ -302,6 +301,10 @@ function EntityReferenceChipInner({
             {icon}
           </span>
         ) : null}
+        <span className={`entity-reference-chip__kind ${UI_ENTITY_REFERENCE_KIND_CLASS}`}>
+          {kindLabel}
+          <span aria-hidden="true"> · </span>
+        </span>
         <span className="entity-reference-chip__label" data-testid={labelTestId}>
           {displayLabel}
         </span>

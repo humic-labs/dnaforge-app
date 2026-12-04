@@ -13,11 +13,11 @@ import { ReferenceChip } from '../chat/ReferenceChip';
 import { prepareEntityReferenceRow } from '../../shared/entity-reference-ipc';
 
 describe('shared reference presentation', () => {
-  it('keeps a notebook chip icon and name visible with its type in the real hover and focus tooltip', () => {
+  it('keeps a notebook chip icon, type and name visible with its type in the real hover and focus tooltip', () => {
     const open = vi.fn();
     render(<EntityReferenceChip entityType="sequence" label="pUC19.gb" onOpen={open} />);
     const chip = screen.getByRole('link', { name: 'pUC19, Sequence' });
-    expect(chip.textContent).toBe('pUC19');
+    expect(chip.textContent).toBe('Sequence · pUC19');
     expect(chip).toHaveAccessibleName('pUC19, Sequence');
     fireEvent.mouseEnter(chip);
     expect(screen.getByRole('tooltip')).toHaveTextContent('pUC19 · Sequence');
@@ -49,7 +49,7 @@ describe('shared reference presentation', () => {
       );
       const chip = screen.getByRole('link', { name: 'Whole-genome pileup, File' });
       expect(chip).toHaveAttribute('data-entity-type', entityType);
-      expect(chip.textContent).toBe('Whole-genome pileup');
+      expect(chip.textContent).toBe('File · Whole-genome pileup');
       fireEvent.mouseEnter(chip);
       expect(screen.getByRole('tooltip')).toHaveTextContent('Whole-genome pileup · File');
       expect(chip.querySelector('[data-icon="genome-assembly"]')).toBeNull();
@@ -61,7 +61,7 @@ describe('shared reference presentation', () => {
       <EntityReferenceChip entityType="track-view" label="Whole-genome pileup" onOpen={vi.fn()} />
     );
     const chip = screen.getByRole('link', { name: 'Whole-genome pileup, Track view' });
-    expect(chip.textContent).toBe('Whole-genome pileup');
+    expect(chip.textContent).toBe('Track view · Whole-genome pileup');
     expect(chip.querySelector('[data-icon="genome-assembly"]')).not.toBeNull();
   });
 

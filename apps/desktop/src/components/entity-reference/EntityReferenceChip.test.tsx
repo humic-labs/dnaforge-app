@@ -49,15 +49,19 @@ describe('EntityReferenceChip', () => {
             .filter((name) => name.startsWith('entity-reference-chip__'))
             .join('.')}`
       )
-    ).toEqual(['SPAN.entity-reference-chip__icon', 'SPAN.entity-reference-chip__label']);
+    ).toEqual([
+      'SPAN.entity-reference-chip__icon',
+      'SPAN.entity-reference-chip__kind',
+      'SPAN.entity-reference-chip__label',
+    ]);
   });
-  it('uses a registered SVG icon before the extension-free label', () => {
+  it('uses a registered SVG icon and the kind before the extension-free label', () => {
     render(<EntityReferenceChip entityType="sequence" label="pUC19.gb" detail="pUC19/pUC19.gb" />);
 
     const chip = screen.getByTestId('entity-reference-chip');
     expect(screen.getByTestId('entity-reference-chip-label')).toHaveTextContent('pUC19');
     expect(chip.querySelector('svg')).not.toBeNull();
-    expect(chip.textContent).toBe('pUC19');
+    expect(chip.textContent).toBe('Sequence · pUC19');
     expect(chip).toHaveAccessibleName('pUC19, Sequence');
     expect(chip.textContent).not.toContain('🧬');
     expect(chip.firstElementChild?.classList.contains('entity-reference-chip__icon')).toBe(true);

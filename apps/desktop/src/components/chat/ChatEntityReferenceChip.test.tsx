@@ -4,28 +4,33 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChatEntityReferenceChip } from './ChatEntityReferenceChip';
 
 describe('chat reference card presentation', () => {
-  it.each(['folder', 'directory', 'file', 'sequence', 'notebook', 'protein', 'annotation'])(
-    'uses the committed card presentation for %s',
-    (entityType) => {
-      render(
-        <>
-          <ChatEntityReferenceChip
-            entityType="file"
-            label="Saved artifact"
-            attachmentPhase="sent"
-            testId="committed-card"
-          />
-          <ChatEntityReferenceChip entityType={entityType} label="Example" testId="embedded-card" />
-        </>
-      );
-      const embedded = screen.getByTestId('embedded-card');
-      expect(embedded.className).toBe(screen.getByTestId('committed-card').className);
-      expect(embedded).toHaveClass('entity-reference-chip--sent');
-      expect(embedded).toHaveAttribute('data-entity-type', entityType);
-      expect(embedded.textContent).toBe('Example');
-      expect(embedded.firstElementChild).toHaveClass('entity-reference-chip__icon');
-    }
-  );
+  it.each([
+    ['folder', 'Folder'],
+    ['directory', 'Folder'],
+    ['file', 'File'],
+    ['sequence', 'Sequence'],
+    ['notebook', 'Notebook'],
+    ['protein', 'Protein'],
+    ['annotation', 'Annotation'],
+  ])('uses the committed card presentation for %s', (entityType, kindLabel) => {
+    render(
+      <>
+        <ChatEntityReferenceChip
+          entityType="file"
+          label="Saved artifact"
+          attachmentPhase="sent"
+          testId="committed-card"
+        />
+        <ChatEntityReferenceChip entityType={entityType} label="Example" testId="embedded-card" />
+      </>
+    );
+    const embedded = screen.getByTestId('embedded-card');
+    expect(embedded.className).toBe(screen.getByTestId('committed-card').className);
+    expect(embedded).toHaveClass('entity-reference-chip--sent');
+    expect(embedded).toHaveAttribute('data-entity-type', entityType);
+    expect(embedded.textContent).toBe(`${kindLabel} · Example`);
+    expect(embedded.firstElementChild).toHaveClass('entity-reference-chip__icon');
+  });
 
   it('preserves the explicit draft presentation', () => {
     render(<ChatEntityReferenceChip entityType="folder" label="Results" attachmentPhase="draft" />);
