@@ -50,6 +50,7 @@ import { AssistantRoutePicker } from '../../../components/AssistantRoutePicker';
 import { confirmDialog } from '../../../components/confirm-dialog-store';
 import { hasDesktopAuthBridge, useAuthStore } from '../../../stores/auth-store';
 import { isHostedBrowserRuntime } from '../../../utils/environment';
+import { UI_ROUTE_AUTH_STATUS_CLASS, UI_ROUTE_NOTICE_CLASS } from '../../../components/ui/styles';
 
 export interface ChatRouteControlsOptions {
   onConfigureHost?: (hostId: AssistantHostId) => void;
@@ -670,9 +671,7 @@ export function useChatRouteControls({
           className="inline-flex h-7 items-center rounded-md bg-warning/10 px-2 text-[11px] font-medium text-warning transition-colors hover:bg-warning/15 disabled:cursor-not-allowed disabled:opacity-60"
           title={
             isCli
-              ? activeRouteFallbackNotice
-                ? 'Sign in to use this CLI host'
-                : 'Authenticate this CLI host before sending'
+              ? 'Authenticate this CLI host before sending'
               : isHosted
                 ? `${activeHostedReadinessLabel ?? 'DNAForge AI is unavailable'}. Choose another route.`
                 : activeRouteUnavailable
@@ -709,13 +708,13 @@ export function useChatRouteControls({
                 : 'Add API key'}
         </button>
         {activeRouteFallbackNotice && (
-          <span role="status" className="min-w-0 text-[11px] text-fg-subtle">
+          <span role="status" className={UI_ROUTE_NOTICE_CLASS}>
             {activeRouteFallbackNotice}
           </span>
         )}
         {isCli && (cliAuthenticating || cliAuthFailed) && (
           <span
-            className={`hidden max-w-[11rem] truncate text-[11px] leading-7 sm:inline ${
+            className={`${UI_ROUTE_AUTH_STATUS_CLASS} ${
               cliAuthFailed ? 'text-error' : 'text-fg-subtle'
             }`}
             title={

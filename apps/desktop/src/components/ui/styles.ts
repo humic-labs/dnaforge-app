@@ -79,7 +79,8 @@ export const UI_APPBAR_ACTION_CLASS = `${INTERACTION_CLASS} appbar-action`;
 export const UI_SECONDARY_BUTTON_CLASS = `${INTERACTION_CLASS} rounded-md border border-transparent bg-black/[0.04] px-3 py-2 text-xs font-medium text-fg dark:bg-white/[0.055]`;
 export const UI_COMPACT_SECONDARY_BUTTON_CLASS = `${UI_SECONDARY_BUTTON_CLASS} h-7 shrink-0 !border-0 !px-2 !py-0`;
 export const UI_RANGE_INPUT_CLASS = 'h-4 min-w-0 flex-1 cursor-pointer accent-accent';
-export const UI_MONOSPACE_ROW_CLASS = 'whitespace-pre font-mono text-xs leading-[18px] text-fg select-text';
+export const UI_MONOSPACE_ROW_CLASS =
+  'whitespace-pre font-mono text-xs leading-[18px] text-fg select-text';
 export const UI_ICON_BUTTON_CLASS = `${INTERACTION_CLASS} inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-transparent bg-black/[0.04] p-0 text-xs font-medium text-fg dark:bg-white/[0.055]`;
 export const UI_PRIMARY_BUTTON_CLASS =
   'rounded-md bg-accent px-3 py-2 text-xs font-medium text-accent-fg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50';
@@ -94,6 +95,9 @@ export const UI_TOOLBAR_SELECT_TRIGGER_CLASS =
 
 export const UI_LIST_ACTION_CLASS = `${INTERACTION_CLASS} flex w-full items-center gap-2 px-4 py-2 text-left`;
 export const UI_TOOLBAR_CODE_CLASS = 'font-mono text-[10px]';
+export const UI_ROUTE_NOTICE_CLASS = 'min-w-0 text-[11px] text-fg-subtle';
+export const UI_ROUTE_AUTH_STATUS_CLASS =
+  'hidden max-w-[11rem] truncate text-[11px] leading-7 sm:inline';
 export function toolbarToggleClass(active: boolean, compact: boolean): string {
   const shape = compact ? 'px-1.5 py-0.5' : 'flex size-7 items-center justify-center';
   return `${shape} rounded text-xs transition-none ${active ? 'bg-accent text-accent-fg' : `text-fg ${INTERACTION_CLASS}`}`;
