@@ -12,6 +12,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -459,6 +460,48 @@ describe('native notebook legacy package boundary', () => {
       synchronized_fingerprint: projectedFingerprint(),
     });
     expect(state.warnings ?? []).toEqual([]);
+    await native.close();
+  });
+  it('keeps its own publication as the saved baseline when an outside edit lands during publication', async () => {
+    const native = owner();
+    let state = await native.create({
+      title: 'Raced report',
+      workspaceRoot: root,
+      requestId: 'raced-report',
+    });
+    state = await native.execute({
+      documentId: state.documentId,
+      expectedRevision: state.revision,
+      operation: {
+        kind: 'splice-blocks',
+        index: state.blockCount,
+        deleteCount: 0,
+        blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Human addition' }] }],
+      },
+    });
+    const markdownPath = notebookPackagePaths(state.path).markdownPath;
+    const trace = vi.spyOn(console, 'info').mockImplementation((label, detail) => {
+      if (
+        label === '[Notebook publication]' &&
+        (detail as { phase?: string }).phase === 'reading-published-source'
+      )
+        writeFileSync(markdownPath, '# Raced report\n\nOutside **edit**.\n');
+    });
+    const saved = await native
+      .executePublic({
+        pageId: state.documentId,
+        expectedRevision: state.revision,
+        operation: { kind: 'save' },
+      })
+      .finally(() => trace.mockRestore());
+    expect(saved).toMatchObject({ saved: true, dirty: false });
+    const reopened = await native.execute({
+      documentId: state.documentId,
+      operation: { kind: 'inspect-copy' },
+    });
+    expect(reopened.dirty).toBe(false);
+    expect(JSON.stringify(reopened.copy.content)).toContain('Outside ');
+    expect(JSON.stringify(reopened.copy.content)).not.toContain('Human addition');
     await native.close();
   });
   it('renames an externally rewritten markerless notebook and reopens its existing identity', async () => {

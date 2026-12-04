@@ -1263,7 +1263,29 @@ export function createNativeNotebookWorkingCopies(options: {
           );
         }
         trace('reading-published-source');
-        const publishedSource = await load(nextScope);
+        const loaded = await load(nextScope);
+        let publishedSource = loaded;
+        if (loaded.fingerprint !== result.canonicalFingerprint) {
+          const content = new NotebookDocumentModel(result.parsed.content, result.parsed.title)
+            .content;
+          publishedSource = {
+            ...loaded,
+            content,
+            title: result.parsed.title,
+            updatedAt: result.metadata.updatedAt,
+            sizeBytes: result.markdownBytes,
+            legacyBaselines: [legacyFingerprint(result.parsed.content), legacyFingerprint(content)],
+            fingerprint: result.canonicalFingerprint,
+            preservedPreamble: result.parsed.preservedPreamble,
+            preservedTitleProjection: result.parsed.preservedTitleProjection,
+            publication: readNotebookPublicationInDb(options.db(), {
+              ...nextScope,
+              title: result.parsed.title,
+              content: result.parsed.content,
+              canonicalFingerprint: result.canonicalFingerprint,
+            }),
+          };
+        }
         trace('publication-complete');
         return {
           scope: nextScope,
