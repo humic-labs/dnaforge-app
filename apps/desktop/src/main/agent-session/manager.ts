@@ -1037,7 +1037,7 @@ export class AgentSessionManager {
         authorityProfileId: profile.id,
         ok,
         text: result.text,
-        error: failure && isGenuineFailure ? nativeFailureMessage(failure) : userError,
+        error: failure && isGenuineFailure ? nativeFailureMessage(failure, rawError) : userError,
         ...(failure ? { failure } : {}),
         ...(isGenuineFailure && result.providerInputLimit
           ? { providerInputLimit: result.providerInputLimit }
@@ -1316,7 +1316,7 @@ export class AgentSessionManager {
           )
           .run(
             nativeTerminalReason(telemetry.failure),
-            status === 'failed' ? nativeFailureMessage(telemetry.failure) : null,
+            status === 'failed' ? nativeFailureMessage(telemetry.failure, terminalReason) : null,
             telemetry.actionId
           );
       }

@@ -40,7 +40,7 @@ import { ensureSchema } from '../../schema';
 import { createTestDb } from '../../__tests__/test-db';
 import { AgentSessionManager } from '../manager';
 import { publicAgentTraceDisplay } from '../../../shared/agent-trace-display';
-import { userMessage } from '@waypoint/user-messages';
+import { userMessage, userMessageValue, userMessageWithValues } from '@waypoint/user-messages';
 import { CodexTraceAdapter } from '../../agent-sdk/trace-adapter';
 import type { AgentProvider, ProviderCapabilityReport } from '../types';
 import type { CliMcpBridgeConfig } from '../../agent-sdk/cli-mcp';
@@ -401,6 +401,67 @@ describe('AgentSessionManager', () => {
       db.close();
     }
   );
+
+  it.each([
+    [
+      'an empty account catalog',
+      userMessage('assistant.modelsUnavailable'),
+      userMessage('assistant.modelsUnavailable'),
+    ],
+    [
+      'a stale model',
+      userMessageWithValues('assistant.modelUnavailable', { model: userMessageValue('gpt-old') }),
+      userMessageWithValues('assistant.modelUnavailable', { model: userMessageValue('gpt-old') }),
+    ],
+    [
+      'unrecognized provider text',
+      'provider refused request 7f3a',
+      userMessage('assistant.nativeAdmissionRejected'),
+    ],
+  ])('shows and saves one admission message for %s', async (_case, providerError, expected) => {
+    const db = createTestDb();
+    ensureSchema(db, ':memory:');
+    const queryCodex = vi.fn(async () => ({
+      ok: false,
+      text: '',
+      error: providerError,
+      failureReason: 'admission_rejected' as const,
+      failure: { reason: 'admission_rejected' as const, stage: 'admission' as const },
+      durationMs: 1,
+      stopState: 'failed' as const,
+    }));
+    const manager = new AgentSessionManager({
+      db,
+      describeCapabilities: async (candidate) => capability(candidate),
+      logFailure: vi.fn(),
+      queryCodex,
+    });
+    const turnId = '22222222-2222-4222-8222-222222222222';
+    insertRunningTurn(db, turnId, 'codex-sdk');
+    const result = await manager.startSession({
+      turnId,
+      provider: 'codex-sdk',
+      authorityProfileId: 'codex-sdk:app-supervised',
+      prompt: 'Preserve this request',
+      cwd: '/workspace',
+      workspaceGrounding: 'not-required',
+    });
+    expect(queryCodex).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({
+      ok: false,
+      error: expected,
+      failure: { reason: 'admission_rejected', stage: 'admission' },
+    });
+    manager.recoverInterruptedSessions();
+    expect(
+      db.prepare('SELECT status, terminal_reason, error FROM chat_turns WHERE id = ?').get(turnId)
+    ).toEqual({
+      status: 'failed',
+      terminal_reason: 'native:admission:admission_rejected',
+      error: expected,
+    });
+    db.close();
+  });
 
   it('rejects a turn that does not belong to the supplied conversation before provider launch', async () => {
     const db = createTestDb();
