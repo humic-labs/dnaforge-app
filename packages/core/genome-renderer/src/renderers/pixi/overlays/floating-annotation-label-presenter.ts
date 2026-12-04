@@ -524,6 +524,9 @@ export class FloatingAnnotationLabelPresenter {
     this.assignmentPrewarmBuilds = 0;
     this.assignmentPrewarmMaxMs = 0;
     this.rebuildPriorities();
+    if (this.priorityFeatures.length > 0 && this.canBuildAssignmentsOffFrame()) {
+      this.assignmentPrewarmWorker();
+    }
     if (this.layoutKey) this.scheduleOverviewAssignmentPrewarm(this.host.genomeCircular());
   }
 
@@ -542,8 +545,6 @@ export class FloatingAnnotationLabelPresenter {
     if (this.prewarmIdleHandle !== null && typeof window !== 'undefined') {
       window.cancelIdleCallback(this.prewarmIdleHandle);
     }
-    this.prewarmWorker?.terminate();
-    this.prewarmWorker = null;
     this.activePrewarms.clear();
     this.preparingPrewarm = null;
     this.prewarmIdleHandle = null;
@@ -1641,6 +1642,8 @@ export class FloatingAnnotationLabelPresenter {
 
   destroy(): void {
     this.cancelAssignmentPrewarm();
+    this.prewarmWorker?.terminate();
+    this.prewarmWorker = null;
     this.leaderGraphics.destroy();
     this.hoverLeaderGraphics.destroy();
     for (const text of this.bitmapLabelsByFeature.values()) text.destroy();
