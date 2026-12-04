@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installNativeWheelSource } from '../../../platform/src/wheel-input.test-helper';
+import {
+  emitNativeWheelPacket,
+  installNativeWheelSource,
+} from '../../../platform/src/wheel-input.test-helper';
 import { act, renderHook } from '@testing-library/react';
 import { useZoomController } from '../use-zoom-controller';
 import {
@@ -127,6 +130,55 @@ describe('continuous zoom shares the viewer frame owner', () => {
       harness.unmount();
     }
   );
+
+  it('animates a mouse tick whose native packet reaches the renderer after the wheel event', () => {
+    let now = 0;
+    const wallClock = 1_800_000_000_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    vi.spyOn(Date, 'now').mockImplementation(() => wallClock + now);
+    const harness = setup(40, true);
+    const tick = new WheelEvent('wheel', {
+      deltaY: -40,
+      metaKey: true,
+      clientX: CONTAINER_RECT.left + 420,
+      clientY: CONTAINER_RECT.top + 70,
+      cancelable: true,
+    });
+    Object.defineProperty(tick, 'timeStamp', { value: 0 });
+    document.dispatchEvent(tick);
+    act(() => harness.result.current.onWheel(tick));
+    act(() => {
+      harness.result.current.flushFrame(now);
+    });
+    expect(harness.transactions, 'the tick waits for its packet').toEqual([]);
+    now = 6;
+    act(() =>
+      emitNativeWheelPacket(document, {
+        precise: false,
+        phase: 0,
+        momentumPhase: 0,
+        ordinal: 1,
+        timestamp: wallClock,
+      })
+    );
+    const destination = 40 * 2 ** (40 / 240);
+    const poses: number[] = [];
+    for (; now <= 400; now += 16) {
+      const commit = harness.transactions.filter((t) => t.kind === 'commit').at(-1);
+      if (commit && commit.zoom !== poses.at(-1)) {
+        poses.push(commit.zoom);
+        act(() => harness.rerender({ zoomLevel: commit.zoom }));
+      }
+      act(() => {
+        harness.result.current.flushFrame(now);
+      });
+    }
+    expect(poses[0]).toBeGreaterThan(40);
+    expect(poses[0]).toBeLessThan(destination - 1e-6);
+    expect(new Set(poses).size).toBeGreaterThan(3);
+    expect(poses.at(-1)).toBeCloseTo(destination, 10);
+    harness.unmount();
+  });
 
   it('accepts the first small same-direction scroll when native gesture ownership is available', () => {
     const harness = setup(0.2, true);
