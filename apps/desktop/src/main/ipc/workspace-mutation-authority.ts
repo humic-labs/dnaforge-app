@@ -26,6 +26,7 @@ import {
   assertProjectFilesystemMutationAllowed,
   type ProjectFilesystemMutationOptions,
 } from '../project-filesystem-authority';
+import { developmentScenarioRoots } from '../development-checkout';
 
 interface DeclaredRendererWorkspaceMutationInput<T> {
   db: Database.Database;
@@ -146,7 +147,10 @@ export async function assertUnversionedRendererFilesystemMutationAllowed(
   >
 ): Promise<void> {
   await assertScientificFilesystemMutationAllowed(db, ownerId, paths);
-  await assertProjectFilesystemMutationAllowed(db, paths, undefined, options);
+  await assertProjectFilesystemMutationAllowed(db, paths, undefined, {
+    ...options,
+    allowedExtraRoots: developmentScenarioRoots(),
+  });
 }
 
 export async function assertWorkspaceFileTrashMutationAllowed(
