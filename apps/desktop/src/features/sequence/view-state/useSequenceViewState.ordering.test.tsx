@@ -40,7 +40,7 @@ describe('ordered view-state supersession through the real hook, canvas store an
     act(() => patch({ rendererVisibility: 'both', mapPlacement: 'right' }));
     act(() => patch({ webglZoom: 2 }, { debounce: true }));
     act(() => patch({ mapPlacement: 'bottom' }));
-    expect(result.current[0].webglZoom).toBe(1);
+    expect(result.current[0].webglZoom).toBe(2);
     act(() => patch({ webglZoom: 4 }, { debounce: true }));
     act(() => patch({ mapPlacement: 'left' }));
     expect(result.current[0].webglZoom).toBe(2);

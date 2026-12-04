@@ -201,15 +201,18 @@ export function rememberMapLayoutZoom(
   )
     return patch;
   const saved = { ...current.mapZoomByLayout };
+  let carriedZoom = from ? null : current.webglZoom;
   if (from) {
     const zoom = readCameraZoom?.() ?? current.webglZoom;
-    if (typeof zoom === 'number' && Number.isFinite(zoom) && zoom > 0) saved[from] = zoom;
+    if (typeof zoom === 'number' && Number.isFinite(zoom) && zoom > 0) {
+      saved[from] = zoom;
+      carriedZoom = zoom;
+    }
   }
-  const legacyZoom = !from && !current.mapZoomByLayout ? current.webglZoom : null;
   return {
     ...patch,
     mapZoomByLayout: saved,
-    ...(to ? { webglZoom: patch.webglZoom ?? saved[to] ?? legacyZoom ?? 1 } : {}),
+    ...(to ? { webglZoom: patch.webglZoom ?? saved[to] ?? carriedZoom ?? 1 } : {}),
   };
 }
 
