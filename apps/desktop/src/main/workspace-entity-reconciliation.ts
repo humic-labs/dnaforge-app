@@ -72,6 +72,8 @@ import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scope
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { writeEntityProjectionReceiptInDb } from './entity-projection-receipt-store';
+import { upgradeLegacyRegistryArtifactInMain } from './legacy-registry-artifact-upgrade';
+import { assertLimsSafetyNotQuarantined } from './lims-safety-quarantine';
 import { seedLimsBuiltinsInDb, updateLimsEntityInsideTx } from './lims-engine-core';
 import {
   archiveLimsEntityInDb,
@@ -602,11 +604,12 @@ async function reconcileLimsArtifactFile(
   result: WorkspaceEntityReconcileResponse,
   runDatabase: <T>(work: () => T) => T
 ): Promise<void> {
-  if (owner.id == null) {
+  const workspaceId = owner.id;
+  if (workspaceId == null) {
     throw new Error('A file-authoritative Registry projection requires a project owner.');
   }
-  const bytes = await readFile(path, 'utf8');
-  const parsed = parseEntityArtifact(bytes);
+  const bytes = await readFile(path);
+  const parsed = parseEntityArtifact(bytes.toString('utf8'));
   let doc: EntityArtifactV2;
   if (parsed.schema === ENTITY_ARTIFACT_CURRENT_SCHEMA) {
     doc = parsed;
@@ -729,7 +732,21 @@ async function reconcileLimsArtifactFile(
   } else if (outcome.outcome === 'conflict') {
     result.conflicts += 1;
     (result.conflictDetails ??= []).push({ id, path, reason: outcome.reason });
+    return;
   }
+  if (parsed.schema === ENTITY_ARTIFACT_CURRENT_SCHEMA) return;
+  runDatabase(() => assertLimsSafetyNotQuarantined(db));
+  await upgradeLegacyRegistryArtifactInMain({
+    db,
+    runDatabase,
+    input: {
+      workspaceId,
+      workspaceRoot,
+      path,
+      entityId: id,
+      expectedContentHash: createHash('sha256').update(bytes).digest('hex'),
+    },
+  });
 }
 
 async function reconcileTrackViewFile(

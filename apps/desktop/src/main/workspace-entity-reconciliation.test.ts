@@ -18,11 +18,24 @@ import {
   MANAGED_SEQUENCE_CONTENT_FIELD,
   MANAGED_SEQUENCE_DOCUMENT_FIELD,
 } from '../shared/managed-sequence-document';
+import {
+  ENTITY_ARTIFACT_CURRENT_SCHEMA,
+  ENTITY_ARTIFACT_SCHEMA,
+  entityArtifactSchemaSnapshot,
+  parseEntityArtifact,
+} from '../shared/entity-artifact';
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { seedLimsBuiltinsInDb } from './lims-engine-core';
 import { readLimsAuditExportRowsFromWorkspace } from './lims-git-export';
-import { queryLimsEntitiesInDb, registerLimsEntityInDb } from './lims';
+import {
+  archiveLimsEntityInDb,
+  getLimsRegistryPreviewInDb,
+  listLimsEntitySchemasInDb,
+  queryLimsEntitiesInDb,
+  refineLimsSchemaInDb,
+  registerLimsEntityInDb,
+} from './lims';
 import { reconcileWorkspaceEntitiesInMain } from './workspace-entity-reconciliation';
 import { relocateWorkspaceFileRefsInDb } from './workspace-relocate';
 
@@ -349,6 +362,85 @@ describe('reconcileWorkspaceEntitiesInMain', () => {
       },
     ]);
   });
+
+  it.each([false, true])(
+    'rewrites a legacy Registry record once in the current format without changing content or history (%s)',
+    async (archived) => {
+      const schema = listLimsEntitySchemasInDb(db).find(
+        ({ entityKind }) => entityKind === 'strain'
+      );
+      if (!schema) throw new Error('Strain schema is missing.');
+      const snapshot = entityArtifactSchemaSnapshot(schema);
+      const fields = {
+        genotypeCanonical: 'recA1',
+        artifact: { schema: ENTITY_ARTIFACT_SCHEMA, relativePath: 'records/legacy.entity.json' },
+      };
+      const registered = registerLimsEntityInDb(db, {
+        id: 'legacy-strain',
+        kind: 'strain',
+        name: 'Legacy strain',
+        fields,
+        schemaRevisionId: snapshot.schemaRevisionId,
+        schemaSnapshot: snapshot,
+        workspaceId: 1,
+      });
+      refineLimsSchemaInDb(db, {
+        schemaId: schema.schemaId,
+        fields: [
+          ...schema.fields,
+          { key: 'laterRequired', label: 'Later required', type: 'text', required: true },
+        ],
+      });
+      if (archived) archiveLimsEntityInDb(db, { id: registered.id });
+      const path = join(workspaceRoot, fields.artifact.relativePath);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(
+        path,
+        JSON.stringify({
+          schema: ENTITY_ARTIFACT_SCHEMA,
+          id: registered.id,
+          kind: 'strain',
+          name: 'Legacy strain',
+          fields,
+          registrationStatus: registered.registrationStatus,
+          domainStatus: null,
+          relationships: [],
+          topExtension: { retained: true },
+          source: { type: 'manual', values: {}, sourceExtension: ['original'] },
+        })
+      );
+      const state = () => ({
+        preview: getLimsRegistryPreviewInDb(db, { entityId: registered.id }),
+        audit: db.prepare('SELECT * FROM lims_audit ORDER BY event_seq').all(),
+      });
+      const before = state();
+      const request = { workspaceRoot, candidatePaths: [path] };
+
+      expect(await reconcileWorkspaceEntitiesInMain(db, request)).toMatchObject({
+        conflicts: 0,
+        errors: [],
+      });
+      const upgraded = readFileSync(path, 'utf8');
+      expect(parseEntityArtifact(upgraded)).toMatchObject({
+        schema: ENTITY_ARTIFACT_CURRENT_SCHEMA,
+        schemaRevisionId: snapshot.schemaRevisionId,
+        schemaSnapshot: before.preview.schemaSnapshot,
+        archived,
+        fields,
+        topExtension: { retained: true },
+        source: { sourceExtension: ['original'] },
+      });
+      expect(state()).toEqual(before);
+
+      expect(await reconcileWorkspaceEntitiesInMain(db, request)).toMatchObject({
+        reconciled: 0,
+        conflicts: 0,
+        errors: [],
+      });
+      expect(readFileSync(path, 'utf8')).toBe(upgraded);
+      expect(state()).toEqual(before);
+    }
+  );
 
   it('detects projection-only conflicts when SQLite pages diverge from synchronized base', async () => {
     writeNotebookPackage('ConflictNote', 'nb-conflict', 'ConflictNote', 'Original');
