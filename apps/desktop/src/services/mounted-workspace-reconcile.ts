@@ -76,10 +76,11 @@ export async function reconcileMountedWorkspaceRoot(
     };
   }
   let retryDelayMs = INITIAL_DATABASE_BUSY_RETRY_MS;
+  let reconciled: MountedWorkspaceReconcileResult | undefined;
   for (;;) {
     options.signal?.throwIfAborted();
     try {
-      let completed = await withManagedWorkspaceReconcileMutation(
+      reconciled ??= await withManagedWorkspaceReconcileMutation(
         rootPath,
         async (mutationToken, managedRepo) => {
           const accepted = await reconcileAcceptedScientificProjections(rootPath, mutationToken);
@@ -148,6 +149,7 @@ export async function reconcileMountedWorkspaceRoot(
         },
         { ...options, prepareLooseSources: true }
       );
+      let completed = reconciled;
       const migrate = platform().notebook?.migrateLegacyProjectFiles;
       if (
         migrate &&

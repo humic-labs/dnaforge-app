@@ -13,11 +13,15 @@ const mocks = vi.hoisted(() => ({
   reconcileWorkspaceEntities: vi.fn(),
   execute: vi.fn(),
   reconcileAcceptedScientificProjections: vi.fn(),
+  notebook: undefined as
+    | { migrateLegacyProjectFiles: (input: { workspaceRoot: string }) => Promise<unknown> }
+    | undefined,
 }));
 
 vi.mock('../platform', () => ({
   platform: () => ({
     shell: { execute: mocks.execute },
+    notebook: mocks.notebook,
     db: {
       select: mocks.selectWorkspaceRows,
     },
@@ -90,6 +94,7 @@ describe('reconcileMountedWorkspaceRoot', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.notebook = undefined;
     mocks.reconcileAcceptedScientificProjections.mockResolvedValue({ paths: [], resourceIds: [] });
     mocks.exists.mockResolvedValue(true);
     mocks.selectWorkspaceRows.mockResolvedValue([]);
@@ -469,6 +474,42 @@ describe('reconcileMountedWorkspaceRoot', () => {
       releaseWorkspaceAFence?.();
       db.close();
     }
+  });
+
+  it('retries only the legacy file migration when another owner fences SQLite after the pass', async () => {
+    const root = `/tmp/mounted-workspace-${crypto.randomUUID()}`;
+    mocks.selectWorkspaceRows.mockImplementation(async (sql: string) =>
+      sql.includes('access_mode')
+        ? [{ access_mode: 'owned', archived_at: null, trashed_at: null, access_role: null }]
+        : []
+    );
+    mocks.reconcileWorkspaceRoot.mockResolvedValue(workspaceReconcileResult(root));
+    mocks.reconcileWorkspaceEntities.mockResolvedValue({
+      scanned: 1,
+      reconciled: 1,
+      conflicts: 0,
+      errors: [],
+    });
+    const migrateLegacyProjectFiles = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new Error(
+          "Error invoking remote method 'notebook:migrateLegacyProjectFiles': Error: WORKSPACE_SYNC_DATABASE_BUSY: a cloud replica is being finalized."
+        )
+      )
+      .mockResolvedValueOnce({ migrated: 0, gitChanged: false, issues: [] });
+    mocks.notebook = { migrateLegacyProjectFiles };
+
+    await expect(
+      reconcileMountedWorkspaceRoot(root, { waitForMutationAvailability: true })
+    ).resolves.toMatchObject({
+      result: { registered: 1 },
+      entityResult: { reconciled: 1, errors: [] },
+    });
+
+    expect(migrateLegacyProjectFiles).toHaveBeenCalledTimes(2);
+    expect(mocks.reconcileWorkspaceRoot).toHaveBeenCalledOnce();
+    expect(mocks.reconcileWorkspaceEntities).toHaveBeenCalledOnce();
   });
 
   it('retries an unmanaged mount when startup registration temporarily owns the workspace', async () => {
