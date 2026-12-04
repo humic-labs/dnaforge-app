@@ -2,20 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { RemoteByteCache } from './remote-byte-cache';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
 describe('RemoteByteCache ownership and bounds', () => {
   it('shares one fetch and preserves it when one reader cancels', async () => {
     const cache = new RemoteByteCache();
-    const data = deferred<Buffer>();
+    const data = Promise.withResolvers<Buffer>();
     let fetching!: AbortSignal;
     const load = vi.fn((signal: AbortSignal) => {
       fetching = signal;
@@ -35,7 +25,7 @@ describe('RemoteByteCache ownership and bounds', () => {
 
   it('holds active capacity until an abandoned upstream is reaped and never starts abandoned queued work', async () => {
     const cache = new RemoteByteCache(128, 1, 3);
-    const data = deferred<Buffer>();
+    const data = Promise.withResolvers<Buffer>();
     let fetching!: AbortSignal;
     const active = new AbortController();
     const queued = new AbortController();
@@ -65,7 +55,7 @@ describe('RemoteByteCache ownership and bounds', () => {
 
   it('bounds pending unique fetches while allowing existing readers to join', async () => {
     const cache = new RemoteByteCache(128, 1, 1);
-    const data = deferred<Buffer>();
+    const data = Promise.withResolvers<Buffer>();
     const signal = new AbortController().signal;
     const first = cache.get('source:1:alignment:0', () => data.promise, signal);
     const joined = cache.get('source:1:alignment:0', vi.fn(), signal);
@@ -102,7 +92,7 @@ describe('RemoteByteCache ownership and bounds', () => {
     const sibling = vi.fn(async () => Buffer.from('sibling'));
     await cache.get('source:1:alignment:0', source, signal);
     await cache.get('source-other:1:signal:0', sibling, signal);
-    const data = deferred<Buffer>();
+    const data = Promise.withResolvers<Buffer>();
     let fetching!: AbortSignal;
     const pending = cache.get(
       'source:1:alignment:1',

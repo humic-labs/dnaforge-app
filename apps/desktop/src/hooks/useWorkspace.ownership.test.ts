@@ -40,15 +40,7 @@ vi.mock('../utils/environment', () => ({
   isBrowserOnly: () => false,
   isHostedBrowserRuntime: () => false,
 }));
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: Error) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
+
 describe('active workspace request ownership', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -64,7 +56,7 @@ describe('active workspace request ownership', () => {
   it.each(['activate', 'clear', 'failure'] as const)(
     'retires initialization after %s',
     async (action) => {
-      const read = deferred<{ value: string }[]>();
+      const read = Promise.withResolvers<{ value: string }[]>();
       ports.read.mockReturnValue(read.promise);
       const { result } = renderHook(() => useWorkspace());
       await act(async () => {
@@ -81,7 +73,7 @@ describe('active workspace request ownership', () => {
     }
   );
   it('does not delete the current setting when retired project validation returns missing', async () => {
-    const validation = deferred<{ path: string }[]>();
+    const validation = Promise.withResolvers<{ path: string }[]>();
     ports.read.mockResolvedValue([{ value: '/old-project' }]);
     ports.projects.mockReturnValue(validation.promise);
     const { result } = renderHook(() => useWorkspace());

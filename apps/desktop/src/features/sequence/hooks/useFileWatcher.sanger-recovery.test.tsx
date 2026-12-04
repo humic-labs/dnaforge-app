@@ -1,3 +1,4 @@
+import { syntheticAb1 } from '../../../test/fixtures/synthetic-ab1';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,56 +35,6 @@ vi.mock('../../../stores/workspaceStore', () => ({
 const documentId = 'owned-sanger-c2-read';
 let filePath = '';
 
-function syntheticAb1(qualityCount: number): Uint8Array {
-  const shorts = (values: number[]) => {
-    const result = new Uint8Array(values.length * 2);
-    const view = new DataView(result.buffer);
-    values.forEach((value, index) => view.setInt16(index * 2, value, false));
-    return result;
-  };
-  const characters = (text: string) =>
-    Uint8Array.from(text, (character) => character.charCodeAt(0));
-  const entries = [
-    { tag: 'PBAS', number: 2, size: 1, data: characters('ACGTAC') },
-    { tag: 'PCON', number: 2, size: 1, data: new Uint8Array(qualityCount).fill(40) },
-    { tag: 'PLOC', number: 2, size: 2, data: shorts([1, 3, 5, 7, 9, 11]) },
-    { tag: 'FWO_', number: 1, size: 1, data: characters('ACGT') },
-    ...[9, 10, 11, 12].map((number) => ({
-      tag: 'DATA',
-      number,
-      size: 2,
-      data: shorts(Array.from({ length: 16 }, (_, index) => (index % 4 === number % 4 ? 30 : 0))),
-    })),
-  ];
-  const directoryOffset = 128;
-  let dataOffset = directoryOffset + entries.length * 28;
-  const bytes = new Uint8Array(
-    dataOffset +
-      entries.reduce((count, entry) => count + (entry.data.length > 4 ? entry.data.length : 0), 0)
-  );
-  const view = new DataView(bytes.buffer);
-  view.setUint32(0, 0x41424946, false);
-  view.setInt16(4, 101, false);
-  view.setInt32(18, entries.length, false);
-  view.setInt32(26, directoryOffset, false);
-  entries.forEach((entry, index) => {
-    const offset = directoryOffset + index * 28;
-    bytes.set(characters(entry.tag), offset);
-    view.setInt32(offset + 4, entry.number, false);
-    view.setInt16(offset + 8, entry.size === 2 ? 4 : 2, false);
-    view.setInt16(offset + 10, entry.size, false);
-    view.setInt32(offset + 12, entry.data.length / entry.size, false);
-    view.setInt32(offset + 16, entry.data.length, false);
-    if (entry.data.length <= 4) bytes.set(entry.data, offset + 20);
-    else {
-      view.setInt32(offset + 20, dataOffset, false);
-      bytes.set(entry.data, dataOffset);
-      dataOffset += entry.data.length;
-    }
-  });
-  return bytes;
-}
-
 function currentScene() {
   const sequence = useSequenceStore.getState().sequences[documentId];
   if (!sequence) throw new Error('ACTUAL_RELOADED_SEQUENCE_REQUIRED');
@@ -114,7 +65,7 @@ function mount() {
   return { ...hook, onReload };
 }
 function seedCorruptRead(): void {
-  const bytes = syntheticAb1(5);
+  const bytes = syntheticAb1({ qualityCount: 5 });
   writeFileSync(filePath, bytes);
   const parsed = parseBinarySequenceFileAsAnnotated(bytes, filePath);
   useSequenceStore.getState().setSequence(documentId, parsed.sequence);
@@ -150,7 +101,7 @@ describe('C2 owned Sanger reload through the actual parser and scene admission',
       expect(readFileSync(filePath)).toEqual(originalBytes);
       expect(useSequenceStore.getState().sequences[documentId]?.sequence).toBe('ACGTAC');
       const failedVersion = useSequenceStore.getState().getVersion(documentId);
-      writeFileSync(filePath, syntheticAb1(6));
+      writeFileSync(filePath, syntheticAb1({ qualityCount: 6 }));
       await act(async () => {
         await hook.result.current.reloadFromDisk();
       });
@@ -197,7 +148,7 @@ describe('C2 owned Sanger reload through the actual parser and scene admission',
         pending.push(hook.result.current.reloadFromDisk());
       });
       await capturedRead;
-      writeFileSync(filePath, syntheticAb1(6));
+      writeFileSync(filePath, syntheticAb1({ qualityCount: 6 }));
       await act(async () => {
         await hook.result.current.reloadFromDisk();
       });

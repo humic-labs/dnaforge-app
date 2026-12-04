@@ -5,14 +5,6 @@ import { WorkspaceSyncReconcileScheduler } from './workspace-sync-reconcile-sche
 
 const NOTHING: WorkspaceSyncReconcileResult = { ok: true, outcome: 'no_remote_change' };
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
-
 describe('WorkspaceSyncReconcileScheduler', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -44,7 +36,7 @@ describe('WorkspaceSyncReconcileScheduler', () => {
   });
 
   it('joins an in-flight run and schedules exactly one follow-up', async () => {
-    const first = deferred<WorkspaceSyncReconcileResult>();
+    const first = Promise.withResolvers<WorkspaceSyncReconcileResult>();
     const reconcile = vi
       .fn<(uuid: string) => Promise<WorkspaceSyncReconcileResult>>()
       .mockReturnValueOnce(first.promise)

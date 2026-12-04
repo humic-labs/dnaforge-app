@@ -89,16 +89,6 @@ const MANIFEST_REQUEST = {
   surfaceManifestFingerprint: SURFACE_FINGERPRINT,
 } as AssemblyCompiledBroadRasterArtifactRequestV1;
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-}
-
 function dependencies(
   prepareInWorker: ReturnType<typeof vi.fn>,
   overrides: { now?: () => number } = {}
@@ -118,7 +108,7 @@ function dependencies(
 
 describe('background compiled broad raster orchestration', () => {
   it('resolves the index-time transaction only after exact catalog publication and reuses the result', async () => {
-    const pending = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
+    const pending = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
     const prepareInWorker = vi.fn(() => pending.promise);
     const orchestrator = new AssemblyCompiledBroadRasterPreparationOrchestratorV1(
       dependencies(prepareInWorker)
@@ -139,7 +129,7 @@ describe('background compiled broad raster orchestration', () => {
   });
 
   it('returns from an exact scene hit while the finite worker remains pending', async () => {
-    const pending = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
+    const pending = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
     const prepareInWorker = vi.fn(() => pending.promise);
     const orchestrator = new AssemblyCompiledBroadRasterPreparationOrchestratorV1(
       dependencies(prepareInWorker)
@@ -154,8 +144,8 @@ describe('background compiled broad raster orchestration', () => {
   });
 
   it('keeps light and dark large-scene workers in one singleton lane while scheduling stays immediate', async () => {
-    const first = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
-    const second = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
+    const first = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
+    const second = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
     let active = 0;
     let peakActive = 0;
     const prepareInWorker = vi
@@ -206,7 +196,7 @@ describe('background compiled broad raster orchestration', () => {
   });
 
   it('keeps the coalesced singleton worker queue finitely bounded', async () => {
-    const first = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
+    const first = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
     const prepareInWorker = vi
       .fn()
       .mockImplementationOnce(() => first.promise)
@@ -261,8 +251,8 @@ describe('background compiled broad raster orchestration', () => {
 
   it('retries a known failed manifest job after backoff without duplicate workers', async () => {
     let now = 0;
-    const first = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
-    const second = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
+    const first = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
+    const second = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
     const prepareInWorker = vi
       .fn()
       .mockImplementationOnce(() => first.promise)
@@ -289,8 +279,8 @@ describe('background compiled broad raster orchestration', () => {
   });
 
   it('singleflights a cell-integrity repair and forces quarantine/rebuild', async () => {
-    const first = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
-    const repair = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
+    const first = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
+    const repair = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
     const prepareInWorker = vi
       .fn()
       .mockImplementationOnce(() => first.promise)
@@ -323,7 +313,7 @@ describe('background compiled broad raster orchestration', () => {
   it('keeps a legitimate repair running beyond three minutes and then converges', async () => {
     vi.useFakeTimers();
     try {
-      const slowRepair = deferred<AssemblyCompiledBroadRasterWorkerResultV1>();
+      const slowRepair = Promise.withResolvers<AssemblyCompiledBroadRasterWorkerResultV1>();
       const prepareInWorker = vi
         .fn()
         .mockResolvedValueOnce(RESULT)

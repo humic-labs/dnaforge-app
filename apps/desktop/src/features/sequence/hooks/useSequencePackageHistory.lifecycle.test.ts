@@ -24,13 +24,7 @@ const indexA = {
   document: { id: documentA.packageId, versionHistory: { revisions: [{ id: 'revision-a' }] } },
   productPath: '/project/a.sequence/product.gb',
 };
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((yes) => {
-    resolve = yes;
-  });
-  return { promise, resolve };
-}
+
 describe('package history selection lifecycle', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -51,7 +45,7 @@ describe('package history selection lifecycle', () => {
     expect(result.current.selectedSequence?.sequence).toBe('AAAA');
   });
   it('retires a pending revision immediately when selection is cleared', async () => {
-    const read = deferred<unknown>();
+    const read = Promise.withResolvers<unknown>();
     ports.readRevision.mockReturnValue(read.promise);
     const { result } = renderHook(() => useSequencePackageHistory(documentA, '/project'));
     await waitFor(() => expect(result.current.index).toBe(indexA));
@@ -70,7 +64,7 @@ describe('package history selection lifecycle', () => {
     expect(result.current.isLoading).toBe(false);
   });
   it('does not restore a parent comparison after selection is cleared', async () => {
-    const parent = deferred<unknown>();
+    const parent = Promise.withResolvers<unknown>();
     ports.readRevision
       .mockResolvedValueOnce({
         status: 'available',

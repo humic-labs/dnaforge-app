@@ -72,13 +72,7 @@ class TestResizeObserver implements ResizeObserver {
     );
   }
 }
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+
 async function open(filePath = path) {
   const result = await openDocument({
     target: { kind: 'file', path: filePath },
@@ -309,7 +303,7 @@ describe('I1/I2 actual image component recovery and resource ownership', () => {
   });
 
   it('does not create a URL for a stale deferred read after replacement or close', async () => {
-    const oldRead = deferred<Uint8Array>();
+    const oldRead = Promise.withResolvers<Uint8Array>();
     ports.read.mockReturnValueOnce(oldRead.promise);
     const view = await mount();
     act(() =>
@@ -329,7 +323,7 @@ describe('I1/I2 actual image component recovery and resource ownership', () => {
     });
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
     expect(terminals().map(([, props]) => props.action_phase)).toEqual(['cancel', 'result']);
-    const anotherRead = deferred<Uint8Array>();
+    const anotherRead = Promise.withResolvers<Uint8Array>();
     ports.read.mockReturnValueOnce(anotherRead.promise);
     const next = await open('/synthetic/closing.png');
     view.rerender(<ImageViewerTab canvasTabId={next.tabId} filePath="/synthetic/closing.png" />);
@@ -362,7 +356,7 @@ describe('I1/I2 actual image component recovery and resource ownership', () => {
     const view = render(<Host tabId={first.tabId} />);
     const old = await image();
     load(old);
-    const held = deferred<Uint8Array>();
+    const held = Promise.withResolvers<Uint8Array>();
     ports.read.mockReturnValueOnce(held.promise);
     act(() => useCanvasStore.getState().closeTab(first.panelId, first.tabId));
     const second = await open();
@@ -555,7 +549,7 @@ describe('I3 actual natural/viewport geometry through the component', () => {
   });
 
   it('keeps Copy Path fulfillment/failure separate from image readiness', async () => {
-    const copied = deferred<void>();
+    const copied = Promise.withResolvers<void>();
     const writeText = vi.fn(() => copied.promise);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     await mount();

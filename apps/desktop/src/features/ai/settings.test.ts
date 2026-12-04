@@ -102,16 +102,6 @@ const DEFAULT_CLI_MODEL_SETTINGS = {
   'grok-acp': { model: null, reasoningEffort: 'high', serviceTier: null, personality: null },
 };
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   replaceCustomProviderDefinitions([]);
@@ -848,7 +838,7 @@ describe('AI Settings Store', () => {
   });
 
   it('updates the active provider route in memory before persistence completes', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     vi.mocked(setSetting).mockReturnValue(write.promise);
     useAISettingsStore.setState({
       providerStatuses: {
@@ -885,7 +875,7 @@ describe('AI Settings Store', () => {
   });
 
   it('updates the active model in memory before persistence completes', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     vi.mocked(setSetting).mockReturnValue(write.promise);
     useAISettingsStore.setState({
       assistantRoute: { kind: 'provider', provider: 'openai', model: 'gpt-4o' },
@@ -1607,7 +1597,7 @@ describe('looksLikeRealKey', () => {
 
 describe('AI settings startup isolation', () => {
   it('shares an in-flight read and distinguishes handled failure from readiness', async () => {
-    const pending = deferred<string | null>();
+    const pending = Promise.withResolvers<string | null>();
     vi.mocked(getSetting).mockReturnValueOnce(pending.promise);
     const first = useAISettingsStore.getState().initialize();
     const second = useAISettingsStore.getState().initialize();

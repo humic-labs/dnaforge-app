@@ -49,16 +49,6 @@ async function flushMicrotasks() {
   await Promise.resolve();
 }
 
-function createDeferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-}
-
 interface SequenceWindowRequest {
   chrom: string;
   start: number;
@@ -403,7 +393,7 @@ describe('useAssemblySegmentRouter', () => {
   });
 
   it('keeps the published window when returning within the same chromosome before a distant read finishes', async () => {
-    const distant = createDeferred<ReturnType<typeof sequenceWindowResponse>>();
+    const distant = Promise.withResolvers<ReturnType<typeof sequenceWindowResponse>>();
     mockGetSequenceWindow.mockImplementation(
       (_sessionId: string, request: SequenceWindowRequest) =>
         mockGetSequenceWindow.mock.calls.length === 2
@@ -444,8 +434,8 @@ describe('useAssemblySegmentRouter', () => {
   });
 
   it('does not publish delayed responses after their chromosome request was canceled', async () => {
-    const firstChr1 = createDeferred<ReturnType<typeof sequenceWindowResponse>>();
-    const secondChr1 = createDeferred<ReturnType<typeof sequenceWindowResponse>>();
+    const firstChr1 = Promise.withResolvers<ReturnType<typeof sequenceWindowResponse>>();
+    const secondChr1 = Promise.withResolvers<ReturnType<typeof sequenceWindowResponse>>();
     mockGetSequenceWindow.mockImplementation(
       (_sessionId: string, request: SequenceWindowRequest) => {
         if (mockGetSequenceWindow.mock.calls.length === 1) return firstChr1.promise;

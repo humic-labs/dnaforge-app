@@ -1,24 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { createKeyedMutex } from './keyed-mutex';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe('createKeyedMutex  A9 — per-repo commit serialization)', () => {
   it('serializes operations with the SAME key — never overlapping', async () => {
     const mutex = createKeyedMutex();
     const log: string[] = [];
-    const gate1 = deferred<void>();
-    const gate2 = deferred<void>();
+    const gate1 = Promise.withResolvers<void>();
+    const gate2 = Promise.withResolvers<void>();
 
     const p1 = mutex('repo', async () => {
       log.push('enter:1');
@@ -44,7 +34,7 @@ describe('createKeyedMutex  A9 — per-repo commit serialization)', () => {
   it('runs DIFFERENT keys concurrently', async () => {
     const mutex = createKeyedMutex();
     const log: string[] = [];
-    const gateA = deferred<void>();
+    const gateA = Promise.withResolvers<void>();
 
     const pa = mutex('repoA', async () => {
       log.push('enter:A');

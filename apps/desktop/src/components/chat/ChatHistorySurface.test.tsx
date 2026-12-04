@@ -80,16 +80,6 @@ function rect(left: number, top = 0, width = 243, height = 720): DOMRect {
   };
 }
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
 interface RenderSurfaceOptions {
   conversations?: ConversationSummary[];
   anchor?: HTMLElement | null;
@@ -464,7 +454,7 @@ describe('ChatHistorySurface', () => {
   });
 
   it('admits Enter followed by blur once for a pending rename generation', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     mockActions.renameConversation.mockReturnValueOnce(write.promise);
     renderSurface({ pinned: true });
     const row = (await screen.findAllByTestId('conversation-item'))[0];
@@ -482,7 +472,7 @@ describe('ChatHistorySurface', () => {
   });
 
   it('does not let rename A completion clear editing B', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     mockActions.renameConversation.mockReturnValueOnce(write.promise);
     renderSurface({ pinned: true });
     const [a, b] = await screen.findAllByTestId('conversation-item');
@@ -500,7 +490,7 @@ describe('ChatHistorySurface', () => {
   });
 
   it('keeps a newer edit of the same row when an earlier rename settles', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     mockActions.renameConversation.mockReturnValueOnce(write.promise);
     renderSurface({ pinned: true });
     const row = (await screen.findAllByTestId('conversation-item'))[0];
@@ -525,7 +515,7 @@ describe('ChatHistorySurface', () => {
   });
 
   it('retains failed A for row-local retry while B keeps its independent edit', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     mockActions.renameConversation.mockReturnValueOnce(write.promise);
     renderSurface({ pinned: true });
     const [a, b] = await screen.findAllByTestId('conversation-item');
@@ -551,7 +541,7 @@ describe('ChatHistorySurface', () => {
   });
 
   it('does not replace a newer same-row draft with an earlier rejected edit', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     mockActions.renameConversation.mockReturnValueOnce(write.promise);
     renderSurface({ pinned: true });
     const row = (await screen.findAllByTestId('conversation-item'))[0];
@@ -569,8 +559,8 @@ describe('ChatHistorySurface', () => {
   });
 
   it('does not restore an older failed draft after a newer same-row submission and a move to B', async () => {
-    const oldWrite = deferred<void>();
-    const newWrite = deferred<void>();
+    const oldWrite = Promise.withResolvers<void>();
+    const newWrite = Promise.withResolvers<void>();
     mockActions.renameConversation
       .mockReturnValueOnce(oldWrite.promise)
       .mockReturnValueOnce(newWrite.promise);
@@ -603,7 +593,7 @@ describe('ChatHistorySurface', () => {
   });
 
   it('retires an Escape-dismissed generation so its late rejection cannot return or clear editing B', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     mockActions.renameConversation.mockReturnValueOnce(write.promise);
     renderSurface({ pinned: true });
     const [a, b] = await screen.findAllByTestId('conversation-item');
@@ -647,7 +637,7 @@ describe('ChatHistorySurface', () => {
   });
 
   it('does not admit two same-surface pin gestures while its own call is pending', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     mockActions.togglePin.mockReturnValueOnce(write.promise);
     renderSurface({ pinned: true });
     const [a, b] = await screen.findAllByTestId('conversation-item');
@@ -665,7 +655,7 @@ describe('ChatHistorySurface', () => {
   });
 
   it('does not revive an editor removed by a deletion in another surface', async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     mockActions.renameConversation.mockReturnValueOnce(write.promise);
     const view = renderSurface({ pinned: true });
     const row = (await screen.findAllByTestId('conversation-item'))[0];

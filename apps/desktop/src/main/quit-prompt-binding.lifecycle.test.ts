@@ -1,20 +1,14 @@
 import { expect, it, vi } from 'vitest';
 import { createQuitPromptBinding, type QuitPromptControls } from './quit-prompt-binding';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+
 async function settle() {
   for (let index = 0; index < 6; index += 1) await Promise.resolve();
 }
 
 it('retires a pending close decision when a quit request owns the window', async () => {
-  const decision = deferred<'proceed' | 'cancel'>();
-  const quit = deferred<{ cancelled: boolean }>();
+  const decision = Promise.withResolvers<'proceed' | 'cancel'>();
+  const quit = Promise.withResolvers<{ cancelled: boolean }>();
   const destroy = vi.fn();
   const queued: Array<() => void> = [];
   const window = { isDestroyed: () => false, destroy };

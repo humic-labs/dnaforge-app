@@ -1,3 +1,4 @@
+import './__tests__/workspace-sync-test-environment';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -27,22 +28,7 @@ import {
   workspaceSyncManifestFromBundle,
 } from './workspace-sync-manifest-upload';
 
-vi.mock('electron', () => ({
-  app: { getVersion: vi.fn(() => '1.0.0'), isPackaged: false, getPath: vi.fn(() => '/tmp') },
-  dialog: { showErrorBox: vi.fn() },
-  shell: { openExternal: vi.fn() },
-  safeStorage: {
-    isEncryptionAvailable: vi.fn(() => true),
-    encryptString: vi.fn((value: string) => Buffer.from(value)),
-    decryptString: vi.fn((value: Buffer) => value.toString('utf8')),
-  },
-}));
 vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn() }));
-vi.mock('./auth/auth-config', () => ({
-  getWebBaseUrl: vi.fn(() => 'https://web.test'),
-  getAuthChannel: vi.fn(() => 'dev'),
-  getRedirectScheme: vi.fn(() => 'dnaforge-dev'),
-}));
 
 const REMOTE_WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
 const BLOB_ID = '22222222-2222-4222-8222-222222222222';

@@ -24,16 +24,6 @@ import { useAgentJobsStore } from './agent-jobs-store';
 
 const NOW = Date.UTC(2026, 8, 16, 8, 0, 0);
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
 function collection(
   jobs: Array<Record<string, unknown>>,
   active = 1,
@@ -75,8 +65,8 @@ beforeEach(() => {
 
 describe('useAgentJobsStore', () => {
   it('does not let the pre-Stop list replace its acknowledgment and newer collection/counts', async () => {
-    const old = deferred<ReturnType<typeof collection>>();
-    const entered = deferred<void>();
+    const old = Promise.withResolvers<ReturnType<typeof collection>>();
+    const entered = Promise.withResolvers<void>();
     mocks.list.mockImplementationOnce(() => {
       entered.resolve();
       return old.promise;
@@ -141,8 +131,8 @@ describe('useAgentJobsStore', () => {
   it('ignores a collection received during a pending owner Stop call', async () => {
     mocks.list.mockResolvedValueOnce(collection([JOB]));
     await useAgentJobsStore.getState().refresh();
-    const ack = deferred<{ status: number }>();
-    const entered = deferred<void>();
+    const ack = Promise.withResolvers<{ status: number }>();
+    const entered = Promise.withResolvers<void>();
     mocks.cancel.mockImplementationOnce(() => {
       entered.resolve();
       return ack.promise;
@@ -160,8 +150,8 @@ describe('useAgentJobsStore', () => {
   });
 
   it('ignores an older failure after a newer native collection has succeeded', async () => {
-    const old = deferred<ReturnType<typeof collection>>();
-    const entered = deferred<void>();
+    const old = Promise.withResolvers<ReturnType<typeof collection>>();
+    const entered = Promise.withResolvers<void>();
     mocks.list.mockImplementationOnce(() => {
       entered.resolve();
       return old.promise;
@@ -184,8 +174,8 @@ describe('useAgentJobsStore', () => {
   it('retains the newer failure and old rows when an obsolete native success arrives', async () => {
     mocks.list.mockResolvedValueOnce(collection([JOB]));
     await useAgentJobsStore.getState().refresh();
-    const old = deferred<ReturnType<typeof collection>>();
-    const entered = deferred<void>();
+    const old = Promise.withResolvers<ReturnType<typeof collection>>();
+    const entered = Promise.withResolvers<void>();
     mocks.list.mockImplementationOnce(() => {
       entered.resolve();
       return old.promise;
@@ -207,8 +197,8 @@ describe('useAgentJobsStore', () => {
   });
 
   it('retires pending native collections across both reset and runtime change', async () => {
-    const old = deferred<ReturnType<typeof collection>>();
-    const entered = deferred<void>();
+    const old = Promise.withResolvers<ReturnType<typeof collection>>();
+    const entered = Promise.withResolvers<void>();
     mocks.list.mockImplementationOnce(() => {
       entered.resolve();
       return old.promise;
@@ -223,8 +213,8 @@ describe('useAgentJobsStore', () => {
       observedAtMs: null,
       collectionStale: true,
     });
-    const late = deferred<ReturnType<typeof collection>>();
-    const ready = deferred<void>();
+    const late = Promise.withResolvers<ReturnType<typeof collection>>();
+    const ready = Promise.withResolvers<void>();
     mocks.list.mockImplementationOnce(() => {
       ready.resolve();
       return late.promise;
@@ -244,7 +234,7 @@ describe('useAgentJobsStore', () => {
   });
 
   it('refuses to send Stop after its runtime changed during authority configuration', async () => {
-    const configured = deferred<void>();
+    const configured = Promise.withResolvers<void>();
     mocks.configure.mockReturnValueOnce(configured.promise);
     const stop = useAgentJobsStore.getState().cancel(JOB.id);
     useAgentJobsStore.getState().invalidateRuntime();
@@ -254,8 +244,8 @@ describe('useAgentJobsStore', () => {
   });
 
   it('does not publish or reconcile an old-runtime Stop acknowledgment into the new mirror', async () => {
-    const ack = deferred<{ status: number }>();
-    const entered = deferred<void>();
+    const ack = Promise.withResolvers<{ status: number }>();
+    const entered = Promise.withResolvers<void>();
     mocks.cancel.mockImplementationOnce(() => {
       entered.resolve();
       return ack.promise;
