@@ -147,12 +147,19 @@ export function buildAnnotationDensityAtlas({
     );
   }
 
-  const budgeted = budgetDensityAtlasLevels({
-    ...levelOptions,
-    minBinBp: requestedMinBinBp,
-    maxBinBp: requestedMaxBinBp,
-    maxTotalBins,
-  });
+  const budgeted =
+    requestedEstimatedBinCount <= maxTotalBins
+      ? {
+          minBinBp: requestedMinBinBp,
+          levelBinBps: requestedLevelBinBps,
+          estimatedBinCount: requestedEstimatedBinCount,
+        }
+      : budgetDensityAtlasLevels({
+          ...levelOptions,
+          minBinBp: requestedMinBinBp,
+          maxBinBp: requestedMaxBinBp,
+          maxTotalBins,
+        });
   return {
     genomeLength: levelOptions.genomeLength,
     sampleScreenPx: levelOptions.sampleScreenPx,
@@ -250,7 +257,8 @@ export function buildAnnotationDensityAtlasLevel({
   shouldPassThrough,
 }: AnnotationDensityAtlasOptions): AnnotationDensityAtlasLevel {
   const binBp = Math.max(1, explicitBinBp ?? densityAtlasBinBp(pixelsPerBp, sampleScreenPx));
-  const bins = new Map<string, AnnotationDensityAtlasBin>();
+  const bins: AnnotationDensityAtlasBin[] = [];
+  const groups = new Map<string, Map<number, AnnotationDensityAtlasBin>>();
   const passthroughFeatures: Feature[] = [];
   const diagnostics: AnnotationDensityAtlasLevelDiagnostics = {
     inputFeatureCount: features.length,
@@ -293,6 +301,12 @@ export function buildAnnotationDensityAtlasLevel({
     const color = getColor(feature);
     const alpha = getAlpha(feature);
     const halfHeight = getHalfHeight(feature);
+    const groupKey = featureScoped ? `${laneKey}:${color}:${feature.id}` : `${laneKey}:${color}`;
+    let group = groups.get(groupKey);
+    if (!group) {
+      group = new Map();
+      groups.set(groupKey, group);
+    }
     let contributed = false;
 
     for (let bin = firstBin; bin <= lastBin; bin++) {
@@ -304,17 +318,14 @@ export function buildAnnotationDensityAtlasLevel({
       diagnostics.binContributionCount += 1;
       contributed = true;
 
-      const key = featureScoped
-        ? `${laneKey}:${color}:${feature.id}:${bin}`
-        : `${laneKey}:${color}:${bin}`;
-      const existing = bins.get(key);
+      const existing = group.get(bin);
       if (existing) {
         existing.startBp = Math.min(existing.startBp, startBp);
         existing.endBp = Math.max(existing.endBp, endClamped);
         existing.coverageBp += endClamped - startBp;
         existing.sourceCount += 1;
       } else {
-        bins.set(key, {
+        const created: AnnotationDensityAtlasBin = {
           startBp,
           endBp: endClamped,
           offset,
@@ -329,13 +340,15 @@ export function buildAnnotationDensityAtlasLevel({
           featureEnd: featureScoped ? feature.end : undefined,
           featureRawEnd: featureScoped ? rawEnd : undefined,
           featureDirection: featureScoped ? feature.direction : undefined,
-        });
+        };
+        bins.push(created);
+        group.set(bin, created);
       }
     }
     if (contributed) diagnostics.aggregatedFeatureCount += 1;
   }
 
-  for (const bin of bins.values()) {
+  for (const bin of bins) {
     bin.coverageRatio = Math.max(0, Math.min(1, bin.coverageBp / binBp));
   }
 
@@ -344,7 +357,7 @@ export function buildAnnotationDensityAtlasLevel({
     genomeLength,
     sampleScreenPx,
     pixelsPerBp,
-    bins: [...bins.values()],
+    bins,
     passthroughFeatures,
     diagnostics,
   };

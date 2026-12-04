@@ -60,6 +60,37 @@ describe('annotation density atlas', () => {
     expect(level.bins.every((bin) => bin.featureId === 5)).toBe(true);
   });
 
+  it('merges interleaved pieces only within the same feature, color, lane and bin', () => {
+    const level = buildAnnotationDensityAtlasLevel({
+      features: [
+        feature({ id: 7, start: 125, end: 175, color: 1 }),
+        feature({ id: 8, start: 150, end: 190, color: 1 }),
+        feature({ id: 7, start: 175, end: 240, color: 1 }),
+        feature({ id: 7, start: 130, end: 170, color: 2 }),
+      ],
+      genomeLength: 1000,
+      pixelsPerBp: 0.01,
+      binBp: 100,
+      sampleScreenPx: 1,
+      minVisiblePixels: 0,
+      featureScoped: true,
+      getEndBp: (f) => f.end,
+      getOffset: () => -24,
+      getHalfHeight: () => 5,
+      getColor: (f) => f.color ?? 0,
+      getAlpha: () => 1,
+      shouldPassThrough: () => false,
+    });
+    expect(
+      level.bins.map((b) => [b.featureId, b.color, b.startBp, b.endBp, b.coverageBp, b.sourceCount])
+    ).toEqual([
+      [7, 1, 125, 200, 75, 2],
+      [8, 1, 150, 190, 40, 1],
+      [7, 1, 200, 240, 40, 1],
+      [7, 2, 130, 170, 40, 1],
+    ]);
+  });
+
   it('passes through features that cannot be represented by the density atlas', () => {
     const spliced = feature({ id: 8, start: 100, end: 900 });
     const level = buildAnnotationDensityAtlasLevel({
