@@ -217,6 +217,36 @@ interface FloatingAnnotationLabelActivePrewarm {
   readonly prepared: FloatingAnnotationLabelPreparedAssignment;
 }
 
+interface FloatingAnnotationLabelInputs {
+  readonly genomeLength: number;
+  readonly circular: boolean;
+  readonly barHeight: number;
+  readonly geometry: Float64Array;
+  readonly names: readonly (string | undefined)[];
+}
+
+function sameFloatingAnnotationLabelInputs(
+  previous: FloatingAnnotationLabelInputs,
+  next: FloatingAnnotationLabelInputs
+): boolean {
+  if (
+    previous.genomeLength !== next.genomeLength ||
+    previous.circular !== next.circular ||
+    previous.barHeight !== next.barHeight ||
+    previous.geometry.length !== next.geometry.length ||
+    previous.names.length !== next.names.length
+  ) {
+    return false;
+  }
+  for (let index = 0; index < next.geometry.length; index += 1) {
+    if (!Object.is(previous.geometry[index], next.geometry[index])) return false;
+  }
+  for (let index = 0; index < next.names.length; index += 1) {
+    if (previous.names[index] !== next.names[index]) return false;
+  }
+  return true;
+}
+
 interface FloatingAnnotationLabelPreparingPrewarm {
   readonly request: FloatingAnnotationLabelPrewarmRequest;
   readonly minPixelsPerBp: number;
@@ -379,6 +409,7 @@ export class FloatingAnnotationLabelPresenter {
   private lastAssignmentSubstituted = false;
   private layoutKey = '';
   private clearanceIndex: FloatingAnnotationClearanceIndex | null = null;
+  private loadedInputs: FloatingAnnotationLabelInputs | null = null;
   private priorityFeatures: Feature[] = [];
   private readonly priorityRankByFeatureId = new Map<number, number>();
   private readonly textMetrics = new Map<
@@ -479,6 +510,15 @@ export class FloatingAnnotationLabelPresenter {
   }
 
   loadGenome(): void {
+    const inputs = this.currentInputs();
+    if (this.loadedInputs && sameFloatingAnnotationLabelInputs(this.loadedInputs, inputs)) {
+      const featureById = new Map(this.host.features().map((feature) => [feature.id, feature]));
+      this.priorityFeatures = this.priorityFeatures.map(
+        (feature) => featureById.get(feature.id) ?? feature
+      );
+      return;
+    }
+    this.loadedInputs = inputs;
     this.invalidateAssignments();
     this.assignmentBuilds = 0;
     this.assignmentPrewarmBuilds = 0;
@@ -560,6 +600,31 @@ export class FloatingAnnotationLabelPresenter {
     const endBp = feature.end > feature.start ? feature.end : feature.end + genomeLength;
     const lengthBp = endBp - feature.start;
     return lengthBp > 0 ? { startBp: feature.start, endBp, lengthBp } : null;
+  }
+
+  private currentInputs(): FloatingAnnotationLabelInputs {
+    const geometry: number[] = [];
+    const names: (string | undefined)[] = [];
+    for (const feature of this.host.features()) {
+      geometry.push(
+        feature.id,
+        feature.start,
+        feature.end,
+        feature.lane ?? Number.NaN,
+        feature.cdsLane ?? Number.NaN,
+        isSplicedFeature(feature) ? 1 : 0,
+        feature.segments?.length ?? -1
+      );
+      for (const segment of feature.segments ?? []) geometry.push(segment.start, segment.end);
+      names.push(feature.type, feature.displayName);
+    }
+    return {
+      genomeLength: this.host.genomeLength(),
+      circular: this.host.genomeCircular(),
+      barHeight: this.host.barHeight(),
+      geometry: Float64Array.from(geometry),
+      names,
+    };
   }
 
   private rebuildPriorities(): void {
