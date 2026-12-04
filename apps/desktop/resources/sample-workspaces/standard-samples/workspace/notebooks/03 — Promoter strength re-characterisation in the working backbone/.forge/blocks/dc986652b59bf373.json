@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "dc986652b59bf373",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Positive: "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-2c22f2e9",
+          "label": "pJ02B2Rm control",
+          "entityType": "sequence",
+          "entityId": "sample-2c22f2e9",
+          "path": "sequences/kits/moclo-cidar/pJ02B2Rm_AE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", a characterised composite from the same kit."
+      }
+    ]
+  }
+}

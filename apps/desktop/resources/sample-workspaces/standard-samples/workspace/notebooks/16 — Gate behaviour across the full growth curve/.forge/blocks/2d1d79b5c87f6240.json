@@ -1,0 +1,117 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "2d1d79b5c87f6240",
+  "node": {
+    "type": "bulletList",
+    "attrs": {
+      "indent": null
+    },
+    "content": [
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-10-burden-measurement",
+                  "label": "10 — Host burden of the two-input gate",
+                  "entityType": "page",
+                  "entityId": "corpus-10-burden-measurement",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-12-three-input-gate",
+                  "label": "12 — Three-input AND gate",
+                  "entityType": "page",
+                  "entityId": "corpus-12-three-input-gate",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-17-long-term-stability",
+                  "label": "17 — Plasmid retention and functional stability over 100 generations",
+                  "entityType": "page",
+                  "entityId": "corpus-17-long-term-stability",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

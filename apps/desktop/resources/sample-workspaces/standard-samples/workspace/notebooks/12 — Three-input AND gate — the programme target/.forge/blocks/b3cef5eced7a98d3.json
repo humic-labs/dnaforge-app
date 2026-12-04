@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "b3cef5eced7a98d3",
+  "node": {
+    "type": "heading",
+    "attrs": {
+      "level": 1
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Three-input AND gate — the programme target"
+      }
+    ]
+  }
+}

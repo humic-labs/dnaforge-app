@@ -1,0 +1,24 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "b6f2eb5f46a8d916",
+  "node": {
+    "type": "embed",
+    "attrs": {
+      "type": "structure3d",
+      "version": 1,
+      "refId": "structure3d-2h5q",
+      "data": {
+        "id": "structure3d-2h5q",
+        "source": "pdb",
+        "sourceId": "2H5Q",
+        "pdbId": "2H5Q",
+        "label": "mCherry (mFruit derived from the mRFP1 lineage)"
+      }
+    }
+  },
+  "extension": {
+    "kind": "rich-block",
+    "type": "structure3d",
+    "version": 1
+  }
+}

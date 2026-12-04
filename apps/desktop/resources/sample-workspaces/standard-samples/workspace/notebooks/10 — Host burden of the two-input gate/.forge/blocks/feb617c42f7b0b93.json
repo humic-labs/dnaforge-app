@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "feb617c42f7b0b93",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Growth rate, not final OD. Final OD conflates rate with yield and is insensitive to exactly the burden being looked for."
+      }
+    ]
+  }
+}

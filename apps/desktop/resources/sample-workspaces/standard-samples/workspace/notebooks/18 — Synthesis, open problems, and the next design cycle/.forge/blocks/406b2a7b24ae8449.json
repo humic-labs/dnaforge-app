@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "406b2a7b24ae8449",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Promoter ladders do not transfer between backbones (entry 03), and monocistronic RBS ladders do not transfer between CDSs (entry 14). Both were assumptions at the charter stage and both were wrong."
+      }
+    ]
+  }
+}

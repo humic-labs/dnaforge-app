@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "198fe64d8f1b4192",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Single-interaction resolution is the point. A whole-gate measurement can only say the gate leaks; it can never say which part to change."
+      }
+    ]
+  }
+}

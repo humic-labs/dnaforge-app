@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "749444f78a786cbb",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The single measurement most circuit papers omit, and the one the charter singled out: a gate characterised only at mid-exponential is characterised in its best conditions."
+      }
+    ]
+  }
+}

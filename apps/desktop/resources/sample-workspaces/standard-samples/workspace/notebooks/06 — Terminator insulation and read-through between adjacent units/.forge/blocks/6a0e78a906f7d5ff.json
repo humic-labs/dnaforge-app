@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "6a0e78a906f7d5ff",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Quantify transcriptional read-through, because a multi-unit gate is only as modular as its terminators."
+          }
+        ]
+      }
+    ]
+  }
+}

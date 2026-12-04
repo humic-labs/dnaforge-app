@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "14b545323bb758ef",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Specific growth rate of the fully induced state within 20 percent of the empty-vector control."
+      }
+    ]
+  }
+}

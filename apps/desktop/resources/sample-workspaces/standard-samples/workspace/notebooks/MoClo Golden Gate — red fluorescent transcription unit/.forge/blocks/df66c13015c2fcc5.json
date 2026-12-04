@@ -1,0 +1,35 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "df66c13015c2fcc5",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-694681f1",
+          "label": "E1010m (mRFP)",
+          "entityType": "sequence",
+          "entityId": "sample-694681f1",
+          "path": "sequences/kits/moclo-cidar/E1010m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " is mRFP1 (a monomeric derivative of DsRed, Campbell et al. 2002). Shown is mCherry (PDB 2H5Q, 1.36 Å) — the widely-used optimised descendant of the same DsRed→mRFP1 lineage: an 11-stranded β-barrel enclosing the autocatalytic Met-Tyr-Gly chromophore."
+      }
+    ]
+  }
+}

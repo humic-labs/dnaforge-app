@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "675261f725fe17b8",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Growth cost 17 percent, inside the 20 percent limit — the linear projection in entry 10 was pessimistic, as flagged."
+      }
+    ]
+  }
+}

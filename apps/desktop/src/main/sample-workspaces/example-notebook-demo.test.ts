@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parseNotebookPackageDocument, isNotebookPackageMetaPath } from '../../db/notebook-package';
 import { evaluateAllFormulas } from '../../shared/notebook-model/table/utils/formulas';
 import type { Cell } from '../../shared/table-document-types';
+import { readBundledSampleNotebook } from '../../test/bundled-sample-notebooks';
 
 const REL = 'resources/sample-workspaces/standard-samples/workspace';
 const WS = [join(process.cwd(), REL), join(process.cwd(), 'apps/desktop', REL)].find(
@@ -49,7 +50,7 @@ describe('example workspace — MoClo Golden Gate notebook is a valid, self-regi
   });
 
   it('content is a TipTap doc with headings, checklists, and embeds', () => {
-    const doc = parseNotebookPackageDocument(readFileSync(META, 'utf8'));
+    const doc = readBundledSampleNotebook(PKG);
     const content = doc.content as { type: string; content: { type: string }[] };
     expect(content.type).toBe('doc');
     expect(content.content.some((n) => n.type === 'heading')).toBe(true);
@@ -58,7 +59,7 @@ describe('example workspace — MoClo Golden Gate notebook is a valid, self-regi
   });
 
   it('every sequence @-mention resolves to a shipped kit-part file, and all five parts are linked', () => {
-    const doc = parseNotebookPackageDocument(readFileSync(META, 'utf8'));
+    const doc = readBundledSampleNotebook(PKG);
     const seqMentions = collect(doc.content, 'mention').filter((m) => m.entityType === 'sequence');
     expect(seqMentions.length).toBeGreaterThanOrEqual(5);
     for (const m of seqMentions) {
@@ -83,7 +84,7 @@ describe('example workspace — MoClo Golden Gate notebook is a valid, self-regi
   });
 
   it('embeds a 3D protein structure by PDB id', () => {
-    const doc = parseNotebookPackageDocument(readFileSync(META, 'utf8'));
+    const doc = readBundledSampleNotebook(PKG);
     const structs = embedsOfType(doc.content, 'structure3d');
     expect(structs.length).toBeGreaterThan(0);
     for (const s of structs) {
@@ -93,7 +94,7 @@ describe('example workspace — MoClo Golden Gate notebook is a valid, self-regi
   });
 
   it('every table is rectangular and every formula cell computes (no #VALUE!)', () => {
-    const doc = parseNotebookPackageDocument(readFileSync(META, 'utf8'));
+    const doc = readBundledSampleNotebook(PKG);
     const tables = embedsOfType(doc.content, 'table');
     expect(tables.length).toBeGreaterThan(0);
     for (const t of tables) {
@@ -112,7 +113,7 @@ describe('example workspace — MoClo Golden Gate notebook is a valid, self-regi
   });
 
   it('embeds an image as a data URI (self-contained; no external file dependency)', () => {
-    const doc = parseNotebookPackageDocument(readFileSync(META, 'utf8'));
+    const doc = readBundledSampleNotebook(PKG);
     const images = embedsOfType(doc.content, 'image');
     expect(images.length).toBeGreaterThan(0);
     for (const im of images) expect(String(im.src)).toMatch(/^data:image\//);

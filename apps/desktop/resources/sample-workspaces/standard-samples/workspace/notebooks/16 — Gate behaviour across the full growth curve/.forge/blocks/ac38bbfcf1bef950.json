@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "ac38bbfcf1bef950",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "26-fold at mid-exponential falls to 17-fold at stationary onset — 65 percent retained, just above the 60 percent criterion."
+      }
+    ]
+  }
+}

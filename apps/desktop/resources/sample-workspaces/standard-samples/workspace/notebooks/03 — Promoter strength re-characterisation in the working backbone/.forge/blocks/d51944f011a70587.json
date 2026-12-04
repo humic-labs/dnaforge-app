@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "d51944f011a70587",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Negative: "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-84ad4efb",
+          "label": "DVA_AE",
+          "entityType": "sequence",
+          "entityId": "sample-84ad4efb",
+          "path": "sequences/kits/moclo-cidar/DVA_AE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " with no transcription unit, to establish the autofluorescence floor. Without it, a weak promoter is indistinguishable from background."
+      }
+    ]
+  }
+}

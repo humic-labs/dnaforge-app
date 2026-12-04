@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "90f902c792981fe4",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Entry 03 showed the promoter ladder is compressed in this backbone. Translation initiation is the other lever, and it is largely orthogonal to transcription — so tuning here does not perturb the promoter measurements already banked."
+      }
+    ]
+  }
+}

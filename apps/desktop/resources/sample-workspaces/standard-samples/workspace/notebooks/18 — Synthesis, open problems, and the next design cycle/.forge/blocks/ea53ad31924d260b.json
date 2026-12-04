@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "ea53ad31924d260b",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "A three-input AND gate meeting all three charter criteria: 26-fold ON/OFF, 65 percent retention into stationary phase, 17 percent growth cost. See entries 12 and 16."
+      }
+    ]
+  }
+}

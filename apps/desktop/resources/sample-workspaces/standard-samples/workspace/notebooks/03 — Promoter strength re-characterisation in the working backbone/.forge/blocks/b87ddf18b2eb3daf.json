@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "b87ddf18b2eb3daf",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Holding RBS, reporter, terminator and vector constant is what makes the resulting numbers a promoter ladder rather than five unrelated measurements."
+      }
+    ]
+  }
+}

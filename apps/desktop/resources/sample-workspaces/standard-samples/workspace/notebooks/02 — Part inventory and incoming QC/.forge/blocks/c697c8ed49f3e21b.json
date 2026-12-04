@@ -1,0 +1,85 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "c697c8ed49f3e21b",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Monocistronic RBS ladder: "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-07149c5d",
+          "label": "B0032m (weak RBS)",
+          "entityType": "sequence",
+          "entityId": "sample-07149c5d",
+          "path": "sequences/kits/moclo-cidar/B0032m_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-a21404dd",
+          "label": "B0033m",
+          "entityType": "sequence",
+          "entityId": "sample-a21404dd",
+          "path": "sequences/kits/moclo-cidar/B0033m_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-7981ffa1",
+          "label": "B0034m (strong RBS)",
+          "entityType": "sequence",
+          "entityId": "sample-7981ffa1",
+          "path": "sequences/kits/moclo-cidar/B0034m_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": "."
+      }
+    ]
+  }
+}

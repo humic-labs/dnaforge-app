@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { resolvePageReference } from './resolve-page-reference';
 import { scopedProjectionId } from '../../../shared/workspace-scoped-identity';
+import { readBundledSampleNotebook } from '../../../test/bundled-sample-notebooks';
 
 const WORKSPACE = join(
   __dirname,
@@ -34,8 +35,7 @@ function loadCorpus(): CorpusEntry[] {
     .filter((name) => existsSync(join(NOTEBOOKS, name, '.forge', 'notebook.json')))
     .sort()
     .map((dir) => {
-      const raw = readFileSync(join(NOTEBOOKS, dir, '.forge', 'notebook.json'), 'utf8');
-      const doc = JSON.parse(raw) as { id: string; title: string; content?: unknown };
+      const doc = readBundledSampleNotebook(join(NOTEBOOKS, dir));
       const mentions: Mention[] = [];
       const walk = (node: unknown): void => {
         if (Array.isArray(node)) return node.forEach(walk);
