@@ -82,6 +82,40 @@ const owner = () => {
 };
 
 describe('native notebook legacy package boundary', () => {
+  it('returns only the advertised entity target fields from notebook search', async () => {
+    const native = owner();
+    try {
+      const path = join(root, 'pUC19', 'pUC19.gb');
+      db.prepare(
+        'INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)'
+      ).run('sequence-puc19', 'sequence', 'pUC19', 'file://' + path, 'file', 'active', 7, 1, 1);
+      bindCatalogEntityFileInDb(db, {
+        entityId: 'sequence-puc19',
+        path,
+        workspaceRoot: root,
+        fileKind: 'genbank',
+        status: 'current',
+      });
+
+      const created = await native.create({
+        title: 'Search notebook',
+        workspaceRoot: root,
+        requestId: 'search-shape',
+      });
+
+      await expect(
+        native.executePublic({
+          pageId: created.documentId,
+          operation: { kind: 'search', type: 'sequence', query: 'pUC19', limit: 10 },
+        })
+      ).resolves.toEqual({
+        items: [{ entityId: 'sequence-puc19', type: 'sequence', name: 'pUC19' }],
+      });
+    } finally {
+      await native.close();
+    }
+  });
+
   it('scans a dirty current notebook without warning or writing and holds a genuine legacy migration', async () => {
     const native = owner();
     try {
