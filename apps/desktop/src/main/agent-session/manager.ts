@@ -685,7 +685,7 @@ export class AgentSessionManager {
               workspacePath: request.cwd,
             });
         const providerConversationId =
-          !molecularTrialAuthor && request.continuationPrompt
+          !molecularTrialAuthor && !request.requireCodexChatGptDefault && request.continuationPrompt
             ? findProviderContinuation(this.db, {
                 conversationId: request.conversationId ?? null,
                 turnId: request.turnId ?? null,
@@ -831,6 +831,7 @@ export class AgentSessionManager {
     };
     const queryOptions: QueryOptions = {
       purpose: 'chat',
+      ...(request.requireCodexChatGptDefault ? { requireCodexChatGptDefault: true } : {}),
       ...(molecularTrialAuthor ? { molecularTrialAuthor: true as const } : {}),
       ...(request.binaryPathOverride ? { binaryPathOverride: request.binaryPathOverride } : {}),
       cwd,

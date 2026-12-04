@@ -75,6 +75,8 @@ import {
 import { isCodexModelSupportedForAuth, type CodexAuthMode } from '../../shared/codex-model-support';
 import {
   appServerNotificationAsCodexSdkEvent,
+  isCodexChatGptDefault,
+  isDefaultCodexThread,
   launchLocalCodexAppServer,
   runLocalCodexAppServerTurn,
 } from './local-codex-app-server';
@@ -128,6 +130,7 @@ export interface QueryOptions {
   turnId?: string;
   providerConversationId?: string;
   molecularTrialAuthor?: true;
+  requireCodexChatGptDefault?: true;
   emitTrace?: boolean;
   permissionMode?: CliPermissionMode;
   shellSupervision?: AgentShellSupervision;
@@ -628,7 +631,9 @@ export async function queryClaudeCode(
                   },
                 }
               : {}),
-            ...(mcpLaunch && !restrictedToolSet ? { mcpServers: buildClaudeMcpServers(mcpLaunch) } : {}),
+            ...(mcpLaunch && !restrictedToolSet
+              ? { mcpServers: buildClaudeMcpServers(mcpLaunch) }
+              : {}),
             ...(restrictedToolSet
               ? {
                   canUseTool: async (toolName: string) =>
@@ -902,6 +907,28 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
   const start = Date.now();
   let providerConversationId: string | undefined = options.providerConversationId;
   const isChat = options.purpose === 'chat';
+  const fallbackError =
+    'Codex fallback requires ChatGPT sign-in and standard OpenAI settings. Choose a chat route to send.';
+  const codexFallbackRejected = (): QueryResult => ({
+    transport: 'codex-sdk',
+    ok: false,
+    text: '',
+    error: fallbackError,
+    durationMs: Date.now() - start,
+    failureReason: 'admission_rejected',
+    stopState: 'failed',
+  });
+  if (
+    options.requireCodexChatGptDefault &&
+    (!isChat ||
+      !options.requestUserInput ||
+      options.binaryPathOverride ||
+      options.providerConversationId ||
+      options.modelServiceTier ||
+      (options.permissionMode ?? 'native-cli') !== 'native-cli')
+  ) {
+    return codexFallbackRejected();
+  }
   const privateRenderer = proteinExperimentRendererForTurn(options.turnId);
   const molecularTrialAuthor =
     options.molecularTrialAuthor === true || privateRenderer !== undefined;
@@ -1050,6 +1077,15 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
         ...(molecularTrialAuthor ? { molecularTrialAuthor: true as const } : {}),
       });
       try {
+        const cwd = options.cwd ?? process.cwd();
+        const request = (method: string, params: unknown) =>
+          appServer.supervisor.request(method, params);
+        if (
+          options.requireCodexChatGptDefault &&
+          !(await isCodexChatGptDefault({ request }, cwd))
+        ) {
+          return codexFallbackRejected();
+        }
         let liveModels: Awaited<ReturnType<typeof collectCodexModelCatalog>>;
         try {
           liveModels = appServer.protocol.client.includes('model/list')
@@ -1099,7 +1135,14 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
         let traceSequence = 0;
         const result = await runLocalCodexAppServerTurn({
           transport: {
-            request: (method, params) => {
+            request: async (method, params) => {
+              if (
+                method === 'turn/start' &&
+                options.requireCodexChatGptDefault &&
+                !(await isCodexChatGptDefault({ request }, cwd))
+              ) {
+                throw new Error(fallbackError);
+              }
               if (
                 method === 'thread/start' ||
                 method === 'thread/resume' ||
@@ -1107,7 +1150,15 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
               ) {
                 mcpLaunch?.assertCurrent?.();
               }
-              return appServer.supervisor.request(method, params);
+              const response = await request(method, params);
+              if (
+                method === 'thread/start' &&
+                options.requireCodexChatGptDefault &&
+                !isDefaultCodexThread(response)
+              ) {
+                throw new Error(fallbackError);
+              }
+              return response;
             },
             onNotification: (listener) => appServer.supervisor.setNotificationListener(listener),
             onServerRequest: (listener) => appServer.supervisor.setServerRequestHandler(listener),
@@ -1116,7 +1167,7 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
             interrupt: () => appServer.supervisor.interrupt(),
           },
           message: prompt,
-          cwd: options.cwd ?? process.cwd(),
+          cwd,
           ...(options.writableRoots?.length ? { writableRoots: [...options.writableRoots] } : {}),
           conversationId: options.conversationId ?? null,
           ...((options.permissionMode ?? 'native-cli') === 'native-cli' && options.permissions

@@ -117,7 +117,8 @@ vi.mock('../grok-acp', () => ({
   runGrokAcpTurn: mockRunGrokAcpTurn,
 }));
 
-vi.mock('../local-codex-app-server', () => ({
+vi.mock('../local-codex-app-server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../local-codex-app-server')>()),
   appServerNotificationAsCodexSdkEvent: vi.fn((notification) => notification),
   launchLocalCodexAppServer: mockLaunchLocalCodexAppServer,
   runLocalCodexAppServerTurn: mockRunLocalCodexAppServerTurn,
@@ -1621,6 +1622,106 @@ describe('agent-sdk query transports', () => {
     expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
     expect(dispose).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    [{ type: 'apiKey' }, {}],
+    [{ type: 'chatgpt' }, { model_provider: 'custom' }],
+    [{ type: 'chatgpt' }, { chatgpt_base_url: 'https://example.test' }],
+    [{ type: 'chatgpt' }, { openai_base_url: 'https://example.test' }],
+    [{ type: 'chatgpt' }, { model_providers: { openai: { base_url: 'https://example.test' } } }],
+    [{ type: 'chatgpt' }, { service_tier: 'priority' }],
+  ])(
+    'rejects a non-default Codex fallback before a thread starts (%#)',
+    async (account, overrides) => {
+      const request = vi.fn(async (method: string) => {
+        if (method === 'account/read') return { account };
+        if (method === 'config/read')
+          return { config: { model_provider: 'openai', service_tier: null, ...overrides } };
+        throw new Error(`Unexpected ${method}`);
+      });
+      const dispose = vi.fn();
+      mockLaunchLocalCodexAppServer.mockResolvedValueOnce({ supervisor: { request }, dispose });
+      const { queryCodex } = await import('../query');
+      await expect(
+        queryCodex('data that must stay local', {
+          purpose: 'chat',
+          requestUserInput: vi.fn(),
+          requireCodexChatGptDefault: true,
+        })
+      ).resolves.toMatchObject({ ok: false, failureReason: 'admission_rejected' });
+      expect(request.mock.calls.map(([method]) => method)).toEqual(['account/read', 'config/read']);
+      expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
+      expect(mockCodexConstructor).not.toHaveBeenCalled();
+      expect(dispose).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each(['standard', 'priority', 'signed-out'] as const)(
+    'checks the effective Codex thread and current account before sending (%s)',
+    async (route) => {
+      let accountReads = 0;
+      const request = vi.fn(async (method: string, _params: unknown) => {
+        if (method === 'account/read') {
+          accountReads++;
+          return {
+            account: route === 'signed-out' && accountReads > 1 ? null : { type: 'chatgpt' },
+          };
+        }
+        if (method === 'config/read')
+          return { config: { model_provider: 'openai', service_tier: null } };
+        if (method === 'model/list') {
+          return {
+            data: [{ id: 'default-model', displayName: 'Default', isDefault: true }],
+            nextCursor: null,
+          };
+        }
+        if (method === 'thread/start')
+          return {
+            thread: { id: 'scoped-thread' },
+            modelProvider: 'openai',
+            serviceTier: route === 'priority' ? 'priority' : null,
+          };
+        if (method === 'turn/start') return { turn: { id: 'first-turn' } };
+        throw new Error(`Unexpected ${method}`);
+      });
+      const dispose = vi.fn();
+      mockLaunchLocalCodexAppServer.mockResolvedValueOnce({
+        protocol: { client: ['model/list'] },
+        supervisor: { request },
+        dispose,
+      });
+      mockRunLocalCodexAppServerTurn.mockImplementationOnce(
+        async ({
+          transport,
+          message,
+        }: Parameters<
+          typeof import('../local-codex-app-server').runLocalCodexAppServerTurn
+        >[0]) => {
+          await transport.request('thread/start', {});
+          await transport.request('turn/start', { input: message });
+          return { ok: true, threadId: 'scoped-thread', text: 'scripted reply' };
+        }
+      );
+      const { queryCodex } = await import('../query');
+      const result = await queryCodex('synthetic message', {
+        purpose: 'chat',
+        requestUserInput: vi.fn(),
+        requireCodexChatGptDefault: true,
+      });
+      if (route === 'standard') {
+        expect(result).toMatchObject({ ok: true, text: 'scripted reply' });
+        expect(request).toHaveBeenCalledWith('turn/start', { input: 'synthetic message' });
+      } else {
+        expect(result).toMatchObject({
+          ok: false,
+          error: expect.stringContaining('Codex fallback'),
+        });
+        expect(request).not.toHaveBeenCalledWith('turn/start', expect.anything());
+      }
+      expect(mockCodexConstructor).not.toHaveBeenCalled();
+      expect(dispose).toHaveBeenCalledOnce();
+    }
+  );
 
   it('rejects a stale Codex model and effort pair before starting the model turn', async () => {
     const dispose = vi.fn();

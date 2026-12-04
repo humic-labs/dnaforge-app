@@ -404,6 +404,33 @@ function codexFailure(value: unknown, fallback: string): TerminalResult {
   };
 }
 
+export async function isCodexChatGptDefault(
+  transport: Pick<LocalCodexAppServerTransport, 'request'>,
+  cwd: string
+): Promise<boolean> {
+  const [accountResponse, configResponse] = await Promise.all([
+    transport.request('account/read', { refreshToken: false }),
+    transport.request('config/read', { cwd, includeLayers: false }),
+  ]).catch(() => []);
+  const account = record(record(accountResponse)?.account);
+  const config = record(record(configResponse)?.config);
+  const providers = record(config?.model_providers);
+  return (
+    account?.type === 'chatgpt' &&
+    config !== null &&
+    (config.model_provider === null || config.model_provider === 'openai') &&
+    config.service_tier === null &&
+    config.openai_base_url == null &&
+    config.chatgpt_base_url == null &&
+    (config.model_providers == null || (providers !== null && Object.keys(providers).length === 0))
+  );
+}
+
+export function isDefaultCodexThread(result: unknown): boolean {
+  const thread = record(result);
+  return thread?.modelProvider === 'openai' && thread.serviceTier === null;
+}
+
 function itemAgentText(params: unknown): string | null {
   const item = record(record(params)?.item);
   return item?.type === 'agentMessage' && typeof item.text === 'string' ? item.text : null;

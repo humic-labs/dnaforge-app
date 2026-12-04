@@ -263,6 +263,7 @@ export interface AgentSessionStartRequest {
   conversationId?: string | null;
   turnId?: string | null;
   provider: AgentProvider;
+  requireCodexChatGptDefault?: true;
   binaryPathOverride?: string;
   authorityProfileId: string;
   prompt: string;
