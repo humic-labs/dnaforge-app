@@ -582,10 +582,19 @@ describe('setupInteraction selection clearing', () => {
       interaction.onCameraChange = onCameraChange;
       interaction.genomeLength = 1000;
       interaction.genomeCircular = false;
+      const hitTest = vi.fn(() => null);
+      interaction.hitTestSelectionHandle = hitTest;
 
       wheel(canvas, deltaY, { clientX: 700, clientY: 100 });
       interaction.flushInteraction();
 
+      expect(hitTest).toHaveBeenCalledTimes(1);
+      wheel(canvas, deltaY, { clientX: 700, clientY: 100 });
+      interaction.flushInteraction();
+      expect(hitTest).toHaveBeenCalledTimes(1);
+      wheel(canvas, deltaY, { clientX: 710, clientY: 100 });
+      interaction.flushInteraction();
+      expect(hitTest).toHaveBeenCalledTimes(2);
       expect(state.viewOffset).toBe(viewOffset);
       expect(onCameraChange).not.toHaveBeenCalled();
 

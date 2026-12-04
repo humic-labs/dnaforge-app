@@ -229,8 +229,8 @@ describe('WebGL render loop policy', () => {
       isDestroyed: () => false,
       onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
-    const tickAt = (time: number, zoom: number) => {
-      clockMs = time;
+    const tickAt = (time: number, zoom: number, callbackDelay = 0) => {
+      clockMs = time + callbackDelay;
       currentState.zoom = zoom;
       const [id, callback] = callbacks.entries().next().value!;
       callbacks.delete(id);
@@ -239,10 +239,11 @@ describe('WebGL render loop policy', () => {
 
     tickAt(0, 1);
     tickAt(8.333, 2);
-    tickAt(15.2, 3);
+    tickAt(15.2, 3, 6);
+    tickAt(31.867, 4);
 
-    expect(flushInteraction).toHaveBeenCalledTimes(3);
-    expect(drawnZooms).toEqual([1, 3]);
+    expect(flushInteraction).toHaveBeenCalledTimes(4);
+    expect(drawnZooms).toEqual([1, 3, 4]);
     loop.stop();
   });
 

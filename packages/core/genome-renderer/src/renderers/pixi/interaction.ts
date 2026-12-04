@@ -708,12 +708,14 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     if (!inputTargetAllows(canvas, 'pointer')) return;
     e.preventDefault();
     if (!acceptsInput()) return;
+    if (!hasPointer || state.contactProjection || state.comparisonProjection) hoverDirty = true;
     if (!isDragging || !activePrimerHandle) {
+      if (cursorX !== e.clientX || cursorY !== e.clientY) hoverDirty = true;
       cursorX = e.clientX;
       cursorY = e.clientY;
     }
     hasPointer = true;
-    markHoverDirty();
+    handle.requestInteractionFrame?.();
     const deltaPx = normalizeWheelDeltaPx(e, canvas);
     if (state.contactProjection || state.comparisonProjection) {
       cancelMotion();

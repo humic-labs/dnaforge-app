@@ -81,7 +81,8 @@ export function startWebGLRenderLoop(params: {
   let lastTraceZoom = params.stateRef.current.zoom;
   let lastTraceViewOffset = params.stateRef.current.viewOffset;
   let lastRenderedSignature: string | null = null;
-  let nextRenderAllowedAt = 0;
+  let nextRenderFrameTime = 0;
+  let cooldownUntil = 0;
   let renderDeferredSince: number | null = null;
   let tickExecuting = false;
   let explicitlyStopped = false;
@@ -268,7 +269,8 @@ export function startWebGLRenderLoop(params: {
       ptime('frame.post-present', () => runPostPresentWork(frameT0));
       lastFrameT = frameT0;
       lastRenderedSignature = rendererHasPendingFrameWork ? null : signature;
-      nextRenderAllowedAt = 0;
+      nextRenderFrameTime = 0;
+      cooldownUntil = 0;
       renderDeferredSince = null;
       consecutiveFrameErrors = 0;
       params.frameCountRef.current += 1;
@@ -317,7 +319,7 @@ export function startWebGLRenderLoop(params: {
     }
   };
 
-  const tick = () => {
+  const tick = (frameTime: number) => {
     clearPendingWorkWakeWatchdog();
     params.rafRef.current = null;
     if (explicitlyStopped || frameCircuitOpen || params.isDestroyed()) return;
@@ -330,9 +332,10 @@ export function startWebGLRenderLoop(params: {
     const frameT0 = performance.now();
     const sinceLast = frameT0 - lastFrameT;
     let phase = 'flushInteraction';
+    const canAdvanceCamera = frameTime >= nextRenderFrameTime && frameT0 >= cooldownUntil;
     try {
       ptime('frame.flushInteraction', () =>
-        params.interaction.flushInteraction({ advanceCamera: frameT0 >= nextRenderAllowedAt })
+        params.interaction.flushInteraction({ advanceCamera: canAdvanceCamera })
       );
       const signature = webglRenderStateSignature(
         params.stateRef.current,
@@ -346,7 +349,7 @@ export function startWebGLRenderLoop(params: {
         return;
       }
 
-      if (frameT0 < nextRenderAllowedAt) {
+      if (!canAdvanceCamera) {
         renderDemandPending = true;
         renderDeferredSince ??= frameT0;
         return;
@@ -386,10 +389,8 @@ export function startWebGLRenderLoop(params: {
         Number.isFinite(requestedFrameInterval) ? Math.max(0, requestedFrameInterval) : 0
       );
       const cooldown = slowFrameCooldownMs(params.stateRef.current, frameDt);
-      nextRenderAllowedAt = Math.max(
-        frameT0 + minFrameInterval,
-        cooldown > 0 ? params.lastFrameTRef.current + cooldown : 0
-      );
+      nextRenderFrameTime = frameTime + minFrameInterval;
+      cooldownUntil = cooldown > 0 ? params.lastFrameTRef.current + cooldown : 0;
       maybeRecordWebGLFrameProbe({
         instanceId: params.instanceId,
         frame: params.frameCountRef.current,
@@ -436,7 +437,8 @@ export function startWebGLRenderLoop(params: {
       explicitlyStopped = false;
       lastFrameT = performance.now();
       lastRenderedSignature = null;
-      nextRenderAllowedAt = 0;
+      nextRenderFrameTime = 0;
+      cooldownUntil = 0;
       renderDeferredSince = null;
       renderDemandPending = true;
       scheduleTick(true);
