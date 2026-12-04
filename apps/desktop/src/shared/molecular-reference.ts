@@ -161,9 +161,6 @@ export function resolveMolecularViewerSubject(
     structureViewId.startsWith('molecular-document:')
   );
   if (document) {
-    if (!attrs.molViewSpec)
-      throw Error('The molecular document identity or displayed view is unavailable.');
-
     const binding = molecularViewDocumentIdentitySchema.safeParse({
       id: attrs.molecularDocumentId,
       path: attrs.molecularDocumentPath,
