@@ -2599,7 +2599,7 @@ export function SequenceTab({
                   isAnyDiffViewActive={isAnyDiffViewActive}
                   coordinateSpace={coordinateSpace ?? undefined}
                   alignmentLanes={alignmentProjection?.lanes}
-                  alignmentSources={alignmentProjection ? activeSession ?? undefined : undefined}
+                  alignmentSources={alignmentProjection ? (activeSession ?? undefined) : undefined}
                   effectiveCoordinateSpace={effectiveCoordinateSpace ?? undefined}
                   diffViewMutations={diffViewMutations}
                   mutations={mutations}
@@ -2631,6 +2631,10 @@ export function SequenceTab({
                     readOnly,
                     filePath,
                     sequenceDocumentId,
+                    viewReference:
+                      isHostedBrowserRuntime() || documentRef.kind === 'indexed-sequence'
+                        ? undefined
+                        : documentRef,
                     presentation,
                     sequence,
                     displaySequence,

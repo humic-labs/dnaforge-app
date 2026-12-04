@@ -494,6 +494,32 @@ async function acceptedQueryFixture(sourceKind: 'accepted' | 'unversioned') {
   };
 }
 
+it('preserves uncataloged source files when an automatic check retains evidence', async () => {
+  const f = await acceptedQueryFixture('unversioned');
+  const lease = await acquireWorkspaceSyncMutationLease(f.root);
+  try {
+    for (const source of f.raw) {
+      f.f.db.prepare('DELETE FROM catalog_entity_files WHERE entity_id=?').run(source.resourceId);
+      f.f.db.prepare('DELETE FROM catalog_entities WHERE id=?').run(source.resourceId);
+    }
+    const prepared = await f.prepare(lease);
+    await retireSequenceEvidenceQuerySources(
+      { ...f.request, preserveSourceFiles: true },
+      prepared,
+      f.context(lease)
+    );
+    for (const [i, source] of f.raw.entries()) {
+      expect(await readFile(source.path)).toEqual(Buffer.from(source.bytes));
+      expect(await readFile(prepared.queryPaths[f.request.queries[i].id])).toEqual(
+        Buffer.from(source.bytes)
+      );
+    }
+  } finally {
+    await f.documents.close();
+    lease();
+  }
+});
+
 it.each(['accepted', 'unversioned'] as const)(
   'preserves %s raw clone identities during attachment and restores their accepted package history',
   async (sourceKind) => {

@@ -10,6 +10,9 @@ import type {
   SessionViewPreferences,
 } from '../types';
 
+const { openManualView } = vi.hoisted(() => ({ openManualView: vi.fn().mockResolvedValue({}) }));
+vi.mock('../session-track-view', () => ({ openSessionTrackView: openManualView }));
+
 const mockSetActiveSession = vi.fn();
 const mockSetSessionViewPreferences = vi.fn();
 const mockCreateSession = vi.fn(() => 'new-session-id');
@@ -856,6 +859,57 @@ describe('AlignmentDrawerContent', () => {
       );
       const assigned = mockRunSessionAlignments.mock.lastCall?.[3];
       expect(assigned?.get('/reads/F.ab1')?.id).toBe(assigned?.get('/reads/R.ab1')?.id);
+    });
+
+    it('opens the new native session with the chosen reference and original query paths', async () => {
+      const paths = ['/external/one.ab1', '/external/two.ab1'];
+      const ref = { kind: 'catalog-sequence', entityId: documentId } as const;
+      const previous = createMockSession({ id: 'previous' });
+      const created = createMockSession({ id: 'new-session-id' });
+      mockVerificationState = {
+        documentId,
+        activeSessionId: previous.id,
+        sessions: [previous, created],
+      };
+      const onTrackViewChange = vi.fn();
+      render(
+        <AlignmentDrawerContent
+          documentId={documentId}
+          sourcePath={referencePath}
+          referenceName={referenceName}
+          viewReference={ref}
+          workspaceRoot="/project"
+          onTrackViewChange={onTrackViewChange}
+          pendingFiles={paths.map((path) => ({ path, name: path.split('/').pop()! }))}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Group reads by sample' }));
+      for (const file of ['one.ab1', 'two.ab1']) {
+        fireEvent.change(screen.getByRole('combobox', { name: 'Sample for ' + file }), {
+          target: { value: 'Manually assigned' },
+        });
+      }
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /create & align/i }));
+      });
+      const samples = new Map(
+        paths.map((path) => [path, { id: expect.any(String), label: 'Manually assigned' }])
+      );
+      expect(mockRunSessionAlignments).toHaveBeenCalledWith(
+        documentId,
+        created.id,
+        paths,
+        samples,
+        { preserveSourceFiles: true }
+      );
+      expect(openManualView).toHaveBeenCalledWith({
+        reference: ref,
+        referencePath,
+        workspaceRoot: '/project',
+        session: created,
+      });
+      expect(onTrackViewChange).not.toHaveBeenCalled();
+      expect(mockVerificationState.sessions[0]).toBe(previous);
     });
 
     it('submits only the checked read and requires at least one read', async () => {

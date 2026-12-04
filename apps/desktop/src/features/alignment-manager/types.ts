@@ -187,6 +187,7 @@ export interface CoordinateProjection {
 }
 
 export interface CreateSessionInput {
+  id?: string;
   name: string;
   mode: SessionMode;
   queryPaths: string[];

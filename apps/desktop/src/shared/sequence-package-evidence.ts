@@ -19,6 +19,7 @@ export interface PublishSequenceAlignmentHistoryRequest {
 }
 
 export interface PrepareSequenceEvidenceRunRequest {
+  preserveSourceFiles?: true;
   workspaceRoot: string;
   packageRoot: string;
   packageId: string;

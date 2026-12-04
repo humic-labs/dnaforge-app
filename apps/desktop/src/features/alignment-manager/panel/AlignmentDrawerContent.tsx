@@ -7,6 +7,8 @@ import {
 
 import { useCallback, useState, useRef, useEffect, useMemo, type DragEvent } from 'react';
 import { useVerificationStore } from '../store';
+import type { SequenceTrackViewState } from '../../../shared/track-view';
+import { openSessionTrackView } from '../session-track-view';
 import {
   useAlignmentManagerState,
   useAlignmentManagerActions,
@@ -35,6 +37,8 @@ import {
 interface AlignmentDrawerContentProps {
   documentId: string;
   sourcePath: string;
+  viewReference?: SequenceTrackViewState['reference'];
+  workspaceRoot?: string;
   onTrackViewChange?: () => void;
   initialTrackViewAlignment?: import('../../../shared/track-view').SequenceTrackViewState['alignment'];
   referenceName: string;
@@ -51,6 +55,8 @@ interface AlignmentDrawerContentProps {
 export function AlignmentDrawerContent({
   documentId,
   sourcePath,
+  viewReference,
+  workspaceRoot,
   referenceName,
   onTrackViewChange,
   initialTrackViewAlignment,
@@ -325,6 +331,24 @@ export function AlignmentDrawerContent({
 
       try {
         setAlignmentError(null);
+        if (viewReference) {
+          await runSessionAlignments(documentId, sessionId, queryPaths, samples, {
+            preserveSourceFiles: true,
+          });
+          const session = useVerificationStore
+            .getState()
+            .getVerificationState(documentId)
+            ?.sessions.find((item) => item.id === sessionId);
+          if (!session) throw new Error('The new alignment session is unavailable.');
+          const { warning } = await openSessionTrackView({
+            reference: viewReference,
+            referencePath: sourcePath,
+            workspaceRoot,
+            session,
+          });
+          if (warning) setAlignmentError(warning);
+          return;
+        }
         if (samples?.size) await runSessionAlignments(documentId, sessionId, queryPaths, samples);
         else await runSessionAlignments(documentId, sessionId, queryPaths);
         onTrackViewChange?.();
@@ -337,7 +361,16 @@ export function AlignmentDrawerContent({
         setTimeout(() => setAlignmentError(null), 10000);
       }
     },
-    [documentId, createSession, runSessionAlignments, onClearPendingFiles, onTrackViewChange]
+    [
+      documentId,
+      sourcePath,
+      workspaceRoot,
+      viewReference,
+      createSession,
+      runSessionAlignments,
+      onClearPendingFiles,
+      onTrackViewChange,
+    ]
   );
 
   const hasPendingFiles = pendingFiles && pendingFiles.length > 0;

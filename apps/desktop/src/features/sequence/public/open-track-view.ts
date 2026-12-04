@@ -1,1 +1,1 @@
-export { openTrackView } from '../open-track-view';
+export { openTrackView, openSavedTrackView } from '../open-track-view';

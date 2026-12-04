@@ -28,6 +28,15 @@ Open a mixed-case reference with attached reads in the linear viewer. Zoom until
 
 14. Open a reference with a CDS and other annotation types, then inspect it with the grouped reads. Reference features and the CDS translation must stay aligned to the reference as you switch reads. Turn the complementary strand off and on with the display preference. At base zoom, compare the two reference lines across a gap. The first sample row should sit directly below the ruler on both annotated and unannotated references. Select and copy bases on the sample name row, drag the sample, and reopen the saved view.
 
+## Start a clone check from chat
+
+Use an isolated project with a single known reference and a folder containing two matching Sanger reads on opposite strands and one unrelated read. Record the three file hashes before starting.
+
+1. Open a new project chat, drop the reads folder into the composer and wait for its attachment chip. Send “Check these clones.”
+2. Confirm that the app opens one saved Track View with the two matching traces. The answer should name the unresolved read and ask for its reference. Check any reported differences against the saved result. Two reads matching one reference do not establish that they came from the same sample.
+3. Click the saved view in the answer and verify the reference and both traces. Close it, reopen it from the project and compare. Repeat the request and check that the view and session IDs are the same. Compare all three original file hashes.
+4. In a separate disposable project, supply two equally good reference candidates for the same reads. Expect clarification with both candidates and no new result for those reads.
+
 ## Evidence
 
 Record the drag, row switches and fresh drag. Save a screenshot at base zoom and record the column endpoints, target read and clipboard text for each row. Use a disposable copy when changing source case for the check.
