@@ -14,6 +14,11 @@ import {
 import { sequenceDocumentModel } from '../features/sequence/store';
 import { migrateLegacySequenceDrafts } from '../features/sequence/legacy-sequence-recovery-client';
 import { reconcileWorkspaceAfterFilesChanged } from './workspace-operations';
+import {
+  migratingReconcileCompletedSince,
+  nextWorkspaceReconcileMark,
+  waitForWorkspaceReconcileIdle,
+} from './workspace-reconcile-lifecycle';
 
 export function deferNativeDocumentWorkspaceStartup(): () => void {
   let resolve!: () => void;
@@ -31,10 +36,12 @@ export function installNativeDocumentWorkspacePublisher(loadId: string): () => v
   const detachSequenceClient = installNativeSequenceDocumentClient(sequenceDocumentModel);
   let previous: string | undefined;
   let currentReadiness: Promise<void> = Promise.resolve();
-  let currentEnrollment: { key: string; writableRoots: string[]; ready: boolean } | undefined;
+  let currentEnrollment:
+    | { key: string; writableRoots: string[]; ready: boolean; readyMark: number }
+    | undefined;
   const migrations = new Map<
     string,
-    { changed: boolean; enrollment: NonNullable<typeof currentEnrollment> }
+    { changed: boolean; requestMark: number; enrollment: NonNullable<typeof currentEnrollment> }
   >();
   const requestMigration = (root: string) => {
     const enrollment = currentEnrollment;
@@ -42,9 +49,10 @@ export function installNativeDocumentWorkspacePublisher(loadId: string): () => v
     const existing = migrations.get(root);
     if (existing?.enrollment === enrollment) {
       existing.changed = true;
+      existing.requestMark = nextWorkspaceReconcileMark();
       return;
     }
-    const state = { changed: false, enrollment };
+    const state = { changed: false, requestMark: nextWorkspaceReconcileMark(), enrollment };
     migrations.set(root, state);
     const ready = currentReadiness;
     void ready
@@ -56,7 +64,11 @@ export function installNativeDocumentWorkspacePublisher(loadId: string): () => v
         if (disposed || currentEnrollment !== enrollment || !enrollment.ready) return;
         do {
           state.changed = false;
-          await reconcileWorkspaceAfterFilesChanged({ workspaceRoot: root, assertCurrent });
+          const since = Math.max(state.requestMark, enrollment.readyMark);
+          await waitForWorkspaceReconcileIdle(root);
+          assertCurrent();
+          if (!migratingReconcileCompletedSince(root, since))
+            await reconcileWorkspaceAfterFilesChanged({ workspaceRoot: root, assertCurrent });
           assertCurrent();
         } while (state.changed);
       })
@@ -87,7 +99,7 @@ export function installNativeDocumentWorkspacePublisher(loadId: string): () => v
     const key = JSON.stringify({ roots, readableRoots });
     if (key === previous) return;
     previous = key;
-    const enrollment = { key, writableRoots: roots, ready: false };
+    const enrollment = { key, writableRoots: roots, ready: false, readyMark: 0 };
     currentEnrollment = enrollment;
     const readiness = platform()
       .workspace.setDocumentCommandRoots({ loadId, roots, readableRoots })
@@ -97,6 +109,7 @@ export function installNativeDocumentWorkspacePublisher(loadId: string): () => v
           await migrateLegacySequenceDrafts();
           await migrateLegacyNotebookDrafts();
           if (!disposed && key === previous) {
+            enrollment.readyMark = nextWorkspaceReconcileMark();
             enrollment.ready = true;
             getNativeSequenceDocumentClient()?.refreshAvailableDocuments();
           }
