@@ -1,3 +1,4 @@
+import { legacyTrackViewInputIds } from './legacy-track-view-inputs';
 import { applyUnsavedSequenceTrackCommands } from './unsaved-sequence-tracks';
 import { captureSequencePresentation } from '../../shared/sequence-track-presentation';
 import {
@@ -215,7 +216,8 @@ export async function saveCurrentSequenceTrackView(options: {
     options.requestKey ? base : applyUnsavedSequenceTrackCommands(base, options.tabId, id)
   );
   const associations = [...state.associations];
-  for (const sequenceId of new Set(options.inputSequenceIds))
+  const knownInputs = options.inputSequenceIds ?? await legacyTrackViewInputIds(document,options.workspaceRoot);
+  for (const sequenceId of new Set(knownInputs))
     if (!associations.some((link) => link.role === 'input' && link.sequenceId === sequenceId))
       associations.push({ sequenceId, role: 'input' });
   const persisted = withSavedTrackViewState(
@@ -251,6 +253,13 @@ export async function editSequenceTrackView(
   return editSavedTrackInstance(saved, stack, command);
 }
 
+export async function migratedSavedTrackState(saved: SavedTrackView, resolved: {document:TrackViewDocument; stack:TrackStack}) {
+  const state = getSavedTrackViewState(resolved.document,resolved.stack);
+  if (saved.document.state) return state;
+  const inputs = await legacyTrackViewInputIds(saved.document,saved.workspaceRoot);
+  return {...state, associations:[...state.associations,...inputs.map(sequenceId=>({sequenceId,role:'input' as const}))]};
+}
+
 export async function editSavedTrackInstance(
   saved: SavedTrackView,
   stack: TrackStack,
@@ -259,7 +268,7 @@ export async function editSavedTrackInstance(
   const resolved = saved.document.state
     ? { document: saved.document, stack }
     : await resolveSavedSequenceTrackDocument(saved.document);
-  const state = getSavedTrackViewState(resolved.document, resolved.stack);
+  const state = await migratedSavedTrackState(saved, resolved);
   const next = applyTrackInstanceCommand(state.stack, command);
   const document = withSavedTrackViewState(
     { ...resolved.document, updatedAt: new Date().toISOString() },

@@ -227,6 +227,7 @@ export async function executeCloneCheck(input: CloneCheckInput): Promise<CloneCh
       workspaceRoot,
       session,
       cloneCheckKey: key,
+      originalReadPaths: reads.map(read => read.path),
     });
     if (warning) warnings.push(warning);
     result.view = view;

@@ -46,6 +46,7 @@ const coordinates = {
 type SourceKind = keyof typeof coordinates;
 type DisplayFrame<K extends SourceKind> = K extends 'sanger-trace'
   ? TrackCoordinateFrame
+  : K extends 'quantitative-signal' ? ReferenceFrame | AlignmentFrame
   : K extends 'aligned-read' | 'sample-consensus'
     ? AlignmentFrame
     : ReferenceFrame;

@@ -905,6 +905,7 @@ export function withSavedTrackViewState(
 }
 
 export interface SavedTrackView {
+  legacyInputSequenceIds?: string[];
   legacyPath?: string;
   reconciliation?: 'merged' | 'saved-copy';
   warning?: string;

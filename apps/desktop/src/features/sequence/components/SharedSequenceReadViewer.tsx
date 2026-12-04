@@ -1,3 +1,4 @@
+import { useAlignmentSignals } from '../use-alignment-signals';
 import { editUnsavedSequenceTrack } from '../unsaved-sequence-tracks';
 import { sha256Hex } from '../../../shared/sha256-sync';
 import { SequenceReadTrackGutter } from './SequenceReadTrackGutter';
@@ -52,6 +53,7 @@ import type { ParsedPlasmid } from '@waypoint/plasmid-viewer';
 import { convertPlasmid } from '@waypoint/plasmid-viewer';
 import {
   PixiSequenceReadTrackRenderer,
+  PixiQuantitativeTrackRenderer,
   SEQUENCE_READ_TRACK_TYPE,
   publishTrackInstanceData,
   renderTrackInstance,
@@ -768,6 +770,7 @@ export function SharedSequenceReadViewer({
       ),
     [currentReferenceId, readView?.axisRevision, coordinateSpace?.gappedSequence, sequence.sequence]
   );
+  const signals = useAlignmentSignals(readView?.saved?.document, presentedStack, sequence.sequence, scene?.axis, projectedFrame.axisRevision, size.width);
   useLayoutEffect(() => {
     if (!scene) return;
     const map = mapRef.current;
@@ -779,7 +782,7 @@ export function SharedSequenceReadViewer({
       length: scene.axis.length,
       cytobands: [],
     });
-    const renderers = [new PixiSequenceReadTrackRenderer(SEQUENCE_READ_TRACK_TYPE, readView ? 'gutter' : undefined), new PixiSequenceReadTrackRenderer('chromatogram', readView ? 'gutter' : undefined), groupHeader];
+    const renderers = [new PixiSequenceReadTrackRenderer(SEQUENCE_READ_TRACK_TYPE, readView ? 'gutter' : undefined), new PixiSequenceReadTrackRenderer('chromatogram', readView ? 'gutter' : undefined), groupHeader, new PixiQuantitativeTrackRenderer({type:'quantitative'})];
     for (const provider of renderers) {
       try {
         renderer.registerTrack(provider);
@@ -852,7 +855,13 @@ export function SharedSequenceReadViewer({
       if(instance.kind!=='group' || (instance.groupType==='sample' && renderedIds.has(instance.consensusTrackId))) return [];
       return [renderTrackInstance(instance,{assemblyId:sequence.id,order,sizing:{kind:'fixed',pixels:28}})];
     }) ?? [];
-    renderer.setTrackInstances([...headers,...rows.map((row) => row.track)].sort((a,b)=>a.order-b.order));
+    const signalRows = signals.binding.lanes.map(({entry,instance})=>renderTrackInstance(instance,{
+      assemblyId:sequence.id, referenceId:currentReferenceId,order:orderById.get(instance.id)??0,
+      sizing:{kind:'fixed',pixels:instance.heightPx??entry.trackPx},quantitativeSourceSummary:entry.source.quantitativeSummary
+    }));
+    renderer.setTrackInstances([...headers,...signalRows,...rows.map((row) => row.track)].sort((a,b)=>a.order-b.order));
+    for (const {instance} of signals.binding.lanes)
+      publishTrackInstanceData(renderer, instance,{records:signals.data?.get(instance.id)??[]},projectedFrame);
     for (const { instance, lane, frame } of rows) {
       if (instance.kind === 'sanger' && lane.kind === 'sanger')
         publishTrackInstanceData(renderer, instance, lane, frame);
@@ -900,6 +909,7 @@ export function SharedSequenceReadViewer({
     !!readView,
     currentReferenceId,
     projectedFrame,
+    signals.binding, signals.data,
   ]);
 
   useLayoutEffect(() => {
@@ -1126,6 +1136,7 @@ export function SharedSequenceReadViewer({
       viewportRange: Readonly<{ start: number; end: number }>
     ) => {
       if (!scene) return;
+      signals.setViewport(viewportRange.start, viewportRange.end);
       if (!applyingZoomRef.current && !positioningViewRef.current)
         observeViewport(reason === 'scroll' ? 'pan' : 'zoom');
       if (
@@ -1161,7 +1172,7 @@ export function SharedSequenceReadViewer({
       scene,
       sequence.id,
       genomeEpoch,
-      onViewportChange,
+      signals.setViewport, onViewportChange,
       onZoomChange,
       size.width,
       zoomPercent,
@@ -1260,9 +1271,9 @@ export function SharedSequenceReadViewer({
           </span>
         </div>
       )}
-      {(editError || readView?.warning) && (
+      {(editError || signals.error || readView?.warning) && (
         <div role="alert" className="text-danger">
-          {editError || readView?.warning}
+          {editError || signals.error || readView?.warning}
         </div>
       )}
       <div className="flex min-h-0 flex-1">

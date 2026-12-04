@@ -1,3 +1,4 @@
+import { legacyTrackViewInputIds } from './legacy-track-view-inputs';
 import { platform } from '../../platform';
 import { trackViewAdapter } from '../../db/entity-substrate/track-view-adapter';
 import type { SavedTrackView, SaveTrackViewRequest, TrackViewList } from '../../shared/track-view';
@@ -45,6 +46,11 @@ export async function listSavedTrackViews(): Promise<TrackViewList> {
   let projectedAny = false;
   for (const saved of result.views) {
     try {
+      if (saved.workspaceRoot && saved.document.sequenceView && !saved.document.state)
+        saved.legacyInputSequenceIds = await legacyTrackViewInputIds(
+          saved.document,
+          saved.workspaceRoot
+        );
       await projectSavedTrackView(saved);
       projectedAny = true;
     } catch (error) {

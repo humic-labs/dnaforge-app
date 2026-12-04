@@ -1,9 +1,5 @@
-import {
-  getSavedTrackViewState,
-  withSavedTrackViewState,
-  type SavedTrackView,
-} from '../../shared/track-view';
-import { resolveSavedSequenceTrackDocument } from './sequence-track-view';
+import { withSavedTrackViewState, type SavedTrackView } from '../../shared/track-view';
+import { migratedSavedTrackState, resolveSavedSequenceTrackDocument } from './sequence-track-view';
 import { saveTrackView } from './track-view-library';
 
 export type SavedViewEdit =
@@ -13,7 +9,7 @@ export type SavedViewEdit =
 
 export async function editSavedTrackView(saved: SavedTrackView, edit: SavedViewEdit) {
   const resolved = await resolveSavedSequenceTrackDocument(saved.document);
-  const state = getSavedTrackViewState(resolved.document, resolved.stack);
+  const state = await migratedSavedTrackState(saved, resolved);
   let next = state;
   let name = saved.document.name;
   switch (edit.type) {

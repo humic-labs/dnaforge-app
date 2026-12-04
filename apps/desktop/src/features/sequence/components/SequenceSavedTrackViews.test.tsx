@@ -5,7 +5,13 @@ import { referenceFrame, bindTrackSource } from '@waypoint/genome-data';
 import type { SavedTrackView } from '../../../shared/track-view';
 import { SequenceSavedTrackViews } from './SequenceSavedTrackViews';
 
-const f = vi.hoisted(() => ({ list: vi.fn(), open: vi.fn(), edit: vi.fn() }));
+const f = vi.hoisted(() => ({
+  list: vi.fn(),
+  open: vi.fn(),
+  edit: vi.fn(),
+  loadHistory: vi.fn(async () => true),
+  register: vi.fn(),
+}));
 vi.mock('../../../db/workspace-catalog', () => ({
   resolveWorkspaceScope: async () => 'project-id',
 }));
@@ -20,7 +26,13 @@ vi.mock('../../alignment-manager/public/recorded-alignment-details', () => ({
   RecordedAlignmentDetails: () => null,
 }));
 vi.mock('../../alignment-manager/store', () => ({
-  useVerificationStore: (selector: Function) => selector({ verificationState: {} }),
+  useVerificationStore: Object.assign((selector: Function) => selector({ verificationState: {} }), {
+    getState: () => ({
+      verificationState: {},
+      registerReferenceSource: f.register,
+      loadSidecar: f.loadHistory,
+    }),
+  }),
 }));
 vi.mock('../../alignment-manager/public/check-sanger-clones', () => ({
   executeCloneCheck: vi.fn(),
@@ -113,6 +125,8 @@ it('links an existing view to the active sequence without changing its reference
     />
   );
   await screen.findByText('No saved views for this sequence.');
+  expect(f.register).toHaveBeenCalledWith('current', '/p/ref.gb');
+  expect(f.loadHistory).toHaveBeenCalledWith('current');
   fireEvent.click(screen.getByRole('button', { name: 'Link existing view' }));
   const chooser = screen.getByRole('combobox', { name: 'Choose a saved view' });
   expect(within(chooser).getByRole('option', { name: 'Other view' })).toBeVisible();

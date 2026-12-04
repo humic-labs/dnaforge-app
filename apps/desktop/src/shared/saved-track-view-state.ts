@@ -475,6 +475,12 @@ export function validateSavedTrackBindings(document: TrackViewDocument): void {
       case 'quantitative': {
         const source = data.get(track.sourceId)?.source;
         bound = source?.scientificKind === track.kind;
+        if ('projection' in track) {
+          bound = bound && !!seq?.alignment && source?.formatId === 'bigwig' &&
+            source.referenceReceipt.status === 'compatible' &&
+            !!source.referenceReceipt.contigMap[track.projection.contig] &&
+            document.reference.chromosomes.length === 1;
+        }
         if (
           track.quantitative?.scale.transform === 'log1p' &&
           source?.quantitativeSummary &&

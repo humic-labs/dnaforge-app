@@ -1,3 +1,4 @@
+import { AttachAlignmentSignal } from './AttachAlignmentSignal';
 import { RecordedAlignmentDetails } from '../../alignment-manager/public/recorded-alignment-details';
 import { toUserMessage } from '@waypoint/user-messages';
 import { resolveWorkspaceScope } from '../../../db/workspace-catalog';
@@ -51,6 +52,24 @@ export function SequenceSavedTrackViews({
     store.folders.some((folder) => folder.path === workspaceRoot && folder.pinned)
   );
   const history = useVerificationStore((store) => store.verificationState[sequenceId]);
+  useEffect(() => {
+    if (
+      !referencePath ||
+      reference.kind === 'indexed-sequence' ||
+      /\.(ab1|abi)$/i.test(referencePath)
+    )
+      return;
+    const owner = useVerificationStore.getState();
+    owner.registerReferenceSource(sequenceId, referencePath);
+    if (owner.verificationState[sequenceId]) return;
+    let active = true;
+    void owner.loadSidecar(sequenceId).catch((cause) => {
+      if (active) setError(toUserMessage(cause, 'tracks.loadFailed'));
+    });
+    return () => {
+      active = false;
+    };
+  }, [sequenceId, referencePath, reference.kind]);
   const [library, setLibrary] = useState<TrackViewList | null>(null);
   const [projectScope, setProjectScope] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -91,6 +110,10 @@ export function SequenceSavedTrackViews({
       archived: false,
       associations: [
         { sequenceId: saved.document.reference.assemblyId, role: 'reference' as const },
+        ...(saved.legacyInputSequenceIds ?? []).map((sequenceId) => ({
+          sequenceId,
+          role: 'input' as const,
+        })),
       ],
     };
     return {
@@ -376,6 +399,17 @@ export function SequenceSavedTrackViews({
                     Inspect alignment
                   </button>
                 )}
+                {saved.document.sequenceView?.alignment &&
+                  roles.includes('reference') &&
+                  saved.workspaceRoot &&
+                  canWrite && (
+                    <AttachAlignmentSignal
+                      saved={saved}
+                      referencePath={referencePath}
+                      disabled={busy}
+                      run={run}
+                    />
+                  )}
                 <button
                   type="button"
                   className={actionClass}

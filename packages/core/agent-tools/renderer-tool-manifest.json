@@ -25129,6 +25129,81 @@
                         "quantitative": {
                           "$ref": "#/properties/result/properties/tracks/items/anyOf/10/properties/quantitative"
                         },
+                        "kind": { "type": "string", "const": "quantitative" },
+                        "projection": {
+                          "type": "object",
+                          "properties": {
+                            "contig": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                            },
+                            "referenceBasesSha256": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          },
+                          "required": ["contig", "referenceBasesSha256"],
+                          "additionalProperties": false
+                        },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "quantitative-signal" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "reference-intervals"
+                            },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/1/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "visible",
+                        "sourceId",
+                        "kind",
+                        "projection",
+                        "binding"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "quantitative": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/10/properties/quantitative"
+                        },
                         "kind": { "type": "string", "const": "peak" },
                         "binding": {
                           "type": "object",
@@ -25251,7 +25326,7 @@
                           "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
                         },
                         "coverageCutoffDepth": {
-                          "$ref": "#/properties/result/properties/tracks/items/anyOf/12/properties/coverageCutoffDepth"
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/13/properties/coverageCutoffDepth"
                         },
                         "signalTrackId": {
                           "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
@@ -25296,16 +25371,16 @@
                           "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/maxRows"
                         },
                         "kind": {
-                          "$ref": "#/properties/result/properties/tracks/items/anyOf/13/properties/kind"
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/14/properties/kind"
                         },
                         "binding": {
-                          "$ref": "#/properties/result/properties/tracks/items/anyOf/13/properties/binding"
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/14/properties/binding"
                         },
                         "readsTrackId": {
                           "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
                         },
                         "coverageCutoffDepth": {
-                          "$ref": "#/properties/result/properties/tracks/items/anyOf/13/properties/coverageCutoffDepth"
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/14/properties/coverageCutoffDepth"
                         },
                         "signalSourceId": {
                           "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"

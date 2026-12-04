@@ -256,7 +256,7 @@ describe('ordinary sequence data layers', () => {
     expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#808080');
   });
 
-  it.each([
+  it.each<Partial<AnnotatedSequence['annotations'][number]>>([
     { start: 2 },
     { end: 5 },
     { canonicalIdentity: 'another-annotation' },
@@ -391,7 +391,7 @@ describe('ordinary sequence data layers', () => {
       sampleId: 'second',
       style: { ...layer.document.presentation.style, geometry: 'matrix' as const },
     };
-    const selection = {
+    const selection: NonNullable<Parameters<typeof useSequenceDataLayers>[0]['selection']> = {
       project: '/project',
       layerId: ID,
       presentationByLayerId: { [ID]: presentation },

@@ -131,6 +131,11 @@ export const trackInstanceSchema = z.union([
     binding: sourceBindingSchema('quantitative-signal', referenceFrameSchema),
   }),
   signal.extend({
+    kind: z.literal('quantitative'),
+    projection: z.object({contig: id, referenceBasesSha256: z.string().regex(/^[a-f0-9]{64}$/)}).strict(),
+    binding: sourceBindingSchema('quantitative-signal', alignmentFrameSchema),
+  }),
+  signal.extend({
     kind: z.literal('peak'),
     binding: sourceBindingSchema('peaks', referenceFrameSchema),
   }),
@@ -160,7 +165,7 @@ function validateGraph(stack: TrackStack): void {
     if (track.kind !== 'group') {
       const frame = track.binding.frame;
       if (
-        track.kind === 'quantitative' ||
+        (track.kind === 'quantitative' && frame.kind === 'reference-bases') ||
         track.kind === 'signal-read-pileup' ||
         track.kind === 'pileup' ||
         track.kind === 'peak' ||

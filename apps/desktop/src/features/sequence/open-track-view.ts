@@ -120,6 +120,7 @@ export async function openSavedTrackView(
     const unsupported = saved.document.state?.stack.find(
       (track) =>
         !['group', 'reference', 'sanger', 'alignment-row', 'consensus'].includes(track.kind) &&
+        !(track.kind === 'quantitative' && 'projection' in track) &&
         !(
           track.kind === 'annotation' &&
           sequenceView.presentation?.sequenceAnnotationCatalogLayout?.tracks.some(

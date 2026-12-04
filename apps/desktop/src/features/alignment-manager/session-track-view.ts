@@ -4,6 +4,7 @@ import { isPathInsideBoundary } from '../../shared/path-boundary';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import {
   getCatalogEntityForFilePath,
+  getCatalogEntityForWorkspaceRoot,
   registerWorkspaceFile,
   resolveWorkspaceScope,
   inferCatalogFileKind,
@@ -15,7 +16,6 @@ import {
 import { openTrackView } from '../sequence/public/open-track-view';
 import { saveCurrentSequenceTrackView } from '../sequence/sequence-track-view';
 import { readSequenceFile } from './utils/alignment-api';
-import { resolveAlignmentQueryPath } from './utils/alignment-query-path';
 import type { VerificationSession } from './types';
 
 export async function openSessionTrackView(input: {
@@ -24,6 +24,7 @@ export async function openSessionTrackView(input: {
   workspaceRoot?: string;
   session: VerificationSession;
   cloneCheckKey?: string;
+  originalReadPaths?: readonly string[];
   referenceLength?: number;
 }) {
   const { reference, referencePath, workspaceRoot, session } = input;
@@ -60,21 +61,12 @@ export async function openSessionTrackView(input: {
     throw new Error(
       'The saved view library could not verify whether this alignment already has a view.'
     );
-  const paths = [
-    ...new Set(
-      session.tracks.map((track) => resolveAlignmentQueryPath(track.queryPath, referencePath))
-    ),
-  ];
+  const paths = [...new Set(input.originalReadPaths ?? [])];
   const inputs = await Promise.all(
     paths.map(async (path) => {
+      if (!workspaceRoot || !isPathInsideBoundary(path, workspaceRoot)) return null;
       const known = await getCatalogEntityForFilePath(path);
-      if (
-        known ||
-        !input.cloneCheckKey ||
-        !workspaceRoot ||
-        !isPathInsideBoundary(path, workspaceRoot)
-      )
-        return known;
+      if (known) return getCatalogEntityForWorkspaceRoot(known.id, workspaceRoot);
       const fileKind = inferCatalogFileKind(path);
       return withRendererWorkspaceMutation(workspaceRoot, (mutationToken) =>
         registerWorkspaceFile({
@@ -98,7 +90,9 @@ export async function openSessionTrackView(input: {
     sessionId: session.id,
     requestKey: expectedKey,
     requestScope: scope,
-    inputSequenceIds: [...new Set(inputs.flatMap((entity) => (entity ? [entity.id] : [])))],
+    inputSequenceIds: input.originalReadPaths
+      ? [...new Set(inputs.flatMap((entity) => (entity ? [entity.id] : [])))]
+      : undefined,
   });
   return {
     view: {
