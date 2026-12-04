@@ -448,6 +448,35 @@ describe('FloatingAnnotationLabelPresenter', () => {
     presenter.destroy();
   });
 
+  it('keeps packed zoom bands when the same annotations are reloaded', () => {
+    const source = features();
+    const presenter = new PresenterClass(createHost(source, () => undefined));
+    presenter.setLayoutKey('layout');
+    presenter.loadGenome();
+    presenter.render(path(0, DEEP_PIXELS_PER_BP), state());
+    presenter.render(path(0, DEEPER_PIXELS_PER_BP), state());
+    const packed = presenter.frame;
+    expect(packed.assignmentBuildCount).toBe(2);
+    expect(packed.assignmentCacheEntryCount).toBe(2);
+
+    source.splice(0, source.length, ...features());
+    presenter.loadGenome();
+    presenter.render(path(0, DEEP_PIXELS_PER_BP), state());
+    const reloaded = presenter.frame;
+    expect(reloaded.assignmentBuildCount).toBe(2);
+    expect(reloaded.assignmentCacheEntryCount).toBe(2);
+    expect(reloaded.assignmentFingerprint).not.toBe('');
+
+    source.splice(0, source.length, ...features());
+    source[0] = { ...source[0], displayName: 'renamed landmark' };
+    presenter.loadGenome();
+    presenter.render(path(0, DEEP_PIXELS_PER_BP), state());
+    const edited = presenter.frame;
+    expect(edited.assignmentBuildCount).toBe(1);
+    expect(edited.assignmentCacheEntryCount).toBe(1);
+    presenter.destroy();
+  });
+
   it('still builds the very first plan synchronously so the first paint has labels', () => {
     installIdleScheduler();
     const host = createHost(features(), () => undefined);
