@@ -728,6 +728,40 @@ describe('endogenous source discovery', () => {
     }
   );
 
+  it('recommends the verified package document when a biology query matches its product', async () => {
+    const packagePath = `${WORKSPACE}/S288C-chromosome-V`;
+    const productPath = `${packagePath}/S288C-chromosome-V.gb`;
+    mockPlatform.fs.exists.mockImplementation(async (path) => path === `${packagePath}/.forge`);
+    mockPlatform.fs.readDir.mockImplementation(async (path) =>
+      path === WORKSPACE
+        ? [{ name: 'S288C-chromosome-V', isDirectory: true, isFile: false }]
+        : [{ name: 'plasmid.json', isDirectory: false, isFile: true }]
+    );
+    mockPlatform.workspace.checkDocument = vi.fn(
+      async (): Promise<DocumentAvailabilityProbe> => ({
+        state: 'ready',
+        kind: 'sequence-package',
+        revision: 'sequence',
+        paths: [productPath],
+        sequencePackage: { documentId: 'chrV', name: 'S288C chromosome V', productPath },
+      })
+    );
+    mockPlatform.fs.readTextFileSlice.mockImplementation(async (path: string) => {
+      expect(path).toBe(productPath);
+      const text =
+        'LOCUS       chrV\nFEATURES             Location/Qualifiers\n     CDS             1..90\n                     /locus_tag="YER095W"\nORIGIN\n        1 acgt\n//';
+      return { text, bytesRead: text.length };
+    });
+    const result = await execTool<{
+      entries: Array<{ documentId?: string; type: string }>;
+      biologyResolution: { recommendedDocumentId: string | null };
+    }>(createListFilesTool(singleFolder), { recursive: true, biologyQuery: 'YER095W' });
+    expect(result.entries).toEqual([
+      expect.objectContaining({ type: 'sequence-document', documentId: 'chrV' }),
+    ]);
+    expect(result.biologyResolution.recommendedDocumentId).toBe('chrV');
+  });
+
   it('does not declare a source absent when its metadata search is incomplete', async () => {
     mockPlatform.fs.readDir.mockResolvedValueOnce([
       { name: 'partial.gb', isDirectory: false, isFile: true },

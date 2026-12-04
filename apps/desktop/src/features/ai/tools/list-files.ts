@@ -551,6 +551,8 @@ export function createListFilesTool(folders: WorkspaceFolder[]) {
               biologyMatches: biologyMatchEvidence(metadata, normalizedBiologyQuery, matchRank),
               biologySearchPartial: partial,
             };
+            const availabilityRequest = availabilityRequests.get(candidate.entry);
+            if (availabilityRequest) availabilityRequests.set(matchedEntry, availabilityRequest);
             biologyRanks.set(matchedEntry, matchRank);
             if (matchRank === 1) fallbackBiologyEntries.push(matchedEntry);
             else matchingEntries.push(matchedEntry);
