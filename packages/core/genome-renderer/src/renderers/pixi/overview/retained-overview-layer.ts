@@ -29,7 +29,7 @@ uniform float uOffsetScale;
 uniform vec4 uDims;      // width, height, radius, straightLength
 uniform vec2 uOrigin;    // world origin offset before zoom
 uniform vec2 uStagePos;  // screen translation after zoom
-uniform vec2 uViewportSize;
+uniform mat3 uProjectionMatrix;
 
 varying vec4 vColor;
 
@@ -88,9 +88,7 @@ void main() {
   vec2 normal = vec2(-sin(point.z), cos(point.z));
   screen += normal * aNormalOffset * uOffsetScale;
 
-  vec2 viewport = max(uViewportSize, vec2(1.0, 1.0));
-  vec2 clip = vec2((screen.x / viewport.x) * 2.0 - 1.0, 1.0 - (screen.y / viewport.y) * 2.0);
-  gl_Position = vec4(clip, 0.0, 1.0);
+  gl_Position = vec4((uProjectionMatrix * vec3(screen, 1.0)).xy, 0.0, 1.0);
   vColor = aColor;
 }
 `;
@@ -113,7 +111,6 @@ export type RetainedOverviewUniforms = {
   uDims: Float32Array;
   uOrigin: Float32Array;
   uStagePos: Float32Array;
-  uViewportSize: Float32Array;
 };
 
 function overviewAlphaForStyle(bin: OverviewBin, style: RetainedOverviewAnnotationStyle): number {
@@ -198,7 +195,6 @@ export class RetainedOverviewAnnotationLayer {
   private readonly dimsUniform = new Float32Array(4);
   private readonly originUniform = new Float32Array(2);
   private readonly stagePosUniform = new Float32Array(2);
-  private readonly viewportUniform = new Float32Array(2);
   private readonly geometry = new Geometry({
     attributes: {
       aBp: { buffer: this.bpBuffer, format: 'float32' },
@@ -222,7 +218,6 @@ export class RetainedOverviewAnnotationLayer {
         uDims: { value: this.dimsUniform, type: 'vec4<f32>' },
         uOrigin: { value: this.originUniform, type: 'vec2<f32>' },
         uStagePos: { value: this.stagePosUniform, type: 'vec2<f32>' },
-        uViewportSize: { value: this.viewportUniform, type: 'vec2<f32>' },
       },
     },
   });
@@ -290,8 +285,6 @@ export class RetainedOverviewAnnotationLayer {
     this.originUniform[1] = camera.oy;
     this.stagePosUniform[0] = camera.stagePosX;
     this.stagePosUniform[1] = camera.stagePosY;
-    this.viewportUniform[0] = camera.viewportWidth;
-    this.viewportUniform[1] = camera.viewportHeight;
     this.mesh.visible = this.retainedInstanceCount > 0;
   }
 
