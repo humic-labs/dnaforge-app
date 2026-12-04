@@ -65,6 +65,7 @@ function packageTarget(platform = process.platform, arch = hostArch()) {
         '-c.mac.identity=-',
         '-c.afterPack=scripts/after-pack-unsigned.cjs',
       ],
+      builderEnv: {},
     };
   }
   if (platform === 'win32' && arch === 'x64') {
@@ -74,6 +75,7 @@ function packageTarget(platform = process.platform, arch = hostArch()) {
       triple: 'x86_64-pc-windows-msvc',
       helpers: ['dna-indexer', 'dna-process-guardian'],
       builder: ['--win', 'nsis', '-c.forceCodeSigning=false', '-c.win.signExecutable=false'],
+      builderEnv: { DNAFORGE_BUILD_TAG: 'unsigned', DNAFORGE_RELEASE_CHANNEL: 'unsigned' },
     };
   }
   throw new Error(
@@ -159,7 +161,9 @@ function packageApp(target) {
     env: { ...env, NODE_OPTIONS: buildHeapNodeOptions(env.NODE_OPTIONS) },
   });
   node('scripts/stage-codex-app-server.cjs', [], { env });
-  node('scripts/run-electron-builder.cjs', [...target.builder, '--publish', 'never'], { env });
+  node('scripts/run-electron-builder.cjs', [...target.builder, '--publish', 'never'], {
+    env: { ...env, ...target.builderEnv },
+  });
   node('scripts/verify-package.cjs', [], { env });
 }
 
