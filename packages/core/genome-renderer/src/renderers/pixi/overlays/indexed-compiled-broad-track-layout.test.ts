@@ -5,6 +5,7 @@ import {
   annotationTrackRealizedLaneCapacity,
   annotationTrackStackMaxLane,
   compiledBroadSurfaceLaneStart,
+  compiledBroadSurfaceLaneStarts,
   disposeCompiledBroadSurfaceRegisteredCandidate,
   finalizeCompiledBroadSurfaceCandidateOwner,
   installCompiledBroadSurfaceCandidateOwner,
@@ -63,9 +64,6 @@ function layoutHost(
         nextPolicy,
         preserveLegacyFixedCapacity
       );
-    },
-    compiledBroadSurfaceLaneStart(trackId, requestedLayerTypes, nextPolicy) {
-      return compiledBroadSurfaceLaneStart(host, trackId, requestedLayerTypes, nextPolicy);
     },
     ...overrides,
   };
@@ -141,5 +139,40 @@ describe('indexed compiled-broad track layout', () => {
     disposeCompiledBroadSurfaceRegisteredCandidate(mapped, gene);
     expect(mapped.compiledBroadSurfaceTrackCandidateOwners.size).toBe(0);
     expect(candidateDisposed).toBe(1);
+  });
+
+  it('stacks a 145-type roster with one capacity read per type', () => {
+    const requested = [
+      'mRNA',
+      'gene',
+      ...Array.from({ length: 143 }, (_, index) => `repeat_family_${index}`),
+    ];
+    const capacityReads: string[] = [];
+    const host = layoutHost({
+      annotationLayerTypesForPresentation: () => requested,
+      annotationTrackRealizedLaneCapacity(trackId) {
+        capacityReads.push(trackId);
+        return 1 + (trackId.length % 4);
+      },
+    });
+
+    const laneStarts = compiledBroadSurfaceLaneStarts(host, requested, policy());
+    for (const trackId of [...requested, 'missing']) {
+      expect(laneStarts.starts.get(trackId) ?? laneStarts.endLane).toBe(
+        compiledBroadSurfaceLaneStart(host, trackId, requested, policy())
+      );
+    }
+    const expectedMaxLane = Math.max(
+      ...requested.map(
+        (trackId) =>
+          compiledBroadSurfaceLaneStart(host, trackId, requested, policy()) +
+          host.annotationTrackRealizedLaneCapacity(trackId, policy()) -
+          1
+      )
+    );
+
+    capacityReads.length = 0;
+    expect(annotationTrackStackMaxLane(host, policy())).toBe(expectedMaxLane);
+    expect(capacityReads).toHaveLength(2 * requested.length);
   });
 });
