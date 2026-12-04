@@ -90,7 +90,7 @@ function renderItem(entry: FileEntry) {
 
 describe('file opening feedback', () => {
   it.each(['ready', 'blocked', 'different workspace', 'selection changed'] as const)(
-    'consumes a notebook double-click once after a recheck: %s',
+    'opens a notebook double-clicked while checking exactly once: %s',
     (outcome) => {
       const entry: FileEntry = { ...makeEntry('Notes', null), packageKind: 'notebook' };
       const onOpen = vi.fn();
@@ -107,7 +107,7 @@ describe('file opening feedback', () => {
         check.mockReturnValue({ state: 'checking' });
         const view = render(<FileTreeItem {...props} />);
         fireEvent.doubleClick(view.getByRole('treeitem'));
-        expect(onOpen).not.toHaveBeenCalled();
+        expect(onOpen).toHaveBeenCalledExactlyOnceWith(entry);
 
         check.mockReturnValue(
           outcome === 'blocked'
@@ -123,8 +123,7 @@ describe('file opening feedback', () => {
         );
         check.mockReturnValue({ ...ready });
         view.rerender(<FileTreeItem {...props} />);
-        expect(onOpen).toHaveBeenCalledTimes(outcome === 'ready' ? 1 : 0);
-        if (outcome === 'ready') expect(onOpen).toHaveBeenCalledWith(entry);
+        expect(onOpen).toHaveBeenCalledExactlyOnceWith(entry);
       } finally {
         check.mockRestore();
       }
@@ -141,33 +140,42 @@ describe('file opening feedback', () => {
     expect(primer.getByRole('treeitem')).not.toHaveTextContent('Check on open');
   });
 
-  it('preserves a blocked file in the tree with its reason and without offering to open it', () => {
-    const reason = 'This file is damaged or incomplete. Try another copy.';
-    const availability = vi.spyOn(fileAvailability, 'useDocumentAvailability').mockReturnValue({
-      state: 'blocked',
-      code: 'malformed',
-      recognized: false,
-      reason,
-    });
-    try {
-      const onOpen = vi.fn();
-      const { getByRole } = render(
-        <FileTreeItem
-          {...treeItemProps}
-          entry={makeEntry('Damaged.dnaforge-molecular.json', 'json')}
-          onOpen={onOpen}
-        />
-      );
-      const row = getByRole('treeitem');
-      expect(row).toHaveTextContent('Damaged');
-      expect(row).toHaveAccessibleDescription(reason);
-      expect(row).not.toHaveTextContent(reason);
-      fireEvent.doubleClick(row);
-      expect(onOpen).not.toHaveBeenCalled();
-    } finally {
-      availability.mockRestore();
+  it.each([
+    [
+      'a settled refusal',
+      {
+        state: 'blocked',
+        code: 'malformed',
+        recognized: false,
+        reason: 'This file is damaged or incomplete. Try another copy.',
+      },
+    ],
+    ['a check that is still running', { state: 'checking' }],
+  ] as const)(
+    'passes a double-click on %s to the open-time check and keeps the row reason',
+    (_name, verdict) => {
+      const availability = vi
+        .spyOn(fileAvailability, 'useDocumentAvailability')
+        .mockReturnValue(verdict);
+      try {
+        const onOpen = vi.fn();
+        const entry = makeEntry('Damaged.dnaforge-molecular.json', 'json');
+        const { getByRole } = render(
+          <FileTreeItem {...treeItemProps} entry={entry} onOpen={onOpen} />
+        );
+        const row = getByRole('treeitem');
+        expect(row).toHaveTextContent('Damaged');
+        if (verdict.state === 'blocked') {
+          expect(row).toHaveAccessibleDescription(verdict.reason);
+          expect(row).not.toHaveTextContent(verdict.reason);
+        }
+        fireEvent.doubleClick(row);
+        expect(onOpen).toHaveBeenCalledExactlyOnceWith(entry);
+      } finally {
+        availability.mockRestore();
+      }
     }
-  });
+  );
 
   it('retains a recognizable notebook icon when the format needs a newer reader', () => {
     const availability = vi.spyOn(fileAvailability, 'useDocumentAvailability').mockReturnValue({

@@ -95,6 +95,44 @@ describe('selected-document guarded result authority', () => {
     expect(pendingGenomeViewFileOpen()).toBeNull();
   });
 
+  it('paints the saved-view tab before its file check and closes it when the check refuses', async () => {
+    const path = '/PRIVATE_GENOME_VIEW.dnaforge-track-view.json';
+    const check = Promise.withResolvers<unknown>();
+    state.checkDocument.mockReturnValueOnce(check.promise);
+    const opening = openSelectedDocument(path, 'sequence');
+    const pending = pendingGenomeViewFileOpen()!;
+    expect(pending.path).toBe(path);
+    expect(useCanvasStore.getState().panels.main.tabs.map((tab) => tab.id)).toEqual([
+      pending.tabId,
+    ]);
+    const reason = 'This file is damaged or incomplete. Try another copy.';
+    check.resolve({ state: 'blocked', code: 'malformed', recognized: true, reason });
+    await expect(opening).resolves.toEqual({ status: 'blocked', message: reason });
+    expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+    expect(pendingGenomeViewFileOpen()).toBeNull();
+    expect(state.session).not.toHaveBeenCalled();
+  });
+
+  it('lets only the latest open in the same place present when two opens overlap', async () => {
+    const older = Promise.withResolvers<string>();
+    state.session.mockReturnValueOnce(older.promise);
+    const first = openSelectedDocument('/PRIVATE_SLOW.gb', 'sequence');
+    await openSelectedDocument('/PRIVATE_FAST.gb', 'sequence');
+    older.resolve('/PRIVATE_SESSION_PATH');
+    await first;
+    const request = (path: string) =>
+      state.open.mock.calls.map(([call]) => call).find((call) => call.target.path === path);
+    const slow = request('/PRIVATE_SLOW.gb');
+    const fast = request('/PRIVATE_FAST.gb');
+    expect(slow.superseded()).toBe(true);
+    expect(fast.superseded()).toBe(false);
+    await openSelectedDocument('/PRIVATE_OTHER.gb', 'sequence', undefined, undefined, {
+      kind: 'panel',
+      panelId: 'side',
+    });
+    expect(fast.superseded()).toBe(false);
+  });
+
   it('returns the actual accepted result and binds the opened workspace session', async () => {
     await expect(
       openSelectedDocument('/PRIVATE_FILE.gb', 'sequence', 'PRIVATE_LABEL')

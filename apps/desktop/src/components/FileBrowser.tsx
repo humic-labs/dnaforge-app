@@ -42,7 +42,7 @@ import { ProjectSwitcherPopover } from './ProjectSwitcherPopover';
 import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { platform } from '../platform';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../utils/environment';
-import { getTabTypeForFile } from '../utils/fileTypes';
+import { getTabTypeForFile, typedDocumentKindForPath } from '../utils/fileTypes';
 import { isManagedCatalogHeadCandidate } from '../shared/catalog-file-kind';
 import type { TabType } from '../features/canvas/types';
 import { gitInit } from '../features/workspace/git';
@@ -2008,12 +2008,19 @@ export function FileBrowser({
           }}
           onOpen={
             filesystemContextMenu.isDirectory ||
-            !canOpenDocument(filesystemContextMenu.documentAvailability)
+            !canOpenDocument(
+              filesystemContextMenu.documentAvailability,
+              typedDocumentKindForPath(filesystemContextMenu.path)
+            )
               ? undefined
               : handleContextMenuOpen
           }
           onOpenInNewPanel={
-            onOpenInNewPanel && canOpenDocument(filesystemContextMenu.documentAvailability)
+            onOpenInNewPanel &&
+            canOpenDocument(
+              filesystemContextMenu.documentAvailability,
+              typedDocumentKindForPath(filesystemContextMenu.path)
+            )
               ? handleContextMenuOpenInNewPanel
               : undefined
           }

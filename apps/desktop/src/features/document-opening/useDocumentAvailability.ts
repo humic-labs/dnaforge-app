@@ -34,8 +34,7 @@ export function useDocumentAvailability(
     workspaceRoot: string | undefined;
     path: string;
     isPackage: boolean;
-    refresh: number;
-    availability?: DocumentAvailability;
+    availability: DocumentAvailability;
   }>();
 
   useEffect(() => {
@@ -48,8 +47,8 @@ export function useDocumentAvailability(
     let runtimeReady = false;
     let readyRevision = 0;
     const watches = new Map<string, Promise<boolean>>();
-    const update = (availability?: DocumentAvailability) =>
-      setResult({ workspaceRoot, path, isPackage, refresh, availability });
+    const update = (availability: DocumentAvailability) =>
+      setResult({ workspaceRoot, path, isPackage, availability });
     const watch = (target: string) => {
       if (watches.has(target)) return;
       watches.set(
@@ -70,7 +69,6 @@ export function useDocumentAvailability(
     const check = () => {
       attempt++;
       runtimeBlocked = false;
-      update();
       if (running) return;
       running = true;
       void limitBackgroundChecks(async () => {
@@ -133,9 +131,8 @@ export function useDocumentAvailability(
   if (
     result?.path === path &&
     result.workspaceRoot === workspaceRoot &&
-    result.isPackage === isPackage &&
-    result.refresh === refresh
+    result.isPackage === isPackage
   )
-    return result.availability ?? checking;
+    return result.availability;
   return checking;
 }

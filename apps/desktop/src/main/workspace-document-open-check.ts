@@ -51,7 +51,13 @@ export async function checkWorkspaceDocument(
       (isForgePackageMetaPath(request.path, request.path.split(/[\\/]/u).at(-1) ?? '')
         ? dirname(fileParent)
         : fileParent);
-    source = createDocumentOpenSource(db, workspaceRoot, request.path, canonicalRoot);
+    source = createDocumentOpenSource(
+      db,
+      workspaceRoot,
+      request.path,
+      canonicalRoot,
+      project ? workspaceRoot : undefined
+    );
     const origin = await source.observeFile(request.path);
     let path = request.path;
     if (!origin.stat) throw new DocumentReadError('missing');
@@ -72,6 +78,11 @@ export async function checkWorkspaceDocument(
       });
       if (!detected) throw new DocumentReadError('unsupported-format');
       path = detected.metadataPath;
+      if (detected.kind === 'source-document') {
+        await source.verifyCurrent();
+        assertProjectCurrent?.();
+        return { state: 'unchecked' };
+      }
       kind = typedDocumentKindForPath(path);
     } else if (!origin.stat.isFile()) {
       throw new DocumentReadError('unsupported-format');

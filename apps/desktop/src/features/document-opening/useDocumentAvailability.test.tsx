@@ -4,12 +4,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { DocumentAvailability } from '../../shared/document-availability';
 import { useDocumentAvailability } from './useDocumentAvailability';
 
-const { check, listeners } = vi.hoisted(() => ({
+const { check, listeners, tree } = vi.hoisted(() => ({
   check: vi.fn<() => Promise<DocumentAvailability>>(),
   listeners: new Map<string, (value: string) => void>(),
+  tree: { refresh: 0 },
 }));
 vi.mock('./check-document-open', () => ({ checkDocumentOpen: check }));
-vi.mock('../../stores/workspaceStore', () => ({ useWorkspaceStore: () => 0 }));
+vi.mock('../../stores/workspaceStore', () => ({ useWorkspaceStore: () => tree.refresh }));
 vi.mock('../../platform', () => ({
   platform: () => ({
     workspace: { checkDocument: check },
@@ -35,6 +36,26 @@ afterEach(() => {
   cleanup();
   check.mockReset();
   listeners.clear();
+  tree.refresh = 0;
+});
+
+it('keeps the settled verdict while a Files refresh rechecks the same row', async () => {
+  let recheck!: (value: DocumentAvailability) => void;
+  check.mockResolvedValueOnce(admitted).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        recheck = resolve;
+      })
+  );
+  const { result, rerender } = mount();
+  expect(result.current).toEqual({ state: 'checking' });
+  await waitFor(() => expect(result.current).toEqual(admitted));
+  tree.refresh = 1;
+  rerender();
+  await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+  expect(result.current).toEqual(admitted);
+  await act(async () => recheck(blocked('unsupported-format')));
+  expect(result.current).toEqual(blocked('unsupported-format'));
 });
 
 it('rechecks a runtime-blocked mounted row with the same project and file on readiness', async () => {
