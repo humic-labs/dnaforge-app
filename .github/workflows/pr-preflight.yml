@@ -122,14 +122,14 @@ jobs:
         name: Install the security-patched Python the sidecar pins
         run: node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
       - if: env.PYTHON == 'true'
-        name: Run the sidecar tests in parallel
+        name: Run the sidecar tests
         run: |-
           set -euo pipefail
           cargo build --release --bin dna-indexer --bin dna-coverage
           export DNA_INDEXER_PATH="$PWD/target/release/dna-indexer" DNA_COVERAGE_PATH="$PWD/target/release/dna-coverage"
           cd apps/api
           uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python"
-          uv run --frozen pytest -q -n auto --no-cov
+          uv run --frozen pytest -q --no-cov
   typecheck:
     name: Affected workspace typechecks
     needs:
