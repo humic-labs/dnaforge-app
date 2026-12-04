@@ -570,10 +570,12 @@ describe('existing pileup journey diagnostic retention', () => {
           styleAndLayoutStartMs: 70,
           firstUiEventMs: 5,
           paintTimeMs: 89,
-          presentationTimeMs: null,
         },
       ],
     });
+    const entries = record(frames).entries;
+    assert.ok(Array.isArray(entries));
+    expect(entries[0]).not.toHaveProperty('presentationTimeMs');
   });
 
   it('1 retains visible Files-panel awaits without changing the original opening', async () => {
