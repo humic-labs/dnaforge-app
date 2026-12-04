@@ -104,6 +104,7 @@ import { fileMenuPathActions } from './file-menu-path-actions';
 import { beginSequenceEntryRename } from './sequence-entry-rename';
 import { openFileBrowserFile } from './open-file-browser-file';
 import { canOpenDocument } from '../shared/document-availability';
+import { checkDocumentOpen } from '../features/document-opening/public/availability';
 
 export type { WorkspaceCreationContext } from './fileBrowserTypes';
 
@@ -388,12 +389,31 @@ export function FileBrowser({
   const filesystemContextMenu = contextMenu?.kind === 'filesystem' ? contextMenu : null;
   const catalogContextMenu = contextMenu?.kind === 'catalog' ? contextMenu : null;
   useEffect(() => {
-    const availability = filesystemContextMenu?.documentAvailability;
-    if (!filesystemContextMenu || !availability || !('paths' in availability)) return;
-    const paths = new Set([filesystemContextMenu.path, ...(availability.paths ?? [])]);
-    return platform().on('file-changed', (path) => {
-      if (paths.has(path)) setContextMenu(null);
+    const menu = filesystemContextMenu;
+    const offered = menu?.documentAvailability;
+    if (!menu || !offered || !('paths' in offered)) return;
+    const paths = new Set([menu.path, ...(offered.paths ?? [])]);
+    let latest = 0;
+    let disposed = false;
+    const stop = platform().on('file-changed', (path) => {
+      if (!paths.has(path)) return;
+      const attempt = ++latest;
+      void checkDocumentOpen({
+        workspaceRoot: menu.workspaceRoot,
+        path: menu.path,
+        package: Boolean(menu.packageKind),
+        previewLargeFastq: true,
+      }).then((availability) => {
+        if (disposed || attempt !== latest) return;
+        if (canOpenDocument(availability) !== canOpenDocument(offered)) setContextMenu(null);
+        else if ('paths' in availability)
+          availability.paths?.forEach((member) => paths.add(member));
+      });
     });
+    return () => {
+      disposed = true;
+      stop();
+    };
   }, [filesystemContextMenu]);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [pendingArtifacts, setPendingArtifacts] = useState<PendingArtifactCreate[]>([]);
@@ -573,6 +593,7 @@ export function FileBrowser({
         packageKind: entry.packageKind,
         sequenceDocument: entry.sequenceDocument,
         documentAvailability: entry.documentAvailability,
+        workspaceRoot,
         isRootFolder: false,
         pinned: folders.find((folder) => folder.path === workspaceRoot)?.pinned ?? false,
       });

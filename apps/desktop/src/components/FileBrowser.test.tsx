@@ -16,6 +16,7 @@ import { useToastStore } from '../stores/toast-store';
 import { CommandScopeProviderForTest } from '../commands';
 import type { TrackViewsBridge } from '../shared/track-view';
 import * as documentAvailability from '../features/document-opening/useDocumentAvailability';
+import type { DocumentAvailability } from '../shared/document-availability';
 
 function openExplorerAddPicker(rootPath = '/mock/test/workspace'): HTMLElement {
   fireEvent.contextMenu(rootTreeItemByPath(rootPath));
@@ -57,6 +58,21 @@ const platformMocks = vi.hoisted(() => ({
     truncated: false,
   }),
 }));
+const platformEvents = vi.hoisted(() => {
+  const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+  return {
+    on: (channel: string, listener: (...args: unknown[]) => void) => {
+      const channelListeners = listeners.get(channel) ?? new Set();
+      channelListeners.add(listener);
+      listeners.set(channel, channelListeners);
+      return () => channelListeners.delete(listener);
+    },
+    emit: (channel: string, ...args: unknown[]) =>
+      listeners.get(channel)?.forEach((listener) => listener(...args)),
+  };
+});
+const documentOpenMocks = vi.hoisted(() => ({ checkDocumentOpen: vi.fn() }));
+vi.mock('../features/document-opening/public/availability', () => documentOpenMocks);
 const fileBrowserMockState = vi.hoisted(() => ({
   createdEntries: new Map<
     string,
@@ -225,6 +241,7 @@ vi.mock('../shared/utils/safeFocus', async (importOriginal) => {
 
 vi.mock('../platform', () => ({
   platform: vi.fn(() => ({
+    on: platformEvents.on,
     scientificObjects: { catalog: vi.fn(async () => ({ head: null, entries: [] })) },
     trackViews: platformMocks.trackViews,
     fs: {
@@ -1576,6 +1593,60 @@ describe('FileBrowser', () => {
       }
     });
 
+    it('keeps a file menu open when a watched save leaves the document openable', async () => {
+      const notebook = '/mock/test/workspace/Lab notes';
+      const markdown = `${notebook}/notebook.md`;
+      fileBrowserMockState.createdEntries.set(notebook, {
+        isDirectory: true,
+        packageKind: 'notebook',
+      });
+      const offered = {
+        state: 'ready' as const,
+        kind: 'notebook' as const,
+        revision: 'before-save',
+        paths: [markdown],
+      };
+      const admission = vi
+        .spyOn(documentAvailability, 'useDocumentAvailability')
+        .mockImplementation((_root, path) => (path === notebook ? offered : undefined));
+      const recheck = (result: DocumentAvailability) => {
+        const pending = Promise.resolve(result);
+        documentOpenMocks.checkDocumentOpen.mockReturnValueOnce(pending);
+        return act(async () => {
+          platformEvents.emit('file-changed', markdown);
+          await pending;
+        });
+      };
+      try {
+        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        fireEvent.contextMenu(await screen.findByText('Lab notes'));
+        const menu = screen.getByRole('menu', { name: 'File actions for Lab notes' });
+
+        await recheck({ ...offered, revision: 'after-save' });
+        expect(menu).toBeInTheDocument();
+        expect(within(menu).getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument();
+        expect(documentOpenMocks.checkDocumentOpen).toHaveBeenCalledWith({
+          workspaceRoot: '/mock/test/workspace',
+          path: notebook,
+          package: true,
+          previewLargeFastq: true,
+        });
+
+        await recheck({
+          state: 'blocked',
+          code: 'malformed',
+          recognized: true,
+          reason: 'This notebook is damaged.',
+          paths: [markdown],
+        });
+        expect(
+          screen.queryByRole('menu', { name: 'File actions for Lab notes' })
+        ).not.toBeInTheDocument();
+      } finally {
+        admission.mockRestore();
+      }
+    });
+
     it('wires Copy Relative Path to the filesystem-relative path', async () => {
       const writeText = vi.fn(() => Promise.resolve());
       Object.defineProperty(navigator, 'clipboard', {
@@ -2349,9 +2420,7 @@ describe('FileBrowser', () => {
         )
       );
       expect(platformMocks.relocateEntityFile).toHaveBeenCalledTimes(1);
-      expect(
-        artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory
-      ).not.toHaveBeenCalled();
+      expect(artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory).not.toHaveBeenCalled();
       expect(telemetryMocks.operations.at(-1)?.fail).toHaveBeenCalledWith(
         'move_outside_workspace',
         { status: 'blocked', outcomeKind: 'validation_refused' }
