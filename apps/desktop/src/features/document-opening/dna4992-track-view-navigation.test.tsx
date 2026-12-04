@@ -144,7 +144,7 @@ describe(' saved view completion preserves later navigation', () => {
         expect.arrayContaining([loading.tabId, latest])
       );
       expect(panel.activeTabId).toBe(latest);
-      expect(ports.bind).toHaveBeenCalledWith(loading.tabId, sessionPath);
+      expect(ports.bind).toHaveBeenCalledWith(loading.tabId, sessionPath, path);
       expect(ports.close).not.toHaveBeenCalled();
       expect(pendingGenomeViewFileOpen()).toBeNull();
     }

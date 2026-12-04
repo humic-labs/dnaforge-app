@@ -695,6 +695,8 @@ export const USER_MESSAGES = {
   'protein.destinationOutsideProject': 'Protein sequences must be saved inside the owning project.',
   'protein.nativeDnaSource':
     'This FASTA source is not available in the protein view. Open its current native destination.',
+  'molecular.readOnlyViewChat':
+    'Save a copy of this molecular view in a writable project to attach its current appearance to chat.',
   'molecular.projectRequired':
     'Open a writable project before saving. Your result remains in chat.',
   'molecular.destinationRequired':
@@ -1144,7 +1146,8 @@ export const USER_MESSAGES = {
   'failure.the-saved-presentation-is-unavailable': 'The saved presentation is unavailable.',
   'failure.saved-structure-data-could-not-be-verified':
     'Saved structure data could not be verified.',
-  'failure.could-not-open-agent-chat': 'Could not open agent chat.',
+  'failure.could-not-open-agent-chat':
+    'DNAForge could not attach this structure to chat. Reopen its tab and choose Ask Agent again.',
   'failure.this-selection-is-not-ready-to-attach-wait-for-the-structure-to-finish':
     'This selection is not ready to attach. Wait for the structure to finish loading.',
   'failure.the-notebook-table-view-could-not-update': 'The notebook table view could not update.',

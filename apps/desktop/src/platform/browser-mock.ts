@@ -29,6 +29,7 @@ import {
   type WorkspaceSyncStatusEvent,
 } from '../shared/workspace-sync-ipc';
 import { createBrowserMockBenchlingMigrationBridge } from './browser-mock-benchling-migration';
+import { createBrowserMockKeyring } from './browser-mock-keyring';
 import { createBrowserMockLimsBridge, resetBrowserMockLimsState } from './browser-mock-lims';
 import { createUnavailablePort } from './unavailable-bridge';
 import { BUILT_IN_AGENT_PERMISSION_CATALOG } from '../shared/agent-permissions';
@@ -118,32 +119,6 @@ async function browserRegisteredProjects(): Promise<AuthorizedProjectFolder[]> {
     if (matches.length !== 1) return [];
     return [{ path, name: row.name, addedAt: 0, pinned: row.access_mode !== 'writable' }];
   });
-}
-
-const BROWSER_MOCK_KEYRING_PREFIX = 'dnaforge-browser-mock-keyring:';
-
-function getBrowserMockKeyringKey(service: string, name: string): string {
-  return `${BROWSER_MOCK_KEYRING_PREFIX}${service}:${name}`;
-}
-
-async function hasBrowserMockPassword(service: string, name: string): Promise<boolean> {
-  return globalThis.localStorage?.getItem(getBrowserMockKeyringKey(service, name)) != null;
-}
-
-async function getBrowserMockPassword(service: string, name: string): Promise<string | null> {
-  return globalThis.localStorage?.getItem(getBrowserMockKeyringKey(service, name)) ?? null;
-}
-
-async function setBrowserMockPassword(
-  service: string,
-  name: string,
-  password: string
-): Promise<void> {
-  globalThis.localStorage?.setItem(getBrowserMockKeyringKey(service, name), password);
-}
-
-async function deleteBrowserMockPassword(service: string, name: string): Promise<void> {
-  globalThis.localStorage?.removeItem(getBrowserMockKeyringKey(service, name));
 }
 
 export const browserMockBridge: PlatformBridge = {
@@ -1769,12 +1744,7 @@ ORIGIN
     checkManual: async () => {},
     simulate: async () => {},
   },
-  keyring: {
-    hasPassword: hasBrowserMockPassword,
-    getPassword: getBrowserMockPassword,
-    setPassword: setBrowserMockPassword,
-    deletePassword: deleteBrowserMockPassword,
-  },
+  keyring: createBrowserMockKeyring(),
   genomeCredentials: {
     save: async () => {
       throw new Error('Private genomic source credentials are only available in the desktop app.');

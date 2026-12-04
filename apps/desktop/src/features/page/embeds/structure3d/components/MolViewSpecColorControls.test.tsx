@@ -67,6 +67,33 @@ describe('human structure coloring', () => {
     native.select.mockResolvedValue(undefined);
   });
 
+  it('leaves an extension before recoloring an authored scene', async () => {
+    const select = vi.fn();
+    native.apply.mockImplementation(async () => expect(select).toHaveBeenCalledWith(null));
+    const applied = vi.fn();
+    render(
+      <MolViewSpecColorControls
+        proteinExtensions={{
+          active: 'vendor.protein',
+          pending: false,
+          selectedId: 'vendor.protein',
+          select,
+        }}
+        plugin={{} as never}
+        scene='{"kind":"single"}'
+        index={0}
+        source="file"
+        getLatestAttrs={() => ({ source: 'file', sourceId: 'coordinates' })}
+        updateAttrs={applied}
+      />
+    );
+    const colors = screen.getByLabelText('Color structure');
+    expect(colors).toHaveDisplayValue('Extension colors');
+    fireEvent.change(colors, { target: { value: 'bfactor' } });
+    await waitFor(() => expect(applied).toHaveBeenCalledOnce());
+    expect(select).toHaveBeenCalledWith(null);
+  });
+
   it('changes an authored single view without setting the camera or permitting a scene reload', async () => {
     const camera = { getSnapshot: vi.fn(() => ({ position: [4, 5, 60] })), setState: vi.fn() };
     const applied = vi.fn();

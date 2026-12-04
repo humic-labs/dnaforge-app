@@ -77,17 +77,10 @@ function subject(name: SubjectName, bindings: RecordValue): Callable {
 
 function clock(initial = 0) {
   let current = initial;
-  let inBrowser = false;
   return {
-    performance: {
-      now: () => {
-        assert.equal(inBrowser, false, 'Retention must not add a browser clock read');
-        return current;
-      },
-    },
+    performance: { now: () => current },
     now: () => current,
     advance: (milliseconds: number) => (current += milliseconds),
-    browser: (value: boolean) => (inBrowser = value),
   };
 }
 
@@ -353,6 +346,8 @@ function completeFixture(values: unknown[], observationCost = 10, thrown?: unkno
 
 function observationFixture(missing?: 'mapper' | 'diagnostic' | 'driver', thrown?: unknown) {
   const time = clock();
+  const rendererTime = clock(1000);
+  let inRenderer = false;
   const calls: string[] = [];
   const timings: RecordValue = {
     recordCount: 2,
@@ -438,6 +433,7 @@ function observationFixture(missing?: 'mapper' | 'diagnostic' | 'driver', thrown
     __webglRenderer: {
       getCurrentPathMapper: () => {
         calls.push('mapper');
+        rendererTime.advance(3);
         return missing === 'mapper'
           ? null
           : { model: { viewStartBp: 0, viewEndBp: 4000 }, pixelsPerBp: 0.1 };
@@ -483,16 +479,23 @@ function observationFixture(missing?: 'mapper' | 'diagnostic' | 'driver', thrown
       calls.push('evaluate');
       time.advance(10);
       if (thrown !== undefined) throw thrown;
-      time.browser(true);
+      inRenderer = true;
       try {
         return callable(callback)(argument);
       } finally {
-        time.browser(false);
+        inRenderer = false;
       }
     },
   };
   const bindings = {
-    performance: time.performance,
+    performance: {
+      now: () => {
+        if (!inRenderer) return time.now();
+        calls.push('rendererNow');
+        return rendererTime.now();
+      },
+      mark: (name: string) => calls.push(name),
+    },
     window: windowValue,
     document: documentValue,
     classifyPileupAnnotation,
@@ -500,7 +503,8 @@ function observationFixture(missing?: 'mapper' | 'diagnostic' | 'driver', thrown
     pileupRangeMatchesViewport,
   };
   return {
-    run: () => subject('observation', bindings)(page, lane, 150, receipt),
+    run: (tracePrefix?: string) =>
+      subject('observation', bindings)(page, lane, 150, receipt, tracePrefix),
     receipt,
     calls,
     lane,
@@ -755,7 +759,15 @@ describe('existing pileup journey diagnostic retention', () => {
   it('8 reads the actual existing observation chain and preserves the original fields', async () => {
     const f = observationFixture();
     const result = record(await f.run());
-    expect(f.calls).toEqual(['evaluate', 'mapper', 'diagnostic', 'driver', 'coldSnapshot']);
+    expect(f.calls).toEqual([
+      'evaluate',
+      'rendererNow',
+      'mapper',
+      'diagnostic',
+      'driver',
+      'coldSnapshot',
+      'rendererNow',
+    ]);
     expect(result.viewport).toEqual({
       startBp: 0,
       endBp: 4000,
@@ -806,7 +818,12 @@ describe('existing pileup journey diagnostic retention', () => {
       presentationPending: false,
       gutterPhase: 'ready',
     });
-    expect(f.receipt.evaluation).toEqual({ startMs: 0, endMs: 10, outcome: 'fulfilled' });
+    expect(f.receipt.evaluation).toEqual({
+      startMs: 0,
+      endMs: 10,
+      outcome: 'fulfilled',
+      rendererTiming: { clock: 'rendererMonotonicMs', startMs: 1000, endMs: 1003 },
+    });
     const retained = record(result.retainedPreparation);
     expect(plain(retained.recordsCommitTiming)).toEqual(f.timings);
     expect(plain(retained.paintTiming)).toEqual(f.paint);
@@ -886,17 +903,51 @@ describe('existing pileup journey diagnostic retention', () => {
     async (missing) => {
       const f = observationFixture(missing);
       expect(await f.run()).toBeNull();
-      expect(f.calls).toEqual(['evaluate', 'mapper', 'diagnostic', 'driver']);
-      expect(f.receipt.evaluation).toEqual({ startMs: 0, endMs: 10, outcome: 'fulfilled' });
+      expect(f.calls).toEqual([
+        'evaluate',
+        'rendererNow',
+        'mapper',
+        'diagnostic',
+        'driver',
+        'rendererNow',
+      ]);
+      expect(f.receipt.evaluation).toEqual({
+        startMs: 0,
+        endMs: 10,
+        outcome: 'fulfilled',
+        rendererTiming: { clock: 'rendererMonotonicMs', startMs: 1000, endMs: 1003 },
+      });
     }
   );
+
+  it('preserves selected trace markers around an absent observation', async () => {
+    const f = observationFixture('mapper');
+    f.receipt.index = 3;
+    expect(await f.run('gesture')).toBeNull();
+    expect(f.calls).toEqual([
+      'evaluate',
+      'rendererNow',
+      'gesture-readiness-3-start',
+      'mapper',
+      'diagnostic',
+      'driver',
+      'rendererNow',
+      'gesture-readiness-3-end',
+    ]);
+    expect(record(f.receipt.evaluation).rendererMarker).toBe('gesture-readiness-3');
+  });
 
   it('9 preserves an evaluation rejection without certifying an absent observation', async () => {
     const error = new Error('original page evaluation rejection');
     const f = observationFixture(undefined, error);
     expect(await rejection(f.run)).toBe(error);
     expect(f.calls).toEqual(['evaluate']);
-    expect(f.receipt.evaluation).toEqual({ startMs: 0, endMs: 10, outcome: 'rejected' });
+    expect(f.receipt.evaluation).toEqual({
+      startMs: 0,
+      endMs: 10,
+      outcome: 'rejected',
+      rendererTiming: null,
+    });
   });
 
   it('10 copies retained primitives so later owner mutation cannot rewrite the observation', async () => {

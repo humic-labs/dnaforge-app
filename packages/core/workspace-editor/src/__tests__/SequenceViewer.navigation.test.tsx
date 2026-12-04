@@ -1,23 +1,28 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { parseGenBankFull } from '@waypoint/sequence-utils';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SequenceViewer } from '../SequenceViewer';
 import type { ViewportChangeSource, ViewportRange, WorkspaceEditorHandle } from '../types';
+import { DEFAULT_EDITOR_CONFIG } from '../types';
+import { cdsReplacementZoomPresentation, computeScaledConfig } from '../zoom-math';
 import {
   installRecordingCanvas,
   uninstallRecordingCanvas,
 } from '../testing/recording-canvas-context';
 
-const zoomInputs = vi.hoisted(() => ({
-  previewTarget: null as ((zoom: number, direction: -1 | 1) => void) | null,
-}));
+type ZoomOptions = Parameters<typeof import('../use-zoom-controller').useZoomController>[0];
+
+const zoomInputs = vi.hoisted(() => ({ options: null as ZoomOptions | null }));
 vi.mock('../use-zoom-controller', async (importOriginal) => {
   const original = await importOriginal<typeof import('../use-zoom-controller')>();
   return {
     ...original,
-    useZoomController(options: Parameters<typeof original.useZoomController>[0]) {
-      zoomInputs.previewTarget = options.onPreviewZoomTarget ?? null;
+    useZoomController(options: ZoomOptions) {
+      zoomInputs.options = options;
       return original.useZoomController(options);
     },
   };
@@ -36,8 +41,13 @@ const scrollTo = vi.fn(function (this: HTMLElement, options: ScrollToOptions) {
   this.scrollTop = options.top ?? 0;
 });
 
+let viewportWidth: number;
+let viewportHeight: number;
+
 beforeEach(() => {
-  zoomInputs.previewTarget = null;
+  viewportWidth = 800;
+  viewportHeight = 600;
+  zoomInputs.options = null;
   installRecordingCanvas();
   scrollTo.mockClear();
   vi.stubGlobal(
@@ -46,7 +56,12 @@ beforeEach(() => {
       constructor(private callback: ResizeObserverCallback) {}
       observe(target: Element) {
         this.callback(
-          [{ target, contentRect: { width: 800, height: 600 } } as ResizeObserverEntry],
+          [
+            {
+              target,
+              contentRect: { width: viewportWidth, height: viewportHeight },
+            } as ResizeObserverEntry,
+          ],
           this as unknown as ResizeObserver
         );
       }
@@ -54,8 +69,8 @@ beforeEach(() => {
       disconnect() {}
     }
   );
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => viewportWidth);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => viewportHeight);
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(20000);
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo });
 });
@@ -77,12 +92,106 @@ describe('SequenceViewer controlled navigation', () => {
     render(<SequenceViewer ref={viewer} sequence={sequence} zoomLevel={20} />);
     const forecast = () =>
       (window as any).__sequenceViewerDiagnostics.layoutGeometry().config.wrapTrackForecast;
-    act(() => zoomInputs.previewTarget!(9.2, -1));
+    act(() => zoomInputs.options!.onPreviewZoomTarget!(9.2, -1));
     expect(forecast()).toBe(true);
 
     act(() => viewer.current!.scrollToBiologicalPosition(2000, { animate: false }));
     await waitFor(() => expect(forecast()).toBe(false));
   });
+  it('keeps a far navigation target until the zoom track forecast retires', async () => {
+    viewportWidth = 391;
+    viewportHeight = 688;
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    vi.stubGlobal('__enableDiag', true);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(1_000_000);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, viewportWidth, viewportHeight)
+    );
+    const viewer = createRef<WorkspaceEditorHandle>();
+    const fixture = join(
+      __dirname,
+      '../../../../../test-fixtures/sequences/circular/ecoli-mg1655-complete.gb'
+    );
+    const chromosome = parseGenBankFull(readFileSync(fixture, 'utf8'));
+    const zoomLevel = 2.6;
+    const scaled = computeScaledConfig(DEFAULT_EDITOR_CONFIG, zoomLevel);
+    const { container } = render(
+      <SequenceViewer
+        ref={viewer}
+        sequence={chromosome}
+        zoomLevel={zoomLevel}
+        initialContainerWidth={viewportWidth}
+        viewportHeightHint={viewportHeight}
+        config={{
+          ...scaled,
+          lodLevel: 'feature',
+          showNucleotideLetters: false,
+          showReverseComplement: false,
+          cdsZoomPresentation: cdsReplacementZoomPresentation(scaled.charWidth, 0),
+        }}
+      />
+    );
+    const scroller = container.querySelector<HTMLElement>(
+      '[data-testid="sequence-scroll-container"]'
+    )!;
+    const layoutGeometry = () =>
+      (
+        window as unknown as {
+          __sequenceViewerDiagnostics: {
+            layoutGeometry(): {
+              config: { wrapTrackForecast: boolean };
+              rows: Array<{
+                startPos: number;
+                endPos: number;
+                paintedTracks: { sequenceY: number };
+                paintedSequenceHeight: number;
+              }>;
+            };
+          };
+        }
+      ).__sequenceViewerDiagnostics.layoutGeometry();
+    const requested = 270_254;
+    const includesRequestedBase = (row: { startPos: number; endPos: number }) =>
+      row.startPos <= requested && requested < row.endPos;
+
+    act(() =>
+      zoomInputs.options!.setZoomState({
+        zoomLevel,
+        topBp: 4_640_899,
+        circularOffset: 4_640_899,
+      })
+    );
+    act(() => {
+      expect(viewer.current!.zoomTo!(2.7)).toBe(true);
+      zoomInputs.options!.onWrapAnchor!({
+        unwrappedBp: 4_641_820,
+        viewportX: viewportWidth / 2,
+        viewportY: viewportHeight / 2,
+        backgroundParity: 1,
+        capacityBias: 0,
+      });
+      zoomInputs.options!.onPreviewZoomTarget!(zoomLevel, -1);
+    });
+    const before = layoutGeometry();
+    expect(before.config.wrapTrackForecast).toBe(true);
+    expect(before.rows.some(includesRequestedBase)).toBe(false);
+
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    viewer.current!.scrollToBiologicalPosition(requested + 1, { animate: false });
+
+    await waitFor(() => {
+      const after = layoutGeometry();
+      expect(after.config.wrapTrackForecast).toBe(false);
+      const row = after.rows.find(includesRequestedBase);
+      expect(row).toBeDefined();
+      const midpoint =
+        row!.paintedTracks.sequenceY + row!.paintedSequenceHeight / 2 - scroller.scrollTop;
+      expect(midpoint).toBeGreaterThan(20);
+      expect(midpoint).toBeLessThan(scroller.clientHeight - 20);
+    });
+  });
+
   it('prepares the far destination before restoring a large circular viewport after zoom', async () => {
     vi.stubGlobal('requestAnimationFrame', () => 1);
     vi.stubGlobal('cancelAnimationFrame', vi.fn());

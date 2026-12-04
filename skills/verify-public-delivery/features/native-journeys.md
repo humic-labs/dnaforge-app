@@ -72,6 +72,13 @@ a retained capture into a new evidence directory and drive
 video with `ffprobe` and compare its frame count and duration with the capture.
 This proves encoding only; the unchanged full journey must still pass in CI.
 
+On a Track reload failure, the final `reloadStartup` observation includes the
+start time, elapsed time of the last completed IPC read (null if none completed),
+and elapsed time at failure. The outer journey's `trackReloadTransitions` lists
+matching main-process transitions in milliseconds from that same start, through
+cleanup. An empty list means no matching record was found. A null value means
+the collector could not read the diagnostic evidence.
+
 ## Gotchas
 
 - The runner temporarily replaces this checkout's regular `.env.local` file with

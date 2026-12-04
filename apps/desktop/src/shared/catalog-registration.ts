@@ -166,6 +166,7 @@ export interface CatalogEntityRollbackRequest {
 }
 
 export interface CatalogWorkspaceFileRegistrationRequest {
+  discoveryRevision?: string;
   path: string;
   name?: string;
   entityType?: CatalogEntityType;
