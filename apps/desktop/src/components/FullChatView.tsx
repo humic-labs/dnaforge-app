@@ -88,6 +88,7 @@ import {
   ChatEntityReferenceChip,
   ProjectResourceChatChip,
 } from './chat/message-parts';
+import { workspaceResourceHref } from './entity-reference/useCatalogResourceType';
 import { CHAT_COMPOSER_SURFACE_CLASS, formatChatTurnRouteLabel } from './chat/composer-controls';
 import { ChatComposerToolbar } from './chat/ChatComposerToolbar';
 import { EmptyStateChatComposer } from './chat/EmptyStateChatComposer';
@@ -1585,6 +1586,7 @@ function InitializedChatView({
         return (
           <ChatEntityReferenceChip
             entityType={entityIconKindForWorkspaceTarget(targetPath, targetType)}
+            resourceLookup={workspaceResourceHref(part.declaration)}
             label={part.state.canonicalLabel}
             detail={targetPath}
             onReveal={() => handleInlineReferenceAction(part, 'reveal')}
