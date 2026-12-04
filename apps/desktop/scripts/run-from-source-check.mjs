@@ -13,6 +13,7 @@ import {
   sourceCheckPileupBlockers,
 } from './lib/pileup-performance.mjs';
 import { createPileupNativeTrace } from './lib/pileup-native-trace.mjs';
+import { observePileupWheelReplies } from './lib/pileup-wheel-reply-trace.mjs';
 import developmentGuard from './dev-single-instance-guard.cjs';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -173,6 +174,12 @@ try {
       : await mkdtemp(path.join(tmpdir(), 'dnaforge-pileup-performance-'));
     await mkdir(evidenceDirectory, { recursive: true });
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${ports.debugPort}`);
+    const recordWheelReplies =
+      process.platform === 'darwin' &&
+      process.env.GITHUB_ACTIONS === 'true' &&
+      process.env.GITHUB_EVENT_NAME === 'push' &&
+      process.env.GITHUB_REF === 'refs/heads/dev';
+    const wheelReplyTrace = recordWheelReplies ? observePileupWheelReplies(browser) : undefined;
     const diagnosticEvents = [];
     const diagnosticErrors = [];
     let diagnosticSession;
@@ -288,12 +295,28 @@ try {
         output: evidenceDirectory,
         apiPort: ports.apiPort,
         nativeTrace,
+        wheelReplyTrace,
       });
       if (instrumentation) {
         report.diagnostics.instrumentation = instrumentation;
         await writeFile(
           path.join(evidenceDirectory, 'pileup-performance-journey.json'),
           JSON.stringify(report, null, 2)
+        );
+      }
+      if (recordWheelReplies) {
+        const wheelCommands = report.diagnostics.inputs.flatMap((input) => input.dispatches ?? []);
+        console.log(
+          `PILEUP_WHEEL_REPLIES ${JSON.stringify({
+            status: report.diagnostics.wheelReplyTrace,
+            commands: wheelCommands.length,
+            complete: wheelCommands.filter(
+              ({ protocol, repliedMs }) =>
+                Number.isFinite(protocol?.socketReceiveMs) &&
+                Number.isFinite(protocol?.playwrightReceiveMs) &&
+                Number.isFinite(repliedMs)
+            ).length,
+          })}`
         );
       }
       pileupPerformance = {
@@ -375,6 +398,7 @@ try {
           console.error(`PILEUP_DIAGNOSTIC_FAILED ${String(error)}`);
         }
       }
+      wheelReplyTrace?.close();
       await browser.close();
     }
   }

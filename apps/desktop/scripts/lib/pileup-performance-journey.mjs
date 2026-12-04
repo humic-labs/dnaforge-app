@@ -1114,7 +1114,7 @@ export async function stopCadence(page, expectedDeltaY) {
 async function wheelGesture(
   page,
   cdp,
-  { deltaY, modifiers = 0, captureInputReplies = false },
+  { deltaY, modifiers = 0, captureInputReplies = false, wheelReplyTrace },
   collector = {}
 ) {
   Object.assign(collector, {
@@ -1141,20 +1141,23 @@ async function wheelGesture(
     const scheduled = started + index * 10;
     if (performance.now() < scheduled) await delay(scheduled - performance.now());
     finalInput = performance.now();
-    const reply = cdp.send('Input.dispatchMouseEvent', {
+    const params = {
       type: 'mouseWheel',
       x,
       y,
       deltaX: 0,
       deltaY,
       modifiers,
-    });
+    };
     if (!dispatches) {
-      requests.push(reply);
+      requests.push(cdp.send('Input.dispatchMouseEvent', params));
       continue;
     }
     const dispatch = { sentMs: finalInput, repliedMs: null };
     dispatches.push(dispatch);
+    const reply = wheelReplyTrace
+      ? wheelReplyTrace.dispatch(cdp, params, dispatch)
+      : cdp.send('Input.dispatchMouseEvent', params);
     requests.push(
       reply.finally(() => {
         dispatch.repliedMs = performance.now();
@@ -1203,6 +1206,7 @@ export async function runPileupPerformanceJourney({
   profile = 'portable-dense',
   fixture,
   nativeTrace,
+  wheelReplyTrace,
 }) {
   assert.ok(path.isAbsolute(output), 'Performance evidence needs an absolute output directory.');
   assert.ok(
@@ -1230,6 +1234,9 @@ export async function runPileupPerformanceJourney({
       observations: [],
     },
   };
+  if (wheelReplyTrace !== undefined) {
+    report.diagnostics.wheelReplyTrace = wheelReplyTrace ? 'attached' : 'unavailable';
+  }
   const errors = [];
   let preparing = !fixture?.savedViewPath;
   let scope = 'preparation';
@@ -1360,8 +1367,8 @@ export async function runPileupPerformanceJourney({
       }
       const inputRetention = { label };
       report.diagnostics.inputs.push(inputRetention);
-      if (activeTrace?.token?.captureInputReplies) {
-        options = { ...options, captureInputReplies: true };
+      if (wheelReplyTrace || activeTrace?.token?.captureInputReplies) {
+        options = { ...options, captureInputReplies: true, wheelReplyTrace };
       }
       return wheelGesture(page, cdp, options, inputRetention);
     };
