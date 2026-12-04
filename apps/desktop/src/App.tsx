@@ -126,7 +126,6 @@ import { GoToFileDialog } from './keyboard/GoToFileDialog';
 import { useAppShortcutActions } from './keyboard/useAppShortcutActions';
 import { startReferenceInvalidationListeners } from './features/page/entity-ref/reference-generation';
 import { useUpdateToasts } from './hooks/useUpdateToasts';
-import { SetupBanner } from './components/SetupBanner';
 import {
   BenchlingMigrationWizard,
   createDesktopBenchlingMigrationWizardBridge,
@@ -1756,11 +1755,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         ready={shellPrepared}
       />
 
-      {}
-      {}
-      <SetupBanner />
-
-      {}
       <AppBar
         appVersion={__APP_VERSION__}
         extraControls={
