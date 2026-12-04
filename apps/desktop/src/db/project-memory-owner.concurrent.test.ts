@@ -13,21 +13,15 @@ const roots: string[] = [];
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+
 it('orders journal and projection mutations across owners of the same real project directory', async () => {
   const root = await mkdtemp(join(tmpdir(), 'fixture-memory-'));
   roots.push(root);
   const memory = join(root, '.waypoint/project-memory');
   await mkdir(memory, { recursive: true });
   await writeFile(join(memory, 'events.jsonl'), '');
-  const entered = deferred();
-  const release = deferred();
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   let eventReads = 0;
   const writes = new Map<string, Promise<void>>();
   const fs: ProjectMemoryFiles = {

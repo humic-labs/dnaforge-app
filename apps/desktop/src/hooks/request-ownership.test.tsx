@@ -11,16 +11,6 @@ vi.mock('./useMockedFileSystem', () => ({ getFileSystem: async () => io }));
 vi.mock('./resolveFilePath', () => ({ resolveFilePathWithFallback: (path: string) => path }));
 vi.mock('../features/workspace/git', () => ({ isGitRepo: io.isGitRepo, gitStatus: io.gitStatus }));
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
-
 beforeEach(() => {
   vi.resetAllMocks();
   useWorkspaceStore.setState({ folders: [] });
@@ -35,7 +25,7 @@ const changesB = () => new Map<string, GitFileStatus>([['b.fa', 'untracked']]);
 
 describe('file read request ownership', () => {
   it('retires a pending read and clears loading when the file becomes null', async () => {
-    const pending = deferred<string>();
+    const pending = Promise.withResolvers<string>();
     io.readTextFile.mockReturnValue(pending.promise);
     const hook = renderHook(({ file }: { file: string | null }) => useFileContent(file), {
       initialProps: { file: '/project/a.fa' as string | null },
@@ -55,7 +45,7 @@ describe('file read request ownership', () => {
   });
 
   it('ignores a retired read failure after clearing the file', async () => {
-    const pending = deferred<string>();
+    const pending = Promise.withResolvers<string>();
     io.readTextFile.mockReturnValue(pending.promise);
     const hook = renderHook(({ file }: { file: string | null }) => useFileContent(file), {
       initialProps: { file: '/project/a.fa' as string | null },
@@ -71,7 +61,7 @@ describe('file read request ownership', () => {
   });
 
   it('does not expose the previous file while its replacement is loading', async () => {
-    const next = deferred<string>();
+    const next = Promise.withResolvers<string>();
     io.readTextFile.mockResolvedValueOnce(sequenceA).mockReturnValueOnce(next.promise);
     const hook = renderHook(({ file }) => useFileContent(file), {
       initialProps: { file: '/project/a.fa' },
@@ -87,8 +77,8 @@ describe('file read request ownership', () => {
   });
 
   it('keeps the latest same-file reload when earlier completion arrives last', async () => {
-    const first = deferred<string>();
-    const second = deferred<string>();
+    const first = Promise.withResolvers<string>();
+    const second = Promise.withResolvers<string>();
     io.readTextFile.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const hook = renderHook(() => useFileContent('/project/a.fa'));
     await waitFor(() => expect(io.readTextFile).toHaveBeenCalledTimes(1));
@@ -111,8 +101,8 @@ describe('file read request ownership', () => {
 
 describe('Git status request ownership', () => {
   it('keeps project B when a project A status read finishes last', async () => {
-    const first = deferred<Map<string, GitFileStatus>>();
-    const second = deferred<Map<string, GitFileStatus>>();
+    const first = Promise.withResolvers<Map<string, GitFileStatus>>();
+    const second = Promise.withResolvers<Map<string, GitFileStatus>>();
     io.gitStatus.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const hook = renderHook(({ folder }) => useGitStatus(folder), {
       initialProps: { folder: '/a' },
@@ -131,7 +121,7 @@ describe('Git status request ownership', () => {
   });
 
   it('retires status reads and clears display when no project is selected', async () => {
-    const pending = deferred<Map<string, GitFileStatus>>();
+    const pending = Promise.withResolvers<Map<string, GitFileStatus>>();
     io.gitStatus.mockReturnValue(pending.promise);
     const hook = renderHook(({ folder }: { folder: string | null }) => useGitStatus(folder), {
       initialProps: { folder: '/a' as string | null },
@@ -146,8 +136,8 @@ describe('Git status request ownership', () => {
   });
 
   it('ignores an older failure after a same-project notification refresh succeeds', async () => {
-    const first = deferred<Map<string, GitFileStatus>>();
-    const second = deferred<Map<string, GitFileStatus>>();
+    const first = Promise.withResolvers<Map<string, GitFileStatus>>();
+    const second = Promise.withResolvers<Map<string, GitFileStatus>>();
     io.gitStatus.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const hook = renderHook(() => useGitStatus('/a'));
     await waitFor(() => expect(io.gitStatus).toHaveBeenCalledTimes(1));
@@ -164,7 +154,7 @@ describe('Git status request ownership', () => {
   });
 
   it('does not start Git status after the repository probe is retired by unmount', async () => {
-    const probe = deferred<boolean>();
+    const probe = Promise.withResolvers<boolean>();
     io.isGitRepo.mockReturnValue(probe.promise);
     const hook = renderHook(() => useGitStatus('/a'));
     await waitFor(() => expect(io.isGitRepo).toHaveBeenCalledTimes(1));

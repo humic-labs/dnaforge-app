@@ -53,15 +53,7 @@ function events(action: string, stage = 'store') {
     )
     .map(([, props]) => props!);
 }
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
+
 function seed(id = 'a') {
   const slice = createEmptyConversationState();
   useChatStore.setState({
@@ -104,7 +96,7 @@ describe('H1 actual history store outcomes on H2/H3 ownership', () => {
     await expect(useChatStore.getState().loadConversations()).rejects.toThrow('refused');
     expect(events('list').at(-1)?.history_freshness).toBe('cached');
     expect(useChatStore.getState().conversations[0]?.id).toBe('a');
-    const held = deferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const held = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory)
       .mockImplementationOnce(() => held.promise)
       .mockResolvedValueOnce([row('b')]);
@@ -152,7 +144,7 @@ describe('H1 actual history store outcomes on H2/H3 ownership', () => {
     seed();
     const drafts = new Map([['a', { text: 'PRIVATE-DRAFT-A', attachments: [], references: [] }]]);
     useChatStore.setState({ composerDrafts: drafts });
-    const held = deferred<Awaited<ReturnType<typeof db.getMessages>>>();
+    const held = Promise.withResolvers<Awaited<ReturnType<typeof db.getMessages>>>();
     vi.mocked(db.getMessages).mockImplementationOnce(() => held.promise);
     const hydration = useChatStore.getState().hydrateConversation('b');
     await vi.waitFor(() => expect(db.getMessages).toHaveBeenCalledWith('b'));
@@ -174,7 +166,7 @@ describe('H1 actual history store outcomes on H2/H3 ownership', () => {
 
   it('keeps superseded hydration keyed without seizing the newer pane and refuses a tombstone', async () => {
     seed();
-    const held = deferred<Awaited<ReturnType<typeof db.getMessages>>>();
+    const held = Promise.withResolvers<Awaited<ReturnType<typeof db.getMessages>>>();
     vi.mocked(db.getMessages).mockImplementationOnce(() => held.promise);
     const old = useChatStore.getState().switchConversation('b');
     await Promise.resolve();
@@ -218,7 +210,7 @@ describe('H1 actual history store outcomes on H2/H3 ownership', () => {
   });
   it('joins an admitted duplicate New without another database create or a false create receipt', async () => {
     seed();
-    const held = deferred<Awaited<ReturnType<typeof db.createConversation>>>();
+    const held = Promise.withResolvers<Awaited<ReturnType<typeof db.createConversation>>>();
     vi.mocked(db.createConversation).mockImplementationOnce(() => held.promise);
     const first = useChatStore
       .getState()
@@ -237,7 +229,7 @@ describe('H1 actual history store outcomes on H2/H3 ownership', () => {
   });
   it('does not settle a joined New as returned before its shared operation, and preserves a shared rejection', async () => {
     seed();
-    const held = deferred<Awaited<ReturnType<typeof db.createConversation>>>();
+    const held = Promise.withResolvers<Awaited<ReturnType<typeof db.createConversation>>>();
     vi.mocked(db.createConversation).mockImplementationOnce(() => held.promise);
     const first = useChatStore
       .getState()
@@ -422,7 +414,7 @@ describe('H1 actual history store outcomes on H2/H3 ownership', () => {
   });
   it('does not revive a row after a late rename acknowledgement', async () => {
     seed();
-    const held = deferred<Awaited<ReturnType<typeof db.updateConversationWithResult>>>();
+    const held = Promise.withResolvers<Awaited<ReturnType<typeof db.updateConversationWithResult>>>();
     vi.mocked(db.updateConversationWithResult).mockImplementationOnce(() => held.promise);
     const rename = useChatStore.getState().renameConversation('a', 'PRIVATE-late');
     markChatConversationDeleted('a');

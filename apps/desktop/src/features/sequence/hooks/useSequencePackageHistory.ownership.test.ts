@@ -24,13 +24,7 @@ const indexA = {
   document: { id: documentA.packageId, versionHistory: { revisions: [{ id: 'revision-a' }] } },
   productPath: '/project/a.sequence/product.gb',
 };
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((yes) => {
-    resolve = yes;
-  });
-  return { promise, resolve };
-}
+
 describe('package history selection ownership', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -44,7 +38,7 @@ describe('package history selection ownership', () => {
   it.each(['different package', 'no package', 'no workspace'] as const)(
     'clears completed selection immediately for %s',
     async (change) => {
-      const pending = deferred<unknown>();
+      const pending = Promise.withResolvers<unknown>();
       const { result, rerender } = renderHook(
         ({ document, root }) => useSequencePackageHistory(document, root),
         {

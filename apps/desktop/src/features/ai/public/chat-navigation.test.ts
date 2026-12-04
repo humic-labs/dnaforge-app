@@ -22,16 +22,6 @@ vi.mock('../hooks/useChat', () => ({ useChatStore: { getState: () => state.chat 
 
 import { beginAIChatNavigation, resumeAIConversation } from './chat-navigation';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
-
 function resume(conversationId = 'saved-chat', isCurrent = () => true) {
   return resumeAIConversation({ conversationId, workspacePath: '/project', isCurrent });
 }
@@ -62,7 +52,7 @@ describe('saved conversation navigation', () => {
   });
 
   it('leaves a newer conversation selected when an older read returns late', async () => {
-    const oldRead = deferred<'available'>();
+    const oldRead = Promise.withResolvers<'available'>();
     state.chat.switchConversation.mockImplementationOnce(() => oldRead.promise);
     const oldNavigation = resume('older-chat');
     await vi.waitFor(() => expect(state.chat.switchConversation).toHaveBeenCalledTimes(1));
@@ -73,7 +63,7 @@ describe('saved conversation navigation', () => {
   });
 
   it('does not open a conversation after its sidebar unmounts', async () => {
-    const read = deferred<'applied'>();
+    const read = Promise.withResolvers<'applied'>();
     let current = true;
     state.chat.switchConversation.mockImplementationOnce(() => read.promise);
     const navigation = resume('saved-chat', () => current);
@@ -86,7 +76,7 @@ describe('saved conversation navigation', () => {
   });
 
   it('does not replace a tab the user selected while history was loading', async () => {
-    const read = deferred<'applied'>();
+    const read = Promise.withResolvers<'applied'>();
     state.chat.switchConversation.mockImplementationOnce(() => read.promise);
     const navigation = resume();
     await vi.waitFor(() => expect(state.chat.switchConversation).toHaveBeenCalledTimes(1));
@@ -103,7 +93,7 @@ describe('saved conversation navigation', () => {
   });
 
   it('lets a new-chat or ordinary chat entry supersede a pending saved-chat read', async () => {
-    const read = deferred<'applied'>();
+    const read = Promise.withResolvers<'applied'>();
     state.chat.switchConversation.mockImplementationOnce(() => read.promise);
     const navigation = resume();
     await vi.waitFor(() => expect(state.chat.switchConversation).toHaveBeenCalledTimes(1));
@@ -121,7 +111,7 @@ describe('saved conversation navigation', () => {
   });
 
   it('suppresses errors from a closed surface but preserves a current read failure', async () => {
-    const read = deferred<'applied'>();
+    const read = Promise.withResolvers<'applied'>();
     let current = true;
     state.chat.switchConversation.mockImplementationOnce(() => read.promise);
     const navigation = resume('saved-chat', () => current);

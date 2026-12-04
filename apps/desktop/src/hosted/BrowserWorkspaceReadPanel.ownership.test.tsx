@@ -18,15 +18,7 @@ vi.mock('./browser-proposal', () => ({
   loadHostedBrowserProposal: vi.fn(),
   HostedBrowserProposalError: class extends Error {},
 }));
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: Error) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
+
 const target = { workspaceId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Project A' };
 const oldVersion = '11111111-1111-4111-8111-111111111111';
 const newVersion = '22222222-2222-4222-8222-222222222222';
@@ -60,7 +52,7 @@ describe('hosted preview request ownership', () => {
   it.each(['success', 'failure'] as const)(
     'discards old-revision %s after the accepted revision changes',
     async (outcome) => {
-      const read = deferred<ReturnType<typeof projection>>();
+      const read = Promise.withResolvers<ReturnType<typeof projection>>();
       ports.read.mockReturnValue(read.promise);
       const { rerender } = render(
         <BrowserWorkspaceReadPanel
@@ -93,7 +85,7 @@ describe('hosted preview request ownership', () => {
     }
   );
   it('keeps the new revision preview when its older inspection finishes last', async () => {
-    const oldRead = deferred<ReturnType<typeof projection>>();
+    const oldRead = Promise.withResolvers<ReturnType<typeof projection>>();
     ports.read
       .mockReturnValueOnce(oldRead.promise)
       .mockResolvedValueOnce(projection(newVersion, 2));

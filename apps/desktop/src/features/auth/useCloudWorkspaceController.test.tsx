@@ -168,16 +168,6 @@ function renderController(overrides: Partial<CloudWorkspaceControllerInput> = {}
   };
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((accept, refuse) => {
-    resolve = accept;
-    reject = refuse;
-  });
-  return { promise, resolve, reject };
-}
-
 const ownershipProject: WorkspaceSyncProjectSummary = {
   remoteWorkspaceId: '8a4d99e9-2347-4d04-a447-d3070f7a7f9b',
   displayName: 'Current synthetic project',
@@ -615,7 +605,7 @@ describe('useCloudWorkspaceController', () => {
   });
 
   it('keeps an in-flight command locked across modal close/reopen and still reports failure toasts', async () => {
-    const pending = deferred<WorkspaceSyncActionOk | WorkspaceSyncActionError>();
+    const pending = Promise.withResolvers<WorkspaceSyncActionOk | WorkspaceSyncActionError>();
     h.cloudSync.deleteCloudCopy.mockImplementationOnce(() => pending.promise);
     const { setMenuOpen } = renderController();
     await waitFor(() => expect(current?.syncWorkspaceUuid).toBe('repo-uuid-a'));
@@ -669,7 +659,7 @@ describe('useCloudWorkspaceController', () => {
   });
 
   it('claims invite link was copied only after platform clipboard resolves', async () => {
-    const clipboardDeferred = deferred<void>();
+    const clipboardDeferred = Promise.withResolvers<void>();
     h.cloudSync.inviteCollaborator.mockResolvedValueOnce({
       ok: true,
       emailSent: false,
@@ -957,7 +947,7 @@ describe('useCloudWorkspaceController', () => {
   });
 
   it('ignores a pending reconcile conflict after the active workspace changes without closing', async () => {
-    const pending = deferred<WorkspaceSyncReconcileResult>();
+    const pending = Promise.withResolvers<WorkspaceSyncReconcileResult>();
     h.folders.push({ path: '/workspace/other', name: 'Other', addedAt: 2 });
     h.db.select.mockImplementation(async (sql: string, params?: unknown[]) =>
       sql.includes('SELECT repo_uuid')
@@ -1022,8 +1012,8 @@ describe('useCloudWorkspaceController', () => {
         it.each(['same', 'new'] as const)(
           `${family} ${settlement} keeps per-workspace locks intact across close/reopen in %s workspace`,
           async (workspace) => {
-            const old = deferred<DeferredCommandResult>();
-            const next = deferred<DeferredCommandResult>();
+            const old = Promise.withResolvers<DeferredCommandResult>();
+            const next = Promise.withResolvers<DeferredCommandResult>();
             const success: DeferredCommandResult = {
               ok: true,
               workspaceUuid: 'synthetic-restored',
@@ -1187,8 +1177,8 @@ describe('useCloudWorkspaceController', () => {
 
     for (const settlement of ['resolve', 'reject'] as const) {
       it(`a stale command status ${settlement} cannot paint or release another workspace's newer request`, async () => {
-        const oldRead = deferred<NonNullable<CloudWorkspaceController['syncStatus']>>();
-        const next = deferred<WorkspaceSyncActionOk>();
+        const oldRead = Promise.withResolvers<NonNullable<CloudWorkspaceController['syncStatus']>>();
+        const next = Promise.withResolvers<WorkspaceSyncActionOk>();
         const ui = renderController();
         await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-a'));
         const initialStatus = current!.syncStatus!;
@@ -1256,8 +1246,8 @@ describe('useCloudWorkspaceController', () => {
     it.each(['resolve', 'reject'] as const)(
       'does not create a share after a stale confirmation %s',
       async (settlement) => {
-        const confirmation = deferred<boolean>();
-        const next = deferred<WorkspaceSyncActionOk>();
+        const confirmation = Promise.withResolvers<boolean>();
+        const next = Promise.withResolvers<WorkspaceSyncActionOk>();
         const ui = renderController();
         await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-a'));
         h.confirmDialog.mockImplementationOnce(() => confirmation.promise);
@@ -1304,8 +1294,8 @@ describe('useCloudWorkspaceController', () => {
     it.each(['resolve', 'refuse', 'reject'] as const)(
       'preserves current access loading after a stale people refresh %s',
       async (settlement) => {
-        const oldAccess = deferred<WorkspaceSyncAccessListingResult>();
-        const currentAccess = deferred<WorkspaceSyncAccessListingResult>();
+        const oldAccess = Promise.withResolvers<WorkspaceSyncAccessListingResult>();
+        const currentAccess = Promise.withResolvers<WorkspaceSyncAccessListingResult>();
         const listing: WorkspaceSyncAccessListing = {
           workspaceId: 'synthetic-old-workspace',
           displayName: 'Old access list',
