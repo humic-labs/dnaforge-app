@@ -477,6 +477,49 @@ describe('FloatingAnnotationLabelPresenter', () => {
     presenter.destroy();
   });
 
+  it('starts its layout worker while loading annotations instead of inside a preload slice', async () => {
+    installIdleScheduler();
+    const workers: { terminated: boolean }[] = [];
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage: unknown = null;
+        onerror: unknown = null;
+        terminated = false;
+        constructor() {
+          workers.push(this);
+        }
+        addEventListener(): void {}
+        postMessage(): void {}
+        terminate(): void {
+          this.terminated = true;
+        }
+      }
+    );
+    try {
+      const source = features();
+      const presenter = new PresenterClass(createHost(source, () => undefined));
+      presenter.setLayoutKey('layout');
+      expect(workers).toHaveLength(0);
+      presenter.loadGenome();
+      expect(workers).toHaveLength(1);
+
+      presenter.render(path(0, DEEP_PIXELS_PER_BP), state());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      source[0] = { ...source[0], displayName: 'renamed landmark' };
+      presenter.loadGenome();
+      presenter.setLayoutKey('resized layout');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(workers).toHaveLength(1);
+      expect(workers[0].terminated).toBe(false);
+
+      presenter.destroy();
+      expect(workers[0].terminated).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('still builds the very first plan synchronously so the first paint has labels', () => {
     installIdleScheduler();
     const host = createHost(features(), () => undefined);
