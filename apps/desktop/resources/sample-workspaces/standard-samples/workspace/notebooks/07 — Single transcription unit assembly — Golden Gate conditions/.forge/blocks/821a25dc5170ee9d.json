@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "821a25dc5170ee9d",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "BsaI-HFv2 with T4 ligase, 37 C and 16 C cycling, 30 cycles, followed by a 60 C final digest to linearise unreacted destination vector."
+      }
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "d828e544aa00d575",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The part inventory is drawn from the CIDAR MoClo kit. Characterised composite controls: "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-2c22f2e9",
+          "label": "pJ02B2Rm control",
+          "entityType": "sequence",
+          "entityId": "sample-2c22f2e9",
+          "path": "sequences/kits/moclo-cidar/pJ02B2Rm_AE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-0dad888d",
+          "label": "pJ02B2Gm control",
+          "entityType": "sequence",
+          "entityId": "sample-0dad888d",
+          "path": "sequences/kits/moclo-cidar/pJ02B2Gm_AE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": "."
+      }
+    ]
+  }
+}

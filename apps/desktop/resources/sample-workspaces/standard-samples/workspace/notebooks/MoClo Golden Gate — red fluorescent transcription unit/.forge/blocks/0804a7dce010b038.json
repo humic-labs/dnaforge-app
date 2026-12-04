@@ -1,0 +1,92 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "0804a7dce010b038",
+  "node": {
+    "type": "taskList",
+    "attrs": {
+      "indent": null
+    },
+    "content": [
+      {
+        "type": "taskItem",
+        "attrs": {
+          "checked": false
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Pick 4–8 white/red colonies; colony PCR → keep the ~1.3 kb positives."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "taskItem",
+        "attrs": {
+          "checked": false
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Miniprep positives; diagnostic digest to confirm the band pattern."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "taskItem",
+        "attrs": {
+          "checked": false
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Sanger-sequence across every fusion junction (M13-F / M13-R)."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "taskItem",
+        "attrs": {
+          "checked": false
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Archive the verified Level 1 TU — it is itself a part for a Level 2 multigene assembly."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

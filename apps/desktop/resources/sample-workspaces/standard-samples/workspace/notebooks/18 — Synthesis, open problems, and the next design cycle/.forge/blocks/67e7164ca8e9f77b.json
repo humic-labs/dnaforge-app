@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "67e7164ca8e9f77b",
+  "node": {
+    "type": "heading",
+    "attrs": {
+      "level": 1
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Synthesis, open problems, and the next design cycle"
+      }
+    ]
+  }
+}

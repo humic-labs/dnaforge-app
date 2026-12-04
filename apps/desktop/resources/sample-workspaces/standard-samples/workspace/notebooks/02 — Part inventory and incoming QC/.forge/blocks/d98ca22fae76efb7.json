@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "d98ca22fae76efb7",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The published relative strengths are used as priors only. They were measured in a different host and a different backbone, so they are re-measured in entry 03."
+      }
+    ]
+  }
+}

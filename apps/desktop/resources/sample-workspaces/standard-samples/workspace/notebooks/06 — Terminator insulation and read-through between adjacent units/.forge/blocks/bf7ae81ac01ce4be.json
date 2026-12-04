@@ -1,0 +1,82 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "bf7ae81ac01ce4be",
+  "node": {
+    "type": "bulletList",
+    "attrs": {
+      "indent": null
+    },
+    "content": [
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-05-reporter-calibration",
+                  "label": "05 — Three-colour reporter calibration and maturation correction",
+                  "entityType": "page",
+                  "entityId": "corpus-05-reporter-calibration",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-07-single-unit-assembly",
+                  "label": "07 — Single transcription unit assembly",
+                  "entityType": "page",
+                  "entityId": "corpus-07-single-unit-assembly",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

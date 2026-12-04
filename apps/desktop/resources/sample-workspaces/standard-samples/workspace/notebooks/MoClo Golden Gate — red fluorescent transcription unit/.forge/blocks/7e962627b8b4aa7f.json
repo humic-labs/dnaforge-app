@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "7e962627b8b4aa7f",
+  "node": {
+    "type": "codeBlock",
+    "attrs": {
+      "language": null
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "[ 37 °C 1 min → 16 °C 1 min ] × 30\n37 °C  5 min   (final digest)\n80 °C 10 min   (heat-kill)\n 4 °C  hold"
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "9f5a773187985190",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The input, not the gate. Two of the three failures above are input problems, and the gate itself met every criterion it was given."
+      }
+    ]
+  }
+}

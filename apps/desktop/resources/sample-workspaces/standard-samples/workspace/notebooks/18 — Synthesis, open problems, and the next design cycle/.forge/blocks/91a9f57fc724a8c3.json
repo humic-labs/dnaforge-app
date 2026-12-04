@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "91a9f57fc724a8c3",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Metabolite input coupling, at 11-fold (entry 15). The cause is input depletion, not circuit design."
+      }
+    ]
+  }
+}

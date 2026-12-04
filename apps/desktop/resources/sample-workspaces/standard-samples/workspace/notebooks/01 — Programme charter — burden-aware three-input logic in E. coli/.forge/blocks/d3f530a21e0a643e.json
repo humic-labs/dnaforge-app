@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "d3f530a21e0a643e",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Assembly backbone chemistry is validated against "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-161979b5",
+          "label": "ODC_0001",
+          "entityType": "sequence",
+          "entityId": "sample-161979b5",
+          "path": "sequences/kits/open-plasmids/ODC_0001",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " as a sequencing control."
+      }
+    ]
+  }
+}

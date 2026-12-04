@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "adc4b14905ef95ba",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "These conditions are now fixed for the programme. Entry 08 verifies the product; entry 09 uses them for the first real gate."
+      }
+    ]
+  }
+}

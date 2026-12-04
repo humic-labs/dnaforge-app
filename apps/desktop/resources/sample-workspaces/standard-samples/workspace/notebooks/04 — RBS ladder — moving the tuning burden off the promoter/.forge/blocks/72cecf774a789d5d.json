@@ -1,0 +1,117 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "72cecf774a789d5d",
+  "node": {
+    "type": "bulletList",
+    "attrs": {
+      "indent": null
+    },
+    "content": [
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-03-promoter-characterisation",
+                  "label": "03 — Promoter strength re-characterisation in the working backbone",
+                  "entityType": "page",
+                  "entityId": "corpus-03-promoter-characterisation",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-05-reporter-calibration",
+                  "label": "05 — Three-colour reporter calibration and maturation correction",
+                  "entityType": "page",
+                  "entityId": "corpus-05-reporter-calibration",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-14-context-independence",
+                  "label": "14 — Bicistronic designs and the RBS context problem",
+                  "entityType": "page",
+                  "entityId": "corpus-14-context-independence",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

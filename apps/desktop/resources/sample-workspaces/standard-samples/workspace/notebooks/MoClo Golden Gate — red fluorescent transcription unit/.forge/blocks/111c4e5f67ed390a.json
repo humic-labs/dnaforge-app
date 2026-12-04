@@ -1,0 +1,92 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "111c4e5f67ed390a",
+  "node": {
+    "type": "taskList",
+    "attrs": {
+      "indent": null
+    },
+    "content": [
+      {
+        "type": "taskItem",
+        "attrs": {
+          "checked": false
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Transform 2 µL of the reaction into 50 µL chemically-competent DH5α (heat-shock 42 °C, 30 s)."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "taskItem",
+        "attrs": {
+          "checked": false
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Recover in 250 µL SOC, 37 °C, 1 h, shaking."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "taskItem",
+        "attrs": {
+          "checked": false
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Plate on LB + ampicillin (100 µg/mL) + X-gal + IPTG."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "taskItem",
+        "attrs": {
+          "checked": false
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Incubate 37 °C overnight, then 4 °C for colour to develop."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

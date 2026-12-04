@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "916ba6ca0a3ecf86",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Measure the growth cost now, so the three-input result can be attributed to design rather than to physiology."
+          }
+        ]
+      }
+    ]
+  }
+}

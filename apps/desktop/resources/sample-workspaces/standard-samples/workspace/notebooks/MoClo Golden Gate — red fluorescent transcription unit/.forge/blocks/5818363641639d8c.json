@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "5818363641639d8c",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The ×1.1 multiplier makes ~10% extra (here 0.4 reaction's worth) as master-mix leftover, covering pipetting loss. If any part's µL/rxn is below ~0.5 µL, dilute that miniprep so it's pipettable."
+      }
+    ]
+  }
+}

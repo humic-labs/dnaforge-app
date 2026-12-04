@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "edd89f281c1714d1",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Every part is a real sequence file in this workspace — click a chip to open it in the sequence viewer."
+      }
+    ]
+  }
+}

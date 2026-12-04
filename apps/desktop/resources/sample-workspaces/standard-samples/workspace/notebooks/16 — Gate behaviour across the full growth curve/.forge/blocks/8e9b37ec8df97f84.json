@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "8e9b37ec8df97f84",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Every 20 minutes from lag through 2 hours into stationary. Same eight input states as entry 12."
+      }
+    ]
+  }
+}

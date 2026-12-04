@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "99ca150e23a82457",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Criterion met, but with little margin. Any change that raises the OFF state — including the entry-06 read-through, if a future build abandons divergent orientation — would push this below criterion."
+      }
+    ]
+  }
+}

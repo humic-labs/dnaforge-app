@@ -1,0 +1,177 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "5de759d59ef96167",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The same ladder — "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-07149c5d",
+          "label": "B0032m",
+          "entityType": "sequence",
+          "entityId": "sample-07149c5d",
+          "path": "sequences/kits/moclo-cidar/B0032m_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-a21404dd",
+          "label": "B0033m",
+          "entityType": "sequence",
+          "entityId": "sample-a21404dd",
+          "path": "sequences/kits/moclo-cidar/B0033m_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-7981ffa1",
+          "label": "B0034m",
+          "entityType": "sequence",
+          "entityId": "sample-7981ffa1",
+          "path": "sequences/kits/moclo-cidar/B0034m_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " — re-measured against "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-4ef35c11",
+          "label": "E0040m (GFP)",
+          "entityType": "sequence",
+          "entityId": "sample-4ef35c11",
+          "path": "sequences/kits/moclo-cidar/E0040m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-359938dd",
+          "label": "eBFP2",
+          "entityType": "sequence",
+          "entityId": "sample-359938dd",
+          "path": "sequences/kits/moclo-cidar/eBFP2_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ". Then repeated with the bicistronic "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-2d29c535",
+          "label": "BCD2",
+          "entityType": "sequence",
+          "entityId": "sample-2d29c535",
+          "path": "sequences/kits/moclo-cidar/BCD2_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-bfb0490f",
+          "label": "BCD12",
+          "entityType": "sequence",
+          "entityId": "sample-bfb0490f",
+          "path": "sequences/kits/moclo-cidar/BCD12_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": "."
+      }
+    ]
+  }
+}

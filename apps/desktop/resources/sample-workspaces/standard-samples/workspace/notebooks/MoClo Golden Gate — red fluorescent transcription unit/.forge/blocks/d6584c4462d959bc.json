@@ -1,0 +1,133 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "d6584c4462d959bc",
+  "node": {
+    "type": "embed",
+    "attrs": {
+      "type": "table",
+      "version": 1,
+      "refId": "gg-fusion-map",
+      "data": {
+        "id": "gg-fusion-map",
+        "name": "Fusion-site grammar (CIDAR)",
+        "rows": 6,
+        "cols": 4,
+        "cells": [
+          [
+            {
+              "value": "Part",
+              "type": "text"
+            },
+            {
+              "value": "Left site",
+              "type": "text"
+            },
+            {
+              "value": "Right site",
+              "type": "text"
+            },
+            {
+              "value": "Junction it defines",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "Promoter (J23106)",
+              "type": "text"
+            },
+            {
+              "value": "A",
+              "type": "text"
+            },
+            {
+              "value": "B",
+              "type": "text"
+            },
+            {
+              "value": "vector → promoter | promoter → RBS",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "RBS (B0034m)",
+              "type": "text"
+            },
+            {
+              "value": "B",
+              "type": "text"
+            },
+            {
+              "value": "C",
+              "type": "text"
+            },
+            {
+              "value": "promoter → RBS | RBS → CDS (ATG)",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "CDS (E1010m)",
+              "type": "text"
+            },
+            {
+              "value": "C",
+              "type": "text"
+            },
+            {
+              "value": "D",
+              "type": "text"
+            },
+            {
+              "value": "RBS → CDS | CDS → terminator",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "Terminator (B0015)",
+              "type": "text"
+            },
+            {
+              "value": "D",
+              "type": "text"
+            },
+            {
+              "value": "E",
+              "type": "text"
+            },
+            {
+              "value": "CDS → terminator | terminator → vector",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "Destination (DVA_AE)",
+              "type": "text"
+            },
+            {
+              "value": "A",
+              "type": "text"
+            },
+            {
+              "value": "E",
+              "type": "text"
+            },
+            {
+              "value": "accepts the whole A→E unit; drops lacZα",
+              "type": "text"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  "extension": {
+    "kind": "rich-block",
+    "type": "table",
+    "version": 1
+  }
+}

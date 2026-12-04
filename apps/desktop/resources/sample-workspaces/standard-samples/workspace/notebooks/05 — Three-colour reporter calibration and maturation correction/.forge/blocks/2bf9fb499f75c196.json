@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "2bf9fb499f75c196",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Consequence: all kinetic comparisons use a single reporter. Cross-colour comparison is only made at steady state, after 120 minutes."
+      }
+    ]
+  }
+}
