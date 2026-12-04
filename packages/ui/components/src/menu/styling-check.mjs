@@ -857,9 +857,32 @@ export function createStylingChecker(profile = {}) {
         }
       }
     };
+    const memoComponentDeclaration = (node) => {
+      if (!ts.isFunctionExpression(node) || !node.name) return null;
+      const call = node.parent;
+      if (!ts.isCallExpression(call) || call.arguments.length !== 1 || call.arguments[0] !== node)
+        return null;
+      const declaration = call.parent;
+      if (
+        !ts.isVariableDeclaration(declaration) ||
+        !ts.isIdentifier(declaration.name) ||
+        declaration.name.text !== node.name.text ||
+        !(declaration.parent.flags & ts.NodeFlags.Const) ||
+        !ts.isSourceFile(declaration.parent.parent.parent)
+      )
+        return null;
+      const binding = bindingFor(call.expression);
+      return binding?.origin === 'react' && binding.name === 'memo' ? declaration : null;
+    };
     const jsxIdentity = (node, entries, preserve = false) => {
       const owners = [];
       for (let parent = node.parent; parent; parent = parent.parent) {
+        const declaration = memoComponentDeclaration(parent);
+        if (declaration) {
+          owners.unshift(`FunctionDeclaration:${expressionIdentity(declaration.name.text)}`);
+          parent = declaration;
+          continue;
+        }
         const initializer =
           ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent)
             ? unwrap(parent.initializer)
