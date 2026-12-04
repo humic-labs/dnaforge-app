@@ -1,3 +1,5 @@
+import { readLastRetainedFile } from './saved-file-sources';
+import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import {
   checkedDocument,
   convertedDirectory,
@@ -10,7 +12,7 @@ import { reconcileTrackView } from './reconcile-track-view';
 import type Database from 'better-sqlite3';
 import { publishTypedSavedText } from './saved-file-publication';
 import { mkdir, readdir, readFile, lstat } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, relative } from 'node:path';
 import {
   canonicalWorkspacePath,
   WorkspaceFilePreconditionError,
@@ -30,8 +32,16 @@ import {
   type TrackViewDocument,
   type SaveTrackViewRequest,
   type TrackViewList,
+  type SessionViewReceipt,
 } from '../shared/track-view';
 
+type RecordedViewFile = {
+  id: string;
+  path: string;
+  workspaceRoot: string | null;
+  workspaceId: number | null;
+  repoUuid: string | null;
+};
 class AmbiguousTrackViewIdentityError extends Error {}
 
 export class TrackViewLibrary {
@@ -58,34 +68,35 @@ export class TrackViewLibrary {
     return join(this.root, `${trackViewIdSchema.parse(id)}.location.json`);
   }
 
-  private recordedFiles(
-    id?: string
-  ): Array<{ id: string; path: string; workspaceRoot: string | null }> {
+  private recordedFiles(id?: string): RecordedViewFile[] {
     if (!this.store) return [];
     return this.store
       .db()
       .prepare(
         `
-      SELECT DISTINCT entity_id AS id, source_path AS path, w.path AS workspaceRoot
+      SELECT DISTINCT entity_id AS id, source_path AS path, w.path AS workspaceRoot,r.workspace_id AS workspaceId,w.repo_uuid AS repoUuid
       FROM retained_file_source_revisions AS r LEFT JOIN workspaces AS w ON w.id = r.workspace_id
       WHERE r.status='committed' AND r.entity_id LIKE 'track-view-%' AND r.source_path LIKE ?
         AND (r.workspace_id IS NULL OR (w.id IS NOT NULL AND w.archived_at IS NULL AND w.trashed_at IS NULL))
         AND (? IS NULL OR r.entity_id = ?)
       UNION
-      SELECT f.entity_id, f.path, w.path FROM catalog_entity_files AS f
+      SELECT f.entity_id, CASE WHEN f.relative_path IS NOT NULL THEN RTRIM(w.path,'/') || '/' || f.relative_path ELSE f.path END, w.path,w.id,w.repo_uuid FROM catalog_entity_files AS f
       JOIN workspaces AS w ON w.id = f.workspace_id
-      WHERE f.file_kind='dnaforge-track-view' AND f.status='current'
+      WHERE f.file_kind='dnaforge-track-view' AND f.status IN ('current','missing','historical')
         AND w.archived_at IS NULL AND w.trashed_at IS NULL AND (? IS NULL OR f.entity_id = ?)
     `
       )
-      .all('%' + TRACK_VIEW_SUFFIX, id ?? null, id ?? null, id ?? null, id ?? null) as Array<{
-      id: string;
-      path: string;
-      workspaceRoot: string | null;
-    }>;
+      .all(
+        '%' + TRACK_VIEW_SUFFIX,
+        id ?? null,
+        id ?? null,
+        id ?? null,
+        id ?? null
+      ) as RecordedViewFile[];
   }
 
   private async location(id: string): Promise<{ path: string; workspaceRoot?: string }> {
+    let previous: { path: string; workspaceRoot: string } | undefined;
     try {
       const value: unknown = JSON.parse(await readFile(this.locationPath(id), 'utf8'));
       if (
@@ -101,11 +112,25 @@ export class TrackViewLibrary {
       ) {
         throw new Error('Invalid saved view location.');
       }
-      return { path: value.path, workspaceRoot: value.workspaceRoot };
+      previous = { path: value.path, workspaceRoot: value.workspaceRoot };
+      await lstat(previous.path);
+      return previous;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       const unique = new Map<string, string>();
-      for (const row of this.recordedFiles(id)) {
+      const files = this.recordedFiles(id);
+      if (
+        previous &&
+        isPathInsideBoundary(resolve(previous.path), resolve(previous.workspaceRoot))
+      ) {
+        const relativePath = relative(previous.workspaceRoot, previous.path);
+        for (const file of files.filter(
+          (row) => row.workspaceRoot && row.path === previous!.path
+        )) {
+          files.push({ ...file, path: join(file.workspaceRoot!, relativePath) });
+        }
+      }
+      for (const row of files) {
         const root = row.workspaceRoot ?? this.root;
         if (!isPathInsideBoundary(resolve(row.path), resolve(root))) continue;
         try {
@@ -115,6 +140,7 @@ export class TrackViewLibrary {
           const path = record.document.legacyOrigin
             ? join(dirname(dirname(row.path)), record.document.legacyOrigin.filename)
             : row.path;
+          if (record.document.legacyOrigin) await lstat(path);
           unique.set(path, root);
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -125,7 +151,9 @@ export class TrackViewLibrary {
           'Several current files share this Track View identity.'
         );
       const [record] = unique;
-      return record ? { path: record[0], workspaceRoot: record[1] } : { path: this.path(id) };
+      return record
+        ? { path: record[0], workspaceRoot: record[1] }
+        : (previous ?? { path: this.path(id) });
     }
   }
 
@@ -153,6 +181,76 @@ export class TrackViewLibrary {
         ? {}
         : { expectedContentHash: createHash('sha256').update(previous).digest('hex') }),
     });
+  }
+
+  private async movedRevision(
+    originalPath: string,
+    current: Awaited<ReturnType<typeof checkedDocument>>
+  ): Promise<SavedTrackView | null> {
+    const stages = this.recordedFiles(current.document.id).filter(
+      (row) =>
+        basename(dirname(row.path)) === convertedDirectory &&
+        isPathInsideBoundary(resolve(originalPath), resolve(row.workspaceRoot ?? this.root))
+    );
+    if (!stages.length) return null;
+    const local = versionPath(originalPath);
+    if (stages.some((row) => resolve(row.path) === resolve(local))) {
+      try {
+        await lstat(local);
+        return null;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      throw new Error(
+        'The upgraded Track View file is missing. Restore its saved revision before opening the original.'
+      );
+    }
+    let found: SavedTrackView | null = null;
+    for (const row of stages) {
+      const workspaceRoot = row.workspaceRoot ?? this.root;
+      if (!isPathInsideBoundary(resolve(row.path), resolve(workspaceRoot))) continue;
+      let stage: Awaited<ReturnType<typeof checkedDocument>>;
+      try {
+        await canonicalWorkspacePath({ workspaceRoot, path: row.path });
+        stage = await checkedDocument(row.path);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+        throw error;
+      }
+      const origin = stage.document.legacyOrigin;
+      if (!origin || stage.document.id !== current.document.id) continue;
+      const old = join(dirname(dirname(row.path)), origin.filename);
+      if (resolve(versionPath(old)) !== resolve(row.path))
+        throw new Error('Invalid converted Track View lineage.');
+      if (origin.sha256 !== current.revision)
+        throw new Error(
+          'The moved legacy Track View differs from its retained original. Both files are preserved.'
+        );
+      try {
+        await lstat(old);
+        throw new AmbiguousTrackViewIdentityError(
+          'An original Track View with this identity is still present in the project.'
+        );
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      const revision = createHash('sha256')
+        .update(JSON.stringify([current.revision, stage.revision]))
+        .digest('hex');
+      if (found && found.revision !== revision)
+        throw new AmbiguousTrackViewIdentityError(
+          'Several edited Track Views match the moved original. Restore the intended file.'
+        );
+      const { legacyOrigin: _origin, ...document } = stage.document;
+      found = {
+        path: originalPath,
+        legacyPath: originalPath,
+        document,
+        revision,
+        ...(!this.isLibraryPath(originalPath) && { workspaceRoot }),
+      };
+    }
+    return found;
   }
 
   async read(id: string): Promise<SavedTrackView> {
@@ -190,6 +288,17 @@ export class TrackViewLibrary {
       } else location = { path: legacyPath, workspaceRoot: dirname(legacyPath) };
     }
     const active = await resolveTrackViewFile(path, original);
+    if (!active.legacyPath && original.document.schema !== TRACK_VIEW_SCHEMA_V4) {
+      const moved = await this.movedRevision(path, original);
+      if (moved) {
+        if (byPath)
+          await this.remember(document.id, {
+            path,
+            workspaceRoot: moved.workspaceRoot ?? this.root,
+          });
+        return moved;
+      }
+    }
     if (active.legacyPath)
       return {
         ...active,
@@ -215,11 +324,60 @@ export class TrackViewLibrary {
     };
   }
 
+  private async missingSessionReceipts(
+    files: RecordedViewFile[],
+    id: string
+  ): Promise<SessionViewReceipt[]> {
+    if (!this.store) return [];
+    const receipts: SessionViewReceipt[] = [];
+    const owners = new Map(
+      files.filter((file) => file.id === id).map((file) => [file.workspaceId, file])
+    );
+    for (const file of owners.values()) {
+      const bytes = await readLastRetainedFile(this.store.db(), {
+        workspaceId: file.workspaceId,
+        entityId: id,
+        maxBytes: 4 * 1024 * 1024,
+        blobRoot: this.store.blobRoot,
+      });
+      const document = bytes ? parseTrackViewDocument(bytes.toString('utf8')) : undefined;
+      const entry =
+        document?.id === id && document.sequenceView?.alignment
+          ? {
+              referenceId: document.reference.assemblyId,
+              sessionId: document.sequenceView.alignment.sessionId,
+            }
+          : null;
+      const catalogRow = entry
+        ? null
+        : (this.store
+            .db()
+            .prepare(
+              "SELECT metadata FROM catalog_entities WHERE id=? AND workspace_id IS ? AND type='track-view'"
+            )
+            .get(id, file.workspaceId) as { metadata: string | null } | undefined);
+      const catalog = catalogRow?.metadata ? JSON.parse(catalogRow.metadata) : null;
+      const identity =
+        entry ??
+        (typeof catalog?.referenceId === 'string' && typeof catalog?.sessionId === 'string'
+          ? { referenceId: catalog.referenceId, sessionId: catalog.sessionId }
+          : null);
+      if (identity)
+        receipts.push({
+          projectScope: workspaceScopeKey(file.repoUuid, file.workspaceId) ?? 'personal',
+          ...identity,
+          viewId: id,
+        });
+    }
+    return receipts;
+  }
+
   async list(): Promise<TrackViewList> {
     await mkdir(this.root, { recursive: true });
     const result: TrackViewList = { views: [], errors: [] };
     const names = (await readdir(this.root)).sort();
     const ids = new Map<string, string>();
+    const duplicate = new Set<string>();
     for (const name of names) {
       if (name.endsWith(TRACK_VIEW_SUFFIX)) {
         try {
@@ -227,7 +385,14 @@ export class TrackViewLibrary {
           if (!stat.isFile() || stat.size > 4 * 1024 * 1024)
             throw new Error('Invalid Track view file.');
           const document = parseTrackViewDocument(await readFile(join(this.root, name), 'utf8'));
-          ids.set(document.id, name);
+          const prior = ids.get(document.id);
+          if (prior?.endsWith(TRACK_VIEW_SUFFIX)) {
+            duplicate.add(document.id);
+            result.errors.push({
+              name,
+              message: 'Both ' + prior + ' and ' + name + ' claim the same Track View identity.',
+            });
+          } else ids.set(document.id, name);
         } catch (error) {
           result.errors.push({
             name,
@@ -239,16 +404,30 @@ export class TrackViewLibrary {
         if (!ids.has(id)) ids.set(id, name);
       }
     }
-    for (const row of this.recordedFiles()) {
+    const files = this.recordedFiles();
+    for (const row of files) {
       if (!ids.has(row.id) && basename(dirname(row.path)) !== convertedDirectory)
         ids.set(row.id, row.id);
     }
     for (const [id, name] of ids) {
       try {
+        if (duplicate.has(id))
+          throw new AmbiguousTrackViewIdentityError('This Track View has conflicting files.');
         result.views.push(
           await this.read(name.endsWith(TRACK_VIEW_SUFFIX) ? join(this.root, name) : id)
         );
       } catch (error) {
+        try {
+          const receipts = await this.missingSessionReceipts(files, id);
+          if (receipts.length) (result.retainedSessions ??= []).push(...receipts);
+        } catch (reason) {
+          result.errors.push({
+            name,
+            message:
+              'Cannot verify historical Track View: ' +
+              (reason instanceof Error ? reason.message : String(reason)),
+          });
+        }
         result.errors.push({
           name,
           message: error instanceof Error ? error.message : String(error),
@@ -382,8 +561,11 @@ export class TrackViewLibrary {
         current.document.schema !== TRACK_VIEW_SCHEMA_V4 &&
         document.schema === TRACK_VIEW_SCHEMA_V4
       ) {
-        if (current.revision !== request.expectedRevision)
-          throw new Error('The legacy Track View changed before conversion.');
+        if (current.revision !== request.expectedRevision) {
+          const recovered = await this.movedRevision(path, current);
+          if (recovered?.revision !== request.expectedRevision)
+            throw new Error('The legacy Track View changed before conversion.');
+        }
         const upgraded = versionPath(path);
         await canonicalWorkspacePath({
           workspaceRoot: location.workspaceRoot ?? this.root,
@@ -451,6 +633,8 @@ export class TrackViewLibrary {
           throw new Error('The Track View migration source cannot be changed.');
         await this.read(path);
       } else if (current.document.schema !== TRACK_VIEW_SCHEMA_V4) {
+        if (await this.movedRevision(path, current))
+          throw new Error('This Track View has been upgraded. Reopen it before editing.');
         try {
           await lstat(versionPath(path));
           throw new Error('This Track View has been upgraded. Reopen it before editing.');

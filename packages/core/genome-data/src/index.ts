@@ -489,3 +489,4 @@ export * from './genome-comparison';
 
 export * from './track-instance';
 export * from './track-source-binding';
+export * from './measurement-presentation';

@@ -160,6 +160,14 @@ export function legacySavedTrackViewState(
     for (const key of known.keys()) take(key);
     return { stack: parseTrackStack(rows), associations, archived: false };
   }
+  const cytoband: TrackInstance = {
+    id: 'cytoband-' + refId,
+    kind: 'cytoband',
+    label: 'Cytoband',
+    sourceId: refId,
+    visible: document.cytoband?.visible ?? true,
+    binding: bindTrackSource('cytobands', frame),
+  };
   const dataIds = new Set(document.dataTracks.map((track) => track.trackId));
   const annotations: TrackInstance[] = document.annotation.orderedTrackIds.map((id) => ({
     kind: 'annotation',
@@ -176,7 +184,8 @@ export function legacySavedTrackViewState(
       binding: bindTrackSource('base-measurements', frame),
       id: 'sequence-data-' + layer.id,
       sourceId: layer.id,
-      label: layer.presentation.sampleId,
+      label: layer.label ?? layer.presentation.sampleId,
+      measurement: layer.presentation,
       visible: document.sequenceDataLayers!.visibleLayerIds.includes(layer.id),
     })
   );
@@ -229,6 +238,7 @@ export function legacySavedTrackViewState(
   return {
     stack: parseTrackStack([
       reference,
+      cytoband,
       ...annotations,
       ...layers.map((layer) => layer.track),
       ...variants,
@@ -263,18 +273,27 @@ export function projectSavedTrackView(document: TrackViewDocument): TrackViewDoc
   const annotationIds: string[] = [];
   const visibilityByTrackId: Record<string, boolean> = {};
   const measurements: NonNullable<TrackViewDocument['sequenceDataLayers']>['layers'] = [];
-  const visibleLayerIds: string[] = [];
+  const visibleLayerIds = new Set<string>();
+  const seenLayers = new Set<string>();
+  let cytoband = { visible: false };
   let variantSource: TrackViewDocument['variantSource'];
   for (const instance of document.state.stack) {
     const order = dataTracks.length + bamTracks.length + signalReadPileupViews.length;
     if (instance.kind === 'reference' || instance.kind === 'group') continue;
+    if (instance.kind === 'cytoband') {
+      cytoband = { visible: instance.visible };
+      continue;
+    }
     if (instance.kind === 'measurement') {
       const source = document.sequenceDataLayers?.layers.find(
         (row) => row.id === instance.sourceId
       );
       if (!source) throw new Error('Missing saved measurement source: ' + instance.sourceId);
-      measurements.push(source);
-      if (instance.visible) visibleLayerIds.push(source.id);
+      if (!seenLayers.has(source.id)) {
+        measurements.push(source);
+        seenLayers.add(source.id);
+      }
+      if (instance.visible) visibleLayerIds.add(source.id);
       continue;
     }
     if (instance.kind === 'variant') {
@@ -348,7 +367,7 @@ export function projectSavedTrackView(document: TrackViewDocument): TrackViewDoc
     ? {
         ...document.sequenceDataLayers,
         layers: measurements,
-        visibleLayerIds,
+        visibleLayerIds: [...visibleLayerIds],
         selectedLayerId: measurements.some(
           (layer) => layer.id === document.sequenceDataLayers!.selectedLayerId
         )
@@ -358,6 +377,7 @@ export function projectSavedTrackView(document: TrackViewDocument): TrackViewDoc
     : undefined;
   return {
     ...document,
+    cytoband,
     dataTracks,
     bamTracks,
     signalReadPileupViews,
@@ -539,14 +559,41 @@ export function captureIndexedTrackView(
       ...('sourceId' in old && { sourceId: old.sourceId }),
     });
   };
+  const participatesInLaneOrder = (row: TrackInstance) =>
+    row.kind !== 'measurement' && row.kind !== 'cytoband' && priorRows.has(row.id);
   const ids = capturedState.stack
-    .filter((track) => projectedIds.has(track.id))
-    .map((track) => track.id);
+    .filter((row) => participatesInLaneOrder(row) && projectedIds.has(row.id))
+    .map((row) => row.id);
   const reordered =
     JSON.stringify(ids) !==
-    JSON.stringify(projected.filter((track) => liveRows.has(track.id)).map((track) => track.id));
+    JSON.stringify(
+      projected
+        .filter((row) => participatesInLaneOrder(row) && liveRows.has(row.id))
+        .map((row) => row.id)
+    );
   const stack: TrackInstance[] = [];
+  const projectedLayers = new Map(presented.sequenceDataLayers?.layers.map((row) => [row.id, row]));
+  const capturedLayers = new Set(captured.sequenceDataLayers?.layers.map((row) => row.id));
+  const capturedVisible = new Set(captured.sequenceDataLayers?.visibleLayerIds);
+  const projectedVisible = new Set(presented.sequenceDataLayers?.visibleLayerIds);
   for (const row of prior.stack) {
+    if (row.kind === 'cytoband') {
+      const visible = captured.cytoband?.visible;
+      stack.push(visible === undefined ? row : { ...row, visible });
+      continue;
+    }
+    if (row.kind === 'measurement') {
+      if (!projectedLayers.has(row.sourceId) || capturedLayers.has(row.sourceId)) {
+        const onlyInstance =
+          prior.stack.filter(
+            (track) => track.kind === 'measurement' && track.sourceId === row.sourceId
+          ).length === 1;
+        const changed =
+          onlyInstance && projectedVisible.has(row.sourceId) !== capturedVisible.has(row.sourceId);
+        stack.push(changed ? { ...row, visible: capturedVisible.has(row.sourceId) } : row);
+      }
+      continue;
+    }
     const current = liveRows.get(row.id);
     if (current) {
       const nextId = reordered && projectedIds.has(row.id) ? ids.shift() : undefined;
@@ -554,7 +601,15 @@ export function captureIndexedTrackView(
       stack.push(mergedRow(replacement));
     } else if (!projectedIds.has(row.id)) stack.push(row);
   }
-  for (const row of capturedState.stack) if (!priorRows.has(row.id)) stack.push(row);
+  for (const row of capturedState.stack) {
+    if (priorRows.has(row.id) || row.kind === 'cytoband') continue;
+    if (
+      row.kind === 'measurement' &&
+      prior.stack.some((track) => track.kind === 'measurement' && track.sourceId === row.sourceId)
+    )
+      continue;
+    stack.push(row);
+  }
   const layers = captured.sequenceDataLayers ?? previous.sequenceDataLayers;
   const savedLayers = new Map(
     previous.sequenceDataLayers?.layers.map((layer) => [layer.id, layer])

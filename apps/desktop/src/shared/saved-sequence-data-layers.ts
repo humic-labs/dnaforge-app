@@ -17,6 +17,7 @@ export const savedSequenceDataLayersSchema = z
         z
           .object({
             id: sequenceDataLayerIdSchema,
+            label: z.string().min(1).optional(),
             revision: z.string().regex(/^[a-f0-9]{64}$/u),
             presentation: sequenceDataLayerPresentationSchema,
           })
@@ -87,6 +88,7 @@ export function captureSavedSequenceDataLayers(
       return {
         id,
         revision: source.revision,
+        label: source.document.label,
         presentation: selection.presentationByLayerId?.[id] ?? source.document.presentation,
       };
     }),

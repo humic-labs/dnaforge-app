@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TrackViewLibrary } from './track-view-library';
-import { getSavedTrackViewState, withSavedTrackViewState } from '../shared/track-view';
+import {getSavedTrackViewState,hasRetainedSessionView,withSavedTrackViewState} from '../shared/track-view';
 import { trackViewFixture } from '../shared/track-view-fixture';
 
 import { createFileTestDb } from './__tests__/test-db';
@@ -72,6 +72,66 @@ describe('Track view file authority', () => {
     expect(results.filter(result=>result.status==='fulfilled')).toHaveLength(1);
     expect(results.filter(result=>result.status==='rejected')).toHaveLength(1);
     expect((await library.list()).views).toHaveLength(1);
+  });
+  it('recovers an edited view after its original moves and keeps a missing result out of backfill', async () => {
+    const root=await mkdtemp(join(tmpdir(),'track-view-moved-'));
+    roots.push(root);
+    const project=join(root,'project');
+    await mkdir(project);
+    const library = new TrackViewLibrary(join(root,'library'),store);
+    const base=trackViewFixture();
+    const path=join(project,'plate.dnaforge-track-view.json');
+    const doc={...base,reference:{...(base.reference as object),assemblyId:'reference'},sequenceView:{reference:{kind:'managed-sequence',packageId:'reference',packageRoot:project},attachments:[],layout:{version:1,rows:[],tracks:{}},alignment:{sessionId:'run',viewMode:'stacked',selectedTrackId:null,trackIds:[],hiddenTrackIds:[]}}};
+    const legacy = await library.save({document:doc,expectedRevision:null,destination:{path,workspaceRoot:project}});
+    const state=getSavedTrackViewState(legacy.document);
+    const edited = await library.save({document:withSavedTrackViewState({...legacy.document,name:'Edited view'},{...state,archived:true},'run'),expectedRevision:legacy.revision});
+    const moved=join(project,'renamed.dnaforge-track-view.json');
+    await rename(path,moved);
+    const found=await library.read(moved);
+    expect(found.document.name).toBe('Edited view');
+    expect(found.document.state?.archived).toBe(true);
+    const second=await library.save({document:{...found.document,name:'Next edit'},expectedRevision:found.revision,destination:{path:found.path,workspaceRoot:project}});
+    expect(second.legacyPath).toBe(moved);
+    expect(JSON.parse(await readFile(moved,'utf8')).name).toBe(legacy.document.name);
+    expect(JSON.parse(await readFile(edited.path,'utf8')).name).toBe('Edited view');
+    await rm(moved);
+    const result=await library.list();
+    expect(result.views).toHaveLength(0);
+    const {id}=retained.db.prepare('SELECT id FROM workspaces WHERE path=?').get(project) as {id:number};
+    expect(hasRetainedSessionView(result,'ws'+id,'reference','run')).toBe(true);
+  });
+  it('uses the enrolled project identity to reopen after the whole project moves',async()=>{
+    const root=await mkdtemp(join(tmpdir(),'track-view-project-move-'));
+    roots.push(root);
+    const oldRoot=join(root,'original');
+    const newRoot=join(root,'relocated');
+    await mkdir(oldRoot);
+    const libraryRoot=join(root,'library');
+    const library=new TrackViewLibrary(libraryRoot,store);
+    const filename='genes.dnaforge-track-view.json';
+    const saved=await library.save({document:trackViewFixture(),expectedRevision:null,destination:{workspaceRoot:oldRoot,path:join(oldRoot,'figures',filename)}});
+    const state=getSavedTrackViewState(saved.document);
+    const linked=withSavedTrackViewState(saved.document,{...state,associations:[...state.associations,{role:'input',sequenceId:'registered-read'}]});
+    const active=await library.save({document:linked,expectedRevision:saved.revision});
+    await rename(oldRoot,newRoot);
+    retained.db.prepare('UPDATE workspaces SET path=? WHERE path=?').run(newRoot,oldRoot);
+    const restart=new TrackViewLibrary(libraryRoot,store);
+    const current=await restart.read(saved.document.id);
+    expect(current.workspaceRoot).toBe(newRoot);
+    expect(current.legacyPath).toBe(join(newRoot,'figures',filename));
+    expect(current.revision).toBe(active.revision);
+    expect(current.document.state?.associations).toContainEqual({role:'input',sequenceId:'registered-read'});
+    expect((await restart.list()).views).toEqual([current]);
+  });
+  it('reports copied files with the same identity in a personal library',async()=>{
+    const root=await mkdtemp(join(tmpdir(),'track-view-copy-conflict-'));
+    roots.push(root);
+    const legacy=JSON.stringify(trackViewFixture());
+    await writeFile(join(root,'one.dnaforge-track-view.json'),legacy);
+    await writeFile(join(root,'two.dnaforge-track-view.json'),legacy);
+    const result=await new TrackViewLibrary(root,store).list();
+    expect(result.views).toEqual([]);
+    expect(result.errors.some(error=>error.message.includes('same Track View identity'))).toBe(true);
   });
   it('retains unsupported documents and reports them separately',async()=>{
     const root = await mkdtemp(join(tmpdir(),'track-view-opaque-'));

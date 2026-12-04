@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { referenceFrame, bindTrackSource } from '@waypoint/genome-data';
@@ -6,6 +6,9 @@ import type { SavedTrackView } from '../../../shared/track-view';
 import { SequenceSavedTrackViews } from './SequenceSavedTrackViews';
 
 const f = vi.hoisted(() => ({ list: vi.fn(), open: vi.fn(), edit: vi.fn() }));
+vi.mock('../../../db/workspace-catalog', () => ({
+  resolveWorkspaceScope: async () => 'project-id',
+}));
 vi.mock('../track-view-library', () => ({
   listSavedTrackViews: f.list,
   TRACK_VIEW_LIBRARY_CHANGED: 'views-changed',
@@ -84,7 +87,10 @@ it('opens associated views by path, keeps unrelated views out of the list and ma
       tabId="tab"
     />
   );
-  fireEvent.click(await screen.findByRole('button', { name: /^A shared alignment/ }));
+  const open = await screen.findByRole('button', { name: /^A shared alignment/ });
+  await act(async () => {
+    fireEvent.click(open);
+  });
   expect(f.open).toHaveBeenCalledWith(active.path);
   expect(screen.queryByText('Unrelated')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
@@ -110,6 +116,8 @@ it('links an existing view to the active sequence without changing its reference
   fireEvent.click(screen.getByRole('button', { name: 'Link existing view' }));
   const chooser = screen.getByRole('combobox', { name: 'Choose a saved view' });
   expect(within(chooser).getByRole('option', { name: 'Other view' })).toBeVisible();
-  fireEvent.change(chooser, { target: { value: existing.path } });
+  await act(async () => {
+    fireEvent.change(chooser, { target: { value: existing.path } });
+  });
   expect(f.edit).toHaveBeenCalledWith(existing, { type: 'link', sequenceId: 'current' });
 });

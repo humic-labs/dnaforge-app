@@ -1,3 +1,4 @@
+import { useIndexedTrackPresentation } from '../use-indexed-track-presentation';
 import { useIndexedSequenceDataLayers } from '../data-layers/useIndexedSequenceDataLayers';
 import { useComparisonProjectionSource } from './useComparisonProjectionSource';
 import type { ComparisonCamera } from '@waypoint/genome-renderer';
@@ -2774,6 +2775,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     contactResource.status === 'loading' || comparisonResource.status === 'loading';
 
   const indexedLayers = useIndexedSequenceDataLayers(tab, indexedState);
+  const { cytobandVisible } = useIndexedTrackPresentation(tab.id);
 
   const trackViewSession = useTrackViewSessionSource(tab, {
     referenceName: assembly?.displayName ?? tab.label,
@@ -2805,6 +2807,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       const sequenceDataLayers = indexedLayers.capture();
       return {
         reference: trackViewReference(current),
+        ...(cytobandVisible !== undefined && { cytoband: { visible: cytobandVisible } }),
         ...(sequenceDataLayers ? { sequenceDataLayers } : {}),
         viewport: savedViewport,
         ...(current.contactProjection ? { contactProjection: current.contactProjection } : {}),

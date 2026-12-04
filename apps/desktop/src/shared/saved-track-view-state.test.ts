@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { applyTrackInstanceCommand } from '@waypoint/genome-data';
+import { sequenceDataLayerIndexedTargetId } from './sequence-data-layer-indexed-target';
 import { trackViewFixture } from './track-view-fixture';
 import {
   getSavedTrackViewState,
@@ -77,6 +78,67 @@ describe('saved track membership', () => {
     ]);
     expect(() => withSavedTrackViewState(saved, state)).toThrow(/alignment/);
     expect(() => withSavedTrackViewState(saved, state, 'result-id')).toThrow(/revision/);
+  });
+  it('retains independent measurements of one source and a removed cytoband on ordinary save', () => {
+    const base = indexed();
+    const id = 'layer-' + 'e'.repeat(64);
+    const targetDocumentId = sequenceDataLayerIndexedTargetId({
+      referenceId: base.reference.assemblyId,
+      chrom: 'pUC19',
+      sequenceIdentity: 'a'.repeat(64),
+      annotationIdentity: 'b'.repeat(64),
+    });
+    const presentation = {
+      sampleId: 'one',
+      signalVisible: true,
+      annotationColors: false,
+      style: {
+        geometry: 'points',
+        colorScale: {
+          kind: 'continuous',
+          domain: [0, 1],
+          colors: ['#000000', '#ffffff'],
+          missingColor: '#cccccc',
+          transform: 'linear',
+        },
+      },
+    };
+    const original = parseTrackViewDocument(
+      JSON.stringify({
+        ...base,
+        sequenceDataLayers: {
+          project: '/project',
+          targetDocumentId,
+          selectedLayerId: id,
+          visibleLayerIds: [id],
+          layers: [{ id, revision: 'e'.repeat(64), label: 'Replicate', presentation }],
+        },
+      })
+    );
+    const state = getSavedTrackViewState(original);
+    const measurement = state.stack.find((track) => track.kind === 'measurement')!;
+    const alternate = {
+      ...measurement,
+      id: 'alternate',
+      label: 'Second condition',
+      visible: false,
+      measurement: { ...measurement.measurement!, sampleId: 'two' },
+    };
+    const stack = [...state.stack.filter((track) => track.kind !== 'cytoband'), alternate];
+    const view = withSavedTrackViewState(original, { ...state, stack });
+    const projected = projectSavedTrackView(view);
+    expect(projected.sequenceDataLayers?.layers).toHaveLength(1);
+    expect(projected.sequenceDataLayers?.visibleLayerIds).toEqual([id]);
+    expect(projected.cytoband?.visible).toBe(false);
+    const updated = captureIndexedTrackView(projected, view);
+    expect(updated.state?.stack.filter((track) => track.kind === 'measurement')).toEqual([
+      measurement,
+      alternate,
+    ]);
+    expect(updated.state?.stack.some((track) => track.kind === 'cytoband')).toBe(false);
+    expect(parseTrackViewDocument(JSON.stringify(updated)).state?.stack).toEqual(
+      updated.state?.stack
+    );
   });
   it('rejects mismatched reference frames and retained read identities', () => {
     const original = indexed();

@@ -763,4 +763,8 @@ export * from './contact-projection';
 export * from './comparison-projection';
 
 export { renderTrackInstance, trackInstanceRendererType } from './tracks/render-track-instance';
-export { publishTrackInstanceData, type TrackInstanceData } from './tracks/track-instance-payload';
+export {
+  publishTrackInstanceData,
+  publishSupplementalTrackData,
+  type TrackInstanceData,
+} from './tracks/track-instance-payload';

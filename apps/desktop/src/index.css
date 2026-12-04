@@ -1474,3 +1474,33 @@ a[data-benchling-link-destination='external']::after {
 [data-entity-color-family='neutral'] {
   color: var(--entity-icon-neutral) !important;
 }
+
+.track-gutter-action {
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-track-gutter-row]:is(:hover, :has(:focus-visible)) .track-gutter-action {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.track-gutter-group,
+.track-gutter-member {
+  border-inline-start: 3px solid hsl(var(--color-accent) / 0.65);
+  background-color: color-mix(
+    in srgb,
+    hsl(var(--color-accent)) var(--track-gutter-tint),
+    var(--indexed-viewer-track-background, hsl(var(--color-bg)))
+  );
+}
+
+.track-gutter-group {
+  --track-gutter-tint: 12%;
+  padding-inline-start: 8px;
+}
+
+.track-gutter-member {
+  --track-gutter-tint: 4.5%;
+  padding-inline-start: 20px;
+}

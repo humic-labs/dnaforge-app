@@ -347,7 +347,6 @@ export async function retainedEvidencePaths(
 ): Promise<{
   packageRoot: string;
   referenceReadPath: string;
-  queryHashes: ReadonlyMap<string, string>;
   queryPaths: ReadonlyMap<string, string>;
   queryHashes: ReadonlyMap<string, string>;
 }> {

@@ -100,6 +100,7 @@ export interface TabViewState {
 
   sequenceAnnotationColorMode?: string;
 
+  indexedCytobandVisible?: boolean;
   sequenceDataLayerSelection?: SequenceDataLayerViewSelection | null;
 
   scrollPosition?: number | null;

@@ -1,3 +1,4 @@
+import type { TrackInstance, ReferenceFrame, ResolvedGenomicMarkup } from '@waypoint/genome-data';
 import type { Container, Renderer } from 'pixi.js';
 
 import type { Assembly } from '../../../assembly';
@@ -124,8 +125,15 @@ export interface PixiLinearTrackRenderer<TData = unknown> {
   unmount(container: Container): void;
 }
 
-export interface SupplementalLinearTrack {
+export type SupplementalLinearTrack = {
   readonly track: Track;
   readonly renderer: PixiLinearTrackRenderer;
-  readonly data: unknown;
-}
+} & (
+  | { readonly kind?: undefined; readonly data: unknown }
+  | {
+      readonly kind: 'measurement';
+      readonly instance: Extract<TrackInstance, { kind: 'measurement' }>;
+      readonly frame: ReferenceFrame;
+      readonly data: ResolvedGenomicMarkup;
+    }
+);

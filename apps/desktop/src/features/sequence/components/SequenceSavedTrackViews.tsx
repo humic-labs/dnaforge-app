@@ -1,5 +1,6 @@
 import { RecordedAlignmentDetails } from '../../alignment-manager/public/recorded-alignment-details';
 import { toUserMessage } from '@waypoint/user-messages';
+import { resolveWorkspaceScope } from '../../../db/workspace-catalog';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { selectAlignmentQueryFiles } from '../../alignment-manager/public/select-alignment-query-files';
 import { executeCloneCheck } from '../../alignment-manager/public/check-sanger-clones';
@@ -10,7 +11,7 @@ import {
   type SequenceDocumentRef,
 } from '../../../shared/managed-sequence-document';
 import {
-  getSavedTrackViewState,
+  hasRetainedSessionView,
   type SavedTrackView,
   type TrackViewList,
 } from '../../../shared/track-view';
@@ -46,8 +47,12 @@ export function SequenceSavedTrackViews({
 }: Props) {
   const selectId = useId();
   const sequenceId = sequenceDocumentKey(reference);
+  const pinnedProject = useWorkspaceStore((store) =>
+    store.folders.some((folder) => folder.path === workspaceRoot && folder.pinned)
+  );
   const history = useVerificationStore((store) => store.verificationState[sequenceId]);
   const [library, setLibrary] = useState<TrackViewList | null>(null);
+  const [projectScope, setProjectScope] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [archived, setArchived] = useState(false);
@@ -60,11 +65,18 @@ export function SequenceSavedTrackViews({
     const request = ++loadId.current;
     try {
       const result = await listSavedTrackViews();
-      if (request === loadId.current) setLibrary(result);
+      if (request !== loadId.current) return;
+      setLibrary(result);
+      const scope = workspaceRoot ? await resolveWorkspaceScope(workspaceRoot) : 'personal';
+      if (request === loadId.current) {
+        setProjectScope(scope);
+        if (!scope)
+          setError('The project could not be identified. Reopen it to recover saved alignments.');
+      }
     } catch (cause) {
       if (request === loadId.current) setError(toUserMessage(cause, 'tracks.loadFailed'));
     }
-  }, []);
+  }, [workspaceRoot]);
   useEffect(() => {
     void refresh();
     window.addEventListener(TRACK_VIEW_LIBRARY_CHANGED, refresh);
@@ -75,7 +87,12 @@ export function SequenceSavedTrackViews({
   }, [refresh]);
 
   const entries = (library?.views ?? []).map((saved) => {
-    const state = getSavedTrackViewState(saved.document);
+    const state = saved.document.state ?? {
+      archived: false,
+      associations: [
+        { sequenceId: saved.document.reference.assemblyId, role: 'reference' as const },
+      ],
+    };
     return {
       saved,
       state,
@@ -98,8 +115,13 @@ export function SequenceSavedTrackViews({
       .map(({ saved }) => saved.document.sequenceView?.alignment?.sessionId)
   );
   const previousSessions = (history?.sessions ?? []).filter(
-    (session) => !representedSessions.has(session.id) && Boolean(session.archived) === archived
+    (session) =>
+      projectScope &&
+      !representedSessions.has(session.id) &&
+      !hasRetainedSessionView(library, projectScope, sequenceId, session.id) &&
+      Boolean(session.archived) === archived
   );
+  const canWrite = !pinnedProject && !!library;
   const linkable = entries.filter(
     (item) =>
       !item.roles.length &&
@@ -229,7 +251,7 @@ export function SequenceSavedTrackViews({
         <div className="flex flex-wrap gap-1">
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !canWrite}
             className={actionClass}
             onClick={() => {
               setEditor({ type: 'create' });
@@ -240,7 +262,7 @@ export function SequenceSavedTrackViews({
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !canWrite}
             className={actionClass}
             onClick={() => setEditor({ type: 'link' })}
           >
@@ -256,7 +278,7 @@ export function SequenceSavedTrackViews({
           <select
             id={selectId}
             value=""
-            disabled={busy}
+            disabled={busy || !canWrite}
             onChange={(event) => {
               const target = linkable.find((item) => item.saved.path === event.target.value);
               if (target) void run(() => edit(target.saved, { type: 'link', sequenceId }));
@@ -285,7 +307,7 @@ export function SequenceSavedTrackViews({
             className="min-w-0 flex-1 rounded bg-bg-subtle px-2 py-1 text-sm"
             onChange={(e) => setName(e.target.value)}
           />
-          <button disabled={busy || !name.trim()} className={actionClass}>
+          <button disabled={busy || !canWrite || !name.trim()} className={actionClass}>
             Save
           </button>
           <button type="button" className={actionClass} onClick={() => setEditor(null)}>
@@ -357,6 +379,7 @@ export function SequenceSavedTrackViews({
                 <button
                   type="button"
                   className={actionClass}
+                  disabled={busy || !canWrite}
                   onClick={() => {
                     setName(saved.document.name);
                     setEditor({ type: 'rename', saved });
@@ -368,7 +391,7 @@ export function SequenceSavedTrackViews({
                 {roles.includes('explicit') && (
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !canWrite}
                     className={actionClass}
                     onClick={() => void run(() => edit(saved, { type: 'unlink', sequenceId }))}
                   >
@@ -377,7 +400,7 @@ export function SequenceSavedTrackViews({
                 )}
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || !canWrite}
                   className={actionClass}
                   onClick={() =>
                     void run(() => edit(saved, { type: archived ? 'restore' : 'archive' }))
@@ -397,7 +420,7 @@ export function SequenceSavedTrackViews({
               className="w-full rounded p-2 text-left wp-interactive"
               onClick={() =>
                 void run(async () => {
-                  if (readOnly) {
+                  if (readOnly || !canWrite || !projectScope || library?.errors.length) {
                     setInspectSession(session.id);
                     return;
                   }
@@ -422,6 +445,7 @@ export function SequenceSavedTrackViews({
       {workspaceRoot &&
         reference.kind !== 'indexed-sequence' &&
         !archived &&
+        !pinnedProject &&
         (!readOnly || isRawTrace) && (
           <button
             type="button"

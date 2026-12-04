@@ -784,6 +784,7 @@ async function reconcileTrackViewFile(
       if (catalogEntity?.type === 'track-view' && registryEntity?.kind === TRACK_VIEW_REGISTRY_KIND) {
         const ownership = trackViewProjectionOwnership(owner.id, registryEntity.workspaceId);
         const metadata = catalogEntity.metadata ? (JSON.parse(catalogEntity.metadata) as Record<string, unknown>) : null;
+        if (!document.state && metadata?.schema === 'dnaforge.track-view.v4') return {outcome:'in-sync' as const};
         if (
           metadata &&
           typeof metadata.fingerprint === 'string' &&
@@ -821,6 +822,7 @@ async function reconcileTrackViewFile(
         workspaceRoot: owner.id != null ? workspaceRoot : null,
         metadata: {
           schema: document.schema, archived,
+          ...(document.sequenceView?.alignment && {sessionId:document.sequenceView.alignment.sessionId}),
           referenceId: document.reference.assemblyId,
           referenceName: document.reference.name,
           trackCount: trackViewTrackCount(document),

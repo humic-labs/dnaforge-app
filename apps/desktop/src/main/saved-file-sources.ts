@@ -2,7 +2,7 @@ import { restoreSavedDirectory } from './restore-saved-directory';
 import type Database from 'better-sqlite3';
 import { createReadStream, lstatSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, readdir, realpath, unlink, chmod, link, rename } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath, unlink, chmod, link, rename } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
@@ -407,6 +407,28 @@ export async function recoverPendingSavedFileSources(
     input.assertCurrent?.();
     commitSavedFileSource(db, { id: row.id });
   }
+}
+
+export async function readLastRetainedFile(
+  db: Database.Database,
+  input: Owner & { maxBytes: number; blobRoot?: string }
+): Promise<Buffer | null> {
+  const source = db
+    .prepare(
+      "SELECT * FROM retained_file_source_revisions WHERE workspace_id IS ? AND entity_id=? AND status='committed' ORDER BY created_at DESC,rowid DESC LIMIT 1"
+    )
+    .get(input.workspaceId, input.entityId) as SourceRow | undefined;
+  if (!source) return null;
+  const members = recordedManifest(source).members;
+  const first = members[0];
+  if (members.length !== 1 || first.kind !== 'file' || first.sizeBytes > input.maxBytes)
+    throw new Error('Unsupported retained file revision.');
+  const path = await workspaceSyncBlobPath(first.sha256, blobRoot(db, input.blobRoot));
+  const stat = await lstat(path);
+  if (!stat.isFile() || stat.size !== first.sizeBytes) throw new Error('Invalid retained file.');
+  const bytes = await readFile(path);
+  if (digest(bytes) !== first.sha256) throw new Error('Retained file digest changed.');
+  return bytes;
 }
 
 export async function restoreSavedFileSource(

@@ -1,7 +1,12 @@
 import { webcrypto } from 'node:crypto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { prepareSequenceDataLayer } from '@waypoint/genome-data';
+import {
+  prepareSequenceDataLayer,
+  bindTrackSource,
+  referenceFrame,
+  type TrackInstance,
+} from '@waypoint/genome-data';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import type {
   PublishedSequenceDataLayer,
@@ -19,9 +24,12 @@ import {
 
 const native = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform', () => ({ platform: () => ({ sequenceDataLayers: { run: native } }) }));
-vi.mock('@waypoint/genome-renderer', () => ({
+vi.mock('@waypoint/genome-renderer', async () => ({
+  ...(await vi.importActual<typeof import('@waypoint/genome-renderer')>(
+    '@waypoint/genome-renderer'
+  )),
   PixiGenomicSignalTrackRenderer: class {
-    type = 'quantitative';
+    type = 'genomic-data-signal';
     getTrackHeight() {
       return 777;
     }
@@ -155,6 +163,64 @@ function options(current = sequence) {
 }
 
 describe('ordinary sequence data layers', () => {
+  it('draws independently styled copies in saved instance order and edits the selected copy', async () => {
+    const edit = vi.fn();
+    const frame = referenceFrame('indexed-reference');
+    const common = {
+      kind: 'measurement' as const,
+      sourceId: ID,
+      binding: bindTrackSource('base-measurements', frame),
+      visible: true,
+    };
+    const stack: TrackInstance[] = [
+      { ...common, id: 'display-A', label: 'First signal', heightPx: 96 },
+      {
+        ...common,
+        id: 'display-B',
+        label: 'Second signal',
+        heightPx: 150,
+        measurement: {
+          ...layer.document.presentation,
+          style: { ...layer.document.presentation.style, geometry: 'points' },
+        },
+      },
+    ];
+    const { result, rerender } = renderHook(
+      ({ rows }: { rows: TrackInstance[] }) =>
+        useSavedSequenceDataLayers({
+          documentId: DOCUMENT,
+          project: '/project',
+          fingerprints: {
+            sequenceFingerprint: layer.document.target.sequenceFingerprint!,
+            annotationFingerprint: layer.document.target.annotationFingerprint!,
+          },
+          trackView: { stack: rows, referenceId: frame.referenceId, edit },
+          onSelectionChange: vi.fn(),
+        }),
+      { initialProps: { rows: stack } }
+    );
+    await waitFor(() => expect(result.current.tracks).toHaveLength(2));
+    expect(
+      result.current.tracks.map((binding) => [
+        binding.track.id,
+        binding.track.label,
+        binding.track.sizing,
+        binding.track.order,
+      ])
+    ).toEqual([
+      ['display-A', 'First signal', { kind: 'fixed', pixels: 96 }, 0],
+      ['display-B', 'Second signal', { kind: 'fixed', pixels: 150 }, 1],
+    ]);
+    expect(result.current.tracks[1].data).toMatchObject({ style: { geometry: 'points' } });
+    act(() => result.current.trackControls.onVisibilityChange('display-B', false));
+    expect(edit).toHaveBeenCalledWith({ type: 'visibility', id: 'display-B', visible: false });
+    rerender({ rows: [{ ...stack[1], visible: false }, stack[0]] });
+    expect(result.current.tracks.map((binding) => binding.track.id)).toEqual(['display-A']);
+    expect(result.current.trackControls.rows.map((row) => [row.id, row.visible])).toEqual([
+      ['display-B', false],
+      ['display-A', true],
+    ]);
+  });
   it('keeps the original viewer binding after its source is promoted into a managed package', async () => {
     const imported = {
       ...sequence,
@@ -314,7 +380,10 @@ describe('ordinary sequence data layers', () => {
       ...layer,
       document: {
         ...layer.document,
-        dataset: { ...layer.document.dataset, samples: [originalSample, { ...originalSample, id: 'second', label: 'Second condition' }] },
+        dataset: {
+          ...layer.document.dataset,
+          samples: [originalSample, { ...originalSample, id: 'second', label: 'Second condition' }],
+        },
       },
     };
     const presentation = {
@@ -322,14 +391,33 @@ describe('ordinary sequence data layers', () => {
       sampleId: 'second',
       style: { ...layer.document.presentation.style, geometry: 'matrix' as const },
     };
-    const selection = { project: '/project', layerId: ID, presentationByLayerId: { [ID]: presentation } };
-    const { result, rerender } = renderHook((props) => useSequenceDataLayers(props), { initialProps: { ...options(), selection } });
+    const selection = {
+      project: '/project',
+      layerId: ID,
+      presentationByLayerId: { [ID]: presentation },
+    };
+    const { result, rerender } = renderHook((props) => useSequenceDataLayers(props), {
+      initialProps: { ...options(), selection },
+    });
     await waitFor(() => expect(result.current.tracks).toHaveLength(1));
     expect(result.current.tracks[0].track.sizing).toEqual({ kind: 'fixed', pixels: 777 });
-    expect(result.current.tracks[0].data).toMatchObject({ sampleId: 'second', sampleRows: [{ sampleId: originalSample.id }, { sampleId: 'second' }] });
-    const singlePresentation = { ...presentation, style: { ...presentation.style, geometry: 'bars' as const } };
-    rerender({ ...options(), selection: { ...selection, presentationByLayerId: { [ID]: singlePresentation } } });
-    expect(result.current.tracks[0].data).toMatchObject({ sampleId: 'second', style: { geometry: 'bars' }, sampleRows: [{ sampleId: 'second' }] });
+    expect(result.current.tracks[0].data).toMatchObject({
+      sampleId: 'second',
+      sampleRows: [{ sampleId: originalSample.id }, { sampleId: 'second' }],
+    });
+    const singlePresentation = {
+      ...presentation,
+      style: { ...presentation.style, geometry: 'bars' as const },
+    };
+    rerender({
+      ...options(),
+      selection: { ...selection, presentationByLayerId: { [ID]: singlePresentation } },
+    });
+    expect(result.current.tracks[0].data).toMatchObject({
+      sampleId: 'second',
+      style: { geometry: 'bars' },
+      sampleRows: [{ sampleId: 'second' }],
+    });
     expect(layer.document.presentation.style.geometry).toBe('bars');
   });
 
@@ -355,63 +443,73 @@ describe('ordinary sequence data layers', () => {
     });
   });
 
-  it.each([true, false])('suspends matrix annotation colors and restores the retained sample preference (signals supported: %s)', async (signalsSupported) => {
-    const originalSample = layer.document.dataset.samples[0];
-    layer = {
-      ...layer,
-      document: {
-        ...layer.document,
-        dataset: {
-          ...layer.document.dataset,
-          samples: [
-            originalSample,
-            {
-              ...originalSample,
-              id: 'second',
-              label: 'Second condition',
-              observations: originalSample.observations.map((record) => ({ ...record, value: 6 })),
-            },
-          ],
+  it.each([true, false])(
+    'suspends matrix annotation colors and restores the retained sample preference (signals supported: %s)',
+    async (signalsSupported) => {
+      const originalSample = layer.document.dataset.samples[0];
+      layer = {
+        ...layer,
+        document: {
+          ...layer.document,
+          dataset: {
+            ...layer.document.dataset,
+            samples: [
+              originalSample,
+              {
+                ...originalSample,
+                id: 'second',
+                label: 'Second condition',
+                observations: originalSample.observations.map((record) => ({
+                  ...record,
+                  value: 6,
+                })),
+              },
+            ],
+          },
         },
-      },
-    };
-    const onSelectionChange = vi.fn();
-    const presentation = {
-      ...layer.document.presentation,
-      sampleId: 'second',
-      style: { ...layer.document.presentation.style, geometry: 'matrix' as const },
-    };
-    const initialProps: Parameters<typeof useSequenceDataLayers>[0] = {
-      ...options(),
-      signalsSupported,
-      onSelectionChange,
-      selection: {
-        project: '/project',
-        layerId: ID,
-        presentationByLayerId: { [ID]: presentation },
-      },
-    };
-    const { result, rerender } = renderHook((props) => useSequenceDataLayers(props), { initialProps });
-    await waitFor(() => expect(result.current.trackControls.rows).toHaveLength(1));
-    expect(result.current.annotationColorsByIdentity).toBeUndefined();
-    expect(result.current.missingColor).toBeUndefined();
-    expect(result.current.trackControls.rows[0].presentation).toEqual(presentation);
-    expect(onSelectionChange).not.toHaveBeenCalled();
-    act(() => result.current.trackControls.onPresentationChange(ID, {
-      ...presentation,
-      style: { ...presentation.style, geometry: 'bars' },
-    }));
-    const selection = onSelectionChange.mock.calls[0][0];
-    expect(selection.presentationByLayerId[ID]).toMatchObject({
-      sampleId: 'second',
-      annotationColors: true,
-    });
-    rerender({ ...initialProps, selection });
-    expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#ffffff');
-    expect(result.current.missingColor).toBe('#cccccc');
-    expect(layer.document.presentation.style.geometry).toBe('bars');
-    expect(native.mock.calls.every(([request]) => request.operation === 'list')).toBe(true);
-  });
+      };
+      const onSelectionChange = vi.fn();
+      const presentation = {
+        ...layer.document.presentation,
+        sampleId: 'second',
+        style: { ...layer.document.presentation.style, geometry: 'matrix' as const },
+      };
+      const initialProps: Parameters<typeof useSequenceDataLayers>[0] = {
+        ...options(),
+        signalsSupported,
+        onSelectionChange,
+        selection: {
+          project: '/project',
+          layerId: ID,
+          presentationByLayerId: { [ID]: presentation },
+        },
+      };
+      const { result, rerender } = renderHook((props) => useSequenceDataLayers(props), {
+        initialProps,
+      });
+      await waitFor(() => expect(result.current.trackControls.rows).toHaveLength(1));
+      expect(result.current.annotationColorsByIdentity).toBeUndefined();
+      expect(result.current.missingColor).toBeUndefined();
+      expect(result.current.trackControls.rows[0].presentation).toEqual(presentation);
+      expect(onSelectionChange).not.toHaveBeenCalled();
+      act(() =>
+        result.current.trackControls.onPresentationChange(ID, {
+          ...presentation,
+          style: { ...presentation.style, geometry: 'bars' },
+        })
+      );
+      const selection = onSelectionChange.mock.calls[0][0];
+      expect(selection.presentationByLayerId[ID]).toMatchObject({
+        sampleId: 'second',
+        annotationColors: true,
+      });
+      rerender({ ...initialProps, selection });
+      expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#ffffff');
+      expect(result.current.missingColor).toBe('#cccccc');
+      expect(layer.document.presentation.style.geometry).toBe('bars');
+      expect(native.mock.calls.every(([request]) => request.operation === 'list')).toBe(true);
+    }
+  );
 
   it('composes independently visible saved layers, retains hidden styles and uses last visible annotation colors', async () => {
     const second = {

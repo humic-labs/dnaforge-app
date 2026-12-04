@@ -1,3 +1,4 @@
+import type { SupplementalLinearTrack } from '../renderers/pixi/linear-tracks/types';
 import { equalTrackFrames } from '@waypoint/genome-data';
 import type {
   AnnotationRecord,
@@ -41,4 +42,13 @@ export function publishTrackInstanceData<K extends SourcedTrack['kind']>(
   if (!equalTrackFrames(instance.binding.frame, payloadFrame))
     throw new Error('Track payload uses a different coordinate frame.');
   target.setTrackData(instance.id, data);
+}
+
+export function publishSupplementalTrackData(
+  target: { setTrackData(id: string, data: unknown): void },
+  binding: SupplementalLinearTrack
+): void {
+  if (binding.kind === 'measurement')
+    publishTrackInstanceData(target, binding.instance, binding.data, binding.frame);
+  else target.setTrackData(binding.track.id, binding.data);
 }

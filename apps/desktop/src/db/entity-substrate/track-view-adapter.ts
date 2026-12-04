@@ -94,6 +94,7 @@ export const trackViewAdapter: WorkspaceEntityAdapter<TrackViewDocument> = {
       metadata: {
         schema: document.schema,
         archived,
+        ...(document.sequenceView?.alignment && {sessionId:document.sequenceView.alignment.sessionId}),
         referenceId: document.reference.assemblyId,
         referenceName: document.reference.name,
         trackCount: trackCount(document),

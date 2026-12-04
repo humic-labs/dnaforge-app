@@ -24238,9 +24238,9 @@
                             "properties": {
                               "label": { "type": "string", "minLength": 1, "maxLength": 200 },
                               "color": { "type": "integer", "minimum": 0, "maximum": 16777215 },
-                              "heightPx": { "type": "integer", "minimum": 32, "maximum": 2048 },
-                              "rowHeightPx": { "type": "integer", "minimum": 1, "maximum": 128 },
-                              "maxRows": { "type": "integer", "minimum": 1, "maximum": 1000 },
+                              "heightPx": { "type": "number", "minimum": 32, "maximum": 2048 },
+                              "rowHeightPx": { "type": "number", "minimum": 1, "maximum": 128 },
+                              "maxRows": { "type": "number", "minimum": 1, "maximum": 1000 },
                               "coverageCutoffDepth": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -24291,6 +24291,82 @@
                                 },
                                 "required": ["version", "graph", "showRange", "scale"],
                                 "additionalProperties": false
+                              },
+                              "measurement": {
+                                "type": "object",
+                                "properties": {
+                                  "sampleId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 512
+                                  },
+                                  "style": {
+                                    "type": "object",
+                                    "properties": {
+                                      "geometry": {
+                                        "type": "string",
+                                        "enum": ["bars", "band", "points", "arcs", "matrix"]
+                                      },
+                                      "colorScale": {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": { "type": "string", "const": "continuous" },
+                                          "domain": {
+                                            "type": "array",
+                                            "minItems": 2,
+                                            "maxItems": 2,
+                                            "items": true,
+                                            "prefixItems": [
+                                              { "type": "number" },
+                                              { "type": "number" }
+                                            ]
+                                          },
+                                          "colors": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "pattern": "^#[0-9a-fA-F]{6}$"
+                                            },
+                                            "minItems": 2,
+                                            "maxItems": 32
+                                          },
+                                          "missingColor": {
+                                            "type": "string",
+                                            "pattern": "^#[0-9a-fA-F]{6}$"
+                                          },
+                                          "transform": {
+                                            "type": "string",
+                                            "enum": ["linear", "log10"]
+                                          },
+                                          "quantization": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 256
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "domain",
+                                          "colors",
+                                          "missingColor",
+                                          "transform"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["geometry", "colorScale"],
+                                    "additionalProperties": false
+                                  },
+                                  "annotationColors": { "type": "boolean" },
+                                  "signalVisible": { "type": "boolean" }
+                                },
+                                "required": [
+                                  "sampleId",
+                                  "style",
+                                  "annotationColors",
+                                  "signalVisible"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "additionalProperties": false
@@ -24324,15 +24400,1005 @@
               "tracks": {
                 "type": "array",
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "id": { "type": "string" },
-                    "kind": { "type": "string" },
-                    "label": { "type": "string" },
-                    "visible": { "type": "boolean" }
-                  },
-                  "required": ["id", "kind", "label", "visible"],
-                  "additionalProperties": false
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string", "minLength": 1 },
+                        "label": { "type": "string", "minLength": 1 },
+                        "visible": { "type": "boolean" },
+                        "heightPx": { "type": "integer", "exclusiveMinimum": 0 },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "color": { "not": {} },
+                        "rowHeightPx": { "not": {} },
+                        "maxRows": { "not": {} },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "sanger" },
+                        "projection": { "type": "string", "const": "read-bases" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "sanger-trace" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "trace-samples-at-read-calls"
+                            },
+                            "frame": {
+                              "type": "object",
+                              "properties": {
+                                "kind": { "type": "string", "const": "read-bases" },
+                                "referenceId": { "type": "string", "minLength": 1 },
+                                "readId": {
+                                  "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/binding/properties/frame/properties/referenceId"
+                                }
+                              },
+                              "required": ["kind", "referenceId", "readId"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        },
+                        "gain": { "type": "number", "minimum": 1, "maximum": 8 }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "visible",
+                        "sourceId",
+                        "kind",
+                        "projection",
+                        "binding"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "sanger" },
+                        "projection": { "type": "string", "const": "alignment-columns" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "sanger-trace" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "trace-samples-at-read-calls"
+                            },
+                            "frame": {
+                              "type": "object",
+                              "properties": {
+                                "kind": { "type": "string", "const": "alignment-columns" },
+                                "referenceId": {
+                                  "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/binding/properties/frame/properties/referenceId"
+                                },
+                                "axisRevision": {
+                                  "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/binding/properties/frame/properties/referenceId"
+                                }
+                              },
+                              "required": ["kind", "referenceId", "axisRevision"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        },
+                        "gain": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/gain"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "visible",
+                        "sourceId",
+                        "kind",
+                        "projection",
+                        "binding"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "sanger" },
+                        "projection": { "type": "string", "const": "reference-bases" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "sanger-trace" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "trace-samples-at-read-calls"
+                            },
+                            "frame": {
+                              "type": "object",
+                              "properties": {
+                                "kind": { "type": "string", "const": "reference-bases" },
+                                "referenceId": {
+                                  "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/binding/properties/frame/properties/referenceId"
+                                }
+                              },
+                              "required": ["kind", "referenceId"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        },
+                        "gain": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/gain"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "visible",
+                        "sourceId",
+                        "kind",
+                        "projection",
+                        "binding"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "alignment-row" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "aligned-read" },
+                            "nativeCoordinates": { "type": "string", "const": "alignment-columns" },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/1/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["id", "label", "visible", "sourceId", "kind", "binding"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "consensus" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "sample-consensus" },
+                            "nativeCoordinates": { "type": "string", "const": "alignment-columns" },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/1/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["id", "label", "visible", "sourceId", "kind", "binding"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "reference" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "reference-sequence" },
+                            "nativeCoordinates": { "type": "string", "const": "reference-bases" },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/2/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["id", "label", "visible", "sourceId", "kind", "binding"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "measurement" },
+                        "measurement": {
+                          "type": "object",
+                          "properties": {
+                            "sampleId": { "type": "string", "minLength": 1, "maxLength": 512 },
+                            "style": {
+                              "type": "object",
+                              "properties": {
+                                "geometry": {
+                                  "type": "string",
+                                  "enum": ["bars", "band", "points", "arcs", "matrix"]
+                                },
+                                "colorScale": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": { "type": "string", "const": "continuous" },
+                                    "domain": {
+                                      "type": "array",
+                                      "minItems": 2,
+                                      "maxItems": 2,
+                                      "items": true,
+                                      "prefixItems": [
+                                        { "type": "number" },
+                                        {
+                                          "$ref": "#/properties/result/properties/tracks/items/anyOf/6/properties/measurement/properties/style/properties/colorScale/properties/domain/items/0"
+                                        }
+                                      ]
+                                    },
+                                    "colors": {
+                                      "type": "array",
+                                      "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                                      "minItems": 2,
+                                      "maxItems": 32
+                                    },
+                                    "missingColor": {
+                                      "$ref": "#/properties/result/properties/tracks/items/anyOf/6/properties/measurement/properties/style/properties/colorScale/properties/colors/items"
+                                    },
+                                    "transform": { "type": "string", "enum": ["linear", "log10"] },
+                                    "quantization": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 256
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "domain",
+                                    "colors",
+                                    "missingColor",
+                                    "transform"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": ["geometry", "colorScale"],
+                              "additionalProperties": false
+                            },
+                            "annotationColors": { "type": "boolean" },
+                            "signalVisible": { "type": "boolean" }
+                          },
+                          "required": ["sampleId", "style", "annotationColors", "signalVisible"],
+                          "additionalProperties": false
+                        },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "base-measurements" },
+                            "nativeCoordinates": { "type": "string", "const": "reference-bases" },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/2/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["id", "label", "visible", "sourceId", "kind", "binding"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": { "type": "integer", "minimum": 0, "maximum": 16777215 },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "cytoband" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "cytobands" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "reference-intervals"
+                            },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/2/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["id", "label", "visible", "sourceId", "kind", "binding"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "variant" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "variants" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "reference-intervals"
+                            },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/2/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["id", "label", "visible", "sourceId", "kind", "binding"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "annotation" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "features" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "reference-intervals"
+                            },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/2/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        },
+                        "featureType": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "visible",
+                        "sourceId",
+                        "kind",
+                        "binding",
+                        "featureType"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "quantitative": {
+                          "type": "object",
+                          "properties": {
+                            "version": { "type": "number", "const": 1 },
+                            "graph": { "type": "string", "enum": ["bar", "band", "points"] },
+                            "palette": {
+                              "type": "string",
+                              "enum": ["ocean", "viridis", "cividis", "balance"]
+                            },
+                            "showRange": { "type": "boolean" },
+                            "smoothingSigmaBins": { "type": "number", "minimum": 0, "maximum": 10 },
+                            "smoothing": { "type": "string", "enum": ["none", "gaussian-subtle"] },
+                            "scale": {
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "robust-global",
+                                    "full-global",
+                                    "visible-window",
+                                    "fixed"
+                                  ]
+                                },
+                                "transform": { "type": "string", "enum": ["linear", "log1p"] },
+                                "min": { "type": "number" },
+                                "max": { "type": "number" },
+                                "groupId": {
+                                  "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                                }
+                              },
+                              "required": ["mode", "transform"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": ["version", "graph", "showRange", "scale"],
+                          "additionalProperties": false
+                        },
+                        "kind": { "type": "string", "const": "quantitative" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "quantitative-signal" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "reference-intervals"
+                            },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/2/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["id", "label", "visible", "sourceId", "kind", "binding"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "quantitative": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/10/properties/quantitative"
+                        },
+                        "kind": { "type": "string", "const": "peak" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "peaks" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "reference-intervals"
+                            },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/2/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["id", "label", "visible", "sourceId", "kind", "binding"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/maxRows"
+                        },
+                        "sourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "kind": { "type": "string", "const": "pileup" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "aligned-reads" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "reference-intervals"
+                            },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/2/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        },
+                        "coverageCutoffDepth": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000
+                        }
+                      },
+                      "required": ["id", "label", "visible", "sourceId", "kind", "binding"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/maxRows"
+                        },
+                        "kind": { "type": "string", "const": "signal-read-pileup" },
+                        "binding": {
+                          "type": "object",
+                          "properties": {
+                            "sourceKind": { "type": "string", "const": "signal-and-reads" },
+                            "nativeCoordinates": {
+                              "type": "string",
+                              "const": "reference-intervals"
+                            },
+                            "frame": {
+                              "$ref": "#/properties/result/properties/tracks/items/anyOf/2/properties/binding/properties/frame"
+                            }
+                          },
+                          "required": ["sourceKind", "nativeCoordinates", "frame"],
+                          "additionalProperties": false
+                        },
+                        "readsTrackId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "coverageCutoffDepth": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/12/properties/coverageCutoffDepth"
+                        },
+                        "signalTrackId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "visible",
+                        "kind",
+                        "binding",
+                        "readsTrackId",
+                        "signalTrackId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/7/properties/maxRows"
+                        },
+                        "kind": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/13/properties/kind"
+                        },
+                        "binding": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/13/properties/binding"
+                        },
+                        "readsTrackId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "coverageCutoffDepth": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/13/properties/coverageCutoffDepth"
+                        },
+                        "signalSourceId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "visible",
+                        "kind",
+                        "binding",
+                        "readsTrackId",
+                        "signalSourceId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/maxRows"
+                        },
+                        "kind": { "type": "string", "const": "group" },
+                        "groupType": { "type": "string", "const": "sample" },
+                        "consensusTrackId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "visible",
+                        "kind",
+                        "groupType",
+                        "consensusTrackId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/id"
+                        },
+                        "label": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/label"
+                        },
+                        "visible": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/visible"
+                        },
+                        "heightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/heightPx"
+                        },
+                        "groupId": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/groupId"
+                        },
+                        "color": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/color"
+                        },
+                        "rowHeightPx": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/rowHeightPx"
+                        },
+                        "maxRows": {
+                          "$ref": "#/properties/result/properties/tracks/items/anyOf/0/properties/maxRows"
+                        },
+                        "kind": { "type": "string", "const": "group" },
+                        "groupType": { "type": "string", "const": "user" }
+                      },
+                      "required": ["id", "label", "visible", "kind", "groupType"],
+                      "additionalProperties": false
+                    }
+                  ]
                 }
               }
             },

@@ -85,6 +85,7 @@ export async function saveCurrentSequenceTrackView(options: {
   tabId?: string;
   sessionId?: string;
   requestKey?: string;
+  requestScope?: string;
   archived?: boolean;
   inputSequenceIds?: readonly string[];
 }): Promise<SavedTrackView> {
@@ -129,7 +130,7 @@ export async function saveCurrentSequenceTrackView(options: {
     ? {
         id: options.requestKey,
         inputHash: sha256Hex(
-          JSON.stringify([id, options.sessionId ?? session?.id, options.workspaceRoot ?? null])
+          JSON.stringify([id, options.sessionId ?? session?.id, options.requestScope ?? options.workspaceRoot ?? null])
         ),
       }
     : undefined;

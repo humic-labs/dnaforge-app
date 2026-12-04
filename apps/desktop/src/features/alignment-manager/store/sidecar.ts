@@ -1,5 +1,4 @@
 import { readAlignmentSample } from '../../../shared/alignment-sample';
-import { readAlignmentSample } from '../../../shared/alignment-sample';
 import type {
   ReferenceVerificationState,
   VerificationSession,
@@ -46,7 +45,6 @@ interface SidecarSession {
 }
 
 interface SidecarTrack {
-  sample?: VerificationTrack['sample'];
   sample?: VerificationTrack['sample'];
   id: string;
   queryPath: string;
@@ -119,7 +117,6 @@ function trackToSidecar(track: VerificationTrack): SidecarTrack {
   return {
     id: track.id,
     queryPath: track.queryPath,
-    ...(track.sample && {sample:track.sample}),
     queryFingerprint: track.queryFingerprint,
     label: track.label,
     ...(track.sample ? { sample: track.sample } : {}),
@@ -150,7 +147,6 @@ export function sidecarToState(
   const hydrateTrack = (t: SidecarTrack): VerificationTrack => ({
     id: t.id,
     queryPath: t.queryPath,
-    ...(t.sample && {sample:readAlignmentSample(t.sample)}),
     queryFingerprint: t.queryFingerprint,
     label: t.label,
     ...(t.sample ? { sample: readAlignmentSample(t.sample) } : {}),

@@ -1,12 +1,17 @@
-import { sha256Hex } from '../../shared/sha256-sync';
+import { platform } from '../../platform';
+import { hasRetainedSessionView, legacySessionViewRequestKey } from '../../shared/track-view';
 import { isPathInsideBoundary } from '../../shared/path-boundary';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import {
   getCatalogEntityForFilePath,
   registerWorkspaceFile,
+  resolveWorkspaceScope,
   inferCatalogFileKind,
 } from '../../db/workspace-catalog';
-import type { SequenceDocumentRef } from '../../shared/managed-sequence-document';
+import {
+  sequenceDocumentKey,
+  type SequenceDocumentRef,
+} from '../../shared/managed-sequence-document';
 import { openTrackView } from '../sequence/public/open-track-view';
 import { saveCurrentSequenceTrackView } from '../sequence/sequence-track-view';
 import { readSequenceFile } from './utils/alignment-api';
@@ -22,6 +27,39 @@ export async function openSessionTrackView(input: {
   referenceLength?: number;
 }) {
   const { reference, referencePath, workspaceRoot, session } = input;
+  const scope = workspaceRoot ? await resolveWorkspaceScope(workspaceRoot) : 'personal';
+  if (!scope)
+    throw new Error('The project could not be identified. Reopen it before saving this view.');
+  const referenceId = sequenceDocumentKey(reference);
+  const library = await platform().trackViews.list();
+  const existing = library.views.filter(
+    ({ document, workspaceRoot: root }) =>
+      (root ?? null) === (workspaceRoot ?? null) &&
+      document.reference.assemblyId === referenceId &&
+      document.sequenceView?.alignment?.sessionId === session.id
+  );
+  const expectedKey =
+    input.cloneCheckKey ?? legacySessionViewRequestKey(scope, referenceId, session.id);
+  const recorded =
+    existing.find(({ document }) => document.creationRequest?.id === expectedKey) ??
+    (existing.length === 1 ? existing[0] : undefined);
+  if (recorded)
+    return {
+      view: {
+        documentId: recorded.document.id,
+        path: recorded.path,
+        tabId: await openTrackView(recorded.path),
+      },
+      warning: recorded.warning,
+    };
+  if (existing.length)
+    throw new Error('This alignment has several saved views. Choose one from Saved Track Views.');
+  if (hasRetainedSessionView(library, scope, referenceId, session.id))
+    throw new Error('This view was removed. Restore its saved file to reopen it.');
+  if (library.errors.length)
+    throw new Error(
+      'The saved view library could not verify whether this alignment already has a view.'
+    );
   const paths = [
     ...new Set(
       session.tracks.map((track) => resolveAlignmentQueryPath(track.queryPath, referencePath))
@@ -58,8 +96,8 @@ export async function openSessionTrackView(input: {
     name: session.name,
     archived: session.archived,
     sessionId: session.id,
-    requestKey:
-      input.cloneCheckKey ?? sha256Hex(JSON.stringify([workspaceRoot, reference, session.id])),
+    requestKey: expectedKey,
+    requestScope: scope,
     inputSequenceIds: [...new Set(inputs.flatMap((entity) => (entity ? [entity.id] : [])))],
   });
   return {

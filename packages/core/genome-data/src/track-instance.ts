@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { measurementPresentationSchema } from './measurement-presentation';
 import {
   alignmentFrameSchema,
   readFrameSchema,
@@ -107,8 +108,9 @@ export const trackInstanceSchema = z.union([
     kind: z.literal('reference'),
     binding: sourceBindingSchema('reference-sequence', referenceFrameSchema),
   }),
-  leaf.extend({
+  read.extend({
     kind: z.literal('measurement'),
+    measurement: measurementPresentationSchema.optional(),
     binding: sourceBindingSchema('base-measurements', referenceFrameSchema),
   }),
   leaf.extend({
@@ -230,6 +232,7 @@ const presentationPatch = z
     maxRows: z.number().finite().min(1).max(1000).transform(Math.round).optional(),
     coverageCutoffDepth: cutoff.optional(),
     quantitative: quantitative.optional(),
+    measurement: measurementPresentationSchema.optional(),
   })
   .strict()
   .refine((value) => Object.values(value).some((v) => v !== undefined), 'Choose a track setting.');

@@ -1,9 +1,9 @@
 import { editUnsavedSequenceTrack } from '../unsaved-sequence-tracks';
 import { sha256Hex } from '../../../shared/sha256-sync';
-import { TrackGutter } from './TrackGutter';
-import { useLaneScreenBands } from './useLaneScreenBands';
-import { unionReferenceBand } from './track-gutter-rows';
+import { SequenceReadTrackGutter } from './SequenceReadTrackGutter';
+import { groupHeader } from './sequence-group-header';
 import {
+  applyTrackInstanceCommand,
   alignmentFrame,
   bindTrackSource,
   readFrame,
@@ -248,6 +248,13 @@ export function SharedSequenceReadViewer({
       };
     }
   }, [sequence, plasmid, coordinateSpace, alignmentLanes, attachedReads, comparison]);
+  const [preview, setPreview] = useState<TrackInstanceCommand | null>(null);
+  const presentedStack = useMemo(() => {
+    const stack = readView?.stack;
+    if (!preview || !stack) return stack;
+    try { return applyTrackInstanceCommand(stack, preview); }
+    catch { return stack; }
+  }, [readView?.stack,preview]);
   const sourceScene = useMemo(() => {
     if (!readView || !loadedScene || comparison) return loadedScene;
     const byId = new Map(loadedScene.lanes.map((lane) => [lane.id, lane]));
@@ -772,11 +779,10 @@ export function SharedSequenceReadViewer({
       length: scene.axis.length,
       cytobands: [],
     });
-    for (const type of [SEQUENCE_READ_TRACK_TYPE, 'chromatogram'] as const) {
+    const renderers = [new PixiSequenceReadTrackRenderer(SEQUENCE_READ_TRACK_TYPE, readView ? 'gutter' : undefined), new PixiSequenceReadTrackRenderer('chromatogram', readView ? 'gutter' : undefined), groupHeader];
+    for (const provider of renderers) {
       try {
-        renderer.registerTrack(
-          new PixiSequenceReadTrackRenderer(type, readView ? 'gutter' : undefined)
-        );
+        renderer.registerTrack(provider);
       } catch (error) {
         if (!String(error).includes('already registered')) throw error;
       }
@@ -789,8 +795,10 @@ export function SharedSequenceReadViewer({
     const lanes = scene.lanes.filter(
       (lane) => !(lane.kind === 'alignment' && sequencePresentation?.alignedQuery)
     );
+    const orderById=new Map(presentedStack?.map((t,i)=>[t.id,i]));
+    const savedById=new Map(presentedStack?.map(t=>[t.id,t]));
     const rows = lanes.flatMap((lane, order) => {
-      const saved = readView?.stack.find((row) => row.id === lane.id);
+      const saved = savedById.get(lane.id);
       const sourceId = saved && 'sourceId' in saved ? saved.sourceId : lane.id;
       const common = { id: lane.id, label: lane.label, sourceId, visible: true };
       let instance: TrackInstance;
@@ -833,13 +841,18 @@ export function SharedSequenceReadViewer({
       const track = renderTrackInstance(instance, {
         assemblyId: sequence.id,
         referenceId: currentReferenceId,
-        order,
+        order: orderById.get(lane.id) ?? order,
         zone: 'below-legacy',
         sizing: { kind: 'fixed', pixels: saved?.heightPx ?? (lane.kind === 'sanger' ? 138 : 42) },
       });
       return [{ track, instance, lane, frame }];
     });
-    renderer.setTrackInstances(rows.map((row) => row.track));
+    const renderedIds=new Set(rows.map(({track})=>track.id));
+    const headers=presentedStack?.flatMap((instance,order)=>{
+      if(instance.kind!=='group' || (instance.groupType==='sample' && renderedIds.has(instance.consensusTrackId))) return [];
+      return [renderTrackInstance(instance,{assemblyId:sequence.id,order,sizing:{kind:'fixed',pixels:28}})];
+    }) ?? [];
+    renderer.setTrackInstances([...headers,...rows.map((row) => row.track)].sort((a,b)=>a.order-b.order));
     for (const { instance, lane, frame } of rows) {
       if (instance.kind === 'sanger' && lane.kind === 'sanger')
         publishTrackInstanceData(renderer, instance, lane, frame);
@@ -883,7 +896,8 @@ export function SharedSequenceReadViewer({
     sequencePresentation,
     sequence,
     sangerReadBinding,
-    readView?.stack,
+    presentedStack,
+    !!readView,
     currentReferenceId,
     projectedFrame,
   ]);
@@ -1156,9 +1170,9 @@ export function SharedSequenceReadViewer({
   );
 
   const [editError, setEditError] = useState('');
-  const bands = useLaneScreenBands(mapRef);
   const edit = (command: TrackInstanceCommand) => {
     if (!readView) return;
+    setPreview(null);
     setEditError('');
     if (!readView.saved) {
       try {
@@ -1252,47 +1266,8 @@ export function SharedSequenceReadViewer({
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        {readView && (
-          <TrackGutter
-            rows={readView.stack.flatMap((track) => {
-              if (track.kind === 'group') return [];
-              const reference = track.kind === 'reference';
-              return [
-                {
-                  id: track.id,
-                  kind: reference ? ('reference' as const) : ('data' as const),
-                  trackId: track.id,
-                  label: track.label,
-                  bucket:track.groupId ?? 'reads',
-                  reorderable: track.kind==='sanger' || track.kind==='alignment-row',
-                  requestedHeightPx:track.heightPx,
-                  visible: track.visible,
-                  removable: !reference && track.kind !== 'consensus',
-                  togglable: !reference,
-                  band: reference ? unionReferenceBand(bands) : bands.dataBounds[track.id],
-                },
-              ];
-            })}
-            onPreviewDataRowDrag={drag=>{mapRef.current?.setTrackPresentationDrag(drag);}}
-            onMoveDataRow={(id,target,placement)=>{
-              const dragged=readView.stack.find(track=>track.id===id);
-              const peer=readView.stack.find(track=>track.id===target);
-              if (!dragged||!peer||dragged.groupId!==peer.groupId) return;
-              const siblings=readView.stack.filter(track=>track.id!==id && track.groupId===peer.groupId);
-              const index=siblings.findIndex(track=>track.id===target);
-              edit({type:'move',id,groupId:peer.groupId,beforeId:placement==='before'?target:siblings[index+1]?.id});
-            }}
-            onCommitDataRowHeight={(row,_,height)=>edit({type:'resize',id:row.id,heightPx:Math.round(height)})}
-            renderDataControls={(row,expanded)=>{
-              const instance=readView.stack.find(track=>track.id===row.id);
-              if(!expanded || instance?.kind!=='sanger')return null;
-              return <label className="flex items-center gap-2">Amplitude<input aria-label={'Amplitude for '+instance.label} type="range" min={1} max={8} step={0.1} defaultValue={instance.gain ?? 1} onPointerUp={event=>edit({type:'gain',id:instance.id,gain:Number(event.currentTarget.value)})} onKeyUp={event=>edit({type:'gain',id:instance.id,gain:Number(event.currentTarget.value)})}/></label>
-            }}
-            onRemove={(row) => edit({ type: 'remove', id: row.id })}
-            onToggleVisible={(row) =>
-              edit({ type: 'visibility', id: row.id, visible: !row.visible })
-            }
-          />
+        {readView && presentedStack && (
+          <SequenceReadTrackGutter stack={presentedStack} originalStack={readView.stack} mapRef={mapRef} rendererEpoch={rendererEpoch} onCommand={edit} onPreview={setPreview}/>
         )}
         <div
           ref={wrapperRef}

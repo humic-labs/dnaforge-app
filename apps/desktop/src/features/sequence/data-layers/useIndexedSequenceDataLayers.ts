@@ -1,3 +1,4 @@
+import { useIndexedTrackPresentation } from '../use-indexed-track-presentation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { platform } from '../../../platform';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
@@ -18,6 +19,7 @@ import {
 } from './useSequenceDataLayers';
 
 export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabState | null) {
+  const { stack, edit } = useIndexedTrackPresentation(tab.id);
   const folders = useWorkspaceStore((state) => state.folders);
   const saved = genome?.sequenceDataLayers;
   const restoredSelection = useMemo(() => sequenceDataLayerSelectionFromSaved(saved), [saved]);
@@ -126,6 +128,10 @@ export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabS
     [saved]
   );
   const layers = useSavedSequenceDataLayers({
+    trackView:
+      stack && tab.trackView
+        ? { stack, referenceId: tab.trackView.document.reference.assemblyId, edit }
+        : undefined,
     documentId,
     project,
     fingerprints: native?.key === key && native.kind === 'ready' ? native.pins : null,

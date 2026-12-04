@@ -789,6 +789,8 @@ export class PixiLinearRenderer {
   private trackInstancesById = new Map<string, Track>();
   private trackContainers = new Map<string, Container>();
   private trackMasks = new Map<string, { mask: Graphics; width: number; height: number }>();
+  private animateTrackSlides = true;
+  private trackSlides = new Map<string, {from:number;to:number;start:number}>();
   private trackPresentationDrag: TrackPresentationDrag | null = null;
   private trackDragBackground = new Graphics();
   private trackDataStore = new TrackDataStore();
@@ -1326,11 +1328,16 @@ export class PixiLinearRenderer {
     }
     if (
       this.trackPresentationDrag?.trackId === preview?.trackId &&
-      this.trackPresentationDrag?.topPx === preview?.topPx
+      this.trackPresentationDrag?.topPx === preview?.topPx &&
+      this.trackPresentationDrag?.memberOffsets === preview?.memberOffsets
     )
       return false;
+    const starting = !this.trackPresentationDrag;
     this.trackPresentationDrag = preview;
-    if (preview) {
+    if (!preview || starting) this.trackSlides.clear();
+    if (preview && starting) {
+      this.animateTrackSlides = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+        .matches;
       this.getState().hoverPosition = null;
       for (const [id, container] of this.trackContainers) {
         const track = this.trackInstancesById.get(id);
@@ -2558,6 +2565,13 @@ export class PixiLinearRenderer {
     this.lastTrackContainerTops.clear();
     let pendingPaintWork = false;
 
+    const drag = this.trackPresentationDrag;
+    const frameTime = drag ? performance.now() : 0;
+    const slidePosition = (slide: { from: number; to: number; start: number }) => {
+      const fraction = Math.min(1, (frameTime - slide.start) / 140);
+      return slide.to + (slide.from - slide.to) * Math.pow(1 - fraction, 3);
+    };
+
     const paintGroup = (
       tracksLayout: ReturnType<typeof computeTracksLayout>,
       baseY: number
@@ -2599,10 +2613,22 @@ export class PixiLinearRenderer {
           else parent.addChild(container);
         }
         this.updateTrackMask(track, container, state.width, entry.height);
-        const containerTopPx =
-          this.trackPresentationDrag?.trackId === track.id
-            ? this.trackPresentationDrag.topPx
-            : baseY + entry.top;
+        let containerTopPx = baseY + entry.top;
+        if (drag && track.zone !== 'above-legacy') {
+          const offset = track.id === drag.trackId ? 0 : drag.memberOffsets?.get(track.id);
+          if (offset !== undefined) {
+            containerTopPx = drag.topPx + offset;
+          } else if (this.animateTrackSlides) {
+            let slide = this.trackSlides.get(track.id);
+            if (!slide || slide.to !== containerTopPx) {
+              const from = slide ? slidePosition(slide) : containerTopPx;
+              slide = { from, to: containerTopPx, start: frameTime };
+              this.trackSlides.set(track.id, slide);
+            }
+            containerTopPx = slidePosition(slide);
+            if (containerTopPx !== slide.to) pendingPaintWork = true;
+          }
+        }
         if (container.position.x !== 0 || container.position.y !== containerTopPx) {
           container.position.set(0, containerTopPx);
         }
@@ -2649,19 +2675,26 @@ export class PixiLinearRenderer {
 
     paintGroup(aboveLayout, aboveZoneTopPadPx);
     paintGroup(belowLayout, legacyBottomY);
-    const drag = this.trackPresentationDrag;
     const draggedContainer = drag ? this.trackContainers.get(drag.trackId) : null;
     const draggedEntry = drag ? this.lastTrackLayoutEntries.get(drag.trackId) : null;
     this.trackDragBackground.visible = Boolean(drag && draggedContainer && draggedEntry);
     if (drag && draggedContainer && draggedEntry) {
+      const members = Array.from(drag.memberOffsets ?? []).flatMap(([id, offset]) => {
+        const container = this.trackContainers.get(id);
+        const entry = this.lastTrackLayoutEntries.get(id);
+        return entry && container ? [{ container, bottom: offset + entry.height }] : [];
+      });
+      const height = Math.max(draggedEntry.height, ...members.map((member) => member.bottom));
       this.trackDragBackground
         .clear()
-        .rect(0, drag.topPx, state.width, draggedEntry.height)
+        .rect(0, drag.topPx, state.width, height)
         .fill(theme.background)
         .stroke({ color: theme.rulerLine, width: 1 });
       const foregroundIndex = this.scrollingLayer.children.indexOf(this.interactionLayer);
       this.scrollingLayer.setChildIndex(this.trackDragBackground, foregroundIndex - 1);
       this.scrollingLayer.setChildIndex(draggedContainer, foregroundIndex - 1);
+      for (const { container } of members)
+        this.scrollingLayer.setChildIndex(container, foregroundIndex - 1);
     }
     return pendingPaintWork;
   }

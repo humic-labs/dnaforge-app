@@ -1,3 +1,4 @@
+import { sha256Hex } from './sha256-sync';
 import { parseTrackStack, type TrackStack } from '@waypoint/genome-data';
 import { sequencePresentationSchema } from './sequence-track-presentation';
 import { readTrackLayoutSchema } from './read-track-layout';
@@ -434,6 +435,7 @@ const documentSchema = z
           .optional(),
       })
       .strict(),
+    cytoband: z.object({ visible: z.boolean() }).strict().optional(),
     viewport: z.object({ start0: integer, end0: positive }).strict(),
     contactProjection: contactProjectionViewStateSchema.optional(),
     sequenceDataLayers: savedSequenceDataLayersSchema.optional(),
@@ -911,7 +913,41 @@ export interface SavedTrackView {
   path: string;
   workspaceRoot?: string;
 }
+export interface SessionViewReceipt {
+  projectScope: string;
+  referenceId: string;
+  sessionId: string;
+  viewId: string;
+}
+
+export function legacySessionViewRequestKey(
+  projectScope: string,
+  referenceId: string,
+  sessionId: string
+) {
+  if (!projectScope || !referenceId || !sessionId)
+    throw new Error('The saved alignment needs a project, reference and session identity.');
+  return sha256Hex(
+    JSON.stringify(['dnaforge.session-track-view.v1', projectScope, referenceId, sessionId])
+  );
+}
+
+export function hasRetainedSessionView(
+  list: TrackViewList | null,
+  projectScope: string,
+  referenceId: string,
+  sessionId: string
+) {
+  return !!list?.retainedSessions?.some(
+    (entry) =>
+      entry.projectScope === projectScope &&
+      entry.referenceId === referenceId &&
+      entry.sessionId === sessionId
+  );
+}
+
 export interface TrackViewList {
+  retainedSessions?: SessionViewReceipt[];
   views: SavedTrackView[];
   errors: Array<{ name: string; message: string }>;
 }
