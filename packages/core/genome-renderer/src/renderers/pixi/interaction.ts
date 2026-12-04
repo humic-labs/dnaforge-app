@@ -323,6 +323,8 @@ export interface InteractionHandle {
   isInputEnabled?: (() => boolean) | null;
   cleanup: () => void;
   cancelMotion: () => void;
+  requestInteractionFrame?: () => void;
+  hasPendingInteraction?: () => boolean;
   flushInteraction: (options?: { advanceCamera?: boolean }) => void;
   commitPresentedCamera?: () => void;
   invalidateHoverHitTest: () => void;
@@ -619,6 +621,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
 
   const markHoverDirty = () => {
     hoverDirty = true;
+    handle.requestInteractionFrame?.();
   };
 
   const sameHoveredCodon = (a: HoveredCodon | null | undefined, b: HoveredCodon | null) => {
@@ -705,12 +708,14 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     if (!inputTargetAllows(canvas, 'pointer')) return;
     e.preventDefault();
     if (!acceptsInput()) return;
+    if (!hasPointer || state.contactProjection || state.comparisonProjection) hoverDirty = true;
     if (!isDragging || !activePrimerHandle) {
+      if (cursorX !== e.clientX || cursorY !== e.clientY) hoverDirty = true;
       cursorX = e.clientX;
       cursorY = e.clientY;
     }
     hasPointer = true;
-    markHoverDirty();
+    handle.requestInteractionFrame?.();
     const deltaPx = normalizeWheelDeltaPx(e, canvas);
     if (state.contactProjection || state.comparisonProjection) {
       cancelMotion();
@@ -1624,6 +1629,13 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       window.removeEventListener('blur', cancelGesture);
       window.removeEventListener('resize', cancelMotion);
     },
+    hasPendingInteraction: () =>
+      acceptsInput() &&
+      (hoverDirty ||
+        mouseMotion.pending ||
+        zoomMotion.pending ||
+        pendingWheelDelta !== 0 ||
+        pendingZoomDelta !== 0),
     flushInteraction: ({ advanceCamera = true } = {}) => {
       if (!acceptsInput()) {
         cancelPendingHostClear();
