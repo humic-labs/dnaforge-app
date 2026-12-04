@@ -40,7 +40,14 @@ export function useSequenceTrackView(
   const saveError = useReadViewSaveErrors((errors) => errors[tabId]);
   const [restoreError, setRestoreError] = useState('');
   const [restoreAttempt, setRestoreAttempt] = useState(0);
-  const [restoredAlignment, setRestoredAlignment] = useState(false);
+  const savedSessionId = savedState?.alignment?.sessionId;
+  const restoredAlignment = useVerificationStore((store) =>
+    Boolean(
+      savedSessionId &&
+      store.verificationState[sourceId]?.sessions.some((s) => s.id === savedSessionId)
+    )
+  );
+  const [missingSessionId, setMissingSessionId] = useState<string>();
   const viewId = saved?.document.id;
   const alignmentOwnerId = sourceId;
   const restoreSource = useRef(savedState);
@@ -60,6 +67,7 @@ export function useSequenceTrackView(
       return;
     }
     setRestoreError('');
+    setMissingSessionId(undefined);
     const reads = useAttachedReadsStore.getState();
     const current = reads.attachedBySequenceId[ownerId] ?? [];
     const restore = async () => {
@@ -96,15 +104,15 @@ export function useSequenceTrackView(
           ?.sessions.some((s) => s.id === alignment.sessionId)
       )
         await store.loadSidecar(alignmentOwnerId);
-      if (!active) return;
       if (
+        active &&
         !useVerificationStore
           .getState()
           .getVerificationState(alignmentOwnerId)
           ?.sessions.some((s) => s.id === alignment.sessionId)
-      )
-        throw new Error('The saved alignment could not be loaded from this reference.');
-      setRestoredAlignment(true);
+      ) {
+        setMissingSessionId(alignment.sessionId);
+      }
     };
     for (const pending of [restore(), restoreAlignment()]) {
       void pending.catch((error) => {
@@ -114,7 +122,7 @@ export function useSequenceTrackView(
     return () => {
       active = false;
     };
-  }, [ownerId, viewId, sourceId, filePath, alignmentOwnerId, restoreAttempt]);
+  }, [ownerId, viewId, sourceId, filePath, alignmentOwnerId, savedSessionId, restoreAttempt]);
 
   const commit = useCallback(
     (layout?: ReadTrackLayout, alignmentChanged = false) => {
@@ -176,13 +184,19 @@ export function useSequenceTrackView(
     return subscribeToReadAttachments(tabId, () => commitAttachment.current());
   }, [tabId]);
 
+  const alignmentLoadFailed = Boolean(
+    savedSessionId && missingSessionId === savedSessionId && !restoredAlignment
+  );
   return {
     saved,
     alignmentOwnerId,
     restoredAlignment,
-    error: saveError || restoreError,
+    error:
+      saveError ||
+      restoreError ||
+      (alignmentLoadFailed ? 'The saved alignment could not be loaded from this reference.' : ''),
     retry: () => {
-      if (restoreError) setRestoreAttempt((attempt) => attempt + 1);
+      if (restoreError || alignmentLoadFailed) setRestoreAttempt((attempt) => attempt + 1);
       if (saveError) void flushReadTrackView(tabId);
     },
     commitAlignment: () => commit(undefined, true),

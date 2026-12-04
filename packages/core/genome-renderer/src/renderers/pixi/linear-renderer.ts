@@ -79,6 +79,7 @@ import {
   computeUnifiedLayout,
   MAX_INDEXED_LINEAR_SEQUENCE_PIXELS_PER_BP,
   maxZoomForSequencePixelsPerBp,
+  RULER_HEIGHT,
   unifiedLayoutCoreCameraKey,
   type UnifiedLayout,
 } from './shared/track-layout';
@@ -578,6 +579,7 @@ interface UnifiedLayoutCache {
   readonly hasSequence: boolean;
   readonly sequenceAvailable: boolean;
   readonly reserveSequenceLayoutEnvelope: boolean;
+  readonly compactReference: boolean;
   readonly showSecondarySequenceRow: boolean;
   readonly showResidueNumbers: boolean;
   readonly cdsSizing: 'canvas' | 'indexed' | 'cohesive' | undefined;
@@ -634,6 +636,7 @@ function unifiedLayoutCacheMatches(
     cached.hasSequence === input.hasSequence &&
     cached.sequenceAvailable === input.sequenceAvailable &&
     cached.reserveSequenceLayoutEnvelope === input.reserveSequenceLayoutEnvelope &&
+    cached.compactReference === Boolean(input.state.sequencePresentation?.compactReference) &&
     cached.showSecondarySequenceRow === input.showSecondarySequenceRow &&
     cached.showResidueNumbers === input.showResidueNumbers &&
     cached.translationLanes === input.translationLanes &&
@@ -801,6 +804,8 @@ export class PixiLinearRenderer {
   private trackMasks = new Map<string, { mask: Graphics; width: number; height: number }>();
   private trackPresentationDrag: TrackPresentationDrag | null = null;
   private trackDragBackground = new Graphics();
+  private animateTrackSlides = true;
+  private trackSlides = new Map<string, { from: number; to: number; start: number }>();
   private trackDataStore = new TrackDataStore();
 
   private trackLayoutRevision = 0;
@@ -1283,6 +1288,7 @@ export class PixiLinearRenderer {
     this.trackInstancesById = new Map(tracks.map((track) => [track.id, track]));
     if (this.trackPresentationDrag && !newIds.has(this.trackPresentationDrag.trackId)) {
       this.trackPresentationDrag = null;
+      this.trackSlides.clear();
     }
     this.trackLayoutRevision += 1;
     this.registeredTrackZoneLayout = null;
@@ -1328,11 +1334,16 @@ export class PixiLinearRenderer {
     }
     if (
       this.trackPresentationDrag?.trackId === preview?.trackId &&
-      this.trackPresentationDrag?.topPx === preview?.topPx
+      this.trackPresentationDrag?.topPx === preview?.topPx &&
+      this.trackPresentationDrag?.memberOffsets === preview?.memberOffsets
     )
       return false;
+    const starting = !this.trackPresentationDrag;
     this.trackPresentationDrag = preview;
-    if (preview) {
+    if (!preview || starting) this.trackSlides.clear();
+    if (preview && starting) {
+      this.animateTrackSlides = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+        .matches;
       this.getState().hoverPosition = null;
       for (const [id, container] of this.trackContainers) {
         const track = this.trackInstancesById.get(id);
@@ -1873,6 +1884,7 @@ export class PixiLinearRenderer {
             hasSequence: hasAnySequence,
             sequenceAvailable,
             reserveSequenceLayoutEnvelope,
+            compactReference: Boolean(state.sequencePresentation?.compactReference),
             showSecondarySequenceRow,
             showResidueNumbers: state.showResidueNumbers === true,
             cdsSizing: state.sequencePresentation?.cdsSizing ?? this.defaultCdsSizing,
@@ -2550,6 +2562,12 @@ export class PixiLinearRenderer {
     this.lastTrackLayoutEntries.clear();
     this.lastTrackContainerTops.clear();
     let pendingPaintWork = false;
+    const drag = this.trackPresentationDrag;
+    const frameTime = drag ? performance.now() : 0;
+    const slidePosition = (slide: { from: number; to: number; start: number }) => {
+      const fraction = Math.min(1, (frameTime - slide.start) / 140);
+      return slide.to + (slide.from - slide.to) * Math.pow(1 - fraction, 3);
+    };
 
     const paintGroup = (
       tracksLayout: ReturnType<typeof computeTracksLayout>,
@@ -2581,10 +2599,22 @@ export class PixiLinearRenderer {
           else parent.addChild(container);
         }
         this.updateTrackMask(track, container, state.width, entry.height);
-        const containerTopPx =
-          this.trackPresentationDrag?.trackId === track.id
-            ? this.trackPresentationDrag.topPx
-            : baseY + entry.top;
+        let containerTopPx = baseY + entry.top;
+        if (drag && track.zone !== 'above-legacy') {
+          const offset = track.id === drag.trackId ? 0 : drag.memberOffsets?.get(track.id);
+          if (offset !== undefined) {
+            containerTopPx = drag.topPx + offset;
+          } else if (this.animateTrackSlides) {
+            let slide = this.trackSlides.get(track.id);
+            if (!slide || slide.to !== containerTopPx) {
+              const from = slide ? slidePosition(slide) : containerTopPx;
+              slide = { from, to: containerTopPx, start: frameTime };
+              this.trackSlides.set(track.id, slide);
+            }
+            containerTopPx = slidePosition(slide);
+            if (containerTopPx !== slide.to) pendingPaintWork = true;
+          }
+        }
         if (container.position.x !== 0 || container.position.y !== containerTopPx) {
           container.position.set(0, containerTopPx);
         }
@@ -2641,19 +2671,26 @@ export class PixiLinearRenderer {
 
     paintGroup(aboveLayout, aboveZoneTopPadPx);
     paintGroup(belowLayout, legacyBottomY);
-    const drag = this.trackPresentationDrag;
     const draggedContainer = drag ? this.trackContainers.get(drag.trackId) : null;
     const draggedEntry = drag ? this.lastTrackLayoutEntries.get(drag.trackId) : null;
     this.trackDragBackground.visible = Boolean(drag && draggedContainer && draggedEntry);
     if (drag && draggedContainer && draggedEntry) {
+      const members = Array.from(drag.memberOffsets ?? []).flatMap(([id, offset]) => {
+        const container = this.trackContainers.get(id);
+        const entry = this.lastTrackLayoutEntries.get(id);
+        return entry && container ? [{ container, bottom: offset + entry.height }] : [];
+      });
+      const height = Math.max(draggedEntry.height, ...members.map((member) => member.bottom));
       this.trackDragBackground
         .clear()
-        .rect(0, drag.topPx, state.width, draggedEntry.height)
+        .rect(0, drag.topPx, state.width, height)
         .fill(theme.background)
         .stroke({ color: theme.rulerLine, width: 1 });
       const foregroundIndex = this.scrollingLayer.children.indexOf(this.interactionLayer);
       this.scrollingLayer.setChildIndex(this.trackDragBackground, foregroundIndex - 1);
       this.scrollingLayer.setChildIndex(draggedContainer, foregroundIndex - 1);
+      for (const { container } of members)
+        this.scrollingLayer.setChildIndex(container, foregroundIndex - 1);
     }
     return pendingPaintWork;
   }
@@ -2767,7 +2804,16 @@ export class PixiLinearRenderer {
   getSequenceRowAt(screenY: number): 'forward' | 'secondary' | null {
     if (!this.hitTestContentSurface(0, screenY)) return null;
     const layout = this._overlayLayout;
-    if (!layout?.sequenceVisible || !Number.isFinite(screenY)) return null;
+    if (!layout || !Number.isFinite(screenY)) return null;
+    const presentation = this.getState()?.sequencePresentation;
+    if (
+      presentation?.compactReference &&
+      presentation.alignedQuery === undefined &&
+      screenY >= Math.floor(layout.rulerY) &&
+      screenY < layout.rulerY + RULER_HEIGHT
+    )
+      return 'forward';
+    if (!layout.sequenceVisible) return null;
     const rows = this.sequenceTrack?.getLinearComparisonRowBounds();
     if (
       screenY >= (rows?.forward.top ?? layout.fwdStrandTop) &&

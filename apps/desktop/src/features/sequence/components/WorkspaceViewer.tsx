@@ -53,7 +53,7 @@ import { WebGLMap } from '@waypoint/plasmid-viewer';
 import { useSequenceDataLayers } from '../data-layers/useSequenceDataLayers';
 import { SharedSequenceReadViewer } from './SharedSequenceReadViewer';
 import { bindSangerReadViewProjection } from '../sanger-read-lifecycle-telemetry';
-import type { SharedAlignmentLane } from './shared-sequence-read-model';
+import type { AlignmentReadSources, SharedAlignmentLane } from './shared-sequence-read-model';
 import type { SequenceComparisonInput } from './sequence-comparison-input';
 import type { WebGLMapHandle, BackboneSegment } from '@waypoint/plasmid-viewer';
 import type { BackbonePartHitPayload, BackbonePartReorderPreview } from '@waypoint/genome-renderer';
@@ -311,6 +311,7 @@ interface WorkspaceViewerProps {
   columnNavigation?: SharedSequenceColumnNavigation;
 
   alignmentLanes?: ReadonlyArray<SharedAlignmentLane>;
+  alignmentSources?: AlignmentReadSources;
   onAutoAnnotateClick?: () => void;
   autoAnnotateStatus?: AutoAnnotateStatus;
   isReviewMode?: boolean;
@@ -451,6 +452,7 @@ function WorkspaceViewerInternal({
   trackOwnerId,
   columnNavigation,
   alignmentLanes,
+  alignmentSources,
   onAutoAnnotateClick,
   autoAnnotateStatus,
   isReviewMode: _isReviewMode = false,
@@ -2609,6 +2611,7 @@ function WorkspaceViewerInternal({
                         plasmid={webglPlasmid}
                         coordinateSpace={coordinateSpace}
                         alignmentLanes={alignmentLanes}
+                        alignmentSources={alignmentSources}
                         searchMatches={search.isOpen ? search.matches : undefined}
                         comparison={comparison}
                         selectedAnnotation={
@@ -2631,7 +2634,12 @@ function WorkspaceViewerInternal({
                         }
                         onSequenceContextMenu={handleContextMenu}
                         changedAnnotationNames={changedAnnotationNames}
-                        hideReverseComplement={hideReverseComplement}
+                        hideReverseComplement={
+                          !sequenceReverseComplementVisible(
+                            hideReverseComplement,
+                            viewerConfig.showReverseComplement
+                          )
+                        }
                         trackOwnerId={trackOwnerId}
                         selectionSource={comparisonSelectionSource}
                         onSelectionSourceChange={setComparisonSelectionSource}

@@ -46,18 +46,22 @@ const read: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {
 };
 
 function draw(
-  data: typeof read,
+  data: SequenceReadTrackData,
   scale: number,
   offset = 0,
-  selectionSegments?: TrackPaintArgs['selectionSegments']
+  selectionSegments?: TrackPaintArgs['selectionSegments'],
+  labelPlacement: 'gutter' | 'canvas' = 'canvas',
+  height = 138
 ) {
-  const renderer = new ReadRenderer('chromatogram');
+  const renderer = new ReadRenderer('chromatogram', labelPlacement);
   const container = renderer.mount({ theme, chromosome });
   const background = container.children[0] as Graphics;
   const backgroundRect = vi.spyOn(background, 'rect');
   const backgroundFill = vi.spyOn(background, 'fill');
   const marks = container.children[1] as Graphics;
   const markRect = vi.spyOn(marks, 'rect');
+  const markMove = vi.spyOn(marks, 'moveTo');
+  const markLine = vi.spyOn(marks, 'lineTo');
   const curves = container.children[2] as Graphics;
   const moveTo = vi.spyOn(curves, 'moveTo');
   const lineTo = vi.spyOn(curves, 'lineTo');
@@ -77,14 +81,17 @@ function draw(
       bpLeftX: (column: number) => column * scale + offset,
     },
     viewportWidthPx: scale * chromosome.length,
-    layoutEntry: { height: 138 },
+    layoutEntry: { height },
     viewportBpRange: { start: 0, end: chromosome.length },
   } as TrackPaintArgs<SequenceReadTrackData>);
   return {
+    container,
     moveTo,
     lineTo,
     rect,
     markRect,
+    markMove,
+    markLine,
     backgroundRect,
     backgroundFill,
     diagnostics: renderer.getDiagnostics(container),
@@ -101,6 +108,29 @@ it('paints the selected columns in the background beneath the called letters, qu
   });
   expect(painted.lineTo.mock.calls.length).toBeGreaterThan(0);
   expect(painted.diagnostics).toMatchObject({ baseGlyphs: 2, qualityBars: 2 });
+});
+
+it('uses the full read band when its name is in the gutter', () => {
+  const trace = draw(read, 8, 0, [[1, 2]], 'gutter', 126);
+  const labels = (container: typeof trace.container) =>
+    container.children.filter((child): child is Text => 'text' in child && child.visible);
+  expect(labels(trace.container).map((glyph) => glyph.text)).not.toContain(read.label);
+  expect(trace.lineTo.mock.calls).toContainEqual([12, 2]);
+  expect(trace.backgroundRect.mock.calls).toContainEqual([8, 0, 8, 126]);
+  const alignment = {
+    kind: 'alignment' as const,
+    label: 'read name',
+    alignedReference: 'A',
+    alignedQuery: 'T',
+  };
+  const row = draw(alignment, 8, 0, undefined, 'gutter', 32);
+  expect(labels(row.container).map((glyph) => [glyph.text, glyph.y])).toEqual([['T', 16]]);
+  expect(row.markRect.mock.calls).toContainEqual([0, 6, 8, 19]);
+  const named = draw(alignment, 8, 0, undefined, 'canvas', 42);
+  expect(labels(named.container).map((glyph) => [glyph.text, glyph.y])).toEqual([
+    ['read name', 3],
+    ['T', 29],
+  ]);
 });
 
 it('amplifies weak peaks and clips the strongest peaks inside their own band', () => {
@@ -130,12 +160,23 @@ it('starts a separate curve after a deletion instead of drawing through its colu
   expect(gap.lineTo.mock.calls.some(([x]) => x > 8 && x < 16)).toBe(false);
 });
 
+it('paints internal aligned gaps without creating quality, peaks or letters beyond coverage', () => {
+  const data = { ...read, gapped: true, baseToColumn: [2, 5], deletionColumns: [3] };
+  const result = draw(data, 8);
+  const gaps = result.container.children.filter((child) => 'text' in child && child.text === '-');
+  expect(gaps.map((glyph) => glyph.x)).toEqual([28, 36]);
+  expect(result.diagnostics).toMatchObject({ baseGlyphs: 4, qualityBars: 2, deletionColumns: 1 });
+  expect(result.lineTo.mock.calls.some(([x]) => x > 24 && x < 40)).toBe(false);
+  expect(draw({ ...data, gapped: false }, 8).diagnostics?.baseGlyphs).toBe(2);
+});
+
 it('draws both covered portions of a circular overview and leaves the intervening span empty', () => {
   const wrapped = draw({ ...read, baseToColumn: [8, 11], cycleLength: 10 }, 1);
-  expect(wrapped.rect.mock.calls).toEqual([
-    [8, 62, 2, 12],
-    [0, 62, 2, 12],
-  ]);
+  expect(wrapped.rect).not.toHaveBeenCalled();
+  expect(wrapped.diagnostics).toMatchObject({ channelStrokes: 4, baseGlyphs: 0 });
+  expect(wrapped.moveTo.mock.calls.map(([x]) => x)).toEqual([8, 1, 8, 1, 8, 1, 8, 1]);
+  expect(wrapped.lineTo.mock.calls.every(([x]) => x <= 2 || x >= 8)).toBe(true);
+  expect(new Set(wrapped.lineTo.mock.calls.map(([, y]) => y)).size).toBeGreaterThan(1);
 });
 
 it('retains a visible called-base glyph as the first displayed column changes', () => {
@@ -177,4 +218,28 @@ it('retains a visible called-base glyph as the first displayed column changes', 
   paintWindow(0, 2);
   expect(letter('a')).toBe(mixed);
   expect(mixed.visible).toBe(true);
+});
+
+it('draws only covered consensus columns at base and overview zoom', () => {
+  const data: SequenceReadTrackData = {
+    kind: 'alignment',
+    label: 'Consensus',
+    alignedReference: 'AACCGGTTAA',
+    alignedQuery: '---T-G----',
+    coveredColumns: [{ start: 3, end: 6 }],
+  };
+  const bases = draw(data, 8);
+  expect(bases.diagnostics).toMatchObject({ baseGlyphs: 3, mutationColumns: 2 });
+  const overview = draw(data, 1);
+  expect(overview.markRect).not.toHaveBeenCalled();
+  expect(overview.markMove.mock.calls).toEqual([
+    [3, 29],
+    [3.5, 26.5],
+    [4.5, 26.5],
+  ]);
+  expect(overview.markLine.mock.calls).toEqual([
+    [6, 29],
+    [3.5, 31.5],
+    [4.5, 31.5],
+  ]);
 });

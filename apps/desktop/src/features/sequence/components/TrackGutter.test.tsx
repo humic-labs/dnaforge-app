@@ -1011,6 +1011,65 @@ describe('TrackGutter', () => {
     }
   );
 
+  it('slides a grabbed sample and its reads continuously and commits the destination on release', () => {
+    const previewDrag = vi.fn();
+    const previewMove = vi.fn();
+    const commit = vi.fn();
+    const rows = [
+      {
+        ...dataRow({ id: 'sample', trackId: 'sample', reorderable: true }),
+        kind: 'group' as const,
+      },
+      dataRow({ id: 'consensus', trackId: 'consensus', groupId: 'sample', reorderable: false }),
+      dataRow({
+        id: 'member',
+        trackId: 'member',
+        groupId: 'sample',
+        reorderScope: 'sample',
+        reorderable: true,
+      }),
+      dataRow({ id: 'single', trackId: 'single', reorderable: true }),
+    ].map((r, i) => ({ ...r, label: r.id, band: { topPx: 80 + 40 * i, heightPx: 40 } }));
+    render(
+      <TrackGutter
+        rows={rows}
+        onRemove={noop}
+        onToggleVisible={noop}
+        onMoveDataRow={commit}
+        onPreviewMoveDataRow={previewMove}
+        onPreviewDataRowDrag={previewDrag}
+      />
+    );
+    const rect = (top: number, height: number) => new DOMRect(0, top, 220, height);
+    vi.spyOn(screen.getByTestId('track-gutter'), 'getBoundingClientRect').mockReturnValue(
+      rect(0, 600)
+    );
+    for (const { id, band } of rows) {
+      vi.spyOn(
+        screen.getByTestId(`track-gutter-row-${id}`),
+        'getBoundingClientRect'
+      ).mockReturnValue(rect(band.topPx, band.heightPx));
+    }
+    const handle = screen.getByRole('button', { name: 'Move sample' });
+    firePointerAt('down', handle, 85, 73);
+    firePointerAt('move', document, 92, 73);
+    expect(previewDrag).toHaveBeenLastCalledWith({
+      trackId: 'sample',
+      topPx: 87,
+      memberOffsets: new Map([
+        ['consensus', 40],
+        ['member', 80],
+      ]),
+    });
+    expect(previewMove).not.toHaveBeenCalled();
+    firePointerAt('move', document, 108, 73);
+    expect(previewMove).toHaveBeenLastCalledWith('sample', 'single', 'after');
+    expect(commit).not.toHaveBeenCalled();
+    firePointerAt('up', document, 108, 73);
+    expect(commit).toHaveBeenCalledExactlyOnceWith('sample', 'single', 'after');
+    expect(previewDrag).toHaveBeenLastCalledWith(null);
+  });
+
   it(' keeps the grab offset through continuous row reorder and clears cancel and drop previews', () => {
     const onPreviewDataRowDrag = vi.fn();
     const onPreviewDataRowOrder = vi.fn();

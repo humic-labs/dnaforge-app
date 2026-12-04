@@ -1,6 +1,11 @@
 import { cdsZoomBandCenterOffset } from '@waypoint/platform';
 import { describe, it, expect } from 'vitest';
-import { computeUnifiedLayout, LANE_HEIGHT, type UnifiedLayoutInputs } from './track-layout';
+import {
+  computeUnifiedLayout,
+  RULER_HEIGHT,
+  LANE_HEIGHT,
+  type UnifiedLayoutInputs,
+} from './track-layout';
 import { TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX } from '../../../track-stack-layout-contract';
 import type { Genome, RenderState } from '../../../types';
 import type { OverlayTrack } from '../overlays/overlay-track';
@@ -65,6 +70,28 @@ describe('computeUnifiedLayout — reference envelope floor ', () => {
     expect(layout.totalHeight).toBeGreaterThanOrEqual(TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX);
   });
 
+  it.each([0, 5])(
+    'starts read tracks below the visible ruler with %i annotation lanes',
+    (lanes) => {
+      const input = inputs({
+        overlays: [annotationsOverlay],
+        annotationLanes: lanes,
+        cdsLanes: lanes,
+        pixelsPerBp: 8,
+        hasSequence: true,
+        trackStackEndReservePx: 32,
+      });
+      const legacy = computeUnifiedLayout(input);
+      const compact = computeUnifiedLayout({
+        ...input,
+        state: { ...input.state, sequencePresentation: { compactReference: true } },
+      });
+      expect(compact.totalHeight).toBeCloseTo(compact.rulerY + RULER_HEIGHT);
+      expect(compact.annotationHeight).toBe(legacy.annotationHeight);
+      expect(compact.cdsRegionHeight).toBe(legacy.cdsRegionHeight);
+      expect(compact.rulerY).toBeGreaterThanOrEqual(compact.revStrandBottom);
+    }
+  );
   it('keeps the stack at the top when a gutter is present and nothing sits above it', () => {
     const layout = computeUnifiedLayout(inputs({ trackStackEndReservePx: 32 }));
 

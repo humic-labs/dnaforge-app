@@ -1,5 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Container } from 'pixi.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Buffer as PixiBuffer, Container, Renderer } from 'pixi.js';
+import { SEQUENCE_FONT_FAMILY } from '@waypoint/platform';
+import { unpackBpCoordinate } from '../overview/bp-coordinate-packing';
 import type { TrackMountArgs, TrackPaintArgs } from './types';
 import type { SequenceReadTrackData } from './sequence-read-track-renderer';
 
@@ -316,6 +318,253 @@ describe('Sanger read paint ownership', () => {
       expect(hidden?.basesVisible ?? false).toBe(false);
     } finally {
       renderer.unmount(container);
+    }
+  });
+});
+
+describe('Sanger track geometry', () => {
+  beforeAll(async () => {
+    const atlas = await import('../tracks/retained-linear-nucleotide-layer');
+    const { Texture } = await import('pixi.js');
+    const glyph = {
+      localLeft: -3,
+      localTop: -7,
+      localRight: 3,
+      localBottom: 7,
+      uvLeft: 0,
+      uvTop: 0,
+      uvRight: 1,
+      uvBottom: 1,
+    };
+    vi.spyOn(atlas, 'createLinearNucleotideGlyphAtlas').mockImplementation(() => ({
+      source: Texture.WHITE.source,
+      fontFamily: SEQUENCE_FONT_FAMILY,
+      glyphs: new Map(Array.from('ACGTNacgtn-', (base) => [base, glyph])),
+      glyphCoordinateScale: 1,
+      glyphGeometryFontSizePx: 16,
+      atlasMeasurementFontSizePx: 16,
+      verticalMetrics: () => ({ top: -7, bottom: 7, strikeY: 0 }),
+      dispose() {},
+    }));
+  });
+  afterAll(() => {
+    vi.restoreAllMocks();
+  });
+  async function mounted(data: ReadData, length = 200) {
+    const { Mesh, RendererType } = await import('pixi.js');
+    const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
+    const chr = { ...chromosome, length };
+    const container = renderer.mount({ ...mountArgs, chromosome: chr });
+    const webgl = {
+      type: RendererType.WEBGL,
+      resolution: 2,
+      buffer: { updateBuffer: vi.fn() },
+      texture: { initSource: vi.fn() },
+    } as unknown as Renderer;
+    const args = paintArgs(container, data);
+    function paint(start: number, end: number, scale = 10, options: Partial<typeof args> = {}) {
+      renderer.paint({
+        ...args,
+        renderer: webgl,
+        chromosome: chr,
+        viewportBpRange: { start, end },
+        viewportWidthPx: (end - start) * scale,
+        pathMapper: {
+          ...args.pathMapper,
+          pixelsPerBp: scale,
+          sequenceVisible: scale >= 4,
+          bpLeftX: (bp) => (bp - start) * scale,
+        },
+        ...options,
+      });
+    }
+    function meshes(node: Container = container): InstanceType<typeof Mesh>[] {
+      return node.children.flatMap((child) => [
+        ...(child instanceof Mesh ? [child] : []),
+        ...meshes(child),
+      ]);
+    }
+    function bufferVersions() {
+      return new Map<PixiBuffer, number>(
+        meshes().flatMap(({ geometry }) =>
+          geometry.buffers.map((buffer) => [buffer, buffer._updateID] as const)
+        )
+      );
+    }
+    return {
+      renderer,
+      container,
+      args,
+      paint,
+      bufferVersions,
+      meshes,
+      geometryCounts() {
+        const d = renderer.getDiagnostics(container);
+        if (!d || !('waveformGeometryBuilds' in d)) throw new Error('Expected GPU read geometry');
+        return [
+          d.waveformGeometryBuilds,
+          d.waveformBufferUploads,
+          d.callGeometryBuilds,
+          d.callBufferUploads,
+        ];
+      },
+    };
+  }
+
+  it('keeps waveform and call buffers through horizontal pan, zoom, height changes and amplitude adjustment', async () => {
+    const data = { ...readData(), baseToColumn: [18, 19, 21, 23, 24, 25], gapped: true };
+    const f = await mounted(data);
+    try {
+      f.paint(14, 32);
+      const initial = f.bufferVersions();
+      expect(initial.size).toBeGreaterThan(0);
+      const counts = f.geometryCounts();
+      for (const count of counts) expect(count).toBeGreaterThan(0);
+      for (const [start, scale] of [
+        [14.5, 10],
+        [11.25, 10],
+        [16, 6],
+        [17, 2],
+        [17.5, 0.8],
+        [14.5, 9],
+        [14, 10],
+      ]) {
+        f.paint(start, start + 18, scale);
+        const waveform = f.meshes().find((mesh) => mesh.geometry.attributes.aSignal);
+        const camera = waveform?.shader?.resources.waveform.uniforms.uCamera;
+        expect(camera).toBeDefined();
+        const [chunk, delta, pixelsPerBp, offset] = camera;
+        expect((21 - unpackBpCoordinate(chunk, delta)) * pixelsPerBp + offset).toBeCloseTo(
+          (21 - start) * scale
+        );
+        const next = f.bufferVersions();
+        expect([...next.keys()]).toHaveLength(initial.size);
+        for (const [buffer, version] of initial) expect(next.get(buffer)).toBe(version);
+      }
+      const higher = { ...data, gain: 3 };
+      f.paint(14, 32, 10, { data: higher, layoutEntry: { ...f.args.layoutEntry, height: 200 } });
+      const changed = f.bufferVersions();
+      for (const [buffer, version] of initial) expect(changed.get(buffer)).toBe(version);
+      expect(f.geometryCounts()).toEqual(counts);
+      expect(f.renderer.getPaintReceipt(f.container, data)).toBeNull();
+      expect(f.renderer.getPaintReceipt(f.container, higher)?.traceVisible).toBe(true);
+    } finally {
+      f.renderer.unmount(f.container);
+    }
+  });
+
+  it('preserves measured peaks and alignment breaks when reducing a dense waveform', async () => {
+    const bases = 200;
+    const columns = Array.from({ length: bases }, (_, i) => (i < 100 ? i : i + 8));
+    const peaks = columns.map((_, i) => 4 + i * 12);
+    const channel = Array<number>(bases * 12).fill(2);
+    channel[peaks[39]] = 100;
+    channel[peaks[162]] = 91;
+    const data = {
+      ...readData(),
+      trace: {
+        ...readData().trace,
+        channels: { A: channel, C: [], G: [], T: [] },
+        peakPositions: peaks,
+        maxValue: 100,
+      },
+      sequence: 'A'.repeat(bases),
+      baseToColumn: columns,
+    };
+    const f = await mounted(data, 208);
+    try {
+      let fullCount = 0;
+      for (const scale of [16, 0.08]) {
+        f.paint(0, 208, scale);
+        const maxima = new Set<number>();
+        let count = 0;
+        for (const mesh of f.meshes().filter((m) => m.visible && m.geometry.attributes.aSignal)) {
+          const geom = mesh.geometry;
+          const range = geom.attributes.aRange;
+          const packed = geom.getBuffer('aRange').data as Float32Array;
+          const stride = range.stride! / Float32Array.BYTES_PER_ELEMENT;
+          for (let n = 0; n < geom.instanceCount; n++) {
+            const j = range.offset! / Float32Array.BYTES_PER_ELEMENT + n * stride;
+            const start = unpackBpCoordinate(packed[j], packed[j + 1]);
+            const end = start + packed[j + 2];
+            expect(
+              end <= 100.0001 || start >= 107.9999,
+              `Segment ${start}–${end} at ${scale} px/bp`
+            ).toBe(true);
+            if (packed[j + 3] > 0.9) maxima.add(Number(start.toFixed(3)));
+            if (packed[j + 4] > 0.9) maxima.add(Number(end.toFixed(3)));
+            count++;
+          }
+        }
+        expect([...maxima].sort((a, b) => a - b)).toEqual([39.5, 170.5]);
+        if (scale === 16) fullCount = count;
+        else expect(count).toBeLessThan(fullCount / 4);
+      }
+    } finally {
+      f.renderer.unmount(f.container);
+    }
+  });
+
+  it('updates geometry for replacement trace data and frees owned buffers on unmount', async () => {
+    const data = readData();
+    const f = await mounted(data);
+    try {
+      f.paint(0, 6);
+      const first = f.geometryCounts();
+      const replacement = {
+        ...readData(),
+        sequence: 'CTTGGA',
+        baseToColumn: [12, 13, 14, 16, 17, 18],
+      };
+      f.paint(12, 19, 10, { data: replacement });
+      expect(f.renderer.getPaintReceipt(f.container, data)).toBeNull();
+      expect(f.renderer.getPaintReceipt(f.container, replacement)).toMatchObject({
+        traceVisible: true,
+        basesVisible: true,
+      });
+      for (const [i, count] of f.geometryCounts().entries())
+        expect(count).toBeGreaterThan(first[i]);
+      const buffers = [...f.bufferVersions().keys()];
+      expect(buffers.length).toBeGreaterThan(0);
+      f.renderer.unmount(f.container);
+      expect(buffers.every((b) => b.destroyed)).toBe(true);
+    } finally {
+      if (!f.container.destroyed) f.renderer.unmount(f.container);
+    }
+  });
+
+  it('reports only visible peaks, quality bars and gap glyphs across the circular origin', async () => {
+    const data = {
+      ...readData(),
+      baseToColumn: [18, 19, 21, 25, 26, 27],
+      cycleLength: 20,
+      gapped: true,
+      deletionColumns: [3],
+    };
+    const f = await mounted(data, 20);
+    try {
+      for (const [start, end, trace, bases] of [
+        [0, 4, true, true],
+        [3, 4, false, true],
+        [10, 12, false, false],
+        [18, 20, true, true],
+      ] as const) {
+        f.paint(start, end);
+        const observed = f.renderer.getPaintReceipt(f.container, data);
+        expect(observed?.traceVisible ?? false).toBe(trace);
+        expect(observed?.basesVisible ?? false).toBe(bases);
+        expect(observed?.qualityVisible ?? false).toBe(trace);
+      }
+      f.paint(18, 20, 10, { contentClipTopPx: 110 });
+      expect(f.renderer.getPaintReceipt(f.container, data)).toMatchObject({
+        traceVisible: false,
+        basesVisible: true,
+        qualityVisible: true,
+      });
+      f.paint(18, 20, 10, { data: null });
+      expect(f.renderer.getPaintReceipt(f.container, data)).toBeNull();
+    } finally {
+      f.renderer.unmount(f.container);
     }
   });
 });

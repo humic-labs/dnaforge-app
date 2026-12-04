@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Genome } from '@waypoint/genome-renderer';
 import type { TraceData } from '@waypoint/sequence-utils';
+import { computePairwiseQueryId } from '../../alignment-manager/utils/hash';
 import { buildAlignedChromatogramOptions } from '../tracks/aligned-chromatogram';
 import { buildSequenceViewProjection } from '../view-state/sequence-view-projection';
 import { buildSharedAlignmentProjection } from './shared-alignment-projection';
@@ -59,6 +60,74 @@ describe('shared sequence/read scene', () => {
         baseToColumn: [0, 1, 2, 3],
       }),
     ]);
+  });
+
+  it('keeps consensus and both individual chromatograms in the same sample on one axis', () => {
+    const sample = { id: 'clone', label: 'My sample' };
+    const projection = buildSharedAlignmentProjection(
+      'ACGT',
+      ['f', 'r'].map((id) => ({
+        id,
+        label: id,
+        alignedReference: 'ACGT',
+        alignedQuery: 'ACGT',
+        sample,
+        sanger: { trace, sequence: 'ACGT', totalColumns: 4 },
+      }))
+    )!;
+    const scene = buildSharedSequenceReadScene({
+      documentId: 'doc',
+      genome: genome(),
+      alignmentLanes: projection.lanes,
+      coordinateSpace: projection.coordinateSpace,
+    });
+    expect(scene.lanes.filter((lane) => lane.kind === 'sanger')).toEqual(
+      ['f', 'r'].map((label) =>
+        expect.objectContaining({ sample, label, trace, baseToColumn: [0, 1, 2, 3] })
+      )
+    );
+    expect(scene.lanes[0]).toMatchObject({ sample, isConsensus: true, alignedQuery: 'ACGT' });
+  });
+
+  it('shows a packaged alignment source once and preserves independently attached files', async () => {
+    const originals = ['/source/left.ab1', '/source/right.ab1', '/source/other.ab1'];
+    const sessionId = 'alignment-1';
+    const sample = { id: 'clone', label: 'Clone 10' };
+    const laneOptions = { trace, sequence: 'ACGT', totalColumns: 4 };
+    const tracks = await Promise.all(
+      originals.map(async (path, i) => ({
+        id: await computePairwiseQueryId(sessionId, path),
+        queryPath: `/package/queries/${i}.ab1`,
+        label: `Read ${i}`,
+        sample: i < 2 ? sample : undefined,
+        sanger: laneOptions,
+        alignedReference: 'ACGT',
+        alignedQuery: 'ACGT',
+      }))
+    );
+    const projection = buildSharedAlignmentProjection('ACGT', tracks)!;
+    const attachedReads = [...originals, '/other/left.ab1'].map((path) => ({
+      id: path,
+      label: 'Same display name',
+      sourcePath: path,
+      laneOptions,
+    }));
+    const scene = buildSharedSequenceReadScene({
+      genome: genome(),
+      documentId: 'doc',
+      alignmentLanes: projection.lanes,
+      alignmentSources: { id: sessionId, tracks },
+      coordinateSpace: projection.coordinateSpace,
+      attachedReads,
+    });
+    expect(scene.lanes.filter((lane) => lane.kind === 'sanger').map((row) => row.label)).toEqual([
+      'Read 0',
+      'Read 1',
+      'Read 2',
+      'Same display name',
+    ]);
+    expect(scene.lanes.at(-1)?.id).toBe('sanger-attached-/other/left.ab1');
+    expect(attachedReads).toHaveLength(4);
   });
 
   it('retains source case when aligning against a normalized reference', () => {

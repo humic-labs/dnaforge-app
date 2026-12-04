@@ -18,7 +18,15 @@ export async function checkReadViewAutosave({ page, stage, workspace, receipt, r
     return openSequenceFile({ filePath: source, label: source.split('/').pop() });
   }, source);
   assert.ok(tabId, 'The original read must open');
+  const openGain = async () => {
+    const readRow = page
+      .locator('[data-track-gutter-row][data-track-row-kind="data"]:visible')
+      .first();
+    await readRow.hover();
+    await readRow.getByRole('button', { name: /^open settings for/i }).click();
+  };
   const gain = page.getByRole('slider', { name: /gain for/i }).first();
+  await openGain();
   await expect(gain).toBeVisible({ timeout: 60000 });
   assert.deepEqual(files(), []);
   await capture('01-opened-original');
@@ -65,6 +73,7 @@ export async function checkReadViewAutosave({ page, stage, workspace, receipt, r
     { tabId, path }
   );
   assert.ok(reopened);
+  await openGain();
   await expect(gain).toBeVisible({ timeout: 60000 });
   await expect(gain).toHaveAttribute(
     'aria-valuetext',

@@ -547,6 +547,24 @@ describe('setupInteraction selection clearing', () => {
     interaction.cleanup();
   });
 
+  it.each([0.03, 0.5, 3])(
+    'pans sequence tracks one screen pixel per wheel pixel at zoom %s',
+    (zoom) => {
+      const canvas = document.createElement('canvas');
+      document.body.appendChild(canvas);
+      const state = makeState({ zoom, sequencePresentation: { panInScreenPixels: true } });
+      const interaction = setupInteraction(canvas, state);
+      interaction.genomeCircular = false;
+      for (const deltaX of [96, -96]) {
+        const before = state.viewOffset;
+        wheel(canvas, 0, { deltaX });
+        interaction.flushInteraction();
+        expect((state.viewOffset - before) * state.width * zoom).toBeCloseTo(deltaX);
+      }
+      interaction.cleanup();
+    }
+  );
+
   it('emits camera changes only when user wheel scroll is flushed', () => {
     const canvas = document.createElement('canvas');
     document.body.appendChild(canvas);

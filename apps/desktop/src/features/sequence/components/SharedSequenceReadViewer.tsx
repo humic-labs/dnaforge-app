@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import { MenuNativeSelect, SequenceContextMenu } from '@waypoint/ui-components';
 import { formatShortcut } from '@waypoint/ui-components/keyboard';
 import { matchesAppShortcut, shortcutChord } from '../../../keyboard/shortcutRegistry';
@@ -51,11 +52,13 @@ import {
 } from '@waypoint/genome-renderer';
 import { Button } from '../../../components/ui';
 import { useDarkMode } from '../../../shared/context/DarkModeContext';
-import { useAttachedReadsStore } from '../tracks/attached-reads-store';
+import { useAttachedReadsStore, type AttachedRead } from '../tracks/attached-reads-store';
 import { getTraceData } from '../../trace/public';
 import type { SequenceViewProjection } from '../view-state/sequence-view-projection';
 import {
   buildSharedSequenceReadScene,
+  independentReadAttachments,
+  type AlignmentReadSources,
   type SharedAlignmentLane,
   type SharedSequenceReadLane,
   type SharedSequenceReadScene,
@@ -106,12 +109,14 @@ import {
 import type { SangerReadViewportKind } from '../../../shared/sanger-read-telemetry-vocab';
 
 interface SharedSequenceReadViewerProps {
+  readonly isSavedSequenceView?: boolean;
   readonly sequence: AnnotatedSequence;
   readonly plasmid: ParsedPlasmid;
   readonly viewProjection?: SequenceViewProjection;
   readonly rawPeakPositions?: readonly number[];
   readonly coordinateSpace?: CoordinateSpace;
   readonly alignmentLanes?: ReadonlyArray<SharedAlignmentLane>;
+  readonly alignmentSources?: AlignmentReadSources;
   readonly comparison?: SequenceComparisonInput;
   readonly searchMatches?: readonly SearchMatch[];
   readonly comparisonDataColors?: readonly ResolvedDataColor<SequenceComparisonColorTarget>[];
@@ -167,7 +172,7 @@ function sceneFor(
   alignmentLanes: ReadonlyArray<SharedAlignmentLane> | undefined,
   viewProjection: SequenceViewProjection | undefined,
   rawPeakPositions: readonly number[] | undefined,
-  attachedReads: ReturnType<typeof useAttachedReadsStore.getState>['attachedBySequenceId'][string]
+  attachedReads: readonly AttachedRead[]
 ): { scene: SharedSequenceReadScene; error: null } | { scene: null; error: string } {
   try {
     const directTrace = getTraceData(sequence);
@@ -201,12 +206,14 @@ function sceneFor(
 }
 
 export function SharedSequenceReadViewer({
+  isSavedSequenceView,
   sequence,
   plasmid,
   rawPeakPositions,
   viewProjection,
   coordinateSpace,
   alignmentLanes,
+  alignmentSources,
   comparison,
   comparisonDataColors,
   sangerGains,
@@ -247,9 +254,21 @@ export function SharedSequenceReadViewer({
   const colorOwnerId = comparison?.id ?? `${sequence.id}:alignment`;
   const comparisonColors =
     colorState.id === colorOwnerId ? colorState.colors : DEFAULT_COMPARISON_COLORS;
-  const attachedReads = useAttachedReadsStore(
-    (state) => state.attachedBySequenceId[attachmentOwnerId ?? sequence.id] ?? EMPTY_READS
-  );
+  const owner = attachmentOwnerId ?? sequence.id;
+  const sources = coordinateSpace?.mode === 'gapped' ? alignmentSources : undefined;
+  const selectReads = useMemo(() => {
+    let previous: readonly AttachedRead[] | undefined;
+    let visible: readonly AttachedRead[] = EMPTY_READS;
+    return (state: ReturnType<typeof useAttachedReadsStore.getState>) => {
+      const reads = state.attachedBySequenceId[owner] ?? EMPTY_READS;
+      if (previous !== reads) {
+        visible = independentReadAttachments(reads, sources);
+        previous = reads;
+      }
+      return visible;
+    };
+  }, [owner, sources]);
+  const attachedReads = useAttachedReadsStore(useShallow(selectReads));
   const {
     scene: sourceScene,
     error,
@@ -303,10 +322,12 @@ export function SharedSequenceReadViewer({
       color: (resolved) => resolved.color,
     });
   }, [baseComparison, comparisonColors, comparisonDataColors]);
+  const referenceAlignment = !comparison && (isSavedSequenceView || alignmentSources !== undefined);
   const fileAlignmentData = useMemo(() => {
     if (
       !sourceScene ||
       comparison ||
+      referenceAlignment ||
       coordinateSpace?.mode !== 'gapped' ||
       (alignmentLanes?.length ?? 1) > 1
     )
@@ -318,7 +339,7 @@ export function SharedSequenceReadViewer({
       ...annotationDnaData(feature, reference, query),
     }));
     return { scene: sourceScene, records, changes: alignmentColumnChanges(reference, query) };
-  }, [sourceScene, comparison, coordinateSpace, alignmentLanes]);
+  }, [sourceScene, comparison, referenceAlignment, coordinateSpace, alignmentLanes]);
   const fileAlignment = useMemo(() => {
     if (!fileAlignmentData) return null;
     const appearance = {
@@ -364,7 +385,7 @@ export function SharedSequenceReadViewer({
       );
       return { ...inherited, genome: { ...comparison.after, features: inherited.genome.features } };
     }
-    if (!comparison && coordinateSpace?.mode === 'gapped') {
+    if (!referenceAlignment && !comparison && coordinateSpace?.mode === 'gapped') {
       return buildAlignmentCodingProjection(
         biologicalGenome,
         sourceScene.coordinateSpace ?? coordinateSpace,
@@ -372,9 +393,21 @@ export function SharedSequenceReadViewer({
       );
     }
     return { genome: biologicalGenome, axis: sourceScene.axis };
-  }, [sourceScene, comparison, baseComparison, coordinateSpace, biologicalGenome]);
+  }, [
+    sourceScene,
+    comparison,
+    referenceAlignment,
+    baseComparison,
+    coordinateSpace,
+    biologicalGenome,
+  ]);
   const cdsModel = useMemo(() => {
-    if (!sourceScene || !codingProjection || (!comparison && coordinateSpace?.mode !== 'gapped'))
+    if (
+      referenceAlignment ||
+      !sourceScene ||
+      !codingProjection ||
+      (!comparison && coordinateSpace?.mode !== 'gapped')
+    )
       return null;
     const reference = baseComparison
       ? { genome: baseComparison.referenceCodingGenome, axis: baseComparison.beforeAxis }
@@ -383,6 +416,7 @@ export function SharedSequenceReadViewer({
   }, [
     sourceScene,
     codingProjection,
+    referenceAlignment,
     comparison,
     coordinateSpace,
     baseComparison,
@@ -460,7 +494,9 @@ export function SharedSequenceReadViewer({
     if (!scene || !codingProjection) return undefined;
     const alignedQuery =
       comparison?.oldGapped ??
-      (coordinateSpace?.mode === 'gapped' && (alignmentLanes?.length ?? 1) <= 1
+      (!referenceAlignment &&
+      coordinateSpace?.mode === 'gapped' &&
+      (alignmentLanes?.length ?? 1) <= 1
         ? (sourceScene?.coordinateSpace ?? coordinateSpace).alignedQuery
         : undefined);
     return {
@@ -485,7 +521,9 @@ export function SharedSequenceReadViewer({
               columnToBio: scene.axis.columnToBio,
             }
           : undefined,
-      showReverseComplement: !hideReverseComplement && !coordinateSpace && !comparison,
+      compactReference: !comparison,
+      panInScreenPixels: !comparison,
+      showReverseComplement: !hideReverseComplement && !comparison,
       alignedQuery,
       referenceRow: fileAlignment ? 'forward' : 'secondary',
       nucleotideChanges: (nativeComparison ?? fileAlignment)?.nucleotideChanges,
@@ -506,6 +544,7 @@ export function SharedSequenceReadViewer({
     nativeComparison,
     baseComparison,
     fileAlignment,
+    referenceAlignment,
     coordinateSpace,
     alignmentLanes,
     codingProjection,
@@ -958,15 +997,19 @@ export function SharedSequenceReadViewer({
         : storedLayout,
     [storedLayout, preview]
   );
-  const bindReadTracks = useMemo(createReadTrackBindingFactory, []);
+  const readLabelPlacement = comparison ? 'canvas' : 'gutter';
+  const bindReadTracks = useMemo(
+    () => createReadTrackBindingFactory(readLabelPlacement),
+    [readLabelPlacement]
+  );
   const readBindings = useMemo(
     () => bindReadTracks(trackLanes, sequence.id, layout),
     [bindReadTracks, trackLanes, sequence.id, layout]
   );
   const bindGroupHeaders = useMemo(createGroupHeaderBindings, []);
   const headerBindings = useMemo(
-    () => bindGroupHeaders(layout.rows, sequence.id),
-    [bindGroupHeaders, layout.rows, sequence.id]
+    () => bindGroupHeaders(layout, sequence.id),
+    [bindGroupHeaders, layout, sequence.id]
   );
   const trackBindings = useMemo(
     () => [...headerBindings, ...readBindings],

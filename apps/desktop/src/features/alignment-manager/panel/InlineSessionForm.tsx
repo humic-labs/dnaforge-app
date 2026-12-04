@@ -1,6 +1,7 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useId, useState } from 'react';
-import type { SessionMode } from '../types';
+import { SampleFields, assignSamples } from './SampleFields';
+import type { AlignmentSample, SessionMode } from '../types';
 
 export interface PendingFile {
   path: string;
@@ -11,7 +12,12 @@ interface InlineSessionFormProps {
   files: PendingFile[];
   referenceName: string;
   onCancel: () => void;
-  onSubmit: (name: string, mode: SessionMode, paths: string[]) => Promise<void> | void;
+  onSubmit: (
+    name: string,
+    mode: SessionMode,
+    paths: string[],
+    samples?: ReadonlyMap<string, AlignmentSample>
+  ) => Promise<void> | void;
   onAddFiles?: () => void;
 }
 
@@ -25,11 +31,14 @@ export function InlineSessionForm({
   const sessionNameId = useId();
   const defaultName = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} ${referenceName}`;
   const [name, setName] = useState('');
-  const [mode, setMode] = useState<SessionMode>('one-per-clone');
+  const [editingSamples, setEditingSamples] = useState(false);
+  const [labels, setLabels] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const selectedFiles = files.filter((file) => !excluded.has(file.path));
+
+  const reads = files.map((file) => ({ id: file.path, label: file.name }));
 
   const handleSubmit = async () => {
     const finalName = name.trim() || defaultName;
@@ -38,8 +47,14 @@ export function InlineSessionForm({
     try {
       await onSubmit(
         finalName,
-        mode,
-        selectedFiles.map((file) => file.path)
+        'one-per-clone',
+        selectedFiles.map((file) => file.path),
+        editingSamples
+          ? assignSamples(
+              reads.filter((read) => !excluded.has(read.id)),
+              labels
+            )
+          : undefined
       );
     } catch (err) {
       setError(toUserMessage(err, 'failure.failed-to-create-session'));
@@ -108,62 +123,39 @@ export function InlineSessionForm({
           )}
         </div>
         <div className="max-h-24 overflow-y-auto text-xs text-fg-muted bg-bg rounded border border-border p-2">
-          {files.map((file) => (
-            <label key={file.path} className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={!excluded.has(file.path)}
-                disabled={isSubmitting}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-                  setExcluded((previous) => {
-                    const next = new Set(previous);
-                    if (checked) next.delete(file.path);
-                    else next.add(file.path);
-                    return next;
-                  });
-                }}
-              />
-              {file.name}
-            </label>
-          ))}
+          <SampleFields
+            reads={reads}
+            labels={labels}
+            onChange={setLabels}
+            showNames={editingSamples}
+            excluded={excluded}
+            disabled={isSubmitting}
+            onInclude={(id, checked) =>
+              setExcluded((previous) => {
+                const next = new Set(previous);
+                if (checked) next.delete(id);
+                else next.add(id);
+                return next;
+              })
+            }
+          />
         </div>
       </div>
 
       {}
-      <div className="mb-4">
-        <label className="block text-xs text-fg-muted mb-2">Session mode</label>
-        <div className="space-y-2">
-          <label className="flex items-start gap-2 cursor-pointer">
-            <input
-              type="radio"
-              name="mode"
-              checked={mode === 'one-per-clone'}
-              onChange={() => setMode('one-per-clone')}
-              className="mt-0.5"
-            />
-            <div>
-              <div className="text-sm text-fg">1 clone per sequence</div>
-              <div className="text-xs text-fg-muted">Compare independent clones</div>
-            </div>
-          </label>
-          <label className="flex items-start gap-2 cursor-pointer">
-            <input
-              type="radio"
-              name="mode"
-              checked={mode === 'multi-per-clone'}
-              onChange={() => setMode('multi-per-clone')}
-              className="mt-0.5"
-            />
-            <div>
-              <div className="text-sm text-fg">Multiple sequences per clone</div>
-              <div className="text-xs text-fg-muted">Build consensus from multiple reads</div>
-            </div>
-          </label>
+      {files.length > 1 && (
+        <div className="mb-4">
+          <button
+            type="button"
+            className="mb-2 rounded bg-bg-subtle px-2 py-1 text-xs"
+            aria-expanded={editingSamples}
+            onClick={() => setEditingSamples(!editingSamples)}
+          >
+            {editingSamples ? 'Keep reads separate' : 'Group reads by sample'}
+          </button>
         </div>
-      </div>
+      )}
 
-      {}
       <div className="flex justify-end gap-2">
         <button
           onClick={onCancel}

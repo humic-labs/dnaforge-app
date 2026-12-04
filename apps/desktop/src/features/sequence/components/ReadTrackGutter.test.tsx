@@ -46,6 +46,7 @@ function setupMap() {
         overlayLayout: { offset: 0, totalHeight: 48 },
         trackScreenBounds: {
           'sanger-direct-current': { topPx: 48, heightPx: 138 },
+          'alignment-consensus-clone': { topPx: 170, heightPx: 32 },
           'sanger-attached-read': { topPx: top, heightPx: 138 },
         },
       }),
@@ -67,7 +68,7 @@ function setupMap() {
   };
 }
 
-it('positions the gain control on its rendered track and changes only that read', () => {
+it('opens gain in the settings for its rendered track and changes only that read', () => {
   const { map, move } = setupMap();
   const update = vi.fn();
   render(
@@ -80,9 +81,12 @@ it('positions the gain control on its rendered track and changes only that read'
       onCommand={update}
     />
   );
-  const attached = screen.getByRole('slider', { name: 'Trace gain for Attached' });
+  expect(screen.queryByRole('slider')).toBeNull();
+  const settings = screen.getByRole('button', { name: 'Open settings for Attached' });
+  fireEvent.click(settings);
+  const attached = screen.getByRole('slider', { name: 'Gain for Attached' });
   expect(attached).toHaveAttribute('aria-valuetext', '4×');
-  const row = attached.closest('[data-track-gutter-row]');
+  const row = settings.closest('[data-track-gutter-row]');
   expect(row).toHaveStyle({ top: '200px' });
   act(() => move(140));
   expect(row).toHaveStyle({ top: '140px' });
@@ -100,7 +104,8 @@ it('positions the gain control on its rendered track and changes only that read'
     key: 'gain',
     value: 1,
   });
-  expect(screen.getByRole('slider', { name: 'Trace gain for Source' })).toHaveAttribute(
+  fireEvent.click(screen.getByRole('button', { name: 'Open settings for Source' }));
+  expect(screen.getByRole('slider', { name: 'Gain for Source' })).toHaveAttribute(
     'aria-valuetext',
     '2×'
   );
@@ -132,7 +137,9 @@ it('attaches to the renderer mounted by the adjacent canvas', () => {
   }
   render(<Viewer />);
   expect(
-    screen.getByRole('slider', { name: 'Trace gain for Source' }).closest('[data-track-gutter-row]')
+    screen
+      .getByRole('button', { name: 'Open settings for Source' })
+      .closest('[data-track-gutter-row]')
   ).toHaveStyle({ top: '48px' });
 });
 
@@ -183,7 +190,8 @@ it('previews a gain drag and commits its final value once', () => {
       onPreviewCommand={preview}
     />
   );
-  const gain = screen.getByRole('slider', { name: 'Trace gain for Attached' });
+  fireEvent.click(screen.getByRole('button', { name: 'Open settings for Attached' }));
+  const gain = screen.getByRole('slider', { name: 'Gain for Attached' });
   fireEvent.pointerDown(gain, { pointerId: 1 });
   fireEvent.change(gain, { target: { value: '2.5' } });
   fireEvent.change(gain, { target: { value: '3' } });
@@ -193,4 +201,39 @@ it('previews a gain drag and commits its final value once', () => {
   fireEvent.pointerUp(gain, { pointerId: 1 });
   expect(commit).toHaveBeenCalledTimes(1);
   expect(commit).toHaveBeenCalledWith(last);
+});
+
+it('places the sample name on its consensus band and routes its settings to that consensus', () => {
+  const { map } = setupMap();
+  const sample = { id: 'clone', label: 'Clone 10' };
+  const consensus = {
+    id: 'alignment-consensus-clone',
+    label: 'Consensus',
+    kind: 'alignment' as const,
+    alignedReference: 'A',
+    alignedQuery: 'A',
+    isConsensus: true as const,
+    sample,
+  };
+  const lanes = [consensus, { ...read('sanger-attached-read', 'Forward'), sample }];
+  const layout = resolveReadTrackLayout(lanes);
+  const onCommand = vi.fn();
+  render(
+    <ReadTrackGutter
+      mapRef={{ current: map }}
+      referenceLabel="Reference"
+      rendererEpoch={1}
+      bindings={createReadTrackBindingFactory()(lanes, 'ref', layout)}
+      layout={layout}
+      onCommand={onCommand}
+    />
+  );
+  const group = screen
+    .getByRole('button', { name: 'Move Clone 10' })
+    .closest('[data-track-gutter-row]');
+  expect(group).toHaveStyle({ top: '170px', height: '32px' });
+  expect(screen.queryByText('Consensus')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Open settings for Clone 10' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' }));
+  expect(onCommand).toHaveBeenCalledWith({ type: 'visibility', id: consensus.id, visible: false });
 });

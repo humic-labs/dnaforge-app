@@ -72,6 +72,7 @@ export interface TrackPresentationMetadata {
 export interface TrackPresentationDrag {
   readonly trackId: string;
   readonly topPx: number;
+  readonly memberOffsets?: ReadonlyMap<string, number>;
 }
 
 export interface Track extends TrackPresentationMetadata {

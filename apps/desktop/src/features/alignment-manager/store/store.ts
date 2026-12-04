@@ -1,3 +1,4 @@
+import type { AlignmentSample } from '../../../shared/alignment-sample';
 import { withUserMessage, userMessage } from '@waypoint/user-messages';
 import { create } from 'zustand';
 import { persist, subscribeWithSelector } from 'zustand/middleware';
@@ -133,12 +134,14 @@ interface VerificationStoreActions {
   runSessionAlignments: (
     documentId: string,
     sessionId: string,
-    queryPaths: string[]
+    queryPaths: string[],
+    samples?: ReadonlyMap<string, AlignmentSample>
   ) => Promise<void>;
   prepareSessionAlignments: (
     documentId: string,
     sessionId: string,
-    queryPaths: string[]
+    queryPaths: string[],
+    samples?: ReadonlyMap<string, AlignmentSample>
   ) => Promise<PairwiseSessionAlignmentRequest>;
   adoptSessionAlignmentOperation: (
     documentId: string,
@@ -148,6 +151,11 @@ interface VerificationStoreActions {
   ) => Promise<void>;
   enrichSessionMutations: (documentId: string, sessionId: string) => Promise<void>;
   addTrackToSession: (documentId: string, sessionId: string, track: VerificationTrack) => void;
+  setTrackSamples: (
+    documentId: string,
+    sessionId: string,
+    samples: ReadonlyMap<string, AlignmentSample>
+  ) => Promise<void>;
   updateTrack: (
     documentId: string,
     sessionId: string,
@@ -398,6 +406,7 @@ async function readRetainedProducerResult(
 function evidenceTrackState(track: VerificationTrack): SequenceEvidenceTrackState {
   return {
     queryId: track.id,
+    ...(track.sample ? { sample: track.sample } : {}),
     label: track.label,
     alignment: track.alignment,
     mutations: track.mutations,
@@ -606,7 +615,8 @@ export const useVerificationStore = create<VerificationStore>()(
         prepareSessionAlignments: async (
           documentId: string,
           sessionId: string,
-          queryPaths: string[]
+          queryPaths: string[],
+          samples?: ReadonlyMap<string, AlignmentSample>
         ): Promise<PairwiseSessionAlignmentRequest> => {
           const sourcePath = requireReferenceSourcePath(get(), documentId);
           debugLog(
@@ -681,6 +691,7 @@ export const useVerificationStore = create<VerificationStore>()(
               const queryFingerprint =
                 (await fingerprintAlignmentQuery(resolvedPath)) ?? existingTrack?.queryFingerprint;
               return {
+                sample: samples?.get(requestedQueryPath) ?? existingTrack?.sample,
                 id: existingTrack?.id ?? (await computePairwiseQueryId(sessionId, queryPath)),
                 queryPath,
                 label: existingTrack?.label ?? filename.replace(/\.[^.]+$/, ''),
@@ -705,7 +716,8 @@ export const useVerificationStore = create<VerificationStore>()(
                     createdAt: currentSession.createdAt,
                   },
                   runId: evidenceRunId,
-                  queries: queryDescriptors.map(({ id, label, resolvedPath }) => ({
+                  queries: queryDescriptors.map(({ id, label, resolvedPath, sample }) => ({
+                    ...(sample ? { sample } : {}),
                     id,
                     label,
                     path: resolvedPath,
@@ -775,7 +787,8 @@ export const useVerificationStore = create<VerificationStore>()(
             throw error;
           }
 
-          const plans = queryPlans.map(({ id, queryPath, label, queryFingerprint }) => ({
+          const plans = queryPlans.map(({ id, queryPath, label, queryFingerprint, sample }) => ({
+            ...(sample ? { sample } : {}),
             id,
             queryPath: prepared?.attachedQueryPaths?.[id] ?? queryPath,
             label,
@@ -829,7 +842,7 @@ export const useVerificationStore = create<VerificationStore>()(
           };
         },
 
-        runSessionAlignments: async (documentId, sessionId, queryPaths): Promise<void> =>
+        runSessionAlignments: async (documentId, sessionId, queryPaths, samples): Promise<void> =>
           runOneSessionOperation(documentId, sessionId, async () => {
             const receipt = beginWorkflowAction({ workflow: 'alignment', action: 'compute' });
             let prepared = false;
@@ -846,7 +859,12 @@ export const useVerificationStore = create<VerificationStore>()(
               };
             };
             try {
-              const input = await get().prepareSessionAlignments(documentId, sessionId, queryPaths);
+              const input = await get().prepareSessionAlignments(
+                documentId,
+                sessionId,
+                queryPaths,
+                samples
+              );
               prepared = true;
               try {
                 const sourcePath = requireReferenceSourcePath(get(), documentId);
@@ -1072,7 +1090,8 @@ export const useVerificationStore = create<VerificationStore>()(
                 status: 'active',
                 testedReference,
                 ...(evidenceRunId ? { evidenceRunId } : {}),
-                queries: queryPlans.map(({ id, queryPath, label, queryFingerprint }) => ({
+                queries: queryPlans.map(({ id, queryPath, label, queryFingerprint, sample }) => ({
+                  ...(sample ? { sample } : {}),
                   id,
                   queryPath,
                   label,
@@ -1350,6 +1369,7 @@ export const useVerificationStore = create<VerificationStore>()(
                 return mutation;
               });
               const replacement = {
+                ...(query.sample ? { sample: query.sample } : {}),
                 queryPath: query.queryPath,
                 ...(query.queryFingerprint ? { queryFingerprint: query.queryFingerprint } : {}),
                 alignment: {
@@ -1831,6 +1851,29 @@ export const useVerificationStore = create<VerificationStore>()(
               },
             };
           });
+        },
+
+        setTrackSamples: async (documentId, sessionId, samples) => {
+          set((state) => {
+            const reference = state.verificationState[documentId];
+            const session = reference?.sessions.find((s) => s.id === sessionId);
+            if (!session || session.archived || session.alignmentOperation?.status === 'active')
+              throw new Error('This alignment is unavailable for editing.');
+            const tracks = session.tracks.map((track) => ({
+              ...track,
+              sample: samples.get(track.id),
+            }));
+            const sessions = reference.sessions.map((s) =>
+              s.id === sessionId ? { ...s, tracks } : s
+            );
+            return {
+              verificationState: {
+                ...state.verificationState,
+                [documentId]: { ...reference, sessions },
+              },
+            };
+          });
+          await get().saveSidecar(documentId, { preserveStaleChecksum: true, throwOnError: true });
         },
 
         updateTrack: (

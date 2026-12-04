@@ -16,7 +16,10 @@ import {
 } from 'react';
 
 import type { TrackPresentationDrag } from '@waypoint/genome-renderer/pure';
-import { UI_TRACK_GUTTER_BACKGROUND_CLASS, UI_READ_TRACK_GUTTER_CLASS } from '../../../components/ui/styles';
+import {
+  UI_TRACK_GUTTER_BACKGROUND_CLASS,
+  UI_READ_TRACK_GUTTER_CLASS,
+} from '../../../components/ui/styles';
 import { cn } from '../../../shared/lib/cn';
 import { Tooltip } from '../../../shared/components/Tooltip';
 import { safeFocus } from '../../../shared/utils/safeFocus';
@@ -81,6 +84,7 @@ export interface TrackGutterProps {
   } | null;
   referenceControls?: ReactNode;
   renderDataControls?: (row: GutterRow, settingsExpanded: boolean) => ReactNode;
+  hasDataSettings?: (row: GutterRow) => boolean;
   dataRowTone?: (row: GutterRow) => TrackGutterDataTone;
   onVerticalScroll?: (deltaYPx: number) => void;
   scrollLayerRef?: Ref<HTMLDivElement>;
@@ -385,11 +389,13 @@ function TrackHeightResizeHandle({
 
 function TrackDragHandle({
   row,
+  label,
   onMoveUp,
   onMoveDown,
   onPointerDown,
 }: {
   row: GutterRow;
+  label?: ReactNode;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void;
@@ -410,22 +416,29 @@ function TrackDragHandle({
           onMoveDown();
         }
       }}
-      className="flex h-6 w-5 shrink-0 cursor-grab items-center justify-center rounded text-fg-subtle outline-none wp-interactive active:cursor-grabbing"
+      className={cn(
+        'cursor-grab rounded outline-none focus-visible:ring-1 focus-visible:ring-accent active:cursor-grabbing',
+        label
+          ? 'block w-full min-w-0 text-left'
+          : 'wp-interactive flex h-6 w-5 shrink-0 items-center justify-center text-fg-subtle'
+      )}
     >
-      <svg
-        aria-hidden
-        data-testid={`track-gutter-drag-grip-${row.id}`}
-        className="h-[18px] w-3"
-        viewBox="0 0 12 18"
-        fill="currentColor"
-      >
-        <circle cx="3" cy="3" r="1.25" />
-        <circle cx="9" cy="3" r="1.25" />
-        <circle cx="3" cy="9" r="1.25" />
-        <circle cx="9" cy="9" r="1.25" />
-        <circle cx="3" cy="15" r="1.25" />
-        <circle cx="9" cy="15" r="1.25" />
-      </svg>
+      {label ?? (
+        <svg
+          aria-hidden
+          data-testid={`track-gutter-drag-grip-${row.id}`}
+          className="h-[18px] w-3"
+          viewBox="0 0 12 18"
+          fill="currentColor"
+        >
+          <circle cx="3" cy="3" r="1.25" />
+          <circle cx="9" cy="3" r="1.25" />
+          <circle cx="3" cy="9" r="1.25" />
+          <circle cx="9" cy="9" r="1.25" />
+          <circle cx="3" cy="15" r="1.25" />
+          <circle cx="9" cy="15" r="1.25" />
+        </svg>
+      )}
     </button>
   );
 }
@@ -444,6 +457,7 @@ function RowBody({
   renderDataControls,
   dataRowTone,
   dragHandle,
+  readLayout,
   dataSettingsExpanded,
   onToggleDataSettings,
   settingsButtonRef,
@@ -467,7 +481,8 @@ function RowBody({
   referenceControls?: ReactNode;
   renderDataControls?: (row: GutterRow, settingsExpanded: boolean) => ReactNode;
   dataRowTone?: (row: GutterRow) => TrackGutterDataTone;
-  dragHandle?: ReactNode;
+  dragHandle?: (label?: ReactNode) => ReactNode;
+  readLayout?: boolean;
   dataSettingsExpanded?: boolean;
   onToggleDataSettings?: () => void;
   settingsButtonRef?: Ref<HTMLButtonElement>;
@@ -505,6 +520,19 @@ function RowBody({
       className={`h-2 w-2 shrink-0 rounded-full ${dotColorClass(row, rowTone)} ${row.visible ? '' : 'opacity-30'}`}
     />
   ) : null;
+  const nameText = (
+    <span
+      ref={nameRef}
+      tabIndex={readLayout && row.reorderable && dragHandle ? undefined : 0}
+      data-testid={`track-gutter-name-${row.id}`}
+      data-name-layout={wrappedDataName ? 'wrapped' : 'single-line'}
+      className={`block min-w-0 flex-1 text-[12px] leading-[1.25] ${row.kind === 'group' ? 'font-semibold' : 'font-medium'} ${
+        wrappedDataName ? 'h-full overflow-hidden whitespace-normal break-words' : 'truncate'
+      } ${row.visible ? 'text-fg' : 'text-fg-muted opacity-60'}`}
+    >
+      {row.label}
+    </span>
+  );
   const nameControl = (
     <Tooltip
       content={row.label}
@@ -520,17 +548,7 @@ function RowBody({
       }}
       className={`min-w-0 flex-1 ${wrappedDataName ? 'h-full w-full overflow-hidden' : ''}`}
     >
-      <span
-        ref={nameRef}
-        tabIndex={0}
-        data-testid={`track-gutter-name-${row.id}`}
-        data-name-layout={wrappedDataName ? 'wrapped' : 'single-line'}
-        className={`block min-w-0 flex-1 text-[12px] font-medium leading-[1.25] ${
-          wrappedDataName ? 'h-full overflow-hidden whitespace-normal break-words' : 'truncate'
-        } ${row.visible ? 'text-fg' : 'text-fg-muted opacity-60'}`}
-      >
-        {row.label}
-      </span>
+      {readLayout ? (dragHandle?.(nameText) ?? nameText) : nameText}
     </Tooltip>
   );
   const settingsControl =
@@ -543,7 +561,7 @@ function RowBody({
         aria-label={`${dataSettingsExpanded ? 'Close' : 'Open'} settings for ${row.label}`}
         aria-expanded={dataSettingsExpanded === true}
         aria-controls={dataSettingsExpanded ? `track-gutter-settings-panel-${row.id}` : undefined}
-        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle outline-none transition-colors wp-interactive ${
+        className={`track-gutter-action flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent wp-interactive ${
           dataSettingsExpanded ? 'bg-bg-muted text-fg' : ''
         }`}
       >
@@ -564,7 +582,13 @@ function RowBody({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
-      {wrappedDataName ? (
+      {readLayout ? (
+        <div className="flex min-w-0 items-start gap-1.5">
+          {statusDot}
+          {nameControl}
+          {settingsControl}
+        </div>
+      ) : wrappedDataName ? (
         <>
           <div
             data-testid={`track-gutter-actions-${row.id}`}
@@ -572,14 +596,14 @@ function RowBody({
             className="flex h-6 min-w-0 flex-none items-center gap-1.5"
           >
             <span className="flex min-w-0 items-center gap-1.5">
-              {dragHandle}
+              {dragHandle?.()}
               {visibilityControl}
               {statusDot}
             </span>
             <span className="min-w-0 flex-1" />
             <span
               data-testid={`track-gutter-action-cluster-${row.id}`}
-              className="flex h-6 shrink-0 items-center overflow-hidden rounded-md bg-bg/70 shadow-sm ring-1 ring-inset ring-border/60"
+              className="track-gutter-action flex h-6 shrink-0 items-center"
             >
               {settingsControl}
               {removeControl}
@@ -589,7 +613,7 @@ function RowBody({
         </>
       ) : (
         <div className="flex min-w-0 items-center gap-1.5">
-          {dragHandle}
+          {dragHandle?.()}
           <span className="flex shrink-0">{visibilityControl}</span>
           <span className="flex shrink-0">{statusDot}</span>
           {nameControl}
@@ -914,6 +938,7 @@ export function TrackGutter({
   visibleAnnotationSearchFocus,
   referenceControls,
   renderDataControls,
+  hasDataSettings,
   dataRowTone,
   onVerticalScroll,
   scrollLayerRef,
@@ -1023,7 +1048,7 @@ export function TrackGutter({
         ? (previewPositions.get(entry.row.trackId) ?? entry.top)
         : entry.top,
   }));
-  const dragHandleFor = (row: GutterRow): ReactNode => {
+  const dragHandleFor = (row: GutterRow, label?: ReactNode): ReactNode => {
     if (
       (!onMoveDataRow && !onCommitDataRowOrder) ||
       (row.kind !== 'data' && row.kind !== 'group') ||
@@ -1033,14 +1058,16 @@ export function TrackGutter({
       return null;
     }
     const trackId = row.trackId;
-    const candidates =
-      row.kind === 'group' ? movableRows.filter((peer) => !peer.groupId) : movableRows;
+    const candidates = movableRows.filter(
+      (peer) => row.reorderScope === peer.reorderScope && (row.kind !== 'group' || !peer.groupId)
+    );
     const index = candidates.findIndex((candidate) => candidate.trackId === trackId);
     const previous = index > 0 ? candidates[index - 1] : null;
     const next = index >= 0 && index < candidates.length - 1 ? candidates[index + 1] : null;
     return (
       <TrackDragHandle
         row={row}
+        label={label}
         onMoveUp={
           previous && onMoveDataRow
             ? () => onMoveDataRow(trackId, previous.trackId, 'before')
@@ -1067,28 +1094,62 @@ export function TrackGutter({
           const elements = Array.from(
             gutter.querySelectorAll<HTMLElement>('[data-track-gutter-row]')
           );
+          const elementsByTestId = new Map(elements.map((el) => [el.dataset.testid, el]));
+          const rowRects = new Map(
+            rows.flatMap((entry) => {
+              const element = elementsByTestId.get(`track-gutter-row-${entry.id}`);
+              return entry.trackId && entry.visible && element
+                ? [[entry.trackId, element.getBoundingClientRect()] as const]
+                : [];
+            })
+          );
+          const memberRects = (group: GutterRow) =>
+            rows.flatMap((entry) => {
+              if (group.kind !== 'group' || entry.groupId !== group.trackId || !entry.trackId)
+                return [];
+              const rect = rowRects.get(entry.trackId);
+              return rect ? [{ id: entry.trackId, rect }] : [];
+            });
+          const blockBottom = (group: GutterRow, fallback: number) =>
+            Math.max(fallback, ...memberRects(group).map(({ rect }) => rect.bottom));
+          const blockHeight = blockBottom(row, bounds.bottom) - bounds.top;
+          const members = memberRects(row);
+          const memberOffsets = members.length
+            ? new Map(members.map(({ id, rect }) => [id, rect.top - bounds.top]))
+            : undefined;
           const peers = candidates.flatMap((candidate) => {
-            if (candidate.trackId === trackId) return [];
-            const element = elements.find(
-              (entry) => entry.dataset.testid === `track-gutter-row-${candidate.id}`
-            );
-            if (!element || !candidate.visible) return [];
-            const peerBounds = element.getBoundingClientRect();
+            const rect = rowRects.get(candidate.trackId);
+            if (candidate.trackId === trackId || !rect) return [];
+            const bottom =
+              row.kind === 'group' || rows.some((child) => child.reorderScope === candidate.trackId)
+                ? blockBottom(candidate, rect.bottom)
+                : rect.bottom;
             return [
               {
                 trackId: candidate.trackId,
-                top: peerBounds.top,
-                bottom: peerBounds.bottom,
-                center: peerBounds.top + peerBounds.height / 2,
+                top: rect.top,
+                bottom,
+                center: (rect.top + bottom) / 2,
               },
             ];
           });
+          const peersFromBottom = [...peers].reverse();
+          const minTop = Math.min(bounds.top, ...peers.map((peer) => peer.top));
+          const maxTop =
+            Math.max(bounds.bottom, bounds.top + blockHeight, ...peers.map((peer) => peer.bottom)) -
+            blockHeight;
+          const drawAt = (top: number) =>
+            onPreviewDataRowDrag?.({
+              trackId,
+              topPx: top - gutterBounds.top,
+              ...(memberOffsets && { memberOffsets }),
+            });
           let placement: { id: string; side: TrackMovePlacement } | null = null;
           let finished = false;
           setDraggingTrackId(trackId);
           previewTrackOrderRef.current = initialOrder;
           setPreviewTrackOrder(initialOrder);
-          onPreviewDataRowDrag?.({ trackId, topPx: bounds.top - gutterBounds.top });
+          drawAt(bounds.top);
           const removeListeners = () => {
             document.removeEventListener('pointermove', move);
             document.removeEventListener('pointerup', up);
@@ -1124,23 +1185,25 @@ export function TrackGutter({
             setPreviewTrackOrder(null);
           };
           const preview = (clientY: number) => {
-            const hit = onPreviewMoveDataRow
-              ? peers.find((peer) => clientY >= peer.top && clientY < peer.bottom)
-              : undefined;
-            const target = hit ?? peers.find((peer) => clientY < peer.center) ?? peers.at(-1);
             if (onPreviewMoveDataRow) {
-              if (!target || (clientY >= bounds.top && clientY < bounds.bottom)) {
+              const top = Math.max(minTop, Math.min(clientY - grabOffset, maxTop));
+              drawAt(top);
+              const above = peers.find((peer) => peer.top < bounds.top && top < peer.center);
+              const below = peersFromBottom.find(
+                (peer) => peer.top >= bounds.bottom && top + blockHeight > peer.center
+              );
+              const target = above ?? below;
+              const side = above ? 'before' : 'after';
+              if (!target) {
                 if (placement) onCancelDataRowOrder?.();
                 placement = null;
-                return;
-              }
-              const side = clientY < target.center ? 'before' : 'after';
-              if (placement?.id !== target.trackId || placement.side !== side) {
+              } else if (placement?.id !== target.trackId || placement.side !== side) {
                 placement = { id: target.trackId, side };
                 onPreviewMoveDataRow(trackId, target.trackId, side);
               }
               return;
             }
+            const target = peers.find((peer) => clientY < peer.center) ?? peers.at(-1);
             const order = target
               ? moveTrackOrder(
                   initialOrder,
@@ -1211,7 +1274,7 @@ export function TrackGutter({
   };
   const heightResizeHandleFor = (row: GutterRow): ReactNode => {
     if (
-      row.kind !== 'data' ||
+      (row.kind !== 'data' && row.kind !== 'group') ||
       !onPreviewDataRowHeight ||
       !onCommitDataRowHeight ||
       row.requestedHeightPx === undefined
@@ -1243,6 +1306,7 @@ export function TrackGutter({
     temporaryAnnotationReveal,
     visibleAnnotationSearchFocus,
     referenceControls,
+    readLayout,
     renderDataControls,
     dataRowTone,
   };
@@ -1371,7 +1435,8 @@ export function TrackGutter({
                       height,
                       left: 0,
                       right: 0,
-                      paddingTop: 6,
+                      paddingTop:
+                        row.kind === 'group' && row.togglable ? Math.max(0, (height - 15) / 2) : 6,
                       paddingBottom: heightResizeHandle ? 7 : undefined,
                     }
                   : undefined
@@ -1381,21 +1446,22 @@ export function TrackGutter({
                 aligned
                   ? 'group flex items-start gap-1.5 overflow-hidden px-2'
                   : 'group relative flex items-center gap-1.5 overflow-visible px-2 py-1.5 wp-interactive',
-                row.groupId && 'pl-5',
-                row.kind === 'group' && 'bg-bg-muted font-semibold',
-                draggingTrackId === row.trackId && 'z-30 bg-bg shadow-lg ring-1 ring-fg-subtle/30'
+                row.groupId && 'track-gutter-member',
+                row.kind === 'group' && 'track-gutter-group',
+                (draggingTrackId === row.trackId || draggingTrackId === row.groupId) &&
+                  'z-30 bg-bg shadow-lg ring-1 ring-fg-subtle/30'
               )}
             >
               <RowBody
                 row={row}
-                dragHandle={dragHandleFor(row)}
+                dragHandle={row.reorderable ? (label) => dragHandleFor(row, label) : undefined}
                 dataSettingsExpanded={settingsExpanded}
                 settingsButtonRef={(target) => {
                   if (target) settingsButtonRefs.current.set(row.id, target);
                   else settingsButtonRefs.current.delete(row.id);
                 }}
                 onToggleDataSettings={
-                  row.kind === 'data' || row.kind === 'group'
+                  (row.kind === 'data' || row.kind === 'group') && (hasDataSettings?.(row) ?? true)
                     ? () => setExpandedDataRowId((current) => (current === row.id ? null : row.id))
                     : undefined
                 }

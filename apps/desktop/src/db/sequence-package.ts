@@ -1,3 +1,4 @@
+import { readAlignmentSample, type AlignmentSample } from '../shared/alignment-sample';
 import {
   forgePackagePaths,
   isForgePackageMemberRelativePath,
@@ -239,7 +240,12 @@ export interface SequencePackageEvidenceRun {
     topology: 'linear' | 'circular';
     checkpointId: string | null;
   };
-  queries: Array<{ id: string; label: string; artifact: SequencePackageEvidenceArtifact }>;
+  queries: Array<{
+    id: string;
+    label: string;
+    sample?: AlignmentSample;
+    artifact: SequencePackageEvidenceArtifact;
+  }>;
   producer?: {
     kind: 'pairwise-session-alignment';
     algorithm: 'auto';
@@ -785,6 +791,7 @@ export function normalizeEvidenceRuns(value: unknown): SequencePackageEvidenceRu
       return {
         id: queryId,
         label: requiredText(query.label, 'Sequence package evidence query label'),
+        ...(query.sample === undefined ? {} : { sample: readAlignmentSample(query.sample) }),
         artifact: normalizeEvidenceArtifact(query.artifact),
       };
     });

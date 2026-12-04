@@ -460,10 +460,10 @@ export interface InteractionHandle {
   isDragging: boolean;
 }
 
-function normalizeWheelDeltaPx(e: WheelEvent, canvas: HTMLCanvasElement): number {
+function normalizeWheelDeltaPx(e: WheelEvent, pageSize: number): number {
   const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   if (e.deltaMode === 1) return delta * WHEEL_PIXELS_PER_LINE;
-  if (e.deltaMode === 2) return delta * Math.max(1, canvas.clientHeight);
+  if (e.deltaMode === 2) return delta * Math.max(1, pageSize);
   return delta;
 }
 
@@ -712,7 +712,13 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     }
     hasPointer = true;
     markHoverDirty();
-    const deltaPx = normalizeWheelDeltaPx(e, canvas);
+    const panInScreenPixels =
+      state.sequencePresentation?.panInScreenPixels && !e.ctrlKey && !e.metaKey;
+    const viewportWidth = canvas.clientWidth || state.width;
+    const deltaPx = normalizeWheelDeltaPx(
+      e,
+      panInScreenPixels ? viewportWidth : canvas.clientHeight
+    );
     if (state.contactProjection || state.comparisonProjection) {
       cancelMotion();
       if (e.ctrlKey || e.metaKey) {
@@ -753,8 +759,9 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       }
     } else {
       zoomMotion.cancel();
-      const eventWheelDelta = (deltaPx * WHEEL_PIXEL_SCALE) / Math.max(0.1, state.zoom);
-      const delta = clampWheelStep(eventWheelDelta);
+      const delta = panInScreenPixels
+        ? deltaPx / Math.max(Number.EPSILON, viewportWidth * state.zoom)
+        : clampWheelStep((deltaPx * WHEEL_PIXEL_SCALE) / Math.max(0.1, state.zoom));
       if (!(isDragging && activePrimerHandle) && shouldAnimateWheel(e, canvas.ownerDocument)) {
         mouseMotion.add(delta, state.viewOffset, performance.now(), clampScrollOffset);
       } else {

@@ -24,7 +24,7 @@ import { useAssemblyColorScheme } from '../../design/public/color-scheme-store';
 import { annotatedSequenceToParsedPlasmid } from '../adapters';
 import { SequencePackageHistoryPanel } from './SequencePackageHistoryPanel';
 import { SequenceDrawer } from './SequenceDrawer';
-import type { SharedAlignmentLane } from './shared-sequence-read-model';
+import type { AlignmentReadSources, SharedAlignmentLane } from './shared-sequence-read-model';
 import { SequenceTabDrawerSlot } from './SequenceTabDrawerSlot';
 import { WorkspaceViewer } from './WorkspaceViewer';
 import type { AskAiViewerPayload } from './ask-ai-selection-input';
@@ -87,6 +87,7 @@ export function SequenceTabWorkspaceCanvas({
   isAnyDiffViewActive,
   coordinateSpace,
   alignmentLanes,
+  alignmentSources,
   effectiveCoordinateSpace,
   diffViewMutations,
   mutations,
@@ -172,6 +173,7 @@ export function SequenceTabWorkspaceCanvas({
   isAnyDiffViewActive: boolean;
   coordinateSpace: CoordinateSpace | undefined;
   alignmentLanes?: ReadonlyArray<SharedAlignmentLane>;
+  alignmentSources?: AlignmentReadSources;
   effectiveCoordinateSpace: CoordinateSpace | undefined;
   diffViewMutations: MutationMarker[];
   mutations: MutationMarker[];
@@ -357,7 +359,7 @@ export function SequenceTabWorkspaceCanvas({
               }
             }
       }
-      hideReverseComplement={!viewerReadOnly && (isAnyDiffViewActive || !!coordinateSpace)}
+      hideReverseComplement={!viewerReadOnly && isAnyDiffViewActive}
       mutations={viewerReadOnly ? [] : isAnyDiffViewActive ? diffViewMutations : mutations}
       onMutationClick={viewerReadOnly ? undefined : onMutationClick}
       coordinateSpace={viewerReadOnly ? undefined : effectiveCoordinateSpace}
@@ -380,6 +382,7 @@ export function SequenceTabWorkspaceCanvas({
         ) : undefined
       }
       alignmentLanes={alignmentLanes}
+      alignmentSources={alignmentSources}
       adaptiveDrawerWidth={activeDrawer === 'alignments' ? drawer.drawerWidth : undefined}
       isRestrictionEnzymeDrawerOpen={activeDrawer === 'restriction-enzymes'}
       onRestrictionEnzymeDrawerOpenChange={onRestrictionEnzymeDrawerOpenChange}

@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useVerificationStore } from '../alignment-manager/public/store';
+import { useSequenceTrackView } from './hooks/useSequenceTrackView';
 import { classifyTabSession } from '../canvas/public/tab-document-session';
 import { useCanvasStore } from '../canvas/public/store';
 import {
@@ -63,6 +66,49 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 describe('sequence-backed Track View files', () => {
+  it('clears the restore error when another tab finishes loading the saved alignment', async () => {
+    const view = saved('track-view-reopened');
+    const state = view.document.sequenceView!;
+    const tabId = await openSavedTrackView(
+      {
+        ...view,
+        document: { ...view.document, sequenceView: { ...state, attachments: [] } },
+      },
+      {}
+    );
+    const previous = useVerificationStore.getState();
+    useVerificationStore.setState({ loadSidecar: async () => false, verificationState: {} });
+    const hook = renderHook(() =>
+      useSequenceTrackView(tabId, reference, reference.sourcePath, 'Plasmid', 381, false)
+    );
+    try {
+      await waitFor(() => expect(hook.result.current.error).toContain('could not be loaded'));
+      act(() =>
+        useVerificationStore.setState({
+          verificationState: {
+            plasmid: {
+              documentId: 'plasmid',
+              activeSessionId: 'align1',
+              sessions: [
+                {
+                  id: 'align1',
+                  name: 'Two reads',
+                  mode: 'multi-per-clone',
+                  createdAt: view.document.createdAt,
+                  tracks: [],
+                },
+              ],
+            },
+          },
+        })
+      );
+      expect(hook.result.current.restoredAlignment).toBe(true);
+      expect(hook.result.current.error).toBe('');
+    } finally {
+      hook.unmount();
+      useVerificationStore.setState(previous, true);
+    }
+  });
   it('restores two independent views alongside the original reference and refocuses a view opened again', async () => {
     const store = useCanvasStore.getState();
     const rawId = store.openTab('main', {

@@ -1,11 +1,7 @@
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 export const UI_TRACK_GUTTER_BACKGROUND_CLASS =
   'bg-[var(--indexed-viewer-track-background,hsl(var(--color-bg)))]';
-export const UI_READ_TRACK_GUTTER_CLASS =
-  'max-w-[40%] [container:read-track-gutter/inline-size] ' +
-  '[@container_read-track-gutter_(max-width:9rem)]:[&_[data-track-parameter-label]]:hidden ' +
-  '[@container_read-track-gutter_(max-width:9rem)]:[&_[data-track-gutter-row]]:px-1 ' +
-  '[@container_read-track-gutter_(max-width:9rem)]:[&_[data-track-gutter-row][data-track-group]]:ps-2';
+export const UI_READ_TRACK_GUTTER_CLASS = 'max-w-[40%]';
 export const UI_DOCUMENT_PREVIEW_ROW_CLASS =
   'external-preview-toolbar flex min-h-9 min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-[var(--document-preview-bg)] px-3 py-1 text-xs text-fg-muted';
 export const UI_DOCUMENT_PREVIEW_LABEL_CLASS =

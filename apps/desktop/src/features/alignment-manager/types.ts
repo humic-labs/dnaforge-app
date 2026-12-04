@@ -1,3 +1,5 @@
+import type { AlignmentSample } from '../../shared/alignment-sample';
+export type { AlignmentSample } from '../../shared/alignment-sample';
 export type SessionMode = 'one-per-clone' | 'multi-per-clone';
 
 export type TrackStatus = 'pass' | 'variants' | 'fail' | 'incomplete';
@@ -93,6 +95,7 @@ export interface AlignmentData {
 }
 
 export interface VerificationTrack {
+  sample?: AlignmentSample;
   id: string;
   queryPath: string;
   queryFingerprint?: string;
@@ -123,6 +126,7 @@ export type SessionAlignmentOperationStatus =
   | 'interrupted';
 
 export interface SessionAlignmentOperationQuery {
+  sample?: AlignmentSample;
   id: string;
   queryPath: string;
   label: string;
