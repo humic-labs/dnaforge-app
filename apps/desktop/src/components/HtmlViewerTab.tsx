@@ -168,7 +168,8 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
           name={frameName}
           data-testid="html-viewer-iframe"
           title={filename}
-          {...(documentUrl ? { src: documentUrl } : { srcDoc: html ?? '' })}
+          src={documentUrl || undefined}
+          srcDoc={documentUrl ? undefined : (html ?? '')}
           sandbox={sandbox}
           referrerPolicy="no-referrer"
           className="flex-1 w-full border-0 bg-white"
