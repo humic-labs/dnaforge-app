@@ -23,7 +23,7 @@ function isMissingWatchedFile(err: unknown): boolean {
 }
 
 interface UseFileWatcherOptions {
-  filePath: string;
+  filePath: string | null;
 
   documentId: string;
 
@@ -82,6 +82,7 @@ export function useFileWatcher({
 
   const reloadFromDisk = useCallback(
     async (options: { discardUnchangedDraft?: boolean } = {}) => {
+      if (!filePath) return;
       const generation = readGeneration.current;
       const scope = JSON.stringify([documentId, filePath]);
       const request: NonNullable<typeof activeRead.current> = { observation: undefined };
@@ -219,7 +220,7 @@ export function useFileWatcher({
             };
           const source = await readSequenceText(filePath, workspaceRoot);
           return {
-            ...parseTextSequenceFileAsAnnotated(source.content, filePath),
+            ...parseTextSequenceFileAsAnnotated(source.content, filePath, source.sourceSha256),
             acceptedRevision: source.acceptedRevision,
           };
         });

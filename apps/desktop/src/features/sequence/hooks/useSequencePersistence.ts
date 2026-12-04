@@ -23,6 +23,7 @@ interface UseSequencePersistenceOptions {
   filePath: string;
   sequence: AnnotatedSequence | null;
 
+  pinnedRevision?: boolean;
   readOnly?: boolean;
   onSaveComplete: (
     publication?: SequenceDocumentSavePublication
@@ -77,6 +78,7 @@ export function useSequencePersistence({
   filePath,
   sequence: _sequence,
   readOnly = false,
+  pinnedRevision = false,
   onSaveComplete,
   getCommitMessage,
   onExternalReload,
@@ -110,7 +112,7 @@ export function useSequencePersistence({
     suppressNextChange,
     reloadFromDisk,
   } = useFileWatcher({
-    filePath,
+    filePath: pinnedRevision ? null : filePath,
     documentId,
     isDirty,
     onReload: onExternalReload,

@@ -1,3 +1,5 @@
+import { savedReferenceContentIdentity } from './reference-content-identity';
+import { trackViewReferenceBindingSchema, type TrackViewFileProof } from './track-view-reference';
 import { sha256Hex } from './sha256-sync';
 import { parseTrackStack, type TrackStack } from '@waypoint/genome-data';
 import { sequencePresentationSchema } from './sequence-track-presentation';
@@ -30,6 +32,13 @@ import {
 export const TRACK_VIEW_SCHEMA_V2 = 'dnaforge.track-view.v2';
 export const TRACK_VIEW_SCHEMA_V3 = 'dnaforge.track-view.v3';
 export const TRACK_VIEW_SCHEMA_V4 = 'dnaforge.track-view.v4';
+export const TRACK_VIEW_SCHEMA_V5 = 'dnaforge.track-view.v5';
+
+export function hasNewerTrackViewProjection(document: TrackViewDocument, schema: unknown): boolean {
+  return schema === TRACK_VIEW_SCHEMA_V5 ? document.schema !== TRACK_VIEW_SCHEMA_V5
+    : schema === TRACK_VIEW_SCHEMA_V4 && !document.state;
+}
+
 export const TRACK_VIEW_SCHEMA = TRACK_VIEW_SCHEMA_V3;
 export const TRACK_VIEW_SUFFIX = TRACK_VIEW_FILE_SUFFIX;
 export const trackViewIdSchema = z.string().regex(/^track-view-[A-Za-z0-9-]{8,100}$/u);
@@ -371,7 +380,7 @@ export type SavedTrackViewState = z.infer<typeof savedTrackState>;
 
 const documentSchema = z
   .object({
-    schema: z.enum([TRACK_VIEW_SCHEMA_V2, TRACK_VIEW_SCHEMA_V3, TRACK_VIEW_SCHEMA_V4]),
+    schema: z.enum([TRACK_VIEW_SCHEMA_V2, TRACK_VIEW_SCHEMA_V3, TRACK_VIEW_SCHEMA_V4, TRACK_VIEW_SCHEMA_V5]),
     state: savedTrackState.optional(),
     legacyOrigin: z
       .object({
@@ -380,6 +389,8 @@ const documentSchema = z
       })
       .strict()
       .optional(),
+    referenceBinding: trackViewReferenceBindingSchema.optional(),
+    fileIndexedView: z.object({reference: sequenceTrackViewSchema.shape.reference}).strict().optional(),
     sequenceView: sequenceTrackViewSchema.optional(),
     kind: z.literal('track-view'),
     id: trackViewIdSchema,
@@ -559,9 +570,19 @@ const documentSchema = z
   .strict()
   .superRefine((doc, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
-    if (doc.legacyOrigin && doc.schema !== TRACK_VIEW_SCHEMA_V4)
+    const bound = doc.schema === TRACK_VIEW_SCHEMA_V5;
+    if (bound !== Boolean(doc.referenceBinding)) fail('A v5 Track View requires exactly one pinned reference revision.');
+    if (doc.referenceBinding && doc.referenceBinding.sourceId !== doc.reference.assemblyId)
+      fail('The pinned reference belongs to a different source.');
+    if (doc.referenceBinding?.kind === 'project-file' && (!doc.sequenceView && !doc.fileIndexedView || doc.portableReference))
+      fail('File reference revisions require a file-backed view.');
+    if (doc.referenceBinding?.kind === 'prepared-assembly' && (doc.sequenceView || doc.fileIndexedView || doc.referenceBinding.sequenceIdentity !== doc.reference.sequenceIdentity))
+      fail('The prepared reference revision does not match the saved view.');
+    if (doc.fileIndexedView && (doc.sequenceView || doc.portableReference || sequenceDocumentKey(doc.fileIndexedView.reference) !== doc.reference.assemblyId))
+      fail('The indexed file belongs to a different reference.');
+    if (doc.legacyOrigin && doc.schema !== TRACK_VIEW_SCHEMA_V4 && !bound)
       fail('Only a v4 document may record a legacy source.');
-    if ((doc.schema === TRACK_VIEW_SCHEMA_V4) !== Boolean(doc.state))
+    if ((doc.schema === TRACK_VIEW_SCHEMA_V4 || bound) !== Boolean(doc.state))
       fail('Only a v4 Track View can own a saved track stack.');
     if (
       doc.state &&
@@ -576,7 +597,7 @@ const documentSchema = z
       if (sequenceDocumentKey(doc.sequenceView.reference) !== doc.reference.assemblyId)
         fail('The saved sequence view belongs to a different reference.');
       if (
-        doc.schema !== TRACK_VIEW_SCHEMA_V4 &&
+        doc.schema !== TRACK_VIEW_SCHEMA_V4 && !bound &&
         (doc.dataTracks.length ||
           doc.bamTracks.length ||
           doc.contactProjection ||
@@ -899,12 +920,14 @@ export function withSavedTrackViewState(
   return validateTrackViewDocument({
     ...document,
     sequenceView,
-    schema: TRACK_VIEW_SCHEMA_V4,
+    schema: document.referenceBinding ? TRACK_VIEW_SCHEMA_V5 : TRACK_VIEW_SCHEMA_V4,
     state,
   });
 }
 
 export interface SavedTrackView {
+  resolvedReference?: {kind: 'project-file'; sourcePath: string;binding:import('./track-view-reference').FileTrackViewReference} | {kind: 'prepared-assembly'; entry: import('./reference-assets-ipc').PreparedReferenceAssemblyEntryV1};
+  referenceProblem?: string;
   legacyInputSequenceIds?: string[];
   legacyPath?: string;
   reconciliation?: 'merged' | 'saved-copy';
@@ -914,6 +937,31 @@ export interface SavedTrackView {
   path: string;
   workspaceRoot?: string;
 }
+export type ResolvedSavedTrackView = SavedTrackView & {
+  resolvedReference: NonNullable<SavedTrackView['resolvedReference']>;
+};
+
+export function requireResolvedTrackView(saved: SavedTrackView): ResolvedSavedTrackView {
+  const source = saved.resolvedReference;
+  if (!source || saved.referenceProblem)
+    throw new Error(saved.referenceProblem ?? 'The reference revision could not be verified.');
+  const document = saved.document;
+  const ref = document.sequenceView?.reference ?? document.fileIndexedView?.reference;
+  if (ref) {
+    const binding = document.referenceBinding;
+    if (source.kind !== 'project-file' || source.binding.sourceId !== sequenceDocumentKey(ref) ||
+      (binding && (binding.kind !== 'project-file' || binding.scope !== source.binding.scope ||
+        binding.sourceId !== source.binding.sourceId || binding.sha256 !== source.binding.sha256 ||
+        binding.companion?.sha256 !== source.binding.companion?.sha256 || binding.companion?.extension !== source.binding.companion?.extension || binding.extension !== source.binding.extension)))
+      throw new Error('The verified file does not belong to this saved view.');
+  } else if (source.kind !== 'prepared-assembly' || source.entry.id !== document.reference.assemblyId ||
+    !source.entry.referenceIdentity?.sequenceIdentity || source.entry.referenceIdentity.sequenceIdentity !==
+      (document.reference.sequenceIdentity ?? savedReferenceContentIdentity(document.reference,source.entry.referenceVersionHistory)?.sequenceIdentity)) {
+    throw new Error('The verified assembly does not belong to this saved view.');
+  }
+  return {...saved, resolvedReference: source};
+}
+
 export interface SessionViewReceipt {
   projectScope: string;
   referenceId: string;
@@ -953,12 +1001,14 @@ export interface TrackViewList {
   errors: Array<{ name: string; message: string }>;
 }
 export interface SaveTrackViewRequest {
+  referenceProof?: TrackViewFileProof;
   baseDocument?: TrackViewDocument;
   document: unknown;
   expectedRevision: string | null;
   destination?: { workspaceRoot: string; path: string };
 }
 export interface TrackViewsBridge {
+  pinFile(request:import('./track-view-reference').PinTrackViewFileRequest):Promise<import('./track-view-reference').PinnedTrackViewFile>;
   locations(): Promise<{ defaultDirectory: string; homeDirectory: string }>;
   list(): Promise<TrackViewList>;
   read(id: string): Promise<SavedTrackView>;

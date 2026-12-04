@@ -1188,15 +1188,16 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   useEffect(() => {
     if (
       !portableViewRestoreCommand ||
-      !assembly ||
+      (!assembly && (!indexedState?.fileReference || !manifest || length <= 0)) ||
       appliedPortableViewRestoreCommandRef.current === portableViewRestoreCommand.id
     ) {
       return;
     }
-    const restoredViewport = resolvePortableGenomeViewViewport(
-      portableViewRestoreCommand.viewport,
-      assembly
-    );
+    const viewport = portableViewRestoreCommand.viewport;
+    const restoredViewport = assembly ? resolvePortableGenomeViewViewport(viewport, assembly)
+      : viewport.kind === 'assembly-range' && viewport.start0 >= 0 && viewport.end0 <= length && viewport.start0 < viewport.end0
+        ? {globalStart0: viewport.start0, globalEnd0: viewport.end0} : null;
+    if (!restoredViewport) return;
     appliedPortableViewRestoreCommandRef.current = portableViewRestoreCommand.id;
     setAnnotationMapperPolicy({ ...portableViewRestoreCommand.annotationPolicy });
     const viewerCommandId = ++viewportCommandIdRef.current;
@@ -1213,7 +1214,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     setRangeStart(restoredViewport.globalStart0);
     setPositionInput(formatIndexedCoordinateInput(String(restoredViewport.globalStart0 + 1)));
     setSearchHighlight(null);
-  }, [assembly, portableViewRestoreCommand]);
+  }, [assembly, indexedState?.fileReference, length, manifest, portableViewRestoreCommand]);
   const nextAnnotationMapperPolicyRequestIdRef = useRef(1);
   const allocateAnnotationMapperPolicyRequestId = useCallback(
     () => nextAnnotationMapperPolicyRequestIdRef.current++,
@@ -2586,7 +2587,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
           readOnly: Boolean(tab.readOnly),
           tabId: tab.id,
           workspaceRoot:
-            tab.trackView?.workspaceRoot ??
+            tab.trackView?.workspaceRoot ?? indexedState?.fileReference?.project ??
             (assembly ? primerWorkspaceRoot : findWorkspaceRootForPath(workspaceFolders, genomeOpenSourcePath)) ??
             undefined,
         }
@@ -2796,10 +2797,9 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   const trackViewSession = useTrackViewSessionSource(tab, {
     referenceName: assembly?.displayName ?? tab.label,
     readyForDirtyCheck:
-      Boolean(assembly) &&
+      Boolean(assembly || indexedState?.fileReference) &&
       liveViewportRange !== null &&
-      visibleAnnotationTrackIds !== null &&
-      orderedAnnotationTrackIds !== null &&
+      (Boolean(indexedState?.fileReference) || (visibleAnnotationTrackIds !== null && orderedAnnotationTrackIds !== null)) &&
       bamTrackRestore.status === 'ready' &&
       dataTrackRestore.status === 'ready' &&
       !nativeProjectionError &&
@@ -2809,7 +2809,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     capturePortableReference: async () => {
       const current = indexedStateRef.current;
       if (!current) throw new Error('The reference is still opening.');
-      return portableReferenceFromIndexedGenome(current);
+      return current.fileReference ? undefined : portableReferenceFromIndexedGenome(current);
     },
     capture: () => {
       const current = indexedStateRef.current;
@@ -2822,7 +2822,14 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       const liveLanes = useLaneContractStore.getState().lanesForOwner(tab.id);
       const sequenceDataLayers = indexedLayers.capture();
       return {
-        reference: trackViewReference(current),
+        ...(current.fileReference ? {
+          fileIndexedView:{reference:current.fileReference.reference},
+          referenceBinding:current.fileReference.binding,
+        } : {}),
+        reference: current.fileReference ? {
+          assemblyId:current.fileReference.binding.sourceId, name:tab.label,
+          chromosomes:[{chrom:current.chrom,length}],sourceFingerprint:null,inventoryFingerprint:null,bundleFingerprint:null,
+        } : trackViewReference(current),
         ...(cytobandVisible !== undefined && { cytoband: { visible: cytobandVisible } }),
         ...(sequenceDataLayers ? { sequenceDataLayers } : {}),
         viewport: savedViewport,

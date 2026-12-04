@@ -66,6 +66,39 @@ function referenceState(): IndexedGenomeTabState {
   } as unknown as IndexedGenomeTabState;
 }
 
+function preparedSource() {
+  const { reference } = savedDocument();
+  return {
+    kind: 'prepared-assembly' as const,
+    entry: {
+      id: reference.assemblyId,
+      name: reference.name,
+      organism: 'example',
+      description: 'example',
+      assetCacheKey: 'example',
+      members: [],
+      referenceIdentity: referenceState().assemblyReferenceIdentity,
+      portableView: {
+        generationRoot: '/retained',
+        bundleFingerprint: 'a'.repeat(64),
+        trackTypes: ['mRNA'],
+      },
+    },
+  };
+}
+function fileSource(sourceId: string) {
+  return {
+    kind: 'project-file' as const,
+    sourcePath: '/retained/reference.gb',
+    binding: {
+      kind: 'project-file' as const,
+      scope: 'project',
+      sourceId,
+      sha256: 'a'.repeat(64),
+      extension: '.gb',
+    },
+  };
+}
 beforeEach(() => vi.clearAllMocks());
 
 describe('saved Track View reference compatibility', () => {
@@ -83,6 +116,7 @@ describe('saved Track View reference compatibility', () => {
       openSavedTrackView(
         {
           document: savedDocument(),
+          resolvedReference: preparedSource(),
           path: '/project/View.dnaforge-track-view.json',
           workspaceRoot: '/project',
           revision: 'a'.repeat(64),
@@ -90,6 +124,14 @@ describe('saved Track View reference compatibility', () => {
         {}
       )
     ).rejects.toThrow('source recovery refused');
+    expect(mocks.openAssembly).not.toHaveBeenCalled();
+  });
+  it('refuses a matching filename with a different content identity before mounting',async()=>{
+    const document=savedDocument();
+    const source=preparedSource();
+    const resolvedReference={...source,entry:{...source.entry,referenceIdentity:{sequenceIdentity:'9'.repeat(64),annotationIdentity:'c'.repeat(64)}}};
+    await expect(openSavedTrackView({document,path:'/project/view.json',revision:'1'.repeat(64),resolvedReference},{})).rejects.toThrow('does not belong');
+    expect(mocks.recover).not.toHaveBeenCalled();
     expect(mocks.openAssembly).not.toHaveBeenCalled();
   });
   it('accepts an annotation revision and names removed tracks without changing the saved file', () => {
@@ -114,56 +156,32 @@ describe('saved Track View reference compatibility', () => {
     expect(JSON.stringify({ document, state })).toBe(before);
   });
 
-  it.each(['installed', 'cold'])(
-    'opens a saved view against admitted products (%s)',
-    async (cacheState) => {
-      const document = savedDocument();
-      const entry = {
-        id: document.reference.assemblyId,
-        name: document.reference.name,
-        referenceIdentity: referenceState().assemblyReferenceIdentity,
-        portableView: { trackTypes: ['mRNA'], assetGenerationsByTheme: { light: {} } },
-      };
-      mocks.read.mockResolvedValue({
-        document,
-        path: '/project/view.json',
-        revision: 'e'.repeat(64),
-      });
-      mocks.listHosted.mockResolvedValue([{ id: entry.id }]);
-      mocks.installHosted.mockResolvedValue({ status: 'ready', entry });
-      if (cacheState === 'cold')
-        mocks.installHosted.mockResolvedValueOnce({
-          status: 'view-ready',
-          entry: { ...entry, portableView: undefined },
-        });
-      mocks.openAssembly.mockResolvedValue('tab-1');
-      expect(await openTrackView(document.id)).toBe('tab-1');
-      expect(mocks.installHosted).toHaveBeenNthCalledWith(1, {
-        catalogId: entry.id,
-        themeMode: 'light',
-        intent: 'open-view',
-      });
-      expect(mocks.installHosted).toHaveBeenCalledTimes(cacheState === 'cold' ? 2 : 1);
-      if (cacheState === 'cold')
-        expect(mocks.installHosted).toHaveBeenNthCalledWith(2, {
-          catalogId: entry.id,
-          themeMode: 'light',
-          intent: 'require-ready',
-        });
-      expect(mocks.openAssembly).toHaveBeenCalledWith(
-        entry,
-        expect.objectContaining({
-          restoreView: expect.objectContaining({
-            indexedViewport: document.viewport,
-            command: expect.objectContaining({
-              orderedAnnotationTrackIds: ['mRNA'],
-              visibleAnnotationTrackIds: ['mRNA'],
-            }),
+  it('opens the native verified generation without looking up the current catalog revision', async () => {
+    const document = savedDocument();
+    const resolvedReference = preparedSource();
+    const entry = resolvedReference.entry;
+    mocks.read.mockResolvedValue({
+      document,
+      resolvedReference,
+      path: '/project/view.json',
+      revision: 'e'.repeat(64),
+    });
+    mocks.openAssembly.mockResolvedValue('tab-1');
+    expect(await openTrackView(document.id)).toBe('tab-1');
+    expect(mocks.installHosted).not.toHaveBeenCalled();
+    expect(mocks.openAssembly).toHaveBeenCalledWith(
+      entry,
+      expect.objectContaining({
+        restoreView: expect.objectContaining({
+          indexedViewport: document.viewport,
+          command: expect.objectContaining({
+            orderedAnnotationTrackIds: ['mRNA'],
+            visibleAnnotationTrackIds: ['mRNA'],
           }),
-        })
-      );
-    }
-  );
+        }),
+      })
+    );
+  });
 });
 
 describe('reopening a mounted saved layout', () => {
@@ -194,7 +212,11 @@ describe('reopening a mounted saved layout', () => {
       trackView: saved,
     };
     mocks.panels.main = { id: 'main', tabs: [tab] };
-    const latest = { ...saved, revision: 'b'.repeat(64) };
+    const latest = {
+      ...saved,
+      revision: 'b'.repeat(64),
+      resolvedReference: fileSource(reference.entityId),
+    };
     mocks.read.mockResolvedValue(latest);
     try {
       tab.isDirty = true;

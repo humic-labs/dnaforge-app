@@ -1165,6 +1165,7 @@ export const browserMockBridge: PlatformBridge = {
     'Sequence data layers require the native desktop owner.'
   ),
   trackViews: {
+    pinFile: async () => {throw Error('Pinning a local reference file requires the desktop app.');},
     command: async () => {
       throw new Error('Native Track View commands require the desktop app.');
     },

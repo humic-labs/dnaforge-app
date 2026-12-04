@@ -100,6 +100,7 @@ import {
 import {
   createPendingIndexedGenomeTabState,
   prepareIndexedGenomeSession,
+  retainedIndexSource,
 } from './indexed-genome-session-prep';
 import {
   GenomeSessionAdmission,
@@ -1061,13 +1062,23 @@ export function registerGenomeDataHandlers(): void {
       genomeRendererLifecycle.assertCurrent(webContents, rendererGeneration);
       if (source.workspaceRoot) await assertSafePath(source.workspaceRoot);
       genomeRendererLifecycle.assertCurrent(webContents, rendererGeneration);
-      if (source.manifest) await assertManifestSafe(source.manifest);
       genomeRendererLifecycle.assertCurrent(webContents, rendererGeneration);
       const [resolvedSourcePath, sourceStat] = await Promise.all([
         realpath(source.sourcePath),
         stat(source.sourcePath),
       ]);
       genomeRendererLifecycle.assertCurrent(webContents, rendererGeneration);
+      const pin = retainedIndexSource(
+        join(app.getPath('userData'), 'track-view-reference-files'),
+        resolvedSourcePath
+      );
+      if (pin)
+        source = {
+          sourcePath: resolvedSourcePath,
+          workspaceRoot: pin.root,
+          intent: { kind: 'reference-single' },
+        };
+      if (source.manifest) await assertManifestSafe(source.manifest);
       await assertStandaloneReferenceSearchWriteAllowed({
         referenceAssetCacheRoot: currentReferenceAssetCacheRoot(),
         source: { ...source, sourcePath: resolvedSourcePath },
@@ -1119,6 +1130,8 @@ export function registerGenomeDataHandlers(): void {
         setTimeout(() => {
           void prepareGenomeSessionInBackground({
             webContents,
+            pinnedSha256: pin?.sha256,
+            companionSha256: pin?.companionSha256,
             source,
             shell,
             stat: statForPrep,
@@ -1998,6 +2011,8 @@ export function registerGenomeDataHandlers(): void {
 
 async function prepareGenomeSessionInBackground(input: {
   webContents: WebContents;
+  pinnedSha256?: string;
+  companionSha256?: string;
   source: GenomeOpenSource;
   shell: GenomeSessionShell;
   stat: {
@@ -2019,6 +2034,8 @@ async function prepareGenomeSessionInBackground(input: {
   try {
     const prepared = await prepareIndexedGenomeSession({
       source: input.source,
+      pinnedSha256: input.pinnedSha256,
+      companionSha256: input.companionSha256,
       stat: input.stat,
       workspaceRoot: input.workspaceRoot,
       signal: preparationController.signal,

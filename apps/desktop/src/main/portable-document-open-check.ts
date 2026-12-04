@@ -23,8 +23,6 @@ import {
 import { objectValue, parseWorkspaceArtifact } from '../db/workspace-artifact-parser';
 import { normalizeAssemblySlots } from '../features/design/assembly-slots';
 import { parseScientificDocument } from '../features/scientific-document/model';
-import { buildGenomeAssembly } from '../features/sequence/reference-catalog';
-import { savedReferenceContentIdentity } from '../features/sequence/reference-view-compatibility';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { DocumentReadError, documentReadError } from '../shared/document-read-failure';
 import {
@@ -50,7 +48,7 @@ import {
   TablePackageError,
   tablePackageRevisionPath,
 } from '../shared/table-package';
-import { parseTrackViewDocument, TRACK_VIEW_SCHEMA_V4 } from '../shared/track-view';
+import { parseTrackViewDocument, TRACK_VIEW_SCHEMA_V5 } from '../shared/track-view';
 import { stripWorkspaceScope, workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import {
   canonicalEntityArtifactValue,
@@ -679,65 +677,63 @@ async function inspectTrackView(source: DocumentOpenSource) {
   if (entry.isSymbolicLink()) throw new DocumentReadError('permission');
   if (!entry.isFile()) throw new DocumentReadError('unsupported-format');
   const text = await source.readText(source.path, METADATA_LIMIT);
-  const recognized = schemaFamily(jsonObject(text), TRACK_VIEW_SCHEMA_V4);
+  const recognized = schemaFamily(jsonObject(text), TRACK_VIEW_SCHEMA_V5);
   decode(recognized, () => parseTrackViewDocument(text));
   const { resolveTrackViewFile } = await import('./track-view-file');
   const saved = await resolveTrackViewFile(source.path);
   await source.observe(saved.path);
   if (saved.legacyPath) await source.observe(saved.legacyPath);
   const view = saved.document;
-  if (view.sequenceView) {
-    const ref = view.sequenceView.reference;
-    await source.observeRevision('track-view-sequence', async () => {
-      if (ref.kind === 'import-source-sequence') return source.localPath(ref.sourcePath);
-      const { createNativeSequenceDocumentResolver } =
-        await import('./native-sequence-document-resolver');
-      const { nativeDocuments } = await import('./features/native-documents');
-      const resolveReference = createNativeSequenceDocumentResolver({
-        db: () => source.db,
-        workspaceRoots: () => nativeDocuments.workspaces.readableRoots(),
-      });
-      const resolved = await dependency(() =>
-        resolveReference({
-          operationId: 'inspect-track-view',
-          targetDocumentId: view.reference.assemblyId,
-        })
-      );
-      const stat = await lstat(resolved.sourcePath);
-      return JSON.stringify([resolved.documentId, resolved.sourcePath, stat.size, stat.mtimeMs]);
-    });
-    return;
-  }
-  const reference = view.portableReference;
-  const referenceIds =
-    reference?.kind === 'workspace-reference'
-      ? [reference.entityId, reference.assemblyId]
-      : [reference?.catalogId ?? view.reference.assemblyId];
-  const { listTrackViewReferences } = await import('./features/reference-assets');
   await source.observeRevision('track-view-reference', async () => {
-    let references;
     try {
-      references = await listTrackViewReferences();
-    } catch (cause) {
-      throw new DocumentReadError('runtime', true, { cause });
-    }
-    const found = references.find((entry) => referenceIds.includes(entry.id));
-    if (!found) throw new DocumentReadError('missing-asset', true);
-    if (!reference) {
-      const assembly = buildGenomeAssembly(found, (path) => path);
-      const chromosomes = assembly.chromosomes.map(({ chrom, length }) => ({ chrom, length }));
-      const previous = savedReferenceContentIdentity(
+      const ref = view.sequenceView?.reference ?? view.fileIndexedView?.reference;
+      if (ref) {
+        const { app } = await import('electron');
+        const { TrackViewReferenceFiles, assertSequenceReferenceLength } =
+          await import('./track-view-reference-files');
+        const files = new TrackViewReferenceFiles(
+          source.db,
+          join(app.getPath('userData'), 'track-view-reference-files')
+        );
+        const pinned = await files.inspect(
+          source.projectRoot,
+          ref,
+          view.referenceBinding?.kind === 'project-file' ? view.referenceBinding : undefined,
+          view.sequenceView?.alignment?.sessionId
+        );
+        if (pathRelativeToBoundary(pinned.sourcePath, source.workspaceRoot) !== null)
+          await source.observe(pinned.sourcePath);
+        if (view.sequenceView)
+          await assertSequenceReferenceLength(pinned, view.reference.chromosomes);
+        return JSON.stringify(pinned);
+      }
+      const { bindPreparedTrackViewReference } = await import('./features/reference-assets');
+      const pinned = await bindPreparedTrackViewReference(
         view.reference,
-        'referenceVersionHistory' in found ? found.referenceVersionHistory : undefined
+        view.referenceBinding?.kind === 'prepared-assembly' ? view.referenceBinding : undefined,
+        { inspectOnly: true }
       );
-      const current = 'referenceIdentity' in found ? found.referenceIdentity : undefined;
       if (
-        JSON.stringify(chromosomes) !== JSON.stringify(view.reference.chromosomes) ||
-        (previous && current && previous.sequenceIdentity !== current.sequenceIdentity)
+        pinned.entry.members.length !== view.reference.chromosomes.length ||
+        pinned.entry.members.some(
+          (member, index) =>
+            member.chrom !== view.reference.chromosomes[index].chrom ||
+            member.lengthBp !== view.reference.chromosomes[index].length
+        )
       )
         throw new DocumentReadError('missing-asset', true);
+      return JSON.stringify(pinned.binding);
+    } catch (cause) {
+      if (cause instanceof DocumentReadError) throw cause;
+      if (cause && typeof cause === 'object' && 'code' in cause) {
+        if (cause.code === 'REFERENCE_SERVICE_UNAVAILABLE')
+          throw new DocumentReadError('runtime', true, { cause });
+        const error = documentReadError(cause);
+        if (error.code !== 'unknown' && error.code !== 'missing') throw error;
+        if (error.code === 'unknown') throw cause;
+      }
+      throw new DocumentReadError('missing-asset', true, { cause });
     }
-    return JSON.stringify(found);
   });
 }
 

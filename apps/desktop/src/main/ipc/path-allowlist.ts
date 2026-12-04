@@ -6,7 +6,10 @@ import {
 } from '../admitted-project-roots';
 import { lstat, realpath } from 'fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
-import { isPathInsideAnyBoundary, isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  isPathInsideAnyBoundary,
+  isPathInsideBoundary,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { AdmittedReadPathAdmission } from '../../shared/admitted-file-read';
 import { QUICK_LOOK_PACKAGE_STORE_DIRECTORY } from '../../shared/file-associations';
 import { resolveReferenceAssetCacheRoot } from '../reference-assets/reference-asset-cache-root';
@@ -200,7 +203,10 @@ async function assertNotProtectedPath(candidatePath: string): Promise<void> {
     throw new Error(`Path access denied: ${candidatePath}`);
   }
 
-  if (isPathInsideBoundary(candidatePath, canonicalUserData) && candidatePath !== canonicalUserData) {
+  if (
+    isPathInsideBoundary(candidatePath, canonicalUserData) &&
+    candidatePath !== canonicalUserData
+  ) {
     const rel = relative(canonicalUserData, candidatePath).replace(/\\/g, '/');
     const firstSegment = rel.split('/')[0] ?? '';
     const firstLower = firstSegment.toLowerCase();
@@ -277,14 +283,14 @@ export async function assertSafeWritablePath(
     referenceAssetCacheRoot,
     candidatePath,
   });
-  const retainedRoot = await resolveCanonicalPath(
-    join(app.getPath('userData'), 'retained-file-blobs')
-  );
-  if (
-    isPathInsideAnyBoundary(candidatePath, [retainedRoot]) ||
-    isPathInsideAnyBoundary(retainedRoot, [candidatePath])
-  )
-    throw new Error('The saved entity source store is read-only.');
+  for (const store of ['retained-file-blobs', 'track-view-reference-files']) {
+    const retainedRoot = await resolveCanonicalPath(join(app.getPath('userData'), store));
+    if (
+      isPathInsideAnyBoundary(candidatePath, [retainedRoot]) ||
+      isPathInsideAnyBoundary(retainedRoot, [candidatePath])
+    )
+      throw new Error('The saved entity source store is read-only.');
+  }
   const quickLookStoreRoot = await resolveCanonicalPath(
     join(app.getPath('userData'), QUICK_LOOK_PACKAGE_STORE_DIRECTORY)
   );

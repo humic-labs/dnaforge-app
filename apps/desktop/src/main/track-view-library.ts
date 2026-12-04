@@ -1,3 +1,10 @@
+import { isDeepStrictEqual } from 'node:util';
+import {
+  assertSequenceReferenceLength,
+  TrackViewReferenceFiles,
+} from './track-view-reference-files';
+import type { TrackViewFileProof } from '../shared/track-view-reference';
+import { TRACK_VIEW_SCHEMA_V5 } from '../shared/track-view';
 import { readLastRetainedFile } from './saved-file-sources';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import {
@@ -21,7 +28,6 @@ import {
 import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   TRACK_VIEW_SUFFIX,
-  TRACK_VIEW_SCHEMA_V4,
   getSavedTrackViewState,
   withSavedTrackViewState,
   parseTrackViewDocument,
@@ -253,7 +259,97 @@ export class TrackViewLibrary {
     return found;
   }
 
+  private async bind(
+    document: TrackViewDocument,
+    workspaceRoot?: string,
+    proof?: TrackViewFileProof,
+    publish = false
+  ) {
+    const existing = document.referenceBinding;
+    const ref = document.sequenceView?.reference ?? document.fileIndexedView?.reference;
+    if (ref) {
+      const db = this.store?.db() ?? (await import('./ipc/database')).getDb();
+      const files = new TrackViewReferenceFiles(
+        db,
+        join(dirname(this.root), 'track-view-reference-files'),
+        this.store?.blobRoot,
+        this.root
+      );
+      const projectRoot =
+        workspaceRoot && !this.isLibraryPath(workspaceRoot) ? workspaceRoot : undefined;
+      const session = document.sequenceView?.alignment?.sessionId;
+      const fromHistory = async () => {
+        if (proof && 'sessionId' in proof && proof.sessionId !== session)
+          throw Error('The reference proof belongs to another alignment.');
+        const historical = await files.historical(projectRoot, ref, session);
+        if (proof && historical.sha256 !== proof.sha256)
+          throw Error('The recorded alignment uses a different reference revision.');
+        return historical;
+      };
+      const binding =
+        existing?.kind === 'project-file'
+          ? existing
+          : proof && 'sourcePath' in proof
+            ? await files.capture(projectRoot, ref, proof).catch((error) => {
+                if (!session) throw error;
+                return fromHistory();
+              })
+            : await fromHistory();
+      const resolvedReference = await files.resolve(projectRoot, binding, publish);
+      if (document.sequenceView) {
+        await assertSequenceReferenceLength(resolvedReference, document.reference.chromosomes);
+      } else {
+        const { readPinnedIndexedCoordinates } = await import('./ipc/indexed-genome-session-prep');
+        const axis = await readPinnedIndexedCoordinates(resolvedReference, {
+          prepareIfMissing: true,
+        });
+        const [expected] = document.reference.chromosomes;
+        if (
+          !axis ||
+          document.reference.chromosomes.length !== 1 ||
+          axis.chrom !== expected.chrom ||
+          axis.length !== expected.length
+        )
+          throw Error('The saved coordinates do not match the retained file index.');
+      }
+      return { binding, resolvedReference };
+    }
+    const prepared = await (
+      await import('./features/reference-assets')
+    ).bindPreparedTrackViewReference(
+      document.reference,
+      existing?.kind === 'prepared-assembly' ? existing : undefined
+    );
+    if (
+      prepared.entry.members.length !== document.reference.chromosomes.length ||
+      prepared.entry.members.some(
+        (member, index) =>
+          member.chrom !== document.reference.chromosomes[index].chrom ||
+          member.lengthBp !== document.reference.chromosomes[index].length
+      )
+    )
+      throw Error('The reference chromosome order or lengths do not match this view.');
+    return {
+      binding: prepared.binding,
+      resolvedReference: { kind: 'prepared-assembly' as const, entry: prepared.entry },
+    };
+  }
+
   async read(id: string): Promise<SavedTrackView> {
+    const saved = await this.readFile(id);
+    try {
+      const { resolvedReference } = await this.bind(saved.document, saved.workspaceRoot);
+      return { ...saved, resolvedReference };
+    } catch (error) {
+      return {
+        ...saved,
+        referenceProblem:
+          error instanceof Error ? error.message : 'The pinned reference is unavailable.',
+      };
+    }
+  }
+
+  private async readFile(id: string): Promise<SavedTrackView> {
     const byPath = isAbsolute(id);
     let location = byPath ? { path: id, workspaceRoot: dirname(id) } : await this.location(id);
     const { path } = location;
@@ -287,8 +383,22 @@ export class TrackViewLibrary {
           );
       } else location = { path: legacyPath, workspaceRoot: dirname(legacyPath) };
     }
+    if (byPath && !inLibrary && this.store && location.workspaceRoot === dirname(legacyPath)) {
+      const projects = this.store
+        .db()
+        .prepare(
+          'SELECT path FROM workspaces WHERE archived_at IS NULL AND trashed_at IS NULL ORDER BY length(path) DESC'
+        )
+        .all() as Array<{ path: string }>;
+      const owner = projects.find((project) =>
+        isPathInsideBoundary(resolve(legacyPath), resolve(project.path))
+      );
+      if (owner) location = { path: legacyPath, workspaceRoot: owner.path };
+    }
+    if (!inLibrary && location.workspaceRoot)
+      await canonicalWorkspacePath({ workspaceRoot: location.workspaceRoot, path });
     const active = await resolveTrackViewFile(path, original);
-    if (!active.legacyPath && original.document.schema !== TRACK_VIEW_SCHEMA_V4) {
+    if (!active.legacyPath && original.document.schema !== TRACK_VIEW_SCHEMA_V5) {
       const moved = await this.movedRevision(path, original);
       if (moved) {
         if (byPath)
@@ -414,7 +524,7 @@ export class TrackViewLibrary {
         if (duplicate.has(id))
           throw new AmbiguousTrackViewIdentityError('This Track View has conflicting files.');
         result.views.push(
-          await this.read(name.endsWith(TRACK_VIEW_SUFFIX) ? join(this.root, name) : id)
+          await this.readFile(name.endsWith(TRACK_VIEW_SUFFIX) ? join(this.root, name) : id)
         );
       } catch (error) {
         try {
@@ -505,9 +615,21 @@ export class TrackViewLibrary {
   }
 
   private async saveInternal(request: SaveTrackViewRequest): Promise<SavedTrackView> {
-    const content = serializeTrackViewDocument(request.document);
-    const document = parseTrackViewDocument(content);
-    const location = request.destination ?? (await this.location(document.id));
+    const draft = validateTrackViewDocument(request.document);
+    const location = request.destination ?? (await this.location(draft.id));
+    const bound = await this.bind(draft, location.workspaceRoot, request.referenceProof, true);
+    const reference =
+      !draft.reference.sequenceIdentity && bound.resolvedReference.kind === 'prepared-assembly'
+        ? { ...draft.reference, ...bound.resolvedReference.entry.referenceIdentity }
+        : draft.reference;
+    const document = validateTrackViewDocument({
+      ...draft,
+      reference,
+      schema: TRACK_VIEW_SCHEMA_V5,
+      referenceBinding: bound.binding,
+      state: getSavedTrackViewState(draft),
+    });
+    const content = serializeTrackViewDocument(document);
     const path =
       !request.destination && document.legacyOrigin ? versionPath(location.path) : location.path;
     if (request.expectedRevision === null && request.destination && !document.legacyOrigin) {
@@ -550,16 +672,22 @@ export class TrackViewLibrary {
     if (!path.endsWith(TRACK_VIEW_SUFFIX)) throw new Error('Choose a Track view file destination.');
     if (request.expectedRevision !== null) {
       const current = await checkedDocument(path);
+      const originalBinding =
+        current.document.referenceBinding ??
+        (await this.bind(current.document, location.workspaceRoot)).binding;
+      if (!isDeepStrictEqual(originalBinding, document.referenceBinding))
+        throw Error('Create a new view to use a different reference revision.');
       if (current.document.id !== document.id)
         throw new Error('This file belongs to another Track view.');
       if (
-        current.document.schema === TRACK_VIEW_SCHEMA_V4 &&
-        document.schema !== TRACK_VIEW_SCHEMA_V4
+        current.document.schema === TRACK_VIEW_SCHEMA_V5 &&
+        document.schema !== TRACK_VIEW_SCHEMA_V5
       )
         throw new Error('The saved Track View has been upgraded. Reopen it before editing.');
       if (
-        current.document.schema !== TRACK_VIEW_SCHEMA_V4 &&
-        document.schema === TRACK_VIEW_SCHEMA_V4
+        current.document.schema !== TRACK_VIEW_SCHEMA_V5 &&
+        !current.document.legacyOrigin &&
+        document.schema === TRACK_VIEW_SCHEMA_V5
       ) {
         if (current.revision !== request.expectedRevision) {
           const recovered = await this.movedRevision(path, current);
@@ -593,6 +721,8 @@ export class TrackViewLibrary {
             throw error;
           const active = await this.read(path);
           if (serializeTrackViewDocument(active.document) !== serializeTrackViewDocument(next)) {
+            if (!draft.referenceBinding && !request.baseDocument)
+              throw Error('This Track View has been upgraded. Reopen it before editing.');
             const destination = {
               workspaceRoot: location.workspaceRoot ?? this.root,
               path: upgraded,
@@ -632,7 +762,7 @@ export class TrackViewLibrary {
         )
           throw new Error('The Track View migration source cannot be changed.');
         await this.read(path);
-      } else if (current.document.schema !== TRACK_VIEW_SCHEMA_V4) {
+      } else if (current.document.schema !== TRACK_VIEW_SCHEMA_V5) {
         if (await this.movedRevision(path, current))
           throw new Error('This Track View has been upgraded. Reopen it before editing.');
         try {
@@ -695,6 +825,11 @@ export class TrackViewLibrary {
       )
         throw error;
       const current = await this.read(path);
+      if (
+        current.document.referenceBinding &&
+        !isDeepStrictEqual(current.document.referenceBinding, document.referenceBinding)
+      )
+        throw Error('Create a new view to use a different reference revision.');
       if (current.document.id !== document.id)
         throw new Error('This file belongs to another Track view.');
       const destination = { path, workspaceRoot: location.workspaceRoot ?? this.root };
@@ -735,6 +870,7 @@ export class TrackViewLibrary {
       ...(document.legacyOrigin && {
         legacyPath: join(dirname(dirname(path)), document.legacyOrigin.filename),
       }),
+      resolvedReference: bound.resolvedReference,
       revision: result.contentHash,
       ...(warning ? { warning } : {}),
     };

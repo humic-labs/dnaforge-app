@@ -1,3 +1,4 @@
+import {sequenceDocumentKey} from '../../../shared/managed-sequence-document';
 import { useRestoredTrackView } from '../../sequence/use-restored-track-view';
 import { toUserMessage } from '@waypoint/user-messages';
 import { panelContentPropsEqual } from './panel-content-props';
@@ -170,14 +171,19 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
     let cancelled = false;
     if (!ref) return;
     setState((current) => (current.status === 'ready' ? current : { status: 'loading' }));
-    const opening = tab.quickLookSource
+    const pinned = tab.trackView?.resolvedReference;
+    const opening = tab.trackView
+      ? pinned?.kind === 'project-file'
+        ? Promise.resolve({ref,documentId:sequenceDocumentKey(ref),sourcePath:pinned.sourcePath,name:tab.label})
+        : Promise.reject(new Error(tab.trackView.referenceProblem ?? 'The reference revision is unavailable.'))
+      : tab.quickLookSource
       ? import('../../external-preview/restore-quick-look-sequence').then(
           ({ restoreQuickLookSequence }) => restoreQuickLookSequence(tab)
         )
       : resolveSequenceDocument(ref);
     void opening
       .catch(async (error: unknown) => {
-        if (!isHostedBrowserRuntime()) throw error;
+        if (tab.trackView || !isHostedBrowserRuntime()) throw error;
         const { resolveHostedTabDocument } = await import('../../../hosted/hydrate-session');
         const recovered =
           (await resolveHostedTabDocument(tab.sourceFileName)) ??
@@ -187,7 +193,7 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
       })
       .then(async (resolved) => {
         const authority =
-          resolved.ref.kind === 'catalog-sequence' &&
+          !pinned && resolved.ref.kind === 'catalog-sequence' &&
           inferCatalogFileKind(resolved.sourcePath) === 'fasta'
             ? await resolveNativeFastaSourceAuthority(resolved.sourcePath)
             : null;
@@ -235,7 +241,7 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
     tab.sourceFileName,
     tab.quickLookSource,
     tab.previewReceipt,
-    tab.trackView?.document.sequenceView,
+    tab.trackView,
     hostedRetryKey,
   ]);
 
@@ -257,12 +263,13 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
         legacyFasta={legacyAuthority}
       />
     );
-  const readOnly = tab.readOnly || legacyAuthority?.readOnly;
+  const readOnly = Boolean(tab.trackView) || tab.readOnly || legacyAuthority?.readOnly;
   const sequenceTab = (
     <SequenceTab
       tabId={tab.id}
       filePath={state.document.sourcePath}
       documentRef={state.document.ref}
+      pinnedReference={tab.trackView?.resolvedReference?.kind === 'project-file' ? tab.trackView.resolvedReference.binding : undefined}
       presentation={sequencePresentation(tab.label)}
       readOnly={readOnly}
       quickLookSource={tab.quickLookSource}
@@ -392,7 +399,7 @@ function PanelContentInternal({
   onConfigureHost,
   onChatHistoryPinnedChange,
 }: PanelContentProps) {
-  useRestoredTrackView(tab, isActive);
+  const referenceAdmission = useRestoredTrackView(tab, isActive);
   const closeTab = useCanvasStore((s) => s.closeTab);
   const updateTab = useCanvasStore((s) => s.updateTab);
   const findTab = useCanvasStore((s) => s.findTab);
@@ -570,6 +577,8 @@ function PanelContentInternal({
     if (found) closeTab(found.panelId, found.tabId);
   };
 
+  if (tab.trackView && referenceAdmission !== 'ready') return referenceAdmission
+    ? <div role="alert" className="p-6 text-sm text-fg-muted">{referenceAdmission}</div> : <LoadingTab />;
   if (tab.sourceFileView) {
     return (
       <TabErrorBoundary key={tab.id} label={tab.label} onClose={handleClose}>

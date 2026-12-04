@@ -277,12 +277,7 @@ export function SequenceSavedTrackViews({
         <div className="flex flex-wrap gap-1">
           <button
             type="button"
-            disabled={busy || !canWrite || indexedViewer === 'project-file'}
-            title={
-              indexedViewer === 'project-file'
-                ? 'Saving an indexed layout currently requires a prepared reference.'
-                : undefined
-            }
+            disabled={busy || !canWrite}
             className={actionClass}
             onClick={() => {
               setEditor({ type: 'create' });

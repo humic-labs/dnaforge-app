@@ -1,3 +1,4 @@
+import { syncDirectory, flushFile } from '../fs-durability';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
@@ -209,6 +210,13 @@ export class ReferenceGenerationRetention {
           } else if (!ownedHistory.has(name)) continue;
           await lease?.assertOwned();
           if ((await this.protectedVersions(catalogIds)).has(this.key(version))) continue;
+          const saved = await lstat(
+            join(this.cacheRoot, '.saved-view-references', catalogId, name)
+          ).catch((error) => {
+            if (error.code !== 'ENOENT') throw error;
+            return null;
+          });
+          if (saved) continue;
           await rm(generationRoot, { recursive: true, force: true });
           this.input.onCollected?.(generationRoot);
           deleted.push(generationRoot);
@@ -292,7 +300,36 @@ export class ReferenceGenerationRetention {
     return [...new Map(versions.map((version) => [this.key(version), version])).values()];
   }
 
-  private versionForPath(path: string): OpenReferenceVersion | null {
+  async pinSavedView(path: string) {
+    const version = this.versionForPath(path);
+    if (!version) throw Error('The prepared reference has no immutable generation.');
+    const family = join(this.cacheRoot, version.catalogId);
+    const root = join(family, 'generations', version.generationId);
+    const lease = await this.input.acquireWriterLease?.(family);
+    try {
+      if (!(await this.plainDirectory(root)))
+        throw Error('The prepared generation is unavailable.');
+      const directory = join(this.cacheRoot, '.saved-view-references', version.catalogId);
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      if (!(await this.plainDirectory(directory)))
+        throw Error('Invalid saved reference directory.');
+      const path = join(directory, version.generationId);
+      await lease?.assertOwned();
+      await writeFile(path, '', { flag: 'wx', mode: 0o600 }).catch((error) => {
+        if (error.code !== 'EEXIST') throw error;
+      });
+      if (!(await lstat(path)).isFile()) throw Error('Invalid saved reference marker.');
+      await flushFile(path);
+      await syncDirectory(directory);
+      await syncDirectory(join(this.cacheRoot, '.saved-view-references'));
+      await syncDirectory(this.cacheRoot);
+      return version;
+    } finally {
+      await lease?.release();
+    }
+  }
+
+  versionForPath(path: string): OpenReferenceVersion | null {
     const parts = relative(this.cacheRoot, resolve(path)).split(sep);
     if (parts[1] !== 'generations') return null;
     const version = { catalogId: parts[0] ?? '', generationId: parts[2] ?? '' };

@@ -1,3 +1,4 @@
+import { resolveSequenceDocument } from '../sequence-document-repository';
 import {
   applyUnsavedSequenceTrackCommands,
   useUnsavedSequenceTracks,
@@ -221,6 +222,7 @@ type CanvasSelectionRange = { start: number; end: number; wraps?: boolean };
 const ANNOTATION_DRAFT_SOURCE = 'annotation-draft';
 
 interface SequenceTabProps {
+  pinnedReference?: import('../../../shared/track-view-reference').FileTrackViewReference;
   tabId: string;
   filePath: string;
   documentRef: SequenceDocumentRef;
@@ -231,6 +233,7 @@ interface SequenceTabProps {
 }
 
 export function SequenceTab({
+  pinnedReference,
   tabId,
   filePath,
   documentRef,
@@ -327,13 +330,14 @@ export function SequenceTab({
 
   useExternalResourceInvalidationListener();
 
+  const revisionDocumentId = pinnedReference ? JSON.stringify([sequenceDocumentId,pinnedReference.sha256]) : sequenceDocumentId;
   const {
     data: storedSequence,
     isLoading,
     editingPending,
     error,
     errorClass,
-  } = useSequence(filePath, sequenceDocumentId);
+  } = useSequence(filePath, revisionDocumentId, pinnedReference?.sha256);
 
   useEffect(() => {
     if (
@@ -395,9 +399,15 @@ export function SequenceTab({
   }, [error, errorClass, isLoading, sequence, sequenceDocumentId]);
   const acceptedAssemblyReopen = useReopenAcceptedAssembly(sequenceDocumentId, filePath);
   const workspaceFolders = useWorkspaceStore((state) => state.folders);
+  const savedView = useCanvasStore(
+    (state) =>
+      Object.values(state.panels)
+        .flatMap((p) => p.tabs)
+        .find((t) => t.id === tabId)?.trackView
+  );
   const primerWorkspaceRoot = useMemo(
-    () => findWorkspaceRootForPath(workspaceFolders, filePath),
-    [workspaceFolders, filePath]
+    () => savedView?.workspaceRoot ?? findWorkspaceRootForPath(workspaceFolders, filePath),
+    [savedView?.workspaceRoot, workspaceFolders, filePath]
   );
   const packageHistory = useSequencePackageHistory(managedDocument, primerWorkspaceRoot);
 
@@ -610,7 +620,8 @@ export function SequenceTab({
     dismissExternalChange,
     reloadFromDisk,
   } = useSequencePersistence({
-    documentId: sequenceDocumentId,
+    documentId: revisionDocumentId,
+    pinnedRevision: Boolean(pinnedReference),
     filePath,
     sequence: sequence ?? null,
     readOnly,
@@ -1086,12 +1097,6 @@ export function SequenceTab({
 
   const focusedPosition = useVerificationStore((s) => s.focusedPosition);
 
-  const savedView = useCanvasStore(
-    (state) =>
-      Object.values(state.panels)
-        .flatMap((p) => p.tabs)
-        .find((t) => t.id === tabId)?.trackView
-  );
   const sequenceView = savedView?.document.sequenceView;
   const savedAlignment = sequenceView?.alignment;
   const [missingAttachments, setMissingAttachments] = useState('');
@@ -1133,9 +1138,15 @@ export function SequenceTab({
   useEffect(() => {
     if (!savedAlignment || savedSession) return;
     const store = useVerificationStore.getState();
-    store.registerReferenceSource(sequenceDocumentId, filePath);
-    void store.loadSidecar(sequenceDocumentId);
-  }, [sequenceDocumentId, filePath, savedAlignment?.sessionId, Boolean(savedSession)]);
+    let active = true;
+    void (async () => {
+      const source = pinnedReference ? (await resolveSequenceDocument(documentRef)).sourcePath : filePath;
+      if (!active) return;
+      store.registerReferenceSource(sequenceDocumentId, source);
+      await store.loadSidecar(sequenceDocumentId);
+    })().catch(error => {if (active) useToastStore.getState().addToast(toUserMessage(error,'tracks.loadFailed'),'error');});
+    return () => {active=false};
+  }, [sequenceDocumentId, filePath, pinnedReference, documentRef, savedAlignment?.sessionId, Boolean(savedSession)]);
   const live = useAlignmentDerivedState(sequenceDocumentId);
   const activeSession = sequenceView ? savedSession : live.activeSession;
   const activeSessionId = activeSession?.id;

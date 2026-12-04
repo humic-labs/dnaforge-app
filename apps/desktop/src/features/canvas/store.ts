@@ -86,7 +86,7 @@ function sequenceTabEntityId(
     rebind.admittedReferenceId === sourceId;
   if (
     (sourceId !== expected && !rebound) ||
-    (!view.document.sequenceView && document.kind !== 'indexed-sequence')
+    (!view.document.sequenceView && !view.document.fileIndexedView && document.kind !== 'indexed-sequence')
   ) {
     throw new Error('The Track View and sequence reference do not match.');
   }
@@ -501,6 +501,10 @@ export function partializeCanvasState(
         ...panel,
         tabs: panel.tabs.map(({ assemblyEditDesignId: _editMode, ...entry }) => {
           const { structureRenderError: _renderError, ...tab } = entry;
+          if (tab.trackView) {
+            const {resolvedReference:_reference,referenceProblem:_problem,...stored} = tab.trackView;
+            return {...tab,trackView:stored};
+          }
           if (tab.type !== 'structure') return tab;
           const attrs = tab.initialStructureAttrs;
           if (attrs?.molecularDocumentPath)
@@ -586,17 +590,18 @@ function repairPersistedTab(tab: Tab): Tab[] {
       ];
   }
   if (tab.sequenceDocument) {
+    const fileView = tab.trackView?.document.sequenceView ?? tab.trackView?.document.fileIndexedView;
     return (
-      tab.trackView?.document.sequenceView
+      fileView && tab.trackView
         ? (savedSequenceViewTabId(tab.trackView) === tab.entityId ||
             tab.trackView.document.id === tab.entityId) &&
-          sequenceDocumentKey(tab.trackView.document.sequenceView.reference) ===
+          sequenceDocumentKey(fileView.reference) ===
             sequenceDocumentKey(tab.sequenceDocument)
         : sequenceDocumentKey(tab.sequenceDocument) === tab.entityId
     )
       ? [
           normalizeSequenceTab(
-            tab.trackView?.document.sequenceView
+            fileView && tab.trackView
               ? { ...tab, entityId: savedSequenceViewTabId(tab.trackView) }
               : tab
           ),

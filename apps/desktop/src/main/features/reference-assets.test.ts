@@ -1,12 +1,16 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, readFile, rm, rename, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const calls = vi.hoisted(() => [] as string[]);
 const mocks = vi.hoisted(() => ({
+  catalog: [] as {
+    id: string;
+    preparedBundle?: { firstViewPack: { bundleFingerprint: string } };
+  }[],
   roots: {
     cacheRoot: '/cache',
     publicationRoot: '/publication',
@@ -23,6 +27,8 @@ const mocks = vi.hoisted(() => ({
       calls.push('retention.checkpoint');
     }),
     stop: vi.fn(async () => undefined),
+    versionForPath: vi.fn(),
+    pinSavedView: vi.fn(),
     pinOpening: vi.fn(async () => undefined),
     collect: vi.fn(),
     retainPreparation: vi.fn(async () => mocks.releaseGeneration),
@@ -43,6 +49,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 vi.mock('../../shared/ipc-contract', () => ({ sendRendererIpc: vi.fn() }));
+vi.mock('../analytics', () => ({ trackAllowedEvent: vi.fn() }));
 vi.mock('../config', () => ({ isExplicitE2eTestRuntime: () => mocks.explicitE2e.value }));
 vi.mock('../ipc/genome-data', () => ({ activeGenomeReferencePaths: () => [] }));
 vi.mock('../ipc/reference-assets', () => ({
@@ -62,7 +69,7 @@ vi.mock('../reference-assets/hosted-reference-catalog', () => ({
   HOSTED_REFERENCE_CATALOG_V1: [],
 }));
 vi.mock('../reference-assets/hosted-reference-catalog-fixture', () => ({
-  hostedReferenceCatalogForRuntime: async () => [{ id: 'grch38' }],
+  hostedReferenceCatalogForRuntime: async () => [{ id: 'grch38' }, ...mocks.catalog],
   HOSTED_REFERENCE_CATALOG_FIXTURE_ENV: 'FIXTURE',
 }));
 vi.mock('../reference-assets/hosted-reference-cache-reconciler', () => ({
@@ -94,7 +101,16 @@ vi.mock('../reference-assets/reference-generation-retention', () => ({
 
 import type { BrowserWindow } from 'electron';
 import type { PreparedReferenceAssemblyEntryV1 } from '../../shared/reference-assets-ipc';
-import { referenceAssetsFeature, withLocalTrackViewReference } from './reference-assets';
+import {
+  createLocalPreparedSourceReceipt,
+  LOCAL_PREPARED_REFERENCE_SOURCE_RECEIPT_FILE,
+} from '../reference-assets/prepared-reference-source-receipt';
+import { recordReferenceVersionIdentity } from '../reference-assets/installed-hosted-reference';
+import {
+  bindPreparedTrackViewReference,
+  referenceAssetsFeature,
+  withLocalTrackViewReference,
+} from './reference-assets';
 import {
   parsePreparedReferenceDefinition,
   preparedReferenceAssemblyEntry,
@@ -114,6 +130,7 @@ const temporaryRoots: string[] = [];
 afterEach(async () => {
   referenceAssetsFeature.willQuit?.();
   calls.length = 0;
+  mocks.catalog.length = 0;
   vi.clearAllMocks();
   mocks.explicitE2e.value = false;
   mocks.roots = {
@@ -370,6 +387,132 @@ describe('published relative reference source paths', () => {
     );
     return { entry: preparedReferenceAssemblyEntry(definition), generation, publication };
   }
+
+  async function savedFixture() {
+    const fixture = await publishedFixture();
+    const { entry, generation } = fixture;
+    const { fastaPath, faiPath, gffPath, tbiPath } = entry.members[0].manifest!;
+    const info = async (path: string) => {
+      const { size, mtimeMs, ctimeMs } = await stat(join(generation, path));
+      return { size, mtimeMs, ctimeMs };
+    };
+    const output = {
+      fasta: await info(fastaPath),
+      fai: await info(faiPath),
+      gff: await info(gffPath!),
+      tbi: await info(tbiPath!),
+    };
+    const receipt = createLocalPreparedSourceReceipt({
+      chrom: 'puc19',
+      indexerVersion: 'test',
+      source: { fasta: output.fasta, gff: output.gff },
+      output,
+    });
+    await writeFile(
+      join(generation, 'prepared/puc19', LOCAL_PREPARED_REFERENCE_SOURCE_RECEIPT_FILE),
+      JSON.stringify(receipt)
+    );
+    mocks.listLocal.mockResolvedValue([entry]);
+    const version = { catalogId: entry.assetCacheKey, generationId: 'generation-7' };
+    mocks.retention.pinSavedView.mockResolvedValue(version);
+    mocks.retention.versionForPath.mockReturnValue(version);
+    const reference = {
+      assemblyId: entry.id,
+      name: entry.name,
+      chromosomes: [{ chrom: 'puc19', length: 2686 }],
+      sourceFingerprint: null,
+      bundleFingerprint: null,
+      inventoryFingerprint: null,
+      ...entry.referenceIdentity,
+    };
+    return { ...fixture, reference };
+  }
+
+  it('opens a byte-identical installation under a different generation and keeps the original binding', async () => {
+    const { reference, entry, generation } = await savedFixture();
+    await referenceAssetsFeature.prepare?.({ getMainWindow: () => null });
+    const saved = await bindPreparedTrackViewReference(reference);
+    referenceAssetsFeature.willQuit?.();
+    await referenceAssetsFeature.prepare?.({ getMainWindow: () => null });
+    const foreign = { ...saved.binding, generation: 'original-installation' };
+    const reopened = await bindPreparedTrackViewReference(reference, foreign);
+    expect(reopened.binding).toEqual(foreign);
+    expect(reopened.entry.members[0].manifest?.fastaPath).toBe(
+      join(generation, entry.members[0].manifest!.fastaPath)
+    );
+    await expect(
+      bindPreparedTrackViewReference(reference, { ...foreign, artifactsSha256: 'e'.repeat(64) })
+    ).rejects.toThrow(/original saved generation/);
+    expect(mocks.installHosted).not.toHaveBeenCalled();
+  });
+
+  it('inspects a verified installed generation without writing leases, pins or installing', async () => {
+    const { reference } = await savedFixture();
+    await referenceAssetsFeature.prepare?.({ getMainWindow: () => null });
+    const saved = await bindPreparedTrackViewReference(reference);
+    vi.clearAllMocks();
+    const result = await bindPreparedTrackViewReference(reference, saved.binding, {
+      inspectOnly: true,
+    });
+    expect(result.binding).toEqual(saved.binding);
+    expect(mocks.retention.retainPreparation).not.toHaveBeenCalled();
+    expect(mocks.retention.pinSavedView).not.toHaveBeenCalled();
+    expect(mocks.installHosted).not.toHaveBeenCalled();
+  });
+
+  it('migrates an older layout only with matching bundle, source, and inventory history', async () => {
+    const { reference, entry } = await savedFixture();
+    const legacy = {
+      ...reference,
+      sequenceIdentity: undefined,
+      annotationIdentity: undefined,
+      sourceFingerprint: 'b'.repeat(24),
+      inventoryFingerprint: 'a'.repeat(64),
+      bundleFingerprint: 'd'.repeat(64),
+    };
+    await recordReferenceVersionIdentity(join(mocks.roots.cacheRoot, entry.id), {
+      ...entry.referenceIdentity!,
+      bundleFingerprint: legacy.bundleFingerprint,
+      assetGenerations: [
+        {
+          sourceFingerprint: legacy.sourceFingerprint,
+          inventoryFingerprint: legacy.inventoryFingerprint,
+        },
+      ],
+    });
+    await referenceAssetsFeature.prepare?.({ getMainWindow: () => null });
+    const result = await bindPreparedTrackViewReference(legacy);
+    expect(result.binding.sequenceIdentity).toBe(entry.referenceIdentity!.sequenceIdentity);
+    expect(result.entry.referenceVersionHistory?.[0]).toMatchObject(entry.referenceIdentity!);
+    await expect(
+      bindPreparedTrackViewReference({ ...legacy, sourceFingerprint: 'e'.repeat(24) })
+    ).rejects.toThrow(/no verified reference/);
+  });
+
+  it('requests the matching hosted bundle when the saved generation is absent', async () => {
+    const { reference, entry, generation } = await savedFixture();
+    const bundle = 'c'.repeat(64);
+    mocks.catalog.push({
+      id: entry.id,
+      preparedBundle: { firstViewPack: { bundleFingerprint: bundle } },
+    });
+    await referenceAssetsFeature.prepare?.({ getMainWindow: () => null });
+    const saved = await bindPreparedTrackViewReference(reference);
+    mocks.listLocal.mockResolvedValue([]);
+    const destination = join(mocks.roots.cacheRoot, entry.assetCacheKey, 'generations', bundle);
+    mocks.installHosted.mockImplementationOnce(async () => {
+      await rename(generation, destination);
+      return entry;
+    });
+    const binding = { ...saved.binding, generation: bundle };
+    const reopened = await bindPreparedTrackViewReference(reference, binding);
+    expect(reopened.binding).toEqual(binding);
+    expect(mocks.installHosted).toHaveBeenCalledOnce();
+    await expect(
+      bindPreparedTrackViewReference(reference, { ...binding, generation: 'e'.repeat(64) })
+    ).rejects.toThrow();
+    expect(mocks.installHosted).toHaveBeenCalledOnce();
+  });
 
   it('projects catalog-relative manifests through the actual current publication and reads their indexed source', async () => {
     const fixture = await publishedFixture();

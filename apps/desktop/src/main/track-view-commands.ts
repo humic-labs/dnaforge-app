@@ -88,6 +88,7 @@ function sequenceDataLayerTargets(reference: PreparedReferenceAssemblyEntryV1) {
 }
 
 function summary(saved: SavedTrackView, operation: 'create' | 'inspect'): TrackViewCommandResult {
+  if (saved.referenceProblem) throw Error(saved.referenceProblem);
   return {
     ok: true,
     operation,

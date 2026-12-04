@@ -82,7 +82,7 @@ export function sequenceTrackStack(
 ): TrackStack {
   const baseline = getSavedTrackViewState(document).stack;
   if (
-    document.schema === 'dnaforge.track-view.v4' ||
+    document.state ||
     !session ||
     session.id !== document.sequenceView?.alignment?.sessionId
   )

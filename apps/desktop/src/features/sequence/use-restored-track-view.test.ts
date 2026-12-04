@@ -22,7 +22,15 @@ beforeEach(() => {
 });
 
 function restore(family: 'sequence' | 'indexed') {
-  const template = validateTrackViewDocument(trackViewFixture());
+  const seed = trackViewFixture();
+  const template = validateTrackViewDocument({
+    ...seed,
+    reference: {
+      ...(seed.reference as object),
+      sequenceIdentity: 'b'.repeat(64),
+      annotationIdentity: 'c'.repeat(64),
+    },
+  });
   const reference = { kind: 'catalog-sequence' as const, entityId: template.reference.assemblyId };
   const document =
     family === 'sequence'
@@ -61,7 +69,36 @@ describe('reopening the active tab after restart', () => {
     'applies the latest %s layout to its original tab',
     async (family) => {
       const { tab, saved } = restore(family);
-      const fresh = { ...saved, revision: 'b'.repeat(64) };
+      const sourceId = saved.document.reference.assemblyId;
+      const resolvedReference =
+        family === 'sequence'
+          ? {
+              kind: 'project-file' as const,
+              sourcePath: '/retained/reference.gb',
+              binding: {
+                kind: 'project-file' as const,
+                sourceId,
+                scope: 'project',
+                sha256: 'a'.repeat(64),
+                extension: '.gb',
+              },
+            }
+          : {
+              kind: 'prepared-assembly' as const,
+              entry: {
+                id: sourceId,
+                name: 'Test',
+                description: 'Test',
+                organism: 'test',
+                assetCacheKey: 'test',
+                members: [],
+                referenceIdentity: {
+                  sequenceIdentity: 'b'.repeat(64),
+                  annotationIdentity: 'c'.repeat(64),
+                },
+              },
+            };
+      const fresh = { ...saved, resolvedReference, revision: 'b'.repeat(64) };
       ports.read.mockResolvedValue(fresh);
       const hook = renderHook(() => useRestoredTrackView(tab, true));
       await waitFor(() =>

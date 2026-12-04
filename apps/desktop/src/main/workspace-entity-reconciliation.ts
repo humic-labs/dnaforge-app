@@ -61,6 +61,7 @@ import { notebookProjectionFingerprint } from '../shared/notebook-projection';
 import {
   TRACK_VIEW_SUFFIX,
   serializeTrackViewDocument,
+  hasNewerTrackViewProjection,
 } from '../shared/track-view';
 import {
   trackViewProjectionFields,
@@ -784,7 +785,7 @@ async function reconcileTrackViewFile(
       if (catalogEntity?.type === 'track-view' && registryEntity?.kind === TRACK_VIEW_REGISTRY_KIND) {
         const ownership = trackViewProjectionOwnership(owner.id, registryEntity.workspaceId);
         const metadata = catalogEntity.metadata ? (JSON.parse(catalogEntity.metadata) as Record<string, unknown>) : null;
-        if (!document.state && metadata?.schema === 'dnaforge.track-view.v4') return {outcome:'in-sync' as const};
+        if (hasNewerTrackViewProjection(document,metadata?.schema)) return {outcome:'in-sync' as const};
         if (
           metadata &&
           typeof metadata.fingerprint === 'string' &&

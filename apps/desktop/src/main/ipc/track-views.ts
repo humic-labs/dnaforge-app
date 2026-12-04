@@ -1,3 +1,4 @@
+import { TrackViewReferenceFiles } from '../track-view-reference-files';
 import { createNativeContactSources } from './contact-sources';
 import { createNativeComparisonSources } from './comparison-sources';
 import { trackViewCommandResultSchema } from '../../shared/track-view-commands';
@@ -63,6 +64,17 @@ export function registerTrackViewIpcHandlers(): void {
     run: async (_event, request) => trackViewCommandResultSchema.parse(await commands.run(request)),
   });
   handleGroup(trackViewsContract, {
+    pinFile: async (_event, request) => {
+      if (request.workspaceRoot)
+        await assertSafePath(request.workspaceRoot, { requireAbsolute: true });
+      const files = new TrackViewReferenceFiles(
+        getDb(),
+        join(app.getPath('userData'), 'track-view-reference-files')
+      );
+      const binding = await files.capture(request.workspaceRoot, request.reference);
+      const { sourcePath } = await files.resolve(request.workspaceRoot, binding);
+      return { binding, sourcePath };
+    },
     locations: async () => {
       const defaultDirectory = join(app.getPath('userData'), 'Track views');
       await mkdir(defaultDirectory, { recursive: true });

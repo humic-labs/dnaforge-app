@@ -10,7 +10,8 @@ import { createNativeCatalogDatabase } from './native-catalog-repository';
 import { MolecularDocumentLibrary } from './molecular-document-library';
 import { molecularDocumentFixture } from '../test/fixtures/molecular-documents';
 import { TrackViewLibrary } from './track-view-library';
-import { trackViewFixture } from '../shared/track-view-fixture';
+import { preparedTrackViewFixture } from '../test/fixtures/prepared-track-view';
+
 import {
   captureSavedFileSource,
   prepareSavedFileSource,
@@ -24,6 +25,10 @@ import { runSavedFileSourceCommand } from './saved-file-source-command';
 import { writeWithBoundFileRetention } from './saved-file-publication';
 import { registerAdmittedProjectRoot } from './admitted-project-roots';
 import { receiveWorkspaceSyncBlob } from './workspace-sync-blob-cache';
+
+vi.mock('./features/reference-assets', async () => ({
+  bindPreparedTrackViewReference: (await import('../test/fixtures/prepared-track-view')).bindFixtureReference,
+}));
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
@@ -111,7 +116,7 @@ describe('native retained source recovery', () => {
     expect(await readFile(occupied, 'utf8')).toBe('user-created');
     const personal = join(profile.tmpDir, 'Track views'),
       views = new TrackViewLibrary(personal, store);
-    const saved = await views.save({ document: trackViewFixture(), expectedRevision: null });
+    const saved = await views.save({ document: preparedTrackViewFixture(), expectedRevision: null });
     const viewOriginal = await readFile(saved.path);
     await views.save({
       document: { ...saved.document, name: 'Later' },

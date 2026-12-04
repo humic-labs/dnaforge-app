@@ -41,8 +41,12 @@ import { resolveAdmittedProjectRoot } from './admitted-scientific-project';
 import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
 import { sequenceDataLayerIndexedTargetId } from '../shared/sequence-data-layer-indexed-target';
 import { TrackViewLibrary } from './track-view-library';
-import { trackViewFixture } from '../shared/track-view-fixture';
-import { parseTrackViewDocument } from '../shared/track-view';
+import { preparedTrackViewFixture } from '../test/fixtures/prepared-track-view';
+
+vi.mock('./features/reference-assets', async () => ({
+  bindPreparedTrackViewReference: (await import('../test/fixtures/prepared-track-view')).bindFixtureReference,
+}));
+
 const databases: Array<ReturnType<typeof createFileTestDb>> = [];
 const sequenceFingerprint = `sha256:${'a'.repeat(64)}`;
 const annotationFingerprint = `annotation-document-v1:sha256:${'b'.repeat(64)}`;
@@ -173,7 +177,7 @@ it.each(['current', 'legacy'])(
       join(f.root, MANAGED_WORKSPACE_MARKER),
       JSON.stringify({ schema: 1, workspaceUuid: repo })
     );
-    const viewDocument = parseTrackViewDocument(JSON.stringify(trackViewFixture()));
+    const viewDocument = preparedTrackViewFixture();
     const indexedTarget = sequenceDataLayerIndexedTargetId({
       referenceId: viewDocument.reference.assemblyId,
       chrom: 'pUC19',

@@ -40,7 +40,7 @@ export interface TrackViewSource {
   referenceName: string;
   readyForDirtyCheck: boolean;
   capture(): TrackViewSnapshot;
-  capturePortableReference?: () => Promise<PortableGenomeViewReference>;
+  capturePortableReference?: () => Promise<PortableGenomeViewReference | undefined>;
 }
 
 export class TrackViewSession implements TrackViewControl {
@@ -329,6 +329,7 @@ export class TrackViewSession implements TrackViewControl {
       const now = new Date().toISOString();
       const snapshot = validateTrackViewDocument({
         ...captured,
+        referenceBinding:undefined,
         state: undefined,
         legacyOrigin: undefined,
         creationRequest: undefined,
@@ -351,6 +352,9 @@ export class TrackViewSession implements TrackViewControl {
         ...(renaming && previous.document.state
           ? { ...previous.document, name: snapshot.name, updatedAt: now }
           : captureIndexedTrackView(snapshot, this.saved?.document)),
+        ...((captured.referenceBinding ?? previous?.document.referenceBinding) && {
+          schema:'dnaforge.track-view.v5',referenceBinding:captured.referenceBinding ?? previous?.document.referenceBinding,
+        }),
         legacyOrigin: previous?.document.legacyOrigin,
       });
       if (
@@ -378,6 +382,9 @@ export class TrackViewSession implements TrackViewControl {
                 },
               }
             : {}),
+        ...(!destination && !previous && this.tab.indexedGenome?.fileReference?.project && {
+          destination:{workspaceRoot:this.tab.indexedGenome.fileReference.project,path:this.tab.indexedGenome.fileReference.project+'/'+document.id+'.dnaforge-track-view.json'}
+        }),
         document,
       });
       if (this.closed()) return { ok: false, error: 'The file was saved after its tab closed.' };

@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -70,10 +71,37 @@ function projectCatalog(saved: SavedTrackView) {
 }
 
 async function createSavedView() {
+  const sourceId = 'personal-reference';
+  const sourcePath = join(fixture.tmpDir, 'reference.fa');
+  const bytes = '>chr1\n' + 'A'.repeat(2686) + '\n';
+  await writeFile(sourcePath, bytes);
+  fixture.db
+    .prepare(
+      "INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,created_at,updated_at) VALUES(?,'sequence','Reference',?,'file','active',1,1)"
+    )
+    .run(sourceId, 'file://' + sourcePath);
+  fixture.db
+    .prepare(
+      "INSERT INTO catalog_entity_files(id,entity_id,path,file_kind,created_at,updated_at) VALUES('personal-file',?,?,'sequence',1,1)"
+    )
+    .run(sourceId, sourcePath);
+  const base = trackViewFixture();
   const saved = await library.save({
-    document: parseTrackViewDocument(
-      JSON.stringify({ ...trackViewFixture(), name: 'Yeast detail draft' })
-    ),
+    document: {
+      ...base,
+      name: 'Yeast detail draft',
+      reference: {
+        ...(base.reference as object),
+        assemblyId: sourceId,
+        chromosomes: [{ chrom: 'chr1', length: 2686 }],
+      },
+      sequenceView: {
+        reference: { kind: 'catalog-sequence', entityId: sourceId },
+        attachments: [],
+        layout: { version: 1, tracks: {}, rows: [] },
+      },
+    },
+    referenceProof: { sourcePath, sha256: createHash('sha256').update(bytes).digest('hex') },
     expectedRevision: null,
   });
   expect(saved.workspaceRoot).toBeUndefined();

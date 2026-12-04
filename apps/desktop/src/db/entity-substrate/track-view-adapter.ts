@@ -1,5 +1,7 @@
 import {
   TRACK_VIEW_SCHEMA,
+  TRACK_VIEW_SCHEMA_V5,
+  hasNewerTrackViewProjection,
   TRACK_VIEW_SUFFIX,
   parseTrackViewDocument,
   serializeTrackViewDocument,
@@ -77,9 +79,9 @@ export const trackViewAdapter: WorkspaceEntityAdapter<TrackViewDocument> = {
     };
   },
   async writeProjection(document, id, fileMtimeMs, path, context) {
-    if (!document.state) {
+    if (document.schema !== TRACK_VIEW_SCHEMA_V5) {
       const known = await getCatalogEntity(id);
-      if (known?.metadata && JSON.parse(known.metadata).schema === 'dnaforge.track-view.v4') return;
+      if (known?.metadata && hasNewerTrackViewProjection(document, JSON.parse(known.metadata).schema)) return;
     }
     const archived = document.state?.archived === true;
     const fingerprint = this.projectionFingerprint(document);

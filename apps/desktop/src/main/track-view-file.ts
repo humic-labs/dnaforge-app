@@ -5,7 +5,7 @@ import { canonicalWorkspacePath } from './primer-artifact-files';
 import {
   parseTrackViewDocument,
   TRACK_VIEW_SUFFIX,
-  TRACK_VIEW_SCHEMA_V4,
+  TRACK_VIEW_SCHEMA_V5,
   type SavedTrackView,
 } from '../shared/track-view';
 export const convertedDirectory = '.dnaforge-view-versions';
@@ -49,7 +49,7 @@ export async function resolveTrackViewFile(
       legacyPath,
     };
   }
-  if (document.schema !== TRACK_VIEW_SCHEMA_V4) {
+  if (document.schema !== TRACK_VIEW_SCHEMA_V5) {
     const upgraded = versionPath(path);
     try {
       await canonicalWorkspacePath({ workspaceRoot: dirname(path), path: upgraded });

@@ -40,11 +40,11 @@ import {
 } from './prepareAssemblyAnnotationProductSet';
 import { INDEXED_ANNOTATION_COLOR_BASIS_THEME } from '@waypoint/genome-renderer/pure';
 
-import type { SavedTrackView } from '../../shared/track-view';
+import { requireResolvedTrackView, type ResolvedSavedTrackView } from '../../shared/track-view';
 import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 
 export interface OpenAssemblyOptions {
-  savedView?: SavedTrackView;
+  savedView?: ResolvedSavedTrackView;
   indexedReferenceRebind?: import('../canvas/types').Tab['indexedReferenceRebind'];
   placement?: OpenStrategy;
   intoTabId?: string;
@@ -469,6 +469,11 @@ export async function openAssembly(
   entry: ReferenceAssemblyEntry,
   options: OpenAssemblyOptions = {}
 ): Promise<string | null> {
+  if (options.savedView) {
+    const reference = requireResolvedTrackView(options.savedView).resolvedReference;
+    if (reference.kind !== 'prepared-assembly') throw new Error('A saved assembly view requires a verified assembly.');
+    entry = reference.entry;
+  }
   reportOpenAssemblyProgress(options.onProgress, 'validating-reference');
   const assemblyEntityId =
     (options.savedView && savedSequenceViewTabId(options.savedView)) ??
@@ -489,7 +494,8 @@ export async function openAssembly(
   ).catch(() => sharedCacheRoot);
   const assemblyCacheRoot = referenceAssemblyCacheRoot(sharedCacheRoot, entry);
   const publicationAssemblyRoot = referenceAssemblyCacheRoot(publicationRoot, entry);
-  const currentPublication = await resolveCurrentReferenceAssetPublicationV1({
+  const pinned = options.savedView?.resolvedReference?.kind === 'prepared-assembly';
+  const currentPublication = pinned ? null : await resolveCurrentReferenceAssetPublicationV1({
     assemblyCacheRoot,
     publicationAssemblyRoot,
     fallbackPublicationAssemblyRoot:
@@ -507,7 +513,7 @@ export async function openAssembly(
     ? entry.portableView!.generationRoot
     : (currentPublication?.sourceGenerationRoot ?? assemblyCacheRoot);
   let catalogAssembly = buildGenomeAssembly(entry, (rel) =>
-    joinProjectPath(sourceGenerationRoot, rel)
+    pinned ? rel : joinProjectPath(sourceGenerationRoot, rel)
   );
   let productWorkspaceRoot = currentPublication?.productWorkspaceRoot ?? assemblyCacheRoot;
   const annotationThemeMode = INDEXED_ANNOTATION_COLOR_BASIS_THEME;
@@ -547,14 +553,14 @@ export async function openAssembly(
   const requiredMemberPaths =
     preparedMemberCount === 0 ? [] : collectPreparedReferenceMemberPaths(catalogAssembly);
   const sourceReady = await resolvePreparedReferenceSourceReadiness({
-    hasCurrentPublication: Boolean(currentPublication),
+    hasCurrentPublication: pinned || Boolean(currentPublication),
     requiredMemberPaths,
     allowPendingSource: portableViewAvailable,
   });
   if (!sourceReady && portableViewAvailable) {
     sourceGenerationRoot = entry.portableView!.generationRoot;
     catalogAssembly = buildGenomeAssembly(entry, (rel) =>
-      joinProjectPath(sourceGenerationRoot, rel)
+      pinned ? rel : joinProjectPath(sourceGenerationRoot, rel)
     );
     catalogAnchor = anchorChromosomeOf(catalogAssembly) ?? catalogAssembly.chromosomes[0];
     if (!catalogAnchor) return null;
@@ -656,7 +662,7 @@ export async function openAssembly(
   });
 }
 
-function retainViewStateAcrossAssemblyRefresh(
+export function retainViewStateAcrossAssemblyRefresh(
   current: IndexedGenomeViewState | undefined
 ): IndexedGenomeViewState {
   if (!current) return {};

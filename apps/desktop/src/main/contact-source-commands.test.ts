@@ -15,11 +15,15 @@ import { ContactSourceCommands } from './contact-source-commands';
 import { createFileTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { TrackViewLibrary } from './track-view-library';
-import { trackViewFixture } from '../shared/track-view-fixture';
-import { parseTrackViewDocument } from '../shared/track-view';
+import { preparedTrackViewFixture } from '../test/fixtures/prepared-track-view';
+
 import { savedFileWorkspace } from './saved-file-publication';
 import { listSavedFileVersions, restoreSavedFileSource } from './saved-file-sources';
 import { readFile } from 'node:fs/promises';
+
+vi.mock('./features/reference-assets', async () => ({
+  bindPreparedTrackViewReference: (await import('../test/fixtures/prepared-track-view')).bindFixtureReference,
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
   dialog: { showErrorBox: vi.fn() },
@@ -84,14 +88,9 @@ it('restores the exact admitted contact matrix after publication of its Track vi
       db: () => db.db,
       contacts: f.commands,
     });
-    const original = parseTrackViewDocument(JSON.stringify(trackViewFixture()));
     const axis = f.request.source.xReference;
     const document = {
-      ...original,
-      reference: {
-        ...original.reference,
-        chromosomes: [{ chrom: axis.chrom, length: axis.length }],
-      },
+      ...preparedTrackViewFixture(undefined, axis.id),
       viewport: { start0: 0, end0: axis.length },
       contactProjection: {
         kind: 'contact-matrix' as const,

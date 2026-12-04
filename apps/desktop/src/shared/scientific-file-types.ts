@@ -11,7 +11,7 @@ const SEQUENCE_COMPOUND_GZ_EXTENSIONS = new Set([
   'fa.gz',
   'fasta.gz',
   'fna.gz',
-  'gbff.gz',
+  ...['gb','gbk','gbff','genbank'].map(ext => ext + '.gz'),
 ]);
 
 const STRUCTURE_FILE_FORMATS = {
@@ -46,7 +46,7 @@ export function isSupportedSequencePath(path: string): boolean {
 }
 
 export function isCompressedGenBankPath(path: string): boolean {
-  return filename(path).toLowerCase().endsWith('.gbff.gz');
+  return /\.(?:gb|gbk|gbff|genbank)\.gz$/iu.test(filename(path));
 }
 
 export function sequenceParserRouteForPath(path: string, sizeBytes: number): ParserRoute {

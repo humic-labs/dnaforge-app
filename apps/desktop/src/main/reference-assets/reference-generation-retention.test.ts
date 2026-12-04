@@ -48,6 +48,44 @@ describe('superseded reference generations', () => {
     }
   });
 
+  it('keeps a saved generation after a cold restart and collects an unpinned sibling', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'saved-view-retention-'));
+    const family = join(root, 'grch38');
+    const options = {
+      cacheRoot: root,
+      publicationRoots: [root],
+      catalogIds: ['grch38'],
+      sessionPaths: () => [],
+    };
+    const first = new ReferenceGenerationRetention(options);
+    const second = new ReferenceGenerationRetention(options);
+    const retained = 'a'.repeat(64);
+    const expired = 'c'.repeat(64);
+    const generation = (id: string) => join(family, 'generations', id);
+    try {
+      await writeCurrent(root);
+      await mkdir(join(family, '.reference-version-history'), { recursive: true });
+      for (const id of [retained, expired]) {
+        await mkdir(generation(id), { recursive: true });
+        await writeFile(
+          join(family, '.reference-version-history', id + '.json'),
+          versionHistory(id)
+        );
+      }
+      await first.pinSavedView(generation(retained));
+      await first.stop();
+      await second.setRendererVersions(1, []);
+      await second.collect();
+      expect((await stat(generation(retained))).isDirectory()).toBe(true);
+      await expect(stat(generation(expired))).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(second.pinSavedView(generation(expired))).rejects.toThrow(/unavailable/);
+    } finally {
+      await first.stop();
+      await second.stop();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('retains pending opens and preparation until their readers release the old version', async () => {
     const root = await mkdtemp(join(tmpdir(), 'reference-retention-pending-'));
     const generation = 'a'.repeat(64);

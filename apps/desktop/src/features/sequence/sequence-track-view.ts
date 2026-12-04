@@ -1,3 +1,4 @@
+import { getSequenceDocumentMetadata } from '@waypoint/sequence-utils';
 import { legacyTrackViewInputIds } from './legacy-track-view-inputs';
 import { applyUnsavedSequenceTrackCommands } from './unsaved-sequence-tracks';
 import { captureSequencePresentation } from '../../shared/sequence-track-presentation';
@@ -131,7 +132,11 @@ export async function saveCurrentSequenceTrackView(options: {
     ? {
         id: options.requestKey,
         inputHash: sha256Hex(
-          JSON.stringify([id, options.sessionId ?? session?.id, options.requestScope ?? options.workspaceRoot ?? null])
+          JSON.stringify([
+            id,
+            options.sessionId ?? session?.id,
+            options.requestScope ?? options.workspaceRoot ?? null,
+          ])
         ),
       }
     : undefined;
@@ -216,7 +221,8 @@ export async function saveCurrentSequenceTrackView(options: {
     options.requestKey ? base : applyUnsavedSequenceTrackCommands(base, options.tabId, id)
   );
   const associations = [...state.associations];
-  const knownInputs = options.inputSequenceIds ?? await legacyTrackViewInputIds(document,options.workspaceRoot);
+  const knownInputs =
+    options.inputSequenceIds ?? (await legacyTrackViewInputIds(document, options.workspaceRoot));
   for (const sequenceId of new Set(knownInputs))
     if (!associations.some((link) => link.role === 'input' && link.sequenceId === sequenceId))
       associations.push({ sequenceId, role: 'input' });
@@ -232,8 +238,35 @@ export async function saveCurrentSequenceTrackView(options: {
       }
     : undefined;
   try {
-    return (await saveTrackView({ document: persisted, expectedRevision: null, destination }))
-      .saved;
+    const metadata = native && getSequenceDocumentMetadata(native);
+    const hash =
+      session?.alignmentOperation?.testedReference?.fileSha256 ??
+      useSequenceStore.getState().acceptedRevisions[id]?.contentSha256 ??
+      metadata?.source.contentHash;
+    if (!previous && !session && useSequenceStore.getState().isDirty(id))
+      throw Error('Save the edited reference before saving this view.');
+    const source =
+      hash && !persisted.referenceBinding
+        ? await resolveSequenceDocument(options.reference).catch((error) => {
+            if (!session?.alignmentOperation?.testedReference) throw error;
+            return undefined;
+          })
+        : undefined;
+    const sha256 = hash?.replace(/^sha256:/, '');
+    const referenceProof =
+      sha256 && source
+        ? { sourcePath: source.sourcePath, sha256 }
+        : sha256 && session
+          ? { sessionId: session.id, sha256 }
+          : undefined;
+    return (
+      await saveTrackView({
+        document: persisted,
+        expectedRevision: null,
+        destination,
+        referenceProof,
+      })
+    ).saved;
   } catch (error) {
     const concurrent = await replay();
     if (concurrent) return concurrent;
@@ -253,11 +286,20 @@ export async function editSequenceTrackView(
   return editSavedTrackInstance(saved, stack, command);
 }
 
-export async function migratedSavedTrackState(saved: SavedTrackView, resolved: {document:TrackViewDocument; stack:TrackStack}) {
-  const state = getSavedTrackViewState(resolved.document,resolved.stack);
+export async function migratedSavedTrackState(
+  saved: SavedTrackView,
+  resolved: { document: TrackViewDocument; stack: TrackStack }
+) {
+  const state = getSavedTrackViewState(resolved.document, resolved.stack);
   if (saved.document.state) return state;
-  const inputs = await legacyTrackViewInputIds(saved.document,saved.workspaceRoot);
-  return {...state, associations:[...state.associations,...inputs.map(sequenceId=>({sequenceId,role:'input' as const}))]};
+  const inputs = await legacyTrackViewInputIds(saved.document, saved.workspaceRoot);
+  return {
+    ...state,
+    associations: [
+      ...state.associations,
+      ...inputs.map((sequenceId) => ({ sequenceId, role: 'input' as const })),
+    ],
+  };
 }
 
 export async function editSavedTrackInstance(

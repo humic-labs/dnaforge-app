@@ -10,7 +10,7 @@ import {
 } from '../canvas/document-presentation';
 export type { OpenStrategy } from '../canvas/document-presentation';
 import { platform } from '../../platform';
-import { isHostedBrowserRuntime } from '../../utils/environment';
+import { isDesktopRuntime, isHostedBrowserRuntime } from '../../utils/environment';
 import { isDeveloperImportSourcePath } from '../../shared/developer-import-sources';
 import {
   findWorkspaceRootForPath,
@@ -677,6 +677,13 @@ async function openResolvedSequenceFile(
 
       const route = decideSequenceOpenRoute(filePath, size);
       if (route === 'indexed') {
+        const project = findWorkspaceRootForPath(projectFolders(), filePath) ?? undefined;
+        const pinned = isDesktopRuntime() && sequenceDocument && sequenceDocument.kind !== 'indexed-sequence' &&
+          (project || sequenceDocument.kind === 'catalog-sequence')
+          ? await platform().trackViews.pinFile({workspaceRoot:project, reference:sequenceDocument})
+          : undefined;
+        const retainedStat = pinned ? await platform().fs.stat(pinned.sourcePath) : undefined;
+        if (pinned && !retainedStat) throw new Error('The verified indexed reference is unavailable.');
         const active = getActivePresentation();
         if (!active) return cancelledDocumentOpen();
         const opened = openInPanel(
@@ -694,12 +701,13 @@ async function openResolvedSequenceFile(
             loadStatus: 'indexed-pending',
             fileSizeBytes: size,
             indexedGenome: {
-              sourcePath: filePath,
-              sourceSizeBytes: size,
-              sourceMtimeMs,
-              sourceCtimeMs,
+              sourcePath: pinned?.sourcePath ?? filePath,
+              ...(pinned && sequenceDocument && sequenceDocument.kind !== 'indexed-sequence' && {fileReference:{binding:pinned.binding,reference:sequenceDocument,project}}),
+              sourceSizeBytes: retainedStat?.size ?? size,
+              sourceMtimeMs: retainedStat?.mtime ?? sourceMtimeMs,
+              sourceCtimeMs: retainedStat?.ctime ?? sourceCtimeMs,
               sourceExt: extensionForPath(filePath),
-              chrom: safeIndexedGenomeName(filePath),
+              chrom: safeIndexedGenomeName(pinned?.sourcePath ?? filePath),
             },
           });
           registerPendingFileOpen({

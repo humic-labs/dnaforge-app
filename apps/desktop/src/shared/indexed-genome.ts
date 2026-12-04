@@ -1352,6 +1352,7 @@ export function sameAssemblyReferenceAssetGenerationV1(
 }
 
 export interface IndexedGenomeReferenceState {
+  fileReference?: {binding:import('./track-view-reference').FileTrackViewReference;reference:Exclude<import('./managed-sequence-document').SequenceDocumentRef,{kind:'indexed-sequence'}>;project?:string};
   sourcePath: string;
   workspaceRoot?: string;
   sourceSizeBytes?: number;

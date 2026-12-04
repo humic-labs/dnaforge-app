@@ -431,6 +431,25 @@ export async function readLastRetainedFile(
   return bytes;
 }
 
+export async function verifiedRetainedFilePath(
+  db: Database.Database,
+  input: Owner & { revisionId: string; expectedSha256: string; blobRoot?: string }
+) {
+  const source = db
+    .prepare(
+      "SELECT * FROM retained_file_source_revisions WHERE workspace_id IS ? AND entity_id=? AND id=? AND status='committed'"
+    )
+    .get(input.workspaceId, input.entityId, input.revisionId) as SourceRow | undefined;
+  if (!source) throw Error('The retained reference is unavailable.');
+  const members = recordedManifest(source).members;
+  const file = members[0];
+  if (members.length !== 1 || file.kind !== 'file' || file.sha256 !== input.expectedSha256)
+    throw Error('The retained file differs from the saved reference.');
+  const cacheRoot = blobRoot(db, input.blobRoot);
+  await verifyWorkspaceSyncBlob(file, { cacheRoot });
+  return workspaceSyncBlobPath(file.sha256, cacheRoot);
+}
+
 export async function restoreSavedFileSource(
   db: Database.Database,
   input: Owner & {

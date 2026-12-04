@@ -1,5 +1,10 @@
+import { extensionForPath } from './indexed-genome-paths';
 import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
-import { projectSavedTrackView as indexedPresentation } from '../../shared/track-view';
+import {
+  projectSavedTrackView as indexedPresentation,
+  requireResolvedTrackView,
+  type ResolvedSavedTrackView,
+} from '../../shared/track-view';
 import { withUserMessage } from '@waypoint/user-messages';
 import type { IndexedGenomeReferenceState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
@@ -94,7 +99,7 @@ export async function openTrackView(
   options: OpenTrackViewOptions = {}
 ): Promise<string> {
   assertCurrentRequest(options);
-  const saved = await platform().trackViews.read(id);
+  const saved = requireResolvedTrackView(await platform().trackViews.read(id));
   assertCurrentRequest(options);
   const mounted = Object.entries(useCanvasStore.getState().panels)
     .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
@@ -137,6 +142,13 @@ export async function openSavedTrackView(
   options: OpenTrackViewOptions
 ): Promise<string> {
   assertCurrentRequest(options);
+  return mountResolvedTrackView(requireResolvedTrackView(saved), options);
+}
+
+async function mountResolvedTrackView(
+  saved: ResolvedSavedTrackView,
+  options: OpenTrackViewOptions
+) {
   const sequenceView = saved.document.sequenceView;
   if (sequenceView) {
     const unsupported = saved.document.state?.stack.find(
@@ -186,37 +198,72 @@ export async function openSavedTrackView(
     await projectSavedTrackView(saved).catch(() => undefined);
     return tabId;
   }
-  saved = await recoverScenarioTrackView(saved, options.signal);
+  if (saved.document.fileIndexedView) {
+    const source = saved.resolvedReference;
+    const binding = saved.document.referenceBinding;
+    if (source.kind !== 'project-file' || binding?.kind !== 'project-file')
+      throw Error('The indexed project reference could not be verified.');
+    const reference = saved.document.fileIndexedView.reference;
+    const key = savedSequenceViewTabId(saved);
+    const identity = { type: 'sequence' as const, sequenceDocument: reference };
+    const document = indexedPresentation(saved.document);
+    const { chrom } = document.reference.chromosomes[0];
+    const updates = {
+      label: document.name,
+      trackView: saved,
+      openingTrackViewPath: undefined,
+      loadStatus: 'indexed-pending' as const,
+      isDirty: false,
+      initialAnnotationMapperPolicy: document.annotation.policy,
+      indexedGenome: {
+        sourcePath: source.sourcePath,
+        sourceExt: extensionForPath(source.sourcePath),
+        chrom,
+        fileReference: { binding, reference, project: saved.workspaceRoot },
+        scope: document.scope,
+        sequenceDataLayers: document.sequenceDataLayers,
+        contactProjection: document.contactProjection,
+        comparisonProjection: document.comparisonProjection,
+        dataTracks: document.dataTracks,
+        bamTracks: document.bamTracks,
+        signalReadPileupViews: document.signalReadPileupViews,
+        variantSource: document.variantSource,
+        primerBindings: document.primerBindings,
+        userAnnotations: document.userAnnotations,
+      },
+      viewState: {
+        indexedViewport: document.viewport,
+        indexedGenomeViewRestoreCommand: {
+          id: crypto.randomUUID(),
+          viewport: { kind: 'assembly-range' as const, ...document.viewport },
+          annotationPolicy: document.annotation.policy,
+          orderedAnnotationTrackIds: document.annotation.orderedTrackIds,
+          visibleAnnotationTrackIds: restoredReferenceAnnotationVisibility(
+            document.annotation.visibilityByTrackId,
+            document.annotation.orderedTrackIds
+          ),
+        },
+      },
+    };
+    if (options.intoTabId) {
+      const store = useCanvasStore.getState();
+      const panel = Object.values(store.panels).find((p) =>
+        p.tabs.some((t) => t.id === options.intoTabId)
+      );
+      if (!panel) throw Error('The destination tab was closed.');
+      store.retargetTab(panel.id, options.intoTabId, identity, updates);
+      return options.intoTabId;
+    }
+    const result = presentDocument({ ...identity, entityId: key, ...updates }, options.placement);
+    if (result.status !== 'presented') throw Error('The destination panel was closed.');
+    return result.tabId;
+  }
+  saved = requireResolvedTrackView(await recoverScenarioTrackView(saved, options.signal));
   assertCurrentRequest(options);
   const document = indexedPresentation(saved.document);
-  const referenceId = document.reference.assemblyId;
-  const hosted = (await platform().referenceAssets.listHosted()).find(
-    (entry) => entry.id === referenceId
-  );
-  assertCurrentRequest(options);
-  let entry = hosted
-    ? (
-        await platform().referenceAssets.installHosted({
-          catalogId: referenceId,
-          themeMode: 'light',
-          intent: 'open-view',
-        })
-      ).entry
-    : (await platform().referenceAssets.listLocal()).find((entry) => entry.id === referenceId);
-  if (hosted && entry && !Object.keys(entry.portableView?.assetGenerationsByTheme ?? {}).length) {
-    entry = (
-      await platform().referenceAssets.installHosted({
-        catalogId: referenceId,
-        themeMode: 'light',
-        intent: 'require-ready',
-      })
-    ).entry;
-  }
-  assertCurrentRequest(options);
-  if (!entry)
-    throw new Error(
-      `The reference for ${document.name} is unavailable. Add the same reference again to reopen this view.`
-    );
+  if (saved.resolvedReference?.kind !== 'prepared-assembly')
+    throw Error('The indexed reference revision is unavailable.');
+  const entry = saved.resolvedReference.entry;
   const savedIdentity = savedReferenceContentIdentity(
     document.reference,
     entry.referenceVersionHistory
