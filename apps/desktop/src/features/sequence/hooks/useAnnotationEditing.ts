@@ -6,6 +6,7 @@ import { useSequenceStore, type AnnotationEditPatch } from '../store';
 
 interface UseAnnotationEditingOptions {
   documentId: string;
+  initialHiddenAnnotationKeys?: readonly string[];
   sequence: AnnotatedSequence | null | undefined;
   flushAutoSave: () => Promise<boolean>;
   pendingCommitMessageRef: MutableRefObject<string | null>;
@@ -23,12 +24,15 @@ interface UseAnnotationEditingResult {
 
 export function useAnnotationEditing({
   documentId,
+  initialHiddenAnnotationKeys,
   sequence,
   flushAutoSave,
   pendingCommitMessageRef,
   readOnly = false,
 }: UseAnnotationEditingOptions): UseAnnotationEditingResult {
-  const [hiddenAnnotationKeys, setHiddenAnnotationKeys] = useState<Set<string>>(() => new Set());
+  const [hiddenAnnotationKeys, setHiddenAnnotationKeys] = useState<Set<string>>(
+    () => new Set(initialHiddenAnnotationKeys)
+  );
   const toggleAnnotationVisibility = useCallback((ann: Annotation) => {
     const key = annotationVisibilityKey(ann);
     setHiddenAnnotationKeys((prev) => {

@@ -82,6 +82,27 @@ describe('package evidence projection', () => {
       });
     }
   );
+  it('restores edited sample membership and explicit separation from the latest saved review', () => {
+    const sample = { id: 'original', label: 'Initial sample' };
+    const edited = { id: 'edited', label: 'Another sample' };
+    const original = { ...run, queries: run.queries.map((query) => ({ ...query, sample })) };
+    for (const latest of [edited, undefined]) {
+      const saved = {
+        ...state,
+        tracks: state.tracks.map((track) => ({ ...track, sample: latest })),
+      };
+      const projected = projectPackageEvidence({
+        documentId: 'entity-one',
+        packageRoot: '/copy',
+        runs: [original],
+        reads: new Map([
+          [original.id, { status: 'available', run: original, result: {}, states: [saved] }],
+        ]),
+      });
+      expect(projected.sessions[0].tracks[0].sample).toEqual(latest);
+    }
+  });
+
   it('rebuilds a copied package review without any sidecar', () => {
     const reads = new Map<string, SequencePackageEvidenceRead>([
       [

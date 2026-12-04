@@ -56,6 +56,7 @@ export interface AttachResult {
 
 export interface AttachOptions {
   readIdOverride?: string;
+  restoreOnly?: boolean;
 }
 
 export async function attachReadToReference(
@@ -117,6 +118,7 @@ export async function attachReadToReference(
 
     const read: AttachedRead = {
       id: opts.readIdOverride ?? ab1Path,
+      sourcePath: ab1Path,
       label: ab1Path.split('/').pop() ?? ab1Path,
       laneOptions,
       identity: winning.identity,
@@ -126,7 +128,7 @@ export async function attachReadToReference(
 
     if (activeReadAttachments.get(key) !== request)
       throw new Error('The read attachment was superseded by a newer request.');
-    useAttachedReadsStore.getState().attach(documentId, read);
+    if (!opts.restoreOnly) useAttachedReadsStore.getState().attach(documentId, read);
 
     return {
       read,

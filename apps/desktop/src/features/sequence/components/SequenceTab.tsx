@@ -1,3 +1,13 @@
+import {
+  applyUnsavedSequenceTrackCommands,
+  useUnsavedSequenceTracks,
+} from '../unsaved-sequence-tracks';
+import { rawReadStack } from '../sequence-track-membership';
+import { attachReadToReference } from '../tracks/attach-read-to-reference';
+import { useAttachedReadsStore } from '../tracks/attached-reads-store';
+import { sequenceAlignmentRevision, sequenceTrackStack } from '../sequence-track-view';
+import { useAlignmentTraces } from './use-alignment-traces';
+import type { VerificationTrack } from '../../alignment-manager/types';
 import { sequenceMetadataSession } from '../../entity-details/public/session';
 import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
@@ -148,7 +158,11 @@ import { sourceCdsIdentityForRequest } from '../../structure-drawer/utils/source
 import type { PrimerAutoScopeRequest } from '../../primers/components/PrimerSearchPanel';
 import { usePrimers } from '../../primers/hooks/usePrimers';
 import { usePrimerSearch } from '../../primers/hooks/usePrimerSearch';
-import type { BoundPrimer, PrimerDirection, CreatePrimerInput } from '../../../shared/primer-artifacts/types';
+import type {
+  BoundPrimer,
+  PrimerDirection,
+  CreatePrimerInput,
+} from '../../../shared/primer-artifacts/types';
 import { dbPrimerToPrimerDisplay } from '../../primers/adapters';
 import {
   persistRichPastePrimerBindings,
@@ -200,6 +214,8 @@ import { requestQuickLookImport } from '../../../stores/quick-look-import-store'
 import { LimsRegistrationBadge } from '../../lims/public/registration-badge';
 import { ManagedSequenceRegistrationBadge } from './ManagedSequenceRegistrationBadge';
 import { DeepShareControl } from '../../deep-share/public/deep-share-control';
+
+const EMPTY_SESSION_READS: VerificationTrack[] = [];
 
 type CanvasSelectionRange = { start: number; end: number; wraps?: boolean };
 const ANNOTATION_DRAFT_SOURCE = 'annotation-draft';
@@ -1070,70 +1086,166 @@ export function SequenceTab({
 
   const focusedPosition = useVerificationStore((s) => s.focusedPosition);
 
-  const {
-    activeSessionId,
-    activeSession,
-    selectedTrackId,
-    viewMode,
-    hiddenTrackIds,
-    alignedReference,
-    alignedQuery,
-    alignmentPanelOpen,
-    alignmentVisible,
-    selectedTrackHidden,
-    getTrackMutations,
-  } = useAlignmentDerivedState(sequenceDocumentId);
-
+  const savedView = useCanvasStore(
+    (state) =>
+      Object.values(state.panels)
+        .flatMap((p) => p.tabs)
+        .find((t) => t.id === tabId)?.trackView
+  );
+  const sequenceView = savedView?.document.sequenceView;
+  const savedAlignment = sequenceView?.alignment;
+  const [missingAttachments, setMissingAttachments] = useState('');
+  useEffect(() => {
+    if (!sequenceView) return;
+    let active = true;
+    const owner = tabId;
+    const reads = useAttachedReadsStore.getState();
+    const attachments = sequenceView.attachments.filter(
+      (file) => reads.attachedBySequenceId[owner]?.every((read) => read.id !== file.id) ?? true
+    );
+    void Promise.allSettled(
+      attachments.map(async (file) => {
+        const result = await attachReadToReference(owner, filePath, file.path, {
+          readIdOverride: file.id,
+          restoreOnly: true,
+        });
+        if (active) useAttachedReadsStore.getState().attach(owner, result.read);
+      })
+    ).then((results) => {
+      if (active)
+        setMissingAttachments(
+          results
+            .flatMap((result, i) =>
+              result.status === 'rejected' ? [attachments[i].path.split(/[\\/]/).pop()] : []
+            )
+            .join(', ')
+        );
+    });
+    return () => {
+      active = false;
+    };
+  }, [tabId, filePath, savedView?.document.id]);
+  const savedSession = useVerificationStore((state) =>
+    state.verificationState[sequenceDocumentId]?.sessions.find(
+      (session) => session.id === savedAlignment?.sessionId
+    )
+  );
+  useEffect(() => {
+    if (!savedAlignment || savedSession) return;
+    const store = useVerificationStore.getState();
+    store.registerReferenceSource(sequenceDocumentId, filePath);
+    void store.loadSidecar(sequenceDocumentId);
+  }, [sequenceDocumentId, filePath, savedAlignment?.sessionId, Boolean(savedSession)]);
+  const live = useAlignmentDerivedState(sequenceDocumentId);
+  const activeSession = sequenceView ? savedSession : live.activeSession;
+  const activeSessionId = activeSession?.id;
+  const selectedTrackId = sequenceView ? savedAlignment?.selectedTrackId : live.selectedTrackId;
+  const alignmentPanelOpen = sequenceView ? !!savedAlignment : live.alignmentPanelOpen;
+  const alignmentVisible = sequenceView ? true : live.alignmentVisible;
+  const { hiddenTrackIds, getTrackMutations } = live;
+  const directTrace = !!sequence?.metadata?.trace;
+  const rawAttachments = useAttachedReadsStore(
+    (state) => state.attachedBySequenceId[sequenceDocumentId]
+  );
+  const pending = useUnsavedSequenceTracks((state) => state.byTab.get(tabId));
+  const readStack = useMemo(
+    () =>
+      savedView && sequenceView
+        ? sequenceTrackStack(savedView.document, savedSession)
+        : !activeSession && (directTrace || rawAttachments?.length)
+          ? applyUnsavedSequenceTrackCommands(
+              rawReadStack(
+                sequenceDocumentId,
+                sequence?.name ?? 'Reference',
+                directTrace,
+                rawAttachments ?? []
+              ),
+              tabId,
+              sequenceDocumentId
+            )
+          : undefined,
+    [
+      savedView,
+      sequenceView,
+      savedSession,
+      activeSession,
+      directTrace,
+      rawAttachments,
+      sequenceDocumentId,
+      sequence?.name,
+      tabId,
+      pending,
+    ]
+  );
+  const axisRevision = useMemo(
+    () =>
+      activeSession ? sequenceAlignmentRevision(sequenceDocumentId, activeSession) : undefined,
+    [sequenceDocumentId, activeSession]
+  );
+  const waveformByRead = useAlignmentTraces(
+    filePath,
+    sequence?.sequence ?? '',
+    activeSession?.tracks ?? EMPTY_SESSION_READS
+  );
   const alignmentProjection = useMemo(() => {
     if (!activeSession || !alignmentPanelOpen || !alignmentVisible) return null;
-    const visibleTracks = activeSession.tracks.filter(
-      (track) =>
-        !hiddenTrackIds.includes(track.id) &&
-        (viewMode === 'stacked' || track.id === (selectedTrackId ?? activeSession.tracks[0]?.id))
-    );
-    return buildSharedAlignmentProjection(
+    const visibleIds = readStack
+      ? undefined
+      : new Set(
+          activeSession.tracks
+            .filter(
+              (track) =>
+                !hiddenTrackIds.includes(track.id) &&
+                (live.viewMode === 'stacked' ||
+                  track.id === (selectedTrackId ?? activeSession.tracks[0]?.id))
+            )
+            .map((track) => track.id)
+        );
+    const projection = buildSharedAlignmentProjection(
       sequence?.sequence ?? '',
-      visibleTracks.map((track) => ({
+      activeSession.tracks.map((track) => ({
         id: track.id,
         label: track.label,
         alignedReference: track.alignment.alignedReference,
         alignedQuery: track.alignment.alignedQuery,
+        referenceOffset: track.alignment.referenceOffset,
+        sample: track.sample,
+        sanger: waveformByRead.get(track.id),
       })),
-      selectedTrackId
+      selectedTrackId,
+      visibleIds
     );
+    if (!projection || !readStack) return projection;
+    const rows = new Map(projection.lanes.map((lane) => [lane.id, lane]));
+    return {
+      ...projection,
+      lanes: readStack.flatMap((track) => {
+        if (
+          !track.visible ||
+          (track.kind !== 'alignment-row' && track.kind !== 'sanger' && track.kind !== 'consensus')
+        )
+          return [];
+        const row = rows.get(
+          (track.kind === 'consensus' ? 'alignment-consensus-' : 'alignment-query-') +
+            track.sourceId
+        );
+        return row ? [{ ...row, id: track.id, label: track.label }] : [];
+      }),
+    };
   }, [
     activeSession,
     alignmentPanelOpen,
     alignmentVisible,
+    readStack,
     hiddenTrackIds,
-    viewMode,
+    live.viewMode,
     selectedTrackId,
     sequence?.sequence,
+    waveformByRead,
   ]);
-
-  const coordinateSpace = useMemo((): CoordinateSpace | undefined => {
-    if (alignmentProjection) return alignmentProjection.coordinateSpace;
-    if (
-      !alignmentPanelOpen ||
-      !activeSessionId ||
-      !alignedReference ||
-      !alignedQuery ||
-      !alignmentVisible ||
-      selectedTrackHidden
-    ) {
-      return undefined;
-    }
-    return { mode: 'gapped', gappedSequence: alignedReference, alignedQuery };
-  }, [
-    alignmentProjection,
-    activeSessionId,
-    alignedReference,
-    alignedQuery,
-    alignmentPanelOpen,
-    alignmentVisible,
-    selectedTrackHidden,
-  ]);
-
+  const coordinateSpace = alignmentProjection?.lanes.length
+    ? alignmentProjection.coordinateSpace
+    : undefined;
   const effectiveCoordinateSpace = sequenceTabCoordinateSpace(
     coordinateSpace,
     headDiffCoordinateSpace,
@@ -1177,7 +1289,14 @@ export function SequenceTab({
   const mutations = useMemo((): MutationMarker[] => {
     if (!activeSessionId || !effectiveTrackId || !alignmentPanelOpen || !alignmentVisible)
       return [];
-    if (hiddenTrackIds.includes(effectiveTrackId)) return [];
+    if (
+      readStack
+        ? !readStack.some(
+            (row) => 'sourceId' in row && row.sourceId === effectiveTrackId && row.visible
+          )
+        : hiddenTrackIds.includes(effectiveTrackId)
+    )
+      return [];
     const source = getTrackMutations(sequenceDocumentId, activeSessionId, effectiveTrackId);
     if (!alignmentProjection) return source;
     return source.flatMap((marker) => {
@@ -1197,6 +1316,7 @@ export function SequenceTab({
     alignmentVisible,
     alignmentProjection,
     hiddenTrackIds,
+    readStack,
     sequenceDocumentId,
     getTrackMutations,
   ]);
@@ -1666,8 +1786,8 @@ export function SequenceTab({
     toggleDrawer('annotations');
   }, [readOnly, toggleDrawer]);
 
-  const handleOpenAlignments = useCallback(() => {
-    toggleDrawer('alignments');
+  const handleOpenSavedTrackViews = useCallback(() => {
+    toggleDrawer('saved-track-views');
   }, [toggleDrawer]);
 
   const handleAddAlignmentFiles = useCallback(async () => {
@@ -1948,11 +2068,22 @@ export function SequenceTab({
     handleAnnotationAdd,
   } = useAnnotationEditing({
     documentId: sequenceDocumentId,
+    initialHiddenAnnotationKeys: sequenceView?.presentation?.hiddenAnnotationKeys,
     sequence,
     flushAutoSave,
     pendingCommitMessageRef,
     readOnly,
   });
+
+  useEffect(() => {
+    const owner = Object.values(useCanvasStore.getState().panels).find((p) =>
+      p.tabs.some((t) => t.id === tabId)
+    );
+    if (owner)
+      useCanvasStore
+        .getState()
+        .setTabViewState(owner.id, tabId, { hiddenAnnotationKeys: [...hiddenAnnotationKeys] });
+  }, [tabId, hiddenAnnotationKeys]);
 
   const selectDraftFromViewer = useCallback(
     (annotation: { name: string; start: number; end: number }): boolean => {
@@ -2493,7 +2624,7 @@ export function SequenceTab({
                   referenceScrollPosition={referenceScrollPosition}
                   sequenceNavigationRequestId={referenceNavigationRequestId}
                   onScrollComplete={handleScrollComplete}
-                  onOpenAlignments={handleOpenAlignments}
+                  onOpenSavedTrackViews={handleOpenSavedTrackViews}
                   canOpenMetadata={Boolean(managedDocument || filePath)}
                   onToggleMetadata={() => toggleDrawer('metadata')}
                   packageHistory={managedDocument ? packageHistory : undefined}
@@ -2544,6 +2675,20 @@ export function SequenceTab({
                   onReloadPrimers={reloadPrimers}
                   isAnyDiffViewActive={isAnyDiffViewActive}
                   coordinateSpace={coordinateSpace ?? undefined}
+                  readView={
+                    readStack
+                      ? {
+                          saved: savedView,
+                          referenceId: sequenceDocumentId,
+                          stack: readStack,
+                          tabId,
+                          axisRevision,
+                          warning: missingAttachments
+                            ? 'Could not reopen ' + missingAttachments
+                            : undefined,
+                        }
+                      : undefined
+                  }
                   alignmentLanes={alignmentProjection?.lanes}
                   effectiveCoordinateSpace={effectiveCoordinateSpace ?? undefined}
                   diffViewMutations={diffViewMutations}
@@ -2571,6 +2716,8 @@ export function SequenceTab({
                   onEditCommit={handleEditCommit}
                   onEditDiscard={handleEditDiscard}
                   drawer={{
+                    documentRef,
+                    tabId,
                     readOnly,
                     filePath,
                     sequenceDocumentId,

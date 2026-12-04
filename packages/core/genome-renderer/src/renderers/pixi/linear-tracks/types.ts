@@ -29,6 +29,8 @@ export interface TrackPaintArgs<TData = unknown> {
   viewportBpRange: BpRange;
   viewportWidthPx: number;
   viewportHeightPx: number;
+  selectionPreview?: boolean;
+  selectionSegments?: ReadonlyArray<readonly [number, number]>;
   contentClipTopPx?: number;
   layoutEntry: TrackLayoutEntry;
   containerTopPx: number;
@@ -80,6 +82,7 @@ export type TrackHitResult =
     }
   | {
       kind: 'select-bp-range';
+      trackId?: string;
       startBp: number;
       endBp: number;
       chromosomeId: string;

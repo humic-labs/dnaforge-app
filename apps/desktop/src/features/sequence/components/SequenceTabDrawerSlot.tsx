@@ -1,3 +1,5 @@
+import { SequenceSavedTrackViews } from './SequenceSavedTrackViews';
+import type { SequenceDocumentRef } from '../../../shared/managed-sequence-document';
 import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { type UserMessage, toOptionalUserMessage } from '@waypoint/user-messages';
 
@@ -47,6 +49,8 @@ type HighlightRange = { start: number; end: number };
 export function SequenceTabDrawerSlot({
   readOnly,
   filePath,
+  documentRef,
+  tabId,
   sequenceDocumentId,
   presentation,
   sequence,
@@ -157,6 +161,8 @@ export function SequenceTabDrawerSlot({
 }: {
   readOnly: boolean;
   filePath: string;
+  documentRef: SequenceDocumentRef;
+  tabId: string;
   sequenceDocumentId: string;
   presentation: SequencePresentation;
   sequence: AnnotatedSequence;
@@ -400,8 +406,22 @@ export function SequenceTabDrawerSlot({
           }}
         />
       )}
+      {activeDrawer === 'saved-track-views' && (
+        <SequenceSavedTrackViews
+          key={sequenceDocumentId}
+          reference={documentRef}
+          referencePath={filePath}
+          readOnly={readOnly}
+          referenceName={sequence.name}
+          length={sequence.sequence.length}
+          workspaceRoot={primerWorkspaceRoot ?? undefined}
+          tabId={tabId}
+        />
+      )}
       {activeDrawer === 'alignments' && (
         <AlignmentDrawerContent
+          viewReference={documentRef}
+          workspaceRoot={primerWorkspaceRoot ?? undefined}
           documentId={sequenceDocumentId}
           sourcePath={filePath}
           referenceName={filePath.split('/').pop() || 'Reference'}

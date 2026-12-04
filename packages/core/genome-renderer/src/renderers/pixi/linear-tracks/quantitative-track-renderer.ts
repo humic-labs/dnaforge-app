@@ -134,6 +134,7 @@ varying float vScreenY;
 varying float vEndpointY;
 uniform float uSubpixelMinWidthPx;
 uniform float uSubpixelAlphaGamma;
+uniform float uLayerOpacity;
 uniform float uSubpixelMinAlphaScale;
 void main() {
   float actualWidth = max(0.0, vSubpixelActualWidth);
@@ -154,12 +155,13 @@ void main() {
     mix(vColor.rgb, vColor.rgb * ${CLIPPED_MARKER_DARKEN_FACTOR.toFixed(2)}, clippedCap),
     vColor.a
   );
-  float displayAlpha = displayColor.a * alphaScale;
+  float displayAlpha = displayColor.a * alphaScale * uLayerOpacity;
   gl_FragColor = vec4(displayColor.rgb * displayAlpha, displayAlpha);
 }
 `;
 
 export interface QuantitativeTrackData {
+  readonly opacity?: number;
   readonly records: ReadonlyArray<QuantitativeBin | PeakRecord>;
 }
 
@@ -186,6 +188,7 @@ interface QuantitativeUniforms {
   uViewportSize: Float32Array;
   uSubpixelMinWidthPx: number;
   uSubpixelAlphaGamma: number;
+  uLayerOpacity: number;
   uSubpixelMinAlphaScale: number;
   uTrackColor: Float32Array;
   uUseTrackColor: number;
@@ -296,6 +299,7 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
           uBpOriginDelta: { value: 0, type: 'f32' },
           uTrackTop: { value: 0, type: 'f32' },
           uTrackHeight: { value: 1, type: 'f32' },
+          uLayerOpacity: { value: 1, type: 'f32' },
           uMinValue: { value: 0, type: 'f32' },
           uMaxValue: { value: 1, type: 'f32' },
           uTransformMode: { value: 0, type: 'f32' },
@@ -428,6 +432,7 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
     const uniforms = (
       state.shader.resources.quantitativeUniforms as { uniforms: QuantitativeUniforms }
     ).uniforms;
+    uniforms.uLayerOpacity = args.data?.opacity ?? 1;
     let resolvedRange: ResolvedQuantitativeDisplayRange;
     try {
       const visibleValues = {

@@ -1,3 +1,5 @@
+import { savedSequenceViewTabId } from '../../../shared/sequence-track-view-identity';
+import type { SequenceReadView } from '../sequence-track-view';
 import { usePresentationListener } from '../../../presentation/PresentationSurface';
 import { supportsWheelMomentum } from '@waypoint/platform/wheel-motion';
 import { type UserMessage } from '@waypoint/user-messages';
@@ -268,8 +270,8 @@ interface WorkspaceViewerProps {
   hideMinimap?: boolean;
   alternateMinimapContent?: React.ReactNode;
   onGGLabelClick?: (junctionIndex: number) => void;
-  onOpenAlignments?: () => void;
-  isAlignmentPanelOpen?: boolean;
+  onOpenSavedTrackViews?: () => void;
+  isSavedTrackViewsOpen?: boolean;
   onOpenMetadata?: () => void;
   isMetadataOpen?: boolean;
   onOpenGitHistory?: () => void;
@@ -309,6 +311,7 @@ interface WorkspaceViewerProps {
 
   columnNavigation?: SharedSequenceColumnNavigation;
 
+  readView?: SequenceReadView;
   alignmentLanes?: ReadonlyArray<SharedAlignmentLane>;
   onAutoAnnotateClick?: () => void;
   autoAnnotateStatus?: AutoAnnotateStatus;
@@ -423,8 +426,8 @@ function WorkspaceViewerInternal({
   hideMinimap = false,
   alternateMinimapContent,
   onGGLabelClick,
-  onOpenAlignments,
-  isAlignmentPanelOpen,
+  onOpenSavedTrackViews,
+  isSavedTrackViewsOpen,
   onOpenMetadata,
   isMetadataOpen,
   onOpenGitHistory,
@@ -448,6 +451,7 @@ function WorkspaceViewerInternal({
   comparison,
   trackOwnerId,
   columnNavigation,
+  readView,
   alignmentLanes,
   onAutoAnnotateClick,
   autoAnnotateStatus,
@@ -616,7 +620,11 @@ function WorkspaceViewerInternal({
     };
   }, []);
 
-  const { tabStateKey } = workspaceViewerEntityKeys(entityId, undefined, undefined);
+  const { tabStateKey } = workspaceViewerEntityKeys(
+    readView?.saved ? savedSequenceViewTabId(readView.saved) : entityId,
+    undefined,
+    undefined
+  );
   const [viewState, setViewState] = useTabViewState(tabStateKey);
   const [seqView, patchSeqView] = useSequenceViewState(tabStateKey, { circular, surface }, () =>
     minimapRef.current?.getCameraZoom?.()
@@ -763,7 +771,10 @@ function WorkspaceViewerInternal({
   const hasSangerTrace = useSequenceHasSangerTrace(sourceSequence);
   const sharedReadViewerActive =
     !isEditMode &&
-    ((surface === 'sequence' && hasSangerTrace) ||
+    ((surface === 'sequence' &&
+      (hasSangerTrace ||
+        !!readView?.saved?.document.sequenceView?.alignment ||
+        !!readView?.saved?.document.sequenceView?.attachments.length)) ||
       coordinateSpace?.mode === 'gapped' ||
       Boolean(comparison));
   const sequenceViewMode: SequenceViewMode = sharedReadViewerActive ? 'tracks' : seqView.canvasMode;
@@ -2594,6 +2605,7 @@ function WorkspaceViewerInternal({
                         sequence={sequenceWithExtensionPreview}
                         plasmid={webglPlasmid}
                         coordinateSpace={coordinateSpace}
+                        readView={readView}
                         alignmentLanes={alignmentLanes}
                         comparison={comparison}
                         selectedAnnotation={
@@ -3051,8 +3063,8 @@ function WorkspaceViewerInternal({
             selectionPreview={toolbarSelectionPreview}
             isEnzymePanelOpen={isEnzymePanelOpen}
             onEnzymePanelToggle={handleEnzymePanelToggle}
-            onOpenAlignments={onOpenAlignments}
-            isAlignmentPanelOpen={isAlignmentPanelOpen}
+            onOpenSavedTrackViews={onOpenSavedTrackViews}
+            isSavedTrackViewsOpen={isSavedTrackViewsOpen}
             onOpenMetadata={onOpenMetadata}
             isMetadataOpen={isMetadataOpen}
             onOpenGitHistory={onOpenGitHistory}

@@ -177,6 +177,20 @@ describe('package-owned immutable sequence evidence', () => {
     ).rejects.toThrow('exact current reference');
   });
 
+  it('retains sample identity when reopening a prepared run and refuses a conflicting retry', async () => {
+    const input = request();
+    const sample = { id: 'sample-10', label: 'Clone 10' };
+    const queries = input.queries.map((query) => ({ ...query, sample }));
+    await prepareSequenceEvidenceRunInMain({ ...input, queries });
+    const saved = parseSequencePackageDocument(
+      await readFile(sequencePackagePaths(packageRoot).metaPath, 'utf8')
+    );
+    expect(saved.evidenceRuns?.[0].queries[0].sample).toEqual(sample);
+    await expect(prepareSequenceEvidenceRunInMain(input)).rejects.toThrow(
+      'already bound to different inputs'
+    );
+  });
+
   it('freezes reference and query bytes before a run and retains a result across package copy', async () => {
     const prepared = await prepareSequenceEvidenceRunInMain(request());
     expect(prepared.referenceReadPath).toContain('/contents/evidence/run-one/reference.gb');

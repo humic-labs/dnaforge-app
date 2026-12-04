@@ -967,6 +967,16 @@
       "exposure": { "kind": "shared" }
     },
     {
+      "name": "saved_track_instances",
+      "shape": "app-action",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-sequences", "read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace"],
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
       "name": "track_views",
       "shape": "app-action",
       "effects": ["read-only", "mutating"],
@@ -1071,6 +1081,22 @@
       "requiresWorkspace": true,
       "workspaceGrounding": "always",
       "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "check_sanger_clones",
+      "shape": "app-action",
+      "effects": ["read-only", "mutating", "ui-bound"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "conditional_required_capabilities": [
+        "operations.start",
+        "write-workspace",
+        "create-entity",
+        "modify-tabs"
+      ],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
       "exposure": { "kind": "shared" }
     },
     {

@@ -1,3 +1,7 @@
+import {
+  captureIndexedTrackView,
+  projectSavedTrackView,
+} from '../../shared/saved-track-view-state';
 import type { PortableGenomeViewReference } from '@waypoint/genome-data';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { contentFingerprint } from '../../db/entity-substrate/adapter';
@@ -66,7 +70,7 @@ export class TrackViewSession implements TrackViewControl {
   constructor(tab: Tab) {
     this.tab = tab;
     this.saved = tab.trackView;
-    this.snapshot = tab.trackView?.document ?? null;
+    this.snapshot = tab.trackView ? projectSavedTrackView(tab.trackView.document) : null;
     this.registration = documentLifecycle.register({
       target: { kind: 'tab', tabId: tab.id },
       tabId: tab.id,
@@ -102,7 +106,7 @@ export class TrackViewSession implements TrackViewControl {
       this.ready = false;
       this.source = null;
       this.capturePortableReference = undefined;
-      this.snapshot = this.saved?.document ?? this.snapshot;
+      this.snapshot = this.saved ? projectSavedTrackView(this.saved.document) : this.snapshot;
       this.registration.changed();
     }
   }
@@ -126,7 +130,7 @@ export class TrackViewSession implements TrackViewControl {
     this.source = null;
   }
   private restoredDraft() {
-    const saved = this.saved?.document;
+    const saved = this.saved && projectSavedTrackView(this.saved.document);
     const state = this.tab.indexedGenome;
     const view = this.tab.viewState;
     const viewport = view?.indexedViewport;
@@ -191,7 +195,10 @@ export class TrackViewSession implements TrackViewControl {
     if (!this.ready) return Boolean(this.tab.isDirty);
     if (!this.saved) return true;
     try {
-      return !trackViewMatchesSavedConfiguration(this.current(), this.saved.document);
+      return !trackViewMatchesSavedConfiguration(
+        this.current(),
+        projectSavedTrackView(this.saved.document)
+      );
     } catch {
       return true;
     }
@@ -310,8 +317,11 @@ export class TrackViewSession implements TrackViewControl {
           (this.ready ? await this.capturePortableReference?.() : undefined) ??
           captured.portableReference);
       const now = new Date().toISOString();
-      const document = validateTrackViewDocument({
+      const snapshot = validateTrackViewDocument({
         ...captured,
+        state: undefined,
+        legacyOrigin: undefined,
+        creationRequest: undefined,
         ...(portableReference ? { portableReference } : {}),
         schema: 'dnaforge.track-view.v3',
         kind: 'track-view',
@@ -326,6 +336,12 @@ export class TrackViewSession implements TrackViewControl {
           ? { creationRequest: previous.document.creationRequest }
           : {}),
         updatedAt: now,
+      });
+      const document = validateTrackViewDocument({
+        ...(renaming && previous.document.state
+          ? { ...previous.document, name: snapshot.name, updatedAt: now }
+          : captureIndexedTrackView(snapshot, this.saved?.document)),
+        legacyOrigin: previous?.document.legacyOrigin,
       });
       if (
         portableReference &&
@@ -356,7 +372,8 @@ export class TrackViewSession implements TrackViewControl {
       });
       if (this.closed()) return { ok: false, error: 'The file was saved after its tab closed.' };
       const unchanged =
-        Boolean(renaming) || trackViewMatchesSavedConfiguration(this.current(), document);
+        Boolean(renaming) ||
+        trackViewMatchesSavedConfiguration(this.current(), projectSavedTrackView(document));
       if (mode === 'copy') {
         const { openTrackView } = await import('./open-track-view');
         if (!this.closed()) await openTrackView(result.saved.document.id);
@@ -364,7 +381,7 @@ export class TrackViewSession implements TrackViewControl {
         this.saved = result.saved;
         if (result.saved.reconciliation === 'merged' && unchanged) {
           this.source = null;
-          this.snapshot = result.saved.document;
+          this.snapshot = projectSavedTrackView(result.saved.document);
           this.ready = true;
         }
         this.projectSaved(result.saved, Boolean(renaming), unchanged, Boolean(previous));
@@ -409,7 +426,7 @@ export class TrackViewSession implements TrackViewControl {
     const tab = this.tab;
     for (const [panelId, panel] of Object.entries(useCanvasStore.getState().panels)) {
       if (!panel.tabs.some((candidate) => candidate.id === tab.id)) continue;
-      const document = saved.document;
+      const document = projectSavedTrackView(saved.document);
       useCanvasStore.getState().retargetTab(
         panelId,
         tab.id,

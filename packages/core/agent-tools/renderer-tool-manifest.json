@@ -24113,6 +24113,245 @@
       "exposure": { "kind": "shared" }
     },
     {
+      "name": "saved_track_instances",
+      "description": "Inspect a saved view’s tracks or edit one instance at an expected revision. Removal preserves the scientific source and other views.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "operation": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": { "type": { "type": "string", "const": "inspect" } },
+                "required": ["type"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": { "type": "string", "const": "edit" },
+                  "expectedRevision": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                  "command": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "move" },
+                          "groupId": { "type": "string", "minLength": 1 },
+                          "beforeId": { "type": "string", "minLength": 1 }
+                        },
+                        "required": ["id", "type"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "create-group" },
+                          "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+                          "trackIds": {
+                            "type": "array",
+                            "items": { "type": "string", "minLength": 1 }
+                          }
+                        },
+                        "required": ["id", "type", "label", "trackIds"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "rename-group" },
+                          "label": { "type": "string", "minLength": 1, "maxLength": 200 }
+                        },
+                        "required": ["id", "type", "label"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "ungroup" }
+                        },
+                        "required": ["id", "type"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "visibility" },
+                          "visible": { "type": "boolean" }
+                        },
+                        "required": ["id", "type", "visible"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "resize" },
+                          "heightPx": { "type": "integer", "minimum": 32, "maximum": 2048 }
+                        },
+                        "required": ["id", "type", "heightPx"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "gain" },
+                          "gain": { "type": "number", "minimum": 1, "maximum": 8 }
+                        },
+                        "required": ["id", "type", "gain"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "label" },
+                          "label": { "type": "string", "minLength": 1, "maxLength": 200 }
+                        },
+                        "required": ["id", "type", "label"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "remove" }
+                        },
+                        "required": ["id", "type"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "type": { "type": "string", "const": "presentation" },
+                          "patch": {
+                            "type": "object",
+                            "properties": {
+                              "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+                              "color": { "type": "integer", "minimum": 0, "maximum": 16777215 },
+                              "heightPx": { "type": "integer", "minimum": 32, "maximum": 2048 },
+                              "rowHeightPx": { "type": "integer", "minimum": 1, "maximum": 128 },
+                              "maxRows": { "type": "integer", "minimum": 1, "maximum": 1000 },
+                              "coverageCutoffDepth": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000
+                              },
+                              "quantitative": {
+                                "type": "object",
+                                "properties": {
+                                  "version": { "type": "number", "const": 1 },
+                                  "graph": { "type": "string", "enum": ["bar", "band", "points"] },
+                                  "palette": {
+                                    "type": "string",
+                                    "enum": ["ocean", "viridis", "cividis", "balance"]
+                                  },
+                                  "showRange": { "type": "boolean" },
+                                  "smoothingSigmaBins": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 10
+                                  },
+                                  "smoothing": {
+                                    "type": "string",
+                                    "enum": ["none", "gaussian-subtle"]
+                                  },
+                                  "scale": {
+                                    "type": "object",
+                                    "properties": {
+                                      "mode": {
+                                        "type": "string",
+                                        "enum": [
+                                          "robust-global",
+                                          "full-global",
+                                          "visible-window",
+                                          "fixed"
+                                        ]
+                                      },
+                                      "transform": {
+                                        "type": "string",
+                                        "enum": ["linear", "log1p"]
+                                      },
+                                      "min": { "type": "number" },
+                                      "max": { "type": "number" },
+                                      "groupId": { "type": "string", "minLength": 1 }
+                                    },
+                                    "required": ["mode", "transform"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": ["version", "graph", "showRange", "scale"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["id", "type", "patch"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": ["type", "expectedRevision", "command"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["project", "path", "operation"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "const": true },
+          "result": {
+            "type": "object",
+            "properties": {
+              "ok": { "type": "boolean", "const": true },
+              "id": { "type": "string" },
+              "revision": { "type": "string" },
+              "tracks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "kind": { "type": "string" },
+                    "label": { "type": "string" },
+                    "visible": { "type": "boolean" }
+                  },
+                  "required": ["id", "kind", "label", "visible"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["ok", "id", "revision", "tracks"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["ok", "result"],
+        "additionalProperties": true
+      },
+      "shape": "app-action",
+      "effects": ["read-only", "mutating"],
+      "required_capabilities": ["read-sequences", "read-workspace"],
+      "audit_required": true,
+      "conditional_required_capabilities": ["write-workspace"],
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
       "name": "track_views",
       "description": "List reference assemblies, inspect a saved native Track View, or create one from an explicit reference, project, BigWig/BigBed sources, settings and region. Creates a durable document without an open reference tab or UI interaction. Reuse the same requestId and inputs after an uncertain response. Open the returned documentId with app_views using operation kind open and viewId.",
       "inputSchema": {
@@ -26834,6 +27073,265 @@
       "requiresWorkspace": true,
       "workspaceGrounding": "always",
       "sidecarOrchestrated": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
+      "name": "check_sanger_clones",
+      "description": "Check one or more raw Sanger (.ab1) reads or a folder from the current project. Use this for “check these clones”. Pass the dropped project paths. It finds candidate project references using the read data, checks supported matches, and opens saved Track Views. Report called differences, unresolved bases, any structural findings requiring review, and unmatched reads. Ask about a reference only for reads that need clarification. Never infer sample group or reference from the filename.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["check", "inspect-matches"],
+            "description": "Defaults to check, which saves and opens matching results. Use inspect-matches only if the user asks to preview possible matches without saving."
+          },
+          "inputPaths": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "referencePath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Supply only when the user specifies the reference."
+          }
+        },
+        "required": ["inputPaths"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "const": true },
+          "result": {
+            "type": "object",
+            "properties": {
+              "ok": { "type": "boolean", "const": true },
+              "skippedReferences": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "referencePath": { "type": "string" },
+                    "reason": {
+                      "type": "string",
+                      "enum": ["too-large", "multiple-records", "not-nucleotide", "invalid-format"]
+                    }
+                  },
+                  "required": ["referencePath", "reason"],
+                  "additionalProperties": false
+                },
+                "description": "Project files excluded from matching and the reason each could not be used."
+              },
+              "matches": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "readPath": { "type": "string" },
+                    "evidence": {
+                      "type": "object",
+                      "properties": {
+                        "referencePath": { "type": "string" },
+                        "strand": {
+                          "type": "string",
+                          "enum": ["forward", "reverse", "undetermined"]
+                        },
+                        "matchedBases": { "type": "number" },
+                        "alignedBases": { "type": "number" },
+                        "readLength": { "type": "number" },
+                        "identity": { "type": "number" },
+                        "coverage": { "type": "number" }
+                      },
+                      "required": [
+                        "referencePath",
+                        "strand",
+                        "matchedBases",
+                        "alignedBases",
+                        "readLength",
+                        "identity",
+                        "coverage"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["readPath", "evidence"],
+                  "additionalProperties": false
+                }
+              },
+              "results": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "referencePath": { "type": "string" },
+                    "sessionId": { "type": "string" },
+                    "reused": { "type": "boolean" },
+                    "operation": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": ["string", "null"] },
+                        "status": {
+                          "type": "string",
+                          "enum": ["active", "succeeded", "failed", "canceled", "interrupted"]
+                        }
+                      },
+                      "required": ["id", "status"],
+                      "additionalProperties": false
+                    },
+                    "view": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "documentId": { "type": "string" },
+                            "path": { "type": "string" },
+                            "tabId": { "type": "string" }
+                          },
+                          "required": ["documentId", "path", "tabId"],
+                          "additionalProperties": false
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "reads": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string" },
+                          "label": { "type": "string" },
+                          "status": { "type": "string" },
+                          "sample": {
+                            "type": "object",
+                            "properties": {
+                              "id": { "type": "string" },
+                              "label": { "type": "string" }
+                            },
+                            "required": ["id", "label"],
+                            "additionalProperties": false
+                          },
+                          "identity": { "type": "number" },
+                          "coverageStart": { "type": "number" },
+                          "coverageEnd": { "type": "number" },
+                          "evidence": {
+                            "type": "object",
+                            "properties": {
+                              "total": { "type": "number" },
+                              "unresolved": { "type": "number" },
+                              "ambiguousInsertions": { "type": "number" },
+                              "complete": { "type": "boolean" }
+                            },
+                            "required": ["total", "unresolved", "ambiguousInsertions", "complete"],
+                            "additionalProperties": false
+                          },
+                          "structuralReview": {
+                            "type": "object",
+                            "properties": {
+                              "result": { "type": "string", "enum": ["PASS", "FAIL", "REVIEW"] },
+                              "reason": { "type": "string" },
+                              "regionCount": { "type": "number" }
+                            },
+                            "required": ["result", "reason", "regionCount"],
+                            "additionalProperties": false
+                          },
+                          "differenceCount": {
+                            "type": "number",
+                            "description": "Number of called substitutions, insertions and deletions. Report structural review findings and unresolved bases separately."
+                          },
+                          "differences": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "position": { "type": "number" },
+                                "type": {
+                                  "type": "string",
+                                  "enum": ["substitution", "insertion", "deletion"]
+                                },
+                                "referenceBase": { "type": "string" },
+                                "alternateBase": { "type": "string" },
+                                "length": { "type": "number" }
+                              },
+                              "required": [
+                                "position",
+                                "type",
+                                "referenceBase",
+                                "alternateBase",
+                                "length"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "status",
+                          "identity",
+                          "coverageStart",
+                          "coverageEnd",
+                          "evidence",
+                          "differenceCount",
+                          "differences"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "warnings": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": [
+                    "referencePath",
+                    "sessionId",
+                    "reused",
+                    "operation",
+                    "view",
+                    "reads",
+                    "warnings"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "unresolved": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "readPath": { "type": "string" },
+                    "status": { "type": "string", "enum": ["ambiguous", "unmatched"] },
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/properties/result/properties/matches/items/properties/evidence"
+                      }
+                    }
+                  },
+                  "required": ["readPath", "status", "candidates"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["ok", "skippedReferences", "matches", "results", "unresolved"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["ok", "result"],
+        "additionalProperties": true
+      },
+      "shape": "app-action",
+      "effects": ["read-only", "mutating", "ui-bound"],
+      "required_capabilities": ["read-workspace", "read-sequences"],
+      "audit_required": true,
+      "conditional_required_capabilities": [
+        "operations.start",
+        "write-workspace",
+        "create-entity",
+        "modify-tabs"
+      ],
+      "requiresWorkspace": true,
+      "workspaceGrounding": "always",
       "exposure": { "kind": "shared" }
     },
     {

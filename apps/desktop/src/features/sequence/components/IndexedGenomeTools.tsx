@@ -1,3 +1,4 @@
+import { SequenceSavedTrackViews } from './SequenceSavedTrackViews';
 import { toOptionalUserMessage } from '@waypoint/user-messages';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -27,6 +28,7 @@ const INDEXED_DRAWER_WIDTH_KEY = 'indexed-genome';
 
 export function useIndexedGenomeTools({
   scopeKey,
+  trackViewTab,
   structureEntityId,
   viewport,
   selection,
@@ -42,6 +44,7 @@ export function useIndexedGenomeTools({
   openPrimerDocument,
 }: {
   scopeKey: string;
+  trackViewTab?: { id: string; referenceName: string };
   structureEntityId: string;
   viewport: Readonly<{ start: number; end: number }> | null;
   selection: IndexedPrimerSelection | null;
@@ -168,6 +171,8 @@ export function useIndexedGenomeTools({
   const toolRail = (
     <SequenceToolbarSidebar
       tools={INDEXED_TOOLS}
+      onOpenSavedTrackViews={trackViewTab ? () => drawer.toggleDrawer('saved-track-views') : undefined}
+      isSavedTrackViewsOpen={drawer.activeDrawer === 'saved-track-views'}
       config={config}
       onConfigChange={handleConfigChange}
       isEnzymePanelOpen={enzymeDrawerOpen}
@@ -184,7 +189,11 @@ export function useIndexedGenomeTools({
     />
   );
 
-  const drawerSlot = primersDrawerOpen ? (
+  const drawerSlot = drawer.activeDrawer === 'saved-track-views' && trackViewTab ? (
+    <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
+      <SequenceSavedTrackViews key={scopeKey} reference={{kind:'indexed-sequence', documentId:scopeKey}} referencePath="" readOnly={false} referenceName={trackViewTab.referenceName} length={0} tabId={trackViewTab.id} workspaceRoot={primerWorkspaceRoot ?? undefined} />
+    </SequenceDrawer>
+  ) : primersDrawerOpen ? (
     <SequenceDrawer width={drawer.drawerWidth} onWidthChange={drawer.setDrawerWidth}>
       {primers.drawerContent}
     </SequenceDrawer>

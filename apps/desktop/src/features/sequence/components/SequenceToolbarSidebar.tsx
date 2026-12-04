@@ -1,5 +1,7 @@
 'use client';
 
+import { TracksIcon } from './SequenceViewerModeToggle';
+
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { useCommandRegistry, COMMAND_IDS } from '../../../commands';
@@ -22,7 +24,6 @@ import type {
 import { SEQUENCE_VIEWER_TOOLS, type SequenceViewerTools } from '../viewer-tools';
 import {
   PlannotateIcon,
-  AlignmentIcon,
   AnnotationsIcon,
   TranslationIcon,
   ComplementIcon,
@@ -50,9 +51,9 @@ interface SequenceToolbarSidebarProps {
   isEnzymePanelOpen?: boolean;
   onEnzymePanelToggle?: () => void;
 
-  onOpenAlignments?: () => void;
+  onOpenSavedTrackViews?: () => void;
 
-  isAlignmentPanelOpen?: boolean;
+  isSavedTrackViewsOpen?: boolean;
 
   onOpenMetadata?: () => void;
 
@@ -113,8 +114,8 @@ export function SequenceToolbarSidebar({
   selectionPreview,
   isEnzymePanelOpen,
   onEnzymePanelToggle,
-  onOpenAlignments,
-  isAlignmentPanelOpen = false,
+  onOpenSavedTrackViews,
+  isSavedTrackViewsOpen = false,
   onOpenMetadata,
   isMetadataOpen = false,
   onOpenAssembly,
@@ -156,14 +157,14 @@ export function SequenceToolbarSidebar({
   const showMetadata = Boolean(onOpenMetadata) && rail.has('metadata');
   const showAssembly = Boolean(onOpenAssembly) && (isAssemblyOpen || isAssemblyAvailable);
   const showRestrictionEnzymes = rail.has('restriction-enzymes');
-  const showAlignments = Boolean(onOpenAlignments) && rail.has('alignments');
+  const showSavedTrackViews = Boolean(onOpenSavedTrackViews) && rail.has('saved-track-views');
   const showAnnotations = rail.has('annotations');
   const showPrimers = Boolean(onOpenPrimers) && rail.has('primers');
   const showGitHistory = Boolean(onOpenGitHistory) && rail.has('git-history');
   const showStructure = rail.has('structure');
   const showToolsSection =
     showRestrictionEnzymes ||
-    showAlignments ||
+    showSavedTrackViews ||
     showAnnotations ||
     showPrimers ||
     showGitHistory ||
@@ -333,8 +334,8 @@ export function SequenceToolbarSidebar({
               disabledReason={restrictionEnzymesDisabledReason}
             />
           )}
-          {showAlignments && onOpenAlignments && (
-            <AlignmentToggle active={isAlignmentPanelOpen} onClick={onOpenAlignments} />
+          {showSavedTrackViews && onOpenSavedTrackViews && (
+            <SavedTrackViewsToggle active={isSavedTrackViewsOpen} onClick={onOpenSavedTrackViews} />
           )}
           {showAnnotations && (
             <AnnotationsToggle
@@ -847,17 +848,17 @@ function PrimerToggle({ active, onClick }: { active: boolean; onClick: () => voi
   );
 }
 
-function AlignmentToggle({ active, onClick }: { active: boolean; onClick: () => void }) {
-  const [hovered, setHovered] = useState(false);
+function SavedTrackViewsToggle({ active, onClick }: { active: boolean; onClick: () => void }) {
+
 
   return (
-    <TooltipWrapper tooltip="Alignments">
+    <TooltipWrapper tooltip="Saved Track Views">
       <button
         onClick={onClick}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        data-ph-name="toolbar-alignments"
-        data-testid="toolbar-alignments"
+        aria-label="Saved Track Views"
+        aria-pressed={active}
+        data-ph-name="toolbar-saved-track-views"
+        data-testid="toolbar-saved-track-views"
         data-active={active}
         className={`
           w-full h-8 flex items-center justify-center rounded text-sm relative overflow-visible
@@ -868,7 +869,7 @@ function AlignmentToggle({ active, onClick }: { active: boolean; onClick: () => 
         {active && (
           <div className="absolute -right-1.5 -top-0.5 w-[2px] h-[calc(100%+4px)] bg-accent dark:bg-accent" />
         )}
-        <AlignmentIcon size={28} hovered={active || hovered} />
+        <TracksIcon size={21} />
       </button>
     </TooltipWrapper>
   );

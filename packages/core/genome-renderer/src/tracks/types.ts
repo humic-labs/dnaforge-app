@@ -2,6 +2,7 @@ import type {
   QuantitativeSourceSummaryV1,
   QuantitativeTrackPresentationV1,
   TrackSource,
+  TrackInstance,
 } from '@waypoint/genome-data';
 
 export type TrackType = string;
@@ -22,6 +23,7 @@ export type TrackDrawPolicy =
   | 'transcript-stack'
   | 'peak-stack'
   | 'repeat-stack'
+  | 'chromatogram'
   | 'histogram'
   | 'read-pileup'
   | 'variant-marker'
@@ -35,6 +37,7 @@ export type TrackDataShape =
   | 'peaks'
   | 'repeats'
   | 'reads'
+  | 'chromatogram'
   | 'quantitative-bins'
   | 'variants'
   | 'interactions';
@@ -78,6 +81,7 @@ export interface Track extends TrackPresentationMetadata {
   order: number;
   visible: boolean;
   assemblyId: string;
+  binding?: Exclude<TrackInstance, { kind: 'group' }>['binding'];
   subGroups?: Record<string, string>;
   source?: TrackSource;
   label?: string;

@@ -44,6 +44,7 @@ export {
 export type { SequenceDataLayerViewSelection } from '../../shared/sequence-data-layer';
 
 export interface TabViewState {
+  hiddenAnnotationKeys?: string[];
   metadataEditRequestId?: string;
   entityDetailsOpen?: boolean;
   entityDetailsEntityId?: string;

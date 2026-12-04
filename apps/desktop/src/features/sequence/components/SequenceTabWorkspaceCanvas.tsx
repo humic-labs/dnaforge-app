@@ -1,3 +1,4 @@
+import type { SequenceReadView } from '../sequence-track-view';
 import type { SharedSequenceColumnNavigation } from './alignment-mutation-navigation';
 import { useMemo, useState, type ComponentProps } from 'react';
 import type { AnnotatedSequence, Annotation } from '@waypoint/sequence-utils';
@@ -62,7 +63,7 @@ export function SequenceTabWorkspaceCanvas({
   referenceScrollPosition,
   sequenceNavigationRequestId,
   onScrollComplete,
-  onOpenAlignments,
+  onOpenSavedTrackViews,
   canOpenMetadata,
   onToggleMetadata,
   packageHistory,
@@ -85,6 +86,7 @@ export function SequenceTabWorkspaceCanvas({
   onReloadPrimers,
   isAnyDiffViewActive,
   coordinateSpace,
+  readView,
   alignmentLanes,
   effectiveCoordinateSpace,
   diffViewMutations,
@@ -143,7 +145,7 @@ export function SequenceTabWorkspaceCanvas({
   referenceScrollPosition: number | null;
   sequenceNavigationRequestId: number | string | null;
   onScrollComplete: () => void;
-  onOpenAlignments: () => void;
+  onOpenSavedTrackViews: () => void;
   canOpenMetadata: boolean;
   onToggleMetadata: () => void;
   packageHistory?: SequencePackageHistoryView;
@@ -169,6 +171,7 @@ export function SequenceTabWorkspaceCanvas({
   onReloadPrimers: () => Promise<void> | void;
   isAnyDiffViewActive: boolean;
   coordinateSpace: CoordinateSpace | undefined;
+  readView?: SequenceReadView;
   alignmentLanes?: ReadonlyArray<SharedAlignmentLane>;
   effectiveCoordinateSpace: CoordinateSpace | undefined;
   diffViewMutations: MutationMarker[];
@@ -321,8 +324,8 @@ export function SequenceTabWorkspaceCanvas({
       isReviewMode={
         isTargetSequence && activeDrawer === 'annotations' && drawerTab === 'plannotate'
       }
-      onOpenAlignments={onOpenAlignments}
-      isAlignmentPanelOpen={activeDrawer === 'alignments'}
+      onOpenSavedTrackViews={onOpenSavedTrackViews}
+      isSavedTrackViewsOpen={activeDrawer === 'saved-track-views'}
       onOpenMetadata={canOpenMetadata ? onToggleMetadata : undefined}
       isMetadataOpen={activeDrawer === 'metadata'}
       onOpenGitHistory={readOnly ? undefined : onOpenGitHistory}
@@ -376,6 +379,7 @@ export function SequenceTabWorkspaceCanvas({
           />
         ) : undefined
       }
+      readView={readView}
       alignmentLanes={alignmentLanes}
       adaptiveDrawerWidth={activeDrawer === 'alignments' ? drawer.drawerWidth : undefined}
       isRestrictionEnzymeDrawerOpen={activeDrawer === 'restriction-enzymes'}

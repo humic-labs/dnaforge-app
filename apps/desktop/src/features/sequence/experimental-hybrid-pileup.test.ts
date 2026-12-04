@@ -11,7 +11,6 @@ import type { ActiveStressDataset, Lane } from './lane-contract-store';
 import {
   buildExperimentalHybridPileupDataset,
   buildExperimentalHybridStreamingLanes,
-  buildHybridPileupCoverage,
   buildPileupReadSourcesByTrackId,
   createSignalReadPileupViewState,
   deriveExperimentalHybridPileupLanes,
@@ -312,21 +311,36 @@ describe('experimental BigWig to BAM hybrid pileup', () => {
     ).toEqual([]);
   });
 
-  it('builds a base-pair-anchored uniform coverage signal from the BigWig height map', () => {
-    const coverage = buildHybridPileupCoverage(BIGWIG_RECORDS, 'bigwig-a:L4:10|11');
-
-    expect(coverage).toMatchObject({
-      coverageRevision: 'hybrid-bigwig:bigwig-a:L4:10|11',
-      startBp: 100,
-      binSize: 2,
-      bins: [3, 7],
-      maxDepth: 7,
-      provenance: {
-        exact: true,
-        method: 'bigwig-pileup-height-map',
-        source: 'bigwig-a',
+  it('preserves signed intervals, gaps, and source identity when shown with reads', () => {
+    const setTrackData = vi.fn<(id: string, data: PileupTrackData) => void>();
+    const publisher = new ExperimentalHybridPileupPublisher({
+      definitions: [
+        {
+          trackId: 'combined',
+          alignmentTrackId: 'reads',
+          quantitativeTrackId: 'source:signal',
+          coverageCutoffDepth: 80,
+          loadingAnimation: 'diagonal-scan',
+        },
+      ],
+      target: {
+        getRenderer: () => ({ hasTrackInstance: () => true, setTrackData }),
+        requestRender: vi.fn(),
       },
     });
+    const records = [
+      { chrom: 'A', start: 10, end: 12, value: -2.5 },
+      { chrom: 'A', start: 19, end: 20, value: 0 },
+    ];
+    publisher.publishQuantitative('source:signal', records, 'summary-tile:9');
+    const payload = setTrackData.mock.calls[0]?.[1];
+    expect(payload?.quantitativeSignal).toMatchObject({
+      sourceId: 'source:signal',
+      revision: 'summary-tile:9',
+      records,
+    });
+    expect(payload?.quantitativeSignal?.records).toBe(records);
+    expect(payload?.coverage).toBeUndefined();
   });
 
   it('keeps histogram loading independent from read loading and clears it after an empty BigWig response', () => {
@@ -397,7 +411,8 @@ describe('experimental BigWig to BAM hybrid pileup', () => {
         loadingAnimation: 'diagonal-scan',
       },
     });
-    expect(provisional?.coverage?.bins).toEqual([3, 7]);
+    expect(provisional?.coverage).toBeUndefined();
+    expect(provisional?.quantitativeSignal?.records).toBe(BIGWIG_RECORDS);
 
     publisher.publishAlignment('bam-a', {
       dataAuthority: 'tile-engine',
@@ -409,7 +424,7 @@ describe('experimental BigWig to BAM hybrid pileup', () => {
       ],
     });
     const replaced = setTrackData.mock.calls.at(-1)?.[1];
-    expect(replaced?.coverage).toBe(provisional?.coverage);
+    expect(replaced?.quantitativeSignal?.records).toBe(provisional?.quantitativeSignal?.records);
     expect(replaced).toMatchObject({
       dataAuthority: 'static',
       records: READS,

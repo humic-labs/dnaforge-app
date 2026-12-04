@@ -67,7 +67,7 @@ export function toMutationEffect(
     };
   }
 
-  if (impact.in_annotation) {
+  if (impact.in_annotation && !impact.affects_cds) {
     return {
       featureName: impact.annotation_names[0] || '',
       featureType: 'annotation',
@@ -147,7 +147,9 @@ export function getTrackStatus(
 
 export function calculateCoverage(
   alignedRef: string,
-  alignedQuery: string
+  alignedQuery: string,
+  offset = 0,
+  referenceLength?: number
 ): { start: number; end: number } {
   let start = 0;
   let end = 0;
@@ -165,10 +167,16 @@ export function calculateCoverage(
     }
   }
 
-  return { start, end };
+  const canonical = (position: number) =>
+    referenceLength && position ? ((position - 1 + offset) % referenceLength) + 1 : position;
+  return { start: canonical(start), end: canonical(end) };
 }
 
-export function getAlignmentEvidence(alignedRef: string, alignedQuery: string) {
+export function getAlignmentEvidence(
+  alignedRef: string,
+  alignedQuery: string,
+  referenceLength?: number
+) {
   const first = alignedQuery.search(/[^-]/);
   const last = alignedQuery.replace(/-+$/, '').length - 1;
   let total = 0;
@@ -191,6 +199,9 @@ export function getAlignmentEvidence(alignedRef: string, alignedQuery: string) {
     )
       unresolved++;
   }
+  const missing = Math.max(0, (referenceLength ?? total) - total);
+  total += missing;
+  unresolved += missing;
   return {
     total,
     unresolved,
@@ -228,7 +239,12 @@ export function computeTrackMutations(track: VerificationTrack): MutationMarker[
 
   return track.mutations
     .map((mutation): MutationMarker | null => {
-      const startCol = refPosToColumnMap.get(mutation.position);
+      const { referenceLength, referenceOffset } = track.alignment;
+      const position =
+        referenceLength && referenceOffset
+          ? ((mutation.position - 1 - referenceOffset + referenceLength) % referenceLength) + 1
+          : mutation.position;
+      const startCol = refPosToColumnMap.get(position);
 
       if (startCol === undefined) {
         debugWarn(
@@ -247,7 +263,7 @@ export function computeTrackMutations(track: VerificationTrack): MutationMarker[
         };
       } else if (mutation.type === 'deletion') {
         const length = mutation.length || 1;
-        const endPos = mutation.position + length - 1;
+        const endPos = position + length - 1;
 
         let endCol: number;
         if (endPos > lastRefPos) {

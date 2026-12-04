@@ -50,7 +50,7 @@ import {
   TablePackageError,
   tablePackageRevisionPath,
 } from '../shared/table-package';
-import { parseTrackViewDocument, TRACK_VIEW_SCHEMA } from '../shared/track-view';
+import { parseTrackViewDocument, TRACK_VIEW_SCHEMA_V4 } from '../shared/track-view';
 import { stripWorkspaceScope, workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import {
   canonicalEntityArtifactValue,
@@ -679,8 +679,35 @@ async function inspectTrackView(source: DocumentOpenSource) {
   if (entry.isSymbolicLink()) throw new DocumentReadError('permission');
   if (!entry.isFile()) throw new DocumentReadError('unsupported-format');
   const text = await source.readText(source.path, METADATA_LIMIT);
-  const recognized = schemaFamily(jsonObject(text), TRACK_VIEW_SCHEMA);
-  const view = decode(recognized, () => parseTrackViewDocument(text));
+  const recognized = schemaFamily(jsonObject(text), TRACK_VIEW_SCHEMA_V4);
+  decode(recognized, () => parseTrackViewDocument(text));
+  const { resolveTrackViewFile } = await import('./track-view-file');
+  const saved = await resolveTrackViewFile(source.path);
+  await source.observe(saved.path);
+  if (saved.legacyPath) await source.observe(saved.legacyPath);
+  const view = saved.document;
+  if (view.sequenceView) {
+    const ref = view.sequenceView.reference;
+    await source.observeRevision('track-view-sequence', async () => {
+      if (ref.kind === 'import-source-sequence') return source.localPath(ref.sourcePath);
+      const { createNativeSequenceDocumentResolver } =
+        await import('./native-sequence-document-resolver');
+      const { nativeDocuments } = await import('./features/native-documents');
+      const resolveReference = createNativeSequenceDocumentResolver({
+        db: () => source.db,
+        workspaceRoots: () => nativeDocuments.workspaces.readableRoots(),
+      });
+      const resolved = await dependency(() =>
+        resolveReference({
+          operationId: 'inspect-track-view',
+          targetDocumentId: view.reference.assemblyId,
+        })
+      );
+      const stat = await lstat(resolved.sourcePath);
+      return JSON.stringify([resolved.documentId, resolved.sourcePath, stat.size, stat.mtimeMs]);
+    });
+    return;
+  }
   const reference = view.portableReference;
   const referenceIds =
     reference?.kind === 'workspace-reference'

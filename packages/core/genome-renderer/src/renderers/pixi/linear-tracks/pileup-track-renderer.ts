@@ -1,3 +1,4 @@
+import { PixiQuantitativeTrackRenderer } from './quantitative-track-renderer';
 import {
   Container,
   Buffer as PixiBuffer,
@@ -1501,7 +1502,8 @@ function buildVisibleReadSamples(
   pairedColor: number,
   themeMode?: WebGLThemeMode
 ): PileupVisibleReadSample[] | null {
-  const expose = (globalThis as { __dnaforgeExposePileupRows?: boolean }).__dnaforgeExposePileupRows;
+  const expose = (globalThis as { __dnaforgeExposePileupRows?: boolean })
+    .__dnaforgeExposePileupRows;
   if (!expose || !records || !rows || rows.length !== records.length) return null;
   const samples: PileupVisibleReadSample[] = [];
   const y0 = args.containerTopPx + readRowsTopPx;
@@ -1632,6 +1634,11 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   private readonly readColor: number;
   private readonly coverageScale: 'linear' | 'log';
   private defaultCollapsed: boolean;
+  private readonly signalRenderer = new PixiQuantitativeTrackRenderer({
+    type: 'quantitative',
+    mode: 'signal',
+  });
+  private readonly signalContainers = new WeakMap<Container, Container>();
   private containerState = new WeakMap<Container, ContainerState>();
   private lastRowsMeshBuildRecordsThisFrame = 0;
   private rowsMeshBuildChunkCount = 0;
@@ -2222,6 +2229,28 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       themedReadColor
     );
 
+    const signal = data?.quantitativeSignal;
+    const signalAlpha =
+      signal && experimentalHybrid.active ? 1 - experimentalHybrid.morphProgress : 0;
+    let signalContainer = this.signalContainers.get(args.container);
+    if (signal && signalAlpha > 0) {
+      if (!signalContainer) {
+        signalContainer = this.signalRenderer.mount(args);
+        args.container.addChildAt(signalContainer, 0);
+        this.signalContainers.set(args.container, signalContainer);
+      }
+      signalContainer.visible = true;
+      this.signalRenderer.paint({
+        ...args,
+        container: signalContainer,
+        data: { records: signal.records, opacity: signalAlpha },
+        presentation: {
+          ...args.presentation,
+          quantitative: signal.presentation,
+          quantitativeSourceSummary: signal.summary,
+        },
+      });
+    } else if (signalContainer) signalContainer.visible = false;
     const densityStartedAt = nowMs();
     const densityPaint = this.paintDensityAggregate(
       state,
@@ -2528,9 +2557,11 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       (!tileEngineAuthority && (!coverage || coverage.bins.length === 0));
     const exactDebugProbeNeeded =
       exactRowsMayRender &&
-      (((globalThis as { __dnaforgeMeasurePileupCoverage?: boolean }).__dnaforgeMeasurePileupCoverage ??
+      (((globalThis as { __dnaforgeMeasurePileupCoverage?: boolean })
+        .__dnaforgeMeasurePileupCoverage ??
         false) ||
-        ((globalThis as { __dnaforgeExposePileupRows?: boolean }).__dnaforgeExposePileupRows ?? false));
+        ((globalThis as { __dnaforgeExposePileupRows?: boolean }).__dnaforgeExposePileupRows ??
+          false));
     const shouldBuildExactDerivedRecords =
       records !== null &&
       records.length > 0 &&
@@ -4373,6 +4404,11 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   }
 
   unmount(container: Container): void {
+    const signalContainer = this.signalContainers.get(container);
+    if (signalContainer) {
+      this.signalRenderer.unmount(signalContainer);
+      this.signalContainers.delete(container);
+    }
     const state = this.containerState.get(container);
     if (state) {
       this.cancelIdleReadWork(state);

@@ -1,3 +1,4 @@
+import { readAlignmentSample, type AlignmentSample } from '../shared/alignment-sample';
 import type { RegisteredSequencePackagePublicationContext } from './sequence-package-registry-publication';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
@@ -90,6 +91,7 @@ export async function prepareSequenceEvidenceRunInMain(
   }
   const queryIds = new Set<string>();
   for (const query of input.queries) {
+    readAlignmentSample(query?.sample);
     if (
       !query ||
       typeof query.id !== 'string' ||
@@ -119,7 +121,10 @@ export async function prepareSequenceEvidenceRunInMain(
           prior.queries.length !== input.queries.length ||
           prior.queries.some(
             (query, index) =>
-              query.id !== input.queries[index].id || query.label !== input.queries[index].label
+              query.id !== input.queries[index].id ||
+              query.label !== input.queries[index].label ||
+              query.sample?.id !== input.queries[index].sample?.id ||
+              query.sample?.label !== input.queries[index].sample?.label
           )
         ) {
           throw new Error('Evidence run ID is already bound to different inputs.');
@@ -172,6 +177,7 @@ export async function prepareSequenceEvidenceRunInMain(
         sha256: referenceSha256,
       };
       const queryArtifacts: Array<{
+        sample?: AlignmentSample;
         id: string;
         label: string;
         artifact: SequencePackageEvidenceArtifact;
@@ -199,6 +205,7 @@ export async function prepareSequenceEvidenceRunInMain(
           throw new Error('Evidence query has an unsupported file extension.');
         }
         queryArtifacts.push({
+          sample: query.sample,
           id: query.id,
           label: query.label,
           sourcePath: queryPath,
@@ -246,7 +253,12 @@ export async function prepareSequenceEvidenceRunInMain(
           topology,
           checkpointId,
         },
-        queries: queryArtifacts.map(({ id, label, artifact }) => ({ id, label, artifact })),
+        queries: queryArtifacts.map(({ id, label, artifact, sample }) => ({
+          id,
+          label,
+          artifact,
+          ...(sample ? { sample } : {}),
+        })),
         producer: {
           kind: 'pairwise-session-alignment',
           ...PAIRWISE_EVIDENCE_PARAMETERS,
@@ -555,6 +567,7 @@ export async function appendSequenceEvidenceStateInMain(
         ) {
           throw new Error('Evidence state does not match the retained producer result.');
         }
+        readAlignmentSample(track.sample);
         return track;
       });
       const stateContent = `${JSON.stringify(

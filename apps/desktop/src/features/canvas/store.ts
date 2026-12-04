@@ -1,3 +1,4 @@
+import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isKnownTabType, TAB_TYPES } from './types';
@@ -66,8 +67,17 @@ function assertKnownTabType(tab: Pick<Tab, 'type'>): void {
   );
 }
 
+function sequenceTabEntityId(document: SequenceDocumentRef, view?: Tab['trackView']): string {
+  const sourceId = sequenceDocumentKey(document);
+  if (!view?.document.sequenceView) return sourceId;
+  if (sourceId !== sequenceDocumentKey(view.document.sequenceView.reference)) {
+    throw new Error('The Track View and sequence reference do not match.');
+  }
+  return savedSequenceViewTabId(view);
+}
+
 function assertLogicalSequenceTab(
-  tab: Pick<Tab, 'type' | 'entityId' | 'sequenceDocument' | 'assemblyEditDesignId'>
+  tab: Pick<Tab, 'type' | 'entityId' | 'sequenceDocument' | 'assemblyEditDesignId' | 'trackView'>
 ): void {
   if (tab.type !== 'sequence') {
     if (tab.sequenceDocument || tab.assemblyEditDesignId)
@@ -82,7 +92,7 @@ function assertLogicalSequenceTab(
   if (!tab.sequenceDocument) {
     throw new Error('Sequence tabs require a stable document reference.');
   }
-  if (sequenceDocumentKey(tab.sequenceDocument) !== tab.entityId) {
+  if (sequenceTabEntityId(tab.sequenceDocument, tab.trackView) !== tab.entityId) {
     throw new Error('Sequence tab identity does not match its document reference.');
   }
 }
@@ -96,9 +106,16 @@ function assertPresentationUpdates(updates: TabUpdates): void {
 
 function retargetTabDocument(tab: Tab, identity: CanvasTabIdentity, updates: TabUpdates): Tab {
   assertPresentationUpdates(updates);
+  const sourceChanged =
+    identity.type === 'sequence' &&
+    tab.trackView?.document.sequenceView &&
+    sequenceDocumentKey(identity.sequenceDocument) !==
+      sequenceDocumentKey(tab.trackView.document.sequenceView.reference);
+  const retainedView = sourceChanged ? undefined : tab.trackView;
+  const trackView = 'trackView' in updates ? updates.trackView : retainedView;
   const entityId =
     identity.type === 'sequence'
-      ? sequenceDocumentKey(identity.sequenceDocument)
+      ? sequenceTabEntityId(identity.sequenceDocument, trackView)
       : identity.entityId;
   const next: Tab = {
     ...tab,
@@ -128,6 +145,9 @@ function retargetTabDocument(tab: Tab, identity: CanvasTabIdentity, updates: Tab
           quickLookSource: undefined,
           previewReceipt: undefined,
         }
+      : {}),
+    ...(sourceChanged
+      ? { trackView: undefined, viewState: undefined, pendingViewState: undefined }
       : {}),
     type: identity.type,
     entityId,
@@ -511,8 +531,21 @@ function repairLegacySequenceTabs(state: CanvasState): CanvasState {
       if (tab.type !== 'sequence') return [tab];
       if (looksLikeWorkspacePath(tab.entityId)) return [];
       if (tab.sequenceDocument) {
-        return sequenceDocumentKey(tab.sequenceDocument) === tab.entityId
-          ? [normalizeSequenceTab(tab)]
+        return (
+          tab.trackView?.document.sequenceView
+            ? (savedSequenceViewTabId(tab.trackView) === tab.entityId ||
+                tab.trackView.document.id === tab.entityId) &&
+              sequenceDocumentKey(tab.trackView.document.sequenceView.reference) ===
+                sequenceDocumentKey(tab.sequenceDocument)
+            : sequenceDocumentKey(tab.sequenceDocument) === tab.entityId
+        )
+          ? [
+              normalizeSequenceTab(
+                tab.trackView?.document.sequenceView
+                  ? { ...tab, entityId: savedSequenceViewTabId(tab.trackView) }
+                  : tab
+              ),
+            ]
           : [];
       }
       if (tab.entityId.startsWith('assembly:')) {
@@ -2434,8 +2467,7 @@ export async function runCanvasOversizeScan(): Promise<void> {
         });
 
     const scannedByPanel: Record<string, Tab[]> = {};
-    const { resolveSequenceDocument } =
-      await import('../sequence/sequence-document-repository');
+    const { resolveSequenceDocument } = await import('../sequence/sequence-document-repository');
     const resolveSequenceSource = async (
       ref: NonNullable<Tab['sequenceDocument']>
     ): Promise<string> => (await resolveSequenceDocument(ref)).sourcePath;

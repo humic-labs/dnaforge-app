@@ -1,3 +1,4 @@
+import { readAlignmentSample } from '../../../shared/alignment-sample';
 import { fromPackageRelative, type SequencePackageEvidenceRun } from '../../../db/sequence-package';
 import type { SequencePackageEvidenceRead } from '../../../db/sequence-package-history-io';
 import type {
@@ -91,6 +92,7 @@ export function projectPackageEvidence(input: {
         },
         queries: run.queries.map((query) => ({
           id: query.id,
+          ...(query.sample ? { sample: query.sample } : {}),
           label: query.label,
           queryPath: fromPackageRelative(query.artifact.path, input.packageRoot),
         })),
@@ -172,6 +174,7 @@ function tracksFromState(
     }
     return {
       id: query.id,
+      ...(row.sample === undefined ? {} : { sample: readAlignmentSample(row.sample) }),
       label: typeof row.label === 'string' && row.label.trim() ? row.label : query.label,
       queryPath: fromPackageRelative(query.artifact.path, packageRoot),
       alignment: row.alignment as VerificationTrack['alignment'],

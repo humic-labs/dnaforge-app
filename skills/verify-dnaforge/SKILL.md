@@ -70,6 +70,8 @@ The [palette and enzyme feature map](features/palettes-and-enzymes.md) defines
 that acceptance path. For notebook authoring, follow the
 [notebook feature map](features/notebook-authoring.md) in the running app.
 
+For ordinary sequences, alignment results and indexed signals, use the [saved track views workflow](features/saved-track-views.md).
+
 ## Evidence
 
 Keep the original PNG captures and `receipt.json` outside the checkout, under

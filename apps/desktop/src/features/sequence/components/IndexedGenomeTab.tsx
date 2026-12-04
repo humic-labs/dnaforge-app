@@ -2573,6 +2573,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     [openInFocusedPanel]
   );
   const indexedTools = useIndexedGenomeTools({
+    trackViewTab: assembly ? {id:tab.id, referenceName:assembly.displayName} : undefined,
     scopeKey: assembly?.assemblyId ?? indexedState?.sourcePath ?? tab.id,
     structureEntityId: `indexed-genome:${tab.id}`,
     viewport: liveViewportRange,

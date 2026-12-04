@@ -26,7 +26,8 @@ export async function startPairwiseSessionAlignmentOperation(
   documentId: string,
   sessionId: string,
   input: PairwiseSessionAlignmentRequest,
-  inputFiles: readonly ManagedOperationInputFile[] = []
+  inputFiles: readonly ManagedOperationInputFile[] = [],
+  submissionKey?: string
 ): Promise<OperationSnapshot> {
   return managedOperations.startRegisteredOperation(
     async ({ apiClient, scopeId, submissionKey, acceptedWorkspaceInput, expectedAccountId }) => {
@@ -58,7 +59,7 @@ export async function startPairwiseSessionAlignmentOperation(
       }
       return response.data;
     },
-    undefined,
+    submissionKey,
     inputFiles
   );
 }

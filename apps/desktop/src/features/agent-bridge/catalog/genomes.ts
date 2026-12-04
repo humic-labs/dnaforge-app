@@ -1,3 +1,4 @@
+import { createSavedTrackInstancesTool, savedTrackInstancesRequest, savedTrackInstancesResult } from '../../ai/tools/saved-track-instances';
 import {
   createReferenceOutputSchema,
   inspectIndexedCurrentViewOutputSchema,
@@ -78,6 +79,24 @@ export const genomesTools = defineRendererToolCatalog({
         (input as { operation?: string })?.operation === 'create'
           ? ['create-entity', 'write-workspace']
           : [],
+    }),
+  },
+  saved_track_instances: {
+    name: 'saved_track_instances',
+    description: 'Inspect a saved view’s tracks or edit one instance at an expected revision. Removal preserves the scientific source and other views.',
+    shape: 'app-action',
+    required_capabilities: ['read-sequences', 'read-workspace'],
+    conditional_required_capabilities: ['write-workspace'],
+    audit_required: true,
+    effects: ['read-only', 'mutating'],
+    requiresWorkspace: true,
+    conditionallyRequiresWorkspace: false,
+    exposure: { kind: 'shared' },
+    inputSchema: savedTrackInstancesRequest,
+    outputSchema: savedTrackInstancesResult,
+    execution: resultSdkRendererTool(context => createSavedTrackInstancesTool(context.folders)),
+    resolveInputAuthorization: input => ({
+      additionalRequiredCapabilities: (input as {operation?: {type?:string}})?.operation?.type === 'inspect' ? [] : ['write-workspace'],
     }),
   },
   track_views: {

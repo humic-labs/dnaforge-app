@@ -59,7 +59,7 @@ export const trackViewAdapter: WorkspaceEntityAdapter<TrackViewDocument> = {
     const projectionMetadata = metadata as Record<string, unknown>;
     const registryFingerprint = registryEntity.fields.artifactFingerprint;
     if (
-      registryEntity.tombstone ||
+      Boolean(registryEntity.tombstone) !== (projectionMetadata.archived === true) ||
       registryEntity.name !== catalogEntity.name ||
       registryFingerprint !== projectionMetadata.fingerprint ||
       registryEntity.fields.referenceAssemblyId !== projectionMetadata.referenceId ||
@@ -77,6 +77,11 @@ export const trackViewAdapter: WorkspaceEntityAdapter<TrackViewDocument> = {
     };
   },
   async writeProjection(document, id, fileMtimeMs, path, context) {
+    if (!document.state) {
+      const known = await getCatalogEntity(id);
+      if (known?.metadata && JSON.parse(known.metadata).schema === 'dnaforge.track-view.v4') return;
+    }
+    const archived = document.state?.archived === true;
     const fingerprint = this.projectionFingerprint(document);
     const workspaceId = await projectionWorkspaceId(context);
     await registerCatalogEntity({
@@ -88,6 +93,7 @@ export const trackViewAdapter: WorkspaceEntityAdapter<TrackViewDocument> = {
       workspaceRoot: context.workspaceRoot,
       metadata: {
         schema: document.schema,
+        archived,
         referenceId: document.reference.assemblyId,
         referenceName: document.reference.name,
         trackCount: trackCount(document),
@@ -122,6 +128,7 @@ export const trackViewAdapter: WorkspaceEntityAdapter<TrackViewDocument> = {
         actor: 'track-view-file',
         createdAt: fileMtimeMs,
       });
+      if (archived) await platform().lims.archiveEntity({ id, actor: 'track-view-file' });
       return;
     }
     if (existing.kind !== TRACK_VIEW_REGISTRY_KIND) {
@@ -129,7 +136,7 @@ export const trackViewAdapter: WorkspaceEntityAdapter<TrackViewDocument> = {
     }
     const ownership = trackViewProjectionOwnership(workspaceId, existing.workspaceId);
     const alreadyCurrent =
-      !existing.tombstone &&
+      Boolean(existing.tombstone) === archived &&
       existing.name === document.name &&
       existing.workspaceId === ownership.registryWorkspaceId &&
       existing.fields.artifactFingerprint === fingerprint &&
@@ -147,7 +154,9 @@ export const trackViewAdapter: WorkspaceEntityAdapter<TrackViewDocument> = {
       workspaceId: ownership.registryWorkspaceId,
       actor: 'track-view-file',
     });
-    if (existing.tombstone) {
+    if (archived && !existing.tombstone)
+      await platform().lims.archiveEntity({ id, actor: 'track-view-file' });
+    else if (!archived && existing.tombstone) {
       await platform().lims.restoreEntity({ id, actor: 'track-view-file' });
     }
   },

@@ -646,7 +646,7 @@ function applyAgentSettingsToLane(
   return {
     ...lane,
     visible: settings.visible ?? lane.visible,
-    dataset: applyTrackPresentationPatch(lane.dataset, patch),
+    dataset: applyTrackPresentationPatch(lane, patch),
   };
 }
 

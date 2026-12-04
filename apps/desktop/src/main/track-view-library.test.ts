@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TrackViewLibrary } from './track-view-library';
+import { getSavedTrackViewState, withSavedTrackViewState } from '../shared/track-view';
 import { trackViewFixture } from '../shared/track-view-fixture';
 
 import { createFileTestDb } from './__tests__/test-db';
@@ -23,6 +24,67 @@ afterEach(async () => {
 });
 
 describe('Track view file authority', () => {
+  it('upgrades on edit, preserving original bytes and old client location across restart', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'track-view-upgrade-'));
+    roots.push(root);
+    const libraryRoot = join(root,'library');
+    const project = join(root,'project');
+    await mkdir(project);
+    const path = join(project,'figures','genes.dnaforge-track-view.json');
+    const library = new TrackViewLibrary(libraryRoot,store);
+    const first = await library.save({document:trackViewFixture(),expectedRevision:null,destination:{workspaceRoot:project,path}});
+    const original = await readFile(path);
+    const locationPath = join(libraryRoot,first.document.id+'.location.json');
+    const location = await readFile(locationPath);
+    const state = getSavedTrackViewState(first.document);
+    const doc = withSavedTrackViewState(first.document,{...state,archived:true});
+    const converted = await library.save({document:doc,baseDocument:first.document,expectedRevision:first.revision});
+    expect(converted.path).not.toBe(path);
+    expect(converted.workspaceRoot).toBe(project);
+    expect(converted.legacyPath).toBe(path);
+    expect(await readFile(path)).toEqual(original);
+    expect(await readFile(locationPath)).toEqual(location);
+    const restart = new TrackViewLibrary(libraryRoot,store);
+    expect(await restart.list()).toEqual({views:[converted],errors:[]});
+    for (const locator of [first.document.id,path,converted.path]) expect(await restart.read(locator)).toEqual(converted);
+    await rm(locationPath);
+    expect(await restart.read(first.document.id)).toEqual(converted);
+    expect((await restart.list()).views).toEqual([converted]);
+    const renamed = await restart.save({document:{...converted.document,name:'Saved separately'},expectedRevision:converted.revision});
+    expect((await restart.read(path)).document.name).toBe('Saved separately');
+    expect(await readFile(path)).toEqual(original);
+    await expect(restart.save({document:{...first.document,name:'Stale save'},expectedRevision:first.revision})).rejects.toThrow(/upgraded/);
+    await writeFile(path,original.toString().replace('Genes','Changed original'));
+    await expect(restart.read(path)).rejects.toThrow(/changed after conversion/);
+    await expect(restart.read(renamed.path)).rejects.toThrow(/changed after conversion/);
+    expect((await readFile(renamed.path,'utf8'))).toContain('Saved separately');
+  });
+  it('prevents two projects from replacing a shared identity during concurrent creation',async()=>{
+    const root=await mkdtemp(join(tmpdir(),'track-view-collision-'));
+    roots.push(root);
+    const library=new TrackViewLibrary(join(root,'library'),store);
+    const destinations=await Promise.all(['one','two'].map(async dir=>{
+      const workspaceRoot=join(root,dir);
+      await mkdir(workspaceRoot);
+      return {workspaceRoot,path:join(workspaceRoot,'view.dnaforge-track-view.json')};
+    }));
+    const results=await Promise.allSettled(destinations.map(destination=>library.save({document:trackViewFixture(),expectedRevision:null,destination})));
+    expect(results.filter(result=>result.status==='fulfilled')).toHaveLength(1);
+    expect(results.filter(result=>result.status==='rejected')).toHaveLength(1);
+    expect((await library.list()).views).toHaveLength(1);
+  });
+  it('retains unsupported documents and reports them separately',async()=>{
+    const root = await mkdtemp(join(tmpdir(),'track-view-opaque-'));
+    roots.push(root);
+    const path = join(root,'Future.dnaforge-track-view.json');
+    const content = JSON.stringify({...trackViewFixture(),schema:'dnaforge.track-view.v99',customPayload:{keep:true}});
+    await writeFile(path,content);
+    const library = new TrackViewLibrary(root,store);
+    const result = await library.list();
+    expect(result.views).toHaveLength(0);
+    expect(result.errors).toHaveLength(1);
+    expect(await readFile(path,'utf8')).toBe(content);
+  });
   it('projects six physical metadata/document files into five named views after restart', async () => {
     const root = await mkdtemp(join(tmpdir(), 'track-view-mixed-library-'));
     roots.push(root);

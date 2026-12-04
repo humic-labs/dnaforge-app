@@ -124,26 +124,29 @@ describe('pairwise session alignment operation client', () => {
       .mockResolvedValue({ data: SNAPSHOT, status: 202, headers: new Headers() });
   });
 
-  it('submits one document/session batch through the generated operation route', async () => {
-    await expect(
-      startPairwiseSessionAlignmentOperation('document-a', 'session-a', INPUT)
-    ).resolves.toEqual(SNAPSHOT);
+  it.each([undefined, 'clone-check-example'])(
+    'submits the batch with submission key %s',
+    async (key) => {
+      await expect(
+        startPairwiseSessionAlignmentOperation('document-a', 'session-a', INPUT, [], key)
+      ).resolves.toEqual(SNAPSHOT);
 
-    expect(
-      startPairwiseSessionAlignmentOperationOperationsPairwiseSessionAlignmentPost
-    ).toHaveBeenCalledWith(
-      {
-        submission_key: 'submission-1',
-        subject: {
-          scope_id: 'workspace-a',
-          document_id: 'document-a',
-          session_id: 'session-a',
+      expect(
+        startPairwiseSessionAlignmentOperationOperationsPairwiseSessionAlignmentPost
+      ).toHaveBeenCalledWith(
+        {
+          submission_key: key ?? 'submission-1',
+          subject: {
+            scope_id: 'workspace-a',
+            document_id: 'document-a',
+            session_id: 'session-a',
+          },
+          input: INPUT,
         },
-        input: INPUT,
-      },
-      {}
-    );
-  });
+        {}
+      );
+    }
+  );
 
   it('reads only the retained result for the admitted revision', async () => {
     await expect(waitForPairwiseSessionAlignmentResult(SNAPSHOT)).resolves.toEqual(RESULT);

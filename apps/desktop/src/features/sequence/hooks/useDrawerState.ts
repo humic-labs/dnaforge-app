@@ -4,6 +4,7 @@ export type DrawerType =
   | 'metadata'
   | 'annotations'
   | 'alignments'
+  | 'saved-track-views'
   | 'git-history'
   | 'primers'
   | 'structure'

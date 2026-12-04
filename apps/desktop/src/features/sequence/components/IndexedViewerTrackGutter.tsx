@@ -1336,7 +1336,7 @@ function TrackSettingsPanel({
       ?.colorOverride === true;
   const isQuantitative = isQuantitativeDataset(dataset);
   const defaults = defaultTrackPresentationPatch(lane, canSetColor);
-  const resetDisabled = presentationPatchMatchesDataset(dataset, defaults);
+  const resetDisabled = presentationPatchMatchesDataset(lane, defaults);
 
   return (
     <div
@@ -2176,10 +2176,11 @@ function defaultTrackPresentationPatch(lane: Lane, canSetColor: boolean): TrackP
 }
 
 function presentationPatchMatchesDataset(
-  dataset: Lane['dataset'],
+  lane: Lane,
   patch: TrackPresentationPatch
 ): boolean {
-  const next = applyTrackPresentationPatch(dataset, patch);
+  const { dataset } = lane;
+  const next = applyTrackPresentationPatch(lane, patch);
   const currentQuantitative = isQuantitativeDataset(dataset)
     ? normalizeQuantitativeTrackPresentation(dataset.quantitativePresentation)
     : undefined;

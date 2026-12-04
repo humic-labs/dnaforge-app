@@ -1,6 +1,9 @@
+import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
+import { projectSavedTrackView as indexedPresentation } from '../../shared/track-view';
 import { withUserMessage } from '@waypoint/user-messages';
 import type { IndexedGenomeTabState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
+import { presentDocument } from '../canvas/present-document';
 import { useCanvasStore } from '../canvas/store';
 import { platform } from '../../platform';
 import { openAssembly } from './openAssembly';
@@ -89,20 +92,21 @@ export async function openTrackView(
   options: OpenTrackViewOptions = {}
 ): Promise<string> {
   assertCurrentRequest(options);
-  const existing = Object.entries(useCanvasStore.getState().panels)
-    .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
-    .find(({ tab }) => tab.entityId === id || tab.trackView?.path === id);
-  if (existing) {
-    useCanvasStore.getState().setActiveTab(existing.panelId, existing.tab.id);
-    useCanvasStore.getState().focusPanel(existing.panelId);
-    return existing.tab.id;
-  }
   const saved = await platform().trackViews.read(id);
   assertCurrentRequest(options);
-  const mounted = Object.values(useCanvasStore.getState().panels)
-    .flatMap((panel) => panel.tabs)
-    .find((tab) => tab.entityId === saved.document.id);
-  if (mounted) return openTrackView(saved.document.id, options);
+  const mounted = Object.entries(useCanvasStore.getState().panels)
+    .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
+    .find(
+      ({ tab }) =>
+        tab.trackView?.document.id === saved.document.id &&
+        tab.trackView.workspaceRoot === saved.workspaceRoot &&
+        (tab.trackView.path === saved.path || tab.trackView.path === saved.legacyPath)
+    );
+  if (mounted) {
+    useCanvasStore.getState().setActiveTab(mounted.panelId, mounted.tab.id);
+    useCanvasStore.getState().focusPanel(mounted.panelId);
+    return mounted.tab.id;
+  }
   return openSavedTrackView(saved, options);
 }
 
@@ -111,9 +115,57 @@ export async function openSavedTrackView(
   options: OpenTrackViewOptions
 ): Promise<string> {
   assertCurrentRequest(options);
+  const sequenceView = saved.document.sequenceView;
+  if (sequenceView) {
+    const unsupported = saved.document.state?.stack.find(
+      (track) =>
+        !['group', 'reference', 'sanger', 'alignment-row', 'consensus'].includes(track.kind) &&
+        !(
+          track.kind === 'annotation' &&
+          sequenceView.presentation?.sequenceAnnotationCatalogLayout?.tracks.some(
+            (record) => record.id === track.sourceId
+          )
+        )
+    );
+    if (unsupported)
+      throw new Error(
+        'This sequence view contains ' +
+          unsupported.kind +
+          ' tracks that require indexed source support. The saved view is preserved.'
+      );
+    const store = useCanvasStore.getState();
+    const identity = { type: 'sequence', sequenceDocument: sequenceView.reference } as const;
+    const updates = {
+      label: saved.document.name,
+      trackView: saved,
+      loadStatus: 'loaded',
+      viewState: { ...sequenceView.presentation },
+      openingTrackViewPath: undefined,
+      indexedGenome: undefined,
+      isDirty: false,
+    } as const;
+    let tabId: string;
+    if (options.intoTabId) {
+      const panel = Object.values(store.panels).find((panel) =>
+        panel.tabs.some((tab) => tab.id === options.intoTabId)
+      );
+      if (!panel) throw new Error('The destination tab was closed.');
+      tabId = options.intoTabId;
+      store.retargetTab(panel.id, tabId, identity, updates);
+    } else {
+      const result = presentDocument(
+        { ...identity, entityId: savedSequenceViewTabId(saved), ...updates },
+        options.placement
+      );
+      if (result.status !== 'presented') throw new Error('The destination panel was closed.');
+      tabId = result.tabId;
+    }
+    await projectSavedTrackView(saved).catch(() => undefined);
+    return tabId;
+  }
   saved = await recoverScenarioTrackView(saved, options.signal);
   assertCurrentRequest(options);
-  const document = saved.document;
+  const document = indexedPresentation(saved.document);
   const referenceId = document.reference.assemblyId;
   const hosted = (await platform().referenceAssets.listHosted()).find(
     (entry) => entry.id === referenceId

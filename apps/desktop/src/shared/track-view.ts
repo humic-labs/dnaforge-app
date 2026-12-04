@@ -1,3 +1,8 @@
+import { parseTrackStack, type TrackStack } from '@waypoint/genome-data';
+import { sequencePresentationSchema } from './sequence-track-presentation';
+import { readTrackLayoutSchema } from './read-track-layout';
+import { sequenceDocumentKey } from './managed-sequence-document';
+import { legacySavedTrackViewState, validateSavedTrackBindings } from './saved-track-view-state';
 import { parseSequenceDataLayerIndexedTargetId } from './sequence-data-layer-indexed-target';
 import { savedSequenceDataLayersSchema } from './saved-sequence-data-layers';
 import { QUANTITATIVE_COLOR_PALETTE_IDS } from '@waypoint/genome-data';
@@ -23,6 +28,7 @@ import {
 
 export const TRACK_VIEW_SCHEMA_V2 = 'dnaforge.track-view.v2';
 export const TRACK_VIEW_SCHEMA_V3 = 'dnaforge.track-view.v3';
+export const TRACK_VIEW_SCHEMA_V4 = 'dnaforge.track-view.v4';
 export const TRACK_VIEW_SCHEMA = TRACK_VIEW_SCHEMA_V3;
 export const TRACK_VIEW_SUFFIX = TRACK_VIEW_FILE_SUFFIX;
 export const trackViewIdSchema = z.string().regex(/^track-view-[A-Za-z0-9-]{8,100}$/u);
@@ -278,9 +284,102 @@ const userAnnotationSchema = z
   })
   .strict();
 
+const sequenceTrackViewSchema = z
+  .object({
+    referenceHasTrace: z.literal(true).optional(),
+    presentation: sequencePresentationSchema.optional(),
+    reference: z.discriminatedUnion('kind', [
+      z
+        .object({ kind: z.literal('managed-sequence'), packageId: text, packageRoot: text })
+        .strict(),
+      z.object({ kind: z.literal('catalog-sequence'), entityId: text }).strict(),
+      z
+        .object({ kind: z.literal('import-source-sequence'), documentId: text, sourcePath: text })
+        .strict(),
+    ]),
+    attachments: z
+      .array(z.object({ id: text, path: text }).strict())
+      .refine(
+        (files) => new Set(files.map((file) => file.id)).size === files.length,
+        'Duplicate sequence Track View attachment IDs.'
+      ),
+    alignment: z
+      .object({
+        sessionId: text,
+        axisRevision: text.optional(),
+        sources: z
+          .array(
+            z
+              .object({
+                id: text,
+                kind: z.enum(['sanger', 'alignment-row']),
+                sampleId: text.optional(),
+              })
+              .strict()
+          )
+          .refine(
+            (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
+            'Duplicate source in the saved alignment.'
+          )
+          .optional(),
+        selectedTrackId: text.nullable(),
+        viewMode: z.enum(['single', 'stacked']),
+        hiddenTrackIds: z.array(text),
+        alignmentVisible: z.boolean().optional(),
+        trackIds: z.array(text).optional(),
+      })
+      .strict()
+      .optional(),
+    layout: readTrackLayoutSchema,
+  })
+  .strict();
+
+export type SequenceTrackViewState = z.infer<typeof sequenceTrackViewSchema>;
+
+const viewAssociation = z
+  .object({
+    sequenceId: text,
+    role: z.enum(['reference', 'input', 'explicit']),
+  })
+  .strict();
+
+const savedTrackState = z
+  .object({
+    stack: z.unknown().transform((value, ctx) => {
+      try {
+        return parseTrackStack(value);
+      } catch (error) {
+        ctx.addIssue({
+          code: 'custom',
+          message: error instanceof Error ? error.message : 'Invalid track stack.',
+        });
+        return z.NEVER;
+      }
+    }),
+    associations: z.array(viewAssociation),
+    archived: z.boolean(),
+  })
+  .strict()
+  .superRefine((state, ctx) => {
+    const keys = state.associations.map((edge) => JSON.stringify([edge.sequenceId, edge.role]));
+    if (keys.length !== new Set(keys).size)
+      ctx.addIssue({ code: 'custom', message: 'Duplicate Track View association.' });
+  });
+
+export type SavedTrackViewState = z.infer<typeof savedTrackState>;
+
 const documentSchema = z
   .object({
-    schema: z.enum([TRACK_VIEW_SCHEMA_V2, TRACK_VIEW_SCHEMA_V3]),
+    schema: z.enum([TRACK_VIEW_SCHEMA_V2, TRACK_VIEW_SCHEMA_V3, TRACK_VIEW_SCHEMA_V4]),
+    state: savedTrackState.optional(),
+    legacyOrigin: z
+      .object({
+        filename: text.refine((name) => !/[\\/]/u.test(name) && name.endsWith(TRACK_VIEW_SUFFIX)),
+        sha256: z.string().regex(/^[a-f0-9]{64}$/u),
+      })
+      .strict()
+      .optional(),
+    sequenceView: sequenceTrackViewSchema.optional(),
     kind: z.literal('track-view'),
     id: trackViewIdSchema,
     name: z.string().trim().min(1).max(200),
@@ -458,6 +557,33 @@ const documentSchema = z
   .strict()
   .superRefine((doc, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
+    if (doc.legacyOrigin && doc.schema !== TRACK_VIEW_SCHEMA_V4)
+      fail('Only a v4 document may record a legacy source.');
+    if ((doc.schema === TRACK_VIEW_SCHEMA_V4) !== Boolean(doc.state))
+      fail('Only a v4 Track View can own a saved track stack.');
+    if (
+      doc.state &&
+      (doc.state.associations.filter((edge) => edge.role === 'reference').length !== 1 ||
+        !doc.state.associations.some(
+          (edge) => edge.role === 'reference' && edge.sequenceId === doc.reference.assemblyId
+        ))
+    )
+      fail('The Track View is missing its reference association.');
+    if (doc.sequenceView) {
+      if (sequenceDocumentKey(doc.sequenceView.reference) !== doc.reference.assemblyId)
+        fail('The saved sequence view belongs to a different reference.');
+      if (
+        doc.schema !== TRACK_VIEW_SCHEMA_V4 &&
+        (doc.portableReference ||
+          doc.dataTracks.length ||
+          doc.bamTracks.length ||
+          doc.contactProjection ||
+          doc.comparisonProjection ||
+          doc.variantSource ||
+          doc.sequenceDataLayers)
+      )
+        fail('The saved sequence view contains incompatible indexed track data.');
+    }
     const portableReference = doc.portableReference;
     if (portableReference) {
       if (portableReference.assemblyId !== doc.reference.assemblyId) {
@@ -735,7 +861,49 @@ const documentSchema = z
   });
 
 export type TrackViewDocument = z.infer<typeof documentSchema>;
+export { projectSavedTrackView } from './saved-track-view-state';
+export function getSavedTrackViewState(
+  document: TrackViewDocument,
+  resolvedStack?: TrackStack
+): SavedTrackViewState {
+  return document.state ?? legacySavedTrackViewState(document, resolvedStack);
+}
+
+export function withSavedTrackViewState(
+  document: TrackViewDocument,
+  state: SavedTrackViewState,
+  resolvedSessionId?: string
+): TrackViewDocument {
+  if (
+    !document.state &&
+    document.sequenceView?.alignment &&
+    document.sequenceView.alignment.sessionId !== resolvedSessionId
+  )
+    throw new Error(
+      'Open the saved alignment before converting its tracks. Its original layout is preserved.'
+    );
+  const alignment = document.sequenceView?.alignment;
+  const axisRevision = state.stack.flatMap((track) =>
+    track.kind !== 'group' && track.binding.frame.kind === 'alignment-columns'
+      ? [track.binding.frame.axisRevision]
+      : []
+  )[0];
+  if (!document.state && alignment && axisRevision === alignment.sessionId)
+    throw new Error('The saved alignment needs its verified projection revision before editing.');
+  const sequenceView =
+    alignment && document.sequenceView && !alignment.axisRevision && axisRevision
+      ? { ...document.sequenceView, alignment: { ...alignment, axisRevision } }
+      : document.sequenceView;
+  return validateTrackViewDocument({
+    ...document,
+    sequenceView,
+    schema: TRACK_VIEW_SCHEMA_V4,
+    state,
+  });
+}
+
 export interface SavedTrackView {
+  legacyPath?: string;
   reconciliation?: 'merged' | 'saved-copy';
   warning?: string;
   document: TrackViewDocument;
@@ -770,7 +938,9 @@ export function validateTrackViewDocument(value: unknown): TrackViewDocument {
     if (value.schema === TRACK_VIEW_SCHEMA_V2) documentSchema.parse(value);
     return documentSchema.parse({ ...value, schema: TRACK_VIEW_SCHEMA });
   }
-  return documentSchema.parse(value);
+  const parsed = documentSchema.parse(value);
+  validateSavedTrackBindings(parsed);
+  return parsed;
 }
 
 export function parseTrackViewDocument(bytes: string): TrackViewDocument {

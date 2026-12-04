@@ -567,6 +567,7 @@ export {
   PILEUP_TYPE,
   PRIMER_TYPE,
   QUANTITATIVE_TYPE,
+  CHROMATOGRAM_TYPE,
   REPEAT_TYPE,
   SEQUENCE_COMPOSITE_TYPE,
   VARIANT_TYPE,
@@ -760,3 +761,6 @@ export {
 } from './renderers/pixi/linear-tracks/annotation-catalog';
 export * from './contact-projection';
 export * from './comparison-projection';
+
+export { renderTrackInstance, trackInstanceRendererType } from './tracks/render-track-instance';
+export { publishTrackInstanceData, type TrackInstanceData } from './tracks/track-instance-payload';

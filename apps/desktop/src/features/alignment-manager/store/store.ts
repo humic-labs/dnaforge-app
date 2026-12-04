@@ -1,3 +1,4 @@
+import type { AlignmentSample } from '../../../shared/alignment-sample';
 import { withUserMessage, userMessage } from '@waypoint/user-messages';
 import { create } from 'zustand';
 import { persist, subscribeWithSelector } from 'zustand/middleware';
@@ -8,6 +9,7 @@ import type {
   PairwiseSessionAlignmentResult,
 } from '@waypoint/api-client';
 import { platform } from '../../../platform';
+import { sha256Hex } from '../../../shared/sha256-sync';
 import { beginWorkflowAction, type WorkflowResultMetadata } from '../../../lib/workflow-telemetry';
 import { classifyMutation, type Annotation, type GeneticCodeSpec } from '@waypoint/sequence-utils';
 import { markLoadedVerificationState, startVerificationAutosave } from './verification-autosave';
@@ -30,7 +32,7 @@ import {
 } from '../utils/alignment-history-persist';
 import { debugLog, debugWarn } from '../../../utils/debug-log';
 import { withAlignmentHistoryAccess } from '../utils/alignment-history-access';
-import { generateId, getDefaultViewMode, prefsKey } from '../utils/helpers';
+import { generateId, resolveSessionViewPreferences, prefsKey } from '../utils/helpers';
 import {
   computePairwiseQueryId,
   computePairwiseSessionSubjectId,
@@ -93,12 +95,17 @@ import type {
 import { PAIRWISE_EVIDENCE_PARAMETERS } from '../../../shared/sequence-package-evidence';
 import { useToastStore } from '../../../stores/toast-store';
 
+interface SessionAlignmentOptions {
+  preserveSourceFiles: true;
+  expectedSourceHashes?: ReadonlyMap<string, string>;
+}
+
 interface VerificationStoreState {
   verificationState: Record<string, ReferenceVerificationState>;
 
   referenceSourcePaths: Record<string, string>;
 
-  sessionViewPreferences: Record<string, SessionViewPreferences>;
+  sessionViewPreferences: Record<string, Partial<SessionViewPreferences>>;
 
   alignmentPanelOpen: Set<string>;
 
@@ -133,12 +140,16 @@ interface VerificationStoreActions {
   runSessionAlignments: (
     documentId: string,
     sessionId: string,
-    queryPaths: string[]
+    queryPaths: string[],
+    samples?: ReadonlyMap<string, AlignmentSample>,
+    options?: SessionAlignmentOptions
   ) => Promise<void>;
   prepareSessionAlignments: (
     documentId: string,
     sessionId: string,
-    queryPaths: string[]
+    queryPaths: string[],
+    samples?: ReadonlyMap<string, AlignmentSample>,
+    options?: SessionAlignmentOptions
   ) => Promise<PairwiseSessionAlignmentRequest>;
   adoptSessionAlignmentOperation: (
     documentId: string,
@@ -148,6 +159,11 @@ interface VerificationStoreActions {
   ) => Promise<void>;
   enrichSessionMutations: (documentId: string, sessionId: string) => Promise<void>;
   addTrackToSession: (documentId: string, sessionId: string, track: VerificationTrack) => void;
+  setTrackSamples: (
+    documentId: string,
+    sessionId: string,
+    samples: ReadonlyMap<string, AlignmentSample>
+  ) => Promise<void>;
   updateTrack: (
     documentId: string,
     sessionId: string,
@@ -325,13 +341,15 @@ async function readCurrentSessionAlignmentMaterialization(
   };
 }
 
-async function retainedEvidencePaths(
+export async function retainedEvidencePaths(
   sourcePath: string,
   runId: string
 ): Promise<{
   packageRoot: string;
   referenceReadPath: string;
+  queryHashes: ReadonlyMap<string, string>;
   queryPaths: ReadonlyMap<string, string>;
+  queryHashes: ReadonlyMap<string, string>;
 }> {
   const packageRoot = await findSequencePackageRootForReference(sourcePath);
   if (!packageRoot) throw new Error('The package for this retained alignment run is unavailable.');
@@ -343,6 +361,7 @@ async function retainedEvidencePaths(
   return {
     packageRoot,
     referenceReadPath: fromPackageRelative(run.reference.artifact.path, packageRoot),
+    queryHashes: new Map(run.queries.map(query => [query.id, query.artifact.sha256])),
     queryPaths: new Map(
       run.queries.map((query) => [query.id, fromPackageRelative(query.artifact.path, packageRoot)])
     ),
@@ -396,6 +415,7 @@ async function readRetainedProducerResult(
 function evidenceTrackState(track: VerificationTrack): SequenceEvidenceTrackState {
   return {
     queryId: track.id,
+    ...(track.sample ? { sample: track.sample } : {}),
     label: track.label,
     alignment: track.alignment,
     mutations: track.mutations,
@@ -565,7 +585,9 @@ export const useVerificationStore = create<VerificationStore>()(
             );
           }
 
-          const sessionId = generateId();
+          const sessionId = input.id ?? generateId();
+          if (get().verificationState[documentId]?.sessions.some((s) => s.id === sessionId))
+            throw new Error('An alignment session already has this ID.');
           const now = new Date().toISOString();
 
           const newSession: VerificationSession = {
@@ -605,7 +627,9 @@ export const useVerificationStore = create<VerificationStore>()(
         prepareSessionAlignments: async (
           documentId: string,
           sessionId: string,
-          queryPaths: string[]
+          queryPaths: string[],
+          samples?: ReadonlyMap<string, AlignmentSample>,
+          options?: SessionAlignmentOptions
         ): Promise<PairwiseSessionAlignmentRequest> => {
           const sourcePath = requireReferenceSourcePath(get(), documentId);
           debugLog(
@@ -642,7 +666,10 @@ export const useVerificationStore = create<VerificationStore>()(
           );
           let stagedQueryPaths = currentQueryPaths;
           try {
-            if (!packageRoot || packageRoot.startsWith('/hosted/'))
+            if (
+              !options?.preserveSourceFiles &&
+              (!packageRoot || packageRoot.startsWith('/hosted/'))
+            )
               stagedQueryPaths = await stageAlignmentQueryPaths(sourcePath, currentQueryPaths);
           } catch (err) {
             console.warn(
@@ -680,6 +707,7 @@ export const useVerificationStore = create<VerificationStore>()(
               const queryFingerprint =
                 (await fingerprintAlignmentQuery(resolvedPath)) ?? existingTrack?.queryFingerprint;
               return {
+                sample: samples?.get(requestedQueryPath) ?? existingTrack?.sample,
                 id: existingTrack?.id ?? (await computePairwiseQueryId(sessionId, queryPath)),
                 queryPath,
                 label: existingTrack?.label ?? filename.replace(/\.[^.]+$/, ''),
@@ -704,7 +732,9 @@ export const useVerificationStore = create<VerificationStore>()(
                     createdAt: currentSession.createdAt,
                   },
                   runId: evidenceRunId,
-                  queries: queryDescriptors.map(({ id, label, resolvedPath }) => ({
+                  ...(options?.preserveSourceFiles && { preserveSourceFiles: true }),
+                  queries: queryDescriptors.map(({ id, label, resolvedPath, sample }) => ({
+                    ...(sample ? { sample } : {}),
                     id,
                     label,
                     path: resolvedPath,
@@ -761,6 +791,26 @@ export const useVerificationStore = create<VerificationStore>()(
                 ),
               }))
             );
+            const expectedHashes = options?.expectedSourceHashes;
+            if (expectedHashes) {
+              const assertInput = async (path: string, capturedHash?: string) => {
+                const hash =
+                  capturedHash ?? 'sha256:' + sha256Hex(await platform().fs.readFile(path));
+                if (expectedHashes.get(path) !== hash)
+                  throw new Error(
+                    'An input changed while the clone check was starting. Check these files again.'
+                  );
+              };
+              await Promise.all([
+                assertInput(sourcePath, prepared?.run.reference.artifact.sha256),
+                ...queryDescriptors.map((query) =>
+                  assertInput(
+                    query.resolvedPath,
+                    prepared?.run.queries.find((q) => q.id === query.id)?.artifact.sha256
+                  )
+                ),
+              ]);
+            }
           } catch (error) {
             if (prepared && packageRoot && evidenceRunId) {
               await platform().fs.failSequenceEvidenceRun({
@@ -774,7 +824,8 @@ export const useVerificationStore = create<VerificationStore>()(
             throw error;
           }
 
-          const plans = queryPlans.map(({ id, queryPath, label, queryFingerprint }) => ({
+          const plans = queryPlans.map(({ id, queryPath, label, queryFingerprint, sample }) => ({
+            ...(sample ? { sample } : {}),
             id,
             queryPath: prepared?.attachedQueryPaths?.[id] ?? queryPath,
             label,
@@ -828,7 +879,13 @@ export const useVerificationStore = create<VerificationStore>()(
           };
         },
 
-        runSessionAlignments: async (documentId, sessionId, queryPaths): Promise<void> =>
+        runSessionAlignments: async (
+          documentId,
+          sessionId,
+          queryPaths,
+          samples,
+          options
+        ): Promise<void> =>
           runOneSessionOperation(documentId, sessionId, async () => {
             const receipt = beginWorkflowAction({ workflow: 'alignment', action: 'compute' });
             let prepared = false;
@@ -845,7 +902,13 @@ export const useVerificationStore = create<VerificationStore>()(
               };
             };
             try {
-              const input = await get().prepareSessionAlignments(documentId, sessionId, queryPaths);
+              const input = await get().prepareSessionAlignments(
+                documentId,
+                sessionId,
+                queryPaths,
+                samples,
+                options
+              );
               prepared = true;
               try {
                 const sourcePath = requireReferenceSourcePath(get(), documentId);
@@ -868,7 +931,8 @@ export const useVerificationStore = create<VerificationStore>()(
                         retained?.queryPaths.get(query.id) ??
                         resolveAlignmentQueryPath(query.queryPath, sourcePath),
                     })),
-                  ]
+                  ],
+                  options?.expectedSourceHashes ? sessionId : undefined
                 );
               } catch (error) {
                 const evidenceRunId = get().verificationState[documentId]?.sessions.find(
@@ -1071,7 +1135,8 @@ export const useVerificationStore = create<VerificationStore>()(
                 status: 'active',
                 testedReference,
                 ...(evidenceRunId ? { evidenceRunId } : {}),
-                queries: queryPlans.map(({ id, queryPath, label, queryFingerprint }) => ({
+                queries: queryPlans.map(({ id, queryPath, label, queryFingerprint, sample }) => ({
+                  ...(sample ? { sample } : {}),
                   id,
                   queryPath,
                   label,
@@ -1322,12 +1387,14 @@ export const useVerificationStore = create<VerificationStore>()(
                 alignmentResult.aligned_reference,
                 alignmentResult.aligned_query,
                 referenceSequence,
-                alignmentResult.circular_offset ?? 0
+                alignmentResult.circular_offset
               );
               const apiMutations = alignmentResult.mutations ?? [];
               const coverage = calculateCoverage(
                 alignmentResult.aligned_reference,
-                alignmentResult.aligned_query
+                alignmentResult.aligned_query,
+                alignmentResult.circular_offset,
+                referenceSequence.length
               );
               const structuralAnalysis = alignmentResult.analysis
                 ? convertStructuralAnalysis(alignmentResult.analysis)
@@ -1347,10 +1414,13 @@ export const useVerificationStore = create<VerificationStore>()(
                 return mutation;
               });
               const replacement = {
+                ...(query.sample ? { sample: query.sample } : {}),
                 queryPath: query.queryPath,
                 ...(query.queryFingerprint ? { queryFingerprint: query.queryFingerprint } : {}),
                 alignment: {
                   alignedReference: alignmentResult.aligned_reference,
+                  referenceOffset: alignmentResult.circular_offset,
+                  referenceLength: referenceSequence.length,
                   alignedQuery: alignmentResult.aligned_query,
                   identity: alignmentResult.identity,
                   coverageStart: coverage.start,
@@ -1365,7 +1435,8 @@ export const useVerificationStore = create<VerificationStore>()(
                   structuralAnalysis?.overallAssessment,
                   getAlignmentEvidence(
                     alignmentResult.aligned_reference,
-                    alignmentResult.aligned_query
+                    alignmentResult.aligned_query,
+                    referenceSequence.length
                   ).complete
                 ),
                 alignedAt,
@@ -1733,7 +1804,8 @@ export const useVerificationStore = create<VerificationStore>()(
               const querySeq = queryInReferenceCoordinates(
                 track.alignment.alignedReference,
                 track.alignment.alignedQuery,
-                referenceBases
+                referenceBases,
+                track.alignment.referenceOffset
               );
 
               const enrichedMutations = track.mutations.map((mutation) => {
@@ -1825,6 +1897,29 @@ export const useVerificationStore = create<VerificationStore>()(
               },
             };
           });
+        },
+
+        setTrackSamples: async (documentId, sessionId, samples) => {
+          set((state) => {
+            const reference = state.verificationState[documentId];
+            const session = reference?.sessions.find((s) => s.id === sessionId);
+            if (!session || session.archived || session.alignmentOperation?.status === 'active')
+              throw new Error('This alignment is unavailable for editing.');
+            const tracks = session.tracks.map((track) => ({
+              ...track,
+              sample: samples.get(track.id),
+            }));
+            const sessions = reference.sessions.map((s) =>
+              s.id === sessionId ? { ...s, tracks } : s
+            );
+            return {
+              verificationState: {
+                ...state.verificationState,
+                [documentId]: { ...reference, sessions },
+              },
+            };
+          });
+          await get().saveSidecar(documentId, { preserveStaleChecksum: true, throwOnError: true });
         },
 
         updateTrack: (
@@ -2056,18 +2151,12 @@ export const useVerificationStore = create<VerificationStore>()(
         ): void => {
           const key = prefsKey(documentId, sessionId);
 
-          set((state) => {
-            const existing = state.sessionViewPreferences[key];
-            return {
-              sessionViewPreferences: {
-                ...state.sessionViewPreferences,
-                [key]: {
-                  ...existing,
-                  ...prefs,
-                } as SessionViewPreferences,
-              },
-            };
-          });
+          set((state) => ({
+            sessionViewPreferences: {
+              ...state.sessionViewPreferences,
+              [key]: { ...state.sessionViewPreferences[key], ...prefs },
+            },
+          }));
         },
 
         getSessionViewPreferences: (
@@ -2075,32 +2164,13 @@ export const useVerificationStore = create<VerificationStore>()(
           sessionId: string
         ): SessionViewPreferences | undefined => {
           const state = get();
-          const key = prefsKey(documentId, sessionId);
-
-          const explicit = state.sessionViewPreferences[key];
-          if (explicit && explicit.viewMode) {
-            return explicit;
-          }
-
-          const refState = state.verificationState[documentId];
-          if (!refState) return undefined;
-
-          const session = refState.sessions.find((s) => s.id === sessionId);
-          if (!session) return undefined;
-
-          const defaultPrefs: SessionViewPreferences = {
-            viewMode: getDefaultViewMode(session),
-            selectedTrackId: null,
-          };
-
-          if (explicit) {
-            return {
-              viewMode: explicit.viewMode ?? defaultPrefs.viewMode,
-              selectedTrackId: explicit.selectedTrackId ?? defaultPrefs.selectedTrackId,
-            };
-          }
-
-          return defaultPrefs;
+          const saved = state.sessionViewPreferences[prefsKey(documentId, sessionId)];
+          const session = state.verificationState[documentId]?.sessions.find(
+            (entry) => entry.id === sessionId
+          );
+          return session || saved?.viewMode
+            ? resolveSessionViewPreferences(session, saved)
+            : undefined;
         },
 
         getAggregatedMutations: (documentId: string, sessionId: string): AggregatedMutation[] => {
@@ -2229,43 +2299,21 @@ export const useVerificationStore = create<VerificationStore>()(
         },
 
         toggleAlignmentVisibility: (documentId: string, sessionId: string): void => {
-          const key = prefsKey(documentId, sessionId);
-          set((state) => {
-            const existing = state.sessionViewPreferences[key];
-            const current = existing?.alignmentVisible !== false;
-            return {
-              sessionViewPreferences: {
-                ...state.sessionViewPreferences,
-                [key]: {
-                  ...existing,
-                  viewMode: existing?.viewMode ?? 'single',
-                  selectedTrackId: existing?.selectedTrackId ?? null,
-                  alignmentVisible: !current,
-                },
-              },
-            };
+          const state = get();
+          const current = state.sessionViewPreferences[prefsKey(documentId, sessionId)];
+          state.setSessionViewPreferences(documentId, sessionId, {
+            alignmentVisible: current?.alignmentVisible === false,
           });
         },
 
         toggleTrackVisibility: (documentId: string, sessionId: string, trackId: string): void => {
-          const key = prefsKey(documentId, sessionId);
-          set((state) => {
-            const existing = state.sessionViewPreferences[key];
-            const hiddenIds = existing?.hiddenTrackIds ?? [];
-            const isHidden = hiddenIds.includes(trackId);
-            return {
-              sessionViewPreferences: {
-                ...state.sessionViewPreferences,
-                [key]: {
-                  ...existing,
-                  viewMode: existing?.viewMode ?? 'single',
-                  selectedTrackId: existing?.selectedTrackId ?? null,
-                  hiddenTrackIds: isHidden
-                    ? hiddenIds.filter((id) => id !== trackId)
-                    : [...hiddenIds, trackId],
-                },
-              },
-            };
+          const state = get();
+          const current = state.sessionViewPreferences[prefsKey(documentId, sessionId)];
+          const hidden = current?.hiddenTrackIds ?? [];
+          state.setSessionViewPreferences(documentId, sessionId, {
+            hiddenTrackIds: hidden.includes(trackId)
+              ? hidden.filter((id) => id !== trackId)
+              : [...hidden, trackId],
           });
         },
 

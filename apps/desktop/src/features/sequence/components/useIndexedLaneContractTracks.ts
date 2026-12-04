@@ -1,9 +1,11 @@
+import { indexedTrackInstance } from '../indexed-track-instance';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import type { PileupRecord } from '@waypoint/genome-data';
 import { alignedReadSourceGenerationKey } from '@waypoint/genome-data';
 import {
   BUILTIN_TRACK_TYPES,
+  renderTrackInstance,
   CYTOBAND_TYPE,
   PENDING_INTERVAL_BAND_HEIGHT_PX,
   PixiAnnotationTrackRenderer,
@@ -34,6 +36,7 @@ interface UseIndexedLaneContractTracksOptions {
   isActive?: boolean;
   rendererAssembly: Assembly | null;
   manifestChrom: string;
+  referenceId?: string;
   manifestChromLength?: number;
   activeStressDatasets: ReadonlyArray<ActiveStressDataset>;
   pileupStreaming: Pick<IndexedPileupStreamingController, 'streamPileupViaTileEngine'> &
@@ -79,6 +82,7 @@ export function useIndexedLaneContractTracks({
   isActive = true,
   rendererAssembly,
   manifestChrom,
+  referenceId = rendererAssembly?.id ?? manifestChrom,
   manifestChromLength,
   activeStressDatasets,
   pileupStreaming,
@@ -238,24 +242,18 @@ export function useIndexedLaneContractTracks({
             })
           );
         }
-        instances.push({
-          id: dataset.trackId,
-          type: dataset.trackType,
-          order: 1 + i,
-          visible: true,
-          assemblyId: manifestChrom,
-          sizing: {
-            kind: 'fixed',
-            pixels: pileupGeometry?.trackHeightPx ?? dataset.trackPx,
-          },
-          label: dataset.label,
-          color: colorToCss(dataset.color),
-          rowHeightPx: pileupGeometry?.rowPitchPx ?? dataset.laneHeightPx,
-          maxRows: dataset.maxLanes,
-          quantitative: dataset.quantitativePresentation,
-          quantitativeSourceSummary: dataset.quantitativeSourceSummary,
-          zone: 'below-legacy',
-        });
+        const instance = indexedTrackInstance(dataset, true, referenceId);
+        instances.push(
+          renderTrackInstance(instance, {
+            assemblyId: manifestChrom,
+            referenceId,
+            order: 1 + i,
+            sizing: { kind: 'fixed', pixels: pileupGeometry?.trackHeightPx ?? dataset.trackPx },
+            rowHeightPx: pileupGeometry?.rowPitchPx,
+            pileupType: dataset.kind === 'pileup' ? dataset.trackType : undefined,
+            quantitativeSourceSummary: dataset.quantitativeSourceSummary,
+          })
+        );
       }
 
       for (const binding of supplementalTracks) {
@@ -452,6 +450,7 @@ export function useIndexedLaneContractTracks({
     isActive,
     manifestChrom,
     manifestChromLength,
+    referenceId,
     mountDatasets,
     recordEvent,
     rendererAssembly,

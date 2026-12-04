@@ -16,6 +16,11 @@ describe('versioned chat system prompt', () => {
       expect(prompt).toContain('color_variant_protein to preserve the source calls');
     }
   });
+  it('routes raw Sanger clone checks to the saved Track View workflow on both chat paths', () => {
+    expect(MOLECULAR_WORKFLOW_SYSTEM_PROMPT).toContain('check_sanger_clones');
+    expect(MOLECULAR_WORKFLOW_SYSTEM_PROMPT).toContain('raw Sanger traces');
+  });
+
   it('treats a saved molecular view as the requested reference without retyping it as a residue selection', () => {
     expect(REFERENCE_SYSTEM_PROMPT).toContain(
       'A successful mol_save_view satisfies a request for a clickable saved molecular view'
@@ -28,10 +33,10 @@ describe('versioned chat system prompt', () => {
     );
   });
   it('pins the extracted base prompt byte-for-byte', () => {
-    expect(CHAT_PROMPT_VERSION).toBe('2026-10-21.1');
+    expect(CHAT_PROMPT_VERSION).toBe('2026-12-03.1');
     expect(REFERENCE_PROMPT_VERSION).toBe('2026-11-10.1');
     expect(createHash('sha256').update(BASE_SYSTEM_PROMPT).digest('hex')).toBe(
-      '45a169aa7a9eb9f8d9bc771ce2142cbd1ba01caa4799490618cc8490ce2b24d0'
+      '7d4e9d6244a4d1e61ba15d64344ed366931c3429cdb5fde23a8c6af8ccda6a58'
     );
   });
 

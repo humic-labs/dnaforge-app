@@ -37,7 +37,7 @@ describe('sidecarToState', () => {
     expect(result.referenceChecksum).toBe('');
   });
 
-  it('round-trips checkedMutations through sidecar', () => {
+  it('round-trips checked mutations and sample membership through the sidecar', () => {
     const refState: ReferenceVerificationState = {
       documentId: 'document-ref',
       sessions: [
@@ -63,6 +63,7 @@ describe('sidecarToState', () => {
               status: 'pass',
               alignedAt: '2026-01-01T00:00:00Z',
               checkedMutations: ['mut-0', 'mut-2'],
+              sample: { id: 'sample-1', label: 'First sample' },
             },
           ],
         },
@@ -75,6 +76,10 @@ describe('sidecarToState', () => {
     const parsed = parseSidecar(json);
     const result = sidecarToState(parsed, '/path/ref.gb');
 
+    expect(result.refState.sessions[0].tracks[0].sample).toEqual({
+      id: 'sample-1',
+      label: 'First sample',
+    });
     expect(result.refState.sessions[0].tracks[0].checkedMutations).toEqual(['mut-0', 'mut-2']);
   });
 

@@ -1,3 +1,6 @@
+import { referenceFrame, bindTrackSource } from '@waypoint/genome-data';
+import { publishTrackInstanceData } from '@waypoint/genome-renderer';
+import type { QuantitativeBin } from '@waypoint/genome-data';
 import {
   normalizeQuantitativeTrackPresentation,
   sameAdmittedTrackSourceIdentity,
@@ -496,20 +499,44 @@ export class UcscTrackStreamingController {
         recordCounts[source.trackId] = this.publicationRecordCounts.get(source.trackId) ?? 0;
         continue;
       }
-      const records =
+      const quantitative =
         source.source.scientificKind === 'quantitative'
           ? composeSortedQuantitativeRecords(readyEntries)
-          : deduplicateRecords(
-              readyEntries.flatMap((entry) =>
-                isUcscTilePayload(entry.data?.payload) ? entry.data.payload.records : []
-              )
-            );
+          : undefined;
+      if (quantitative === null) {
+        errorsByTrackId[source.trackId] = 'A quantitative tile contains incompatible records.';
+        recordCounts[source.trackId] = 0;
+        this.publishPendingIntervals(source.trackId, []);
+        changed = this.publishEmptyIfChanged(renderer, source, level) || changed;
+        continue;
+      }
+      const records =
+        quantitative ??
+        deduplicateRecords(
+          readyEntries.flatMap((entry) =>
+            isUcscTilePayload(entry.data?.payload) ? entry.data.payload.records : []
+          )
+        );
       recordCounts[source.trackId] = records.length;
       const compositionCount = (this.compositionCounts.get(source.trackId) ?? 0) + 1;
       this.compositionCounts.set(source.trackId, compositionCount);
       compositionCounts[source.trackId] = compositionCount;
       if (renderer?.hasTrackInstance(source.trackId)) {
-        renderer.setTrackData(source.trackId, { records });
+        if (quantitative)
+          publishTrackInstanceData(
+            renderer,
+            {
+              kind: 'quantitative',
+              id: source.trackId,
+              binding: bindTrackSource(
+                'quantitative-signal',
+                referenceFrame(source.source.assemblyId)
+              ),
+            },
+            { records: quantitative },
+            referenceFrame(this.assembly.id)
+          );
+        else renderer.setTrackData(source.trackId, { records });
         this.presentationRenderer ??= renderer;
         changed = true;
       }
@@ -638,22 +665,24 @@ function deduplicateRecords(
 
 function composeSortedQuantitativeRecords(
   entries: ReadonlyArray<TileEntry>
-): ReadonlyArray<UcscRenderableRecord> {
-  const unique: UcscRenderableRecord[] = [];
-  let previous: UcscRenderableRecord | null = null;
+): ReadonlyArray<QuantitativeBin> | null {
+  const unique: QuantitativeBin[] = [];
+  let previous: QuantitativeBin | null = null;
   for (const entry of entries) {
     if (!isUcscTilePayload(entry.data?.payload)) continue;
     for (const record of entry.data.payload.records) {
-      if (!('value' in record)) {
-        return deduplicateRecords(
-          entries.flatMap((candidate) =>
-            isUcscTilePayload(candidate.data?.payload) ? candidate.data.payload.records : []
-          )
-        );
-      }
+      if (
+        !('value' in record) ||
+        !Number.isFinite(record.value) ||
+        !Number.isSafeInteger(record.start) ||
+        !Number.isSafeInteger(record.end) ||
+        record.start < 0 ||
+        record.end <= record.start ||
+        !record.chrom
+      )
+        return null;
       if (
         previous &&
-        'value' in previous &&
         previous.chrom === record.chrom &&
         previous.start === record.start &&
         previous.end === record.end &&

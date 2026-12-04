@@ -5,7 +5,7 @@ export type SequenceViewerKind = 'sequence' | 'indexed-genome';
 export type SequenceRailTool =
   | 'metadata'
   | 'restriction-enzymes'
-  | 'alignments'
+  | 'saved-track-views'
   | 'annotations'
   | 'primers'
   | 'git-history'
@@ -47,7 +47,7 @@ export const SEQUENCE_VIEWER_TOOLS: Readonly<Record<SequenceViewerKind, Sequence
     rail: availableRail([
       'metadata',
       'restriction-enzymes',
-      'alignments',
+      'saved-track-views',
       'annotations',
       'primers',
       'git-history',
@@ -66,7 +66,7 @@ export const SEQUENCE_VIEWER_TOOLS: Readonly<Record<SequenceViewerKind, Sequence
   },
   'indexed-genome': {
     kind: 'indexed-genome',
-    rail: availableRail(['primers', 'restriction-enzymes', 'structure']),
+    rail: availableRail(['saved-track-views', 'primers', 'restriction-enzymes', 'structure']),
     display: new Set<SequenceDisplayToggle>(['primers', 'cut-sites']),
   },
 };

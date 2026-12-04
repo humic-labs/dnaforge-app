@@ -64,6 +64,7 @@ export interface LinearSequenceGlyphStyles {
 }
 
 export interface LinearSequenceGlyphConfiguration {
+  readonly preserveCase?: boolean;
   readonly text: string;
   readonly style: TextStyle;
   readonly tint: number;
@@ -134,7 +135,7 @@ export function configureLinearSequenceGlyph(
   configuration: LinearSequenceGlyphConfiguration
 ): void {
   const renderedText =
-    configuration.text === '+' || configuration.text === '−'
+    configuration.preserveCase || configuration.text === '+' || configuration.text === '−'
       ? configuration.text
       : configuration.text.slice(0, 1).toLowerCase() || 'n';
   if (glyph.text !== renderedText) glyph.text = renderedText;

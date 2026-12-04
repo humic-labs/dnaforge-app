@@ -13,6 +13,9 @@ import {
 import {
   validateTrackViewDocument,
   TRACK_VIEW_SCHEMA,
+  projectSavedTrackView,
+  getSavedTrackViewState,
+  withSavedTrackViewState,
   TRACK_VIEW_SUFFIX,
   type SavedTrackView,
 } from '../shared/track-view';
@@ -94,7 +97,7 @@ function summary(saved: SavedTrackView, operation: 'create' | 'inspect'): TrackV
     revision: saved.revision,
     referenceId: saved.document.reference.assemblyId,
     viewport: saved.document.viewport,
-    tracks: saved.document.dataTracks.map((track) => ({
+    tracks: projectSavedTrackView(saved.document).dataTracks.map((track) => ({
       trackId: track.trackId,
       label: track.label,
       visible: track.visible,
@@ -175,7 +178,10 @@ export class TrackViewCommands {
     }
     if (existing) {
       assertCurrent();
-      if (existing.document.creationRequest?.inputHash !== hash || existing.path !== request.path)
+      if (
+        existing.document.creationRequest?.inputHash !== hash ||
+        (existing.path !== request.path && existing.legacyPath !== request.path)
+      )
         throw new Error('Track View request identity conflicts with an existing document.');
       return summary(existing, 'create');
     }
@@ -271,7 +277,7 @@ export class TrackViewCommands {
     assertCurrent();
     return summary(
       await this.dependencies.library.save({
-        document,
+        document: withSavedTrackViewState(document, getSavedTrackViewState(document)),
         expectedRevision: null,
         destination: { workspaceRoot: root, path: request.path },
       }),
