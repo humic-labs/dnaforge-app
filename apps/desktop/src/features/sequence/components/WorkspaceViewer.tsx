@@ -2469,20 +2469,20 @@ function WorkspaceViewerInternal({
       highWater: circularBufferHeightFreezeRef.current,
     });
   })();
+  const initialSequenceContainerWidth =
+    horizontalSequenceMapLayout || mapOnlyVisible
+      ? Math.max(0, (sideSplitWidth ?? 0) - sideMapPaneWidth)
+      : (surfaceLayoutWidth ?? 0);
   const reservedSequenceViewport = useRef({ width: 0, height: 0 });
   const sequenceViewportCapacity = useMemo(() => {
     const previous = reservedSequenceViewport.current;
-    const width = reserveSequencePaneExtent(mapCanvasCapacity.width, previous.width);
+    const width = reserveSequencePaneExtent(initialSequenceContainerWidth, previous.width);
     const height = reserveSequencePaneExtent(mapCanvasCapacity.height, previous.height);
     if (width !== previous.width || height !== previous.height) {
       reservedSequenceViewport.current = { width, height };
     }
     return reservedSequenceViewport.current;
-  }, [mapCanvasCapacity]);
-  const initialSequenceContainerWidth =
-    horizontalSequenceMapLayout || mapOnlyVisible
-      ? Math.max(0, (sideSplitWidth ?? 0) - sideMapPaneWidth)
-      : (surfaceLayoutWidth ?? 0);
+  }, [initialSequenceContainerWidth, mapCanvasCapacity.height]);
   const minimapContainerStyle = workspaceViewerMinimapContainerStyle({
     mapPaneVisible,
     mapOnlyVisible,
