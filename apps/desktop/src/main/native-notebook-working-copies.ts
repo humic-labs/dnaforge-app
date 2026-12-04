@@ -55,6 +55,7 @@ import {
 } from './workspace-sync-mutation-lease';
 import { assertKnownWorkspaceContentWritable } from './workspace-content-write-access';
 import { createNativeCatalogRepository } from './native-catalog-repository';
+import { isSequencePackageFileKind } from '../shared/sequence-package-contract';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { syncDirectory } from './fs-durability';
 import { createConfiguredTableBlock } from '../shared/notebook-model/table/configuration';
@@ -1633,8 +1634,12 @@ export function createNativeNotebookWorkingCopies(options: {
         !under(workspaceMutationRootIdentity(binding.path), scope.workspaceRoot)
       )
         throw new Error('Search for this exact entity in the notebook project.');
+      const packaged = source.type === 'sequence' && isSequencePackageFileKind(binding.file_kind);
+      const packageMember = packaged ? relative(scope.workspaceRoot, binding.path) : undefined;
+      if (packageMember !== undefined && (!packageMember || packageMember.startsWith('..')))
+        throw new Error('Search for this exact entity in the notebook project.');
       const file =
-        source.type === 'sequence'
+        source.type === 'sequence' && !packaged
           ? await sourceFile(scope.workspaceRoot, binding.path)
           : undefined;
       const block = {
@@ -1648,7 +1653,13 @@ export function createNativeNotebookWorkingCopies(options: {
               label: entity.name,
               ...(file
                 ? { path: file.member, contentHash: file.hash, objectUuid: binding.object_uuid }
-                : {}),
+                : packageMember !== undefined
+                  ? {
+                      path: packageMember,
+                      contentHash: binding.content_hash,
+                      objectUuid: binding.object_uuid,
+                    }
+                  : {}),
             },
           },
         ],
@@ -1664,6 +1675,7 @@ export function createNativeNotebookWorkingCopies(options: {
             after.updated_at !== entity.updated_at ||
             next?.path !== binding.path ||
             next.object_uuid !== binding.object_uuid ||
+            (packaged && next.content_hash !== binding.content_hash) ||
             (file &&
               (await sourceFile(scope.workspaceRoot, binding.path)).revision !== file.revision)
           )

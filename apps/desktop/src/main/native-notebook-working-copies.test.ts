@@ -82,6 +82,70 @@ const owner = () => {
 };
 
 describe('native notebook legacy package boundary', () => {
+  it('inserts a packaged project sequence as a native mention of its package', async () => {
+    const native = owner();
+    try {
+      const packageRoot = join(root, 'pUC19');
+      await mkdir(packageRoot);
+      db.prepare(
+        'INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)'
+      ).run(
+        'package-puc19',
+        'sequence',
+        'pUC19',
+        'file://' + packageRoot,
+        'file',
+        'active',
+        7,
+        1,
+        1
+      );
+      bindCatalogEntityFileInDb(db, {
+        entityId: 'package-puc19',
+        path: packageRoot,
+        workspaceRoot: root,
+        fileKind: 'waypoint-sequence',
+        status: 'current',
+      });
+      const binding = db
+        .prepare('SELECT content_hash,object_uuid FROM catalog_entity_files WHERE entity_id=?')
+        .get('package-puc19') as { content_hash: string | null; object_uuid: string | null };
+      const state = await native.create({
+        title: 'Package mention',
+        workspaceRoot: root,
+        requestId: 'package-mention',
+      });
+
+      await native.execute({
+        documentId: state.documentId,
+        expectedRevision: state.revision,
+        operation: {
+          kind: 'insert',
+          index: state.blockCount,
+          source: { kind: 'entity', type: 'sequence', entityId: 'package-puc19' },
+        },
+      });
+
+      const after = await native.execute({
+        documentId: state.documentId,
+        operation: { kind: 'inspect', limit: 50 },
+      });
+      const mention = after
+        .blocks!.flatMap(({ block }) => block.content ?? [])
+        .find((node) => node.type === 'mention');
+      expect(mention?.attrs).toMatchObject({
+        entityType: 'sequence',
+        entityId: 'package-puc19',
+        label: 'pUC19',
+        path: 'pUC19',
+        contentHash: binding.content_hash,
+        objectUuid: binding.object_uuid,
+      });
+    } finally {
+      await native.close();
+    }
+  });
+
   it('returns only the advertised entity target fields from notebook search', async () => {
     const native = owner();
     try {
