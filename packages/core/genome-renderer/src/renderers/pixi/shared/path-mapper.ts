@@ -795,6 +795,26 @@ export class StadiumPathMapper implements PathMapper {
     const hh = this.scaledOffset(halfHeight ?? 8);
     const genomeLen = this.inputs.genomeLength;
     const featureLen = endBp > startBp ? endBp - startBp : genomeLen - startBp + endBp;
+    if (
+      featureLen > 0 &&
+      featureLen <= this.viewEndBp - this.viewStartBp &&
+      featureLen * this.pixelsPerBp < this.maxSegmentLengthPx() / 2
+    ) {
+      const start = this.featurePolygonSample(startBp);
+      const end = this.featurePolygonSample(startBp + featureLen);
+      const outer = scaledOffset - hh;
+      const inner = scaledOffset + hh;
+      return [
+        start.x + start.nx * outer,
+        start.y + start.ny * outer,
+        end.x + end.nx * outer,
+        end.y + end.ny * outer,
+        end.x + end.nx * inner,
+        end.y + end.ny * inner,
+        start.x + start.nx * inner,
+        start.y + start.ny * inner,
+      ];
+    }
     const samples = this.buildFeaturePolygonSamples(startBp, featureLen);
 
     const pts: number[] = [];
