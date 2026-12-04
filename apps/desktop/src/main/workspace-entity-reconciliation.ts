@@ -20,6 +20,12 @@ import {
   type SequencePackageDocument,
 } from '../db/sequence-package';
 import { readSequenceProductSummary } from '../db/entity-substrate/sequence-product-summary-runtime';
+import {
+  isLegacyAcceptedPlasmidPackage,
+  legacyAcceptedPlasmidProjectionId,
+  matchesLegacyAcceptedPlasmidProjection,
+  needsLegacyAcceptedPlasmidReconstruction,
+} from '../shared/legacy-accepted-plasmid-reconstruction';
 import { PAGE_LOCATOR_PREFIX } from '../shared/catalog-projection-refs';
 import { contentFingerprint } from '../shared/content-fingerprint';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
@@ -72,6 +78,7 @@ import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scope
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { writeEntityProjectionReceiptInDb } from './entity-projection-receipt-store';
+import { reconstructLegacyAcceptedPlasmidInMain } from './legacy-accepted-plasmid-reconstruction';
 import { upgradeLegacyRegistryArtifactInMain } from './legacy-registry-artifact-upgrade';
 import { assertLimsSafetyNotQuarantined } from './lims-safety-quarantine';
 import { seedLimsBuiltinsInDb, updateLimsEntityInsideTx } from './lims-engine-core';
@@ -475,8 +482,8 @@ async function reconcileSequencePackageFile(
   if (owner.id == null) {
     throw new Error('A file-authoritative sequence projection requires a project owner.');
   }
-  const bytes = await readFile(path, 'utf8');
-  const document: SequencePackageDocument = parseSequencePackageDocument(bytes);
+  let bytes = await readFile(path, 'utf8');
+  let document: SequencePackageDocument = parseSequencePackageDocument(bytes);
   const packageRoot = sequencePackageRootForMetaPath(path);
   if (!packageRoot) {
     throw new Error(`Cannot derive sequence package root from metadata path: ${path}`);
@@ -491,8 +498,48 @@ async function reconcileSequencePackageFile(
   const [existing] = runDatabase(() =>
     queryLimsEntitiesInDb(db, { id, includeArchived: true, limit: 1 })
   );
+  const legacyId = isLegacyAcceptedPlasmidPackage(document)
+    ? legacyAcceptedPlasmidProjectionId(document)
+    : null;
+  const [legacyCandidate] = legacyId
+    ? runDatabase(() =>
+        queryLimsEntitiesInDb(db, { id: legacyId, includeArchived: true, limit: 1 })
+      )
+    : [];
+  const legacy =
+    legacyCandidate &&
+    matchesLegacyAcceptedPlasmidProjection(document, packageRoot, legacyCandidate)
+      ? legacyCandidate
+      : null;
+  const authoritySource = legacy ?? existing;
+  if (authoritySource && needsLegacyAcceptedPlasmidReconstruction(document, authoritySource)) {
+    const sha256 = (content: string) => createHash('sha256').update(content, 'utf8').digest('hex');
+    const reconstruction = await reconstructLegacyAcceptedPlasmidInMain({
+      db,
+      runDatabase,
+      input: {
+        workspaceId: owner.id,
+        packageId: id,
+        metadataPath: path,
+        expectedMetadataSha256: sha256(bytes),
+        expectedProductSha256: sha256(productContent),
+      },
+    });
+    if (reconstruction.kind === 'published') {
+      const adoptedBytes = await readFile(path, 'utf8');
+      if (sha256(adoptedBytes) !== reconstruction.metadataSha256)
+        throw new Error('The reconstructed Plasmid source changed before its Registry projection.');
+      const adopted = parseSequencePackageDocument(adoptedBytes);
+      if (adopted.id !== id || adopted.product.file !== document.product.file)
+        throw new Error(
+          'The reconstructed Plasmid no longer matches its checked package identity.'
+        );
+      bytes = adoptedBytes;
+      document = adopted;
+    }
+  }
   const projectionVersion = managedSequenceProjectionVersionForExistingRecord(
-    existing?.fields ?? {}
+    authoritySource?.fields ?? {}
   );
   const projected = await projectManagedSequenceRegistry(
     document,
