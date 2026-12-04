@@ -1,3 +1,4 @@
+import { useMemo, useRef } from 'react';
 import type { ChromosomeMorphologyV1, GenomeAssembly } from '@waypoint/genome-data';
 import { buildAssembly, type Assembly, type Chromosome } from '@waypoint/genome-renderer';
 
@@ -79,4 +80,44 @@ export function resolveRendererAssembly(
     .filter((chromosome): chromosome is Chromosome => chromosome != null);
   if (registered.length !== assemblyChromIds.length) return null;
   return buildAssembly(assemblyChromIds.join('+'), assemblyChromIds.join(', '), registered);
+}
+
+export function useRendererAssembly(
+  assemblyChromIds: ReadonlyArray<string> | undefined,
+  assemblyDefinition: GenomeAssembly | undefined
+): Assembly | null {
+  const resolved = useMemo(
+    () => resolveRendererAssembly(assemblyChromIds, assemblyDefinition),
+    [assemblyChromIds, assemblyDefinition]
+  );
+  const stable = useRef(resolved);
+  if (!sameRendererAssembly(stable.current, resolved)) stable.current = resolved;
+  return stable.current;
+}
+
+export function sameRendererAssembly(left: Assembly | null, right: Assembly | null): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  return (
+    left.id === right.id &&
+    left.displayName === right.displayName &&
+    left.totalLengthBp === right.totalLengthBp &&
+    left.chromosomes.length === right.chromosomes.length &&
+    left.chromosomes.every((placement, index) => {
+      const other = right.chromosomes[index];
+      return (
+        placement.globalStartBp === other.globalStartBp &&
+        placement.globalEndBp === other.globalEndBp &&
+        placement.chromosome.id === other.chromosome.id &&
+        placement.chromosome.displayName === other.chromosome.displayName &&
+        placement.chromosome.length === other.chromosome.length &&
+        samePlainData(placement.chromosome.cytobands, other.chromosome.cytobands) &&
+        samePlainData(placement.chromosome.morphology, other.chromosome.morphology)
+      );
+    })
+  );
+}
+
+function samePlainData(left: unknown, right: unknown): boolean {
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
 }
