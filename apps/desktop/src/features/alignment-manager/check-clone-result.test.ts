@@ -140,8 +140,18 @@ describe('clone-check results', () => {
     });
     const interrupted = await executeCloneCheck(input);
     expect(interrupted.view).toBeNull();
-    f.resume.mockImplementation(async (owner, id) => complete(owner, id));
-    const recovered = await executeCloneCheck(input);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    f.resume.mockImplementation(async (owner, id) => {
+      await pending;
+      await complete(owner, id);
+    });
+    const retry = executeCloneCheck(input);
+    await vi.waitFor(() => expect(f.resume).toHaveBeenCalledOnce());
+    release();
+    const recovered = await retry;
     expect(recovered).toMatchObject({
       reused: true,
       sessionId: interrupted.sessionId,
@@ -149,7 +159,6 @@ describe('clone-check results', () => {
       view: { tabId: 'tab-result' },
     });
     expect(f.align).toHaveBeenCalledTimes(1);
-    expect(f.resume).toHaveBeenCalledOnce();
   });
   it('recovers from preflight failure in the original session', async () => {
     f.align.mockRejectedValueOnce(new Error('input changed'));
