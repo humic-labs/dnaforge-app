@@ -340,7 +340,14 @@ export async function discoverWorkspaceArtifacts(
         .filter((file) => isTextSequenceFileKind(file.fileKind))
         .map((file) => file.path)
     );
-    if (knownFiles.some((file) => file.contentHash && !textPaths.has(file.path))) {
+    if (
+      knownFiles.some(
+        (file) =>
+          file.contentHash &&
+          isTextSequenceFileKind(inferCatalogFileKind(file.path)) &&
+          !textPaths.has(file.path)
+      )
+    ) {
       const admitted = [];
       for (const candidate of projection.candidates) {
         try {
