@@ -10,6 +10,7 @@ import {
   pileupCoverageCoversViewport,
   pileupRangeMatchesViewport,
 } from './pileup-performance.mjs';
+import { pileupWheelProtocolSession } from './pileup-wheel-reply-trace.mjs';
 
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 const viewer = (page) => page.getByTestId('indexed-genome-visible-viewer');
@@ -216,7 +217,7 @@ async function activeLane(page, bamPath) {
   }, bamPath);
 }
 
-async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) {
+async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix, wheelReplyTrace) {
   const traceMarker = tracePrefix ? `${tracePrefix}-readiness-${receipt.index}` : undefined;
   receipt.evaluation = {
     startMs: performance.now(),
@@ -225,9 +226,13 @@ async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) 
     rendererTiming: null,
     ...(traceMarker && { rendererMarker: traceMarker }),
   };
+  const evaluate = wheelReplyTrace
+    ? (read, input) =>
+        wheelReplyTrace.readViewport(receipt.evaluation, () => page.evaluate(read, input))
+    : page.evaluate.bind(page);
   let result;
   try {
-    const evaluation = await page.evaluate(
+    const evaluation = await evaluate(
       ({ lane, readLengthBp, traceMarker }) => {
         const startMs = performance.now();
         if (traceMarker) performance.mark(`${traceMarker}-start`);
@@ -646,7 +651,8 @@ async function complete(
   failures,
   target = {},
   collector = {},
-  traceToken
+  traceToken,
+  wheelReplyTrace
 ) {
   let latest = null;
   let previous = null;
@@ -678,7 +684,7 @@ async function complete(
     collector.polls.push(poll);
     collector.attempts += 1;
     try {
-      latest = await observation(page, lane, readLengthBp, poll, tracePrefix);
+      latest = await observation(page, lane, readLengthBp, poll, tracePrefix, wheelReplyTrace);
       poll.outcome = latest ? 'observed' : 'absent';
     } catch (error) {
       poll.outcome = 'rejected';
@@ -1114,7 +1120,7 @@ export async function stopCadence(page, expectedDeltaY) {
 async function wheelGesture(
   page,
   cdp,
-  { deltaY, modifiers = 0, captureInputReplies = false, wheelReplyTrace },
+  { deltaY, modifiers = 0, captureInputReplies = false, capturePlaywrightActions, wheelReplyTrace },
   collector = {}
 ) {
   Object.assign(collector, {
@@ -1129,6 +1135,7 @@ async function wheelGesture(
   const y = box.y + box.height * 0.5;
   await page.mouse.move(x, y);
   const inputStartEpochMs = await startCadence(page);
+  const wheelSession = capturePlaywrightActions ? cdp : pileupWheelProtocolSession(cdp);
   const started = performance.now();
   const requests = [];
   const dispatches = captureInputReplies ? [] : null;
@@ -1150,14 +1157,14 @@ async function wheelGesture(
       modifiers,
     };
     if (!dispatches) {
-      requests.push(cdp.send('Input.dispatchMouseEvent', params));
+      requests.push(wheelSession.send('Input.dispatchMouseEvent', params));
       continue;
     }
     const dispatch = { sentMs: finalInput, repliedMs: null };
     dispatches.push(dispatch);
     const reply = wheelReplyTrace
-      ? wheelReplyTrace.dispatch(cdp, params, dispatch)
-      : cdp.send('Input.dispatchMouseEvent', params);
+      ? wheelReplyTrace.dispatch(wheelSession, params, dispatch)
+      : wheelSession.send('Input.dispatchMouseEvent', params);
     requests.push(
       reply.finally(() => {
         dispatch.repliedMs = performance.now();
@@ -1367,8 +1374,14 @@ export async function runPileupPerformanceJourney({
       }
       const inputRetention = { label };
       report.diagnostics.inputs.push(inputRetention);
-      if (wheelReplyTrace || activeTrace?.token?.captureInputReplies) {
-        options = { ...options, captureInputReplies: true, wheelReplyTrace };
+      const capturePlaywrightActions = activeTrace?.token?.captureInputReplies;
+      if (wheelReplyTrace || capturePlaywrightActions) {
+        options = {
+          ...options,
+          captureInputReplies: true,
+          capturePlaywrightActions,
+          wheelReplyTrace,
+        };
       }
       return wheelGesture(page, cdp, options, inputRetention);
     };
@@ -1531,7 +1544,8 @@ export async function runPileupPerformanceJourney({
           spanBp: span,
         },
         observationRetention,
-        activeTrace?.token
+        activeTrace?.token,
+        wheelReplyTrace
       );
       input = await finishInput(input);
       const movement = Math.abs(state.viewport.startBp - before.viewport.startBp);
@@ -1576,7 +1590,8 @@ export async function runPileupPerformanceJourney({
           spanBp: span,
         },
         observationRetention,
-        activeTrace?.token
+        activeTrace?.token,
+        wheelReplyTrace
       );
       input = await finishInput(input);
       if (Math.abs(state.viewport.endBp - state.viewport.startBp - span) > 2) {
