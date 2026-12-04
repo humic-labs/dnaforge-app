@@ -40,13 +40,7 @@ function initial(name: string, root = '/project/a'): ImportWizardState {
     agentRequested: false,
   };
 }
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((yes) => {
-    resolve = yes;
-  });
-  return { promise, resolve };
-}
+
 describe('import wizard request ownership', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -72,7 +66,7 @@ describe('import wizard request ownership', () => {
     }
   );
   it('does not append an old asynchronous source preview to a replacement wizard', async () => {
-    const preview = deferred<ImportWizardState>();
+    const preview = Promise.withResolvers<ImportWizardState>();
     ports.build.mockReturnValue(preview.promise);
     const events: Event[] = [];
     const listener = (event: Event) => {

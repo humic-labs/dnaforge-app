@@ -16,16 +16,6 @@ vi.mock('../../db/entity-substrate/track-view-adapter', () => ({
 
 import { projectSavedTrackView } from './track-view-library';
 
-function deferred() {
-  let resolve!: () => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<void>((finish, fail) => {
-    resolve = finish;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
-
 function savedView(overrides: Partial<SavedTrackView> = {}): SavedTrackView {
   return {
     document: validateTrackViewDocument(trackViewFixture()),
@@ -69,7 +59,7 @@ describe('Track view Registry projection scheduling', () => {
   it.each(['newest revision', 'return to an earlier revision'])(
     'projects saved revisions in order and leaves the Registry at the %s',
     async (lastRevision) => {
-      const firstGate = deferred();
+      const firstGate = Promise.withResolvers<void>();
       const first = savedView();
       const second = savedView({
         document: { ...first.document, name: 'Coverage' },
@@ -109,7 +99,7 @@ describe('Track view Registry projection scheduling', () => {
   it.each(['revision', 'path', 'workspaceRoot'] as const)(
     'projects a changed %s after the previous request fails without inheriting its failure',
     async (changed) => {
-      const firstGate = deferred();
+      const firstGate = Promise.withResolvers<void>();
       const first = savedView();
       const current = savedView({
         [changed]:
@@ -153,7 +143,7 @@ describe('Track view Registry projection scheduling', () => {
   );
 
   it('projects an independent document while another document is waiting', async () => {
-    const firstGate = deferred();
+    const firstGate = Promise.withResolvers<void>();
     const first = savedView();
     const independent = savedView({
       document: validateTrackViewDocument(trackViewFixture('track-view-22222222')),

@@ -20,16 +20,6 @@ import { useComputeJobsStore } from './jobs-store';
 
 const NOW = Date.UTC(2026, 8, 15, 22, 0, 0);
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
 function job(overrides: Partial<ComputeJobRecord> = {}): ComputeJobRecord {
   return {
     id: 'compute-local-1',
@@ -81,7 +71,7 @@ beforeEach(() => {
 
 describe('same-job write acknowledgement ownership', () => {
   it('keeps the later cancel acknowledgement when a submitted acknowledgement arrives last', async () => {
-    const submitted = deferred<ComputeJobRecord>();
+    const submitted = Promise.withResolvers<ComputeJobRecord>();
     mocks.markJobSubmitted.mockReturnValueOnce(submitted.promise);
     const first = useComputeJobsStore.getState().markSubmitted('compute-local-1', 'provider-job-1');
     mocks.markJobCanceled.mockResolvedValueOnce(
@@ -96,7 +86,7 @@ describe('same-job write acknowledgement ownership', () => {
   });
 
   it('retains an earlier successful acknowledgement when a later mutation fails', async () => {
-    const submitted = deferred<ComputeJobRecord>();
+    const submitted = Promise.withResolvers<ComputeJobRecord>();
     mocks.markJobSubmitted.mockReturnValueOnce(submitted.promise);
     const first = useComputeJobsStore.getState().markSubmitted('compute-local-1', 'provider-job-1');
     mocks.markJobCanceled.mockRejectedValueOnce(new Error('native disconnected'));
@@ -109,7 +99,7 @@ describe('same-job write acknowledgement ownership', () => {
   });
 
   it('does not discard a different job acknowledgement when another job settles first', async () => {
-    const submitted = deferred<ComputeJobRecord>();
+    const submitted = Promise.withResolvers<ComputeJobRecord>();
     mocks.markJobSubmitted.mockReturnValueOnce(submitted.promise);
     const first = useComputeJobsStore.getState().markSubmitted('compute-local-1', 'provider-job-1');
     const other = job({ id: 'compute-local-2', state: 'canceled' });

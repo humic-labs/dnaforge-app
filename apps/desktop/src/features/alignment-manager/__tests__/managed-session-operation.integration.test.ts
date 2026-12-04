@@ -156,16 +156,6 @@ const SNAPSHOT: OperationSnapshot = {
   version: 1,
 };
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-}
-
 function resultFor(queryId: string): PairwiseSessionAlignmentResult {
   return {
     inputRevision: INPUT_REVISION,
@@ -256,7 +246,7 @@ describe('Alignment Manager managed session operation', () => {
   });
 
   it('persists prepared inputs and admits an agent job before its result arrives', async () => {
-    const held = deferred<PairwiseSessionAlignmentResult>();
+    const held = Promise.withResolvers<PairwiseSessionAlignmentResult>();
     mockWaitForResult.mockReturnValue(held.promise);
     const store = useVerificationStore.getState();
     const sessionId = store.createSession(DOCUMENT_ID, {
@@ -337,7 +327,7 @@ describe('Alignment Manager managed session operation', () => {
   });
 
   it('joins repeated starts and publishes one track for the retained result', async () => {
-    const held = deferred<PairwiseSessionAlignmentResult>();
+    const held = Promise.withResolvers<PairwiseSessionAlignmentResult>();
     mockWaitForResult.mockReturnValue(held.promise);
     const sessionId = useVerificationStore.getState().createSession(DOCUMENT_ID, {
       name: 'Managed session',
@@ -670,8 +660,8 @@ describe('Alignment Manager managed session operation', () => {
   });
 
   it('keeps completed results out of the viewer and ordinary saves until attachment is accepted', async () => {
-    const held = deferred<PairwiseSessionAlignmentResult>();
-    const publication = deferred<boolean>();
+    const held = Promise.withResolvers<PairwiseSessionAlignmentResult>();
+    const publication = Promise.withResolvers<boolean>();
     mockWaitForResult.mockReturnValue(held.promise);
     mockPublishManagedHistory.mockReturnValue(publication.promise);
     const sessionId = useVerificationStore.getState().createSession(DOCUMENT_ID, {
@@ -704,8 +694,8 @@ describe('Alignment Manager managed session operation', () => {
   });
 
   it('discards a queued hosted autosave after its result attachment is refused', async () => {
-    const held = deferred<PairwiseSessionAlignmentResult>();
-    const publication = deferred<boolean>();
+    const held = Promise.withResolvers<PairwiseSessionAlignmentResult>();
+    const publication = Promise.withResolvers<boolean>();
     mockWaitForResult.mockReturnValue(held.promise);
     mockPublishManagedHistory.mockReturnValue(publication.promise);
     const source = '/hosted/22222222-2222-4222-8222-222222222222/reference.gb';
@@ -735,7 +725,7 @@ describe('Alignment Manager managed session operation', () => {
   });
 
   it('deleting a held session sends Stop and blocks late publication', async () => {
-    const held = deferred<PairwiseSessionAlignmentResult>();
+    const held = Promise.withResolvers<PairwiseSessionAlignmentResult>();
     mockWaitForResult.mockReturnValue(held.promise);
     const sessionId = useVerificationStore.getState().createSession(DOCUMENT_ID, {
       name: 'Delete while running',
@@ -772,8 +762,8 @@ describe('Alignment Manager managed session operation', () => {
   });
 
   it('does not let an autosave begun during attachment overwrite the accepted result with active empty tracks', async () => {
-    const held = deferred<PairwiseSessionAlignmentResult>();
-    const publication = deferred<boolean>();
+    const held = Promise.withResolvers<PairwiseSessionAlignmentResult>();
+    const publication = Promise.withResolvers<boolean>();
     mockWaitForResult.mockReturnValue(held.promise);
     mockPublishManagedHistory.mockReturnValueOnce(publication.promise).mockResolvedValue(true);
     const source = '/hosted/22222222-2222-4222-8222-222222222222/reference.gb';
@@ -810,7 +800,7 @@ describe('Alignment Manager managed session operation', () => {
   });
 
   it('does not publish a retained result after the reference bytes change', async () => {
-    const held = deferred<PairwiseSessionAlignmentResult>();
+    const held = Promise.withResolvers<PairwiseSessionAlignmentResult>();
     let currentReference = 'N'.repeat(20);
     mockReadSequenceFile.mockImplementation(async (path: string) => {
       if (path === REFERENCE_PATH) return currentReference;

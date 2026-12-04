@@ -37,15 +37,7 @@ function page(items: EntityDescriptor[], nextCursor: string | null = null): Enti
     coverage: { catalog: items.length, registry: 0, primers: 0, excluded: 0 },
   };
 }
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
+
 beforeEach(() => {
   native.search.mockReset().mockResolvedValue(page([entity('target', 'Target')]));
   native.resolve.mockReset().mockResolvedValue({
@@ -103,7 +95,7 @@ describe('entity picker native-service boundary', () => {
   });
 
   it('discards an older search response after the user changes the query', async () => {
-    const old = deferred<EntityDiscoveryPage>();
+    const old = Promise.withResolvers<EntityDiscoveryPage>();
     native.search
       .mockReturnValueOnce(old.promise)
       .mockResolvedValueOnce(page([entity('new', 'New target')]));
@@ -119,7 +111,7 @@ describe('entity picker native-service boundary', () => {
   it.each(['query', 'unmount'] as const)(
     'does not insert a late resolution after %s changes',
     async (change) => {
-      const pending = deferred<any>();
+      const pending = Promise.withResolvers<any>();
       native.resolve.mockReturnValue(pending.promise);
       const command = vi.fn();
       const view = render(<EntityLinkMenu query="Target" workspaceRoot={null} command={command} />);

@@ -119,21 +119,7 @@ test('desktop qualification preserves an explicit existing per-file skip allowan
   assert.doesNotThrow(() => inspectDesktopReports(input));
 });
 
-const invalidDesktopCases = [
-  ['missing shard', (input) => input.reports.pop()],
-  ['duplicate shard', (input) => input.reports.push(structuredClone(input.reports[0]))],
-  [
-    'unexpected shard number',
-    (input) => {
-      input.reports[0].shard = 9;
-    },
-  ],
-  [
-    'wrong shard count',
-    (input) => {
-      input.reports[0].shards = 9;
-    },
-  ],
+const invalidReportIdentityCases = [
   [
     'different source commit',
     (input) => {
@@ -170,6 +156,24 @@ const invalidDesktopCases = [
       delete input.reports[0].sourceSha;
     },
   ],
+];
+
+const invalidDesktopCases = [
+  ['missing shard', (input) => input.reports.pop()],
+  ['duplicate shard', (input) => input.reports.push(structuredClone(input.reports[0]))],
+  [
+    'unexpected shard number',
+    (input) => {
+      input.reports[0].shard = 9;
+    },
+  ],
+  [
+    'wrong shard count',
+    (input) => {
+      input.reports[0].shards = 9;
+    },
+  ],
+  ...invalidReportIdentityCases,
   [
     'wrong report kind',
     (input) => {
@@ -388,42 +392,7 @@ const invalidNativeCases = [
       input.reports[0].kind = 'desktop';
     },
   ],
-  [
-    'different source commit',
-    (input) => {
-      input.reports[0].sourceSha = '4'.repeat(40);
-    },
-  ],
-  [
-    'different source tree',
-    (input) => {
-      input.reports[0].sourceTree = '4'.repeat(40);
-    },
-  ],
-  [
-    'different control revision',
-    (input) => {
-      input.reports[0].controlSha = '4'.repeat(40);
-    },
-  ],
-  [
-    'different run',
-    (input) => {
-      input.reports[0].runId = '123457';
-    },
-  ],
-  [
-    'different run attempt',
-    (input) => {
-      input.reports[0].attempt = 2;
-    },
-  ],
-  [
-    'missing source identity',
-    (input) => {
-      delete input.reports[0].sourceSha;
-    },
-  ],
+  ...invalidReportIdentityCases,
 ];
 
 for (const [name, mutate] of invalidNativeCases) {

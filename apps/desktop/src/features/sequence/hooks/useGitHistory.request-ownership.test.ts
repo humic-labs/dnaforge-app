@@ -14,13 +14,7 @@ vi.mock('../../../services/sequence-document-save-completion', () => ({
   commitSequenceFileHistory: ports.commitSequenceFileHistory,
 }));
 vi.mock('@waypoint/sequence-utils', () => ({ parseGenBankFull: () => ({ sequence: 'AAAA' }) }));
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((yes) => {
-    resolve = yes;
-  });
-  return { promise, resolve };
-}
+
 const entry = { hash: 'old', message: 'initial', date: '', relativeDate: '' };
 describe('Git history request ownership', () => {
   beforeEach(() => {
@@ -31,7 +25,7 @@ describe('Git history request ownership', () => {
   it.each(['clear', 'toggle', 'file change', 'null'] as const)(
     'retires a pending comparison on %s',
     async (action) => {
-      const read = deferred<string>();
+      const read = Promise.withResolvers<string>();
       ports.gitShowCommit.mockReturnValue(read.promise);
       const { result, rerender } = renderHook(
         ({ filePath }) => useGitHistory({ filePath, readOnly: true }),
@@ -58,7 +52,7 @@ describe('Git history request ownership', () => {
     }
   );
   it('does not replace the new file log with an older file completion', async () => {
-    const oldLog = deferred<(typeof entry)[]>();
+    const oldLog = Promise.withResolvers<(typeof entry)[]>();
     ports.gitFileLog
       .mockReturnValueOnce(oldLog.promise)
       .mockResolvedValueOnce([{ ...entry, hash: 'new' }]);

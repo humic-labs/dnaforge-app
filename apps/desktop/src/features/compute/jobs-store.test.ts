@@ -20,16 +20,6 @@ import { useComputeJobsStore } from './jobs-store';
 
 const NOW = Date.UTC(2026, 8, 15, 22, 0, 0);
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
 function job(overrides: Partial<ComputeJobRecord> = {}): ComputeJobRecord {
   return {
     id: 'compute-local-1',
@@ -142,7 +132,7 @@ describe('useComputeJobsStore observation receipt', () => {
   });
 
   it('keeps a cancel acknowledgment and newer native list when the older list returns last', async () => {
-    const old = deferred<ComputeJobRecord[]>();
+    const old = Promise.withResolvers<ComputeJobRecord[]>();
     mocks.listJobs.mockReturnValueOnce(old.promise);
     const a = useComputeJobsStore.getState().refresh({ limit: 200 });
     mocks.markJobCanceled.mockResolvedValueOnce(
@@ -164,7 +154,7 @@ describe('useComputeJobsStore observation receipt', () => {
   });
 
   it('does not let a pre-import native list remove acknowledged imported paths', async () => {
-    const old = deferred<ComputeJobRecord[]>();
+    const old = Promise.withResolvers<ComputeJobRecord[]>();
     mocks.listJobs.mockReturnValueOnce(old.promise);
     const a = useComputeJobsStore.getState().refresh();
     const imported = job({ state: 'imported', importedPaths: ['/synthetic/result.cif'] });
@@ -179,7 +169,7 @@ describe('useComputeJobsStore observation receipt', () => {
   it('does not publish a list while an actual write acknowledgment is pending', async () => {
     mocks.listJobs.mockResolvedValueOnce([job()]);
     await useComputeJobsStore.getState().refresh();
-    const ack = deferred<ComputeJobRecord | null>();
+    const ack = Promise.withResolvers<ComputeJobRecord | null>();
     mocks.markJobCanceled.mockReturnValueOnce(ack.promise);
     const write = useComputeJobsStore.getState().markCanceled('compute-local-1', 'Stopped');
     mocks.listJobs.mockResolvedValueOnce([job({ state: 'running' })]);
@@ -205,7 +195,7 @@ describe('useComputeJobsStore observation receipt', () => {
   });
 
   it('ignores an older failure after a newer successful collection', async () => {
-    const old = deferred<ComputeJobRecord[]>();
+    const old = Promise.withResolvers<ComputeJobRecord[]>();
     mocks.listJobs
       .mockReturnValueOnce(old.promise)
       .mockResolvedValueOnce([job({ state: 'completed' })]);
@@ -223,7 +213,7 @@ describe('useComputeJobsStore observation receipt', () => {
   it('does not clear the newer failure or stamp an older success current', async () => {
     mocks.listJobs.mockResolvedValueOnce([job()]);
     await useComputeJobsStore.getState().refresh();
-    const old = deferred<ComputeJobRecord[]>();
+    const old = Promise.withResolvers<ComputeJobRecord[]>();
     mocks.listJobs
       .mockReturnValueOnce(old.promise)
       .mockRejectedValueOnce(new Error('current failure'));
@@ -241,8 +231,8 @@ describe('useComputeJobsStore observation receipt', () => {
   });
 
   it('keeps the latest loading owner when an older read fails', async () => {
-    const a = deferred<ComputeJobRecord[]>();
-    const b = deferred<ComputeJobRecord[]>();
+    const a = Promise.withResolvers<ComputeJobRecord[]>();
+    const b = Promise.withResolvers<ComputeJobRecord[]>();
     mocks.listJobs.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
     const first = useComputeJobsStore.getState().refresh();
     const second = useComputeJobsStore.getState().refresh();
@@ -255,7 +245,7 @@ describe('useComputeJobsStore observation receipt', () => {
   });
 
   it('retires old success and failure callbacks across reset and runtime replacement', async () => {
-    const old = deferred<ComputeJobRecord[]>();
+    const old = Promise.withResolvers<ComputeJobRecord[]>();
     mocks.listJobs.mockReturnValueOnce(old.promise);
     const a = useComputeJobsStore.getState().refresh();
     useComputeJobsStore.getState().resetForTests();
@@ -266,7 +256,7 @@ describe('useComputeJobsStore observation receipt', () => {
       observedAtMs: null,
       collectionStale: true,
     });
-    const failed = deferred<ComputeJobRecord[]>();
+    const failed = Promise.withResolvers<ComputeJobRecord[]>();
     mocks.listJobs.mockReturnValueOnce(failed.promise);
     const b = useComputeJobsStore.getState().refresh();
     useComputeJobsStore.getState().invalidateRuntime();
@@ -282,7 +272,7 @@ describe('useComputeJobsStore observation receipt', () => {
   });
 
   it('does not apply a pre-reset write receipt to the new runtime mirror', async () => {
-    const ack = deferred<ComputeJobRecord | null>();
+    const ack = Promise.withResolvers<ComputeJobRecord | null>();
     mocks.markJobSubmitted.mockReturnValueOnce(ack.promise);
     const pending = useComputeJobsStore.getState().markSubmitted('compute-local-1', 'remote');
     useComputeJobsStore.getState().resetForTests();
@@ -308,7 +298,7 @@ describe('useComputeJobsStore observation receipt', () => {
   });
 
   it('does not let an overlapping smaller Settings response replace a later Jobs collection', async () => {
-    const small = deferred<ComputeJobRecord[]>();
+    const small = Promise.withResolvers<ComputeJobRecord[]>();
     mocks.listJobs.mockReturnValueOnce(small.promise);
     const settings = useComputeJobsStore.getState().refresh({ limit: 1 });
     const rows = [job({ state: 'completed' }), job({ id: 'still-active', state: 'running' })];
@@ -346,7 +336,7 @@ describe('useComputeJobsStore observation receipt', () => {
   });
 
   it('does not let a scoped query cancel an overlapping global refresh', async () => {
-    const globalList = deferred<ComputeJobRecord[]>();
+    const globalList = Promise.withResolvers<ComputeJobRecord[]>();
     mocks.listJobs.mockReturnValueOnce(globalList.promise).mockResolvedValueOnce([job({ id: 'scoped-1' })]);
     const globalRefresh = useComputeJobsStore.getState().refresh({ limit: 200 });
     await useComputeJobsStore.getState().refresh({ proteinSequence: 'MKT' });

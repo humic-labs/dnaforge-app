@@ -693,16 +693,6 @@ function sequenceWindowResponse(
   };
 }
 
-function createDeferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 function viewportAnnotationTileResponse(
   sessionId: string,
   request: { chrom: string; start: number; end: number; generation: number },
@@ -1745,7 +1735,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetTrackTile.mockResolvedValue(summaryTile());
     mockGetAnnotationTile.mockReset();
     const pendingAnnotationTile =
-      createDeferred<ReturnType<typeof viewportAnnotationTileResponse>>();
+      Promise.withResolvers<ReturnType<typeof viewportAnnotationTileResponse>>();
     let pendingAnnotationRequest: {
       sessionId: string;
       request: Parameters<typeof viewportAnnotationTileResponse>[1];
@@ -1759,7 +1749,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     });
     mockGetSequence.mockResolvedValue('');
     mockGetSequenceWindow.mockReset();
-    const pendingSequenceWindow = createDeferred<ReturnType<typeof sequenceWindowResponse>>();
+    const pendingSequenceWindow = Promise.withResolvers<ReturnType<typeof sequenceWindowResponse>>();
     let pendingSequenceRequest: {
       sessionId: string;
       request: Parameters<typeof sequenceWindowResponse>[1];
@@ -7531,7 +7521,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    const firstSequence = createDeferred<ReturnType<typeof sequenceWindowResponse>>();
+    const firstSequence = Promise.withResolvers<ReturnType<typeof sequenceWindowResponse>>();
     mockGetSequenceWindow.mockImplementation((sessionId, request, requestId) => {
       if (mockGetSequenceWindow.mock.calls.length === 1) return firstSequence.promise;
       return Promise.resolve(sequenceWindowResponse(sessionId, request, requestId));
@@ -7586,7 +7576,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    const cancelledRelocation = createDeferred<ReturnType<typeof sequenceWindowResponse>>();
+    const cancelledRelocation = Promise.withResolvers<ReturnType<typeof sequenceWindowResponse>>();
     mockGetSequenceWindow.mockImplementation((sessionId, request, requestId) => {
       if (mockGetSequenceWindow.mock.calls.length === 1) {
         return Promise.resolve(sequenceWindowResponse(sessionId, request, requestId));
@@ -8065,7 +8055,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockCancelRequest.mockReset();
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());
-    const deferredTile = createDeferred<ReturnType<typeof summaryTile>>();
+    const deferredTile = Promise.withResolvers<ReturnType<typeof summaryTile>>();
     let pendingViewportRequest: {
       sessionId: string;
       request: { chrom: string; start: number; end: number; generation: number };

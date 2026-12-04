@@ -29,15 +29,7 @@ const metadata = {
   lengthBucket: '2_5',
 } as const;
 
-function deferred() {
-  let resolve!: () => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<void>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
+
 function observation() {
   let id = 10;
   const track = vi.fn((_event: string, _properties: Record<string, unknown>) => true);
@@ -79,7 +71,7 @@ afterEach(() => {
 describe('translation copy physical settlement', () => {
   it('invokes the physical callback synchronously, then joins one actual fulfillment without scientific data', async () => {
     const o = observation();
-    const pending = deferred();
+    const pending = Promise.withResolvers<void>();
     const write = vi.fn(() => pending.promise);
     const done = o.deliver({ ...metadata, write });
     expect(write).toHaveBeenCalledTimes(1);
@@ -209,7 +201,7 @@ describe('translation copy physical settlement', () => {
     'consumes without egress or revival after %s changes',
     async (mode) => {
       const o = observation();
-      const pending = deferred();
+      const pending = Promise.withResolvers<void>();
       const done = o.deliver({ ...metadata, write: () => pending.promise });
       if (mode === 'generation') capture.generation += 2;
       if (mode === 'episode' || mode === 'episode_round_trip')
@@ -235,7 +227,7 @@ describe('translation copy physical settlement', () => {
 
   it('keeps same-value episode setters idempotent during a pending write', async () => {
     const o = observation();
-    const pending = deferred();
+    const pending = Promise.withResolvers<void>();
     const done = o.deliver({ ...metadata, write: () => pending.promise });
     const revision = correlation.getTelemetryCorrelationRevision();
     correlation.setEpisodeCorrelationId(A.toUpperCase());
@@ -247,7 +239,7 @@ describe('translation copy physical settlement', () => {
 
   it('reports page exit as interrupted observation while allowing the physical write to finish', async () => {
     const o = observation();
-    const pending = deferred();
+    const pending = Promise.withResolvers<void>();
     const done = o.deliver({ ...metadata, write: () => pending.promise });
     expect(abandonOpenWorkflowActions()).toBe(1);
     expect(o.properties()[1]).toMatchObject({
