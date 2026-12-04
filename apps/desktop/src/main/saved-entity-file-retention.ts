@@ -49,13 +49,17 @@ export function workspaceEntityOwnsPath(
   const bindings = db
     .prepare(
       `SELECT f.path, f.workspace_id, f.relative_path, e.type, f.entity_id FROM catalog_entity_files f
-       JOIN catalog_entities e ON e.id = f.entity_id WHERE (@id IS NULL OR f.workspace_id = @id OR f.workspace_id IS NULL)
+       JOIN catalog_entities e ON e.id = f.entity_id WHERE e.type NOT IN ('file','folder')
+       AND (@id IS NULL OR f.workspace_id = @id OR f.workspace_id IS NULL)
      UNION ALL SELECT r.source_path,r.workspace_id,NULL,'retained-source',r.entity_id FROM retained_file_source_revisions r
        WHERE (@id IS NULL OR r.workspace_id=@id OR r.workspace_id IS NULL) AND r.status='committed'
+         AND r.entity_id NOT LIKE 'file-document:%'
+         AND NOT EXISTS(SELECT 1 FROM catalog_entities plain WHERE plain.id=r.entity_id AND plain.type IN ('file','folder'))
          AND r.rowid=(SELECT latest.rowid FROM retained_file_source_revisions latest WHERE latest.workspace_id IS r.workspace_id
            AND latest.entity_id=r.entity_id AND latest.status='committed' ORDER BY latest.created_at DESC,latest.rowid DESC LIMIT 1)
      UNION ALL SELECT substr(locator, 8), workspace_id, NULL, type, id FROM catalog_entities
-       WHERE (@id IS NULL OR workspace_id = @id OR workspace_id IS NULL) AND locator LIKE 'file://%'
+       WHERE type NOT IN ('file','folder') AND (@id IS NULL OR workspace_id = @id OR workspace_id IS NULL)
+       AND locator LIKE 'file://%'
      UNION ALL SELECT json_extract(origin_details, '$.artifactPath'), workspace_id, NULL, 'primer', id
        FROM primers WHERE (@id IS NULL OR workspace_id = @id) AND json_type(origin_details, '$.artifactPath') = 'text'
      UNION ALL SELECT NULL, workspace_id, json_extract(fields, '$.artifact.relativePath'), kind, id
