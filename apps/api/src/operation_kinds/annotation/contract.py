@@ -2,15 +2,63 @@
 
 from __future__ import annotations
 
-from dnaforge_annotation.contract import AnnotationRequest
+import json
+
+from dnaforge_annotation.contract import AnnotationRequest, AnnotationResult
+from dnaforge_annotation.core import clean_sequence
 from dnaforge_annotation.identity import annotation_input_revision
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ...operations import (
     InputRevisionMismatch,
     ManagedOperationSubmission,
     OperationSubject,
 )
+from ...operations.adapters import DEFAULT_MAX_INPUT_BYTES
+
+
+class ManagedAnnotationInput(AnnotationRequest):
+    source_length: int | None = Field(default=None, gt=0)
+
+    def engine_request(self) -> AnnotationRequest:
+        if self.source_length is None:
+            return self
+        return AnnotationRequest(sequence=self.sequence, linear=True)
+
+    def document_result(self, result: AnnotationResult) -> AnnotationResult:
+        if self.source_length is None:
+            return result
+        offset = self.start or 0
+        return AnnotationResult(
+            sequence_length=self.source_length,
+            error=result.error,
+            features=[
+                feature.model_copy(
+                    update={"start": feature.start + offset, "end": feature.end + offset}
+                )
+                for feature in result.features
+            ],
+        )
+
+
+def _queued_input(request: AnnotationRequest) -> AnnotationRequest:
+    if request.start is None or request.end is None:
+        return request
+    if len(request.sequence) < DEFAULT_MAX_INPUT_BYTES and (
+        len(json.dumps(request.model_dump(), separators=(",", ":"))) <= DEFAULT_MAX_INPUT_BYTES
+    ):
+        return request
+    source = clean_sequence(request.sequence)
+    start, end = request.start, request.end
+    if start == 0 and end == len(source):
+        return request
+    return ManagedAnnotationInput(
+        sequence=source[start:end],
+        start=start,
+        end=end,
+        linear=request.linear,
+        source_length=len(source),
+    )
 
 
 class AnnotationSubjectInput(BaseModel):
@@ -27,6 +75,20 @@ class AnnotationSubmission(BaseModel):
     submission_key: str = Field(min_length=1, max_length=256)
     subject: AnnotationSubjectInput
     input: AnnotationRequest
+
+    @field_validator("input")
+    @classmethod
+    def validate_selection(cls, request: AnnotationRequest) -> AnnotationRequest:
+        start, end = request.start, request.end
+        if start is None and end is None:
+            return request
+        if (
+            start is None
+            or end is None
+            or not 0 <= start < end <= len(clean_sequence(request.sequence))
+        ):
+            raise ValueError("Select a nonempty range inside the sequence.")
+        return request
 
 
 def prepare_annotation_submission(
@@ -45,5 +107,5 @@ def prepare_annotation_submission(
             subject_id=submission.subject.subject_id,
             input_revision=revision,
         ),
-        input=submission.input,
+        input=_queued_input(submission.input),
     )

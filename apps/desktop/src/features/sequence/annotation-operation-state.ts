@@ -3,8 +3,10 @@ import type { AnnotationRequest } from '@waypoint/api-client';
 import { beginWorkflowAction, type WorkflowOperation } from '../../lib/workflow-telemetry';
 import { managedOperations } from '../../services/managed-operations';
 import { useSequenceStore } from './store';
+import type { WireRange } from './components/annotations-drawer/plannotate-range';
 
 interface AnnotationSelection {
+  range?: WireRange | null;
   operationId?: string;
   submissionKey: string;
   submitting: boolean;
@@ -14,6 +16,7 @@ interface AnnotationSelection {
 interface AnnotationOperationState {
   selectedByDocument: Record<string, AnnotationSelection>;
   submittedVersions: Record<string, number>;
+  submittedRanges: Record<string, WireRange | null>;
   presentationRequests: Record<string, { operationId: string; requestId: string }>;
   select: (documentId: string, operationId: string) => void;
   presentReview: (documentId: string, operationId: string) => void;
@@ -23,6 +26,7 @@ interface AnnotationOperationState {
 export const useAnnotationOperationState = create<AnnotationOperationState>((set) => ({
   selectedByDocument: {},
   submittedVersions: {},
+  submittedRanges: {},
   presentationRequests: {},
   presentReview: (documentId, operationId) =>
     set((state) => ({
@@ -65,16 +69,21 @@ export async function startAnnotationOperation(
   const activity = beginWorkflowAction({ workflow: 'plannotate', action: 'run' });
   const runVersion = useSequenceStore.getState().getVersion(documentId);
   const input = { ...request };
+  const range =
+    request.start != null && request.end != null
+      ? { start: request.start, end: request.end }
+      : null;
   useAnnotationOperationState.setState((state) => ({
     selectedByDocument: {
       ...state.selectedByDocument,
-      [documentId]: { submissionKey, submitting: true },
+      [documentId]: { submissionKey, submitting: true, range },
     },
   }));
   try {
     const operation = await managedOperations.startAnnotation(documentId, input, submissionKey);
     observeRunActivity(operation.id, activity);
     useAnnotationOperationState.setState((state) => ({
+      submittedRanges: { ...state.submittedRanges, [operation.id]: range },
       submittedVersions: { ...state.submittedVersions, [operation.id]: runVersion },
       ...(state.selectedByDocument[documentId]?.submissionKey === submissionKey
         ? {
@@ -99,6 +108,7 @@ export async function startAnnotationOperation(
           [documentId]: {
             submissionKey,
             submitting: false,
+            range,
             error:
               error instanceof Error
                 ? error.message

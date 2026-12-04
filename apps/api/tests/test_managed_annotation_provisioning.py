@@ -433,7 +433,8 @@ def test_provisioning_status_observes_an_independent_process_lease(
     assert setup.is_annotation_provisioning() is False
 
 
-def test_abandoned_publication_stays_visible_and_requires_recovery(
+@pytest.mark.asyncio
+async def test_abandoned_publication_stays_visible_and_requires_recovery(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     from src.annotation import setup
@@ -452,6 +453,16 @@ def test_abandoned_publication_stays_visible_and_requires_recovery(
 
     assert setup.is_annotation_provisioning() is True
     assert provisioning.annotation_provisioning_required() is True
+
+    recovered = False
+
+    async def recover(_value, _cancel):
+        nonlocal recovered
+        recovered = True
+
+    monkeypatch.setattr(provisioning, "execute_managed_annotation_provisioning", recover)
+    await provisioning.prepare_annotation_for_run()
+    assert recovered
 
 
 def test_offline_readiness_accepts_a_complete_prepared_bundle(

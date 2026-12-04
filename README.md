@@ -112,15 +112,11 @@ This repository builds the community distribution
 - The app does not update itself. Build the new version from source.
 - In-app feedback and diagnostics uploads are off.
 - The list of reference genomes that DNAForge prepares and hosts is empty.
-- Automatic annotation is not set up. The app starts the sidecar in offline
-  annotation mode, so the sidecar does not download the annotation databases or
-  the BLAST+, DIAMOND, Infernal and MAFFT programs, and annotating a plasmid
-  does nothing. The sidecar uses them when they are already in its data folder:
-  `annotation/` and `tools/` under `~/Library/Application Support/Waypoint` on
-  macOS, `%LOCALAPPDATA%\Waypoint` on Windows and `~/.local/share/waypoint` on
-  Linux. `apps/api/src/annotation/setup.py` and
-  `apps/api/src/annotation/tools.py` list the files it expects. This repository
-  has no command that installs them.
+- Auto-annotate downloads its tools and reference data on first use. Subsequent
+  runs reuse the installed files. To disable annotation downloads, start the
+  app with `DNAFORGE_OFFLINE_ANNOTATION=1`. Offline annotation requires a
+  complete local installation. On Windows, the required executables come
+  with the packaged app.
 
 ## What the app sends
 

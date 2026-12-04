@@ -49,6 +49,7 @@ describe('AnnotationsDrawerContent', () => {
           {...defaultProps}
           activeTab="plannotate"
           plannotateStatus={status}
+          submittedRange={null}
           plannotateUnavailableReason={userMessage('annotation.connecting')}
           onRunPlannotate={onRunPlannotate}
         />
@@ -65,6 +66,7 @@ describe('AnnotationsDrawerContent', () => {
           {...defaultProps}
           activeTab="plannotate"
           plannotateStatus={status}
+          submittedRange={null}
           onRunPlannotate={onRunPlannotate}
         />
       );

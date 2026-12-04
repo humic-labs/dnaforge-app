@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dnaforge_annotation.contract import AnnotationRequest, AnnotationResult
+from dnaforge_annotation.contract import AnnotationResult
 
 from ...operations import CancellationMode
 from ...operations.registration import (
@@ -17,6 +17,7 @@ from .audit import (
 )
 from .contract import (
     AnnotationSubmission,
+    ManagedAnnotationInput,
     prepare_annotation_submission,
 )
 from .recorded import (
@@ -27,7 +28,7 @@ from .recorded import (
 ANNOTATION_OPERATION_KIND = ExecutableOperationKind(
     key=OperationKindKey(kind="annotation", version=1),
     title="Annotate sequence",
-    input_model=AnnotationRequest,
+    input_model=ManagedAnnotationInput,
     result=ResultCodec(
         current_version=1,
         model=AnnotationResult,

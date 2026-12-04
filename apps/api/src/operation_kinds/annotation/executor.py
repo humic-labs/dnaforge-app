@@ -22,7 +22,6 @@ from ...services.fastq_preprocessing import execute_fastq_preprocessing
 from ...services.ngs_read_analysis import execute_ngs_read_analysis
 from ...services.plannotate import (
     PLANNOTATE_SERVICE_NAME,
-    AnnotationRequest,
     AnnotationResult,
     PlannotateService,
 )
@@ -42,7 +41,10 @@ from .. import (
 )
 from ..alignment_coverage_preparation.executor import execute_managed_alignment_coverage
 from ..alignment_index_preparation.executor import execute_managed_alignment_index
-from ..annotation_provisioning.executor import execute_managed_annotation_provisioning
+from ..annotation_provisioning.executor import (
+    execute_managed_annotation_provisioning,
+    prepare_annotation_for_run,
+)
 from ..genome_indexing.executor import execute_managed_genome_index
 from ..multiple_sequence_alignment.executor import execute_managed_msa
 from ..pairwise_session_alignment.executor import (
@@ -51,6 +53,7 @@ from ..pairwise_session_alignment.executor import (
 from ..primer_library_search.executor import execute_managed_primer_library_search
 from ..track_registration.executor import execute_managed_track_registration
 from ..variant_source_preparation.executor import execute_managed_variant_source
+from .contract import ManagedAnnotationInput
 
 
 def create_managed_operation_service(
@@ -63,15 +66,14 @@ def create_managed_operation_service(
         raise RuntimeError("Annotation service is not registered")
 
     async def execute(
-        request: AnnotationRequest, _cancel: threading.Event
+        request: ManagedAnnotationInput, _cancel: threading.Event
     ) -> AnnotationResult:
 
-        result = await annotation.annotate(request)
+        await prepare_annotation_for_run()
+        result = await annotation.annotate(request.engine_request())
         if result.error:
-            raise OperationExecutionError(
-                "ANNOTATION_FAILED", result.error.splitlines()[0][:1024]
-            )
-        return result
+            raise OperationExecutionError("ANNOTATION_FAILED", result.error.splitlines()[0][:1024])
+        return request.document_result(result)
 
     return ManagedOperationService(
         store=store,

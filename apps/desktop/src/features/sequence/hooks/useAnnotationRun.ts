@@ -6,6 +6,7 @@ import {
 } from '@waypoint/user-messages';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { AnnotationRequest, AnnotationResult } from '@waypoint/api-client';
+import type { WireRange } from '../components/annotations-drawer/plannotate-range';
 import { managedOperations } from '../../../services/managed-operations';
 import { hasAnnotationResultShape } from '../annotation-result';
 import {
@@ -20,6 +21,8 @@ export interface AnnotationRun {
   data: AnnotationResult | null;
   error: UserMessage | null;
   operationId?: string;
+  submittedRange?: WireRange | null;
+  runKey?: string;
   inputRevision?: string;
   unavailableReason?: UserMessage;
   execute: (request: AnnotationRequest) => Promise<void>;
@@ -30,6 +33,9 @@ export function useAnnotationRun(documentId: string): AnnotationRun {
   const selected = useAnnotationOperationState((state) => state.selectedByDocument[documentId]);
   const runtime = useSyncExternalStore(managedOperations.subscribe, managedOperations.getSnapshot);
   const operationId = selected?.operationId;
+  const submittedRange = useAnnotationOperationState((state) =>
+    operationId ? state.submittedRanges[operationId] : selected?.range
+  );
   const record = runtime.records.find((item) => item.snapshot.id === operationId);
   const operation = record?.snapshot;
   const [loaded, setLoaded] = useState<{
@@ -129,6 +135,8 @@ export function useAnnotationRun(documentId: string): AnnotationRun {
     error,
     operationId,
     inputRevision: operation?.subject.input_revision,
+    submittedRange,
+    runKey: selected?.submissionKey,
     execute,
     reset,
   };

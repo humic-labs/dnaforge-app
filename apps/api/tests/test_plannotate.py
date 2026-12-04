@@ -2,7 +2,7 @@
 Tests for pLannotate annotation service.
 
 - PlannotateService.annotate(AnnotationRequest) -> AnnotationResult, the one
-  annotation implementation behind POST /annotation 
+  annotation implementation behind POST /annotation
 - Discovery description derived from those models
 - Database download management
 """
@@ -400,7 +400,7 @@ class TestPlannotateDownloadingState:
 
     @pytest.mark.asyncio
     async def test_error_message_when_not_downloading(self):
-        """When not downloading, error should mention Settings."""
+        """Missing data can be prepared by retrying the annotation."""
         import src.annotation.setup as setup_mod
         from src.services.plannotate import PlannotateService
 
@@ -411,7 +411,7 @@ class TestPlannotateDownloadingState:
             setup_mod._downloading = False
             result = await service.annotate(AnnotationRequest(sequence="ATCGATCG"))
             assert result.error is not None
-            assert "settings" in result.error.lower()
+            assert "Retry Auto-annotate" in result.error
         finally:
             setup_mod._downloading = original
 
@@ -445,7 +445,7 @@ class TestPlannotateDownloadingState:
 
     @pytest.mark.asyncio
     async def test_missing_databases_precede_rfam_runtime_error(self, monkeypatch):
-        """An incomplete installation must direct the user to Settings."""
+        """The recovery action belongs to the annotation that failed."""
         from src.services.plannotate import PlannotateService
 
         service = PlannotateService()
@@ -472,7 +472,7 @@ class TestPlannotateDownloadingState:
         assert run_called is False
         assert result.features == []
         assert result.error == (
-            "Annotation databases not installed. Check Annotation Engine in Settings."
+            "Annotation reference data is missing. Retry Auto-annotate to prepare it."
         )
         assert "Rfam" not in result.error
 
@@ -852,6 +852,20 @@ class TestFindBinariesDirWithToolsDir:
             os.environ.pop("WAYPOINT_BINARIES_PATH", None)
             result = find_binaries_dir()
             assert result == tools_dir
+
+    def test_incomplete_bundle_does_not_hide_downloaded_tools(self, tmp_path, monkeypatch):
+        from src.services.plannotate import find_binaries_dir
+
+        bundled = tmp_path / "bundle"
+        downloaded = tmp_path / "tools"
+        bundled.mkdir()
+        downloaded.mkdir()
+        monkeypatch.setenv("WAYPOINT_BINARIES_PATH", str(bundled))
+        monkeypatch.setattr("src.services.plannotate.check_required_binaries", lambda _: {"blastn": None})
+        monkeypatch.setattr("src.annotation.tools.get_tools_dir", lambda: downloaded)
+        monkeypatch.setattr("src.annotation.tools.validate_tools", lambda _: {"blastn": True})
+
+        assert find_binaries_dir() == downloaded
 
     def test_requires_all_tools_present(self, tmp_path):
         """Partial tools should NOT match — all() not any()."""

@@ -11,18 +11,22 @@ export interface PlannotateRangeControl {
   setEnabled: (value: boolean) => void;
   setStartText: (value: string) => void;
   setEndText: (value: string) => void;
-  resolveWireRange: () => WireRange | undefined;
+  range: WireRange | null;
 }
 
 export function usePlannotateRangeControl(
   currentSelectionRange: AnnotationRange | null | undefined,
   selectionWraps: boolean,
-  sequenceLength: number
+  sequenceLength: number,
+  previousRange?: WireRange | null,
+  requireScope = false
 ): PlannotateRangeControl {
-  const [enabled, setEnabled] = useState(false);
-  const [startText, setStartTextState] = useState('');
-  const [endText, setEndTextState] = useState('');
-  const [dirty, setDirty] = useState(false);
+  const [enabled, setEnabled] = useState(Boolean(previousRange) || requireScope);
+  const [startText, setStartTextState] = useState(
+    previousRange ? String(previousRange.start + 1) : ''
+  );
+  const [endText, setEndTextState] = useState(previousRange ? String(previousRange.end) : '');
+  const [dirty, setDirty] = useState(Boolean(previousRange) || requireScope);
 
   const selStart = currentSelectionRange?.start;
   const selEnd = currentSelectionRange?.end;
@@ -55,11 +59,6 @@ export function usePlannotateRangeControl(
     [startText]
   );
 
-  const resolveWireRange = useCallback((): WireRange | undefined => {
-    if (!enabled) return undefined;
-    return displayRangeToWire(startText, endText, sequenceLength) ?? undefined;
-  }, [enabled, startText, endText, sequenceLength]);
-
   return {
     enabled,
     startText,
@@ -69,6 +68,6 @@ export function usePlannotateRangeControl(
     setEnabled,
     setStartText,
     setEndText,
-    resolveWireRange,
+    range: displayRangeToWire(startText, endText, sequenceLength),
   };
 }

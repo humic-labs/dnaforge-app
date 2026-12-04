@@ -63,10 +63,9 @@ def find_binaries_dir() -> Path | None:
     4. Returns None if not found (fall back to system PATH)
     """
     env_path = os.environ.get("WAYPOINT_BINARIES_PATH")
-    if env_path:
-        path = Path(env_path)
-        if path.is_dir():
-            return path
+    bundled = Path(env_path) if env_path else None
+    if bundled is not None and bundled.is_dir() and all(check_required_binaries(bundled).values()):
+        return bundled
 
     try:
         from ..annotation.tools import get_tools_dir, validate_tools
@@ -77,6 +76,9 @@ def find_binaries_dir() -> Path | None:
             return tools_dir
     except (ImportError, OSError):
         pass
+
+    if bundled is not None and bundled.is_dir():
+        return bundled
 
     this_file = Path(__file__)
     dev_binaries = (
@@ -282,16 +284,16 @@ class PlannotateService(ServiceDefinition):
 
         if not self.get_database_status()["downloaded"]:
             return failure(
-                "Annotation databases not installed. Check Annotation Engine in Settings."
+                "Annotation reference data is missing. Retry Auto-annotate to prepare it."
             )
 
         if not is_rfam_runtime_ready():
             return failure("Rfam annotation indexes are unavailable for this platform.")
 
-        if self._binaries_dir is None:
-            self._binaries_dir = find_binaries_dir()
-
         binary_status = check_required_binaries(self._binaries_dir)
+        if self._binaries_dir is None or not all(binary_status.values()):
+            self._binaries_dir = find_binaries_dir()
+            binary_status = check_required_binaries(self._binaries_dir)
         missing_binaries = [
             name for name, path in binary_status.items() if path is None
         ]
@@ -304,7 +306,7 @@ class PlannotateService(ServiceDefinition):
                 )
             return failure(
                 f"Missing required tools: {', '.join(missing_binaries)}. "
-                "Check the Annotation Engine section in Settings."
+                "Retry Auto-annotate to prepare the required tools."
             )
 
         subrange = _normalize_annotate_range(
@@ -331,7 +333,7 @@ class PlannotateService(ServiceDefinition):
             missing_tool = str(e).split("No such file or directory: ")[-1].strip("'\"")
             return failure(
                 f"Missing system tool: {missing_tool}. "
-                "Check the Annotation Engine section in Settings."
+                "Retry Auto-annotate to prepare the required tools."
             )
         except Exception as e:
             return failure(_format_annotation_error(e))
