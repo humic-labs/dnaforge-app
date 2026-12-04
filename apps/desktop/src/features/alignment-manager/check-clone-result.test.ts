@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { executeCloneCheck, cloneCheckResultSchema } from './check-clone-result';
+import type { VerificationSession } from './types';
+
+const f = vi.hoisted(() => ({
+  sessions: new Map<string, VerificationSession>(),
+  saved: new Map<string, { document: { id: string }; workspaceRoot: string; path: string }>(),
+  align: vi.fn(),
+  save: vi.fn(),
+  open: vi.fn(async () => 'tab-result'),
+  files: new Map<string, Uint8Array>(),
+}));
+vi.mock('../../db/sequence-package', () => ({}));
+vi.mock('../../db/workspace-catalog', () => ({
+  getCatalogEntityForFilePath: async () => ({ id: 'reference' }),
+}));
+vi.mock('../../services/workspace-mutation-transaction', () => ({}));
+vi.mock('./utils/stage-alignment-query', () => ({
+  findSequencePackageRootForReference: async () => null,
+}));
+vi.mock('./utils/alignment-api', () => ({ readSequenceFile: async () => 'ACGT' }));
+vi.mock('../sequence/public/open-track-view', () => ({ openTrackView: f.open }));
+vi.mock('../sequence/public/track-view-library', async () => ({
+  ...(await vi.importActual('../sequence/sequence-track-view')),
+  saveTrackView: f.save,
+}));
+vi.mock('../../platform', () => ({
+  platform: () => ({
+    fs: { readFile: async (p: string) => f.files.get(p)! },
+    trackViews: { list: async () => ({ views: [...f.saved.values()] }) },
+  }),
+}));
+vi.mock('./store/store', () => ({
+  useVerificationStore: {
+    getState: () => ({
+      registerReferenceSource: vi.fn(),
+      getVerificationState: () => ({ sessions: [...f.sessions.values()] }),
+      createSession: (_: string, input: VerificationSession) => {
+        f.sessions.set(input.id, { ...input, createdAt: new Date().toISOString(), tracks: [] });
+      },
+      runSessionAlignments: f.align,
+      saveSidecar: vi.fn(),
+    }),
+  },
+}));
+const input = {
+  folders: [{ name: 'Project', path: '/p', addedAt: 1 }],
+  referencePath: '/p/ref.gb',
+  reads: [{ path: '/p/one.ab1' }, { path: '/p/two.ab1' }],
+};
+beforeEach(() => {
+  vi.clearAllMocks();
+  f.saved.clear();
+  f.sessions.clear();
+  for (const p of [input.referencePath, ...input.reads.map((r) => r.path)])
+    f.files.set(p, Uint8Array.of(1));
+  f.save.mockImplementation(async (req) => {
+    const saved = {
+      document: req.document,
+      path: req.destination.path,
+      workspaceRoot: req.destination.workspaceRoot,
+    };
+    f.saved.set(req.document.id, saved);
+    return { saved };
+  });
+  f.align.mockImplementation(async (_, id) => {
+    const session = f.sessions.get(id)!;
+    Object.assign(session, {
+      alignmentOperation: { id: 'job', status: 'succeeded' },
+      tracks: [
+        {
+          id: 'one',
+          label: 'one',
+          status: 'variants',
+          alignment: { identity: 98, coverageStart: 0, coverageEnd: 3 },
+          mutations: [
+            {
+              position: 1,
+              type: 'substitution',
+              referenceBase: 'C',
+              alternateBase: 'T',
+              length: 1,
+            },
+          ],
+        },
+      ],
+    });
+  });
+});
+describe('clone-check results', () => {
+  it('shares simultaneous runs, opens the native result and reuses it on a later request', async () => {
+    const [first, concurrent] = await Promise.all([
+      executeCloneCheck(input),
+      executeCloneCheck(input),
+    ]);
+    expect(concurrent.sessionId).toBe(first.sessionId);
+    expect(cloneCheckResultSchema.parse(first)).toMatchObject({
+      view: { tabId: 'tab-result' },
+      reads: [{ differenceCount: 1, differences: [{ position: 1 }] }],
+    });
+    const repeat = await executeCloneCheck({ ...input, reads: [...input.reads].reverse() });
+    expect(repeat).toMatchObject({ reused: true, view: first.view });
+    expect(f.align).toHaveBeenCalledTimes(1);
+    expect(f.align.mock.calls[0].at(-1)).toMatchObject({ preserveSourceFiles: true });
+    expect(f.save).toHaveBeenCalledTimes(1);
+    expect(f.open).toHaveBeenCalledTimes(2);
+  });
+  it('recovers from preflight failure in the original session', async () => {
+    f.align.mockRejectedValueOnce(new Error('input changed'));
+    await expect(executeCloneCheck(input)).rejects.toThrow('input changed');
+    expect(await executeCloneCheck(input)).toMatchObject({
+      reused: true,
+      operation: { status: 'succeeded' },
+    });
+    expect(f.sessions.size).toBe(1);
+  });
+  it('makes a new result when a trace changes at the same path', async () => {
+    const before = await executeCloneCheck(input);
+    f.files.set(input.reads[0].path, Uint8Array.of(2));
+    const after = await executeCloneCheck(input);
+    expect(after.sessionId).not.toEqual(before.sessionId);
+    expect(f.save).toHaveBeenCalledTimes(2);
+  });
+  it('returns recorded failure without reissuing the failed job or creating an empty view', async () => {
+    f.align.mockImplementation(async (_, id) => {
+      Object.assign(f.sessions.get(id)!, {
+        alignmentOperation: { id: 'failed-job', status: 'failed' },
+      });
+      throw new Error('alignment failed');
+    });
+    expect(await executeCloneCheck(input)).toMatchObject({
+      operation: { status: 'failed' },
+      view: null,
+      warnings: ['alignment failed'],
+    });
+    expect(await executeCloneCheck(input)).toMatchObject({
+      operation: { status: 'failed' },
+      reused: true,
+    });
+    expect(f.align).toHaveBeenCalledTimes(1);
+    expect(f.save).not.toHaveBeenCalled();
+  });
+});

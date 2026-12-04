@@ -42,7 +42,12 @@ import {
 import { platform } from '../platform';
 import { safeFocus, scheduleFocus } from '../shared/utils/safeFocus';
 import { usePresentationScope } from '../presentation/PresentationSurface';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '../shared/path-boundary';
+import type { FileDropDetail } from '../hooks/useFileDrag';
+import {
+  findContainingPathBoundary,
+  isPathInsideBoundary,
+  pathRelativeToBoundary,
+} from '../shared/path-boundary';
 import type {
   InlineReferenceTargetType,
   ResolveInlineReferenceTargetRequest,
@@ -932,6 +937,7 @@ function InitializedChatView({
     composeReferences: [] as DBEntityReference[],
     stagedCapability: null as AgentCapabilityChoice | null,
   });
+  const [pendingProjectDrops, setPendingProjectDrops] = useState(0);
   const attachmentCaptureQueueRef = useRef<Promise<void>>(Promise.resolve());
   const sendAttemptRef = useRef(0);
   const latestSendAttemptByConversationRef = useRef<Map<string | null, number>>(new Map());
@@ -2359,7 +2365,7 @@ function InitializedChatView({
     const hasContent = input.trim() || attachedFiles.length > 0 || composeReferences.length > 0;
     if (!hasContent) return;
 
-    if (activeRouteSendBlocked) return;
+    if (activeRouteSendBlocked || pendingProjectDrops > 0) return;
 
     if (attachedFiles.length > 0 && !activeCapabilityProvider) {
       setPreStartError(
@@ -2453,6 +2459,7 @@ function InitializedChatView({
     composeReferences,
     stagedCapability,
     activeRouteSendBlocked,
+    pendingProjectDrops,
     sendMessage,
     setError,
     setComposerDraft,
@@ -2661,53 +2668,78 @@ function InitializedChatView({
     setDropZoneElement(node);
   }, []);
 
-  useEffect(() => {
-    const zone = dropZoneRef.current;
-    if (!zone) return;
-
-    const handleFileDrop = async (e: Event) => {
-      const { path: filePath, name } = (e as CustomEvent).detail as { path: string; name: string };
-      setIsDragOver(false);
-
-      const ext = filePath.split('.').pop()?.toLowerCase();
-      const structExts = ['pdb', 'cif', 'mmcif'];
-      let entityType = 'sequence';
-      if (structExts.includes(ext || '')) entityType = 'structure';
-
-      const sourceRoot = findContainingPathBoundary(workspaceFolders, filePath);
-      const relativePath = sourceRoot ? pathRelativeToBoundary(filePath, sourceRoot.path) : null;
-      if (!sourceRoot || !relativePath) {
-        console.error('[FullChatView] Dropped file is outside every open project:', filePath);
-        useToastStore
-          .getState()
-          .addToast(
-            userMessageWithValues(
-              'notice.value-isn-t-inside-an-open-project-so-dnaforge-didn-t-attach-it',
-              { value0: userMessageValue(name) }
-            ),
-            {
-              definition:
-                'full-chat-view-example-isn-t-inside-an-open-project-so-dnaforge-didn-t-attach-it',
-            }
-          );
-        return;
-      }
-
+  const stageProjectDrop = useCallback(
+    async (filePath: string, name: string, isDirectory: boolean, importExternal = false) => {
+      setPendingProjectDrops((n) => n + 1);
       try {
+        let sourceRoot = findContainingPathBoundary(workspaceFolders, filePath);
+        if (!sourceRoot && importExternal && conversationWorkspacePath) {
+          const target = workspaceFolders.find(
+            (f) => f.path === conversationWorkspacePath && !f.pinned
+          );
+          if (target && !(isDirectory && isPathInsideBoundary(target.path, filePath))) {
+            const request = { targetRoot: target.path, sourcePath: filePath };
+            const imported = isDirectory
+              ? await platform().workspace.importFolder(request)
+              : await platform().workspace.importFile({ ...request, preserveOriginal: true });
+            const trace =
+              imported.descriptor?.familyId === 'chromatogram' ? imported.descriptor : null;
+            filePath = trace?.originalPath ?? imported.destPath;
+            name = trace?.sourceName ?? getFilename(filePath);
+            sourceRoot = findContainingPathBoundary([target], filePath);
+            useWorkspaceStore.getState().bumpFileTreeRefresh();
+          }
+        }
+        const relativePath = sourceRoot ? pathRelativeToBoundary(filePath, sourceRoot.path) : null;
+        if (!sourceRoot || relativePath === null) {
+          useToastStore
+            .getState()
+            .addToast(
+              userMessageWithValues(
+                'notice.value-isn-t-inside-an-open-project-so-dnaforge-didn-t-attach-it',
+                { value0: userMessageValue(name) }
+              ),
+              {
+                definition:
+                  'full-chat-view-example-isn-t-inside-an-open-project-so-dnaforge-didn-t-attach-it',
+              }
+            );
+          return;
+        }
+
+        const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+        const entityType = isDirectory
+          ? 'folder'
+          : ['pdb', 'cif', 'mmcif'].includes(ext)
+            ? 'structure'
+            : 'sequence';
         const ref = await createEntityReference({
           entityType,
           displayLabel: name,
-          locator: `git://${sourceRoot.name}/${relativePath}`,
+          locator: `git://${sourceRoot.name}/${relativePath || '.'}`,
           deepLinkParams: null,
           data: null,
           source: 'user',
           workspaceScope: getCurrentWorkspaceScope(),
           workspaceRootPath: sourceRoot.path,
         });
-        addComposeReference(ref);
+        if (sendOwnerConversationRef.current === viewConversationId) addComposeReference(ref);
       } catch (err) {
-        console.error('[FullChatView] Failed to create reference for dropped file:', filePath, err);
+        setPreStartError(toUserMessage(err, 'assistant.failed'));
+      } finally {
+        setPendingProjectDrops((n) => n - 1);
       }
+    },
+    [workspaceFolders, conversationWorkspacePath, viewConversationId, addComposeReference]
+  );
+
+  useEffect(() => {
+    const zone = dropZoneRef.current;
+    if (!zone) return;
+    const handleFileDrop = (e: Event) => {
+      const { path, name, isDirectory } = (e as CustomEvent<FileDropDetail>).detail;
+      setIsDragOver(false);
+      void stageProjectDrop(path, name, Boolean(isDirectory));
     };
 
     const handleDragHover = (e: Event) => {
@@ -2721,28 +2753,34 @@ function InitializedChatView({
       zone.removeEventListener('waypoint-file-drop', handleFileDrop);
       zone.removeEventListener('waypoint-file-drag-hover', handleDragHover);
     };
-  }, [addComposeReference, workspaceFolders]);
+  }, [stageProjectDrop]);
 
   const handleExternalDrop = useCallback(
     async (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragOver(false);
 
-      const files = Array.from(e.dataTransfer.files);
-      if (files.length === 0) return;
+      const files = Array.from(e.dataTransfer.files, (file, i) => ({
+        file,
+        isDirectory: e.dataTransfer.items?.[i]?.webkitGetAsEntry?.()?.isDirectory ?? false,
+      }));
 
-      for (const file of files) {
-        const path = (file as unknown as { path?: string }).path;
-        if (!path) continue;
-
+      for (const { file, isDirectory } of files) {
         try {
-          await captureAttachmentPath(path);
+          const path =
+            platform().workspace?.getPathForFile?.(file) || (file as File & { path?: string }).path;
+          if (!path) throw new Error('The dropped file has no local path.');
+          if (isDirectory || /\.(ab1|abi)$/i.test(file.name)) {
+            await stageProjectDrop(path, file.name, isDirectory, true);
+          } else {
+            await captureAttachmentPath(path);
+          }
         } catch (err) {
           setPreStartError(toUserMessage(err, 'assistant.failed'));
         }
       }
     },
-    [captureAttachmentPath]
+    [captureAttachmentPath, stageProjectDrop]
   );
 
   const handleExternalDragOver = useCallback((e: React.DragEvent) => {
@@ -2903,6 +2941,7 @@ function InitializedChatView({
                 onSend={handleSend}
                 sendDisabled={
                   (!input.trim() && attachedFiles.length === 0 && composeReferences.length === 0) ||
+                  pendingProjectDrops > 0 ||
                   activeRouteSendBlocked
                 }
                 sendTitle={
@@ -3246,6 +3285,7 @@ function InitializedChatView({
                           (!input.trim() &&
                             attachedFiles.length === 0 &&
                             composeReferences.length === 0) ||
+                          pendingProjectDrops > 0 ||
                           activeRouteSendBlocked
                         }
                         sendTitle={

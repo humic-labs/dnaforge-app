@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FullChatView,
+  platform,
   createEntityReference,
   getFullChatViewReferenceRootCacheDiagnostics,
   getFullChatViewHarness,
@@ -638,6 +639,85 @@ describe('FullChatView — reference navigation ownership', () => {
       })
     );
   });
+
+  it.each([
+    ['run-17', true, 'folder'],
+    ['clone-F.ab1', false, 'sequence'],
+  ] as const)(
+    'stages Finder input %s from its imported project path',
+    async (name, directory, entityType) => {
+      vi.mocked(createEntityReference).mockResolvedValue({
+        id: 'dropped-reference',
+        entity_type: entityType,
+        display_label: name,
+        locator: 'git://Project/' + name,
+        deep_link_params: null,
+        data: null,
+        source: 'user',
+        status: 'created',
+        workspace_scope: 'folders:["/workspace/primary","/workspace/secondary"]',
+        workspace_root_path: '/workspace/secondary',
+        created_at: 1,
+        updated_at: 1,
+      });
+      const project = '/workspace/project';
+      useWorkspaceStore.setState({ folders: [{ name: 'Project', path: project, addedAt: 1 }] });
+      const current = platform();
+      const capture = vi.fn();
+      const getPathForFile = vi.fn(() => '/incoming/' + name);
+      const relPath = directory ? name : 'clone-F/.forge/source-document.json';
+      const inputPath = directory ? name : 'clone-F/original/' + name;
+      const copy = vi.fn(async () => ({
+        destPath: project + '/' + relPath,
+        descriptor: directory
+          ? undefined
+          : {
+              packageId: 'clone-F',
+              familyId: 'chromatogram' as const,
+              sourceName: name,
+              sha256: 'a'.repeat(64),
+              packageRoot: project + '/clone-F',
+              originalPath: project + '/' + inputPath,
+              entryPath: project + '/' + relPath,
+              productPaths: [],
+              presentation: 'chromatogram' as const,
+            },
+        relPath,
+        committed: true,
+      }));
+      vi.mocked(platform).mockReturnValue({
+        ...current,
+        agentAttachments: { ...current.agentAttachments, capture },
+        workspace: { ...current.workspace, getPathForFile, importFile: copy, importFolder: copy },
+      });
+      render(<FullChatView workspacePath={project} />);
+      const file = new File([], name);
+      fireEvent.drop(screen.getByTestId('chat-composer'), {
+        dataTransfer: {
+          files: [file],
+          items: [{ webkitGetAsEntry: () => ({ isDirectory: directory }) }],
+          types: ['Files'],
+        },
+      });
+      await waitFor(() =>
+        expect(createEntityReference).toHaveBeenCalledWith(
+          expect.objectContaining({
+            entityType,
+            displayLabel: name,
+            locator: 'git://Project/' + inputPath,
+            workspaceRootPath: project,
+          })
+        )
+      );
+      expect(copy).toHaveBeenCalledWith({
+        sourcePath: '/incoming/' + name,
+        targetRoot: project,
+        ...(directory ? {} : { preserveOriginal: true }),
+      });
+      expect(getPathForFile).toHaveBeenCalledWith(file);
+      expect(capture).not.toHaveBeenCalled();
+    }
+  );
 
   it('explains why a dropped file outside every mounted project was not attached', async () => {
     useWorkspaceStore.setState({

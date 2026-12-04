@@ -9,6 +9,7 @@ import type {
   PairwiseSessionAlignmentResult,
 } from '@waypoint/api-client';
 import { platform } from '../../../platform';
+import { sha256Hex } from '../../../shared/sha256-sync';
 import { beginWorkflowAction, type WorkflowResultMetadata } from '../../../lib/workflow-telemetry';
 import { classifyMutation, type Annotation, type GeneticCodeSpec } from '@waypoint/sequence-utils';
 import { markLoadedVerificationState, startVerificationAutosave } from './verification-autosave';
@@ -94,6 +95,11 @@ import type {
 import { PAIRWISE_EVIDENCE_PARAMETERS } from '../../../shared/sequence-package-evidence';
 import { useToastStore } from '../../../stores/toast-store';
 
+interface SessionAlignmentOptions {
+  preserveSourceFiles: true;
+  expectedSourceHashes: ReadonlyMap<string, string>;
+}
+
 interface VerificationStoreState {
   verificationState: Record<string, ReferenceVerificationState>;
 
@@ -135,13 +141,15 @@ interface VerificationStoreActions {
     documentId: string,
     sessionId: string,
     queryPaths: string[],
-    samples?: ReadonlyMap<string, AlignmentSample>
+    samples?: ReadonlyMap<string, AlignmentSample>,
+    options?: SessionAlignmentOptions
   ) => Promise<void>;
   prepareSessionAlignments: (
     documentId: string,
     sessionId: string,
     queryPaths: string[],
-    samples?: ReadonlyMap<string, AlignmentSample>
+    samples?: ReadonlyMap<string, AlignmentSample>,
+    options?: SessionAlignmentOptions
   ) => Promise<PairwiseSessionAlignmentRequest>;
   adoptSessionAlignmentOperation: (
     documentId: string,
@@ -575,7 +583,9 @@ export const useVerificationStore = create<VerificationStore>()(
             );
           }
 
-          const sessionId = generateId();
+          const sessionId = input.id ?? generateId();
+          if (get().verificationState[documentId]?.sessions.some((s) => s.id === sessionId))
+            throw new Error('An alignment session already has this ID.');
           const now = new Date().toISOString();
 
           const newSession: VerificationSession = {
@@ -616,7 +626,8 @@ export const useVerificationStore = create<VerificationStore>()(
           documentId: string,
           sessionId: string,
           queryPaths: string[],
-          samples?: ReadonlyMap<string, AlignmentSample>
+          samples?: ReadonlyMap<string, AlignmentSample>,
+          options?: SessionAlignmentOptions
         ): Promise<PairwiseSessionAlignmentRequest> => {
           const sourcePath = requireReferenceSourcePath(get(), documentId);
           debugLog(
@@ -653,7 +664,10 @@ export const useVerificationStore = create<VerificationStore>()(
           );
           let stagedQueryPaths = currentQueryPaths;
           try {
-            if (!packageRoot || packageRoot.startsWith('/hosted/'))
+            if (
+              !options?.preserveSourceFiles &&
+              (!packageRoot || packageRoot.startsWith('/hosted/'))
+            )
               stagedQueryPaths = await stageAlignmentQueryPaths(sourcePath, currentQueryPaths);
           } catch (err) {
             console.warn(
@@ -716,6 +730,7 @@ export const useVerificationStore = create<VerificationStore>()(
                     createdAt: currentSession.createdAt,
                   },
                   runId: evidenceRunId,
+                  ...(options?.preserveSourceFiles && { preserveSourceFiles: true }),
                   queries: queryDescriptors.map(({ id, label, resolvedPath, sample }) => ({
                     ...(sample ? { sample } : {}),
                     id,
@@ -774,6 +789,25 @@ export const useVerificationStore = create<VerificationStore>()(
                 ),
               }))
             );
+            if (options) {
+              const assertInput = async (path: string, capturedHash?: string) => {
+                const hash =
+                  capturedHash ?? 'sha256:' + sha256Hex(await platform().fs.readFile(path));
+                if (options.expectedSourceHashes.get(path) !== hash)
+                  throw new Error(
+                    'An input changed while the clone check was starting. Check these files again.'
+                  );
+              };
+              await Promise.all([
+                assertInput(sourcePath, prepared?.run.reference.artifact.sha256),
+                ...queryDescriptors.map((query) =>
+                  assertInput(
+                    query.resolvedPath,
+                    prepared?.run.queries.find((q) => q.id === query.id)?.artifact.sha256
+                  )
+                ),
+              ]);
+            }
           } catch (error) {
             if (prepared && packageRoot && evidenceRunId) {
               await platform().fs.failSequenceEvidenceRun({
@@ -842,7 +876,13 @@ export const useVerificationStore = create<VerificationStore>()(
           };
         },
 
-        runSessionAlignments: async (documentId, sessionId, queryPaths, samples): Promise<void> =>
+        runSessionAlignments: async (
+          documentId,
+          sessionId,
+          queryPaths,
+          samples,
+          options
+        ): Promise<void> =>
           runOneSessionOperation(documentId, sessionId, async () => {
             const receipt = beginWorkflowAction({ workflow: 'alignment', action: 'compute' });
             let prepared = false;
@@ -863,7 +903,8 @@ export const useVerificationStore = create<VerificationStore>()(
                 documentId,
                 sessionId,
                 queryPaths,
-                samples
+                samples,
+                options
               );
               prepared = true;
               try {
@@ -887,7 +928,8 @@ export const useVerificationStore = create<VerificationStore>()(
                         retained?.queryPaths.get(query.id) ??
                         resolveAlignmentQueryPath(query.queryPath, sourcePath),
                     })),
-                  ]
+                  ],
+                  options ? sessionId : undefined
                 );
               } catch (error) {
                 const evidenceRunId = get().verificationState[documentId]?.sessions.find(

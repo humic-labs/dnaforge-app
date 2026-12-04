@@ -3,6 +3,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import { baseNameOf, isValidMoveTarget, parentDirOf, pathIsWithinDir } from '../shared/move-target';
 
 export interface FileDropDetail {
+  isDirectory?: boolean;
   path: string;
   name: string;
 }
@@ -16,17 +17,20 @@ export interface FileMoveDetail {
   destDir: string;
 }
 
-interface FileDragStartDetail {
-  path: string;
-  name: string;
+interface FileDragStartDetail extends FileDropDetail {
   x: number;
   y: number;
 }
 
-export function startFileDrag(path: string, name: string, e: React.MouseEvent) {
+export function startFileDrag(
+  path: string,
+  name: string,
+  e: React.MouseEvent,
+  isDirectory = false
+) {
   document.dispatchEvent(
     new CustomEvent<FileDragStartDetail>('waypoint-file-drag-start', {
-      detail: { path, name, x: e.clientX, y: e.clientY },
+      detail: { path, name, isDirectory, x: e.clientX, y: e.clientY },
     })
   );
 }
@@ -40,7 +44,7 @@ const FILE_ITEM_SELECTOR = '[data-testid="file-tree-item"][data-entry-path]';
 const WORKSPACE_ROOT_SELECTOR = '[data-workspace-root-path]';
 
 export function useFileDrag() {
-  const dragFileRef = useRef<{ path: string; name: string } | null>(null);
+  const dragFileRef = useRef<FileDropDetail | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const activeRef = useRef(false);
   const previewRef = useRef<HTMLDivElement | null>(null);
@@ -302,7 +306,7 @@ export function useFileDrag() {
           dropZone.dispatchEvent(
             new CustomEvent<FileDropDetail>('waypoint-file-drop', {
               bubbles: false,
-              detail: { path: source.path, name: source.name },
+              detail: source,
             })
           );
         } else {
@@ -323,7 +327,11 @@ export function useFileDrag() {
     const handleDragStart = (event: Event) => {
       const detail = (event as CustomEvent<FileDragStartDetail>).detail;
       if (!detail) return;
-      dragFileRef.current = { path: detail.path, name: detail.name };
+      dragFileRef.current = {
+        path: detail.path,
+        name: detail.name,
+        ...(detail.isDirectory && { isDirectory: true }),
+      };
       startPosRef.current = { x: detail.x, y: detail.y };
       preventSelectRef.current = (e: Event) => e.preventDefault();
       document.addEventListener('selectstart', preventSelectRef.current);

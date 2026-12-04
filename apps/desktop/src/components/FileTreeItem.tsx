@@ -492,7 +492,7 @@ function FilesystemTreeItem({
           if (!dragToMoveEnabled) return;
           if (isRenaming || entry.isPending) return;
           if (e.button !== 0) return;
-          startFileDrag(entry.path, entry.name, e);
+          startFileDrag(entry.path, entry.name, e, entry.isDirectory);
         }}
         title={isDesign ? displayName(entry) : entry.isBiologyFile ? entry.name : entry.path}
         isSelected={isSelected}

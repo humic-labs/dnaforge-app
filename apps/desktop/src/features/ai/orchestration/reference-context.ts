@@ -353,9 +353,15 @@ async function buildReferenceExpansion(
   }
 
   let path = ref.locator;
-  const gitMatch = path.match(/^git:\/\/[^/]+\/(.+)/);
+  const gitMatch = path.match(/^git:\/\/([^/]+)\/(.+)/);
   if (gitMatch) {
-    path = gitMatch[1];
+    const [, project, relativePath] = gitMatch;
+    const useProjectPrefix = Boolean(ref.workspace_root_path) && !ref.data;
+    path = useProjectPrefix
+      ? relativePath === '.'
+        ? project
+        : project + '/' + relativePath
+      : relativePath;
   }
 
   const descriptorFence = serializeReferenceDescriptorFence(ref, path, fenceNonce);

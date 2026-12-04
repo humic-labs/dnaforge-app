@@ -150,6 +150,7 @@ export async function retireSequenceEvidenceQuerySources(
     runDatabase: <T>(operation: () => T) => T;
   }
 ): Promise<void> {
+  if (input.preserveSourceFiles === true) return;
   const retirements = new Map<
     string,
     { source: string; destination: string; hash: BlobHash; revision: string }

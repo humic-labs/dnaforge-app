@@ -1,5 +1,6 @@
 import type { UserMessagePayload } from '@waypoint/user-messages';
 import type { NucleicAcid } from '@waypoint/sequence-utils';
+import type { SourceDocumentDescriptor } from './source-document-package';
 import type { WorkspaceAccess } from './workspace-access';
 
 export const MANAGED_WORKSPACE_MARKER = '.dnaforge-workspace.json';
@@ -117,6 +118,8 @@ export interface ImportFileRequest {
 
 export interface ImportFileResult {
   destPath: string;
+
+  descriptor?: SourceDocumentDescriptor;
 
   relPath: string;
 
