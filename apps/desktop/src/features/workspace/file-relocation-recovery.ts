@@ -1,9 +1,5 @@
 import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
-import {
-  userMessage,
-  userMessagePayloadFromError,
-  type UserMessage,
-} from '@waypoint/user-messages';
+import { toUserMessage, userMessage, type UserMessage } from '@waypoint/user-messages';
 import type {
   RelocateEntityFileInput,
   RelocateEntityFileResult,
@@ -50,8 +46,9 @@ export interface FileRelocationDependencies {
 
 function relocationFailureCode(error: unknown): string {
   if (!(error instanceof Error)) return '';
-  const key = userMessagePayloadFromError(error)?.key;
-  return key === 'file.moveDestinationExists' ? `MOVE_EXISTS ${error.message}` : error.message;
+  return toUserMessage(error) === userMessage('file.moveDestinationExists')
+    ? `MOVE_EXISTS ${error.message}`
+    : error.message;
 }
 
 export function relocationRefusalMessage(error: unknown): UserMessage {
