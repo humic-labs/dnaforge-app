@@ -15,38 +15,54 @@ export async function checkSavedTrackSwitch(page, name, readCount) {
       (node) => node.getBoundingClientRect().width > 0
     );
     let interrupted = false;
+    const host = original.closest('[data-testid="shared-sequence-read-viewer"]');
+    const readHeights = () =>
+      [...host.querySelectorAll('[data-testid^="track-gutter-row-alignment-query-"]')].map(
+        (row) => row.getBoundingClientRect().height
+      );
+    const expectedHeight = readHeights()[0];
+    const incompleteTraceFrames = [];
     let frame;
     const observe = () => {
       interrupted ||=
         !original.getBoundingClientRect().width || !panel?.getBoundingClientRect().width;
+      const heights = readHeights();
+      if (!heights.length || heights.some((height) => height !== expectedHeight))
+        incompleteTraceFrames.push(heights);
       frame = requestAnimationFrame(observe);
     };
     observe();
     return {
       stop() {
         cancelAnimationFrame(frame);
-        return interrupted;
+        return { interrupted, incompleteTraceFrames };
       },
     };
   });
-  let interrupted;
+  let observation;
   try {
     await drawer.getByText(name, { exact: true }).click();
     await expect(drawer.locator('[aria-current=true]')).toContainText(name);
     await expect(viewer.locator('[data-testid^="track-gutter-row-alignment-query-"]')).toHaveCount(
       readCount
     );
+    await expect(drawer.locator('[aria-current=true]')).not.toContainText('Opening…');
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     );
   } finally {
-    interrupted = await frames.evaluate((capture) => capture.stop());
+    observation = await frames.evaluate((capture) => capture.stop());
     await frames.dispose();
   }
   assert.equal(
-    interrupted,
+    observation.interrupted,
     false,
     'Switching layouts for one reference must keep its canvas and sidebar visible.'
+  );
+  assert.deepEqual(
+    observation.incompleteTraceFrames,
+    [],
+    'Switching these Sanger layouts must keep full-height chromatograms in every painted frame.'
   );
 }
 
