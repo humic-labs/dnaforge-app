@@ -91,17 +91,8 @@ function parseGenotypeToken(token: string): LimsGenotypeEdit | null {
     };
   }
 
-  const featureDeletion = token.match(/^([A-Za-z0-9_.-]+)\s*(?:Δ|∆|del|delta)$/i);
-  if (featureDeletion) {
-    return {
-      kind: 'deletion',
-      token,
-      target: { type: 'feature', name: featureDeletion[1] },
-    };
-  }
-
   const rangeDeletion =
-    token.match(/^(?:del(?:etion)?\s*)?(\d+)\s*(?:\.\.|-|_)\s*(\d+)\s*(?:del|Δ|∆)?$/i) ??
+    token.match(/^(?:del(?:etion)?\s*)?(\d+)\s*(?:\.\.|-|_)\s*(\d+)\s*(?:del(?:ta)?|Δ|∆)?$/i) ??
     token.match(/^del(?:etion)?\s*[:@(]\s*(\d+)\s*(?:\.\.|-|_)\s*(\d+)\s*\)?$/i);
   if (rangeDeletion) {
     const start = Number(rangeDeletion[1]);
@@ -110,6 +101,15 @@ function parseGenotypeToken(token: string): LimsGenotypeEdit | null {
       kind: 'deletion',
       token,
       target: { type: 'range', start: Math.min(start, end), end: Math.max(start, end) },
+    };
+  }
+
+  const featureDeletion = token.match(/^([A-Za-z0-9_.-]+)\s*(?:Δ|∆|del|delta)$/i);
+  if (featureDeletion) {
+    return {
+      kind: 'deletion',
+      token,
+      target: { type: 'feature', name: featureDeletion[1] },
     };
   }
 

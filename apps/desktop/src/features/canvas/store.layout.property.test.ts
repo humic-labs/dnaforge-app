@@ -609,6 +609,18 @@ describe('useCanvasStore layout and persistence properties', () => {
         type: 'sequence' as TabType,
         entityId: `/ws/legacy-path-${n}.gb`,
         label: 'Legacy Path Seq',
+      })),
+      fc.integer({ min: 1, max: 999 }).map((n) => ({
+        id: `t-draft-primer-${n}`,
+        type: 'primer' as TabType,
+        entityId: `primer-draft:${n}`,
+        label: 'Draft Primer',
+        artifactDocument: {
+          kind: 'primer' as const,
+          persistence: 'draft' as const,
+          workspaceRoot: '/ws',
+          destinationPath: '/ws/oligos',
+        },
       }))
     );
 
@@ -640,15 +652,108 @@ describe('useCanvasStore layout and persistence properties', () => {
           assertCanvasInvariants(migrated);
           for (const panel of Object.values(migrated.panels)) {
             for (const tab of panel.tabs) {
-              if (version >= 2) {
-                expect(tab.type).not.toBe('nonexistent-type');
-              }
+              expect(tab.type).not.toBe('nonexistent-type');
               expect(tab.type).not.toBe('reference-library');
+              expect(tab.artifactDocument?.persistence).not.toBe('draft');
               if (tab.type === 'chat') {
                 expect(tab.entityId).not.toBe('agent-trace-cli-conversation');
               }
             }
           }
+        }
+      ),
+      { numRuns: 80 }
+    );
+  });
+
+  it('migratePersistedCanvasState recovers cleanly from malformed panels lacking array tabs across versions', () => {
+    const malformedPanelArb = (panelId: string) =>
+      fc.oneof(
+        fc.constant(null),
+        fc.constant(undefined),
+        fc.constant({ id: panelId }),
+        fc.constant({ id: panelId, tabs: null, activeTabId: 'stale' }),
+        fc.constant({ id: panelId, tabs: 'not-an-array', activeTabId: 'stale' }),
+        fc.constant({ id: panelId, tabs: { length: 1 }, activeTabId: 'stale' }),
+        fc.constant({
+          id: panelId,
+          tabs: [
+            null,
+            undefined,
+            42,
+            { id: `good-${panelId}`, type: 'file', entityId: `/ws/${panelId}.txt`, label: `${panelId}.txt` },
+          ],
+          activeTabId: 'stale',
+        })
+      );
+
+    fc.assert(
+      fc.property(
+        malformedPanelArb('p1'),
+        malformedPanelArb('p2'),
+        fc.constantFrom(1, 2, 8),
+        fc.boolean(),
+        (rawP1, rawP2, version, singlePanel) => {
+          const persisted = singlePanel
+            ? {
+                panels: { p1: rawP1 },
+                layout: { type: 'panel', panelId: 'p1' },
+                focusedPanelId: 'p1',
+              }
+            : {
+                panels: { p1: rawP1, p2: rawP2 },
+                layout: {
+                  type: 'split',
+                  direction: 'vertical',
+                  children: [
+                    { type: 'panel', panelId: 'p1' },
+                    { type: 'panel', panelId: 'p2' },
+                  ],
+                  sizes: [50, 50],
+                },
+                focusedPanelId: 'p2',
+              };
+
+          const migrated = migratePersistedCanvasState(persisted, version);
+          assertCanvasInvariants(migrated);
+        }
+      ),
+      { numRuns: 80 }
+    );
+  });
+
+  it('closeOtherTabs with a stale or unknown keepTabId preserves invariants and does not leave a dangling activeTabId', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 5 }),
+        fc.stringMatching(/^[a-z0-9_-]{1,20}$/),
+        fc.boolean(),
+        (tabCount, unknownId, useOtherPanelTab) => {
+          useCanvasStore.getState().reset();
+          const api = useCanvasStore.getState();
+
+          for (let i = 0; i < tabCount; i++) {
+            api.openInFocusedPanel('file', `/ws/file-${i}.txt`, `file-${i}.txt`);
+          }
+
+          let staleKeepTabId = `stale-${unknownId}`;
+          if (useOtherPanelTab) {
+            const panel2 = api.splitPanel('main', 'vertical');
+            staleKeepTabId = api.openTab(panel2, {
+              type: 'file',
+              entityId: '/ws/other-panel.txt',
+              label: 'other-panel.txt',
+            });
+          }
+
+          const beforeMain = useCanvasStore.getState().panels.main;
+          api.closeOtherTabs('main', staleKeepTabId);
+
+          const after = useCanvasStore.getState();
+          assertCanvasInvariants(after);
+          expect(after.panels.main.tabs.map((t) => t.id)).toEqual(beforeMain.tabs.map((t) => t.id));
+          expect(after.panels.main.activeTabId).toBe(beforeMain.activeTabId);
+          expect(after.panels.main.activeTabId).not.toBe(staleKeepTabId);
         }
       ),
       { numRuns: 80 }

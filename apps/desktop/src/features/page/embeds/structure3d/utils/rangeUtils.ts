@@ -1,17 +1,18 @@
 export function mergeRanges(ranges: [number, number][]): [number, number][] {
-  if (ranges.length <= 1) return ranges;
+  if (ranges.length === 0) return [];
+  if (ranges.length === 1) return [[ranges[0][0], ranges[0][1]]];
 
   const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
-  const merged: [number, number][] = [sorted[0]];
+  const merged: [number, number][] = [[sorted[0][0], sorted[0][1]]];
 
   for (let i = 1; i < sorted.length; i++) {
     const last = merged[merged.length - 1];
-    const current = sorted[i];
+    const [start, end] = sorted[i];
 
-    if (current[0] <= last[1] + 1) {
-      last[1] = Math.max(last[1], current[1]);
+    if (start <= last[1] + 1) {
+      last[1] = Math.max(last[1], end);
     } else {
-      merged.push(current);
+      merged.push([start, end]);
     }
   }
 

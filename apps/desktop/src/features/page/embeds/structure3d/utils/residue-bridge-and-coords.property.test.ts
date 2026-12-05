@@ -123,14 +123,24 @@ describe('rangeUtils exact integer-set isomorphism', () => {
 
     fc.assert(
       fc.property(fc.array(rangeArb, { maxLength: 20 }), (rawRanges) => {
+        const snapshot: [number, number][] = rawRanges.map(([a, b]) => [a, b]);
         const inputClone: [number, number][] = rawRanges.map(([a, b]) => [a, b]);
         const expected = expandRanges(rawRanges);
         const merged = mergeRanges(inputClone);
+        expect(inputClone).toEqual(snapshot);
         assertCanonicalRanges(merged);
         expect(expandRanges(merged)).toEqual(expected);
 
-        const mergedTwice = mergeRanges(merged.map(([a, b]) => [a, b]));
+        const mergedSnapshot: [number, number][] = merged.map(([a, b]) => [a, b]);
+        const mergedTwice = mergeRanges(merged);
+        expect(merged).toEqual(mergedSnapshot);
         expect(mergedTwice).toEqual(merged);
+
+        for (const tuple of merged) {
+          tuple[0] += 1000;
+          tuple[1] += 1000;
+        }
+        expect(inputClone).toEqual(snapshot);
       }),
       { numRuns: 100 }
     );
@@ -148,6 +158,7 @@ describe('rangeUtils exact integer-set isomorphism', () => {
         const oracle = new Set<number>();
 
         for (const op of ops) {
+          const snapshot: [number, number][] = ranges.map(([a, b]) => [a, b]);
           const clone: [number, number][] = ranges.map(([a, b]) => [a, b]);
           if (op.kind === 'add') {
             ranges = addPositionToRanges(clone, op.pos);
@@ -161,6 +172,7 @@ describe('rangeUtils exact integer-set isomorphism', () => {
             else oracle.add(op.pos);
           }
 
+          expect(clone).toEqual(snapshot);
           assertCanonicalRanges(ranges);
           expect(expandRanges(ranges)).toEqual(oracle);
           expect(isPositionInRanges(ranges, op.pos)).toBe(oracle.has(op.pos));
