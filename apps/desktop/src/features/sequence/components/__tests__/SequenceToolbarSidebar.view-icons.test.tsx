@@ -8,7 +8,8 @@ afterEach(cleanup);
 
 function renderSplit(
   mapPlacement: 'left' | 'right' | 'top' | 'bottom',
-  rendererVisibility: 'sequence' | 'map' | 'both' = 'both'
+  rendererVisibility: 'sequence' | 'map' | 'both' = 'both',
+  mapControlsDisabled = false
 ) {
   const onMapPlacementChange = vi.fn();
   const onRendererVisibilityChange = vi.fn();
@@ -18,6 +19,7 @@ function renderSplit(
       onConfigChange={vi.fn()}
       onOpenPrimers={vi.fn()}
       isPrimersPanelOpen={false}
+      mapControlsDisabled={mapControlsDisabled}
       rendererVisibility={rendererVisibility}
       onRendererVisibilityChange={onRendererVisibilityChange}
       mapPlacement={mapPlacement}
@@ -37,6 +39,25 @@ const iconOf = (testId: string) =>
     ?.getAttribute('data-sidebar-view-icon');
 
 describe('SequenceToolbarSidebar — split placement is two axis toggles', () => {
+  it('disables map and both splits in saved track views', () => {
+    const actions = renderSplit('left', 'sequence', true);
+    for (const id of [
+      'sequence-renderer-visibility-map',
+      'sequence-map-placement-horizontal',
+      'sequence-map-placement-vertical',
+    ]) {
+      const button = screen.getByTestId(id);
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+    }
+    expect(actions.onMapPlacementChange).not.toHaveBeenCalled();
+    expect(actions.onRendererVisibilityChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId('sequence-renderer-visibility-sequence')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
   it('exposes exactly FOUR flat view icons and no split sub-view', () => {
     renderSplit('left');
     const group = screen.getByTestId('sequence-renderer-visibility-toggle');

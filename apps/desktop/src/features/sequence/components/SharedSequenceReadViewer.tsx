@@ -18,7 +18,6 @@ import { MenuNativeSelect, SequenceContextMenu } from '@waypoint/ui-components';
 import { formatShortcut } from '@waypoint/ui-components/keyboard';
 import { matchesAppShortcut, shortcutChord } from '../../../keyboard/shortcutRegistry';
 import { usePresentationOverlay } from '../../../presentation/PresentationSurface';
-import { Button } from '../../../components/ui';
 import { toUserMessage } from '@waypoint/user-messages';
 import type { SharedSequenceColumnNavigation } from './alignment-mutation-navigation';
 import { buildAlignmentCodingProjection } from './alignment-coding-genome';
@@ -415,6 +414,7 @@ export function SharedSequenceReadViewer({
         ? coordinateSpace.alignedQuery
         : undefined);
     return {
+      compactReferenceTrack: !!readView,
       minSequencePixelsPerBp: (DEFAULT_EDITOR_CONFIG.charWidth * MIN_ZOOM) / 100,
       maxSequencePixelsPerBp: (DEFAULT_EDITOR_CONFIG.charWidth * MAX_ZOOM) / 100,
       cdsSizing: 'canvas',
@@ -972,12 +972,13 @@ export function SharedSequenceReadViewer({
             ? readFrame(currentReferenceId, sourceId)
             : referenceFrame(currentReferenceId);
       if (!equalTrackFrames(instance.binding.frame, frame)) return [];
+      const defaultHeight = lane.kind === 'sanger' ? 138 : lane.isConsensus ? 24 : 42;
       const track = renderTrackInstance(instance, {
         assemblyId: sequence.id,
         referenceId: currentReferenceId,
         order: orderById.get(lane.id) ?? order,
         zone: 'below-legacy',
-        sizing: { kind: 'fixed', pixels: saved?.heightPx ?? (lane.kind === 'sanger' ? 138 : 42) },
+        sizing: { kind: 'fixed', pixels: saved?.heightPx ?? defaultHeight },
       });
       return [{ track, instance, lane, frame }];
     });
@@ -1648,28 +1649,7 @@ export function SharedSequenceReadViewer({
           onCopyReverseComplement={() => copyPickedBases(true)}
         />
       )}
-      {activePick?.lane && (
-        <div
-          className="flex shrink-0 items-center gap-3 border-t border-border px-2 py-1 text-xs"
-          aria-live="polite"
-          data-testid="sequence-read-inspection"
-        >
-          <span>
-            {activePick.lane.label} ·{' '}
-            {!activePick.call
-              ? 'No bases in this range'
-              : activePick.call.first === activePick.call.last
-                ? `Base ${activePick.call.first}: ${activePick.call.bases}`
-                : `Bases ${activePick.call.first}–${activePick.call.last}`}
-            {activePick.call?.quality == null ? '' : ` · Q${activePick.call.quality}`}
-            {activePick.call?.sample == null ? '' : ` · Peak sample ${activePick.call.sample}`}
-          </span>
-          <Button variant="link" disabled={!activePick.call} onClick={() => copyPickedBases()}>
-            Copy read bases
-          </Button>
-          {copyError && <span role="alert">Could not copy read bases.</span>}
-        </div>
-      )}
+      {copyError && <span role="alert">Could not copy the selected bases.</span>}
       {comparison && nativeComparison && (
         <SequenceComparisonKey
           colorControls={

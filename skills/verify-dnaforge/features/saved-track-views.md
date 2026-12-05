@@ -13,6 +13,8 @@ Open a sequence in the desktop app and choose **Saved Track Views** in its right
 
 7. Save views from GenBank, SnapGene and FASTQ files. Replace each working file with different content and reopen its saved view. Compare the displayed sequence to the original. For a compressed GFF with a companion FASTA, replace just the FASTA and read bases from the reopened indexed viewer.
 8. Save two layouts of the same prepared genome. Open both after a restart, compare their chromosome order and lengths, and verify that changing either layout preserves the other.
+9. Reopen a saved sequence track view from a tab previously set to split. Verify the full-width linear tracks appear, Sequence is active, and Map and both split controls are disabled. Open an ordinary sequence and check that its pane controls still work.
+10. Drag a read selection ending at a gap. Hover from the reference bases to the ruler, then click the ruler and another read within that selection. Verify continuous gray hover, the same selected columns on each row, keyboard copy, and no bottom selection bar. Open a saved row’s context menu to rename or archive it.
 
 Capture the original and new sidebar, record the removal and reopen interaction, and retain normalized view membership and digests with the receipt. Record unavailable inputs and any steps that could not be exercised.
 

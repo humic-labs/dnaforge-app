@@ -8,6 +8,16 @@ import { SANGER_FIXTURE_GAP_COLUMN } from './sanger-alignment-fixture.mjs';
 export async function checkSavedTrackSelection(page, out) {
   await mkdir(out, { recursive: true });
   const viewer = page.getByTestId('shared-sequence-read-viewer').filter({ visible: true });
+  await expect(
+    page.getByTestId('sequence-renderer-visibility-sequence').filter({ visible: true })
+  ).toHaveAttribute('data-active', 'true');
+  for (const id of [
+    'sequence-renderer-visibility-map',
+    'sequence-map-placement-horizontal',
+    'sequence-map-placement-vertical',
+  ]) {
+    await expect(page.getByTestId(id).filter({ visible: true })).toBeDisabled();
+  }
   const canvas = viewer.locator('canvas[data-sequence-wheel-zoom-target]');
   const box = await canvas.boundingBox();
   const gap = SANGER_FIXTURE_GAP_COLUMN;
@@ -42,21 +52,27 @@ export async function checkSavedTrackSelection(page, out) {
     const band = await row.boundingBox();
     return {
       id: (await row.getAttribute('data-testid')).replace('track-gutter-row-', ''),
+      top: band.y,
+      height: band.height,
       y: band.y + band.height / 2,
     };
   };
   const forward = await read('Forward read');
   const reverse = await read('Reverse read');
   const consensus = await read('Sample consensus');
+  assert.equal(consensus.height, 24, 'The default sample consensus fits one line of bases.');
+  assert.equal(forward.height, 138);
+  assert.equal(reverse.height, 138);
+  assert.ok(
+    Math.abs(consensus.top - box.y - projection.ruler - 18) <= 1,
+    'The consensus must begin at the bottom of the reference ruler.'
+  );
   const referenceY = box.y + projection.reference;
   const check = async (target, start, end) => {
     await expect(viewer).toHaveAttribute('data-selection-target', target);
     await expect(viewer).toHaveAttribute('data-column-start', String(start));
     await expect(viewer).toHaveAttribute('data-column-end', String(end));
-    if (target === forward.id || target === reverse.id)
-      await expect(viewer.getByTestId('sequence-read-inspection')).toContainText(
-        target === forward.id ? 'Forward read' : 'Reverse read'
-      );
+    await expect(viewer.getByRole('button', { name: 'Copy read bases' })).toHaveCount(0);
   };
   const drag = async (from, to, y) => {
     const direction = Math.sign(to - from);
@@ -84,6 +100,14 @@ export async function checkSavedTrackSelection(page, out) {
   await drag(gap - 4, gap, forward.y);
   await check(forward.id, gap - 4, gap);
   const selected = await capture('forward');
+  for (let y = Math.ceil(referenceY); y <= box.y + projection.ruler + 1; y++) {
+    await page.mouse.move(x(gap - 2), y);
+    const target = await page.evaluate(
+      () => window.__webglRendererByProduct.indexed.getState().selectionPreviewRow
+    );
+    assert.equal(target, 'forward', 'Reference hover disappeared at pixel ' + y);
+  }
+  await check(forward.id, gap - 4, gap);
   await page.mouse.click(x(gap - 2), reverse.y);
   await check(reverse.id, gap - 4, gap);
   const switched = await capture('reverse');

@@ -3,7 +3,7 @@ import { useCanvasStore } from '../../canvas/store';
 import type { SavedViewsOrigin } from '../../canvas/types';
 import { rememberSavedViewsOrigin } from '../hooks/useDrawerState';
 import { describeSavedView } from './saved-view-description';
-import { AttachAlignmentSignal } from './AttachAlignmentSignal';
+import { ActionMenu } from '../../../components/ActionMenu';
 import { RecordedAlignmentDetails } from '../../alignment-manager/public/recorded-alignment-details';
 import { toUserMessage } from '@waypoint/user-messages';
 import { resolveWorkspaceScope } from '../../../db/workspace-catalog';
@@ -71,6 +71,8 @@ export function SequenceSavedTrackViews(current: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [name, setName] = useState('');
   const [inspectSession, setInspectSession] = useState<string | null>(null);
+  const [rowMenu, setRowMenu] = useState<{ path: string; x: number; y: number } | null>(null);
+  const rowTrigger = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const selectionRequest = useRef(0);
@@ -125,6 +127,7 @@ export function SequenceSavedTrackViews(current: Props) {
       item.state.archived === archived &&
       (!item.saved.workspaceRoot || item.saved.workspaceRoot === workspaceRoot)
   );
+  const menuEntry = matching.find(({ saved }) => saved.path === rowMenu?.path);
   const representedSessions = new Set(
     entries
       .filter(
@@ -372,6 +375,24 @@ export function SequenceSavedTrackViews(current: Props) {
                   'group flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left focus-visible:outline-accent ' +
                   (active ? 'bg-accent/10' : 'wp-interactive')
                 }
+                aria-haspopup={canWrite ? 'menu' : undefined}
+                onContextMenu={(event) => {
+                  if (!canWrite) return;
+                  event.preventDefault();
+                  rowTrigger.current = event.currentTarget;
+                  setRowMenu({ path: saved.path, x: event.clientX, y: event.clientY });
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    !canWrite ||
+                    (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))
+                  )
+                    return;
+                  event.preventDefault();
+                  const bounds = event.currentTarget.getBoundingClientRect();
+                  rowTrigger.current = event.currentTarget;
+                  setRowMenu({ path: saved.path, x: bounds.left, y: bounds.bottom });
+                }}
                 onClick={() =>
                   void select(saved.path, (openView) => openView(saved.path, saved.document.id))
                 }
@@ -414,74 +435,40 @@ export function SequenceSavedTrackViews(current: Props) {
           );
         })}
       </ul>
-      {selected && (
-        <details key={selected.saved.path} className="border-t border-border pt-2">
-          <summary className="cursor-pointer rounded px-1 py-1 text-xs font-medium text-fg-muted focus-visible:outline-accent">
-            Manage current view
-          </summary>
-          <div className="mt-1 space-y-2 px-1">
-            <p className="truncate text-xs font-medium" title={selected.saved.document.name}>
-              {selected.saved.document.name}
-            </p>
-            <div className="flex flex-wrap gap-1">
-              <button
-                type="button"
-                disabled={busy || !canWrite}
-                className={actionClass}
-                onClick={() => {
-                  setName(selected.saved.document.name);
-                  setEditor({ type: 'rename', saved: selected.saved });
-                }}
-              >
-                Rename
-              </button>
-              <button
-                type="button"
-                disabled={busy || !canWrite}
-                className={actionClass}
-                onClick={() =>
-                  void run(() => edit(selected.saved, { type: archived ? 'restore' : 'archive' }))
-                }
-              >
-                {archived ? 'Restore' : 'Archive'}
-              </button>
-              {selected.roles.includes('explicit') && (
-                <button
-                  type="button"
-                  disabled={busy || !canWrite}
-                  className={actionClass}
-                  onClick={() =>
-                    void run(() => edit(selected.saved, { type: 'unlink', sequenceId }))
-                  }
-                >
-                  Unlink from sequence
-                </button>
-              )}
-            </div>
-            {selected.saved.document.sequenceView?.alignment &&
-              selected.roles.includes('reference') && (
-                <div className="border-t border-border pt-2">
-                  <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() =>
-                      setInspectSession(selected.saved.document.sequenceView!.alignment!.sessionId)
-                    }
-                  >
-                    Alignment details
-                  </button>
-                  {selected.saved.workspaceRoot && canWrite && (
-                    <AttachAlignmentSignal
-                      saved={selected.saved}
-                      referencePath={referencePath}
-                      disabled={busy}
-                      run={run}
-                    />
-                  )}
-                </div>
-              )}
-          </div>
-        </details>
+      {rowMenu && menuEntry && canWrite && (
+        <ActionMenu
+          open
+          label={menuEntry.saved.document.name}
+          anchorPoint={rowMenu}
+          anchorRef={rowTrigger}
+          onClose={() => setRowMenu(null)}
+          entries={[
+            {
+              id: 'rename',
+              label: 'Rename',
+              onSelect: () => {
+                setName(menuEntry.saved.document.name);
+                setEditor({ type: 'rename', saved: menuEntry.saved });
+              },
+            },
+            {
+              id: 'archive',
+              label: archived ? 'Restore' : 'Archive',
+              onSelect: () =>
+                void run(() => edit(menuEntry.saved, { type: archived ? 'restore' : 'archive' })),
+            },
+            ...(menuEntry.roles.includes('explicit')
+              ? [
+                  {
+                    id: 'unlink',
+                    label: 'Unlink from sequence',
+                    onSelect: () =>
+                      void run(() => edit(menuEntry.saved, { type: 'unlink', sequenceId })),
+                  },
+                ]
+              : []),
+          ]}
+        />
       )}
       {!!previousSessions.length && (
         <div className="border-t border-border pt-2">

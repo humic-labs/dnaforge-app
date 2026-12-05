@@ -95,6 +95,7 @@ interface SequenceToolbarSidebarProps {
 
   cutSitesDisabledReason?: string;
 
+  mapControlsDisabled?: boolean;
   rendererVisibility?: SequenceRendererVisibility;
   onRendererVisibilityChange?: (visibility: SequenceRendererVisibility) => void;
 
@@ -135,6 +136,7 @@ export function SequenceToolbarSidebar({
   isStructureAvailable = false,
   aaColorScheme = 'none',
   onAAColorSchemeChange,
+  mapControlsDisabled = false,
   rendererVisibility,
   onRendererVisibilityChange,
   mapPlacement = 'bottom',
@@ -395,6 +397,7 @@ export function SequenceToolbarSidebar({
             />
             <CompositionButton
               title="Map"
+              disabled={mapControlsDisabled}
               active={rendererVisibility === 'map'}
               onClick={() => onRendererVisibilityChange?.('map')}
               testId="sequence-renderer-visibility-map"
@@ -403,12 +406,14 @@ export function SequenceToolbarSidebar({
             {showPlacementControls && (
               <>
                 <MapPlacementAxisButton
+                  disabled={mapControlsDisabled}
                   axis="horizontal"
                   rendererVisibility={rendererVisibility}
                   mapPlacement={mapPlacement}
                   onMapPlacementChange={onMapPlacementChange}
                 />
                 <MapPlacementAxisButton
+                  disabled={mapControlsDisabled}
                   axis="vertical"
                   rendererVisibility={rendererVisibility}
                   mapPlacement={mapPlacement}
@@ -571,6 +576,7 @@ function ToolbarToggle({ icon, title, active, onClick, testId }: ToolbarTogglePr
 function CompositionButton({
   icon,
   title,
+  disabled,
   ariaLabel,
   active,
   onClick,
@@ -578,6 +584,7 @@ function CompositionButton({
 }: {
   icon: React.ReactNode;
   title: string;
+  disabled?: boolean;
 
   ariaLabel?: string;
   active: boolean;
@@ -588,6 +595,7 @@ function CompositionButton({
     <TooltipWrapper tooltip={title}>
       <button
         type="button"
+        disabled={disabled}
         onClick={onClick}
         data-ph-name={testId}
         data-testid={testId}
@@ -596,7 +604,7 @@ function CompositionButton({
         data-active={active}
         className={`
           w-full h-8 flex items-center justify-center rounded text-sm relative overflow-visible
-          transition-colors
+          transition-colors disabled:pointer-events-none disabled:opacity-40 disabled:grayscale
           ${active ? 'text-accent' : 'text-fg-muted wp-interactive '}
         `}
       >
@@ -611,11 +619,13 @@ const VERTICAL_PLACEMENTS = ['bottom', 'top'] as const;
 
 function MapPlacementAxisButton({
   axis,
+  disabled,
   rendererVisibility,
   mapPlacement,
   onMapPlacementChange,
 }: {
   axis: 'horizontal' | 'vertical';
+  disabled?: boolean;
   rendererVisibility?: SequenceRendererVisibility;
   mapPlacement: SequenceMapPlacement;
   onMapPlacementChange?: (placement: SequenceMapPlacement) => void;
@@ -640,6 +650,7 @@ function MapPlacementAxisButton({
   return (
     <CompositionButton
       title={title}
+      disabled={disabled}
       ariaLabel={`${title}, ${spokenPlacement}`}
       active={active}
       onClick={() => onMapPlacementChange?.(next)}

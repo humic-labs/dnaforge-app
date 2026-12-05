@@ -626,8 +626,11 @@ function WorkspaceViewerInternal({
     undefined
   );
   const [viewState, setViewState] = useTabViewState(tabStateKey);
-  const [seqView, patchSeqView] = useSequenceViewState(tabStateKey, { circular, surface }, () =>
-    minimapRef.current?.getCameraZoom?.()
+  const savedTracks = surface === 'sequence' && !!readView?.saved;
+  const [seqView, patchSeqView] = useSequenceViewState(
+    tabStateKey,
+    { circular, surface: savedTracks ? 'saved-track-view' : surface },
+    () => minimapRef.current?.getCameraZoom?.()
   );
   const activeMapLayout = mapLayoutForPlacement(seqView.mapPlacement);
   const drawerSurfaceOpen = workspaceViewerDrawerSurfaceOpen(
@@ -771,10 +774,8 @@ function WorkspaceViewerInternal({
   const hasSangerTrace = useSequenceHasSangerTrace(sourceSequence);
   const sharedReadViewerActive =
     !isEditMode &&
-    ((surface === 'sequence' &&
-      (hasSangerTrace ||
-        !!readView?.saved?.document.sequenceView?.alignment ||
-        !!readView?.saved?.document.sequenceView?.attachments.length)) ||
+    (savedTracks ||
+      (surface === 'sequence' && hasSangerTrace) ||
       coordinateSpace?.mode === 'gapped' ||
       Boolean(comparison));
   const sequenceViewMode: SequenceViewMode = sharedReadViewerActive ? 'tracks' : seqView.canvasMode;
@@ -2143,7 +2144,7 @@ function WorkspaceViewerInternal({
         handleInvertSelection();
         return;
       }
-      if (matchesAppShortcut(event, 'sequence.linear-circular')) {
+      if (!savedTracks && matchesAppShortcut(event, 'sequence.linear-circular')) {
         event.preventDefault();
         setMapShape(effectiveMapShape === 'circular' ? 'linear' : 'circular');
         return;
@@ -2198,6 +2199,7 @@ function WorkspaceViewerInternal({
     surfaceLayoutRef,
     setHighlightedRange,
     setMapShape,
+    savedTracks,
     viewCursor,
     ,
     presentationEvents,
@@ -3097,6 +3099,7 @@ function WorkspaceViewerInternal({
             onAAColorSchemeChange={setAAColorScheme}
             rendererVisibility={comparisonMode ? 'sequence' : seqView.rendererVisibility}
             onRendererVisibilityChange={comparisonMode ? undefined : setRendererVisibility}
+            mapControlsDisabled={savedTracks}
             mapPlacement={mapPlacement}
             onMapPlacementChange={setMapPlacement}
           />

@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { referenceFrame, bindTrackSource } from '@waypoint/genome-data';
 import type { SavedTrackView } from '../../../shared/track-view';
+import { useCanvasStore } from '../../canvas/store';
 import { SequenceSavedTrackViews } from './SequenceSavedTrackViews';
 
 const f = vi.hoisted(() => ({
@@ -167,4 +168,80 @@ it('opens associations for a directly indexed project file using its catalog ide
   });
   expect(f.open).toHaveBeenCalledWith(existing.path, existing.document.id);
   expect(f.loadHistory).not.toHaveBeenCalled();
+});
+
+it('offers saved-view actions on the invoked row by pointer and keyboard', async () => {
+  const linked = view('Linked layout', 'ref', 'explicit');
+  const other = {
+    ...view('Reference layout', 'ref', 'reference'),
+    document: {
+      ...view('Reference layout', 'ref', 'reference').document,
+      sequenceView: { alignment: { sessionId: 'alignment' } },
+    },
+  };
+  const panels = useCanvasStore.getState().panels;
+  const panel = Object.values(panels)[0];
+  useCanvasStore.setState({
+    panels: {
+      ...panels,
+      [panel.id]: {
+        ...panel,
+        activeTabId: 'tab',
+        tabs: [
+          {
+            id: 'tab',
+            type: 'sequence',
+            entityId: 'ref',
+            label: 'Reference',
+            trackView: other as unknown as SavedTrackView,
+          },
+        ],
+      },
+    },
+  });
+  onTestFinished(() => useCanvasStore.setState({ panels }));
+  const old = view('Old layout', 'ref', 'explicit', true);
+  f.list.mockResolvedValue({ views: [linked, other, old], errors: [] });
+  f.edit.mockResolvedValue({ saved: linked });
+  render(
+    <SequenceSavedTrackViews
+      reference={{ kind: 'catalog-sequence', entityId: 'ref' }}
+      referenceName="Reference"
+      referencePath="/p/ref.gb"
+      readOnly={false}
+      length={90}
+      workspaceRoot="/p"
+      tabId="tab"
+    />
+  );
+  const row = await screen.findByRole('button', { name: /^Linked layout/ });
+  expect(screen.getByRole('button', { name: /^Reference layout/ })).toHaveAttribute(
+    'aria-current',
+    'true'
+  );
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(screen.queryByText(/manage current view|alignment details|attach bigwig/i)).toBeNull();
+  fireEvent.keyDown(row, { key: 'F10', shiftKey: true });
+  const menu = await screen.findByRole('menu', { name: linked.document.name });
+  expect(
+    within(menu)
+      .getAllByRole('menuitem')
+      .map((el) => el.textContent)
+  ).toEqual(['Rename', 'Archive', 'Unlink from sequence']);
+  await act(async () => {
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Unlink from sequence' }));
+  });
+  expect(f.edit).toHaveBeenCalledWith(linked, { type: 'unlink', sequenceId: 'ref' });
+  fireEvent.contextMenu(screen.getByRole('button', { name: /^Reference layout/ }), {
+    clientX: 10,
+    clientY: 10,
+  });
+  const actions = await screen.findByRole('menu', { name: other.document.name });
+  expect(within(actions).queryByRole('menuitem', { name: /unlink/i })).toBeNull();
+  fireEvent.click(within(actions).getByRole('menuitem', { name: 'Rename' }));
+  expect(screen.getByRole('textbox', { name: 'View name' })).toHaveValue(other.document.name);
+  fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
+  fireEvent.contextMenu(await screen.findByRole('button', { name: /^Old layout/ }));
+  expect(screen.getByRole('menuitem', { name: 'Restore' })).toBeVisible();
+  expect(f.open).not.toHaveBeenCalled();
 });

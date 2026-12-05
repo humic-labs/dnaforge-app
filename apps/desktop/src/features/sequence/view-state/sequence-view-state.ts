@@ -231,7 +231,7 @@ export type SequenceViewSurface = 'sequence' | 'assembly';
 
 export interface SequenceViewContext {
   circular: boolean;
-  surface?: SequenceViewSurface;
+  surface?: SequenceViewSurface | 'saved-track-view';
 }
 
 export function sequenceViewCapabilities(ctx: SequenceViewContext): {
@@ -250,6 +250,18 @@ export function applicableViewStatePatch(
   patch: SequenceViewStatePatch,
   ctx: SequenceViewContext
 ): SequenceViewStatePatch {
+  if (ctx.surface === 'saved-track-view') {
+    const {
+      rendererVisibility,
+      canvasMode,
+      mapShape,
+      mapPlacement,
+      mapLayout,
+      webglMorph,
+      ...allowed
+    } = patch;
+    patch = allowed;
+  }
   const caps = sequenceViewCapabilities(ctx);
   let result = patch;
   for (const key of Object.keys(caps) as (keyof typeof caps)[]) {
@@ -583,8 +595,9 @@ export function resolveSeededViewState(layers: {
   memory?: SequenceViewStatePatch;
   tab?: SequenceViewStatePatch;
   circular?: boolean;
-  surface?: SequenceViewSurface;
+  surface?: SequenceViewSurface | 'saved-track-view';
 }): SequenceViewState {
+  const savedTracks = layers.surface === 'saved-track-view';
   const memory = layers.memory ?? {};
   const tab = layers.tab ?? {};
   const mapPlacement = resolveSeededMapPlacement(tab, memory, layers.circular ?? false);
@@ -592,17 +605,22 @@ export function resolveSeededViewState(layers: {
   const annotationCatalogLayout = pickPresentNullable(tab, memory, 'annotationCatalogLayout', null);
   const dataLayerSelection = pickPresentNullable(tab, memory, 'dataLayerSelection', null);
   return {
-    rendererVisibility: pickDefined(
-      tab,
-      memory,
-      'rendererVisibility',
-      defaultRendererVisibilityForSurface(layers.surface ?? 'sequence')
-    ),
-    canvasMode:
-      layers.surface === 'sequence'
+    rendererVisibility: savedTracks
+      ? 'sequence'
+      : pickDefined(
+          tab,
+          memory,
+          'rendererVisibility',
+          defaultRendererVisibilityForSurface(layers.surface ?? 'sequence')
+        ),
+    canvasMode: savedTracks
+      ? 'tracks'
+      : layers.surface === 'sequence'
         ? '2d'
         : pickDefined(tab, memory, 'canvasMode', DEFAULT_SEQUENCE_VIEW_STATE.canvasMode),
-    mapShape: pickDefined(tab, memory, 'mapShape', DEFAULT_SEQUENCE_VIEW_STATE.mapShape),
+    mapShape: savedTracks
+      ? 'linear'
+      : pickDefined(tab, memory, 'mapShape', DEFAULT_SEQUENCE_VIEW_STATE.mapShape),
     mapLayout,
     mapPlacement,
     mapPaneWidth: pickPresentNullable(

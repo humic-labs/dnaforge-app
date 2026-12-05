@@ -1,6 +1,11 @@
 import { cdsZoomBandCenterOffset } from '@waypoint/sequence-utils/rendering';
 import { describe, it, expect } from 'vitest';
-import { computeUnifiedLayout, LANE_HEIGHT, type UnifiedLayoutInputs } from './track-layout';
+import {
+  computeUnifiedLayout,
+  LANE_HEIGHT,
+  RULER_HEIGHT,
+  type UnifiedLayoutInputs,
+} from './track-layout';
 import { TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX } from '../../../track-stack-layout-contract';
 import type { Genome, RenderState } from '../../../types';
 import type { OverlayTrack } from '../overlays/overlay-track';
@@ -64,6 +69,28 @@ describe('computeUnifiedLayout — reference envelope floor ', () => {
 
     expect(layout.totalHeight).toBeGreaterThanOrEqual(TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX);
   });
+
+  it.each([0.15, 3, 12, 36])(
+    'ends a read-view reference band at the ruler at %s pixels per base',
+    (pixelsPerBp) => {
+      for (const lanes of [0, 3]) {
+        const input = inputs({
+          hasSequence: true,
+          trackStackEndReservePx: 0,
+          pixelsPerBp,
+          overlays: [annotationsOverlay],
+          annotationLanes: lanes,
+          cdsLanes: lanes,
+        });
+        const layout = computeUnifiedLayout({
+          ...input,
+          state: { ...input.state, sequencePresentation: { compactReferenceTrack: true } },
+        });
+        expect(layout.totalHeight).toBeCloseTo(layout.rulerY - layout.offset + RULER_HEIGHT);
+        expect(layout.rulerY).toBeGreaterThanOrEqual(layout.revStrandBottom);
+      }
+    }
+  );
 
   it('keeps the stack at the top when a gutter is present and nothing sits above it', () => {
     const layout = computeUnifiedLayout(inputs({ trackStackEndReservePx: 32 }));

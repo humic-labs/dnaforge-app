@@ -157,6 +157,31 @@ describe('SequenceViewState model', () => {
     } satisfies SequenceViewState);
   });
 
+  it.each(['both', 'map'] as const)(
+    'forces legacy %s saved views into one linear track pane',
+    (visibility) => {
+      const requested = {
+        rendererVisibility: visibility,
+        canvasMode: '2d',
+        mapShape: 'circular',
+        mapLayout: 'vertical',
+        mapPlacement: 'bottom',
+        webglMorph: 1,
+        zoom: 50,
+      } as const;
+      const context = { surface: 'saved-track-view', circular: true } as const;
+      expect(
+        resolveSeededViewState({ ...context, tab: requested, memory: requested })
+      ).toMatchObject({
+        rendererVisibility: 'sequence',
+        canvasMode: 'tracks',
+        mapShape: 'linear',
+        zoom: 50,
+      });
+      expect(applicableViewStatePatch(requested, context)).toEqual({ zoom: 50 });
+    }
+  );
+
   it('uses rendererVisibility as the sole Sequence/Map visibility field', () => {
     expect(isSequenceSurfaceVisible(DEFAULT_SEQUENCE_VIEW_STATE)).toBe(true);
     expect(isMapSurfaceVisible(DEFAULT_SEQUENCE_VIEW_STATE)).toBe(true);

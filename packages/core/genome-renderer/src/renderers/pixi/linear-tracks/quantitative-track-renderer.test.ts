@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
+import type { Graphics } from 'pixi.js';
 import { webglThemeForMode } from '../shared/theme';
 import type { TrackPaintArgs } from './types';
 import type { QuantitativeTrackData } from './quantitative-track-renderer';
@@ -163,7 +164,9 @@ describe('PixiQuantitativeTrackRenderer', () => {
     );
     renderer.paint(args);
     const hover = { ...args, localX: 250, localY: 30 };
+    const stroke = vi.spyOn(container.children[1] as Graphics, 'stroke');
     renderer.updateHover(hover);
+    expect(stroke).toHaveBeenCalledWith({ color: 0x808080, width: 1 });
     expect(renderer.getDiagnostics(container)).toMatchObject({
       hovered: { start: 1000, end: 1050, rawValue: 0, presentedValue: 0 },
     });

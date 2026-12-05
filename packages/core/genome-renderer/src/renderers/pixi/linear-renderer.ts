@@ -573,6 +573,7 @@ interface UnifiedLayoutCache {
   readonly genome: Genome;
   readonly overlayLayoutRevision: number;
   readonly overlayLayoutKeys: readonly (string | number | boolean | null)[];
+  readonly compactReferenceTrack?: boolean;
   readonly coreCameraKey: number;
   readonly width: number;
   readonly height: number;
@@ -629,6 +630,7 @@ function unifiedLayoutCacheMatches(
     cached !== null &&
     cached.genome === input.genome &&
     cached.cdsSizing === input.cdsSizing &&
+    cached.compactReferenceTrack === input.state.sequencePresentation?.compactReferenceTrack &&
     cached.maxSequencePixelsPerBp === input.state.sequencePresentation?.maxSequencePixelsPerBp &&
     cached.overlayLayoutRevision === input.overlayLayoutRevision &&
     Object.is(cached.coreCameraKey, input.coreCameraKey) &&
@@ -1899,6 +1901,7 @@ export class PixiLinearRenderer {
             genome: this.genome,
             overlayLayoutRevision,
             overlayLayoutKeys,
+            compactReferenceTrack: state.sequencePresentation?.compactReferenceTrack,
             coreCameraKey,
             width,
             height,
@@ -2837,8 +2840,12 @@ export class PixiLinearRenderer {
     if (!this.hitTestContentSurface(0, screenY)) return null;
     const layout = this._overlayLayout;
     if (!layout || !Number.isFinite(screenY)) return null;
+    const rulerHitTop =
+      layout.primerReverseHeight > 0 || layout.below.some((slot) => slot.height > 0)
+        ? layout.rulerY
+        : Math.min(layout.revStrandBottom, layout.rulerY);
     if (
-      screenY >= Math.floor(layout.rulerY) &&
+      screenY >= Math.floor(rulerHitTop) &&
       screenY < layout.rulerY + RULER_HEIGHT &&
       this.getState()?.sequencePresentation?.alignedQuery === undefined &&
       this.trackInstances.some(
@@ -3083,7 +3090,7 @@ export class PixiLinearRenderer {
         guideTop,
         guideBottom,
         0,
-        { width: 2, alpha: 1.0, dashed: false }
+        { width: 2, alpha: 1.0, dashed: false, color: theme.selectionStroke }
       );
     }
 
@@ -3095,7 +3102,7 @@ export class PixiLinearRenderer {
         guideTop,
         guideBottom,
         0,
-        { width: 1.5, alpha: 0.55, dashed: true }
+        { width: 1.5, alpha: 0.55, dashed: true, color: theme.selectionPreviewFill.color }
       );
     }
   }
@@ -3134,16 +3141,15 @@ export class PixiLinearRenderer {
     hlTop: number,
     hlBot: number,
     barExtend: number,
-    opts: { width: number; alpha: number; dashed: boolean }
+    opts: { width: number; alpha: number; dashed: boolean; color: number }
   ): void {
     const x = (bp - viewStartBp) / bpPerPixel;
     if (x < -50 || x > this.getState().width + 50) return;
-    const theme = webglThemeForMode(this.getState().themeMode);
     const y1 = hlTop - barExtend;
     const y2 = hlBot + barExtend;
     this.interactionGraphics.setStrokeStyle({
       width: opts.width,
-      color: theme.selectionStroke,
+      color: opts.color,
       alpha: opts.alpha,
     });
     if (!opts.dashed) {

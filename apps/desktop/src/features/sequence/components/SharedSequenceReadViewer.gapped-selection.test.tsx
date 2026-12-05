@@ -144,15 +144,13 @@ it('copies only the selected read calls and leaves the clipboard unchanged for g
     const canvas = ui.getByTestId('map');
     fireEvent.pointerDown(canvas, { button: 0, clientY: 100 });
     act(() => native.drag(1, 3));
-    const copy = ui.getByRole('button', { name: /copy read bases/i });
-    expect(copy).toBeEnabled();
+    expect(ui.queryByRole('button', { name: /copy read bases/i })).toBeNull();
+    expect(ui.queryByTestId('sequence-read-inspection')).toBeNull();
     await act(async () => {
-      fireEvent.click(copy);
+      fireEvent.keyDown(canvas, { ctrlKey: true, key: 'c' });
     });
     expect(writeText).toHaveBeenCalledExactlyOnceWith('AT');
     act(() => native.drag(6, 7));
-    expect(copy).toBeDisabled();
-    fireEvent.click(copy);
     fireEvent.keyDown(canvas, { ctrlKey: true, key: 'c' });
     fireEvent.pointerDown(canvas, { button: 0, clientY: 12 });
     act(() => native.drag(6, 7));

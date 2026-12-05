@@ -14,6 +14,7 @@ export interface AnnotationChangeDecoration {
 }
 
 export interface LinearSequencePresentation {
+  readonly compactReferenceTrack?: boolean;
   readonly minSequencePixelsPerBp?: number;
   readonly maxSequencePixelsPerBp?: number;
   readonly cdsSizing?: 'canvas' | 'indexed' | 'cohesive';

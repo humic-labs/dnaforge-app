@@ -1,3 +1,4 @@
+import { TRACK_HOVER_OUTLINE_COLOR } from '../shared/theme';
 import { SCIENTIFIC_COLOR_PALETTES, TRACK_DEFAULT_COLORS } from '@waypoint/sequence-utils';
 import {
   Buffer as PixiBuffer,
@@ -587,7 +588,7 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
     };
     state.hover
       .rect(hit.left, hit.top, hit.width, hit.height)
-      .stroke({ color: 0x64748b, width: 1 });
+      .stroke({ color: TRACK_HOVER_OUTLINE_COLOR, width: 1 });
     const format = (value: number) => Number(value.toPrecision(5)).toLocaleString();
     state.tooltip.text = `${format(record.rawValue)} · ${args.chromosome.displayName}:${(record.start + 1).toLocaleString()}–${record.end.toLocaleString()}${Math.abs(record.value - record.rawValue) > 1e-9 ? ` · smoothed ${format(record.value)}` : ''}`;
     state.tooltip.position.set(

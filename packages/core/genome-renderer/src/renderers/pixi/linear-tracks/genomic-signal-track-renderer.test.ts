@@ -266,7 +266,9 @@ describe('native genomic sample matrix', () => {
     const hit = rows(value)[1].sampleHits[0];
     const hoverArgs = { ...value.args, localX: hit.pickPoint.x, localY: hit.pickPoint.y };
     expect(value.renderer.hitTest(hoverArgs)).toEqual({ kind: 'select-bp-range', startBp: 10, endBp: 14, chromosomeId: 'rna', name: 'shared' });
+    const stroke = vi.spyOn(value.container.children[1] as Graphics, 'stroke');
     value.renderer.updateHover(hoverArgs);
+    expect(stroke).toHaveBeenCalledWith({ color: 0x808080, width: 1.5 });
     const tooltip = value.container.children.find((child) => 'text' in child && String(child.text).includes('source 110')) as unknown as { text: string; visible: boolean };
     expect(tooltip.text).toBe('Second condition (second) · shared: 1 supplied model pair · source 110–114');
     expect(tooltip.visible).toBe(true);

@@ -1061,9 +1061,11 @@ export function computeUnifiedLayout(inputs: UnifiedLayoutInputs): UnifiedLayout
   }
 
   const totalHeight =
-    inputs.trackStackEndReservePx === undefined
-      ? y
-      : Math.max(y, TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX);
+    state.sequencePresentation?.compactReferenceTrack
+      ? rulerY + rulerH
+      : inputs.trackStackEndReservePx === undefined
+        ? y
+        : Math.max(y, TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX);
 
   const { offset, trackScrollTop, maxTrackScrollTop, trackContentHeight } = computeTrackStackOffset(
     {

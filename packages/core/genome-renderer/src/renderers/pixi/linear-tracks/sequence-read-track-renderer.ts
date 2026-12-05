@@ -338,7 +338,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         if (right > left)
           background.rect(left, 0, right - left, height).fill(
             args.selectionPreview
-              ? { color: args.theme.selectionFill, alpha: args.theme.selectionFillAlpha / 2 }
+              ? args.theme.selectionPreviewFill
               : {
                   color: args.theme.selectionFill,
                   alpha: args.theme.selectionFillAlpha,

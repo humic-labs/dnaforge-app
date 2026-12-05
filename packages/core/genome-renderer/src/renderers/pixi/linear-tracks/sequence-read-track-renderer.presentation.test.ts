@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Container } from 'pixi.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Container, Graphics } from 'pixi.js';
+import { webglThemeForMode } from '../shared/theme';
 import type { TrackMountArgs, TrackPaintArgs } from './types';
 import type { SequenceReadTrackData } from './sequence-read-track-renderer';
 
@@ -97,6 +98,44 @@ function receipt(
     [container, expectedData]
   ) as PaintReceipt | null;
 }
+
+describe.each(['light', 'dark'] as const)('%s track highlights', (mode) => {
+  it.each(['sanger', 'alignment', 'consensus'] as const)(
+    'paints a neutral hover preview on the %s row, then restores the committed color',
+    (kind) => {
+      const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
+      const theme = webglThemeForMode(mode);
+      const container = renderer.mount({ chromosome, theme });
+      const fill = vi.spyOn(container.children[0] as Graphics, 'fill');
+      const data: SequenceReadTrackData =
+        kind === 'sanger'
+          ? readData()
+          : {
+              kind: 'alignment',
+              isConsensus: kind === 'consensus',
+              label: kind,
+              alignedReference: 'ACGTAC',
+              alignedQuery: 'ACGTAC',
+            };
+      const args = { ...paintArgs(container, data), theme, selectionSegments: [[1, 4]] as const };
+      try {
+        renderer.paint({ ...args, selectionPreview: true });
+        const gray = theme.selectionPreviewFill.color;
+        expect(gray >> 16).toBe((gray >> 8) & 255);
+        expect(gray >> 16).toBe(gray & 255);
+        expect(fill).toHaveBeenCalledWith(theme.selectionPreviewFill);
+        fill.mockClear();
+        renderer.paint({ ...args, selectionPreview: false });
+        expect(fill).toHaveBeenCalledWith({
+          color: theme.selectionFill,
+          alpha: theme.selectionFillAlpha,
+        });
+      } finally {
+        renderer.unmount(container);
+      }
+    }
+  );
+});
 
 describe('Sanger read paint ownership', () => {
   it('attests only the exact successfully painted Sanger data', () => {

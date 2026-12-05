@@ -16,6 +16,7 @@ import { IndexedPixiLinearRenderer } from './indexed-linear-renderer';
 import type { Genome, RenderState } from '../../types';
 import {
   MAX_INDEXED_LINEAR_SEQUENCE_PIXELS_PER_BP,
+  RULER_HEIGHT,
   STABILITY_SEQUENCE_DETAIL_FRACTION,
   sequenceFullViewportPixelsPerBp,
   type UnifiedLayout,
@@ -27,6 +28,8 @@ import {
 import { LINEAR_EDGE_OVERSCROLL_VIEWPORT_FRACTION } from './shared/linear-viewport';
 import {
   PixiCytobandTrackRenderer,
+  PixiSequenceReadTrackRenderer,
+  SEQUENCE_READ_TRACK_TYPE,
   type PixiLinearTrackRenderer,
   type TrackPaintArgs,
 } from './linear-tracks';
@@ -1999,6 +2002,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
 
   it('draws the transient hover guide on a text boundary', async () => {
     const state = createState();
+    state.themeMode = 'dark';
     state.zoom = 40;
     state.viewportRange = null;
     state.hoverPosition = 15;
@@ -2010,10 +2014,12 @@ describe('PixiLinearRenderer text selection boundaries', () => {
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
-      renderer as unknown as { interactionGraphics: { moveTo: (x: number, y: number) => unknown } }
+      renderer as unknown as { interactionGraphics: Graphics }
     ).interactionGraphics;
     const moveToSpy = vi.spyOn(interactionGraphics, 'moveTo');
+    const stroke = vi.spyOn(interactionGraphics, 'setStrokeStyle');
     renderer.render(state);
+    expect(stroke).toHaveBeenCalledWith({ width: 1.5, color: 0xffffff, alpha: 0.55 });
 
     const bpPerPixel = createGenome().length / (state.width * state.zoom);
     const expectedCursorX = 15 / bpPerPixel;
@@ -2159,6 +2165,37 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     expect(width).toBeCloseTo(path.bpLeftX(13) - path.bpLeftX(10), 5);
     expect(height).toBeCloseTo(layout.revStrandBottom - layout.revStrandTop, 5);
     expect(fillSpy).toHaveBeenCalledWith({ color: 0x8c8c8c, alpha: 0.25 });
+  });
+
+  it('retains a reference selection target through the space between the letters and ruler', async () => {
+    const state = createState();
+    state.zoom = 40;
+    const renderer = new PixiLinearRenderer();
+    const app = {
+      stage: new Container(),
+      canvas: document.createElement('canvas'),
+    } as unknown as Application;
+    await renderer.init(app, createGenome(), () => state);
+    renderer.setChromosome(createChromosome());
+    renderer.registerTrack(new PixiSequenceReadTrackRenderer());
+    renderer.setTrackInstances([
+      {
+        id: 'read',
+        type: SEQUENCE_READ_TRACK_TYPE,
+        order: 0,
+        visible: true,
+        assemblyId: 'test',
+        zone: 'below-legacy',
+        sizing: { kind: 'fixed', pixels: 50 },
+      },
+    ]);
+    renderer.render(state);
+
+    const layout = (renderer as unknown as { _overlayLayout: UnifiedLayout })._overlayLayout;
+    expect(layout.rulerY).toBeGreaterThan(layout.revStrandBottom);
+    for (let y = layout.fwdStrandCenter; y <= layout.rulerY + 1; y += 0.25)
+      expect(renderer.getSequenceRowAt(y), 'reference row at y=' + y).not.toBeNull();
+    expect(renderer.getSequenceRowAt(layout.rulerY + RULER_HEIGHT + 1)).toBeNull();
   });
 
   it('hit-tests visible nucleotide text rows for text cursor affordance', async () => {

@@ -1,3 +1,4 @@
+import { TRACK_HOVER_OUTLINE_COLOR } from '../shared/theme';
 import { Container, Graphics, Rectangle, Text } from 'pixi.js';
 import type {
   ResolvedGenomicMarkup,
@@ -280,9 +281,9 @@ export class PixiGenomicSignalTrackRenderer implements PixiLinearTrackRenderer<R
     state.tooltip.visible = false;
     const hit = this.hit(args);
     if (!hit || !state.data) return;
-    if (hit.arc) drawArc(state.hover, hit.arc, 0x64748b, 3);
+    if (hit.arc) drawArc(state.hover, hit.arc, TRACK_HOVER_OUTLINE_COLOR, 3);
     else
-      state.hover.rect(hit.x, hit.y, hit.width, hit.height).stroke({ color: 0x64748b, width: 1.5 });
+      state.hover.rect(hit.x, hit.y, hit.width, hit.height).stroke({ color: TRACK_HOVER_OUTLINE_COLOR, width: 1.5 });
     state.tooltip.text = `${hit.sampleId ? `${hit.sampleLabel} (${hit.sampleId}) · ` : ''}${hit.record.label ?? hit.record.id}: ${hit.record.value === null ? 'missing' : hit.record.value} ${state.data.unit} · source ${hit.record.sourceStart}–${hit.record.sourceEnd}`;
     state.tooltip.style.fill = args.chromosome ? 0x64748b : 0x475569;
     state.tooltip.scale.set(1);
