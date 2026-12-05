@@ -25,8 +25,10 @@ development commands as contributors; private trackers and release credentials
 are not prerequisites.
 
 Development admission requires the CLA and PR Preflight checks named in the
-policy. Draft preflight checks changed-source syntax. Ready pull requests and
-queue candidates also run affected type checks and affected desktop unit tests.
+policy. Draft preflight checks changed-source syntax and runs the delivery-control
+tests when CI inputs change. Ready pull requests and queue candidates also run
+the styling guard, affected type checks, affected desktop unit tests, and the
+Rust or Python sidecar tests when their inputs change.
 Unknown dependency impact selects conservatively. Empty, missing, cancelled or
 unexpectedly skipped required results cannot pass. The development merge queue
 combines changes and validates the combined candidate before landing it.
