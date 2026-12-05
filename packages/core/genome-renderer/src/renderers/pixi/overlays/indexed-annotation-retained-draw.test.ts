@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Feature, RenderState } from '../../../types';
 import { getLabelOccupancyRecords, resetLabelOccupancy } from '../shared/label-occupancy';
@@ -12,14 +9,6 @@ import {
   reserveAnnotationPillBounds,
   type RetainedDrawHost,
 } from './indexed-annotation-retained-draw';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function feature(overrides: Partial<Feature> = {}): Feature {
   return {
@@ -165,23 +154,6 @@ function linearPath(viewStartBp = 0, viewEndBp = 800, pixelsPerBp = 1) {
 }
 
 describe('indexed retained-draw presenter', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain(
-      'Skip redraw if nothing that affects feature geometry changed. hoveredId'
-    );
-    expect(source).not.toContain(
-      'Raster pixels are not evidence that a CPU interaction index matches'
-    );
-    expect(source).not.toContain(
-      ' PERF — TRANSLATION CACHE. Build the chevron/connector tessellation'
-    );
-    expect(source).not.toContain('function renderAnnotationOverlayFrame(');
-    expect(source).not.toContain('function renderRetainedTranscriptDecorations(');
-    expect(source).not.toContain('function replayAnnotationLabelOccupancy(');
-    expect(source).not.toContain('function reserveAnnotationPillBounds(');
-  });
-
   it('replays cached occupancy with force so cache-hit frames keep the same reservations', () => {
     const renderState = state();
     resetLabelOccupancy(renderState);

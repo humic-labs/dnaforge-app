@@ -48,7 +48,7 @@ export function cutSiteRecognitionSelection(
     return { start, end: sequenceLength - 1 };
   }
   const end = site.recognitionEnd - 1;
-  return site.recognitionEnd < start ? { start, end, wraps: true } : { start, end };
+  return site.recognitionEnd <= start ? { start, end, wraps: true } : { start, end };
 }
 
 export function findCutSites(

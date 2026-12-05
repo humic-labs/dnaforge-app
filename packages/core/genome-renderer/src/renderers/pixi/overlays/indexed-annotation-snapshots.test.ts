@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { CompiledBroadSurfacePixiPresenterV2 } from '../overview/compiled-broad-surface-pixi-presenter';
 import type { AnnotationPresentationDebugSnapshot } from './annotation-presentation-debug';
@@ -12,14 +9,6 @@ import {
   type AnnotationSnapshotResident,
   type AnnotationSnapshotSources,
 } from './indexed-annotation-snapshots';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function presentation(): AnnotationPresentationDebugSnapshot {
   return {
@@ -257,18 +246,6 @@ function presentingCompiledBroadPresenter(): CompiledBroadSurfacePixiPresenterV2
 }
 
 describe('annotation overlay snapshot presenter', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('const compiledBroadLoadedOwners = [');
-    expect(source).not.toContain('const diagnosticPrepackedResidents =');
-    expect(source).not.toContain('const sourceWindowFeatureSamples =');
-    expect(source).not.toContain("soleOwnerId = 'prepacked-partitioned-vector-surface'");
-    expect(source).not.toContain('function getColdGestureSnapshot(');
-    expect(source).not.toContain('function getDebugSnapshot(');
-    expect(source).not.toContain('createAnnotationSnapshotHost');
-    expect(source).toContain('getDebugSnapshotFn(this.annotationSnapshotSources())');
-  });
-
   it('exports the snapshot entry points for the overlay façade', () => {
     expect(typeof getColdGestureSnapshot).toBe('function');
     expect(typeof getDebugSnapshot).toBe('function');

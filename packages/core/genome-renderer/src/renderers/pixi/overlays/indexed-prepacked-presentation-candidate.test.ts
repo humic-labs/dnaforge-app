@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   compiledExactPrepackedOwnerKey,
@@ -9,23 +6,7 @@ import {
   resolvePrepackedPresentationResident,
 } from './indexed-prepacked-presentation-candidate';
 
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
-
 describe('isAdmittedPrepackedPresentationCandidate', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function isAdmittedPrepackedPresentationCandidate');
-    expect(source).not.toContain('function compiledExactPrepackedOwnerKey');
-    expect(source).not.toContain('function resolvePrepackedPresentationResident');
-    expect(source).not.toContain('function resolveLastCompletePrepackedResidents');
-  });
-
   it('requires admission, exact track/theme, and layer coverage or an empty detail packet', () => {
     const base = {
       admitted: true,

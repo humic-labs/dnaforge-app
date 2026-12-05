@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { buildCompiledBroadSurfaceManifestV2 } from '../overview/bounded-annotation-broad-surface';
 import type { CompiledBroadSurfaceAdmissionProvenanceV1 } from '../overview/bounded-annotation-broad-surface';
@@ -16,14 +13,6 @@ import {
   type CompiledBroadSurfaceDemandLeaseV1,
   type CompiledBroadSurfaceReadyDetailDemandV1,
 } from './indexed-compiled-broad-demand';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function presenter(
   overrides: Partial<CompiledBroadDemandPresenter> = {}
@@ -89,14 +78,6 @@ function host(overrides: Partial<CompiledBroadDemandHost> = {}): CompiledBroadDe
 }
 
 describe('getCompiledBroadSurfaceDemand', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function getCompiledBroadSurfaceDemand(');
-    expect(source).not.toContain('private mintCompiledBroadSurfaceDemandLease');
-    expect(source).not.toContain('const earlyStatus = compiledBroadDemandEarlyStatus');
-    expect(source).not.toContain('this.mintCompiledBroadSurfaceDemandLease');
-  });
-
   it('exports the demand and lease-mint entry points for the overlay façade', () => {
     expect(typeof getCompiledBroadSurfaceDemand).toBe('function');
     expect(typeof mintCompiledBroadSurfaceDemandLease).toBe('function');

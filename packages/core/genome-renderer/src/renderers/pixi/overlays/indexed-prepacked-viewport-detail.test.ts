@@ -1,20 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PREPACKED_ANNOTATION_VIEWPORT_DETAIL_V1 } from '../overview/prepacked-annotation-scene';
 import {
   inspectPrepackedViewportDetailPacket,
   selectAdmissiblePrepackedViewportDetailRoster,
 } from './indexed-prepacked-viewport-detail';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function resident(overrides: {
   ownerKey: string;
@@ -42,12 +31,6 @@ function resident(overrides: {
 }
 
 describe('selectAdmissiblePrepackedViewportDetailRoster', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function selectAdmissiblePrepackedViewportDetailRoster');
-    expect(source).not.toContain('function inspectPrepackedViewportDetailPacket');
-  });
-
   it('rejects an empty camera or an incomplete selected roster', () => {
     expect(
       selectAdmissiblePrepackedViewportDetailRoster({

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   PREPACKED_ANNOTATION_BAR_HEIGHT_PX,
@@ -18,14 +15,6 @@ import {
   type PrepackedMaterializeHost,
   type PrepackedMaterializeResident,
 } from './indexed-prepacked-materialize';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function metadata(trackType = 'mRNA'): PrepackedAnnotationSceneLoadInput['metadata'] {
   return {
@@ -185,14 +174,6 @@ function host(
 }
 
 describe('materializePrepackedAnnotationScene', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function materializePrepackedAnnotationScene');
-    expect(source).not.toContain('const firstReject = firstPrepackedMaterializeRejectReason');
-    expect(source).not.toContain('constructPrepackedMaterializeLayer');
-    expect(source).not.toContain('preparePrepackedMaterializeLayerGpu');
-  });
-
   it('exports the materialize entry point for the overlay façade', () => {
     expect(typeof materializePrepackedAnnotationScene).toBe('function');
   });

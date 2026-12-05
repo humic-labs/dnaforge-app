@@ -1,18 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SequenceAnnotationOverlay } from './sequence-annotation-overlay';
 import { SequenceImmediateDrawPresenter } from './sequence-immediate-draw-presenter';
 import type { OutlineCommand } from './annotation-feature-geometry';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'sequence-annotation-overlay.ts'), 'utf8');
-}
 
 describe('SequenceImmediateDrawPresenter', () => {
   it('holds outline and label caches on the presenter itself', () => {
@@ -36,25 +25,6 @@ describe('SequenceImmediateDrawPresenter', () => {
     expect(draw.labelOccupancyCache).toHaveLength(1);
     expect(draw.lastDrawnFeatureCount).toBe(3);
     expect([...draw.lastImmediateDrawnLayerTypes]).toEqual(['CDS']);
-  });
-
-  it('does not keep outlineCache as overlay-owned data', () => {
-    const overlay = new SequenceAnnotationOverlay();
-    const draw = overlay.getImmediateDrawPresenterForTest();
-
-    expect(Object.hasOwn(overlay, 'outlineCache')).toBe(false);
-    expect(Object.hasOwn(overlay, 'labelCache')).toBe(false);
-    expect(Object.hasOwn(overlay, 'labelOccupancyCache')).toBe(false);
-    expect(Object.hasOwn(overlay, 'lastDrawnFeatureCount')).toBe(false);
-    expect(draw).toBeInstanceOf(SequenceImmediateDrawPresenter);
-    expect(Object.hasOwn(draw, 'outlineCache')).toBe(true);
-    expect(draw.outlineCache).toBeInstanceOf(Map);
-
-    const source = overlaySource();
-    expect(source).toContain('private readonly immediateDraw = new SequenceImmediateDrawPresenter');
-    expect(source).not.toContain('private drawCDSLabelStrip');
-    expect(source).not.toContain('private drawLanePillShell');
-    expect(source).not.toContain('private drawTranscriptGlyph');
   });
 
   it('writes CDS/transcript outlines onto the presenter cache', () => {

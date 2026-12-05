@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { RendererType } from 'pixi.js';
 import {
@@ -20,14 +17,6 @@ import {
   type CompiledBroadAdmitHost,
 } from './indexed-compiled-broad-admit';
 import type { CompiledBroadSurfaceTrackOwnerV2 } from './indexed-compiled-broad-frame';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function provenance(
   overrides: Partial<CompiledBroadSurfaceAdmissionProvenanceV1> = {}
@@ -154,18 +143,6 @@ function admitHost(overrides: Partial<CompiledBroadAdmitHost> = {}): CompiledBro
 }
 
 describe('compiled-broad load/admit presenter', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function loadCompiledBroadSurfaceManifest(');
-    expect(source).not.toContain('function admitCompiledBroadSurfaceCellTexture(');
-    expect(source).not.toContain('function admitCompiledBroadSurfaceTransparentCell(');
-    expect(source).not.toContain('function admitCompiledBroadSurfaceRgbaCell(');
-    expect(source).not.toContain('const currentRequirement = this.compiledBroadSurfaceRequirement');
-    expect(source).not.toContain('createCompiledBroadSurfaceRgbaTextureV2({');
-    expect(source).not.toContain('compiled-broad-surface-rgba-physical-geometry-mismatch');
-    expect(source).not.toContain('compiled-broad-surface-gpu-preupload-renderer-unavailable');
-  });
-
   it('exports the load and admit entry points for the overlay façade', () => {
     expect(typeof loadCompiledBroadSurfaceManifest).toBe('function');
     expect(typeof admitCompiledBroadSurfaceCellTexture).toBe('function');

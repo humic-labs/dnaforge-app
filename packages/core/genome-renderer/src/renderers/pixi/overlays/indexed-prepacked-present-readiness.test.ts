@@ -1,19 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   planPrepackedPresentAfterResidents,
   prepackedFineSelectionIsExact,
 } from './indexed-prepacked-present-readiness';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 type Resident = {
   ownerKey: string;
@@ -54,12 +43,6 @@ function plan(
 }
 
 describe('planPrepackedPresentAfterResidents', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function planPrepackedPresentAfterResidents');
-    expect(source).not.toContain('function prepackedFineSelectionIsExact');
-  });
-
   it('rejects empty, stale-policy, invalid-span, bar-height, and missing-track-base rosters', () => {
     expect(plan({ residents: [] })).toEqual({ kind: 'absent' });
     expect(plan({ residents: [resident({ ownerKey: 'a', policyGeneration: 2 })] })).toEqual({

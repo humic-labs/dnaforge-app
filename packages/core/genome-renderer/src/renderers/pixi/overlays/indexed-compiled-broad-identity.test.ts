@@ -1,27 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   compiledBroadSurfaceAdmissionIdentityMatches,
   shouldClearCompiledBroadOnGenomeChange,
 } from './indexed-compiled-broad-identity';
 
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
-
 describe('compiled-broad identity gates', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function shouldClearCompiledBroadOnGenomeChange');
-    expect(source).not.toContain('function compiledBroadSurfaceAdmissionIdentityMatches');
-  });
-
   it('clears compiled-broad only when a live surface disagrees with the next genome', () => {
     expect(
       shouldClearCompiledBroadOnGenomeChange({

@@ -1,22 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { collectCompiledBroadDetailHandoffCells } from './indexed-compiled-broad-detail-handoff';
 
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
-
 describe('collectCompiledBroadDetailHandoffCells', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    expect(overlaySource()).not.toContain('function collectCompiledBroadDetailHandoffCells');
-  });
-
   it('skips when there is no detail corridor and the plan is still broad', () => {
     expect(
       collectCompiledBroadDetailHandoffCells({

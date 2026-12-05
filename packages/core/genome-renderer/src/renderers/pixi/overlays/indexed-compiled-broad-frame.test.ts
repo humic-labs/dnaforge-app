@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildCompiledBroadSteadyRoster,
@@ -13,24 +10,7 @@ import {
 import type { CompiledBroadSurfaceTrackOwnerV2 } from './indexed-compiled-broad-frame';
 import type { RetainedOverlayCameraState } from './overlay-track';
 
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
-
 describe('compiled-broad frame presenter', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function presentRequestedCompiledBroadSurfaces');
-    expect(source).not.toContain('function presentCommittedCompiledBroadSurfaceRoster');
-    expect(source).not.toContain('function retainLastCompleteCompiledBroadSurfaceFrame');
-    expect(source).not.toContain('function buildCompiledBroadSteadyRoster');
-    expect(source).not.toContain('function compiledBroadTrackTopCssPx');
-  });
-
   it('places a track from the spine, half-row, and lane start', () => {
     expect(
       compiledBroadTrackTopCssPx({

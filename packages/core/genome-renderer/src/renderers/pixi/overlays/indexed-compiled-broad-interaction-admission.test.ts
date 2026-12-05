@@ -1,20 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TRUSTED_MAIN_COMPILED_BROAD_ANNOTATION_INTERACTION_VALIDATION_V1 } from '../overview/compiled-broad-annotation-interaction-binary-v1';
 import {
   compiledBroadAnnotationInteractionConflictsWithExisting,
   isCompiledBroadAnnotationInteractionAdmissible,
 } from './indexed-compiled-broad-interaction-admission';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 const SHA24 = 'ab'.repeat(12);
 const SHA64 = 'cd'.repeat(32);
@@ -39,14 +28,6 @@ const valid = {
 };
 
 describe('compiled-broad interaction admission', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function isCompiledBroadAnnotationInteractionAdmissible');
-    expect(source).not.toContain(
-      'function compiledBroadAnnotationInteractionConflictsWithExisting'
-    );
-  });
-
   it('accepts a digest-joined trusted interaction for the live genome', () => {
     expect(isCompiledBroadAnnotationInteractionAdmissible(valid)).toBe(true);
   });

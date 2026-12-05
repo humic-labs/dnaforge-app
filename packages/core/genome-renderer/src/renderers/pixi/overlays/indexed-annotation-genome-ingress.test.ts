@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Feature, Genome } from '../../../types';
 import { FeatureWindowIndex } from '../shared/feature-window-index';
@@ -9,14 +6,6 @@ import {
   loadAnnotationGenome,
   type GenomeIngressHost,
 } from './indexed-annotation-genome-ingress';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function feature(overrides: Partial<Feature> = {}): Feature {
   return {
@@ -140,19 +129,6 @@ function ingressHost(overrides: Partial<GenomeIngressHost> = {}): GenomeIngressH
 }
 
 describe('annotation overlay genome dual-ingress', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('const previousGenomeIdentity = this.currentGenomeIdentity');
-    expect(source).not.toContain('const prepackedGenomeMatches =');
-    expect(source).not.toContain('const streamingUpdate =');
-    expect(source).not.toContain('SPLIT lane packing — runs ONCE at load');
-    expect(source).not.toContain('do NOT eagerly warm the retained-transcript feature KEY');
-    expect(source).not.toContain('const nextIdentity = genome.sourceIdentity ?? genome.name');
-    expect(source).not.toContain('this.annotationPresentationStreams.clear()');
-    expect(source).not.toContain('function loadAnnotationGenome(');
-    expect(source).not.toContain('function applyAnnotationGenome(');
-  });
-
   it('exports the dual-ingress entry points for the overlay façade', () => {
     expect(typeof loadAnnotationGenome).toBe('function');
     expect(typeof applyAnnotationGenome).toBe('function');

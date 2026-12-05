@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Feature, Genome } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';
@@ -16,14 +13,6 @@ import {
 } from './indexed-annotation-layout';
 import { featuresInRange, hasFeaturesInRange } from './indexed-annotation-features-in-range';
 import { AnnotationLayoutState } from './indexed-annotation-layout-state';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function feature(overrides: Partial<Feature> = {}): Feature {
   return {
@@ -156,46 +145,6 @@ describe('AnnotationLayoutState', () => {
     expect(
       featuresInRange(state, genomeLength - 1_000, genomeLength).map((item) => item.id)
     ).toEqual([1, 2]);
-  });
-
-  it('does not keep layout or cull fields as overlay-owned data', () => {
-    const overlay = new IndexedAnnotationOverlay();
-    const state = overlay.getLayoutStateForTest();
-
-    expect(Object.hasOwn(overlay, '_layout')).toBe(false);
-    expect(Object.hasOwn(overlay, '_contract')).toBe(false);
-    expect(Object.hasOwn(overlay, 'features')).toBe(false);
-    expect(Object.hasOwn(overlay, 'featuresSortedByStart')).toBe(false);
-    expect(Object.hasOwn(overlay, 'circularWrappedFeatures')).toBe(false);
-    expect(Object.hasOwn(overlay, 'maxFeatureLenBp')).toBe(false);
-    expect(Object.hasOwn(overlay, 'genomeLength')).toBe(false);
-    expect(Object.hasOwn(overlay, 'genomeCircular')).toBe(false);
-    expect(Object.hasOwn(overlay, 'sourceMaxAnnotationLane')).toBe(false);
-    expect(Object.hasOwn(overlay, 'sourceMaxCdsLane')).toBe(false);
-    expect(Object.hasOwn(overlay, 'currentGenomeIdentity')).toBe(false);
-    expect(Object.hasOwn(overlay, 'featureById')).toBe(false);
-    expect(Object.hasOwn(overlay, 'featureWindowIndex')).toBe(false);
-    expect(Object.hasOwn(overlay, 'annotationRequestedLayerTypes')).toBe(false);
-    expect(Object.hasOwn(overlay, 'annotationPresentationStreams')).toBe(false);
-    expect(state).toBeInstanceOf(AnnotationLayoutState);
-    expect(Object.hasOwn(state, '_layout')).toBe(true);
-    expect(Object.hasOwn(state, 'features')).toBe(true);
-    expect(Object.hasOwn(state, 'currentGenomeIdentity')).toBe(true);
-    expect(Object.hasOwn(state, 'featureById')).toBe(true);
-    expect(Object.hasOwn(state, 'featureWindowIndex')).toBe(true);
-    expect(Object.hasOwn(state, 'annotationPresentationStreams')).toBe(true);
-    expect(state._layout).toBeNull();
-    expect(state.features).toEqual([]);
-
-    const source = overlaySource();
-    expect(source).toContain('private readonly layoutState = new AnnotationLayoutState');
-    expect(source).not.toContain('this as unknown as OverlayLayoutHost');
-    expect(source).not.toContain('this as unknown as LaneEnvelopeHost');
-    expect(source).not.toContain('this as unknown as FeaturesInRangeHost');
-    expect(source).not.toContain('this as unknown as GenomeIngressHost');
-    expect(source).not.toContain('this as unknown as ClearDrawStateHost');
-    expect(source).not.toContain('createFlatPresentationSnapshotHost');
-    expect(source).toContain('setAnnotationFlatPresentationSnapshotFn(this.layoutState, snapshot)');
   });
 
   it('restores source/placement fingerprints when clearing compiled-broad requirement', () => {

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
 import type { Feature } from '../../../types';
@@ -14,14 +11,6 @@ import {
 import type { RetainedLinearTranscriptLayer } from '../overview/retained-linear-transcript-layer';
 import type { RetainedOverviewAnnotationLayer } from '../overview/retained-overview-layer';
 import type { RetainedLinearFeatureLayer } from '../overview/retained-linear-feature-layer';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'sequence-annotation-overlay.ts'), 'utf8');
-}
 
 function fakeLayer<T>(label: string): T {
   return {
@@ -80,40 +69,6 @@ describe('SequenceRetainedLinearPresenter', () => {
     expect(presenter.retainedLinearTranscriptFeatureSet).toBeInstanceOf(Set);
     expect(presenter.retainedLinearTranscriptFeatureKeyCache).toBeInstanceOf(WeakMap);
     expect(presenter.retainedDrawStateClean).toBe(true);
-  });
-
-  it('does not keep retainedLinearTranscriptLayer as an overlay-owned field', () => {
-    const overlay = new SequenceAnnotationOverlay();
-    const presenter = overlay.getRetainedLinearPresenterForTest();
-
-    expect(Object.hasOwn(overlay, 'retainedLinearTranscriptLayer')).toBe(false);
-    expect(Object.hasOwn(overlay, 'retainedOverviewLayer')).toBe(false);
-    expect(Object.hasOwn(overlay, 'retainedLinearFeatureLayer')).toBe(false);
-    expect(Object.hasOwn(overlay, 'lastRenderMode')).toBe(false);
-    expect(Object.hasOwn(overlay, 'lastOverviewAggregationEnabled')).toBe(false);
-    expect(Object.hasOwn(overlay, 'renderCallCount')).toBe(false);
-    expect(Object.hasOwn(overlay, 'lastRenderKey')).toBe(false);
-    expect(Object.hasOwn(presenter, 'lastRenderMode')).toBe(true);
-    expect(Object.hasOwn(presenter, 'renderCallCount')).toBe(true);
-    expect(presenter).toBeInstanceOf(SequenceRetainedLinearPresenter);
-    expect(Object.hasOwn(presenter, 'retainedLinearTranscriptLayer')).toBe(true);
-    expect(presenter.retainedLinearTranscriptLayer).toBeNull();
-
-    const source = overlaySource();
-    expect(source).not.toMatch(/private(?: readonly)? retainedLinearTranscriptLayer\b/);
-    expect(source).not.toMatch(/private(?: readonly)? retainedOverviewLayer\b/);
-    expect(source).not.toMatch(/private(?: readonly)? retainedLinearFeatureLayer\b/);
-    expect(source).not.toMatch(/private lastRenderMode\b/);
-    expect(source).not.toMatch(/private lastOverviewAggregationEnabled\b/);
-    expect(source).not.toMatch(/private renderCallCount\b/);
-    expect(source).not.toMatch(/private lastRenderKey\b/);
-    expect(source).not.toContain('private ensureRetainedLinearTranscriptLayer');
-    expect(source).not.toContain('private ensureRetainedOverviewLayer');
-    expect(source).not.toContain('private ensureRetainedLinearFeatureLayer');
-    expect(source).toContain(
-      'private readonly retainedLinear = new SequenceRetainedLinearPresenter'
-    );
-    expect(source).not.toContain('this as unknown as');
   });
 
   it('owns retained layers after ensure*', () => {

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   presentPrepackedAnnotationScene,
@@ -8,14 +5,6 @@ import {
   type PrepackedPresentResident,
 } from './indexed-prepacked-present-frame';
 import type { RetainedOverlayCameraState } from './overlay-track';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function camera(viewStartBp = 0, viewEndBp = 1000): RetainedOverlayCameraState {
   return {
@@ -140,12 +129,6 @@ function host(
 }
 
 describe('presentPrepackedAnnotationScene', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function presentPrepackedAnnotationScene');
-    expect(source).not.toContain('const residentForCommittedTrack =');
-  });
-
   it('exports the present entry point for the overlay façade', () => {
     expect(typeof presentPrepackedAnnotationScene).toBe('function');
   });

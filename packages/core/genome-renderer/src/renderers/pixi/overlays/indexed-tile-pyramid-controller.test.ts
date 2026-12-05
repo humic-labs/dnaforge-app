@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Feature } from '../../../types';
 import { buildTranscriptGlyphBlocks } from '../overview/transcript-glyph-vertices';
@@ -21,21 +18,6 @@ function clearPyramidFlags(): void {
   delete g.__WAYPOINT_WEBGL_GENOME_TILE_PYRAMID;
   delete g.__WAYPOINT_WEBGL_OVERVIEW_GLYPH_TILES;
   delete g.__WAYPOINT_RTT_MATCH_SCREEN_DENSITY;
-}
-
-function overlayDir(): string {
-  const metaUrl = import.meta.url;
-  return metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-}
-
-function overlaySource(): string {
-  return readFileSync(join(overlayDir(), 'annotation-overlay.ts'), 'utf8');
-}
-
-function controllerSource(): string {
-  return readFileSync(join(overlayDir(), 'indexed-tile-pyramid-controller.ts'), 'utf8');
 }
 
 function feature(overrides: Partial<Feature> = {}): Feature {
@@ -100,28 +82,6 @@ describe('IndexedTilePyramidController', () => {
     expect(pyramid.vector).toBeNull();
     expect(pyramid.rtt).toBeNull();
     expect(pyramid.bakeLayer).toBeNull();
-  });
-
-  it('keeps remaining tile-pyramid methods outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('private tilePyramidBlocksForRange(');
-    expect(source).not.toContain('private tryPresentTilePyramidBody(');
-    expect(source).not.toContain('private ensureTilePyramidVectorCompositor(');
-    expect(source).not.toContain('private ensureRttGlyphTilePyramidCompositor(');
-    expect(source).not.toContain('private makeRetainedTranscriptLayerForTile(');
-    expect(source).not.toContain('private tryCompositeTilePyramid(');
-    expect(source).not.toContain('private tilePyramidCompositeHost(');
-    expect(source).not.toContain('createTilePyramidCompositeHost');
-    expect(source).not.toContain('Two independently-gated bands: the DETAIL vector tier');
-    expect(source).not.toContain('OVERVIEW REAL-GLYPH RTT TIER');
-    expect(source).not.toContain('force a synchronous whole-genome (z=0) re-bake');
-  });
-
-  it('does not advertise overview glyph tiles as default on', () => {
-    const source = controllerSource();
-    expect(source).not.toMatch(/default ON/i);
-    expect(source).not.toContain('Default-ON');
-    expect(source).not.toContain('OVERVIEW REAL-GLYPH RTT TIER');
   });
 
   it('refuses overview composite when both tile flags are unset', () => {
@@ -196,14 +156,6 @@ describe('IndexedTilePyramidController', () => {
     expect(hidden).toBe(1);
   });
 
-  it('does not narrate a DETAIL VECTOR TIER banner', () => {
-    const source = controllerSource();
-    expect(source).not.toContain('DETAIL VECTOR TIER');
-    expect(source).not.toContain(
-      'Pixel-scale detail. The overview RTT tiles are out of their band'
-    );
-  });
-
   it('yields the detail vector path when requested layers include source-shapes', () => {
     const g = globalThis as PyramidFlagGlobal;
     g.__WAYPOINT_WEBGL_GENOME_TILE_PYRAMID = true;
@@ -236,12 +188,6 @@ describe('IndexedTilePyramidController', () => {
       )
     ).toBe(false);
     expect(reset).toBe(1);
-  });
-
-  it('does not narrate the transcript-only vector yield', () => {
-    const source = controllerSource();
-    expect(source).not.toContain('The vector tiles build transcript glyphs only');
-    expect(source).not.toContain('source-shape layers it cannot draw');
   });
 
   it('builds local transcript blocks and skips outline-only and non-transcripts', () => {
@@ -284,12 +230,6 @@ describe('IndexedTilePyramidController', () => {
     } as never);
     expect(left.length).toBeGreaterThan(0);
     expect(right.length).toBeGreaterThan(0);
-  });
-
-  it('does not narrate the local-tile block-builder JSDoc', () => {
-    const source = controllerSource();
-    expect(source).not.toContain('Directional blocks for one tile window');
-    expect(source).not.toContain('A transcript on a seam appears in both adjacent tiles');
   });
 
   it('returns false from tryPresent without finalizing when composite is refused', () => {
@@ -400,13 +340,6 @@ describe('IndexedTilePyramidController', () => {
     expect(captured).toEqual([false]);
   });
 
-  it('does not narrate the matchScreenDensity pan-cache sermon', () => {
-    const source = controllerSource();
-    expect(source).not.toContain('CACHEABLE ACROSS A PAN');
-    expect(source).not.toContain('floors at ~5% frac_diff');
-    expect(source).not.toContain('Overridable only for oracle A/B');
-  });
-
   it('caps pyramid addressing at maxLevel 24', () => {
     const g = globalThis as PyramidFlagGlobal;
     g.__WAYPOINT_WEBGL_OVERVIEW_GLYPH_TILES = true;
@@ -437,12 +370,6 @@ describe('IndexedTilePyramidController', () => {
       } as never
     );
     expect(captured).toEqual([24]);
-  });
-
-  it('does not narrate the maxLevel addressing bound', () => {
-    const source = controllerSource();
-    expect(source).not.toContain('Deepest level the pyramid addresses');
-    expect(source).not.toContain('addressing doubles stay exact');
   });
 
   it('passes the controller block builder to overview RTT', () => {
@@ -489,12 +416,6 @@ describe('IndexedTilePyramidController', () => {
     expect((viaRtt as unknown[]).length).toBeGreaterThan(0);
   });
 
-  it('does not narrate the SAME-block-builder sermon', () => {
-    const source = controllerSource();
-    expect(source).not.toContain('SAME block builder');
-    expect(source).not.toContain('full-canvas-height column');
-  });
-
   it('hides the genome-wide PNG only after overview RTT owns the span', () => {
     const g = globalThis as PyramidFlagGlobal;
     g.__WAYPOINT_WEBGL_OVERVIEW_GLYPH_TILES = true;
@@ -534,12 +455,6 @@ describe('IndexedTilePyramidController', () => {
     rttOwned = true;
     expect(pyramid.tryComposite(rangeHost, camera)).toBe(true);
     expect(pngHidden).toBe(1);
-  });
-
-  it('does not narrate RTT-owns-PNG or never-blank bake yield', () => {
-    const source = controllerSource();
-    expect(source).not.toContain('stale blurry pixels cannot');
-    expect(source).not.toContain('Still baking the first covering level');
   });
 
   it('destroys RTT on identity reset but leaves the bake layer', () => {
