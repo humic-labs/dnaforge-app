@@ -1,4 +1,12 @@
-import type { WorkspaceSyncSelectionUpdate } from '../shared/workspace-sync-selection';
+import type { workspaceContract } from '../shared/ipc/workspace.contract';
+import type { shellContract } from '../shared/ipc/shell.contract';
+import type { agentSdkContract } from '../shared/ipc/agent-sdk.contract';
+import type { agentSdkMcpHttpListenerContract } from '../shared/ipc/agent-sdk-mcp-http-listener.contract';
+import type { benchlingMigrationContract } from '../shared/ipc/benchling-migration.contract';
+import type { cloudSyncContract } from '../shared/ipc/cloud-sync.contract';
+import type { organizationRegistryContract } from '../shared/ipc/organization-registry.contract';
+import type { cloudSyncBackupContract } from '../shared/ipc/cloud-sync-backup.contract';
+import type { cloudSyncDeepShareContract } from '../shared/ipc/cloud-sync-deep-share.contract';
 import type {
   AppendProjectMemoryEventInput,
   ProjectMemorySnapshot,
@@ -110,9 +118,6 @@ import type {
   PrepareSequenceEvidenceRunRequest,
   PrepareSequenceEvidenceRunResult,
 } from '../shared/sequence-package-evidence';
-import type { AgentHelperLifecycleSnapshot } from '../shared/agent-helper-lifecycle';
-import type { ExternalMcpRegistrationSnapshot } from '../shared/external-mcp-registration';
-import type { McpHttpSettings, McpHttpStatus } from '../shared/mcp-http';
 import type { AdmittedTextFileReadRequest } from '../shared/admitted-file-read';
 import type { UpdateInstallResult, UpdateSimulationArguments } from '../shared/update-ipc';
 import type { PrepackedAnnotationSceneLoadInput } from '@waypoint/genome-renderer';
@@ -199,36 +204,6 @@ import type {
   SampleWorkspaceInstanceResult,
 } from '../shared/sample-workspace-ipc';
 import type {
-  CreateEmptyWorkspaceRequest,
-  CreateEmptyWorkspaceResult,
-  ImportContentRequest,
-  ImportFileRequest,
-  ImportFileAsWorkspaceRequest,
-  ImportFileResult,
-  ImportManagedWorkspaceRequest,
-  ImportManagedWorkspaceResult,
-  ResolveProjectRootRequest,
-  ResolvedProjectRoot,
-  ImportProgressEvent,
-  ImportSequenceContentRequest,
-  ImportSequenceContentResult,
-  ManagedCatalogHeadIndex,
-  ManagedCatalogHeadIndexRequest,
-  ManagedHeadIndex,
-  ManagedWorkspaceLifecycleRequest,
-  ManagedWorkspaceRenameRequest,
-  ManagedWorkspaceRenameResult,
-  ManagedWorkspaceLifecycleResult,
-  PurgeTrashedWorkspaceResult,
-  SequenceImportPreviewRequest,
-  SequenceImportPreviewResult,
-  WorkspaceArtifactDiscoveryRequest,
-  WorkspaceArtifactDiscoveryResult,
-  RegisterImportedSequenceFromContentRequest,
-  RegisterImportedSequenceRequest,
-  RegisterImportedSequenceResult,
-} from '../shared/workspace-git-types';
-import type {
   IdentifyOriginalDefaultProjectRequest,
   OriginalDefaultProjectResolution,
 } from '../shared/first-project';
@@ -281,111 +256,13 @@ import type {
   RendererWorkflowTelemetryRequest,
 } from '../shared/analytics-types';
 import type {
-  CloudSyncBackupResult,
-  CloudSyncRestoreResult,
-  CloudSyncShareResult,
-  CloudSyncSnapshotSummary,
-  CloudSyncWorkspaceRequest,
-} from '../shared/cloud-sync-types';
-import type {
-  WorkspaceSyncAccessListingResult,
-  WorkspaceSyncConflictResolution,
-  WorkspaceSyncCopyShareLinkResult,
-  WorkspaceSyncCreateOrganizationRequest,
-  WorkspaceSyncCreateOrganizationResult,
-  WorkspaceSyncDeleteCloudCopyResult,
-  WorkspaceSyncDeleteOrganizationResult,
-  WorkspaceSyncEnableOptions,
-  WorkspaceSyncForceSyncResult,
-  WorkspaceSyncInviteRequest,
-  WorkspaceSyncInviteResult,
-  WorkspaceSyncMergeConflictResult,
-  WorkspaceSyncOpenProjectResult,
-  WorkspaceSyncOrgDirectoryResult,
-  WorkspaceSyncOrganizationAuditResult,
-  WorkspaceSyncOrganizationProvisioningStatusResult,
-  WorkspaceSyncOpenOrganizationProvisioningPortalResult,
-  WorkspaceSyncSetOrganizationProvisioningGroupRoleRequest,
-  WorkspaceSyncSetOrganizationProvisioningGroupRoleResult,
-  WorkspaceSyncOrgInviteRequest,
-  WorkspaceSyncOrgInviteResult,
-  WorkspaceSyncOrgMemberMutationResult,
-  WorkspaceSyncOrgRole,
-  WorkspaceSyncOrganizationsResult,
-  WorkspaceSyncTransferOrganizationOwnershipResult,
-  WorkspaceSyncUpdateOrganizationRequest,
-  WorkspaceSyncUpdateOrganizationResult,
-  WorkspaceSyncProjectSummary,
-  WorkspaceSyncReconcileResult,
   WorkspaceSyncReplicaLifecycleEvent,
-  WorkspaceSyncResolveConflictResult,
-  WorkspaceSyncResolveMergeRequest,
-  WorkspaceSyncRevokeInviteResult,
-  WorkspaceSyncSetAccessRequest,
-  WorkspaceSyncSetAccessResult,
-  WorkspaceSyncSetEnabledResult,
   WorkspaceSyncStatusEvent,
-  WorkspaceSyncUploadPreviewResult,
 } from '../shared/workspace-sync-ipc';
 import type {
-  OrganizationDeletionImpactResult,
-  OrganizationRegistryClaimPreparationRequest,
-  OrganizationRegistryClaimPreparationResult,
-  OrganizationRegistryClaimRequest,
-  OrganizationRegistryClaimResult,
-  OrganizationRegistryConfigurationRequest,
-  OrganizationRegistryConfigurationResult,
-  OrganizationRegistryConflictResolutionRequest,
-  OrganizationRegistryConflictResolutionResult,
-  OrganizationRegistryMutationRequest,
-  OrganizationRegistryMutationResult,
-  OrganizationRegistryReadResult,
-  OrganizationRegistryCachedOrganizationsResult,
-  OrganizationRegistryRecordDetailsRequest,
-  OrganizationRegistryRecordDetailsResult,
-  OrganizationRegistryRecordSyncStatusResult,
-  OrganizationRegistrySavedRecordReviewResult,
-  OrganizationRegistrySavedRecordResolutionRequest,
-  OrganizationRegistrySavedRecordResolutionResult,
-  OrganizationRegistrySyncHealthResult,
-  OrganizationRegistrySyncResult,
-  OrganizationRegistryChangedEvent,
-} from '../shared/org-registry-sync';
-import type {
-  DeepSharePublishRequest,
-  DeepSharePublishResult,
-  DeepShareSelectionRequest,
-  DeepSharePreflightResult,
-} from '../shared/deep-share-ipc';
-import type { WorkspaceSyncStatus } from '../shared/cloud-sync-status';
-import type {
-  BenchlingMigrationDiscardResult,
-  BenchlingMigrationImportLocalBundleRequest,
-  BenchlingMigrationImportLocalBundleResult,
-  BenchlingMigrationHistoryDetailView,
-  BenchlingMigrationHistorySummaryView,
-  BenchlingMigrationAddLinkedItemExportsRequest,
-  BenchlingMigrationAddLinkedItemExportsResult,
-  BenchlingMigrationAppendWorkspaceExportsRequest,
-  BenchlingMigrationAppendWorkspaceExportsResult,
-  BenchlingMigrationResolveImportDecisionRequest,
-  BenchlingMigrationResolveImportDecisionResult,
-  BenchlingMigrationOpenLinkedItemRecoveryLocationRequest,
-  BenchlingMigrationOpenLinkedItemRecoveryLocationResult,
   BenchlingMigrationProgressEvent,
   BenchlingMigrationProgressSubscriptionStatus,
-  BenchlingMigrationReportView,
-  BenchlingMigrationResolveProviderReferenceRequest,
-  BenchlingMigrationResolveProviderReferenceResult,
-  BenchlingMigrationSurveyImportDestinationsRequest,
-  BenchlingMigrationImportDestinationSurveyView,
-  BenchlingMigrationRunView,
-  BenchlingMigrationUnlockResult,
 } from '../shared/benchling-migration-ipc';
-import type {
-  ExternalProviderSourceRequest,
-  ExternalProviderSourceResult,
-} from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import type {
   MigrationRenderValidationRequest,
   MigrationRenderValidationResponse,
@@ -446,18 +323,6 @@ import type {
   LimsAuditRow,
   LimsSchemaRow,
 } from '@waypoint/scientific-artifacts/shared/lims';
-import type {
-  AgentAuthEnvelopeShape,
-  AgentAuthOptionsShape,
-  AgentAuthResultShape,
-  AgentCliPathOverridesShape,
-  AgentProviderProbeShape,
-  AgentQueryOptionsShape,
-  AgentQueryResultShape,
-  AgentSdkDetectionShape,
-  AgentTraceEnvelopeShape,
-  AgentTransport,
-} from '../shared/agent-runtime-ipc';
 import type {
   RendererAgentBridgeCancelPayload,
   RendererAgentBridgePayload,
@@ -832,110 +697,45 @@ export interface PlatformBridge {
   >;
   trackStore: TrackStoreBridge;
   referenceAssets: ReferenceAssetsBridge;
-  workspace: OriginalProjectPort & {
-    resolveProjectRoot(request: ResolveProjectRootRequest): Promise<ResolvedProjectRoot>;
-    rootStatus(): Promise<import('../shared/workspace-root-recovery').WorkspaceRootStatus[]>;
-    relinkRoot(
-      request: import('../shared/workspace-root-recovery').RelinkWorkspaceRootRequest
-    ): Promise<import('../shared/workspace-root-recovery').RelinkWorkspaceRootResult>;
-    createSampleInstance(
-      request: CreateSampleWorkspaceInstanceRequest
-    ): Promise<SampleWorkspaceInstanceResult>;
-    importManaged(request: ImportManagedWorkspaceRequest): Promise<ImportManagedWorkspaceResult>;
-    recoverLegacyPrimerLibrary(): Promise<
-      import('../shared/legacy-primer-library-recovery').LegacyPrimerLibraryRecoveryResult
-    >;
-    createEmptyWorkspace(request: CreateEmptyWorkspaceRequest): Promise<CreateEmptyWorkspaceResult>;
-    getOriginalDefaultProject(): Promise<OriginalDefaultProjectResolution>;
-    identifyOriginalDefaultProject(
-      request: IdentifyOriginalDefaultProjectRequest
-    ): Promise<OriginalDefaultProjectResolution>;
-
-    importFile(request: ImportFileRequest): Promise<ImportFileResult>;
-    relocateEntityFile(request: RelocateEntityFileInput): Promise<RelocateEntityFileResult>;
-    relinkMovedEntityFile(request: RelocateEntityFileInput): Promise<RelocateEntityFileResult>;
-    retryRelocationDelivery(
-      request: RetryRelocationDeliveryInput
-    ): Promise<RelocateEntityFileResult>;
-    importFileFromContent(request: ImportContentRequest): Promise<ImportFileResult>;
-    importSequenceFromContent(
-      request: ImportSequenceContentRequest
-    ): Promise<ImportSequenceContentResult>;
-    importFolder(request: { targetRoot: string; sourcePath: string }): Promise<ImportFileResult>;
-    previewImportDedup(request: {
-      sourcePaths: string[];
-      targetRoot: string;
-    }): Promise<import('../shared/import-dedup').DedupPreviewItem[]>;
-    previewSequenceImport(
-      request: SequenceImportPreviewRequest
-    ): Promise<SequenceImportPreviewResult>;
-    importFileAsNewWorkspace(
-      request: ImportFileAsWorkspaceRequest
-    ): Promise<ImportManagedWorkspaceResult>;
-    registerImportedSequence(
-      request: RegisterImportedSequenceRequest
-    ): Promise<RegisterImportedSequenceResult>;
-    registerImportedSequenceFromContent(
-      request: RegisterImportedSequenceFromContentRequest
-    ): Promise<RegisterImportedSequenceResult>;
-    getPathForFile(file: File): string;
-    purgeTrashed(request: { repoUuid: string }): Promise<PurgeTrashedWorkspaceResult>;
-    transitionLifecycle(
-      request: ManagedWorkspaceLifecycleRequest
-    ): Promise<ManagedWorkspaceLifecycleResult>;
-    rename(request: ManagedWorkspaceRenameRequest): Promise<ManagedWorkspaceRenameResult>;
-    indexManagedHead(request: { repoPath: string }): Promise<ManagedHeadIndex>;
-    indexManagedCatalogHead(
-      request: ManagedCatalogHeadIndexRequest
-    ): Promise<ManagedCatalogHeadIndex>;
-    discoverArtifacts(
-      request: WorkspaceArtifactDiscoveryRequest
-    ): Promise<WorkspaceArtifactDiscoveryResult>;
-    migrateLegacyProjectFiles?(request: {
-      repoPath: string;
-      mutationToken?: string;
-    }): Promise<import('../shared/workspace-git-types').WorkspaceEntityMigrationResult>;
-    onMigrationCandidatesChanged?(callback: (event: { workspaceRoot: string }) => void): () => void;
-    listChildren(request: WorkspaceListChildrenRequest): Promise<WorkspaceListChildrenResult>;
-    checkDocument?(
-      request: import('../shared/document-availability').DocumentAvailabilityRequest
-    ): Promise<import('../shared/document-availability').DocumentAvailabilityProbe>;
-    reconcileNativeRecords(request: NativeCatalogRecordReconcileRequest): Promise<number>;
-    setDocumentCommandRoots(request: NativeDocumentWorkspaceRootsRequest): Promise<boolean>;
-    resolveRegisteredProject?(
-      reference: string
-    ): Promise<import('../shared/agent-project-scope').AuthorizedProjectFolder | null>;
-    listRegisteredProjects?(): Promise<
-      import('../shared/agent-project-scope').AuthorizedProjectFolder[]
-    >;
-    onImportProgress(callback: (event: ImportProgressEvent) => void): () => void;
-  };
-  shell: {
-    savedFileSource(
-      request: import('../shared/saved-file-source-command').SavedFileSourceRequest
-    ): Promise<import('../shared/saved-file-source-command').SavedFileSourceResult>;
-    projectHistory(
-      request: import('../shared/project-history').ProjectHistoryRequest
-    ): Promise<import('../shared/project-history').ProjectHistoryResult>;
-    onProjectHistoryChanged(callback: (workspaceRoot: string) => void): () => void;
-    fileTrash(
-      request: import('../shared/workspace-file-trash').WorkspaceFileTrashRequest
-    ): Promise<import('../shared/workspace-file-trash').WorkspaceFileTrashResult>;
-    revealItemInDir(path: string): Promise<void>;
-    trashItem(path: string, mutationToken?: string): Promise<void>;
-    retireDesignWorkingCopy(
-      request: import('../shared/workspace-file-trash').DesignWorkingCopyRetirementRequest,
-      mutationToken?: string
-    ): Promise<void>;
-    execute(
-      program: string,
-      args: string[],
-      cwd: string,
-      mutationToken?: string
-    ): Promise<{ stdout: string; stderr: string; code: number }>;
-    readGitHead(filePath: string, requestId: string): Promise<string | null>;
-    cancelGitRead(requestId: string, closeGestureToken?: string): Promise<boolean>;
-  };
+  workspace: OriginalProjectPort &
+    Omit<
+      PlatformPort<typeof workspaceContract>,
+      'onMigrationCandidatesChanged' | 'migrateLegacyProjectFiles'
+    > & {
+      createSampleInstance(
+        request: CreateSampleWorkspaceInstanceRequest
+      ): Promise<SampleWorkspaceInstanceResult>;
+      getOriginalDefaultProject(): Promise<OriginalDefaultProjectResolution>;
+      identifyOriginalDefaultProject(
+        request: IdentifyOriginalDefaultProjectRequest
+      ): Promise<OriginalDefaultProjectResolution>;
+      relocateEntityFile(request: RelocateEntityFileInput): Promise<RelocateEntityFileResult>;
+      relinkMovedEntityFile(request: RelocateEntityFileInput): Promise<RelocateEntityFileResult>;
+      retryRelocationDelivery(
+        request: RetryRelocationDeliveryInput
+      ): Promise<RelocateEntityFileResult>;
+      getPathForFile(file: File): string;
+      migrateLegacyProjectFiles?(request: {
+        repoPath: string;
+        mutationToken?: string;
+      }): Promise<import('../shared/workspace-git-types').WorkspaceEntityMigrationResult>;
+      onMigrationCandidatesChanged?(
+        callback: (event: { workspaceRoot: string }) => void
+      ): () => void;
+      listChildren(request: WorkspaceListChildrenRequest): Promise<WorkspaceListChildrenResult>;
+      checkDocument?(
+        request: import('../shared/document-availability').DocumentAvailabilityRequest
+      ): Promise<import('../shared/document-availability').DocumentAvailabilityProbe>;
+      reconcileNativeRecords(request: NativeCatalogRecordReconcileRequest): Promise<number>;
+      setDocumentCommandRoots(request: NativeDocumentWorkspaceRootsRequest): Promise<boolean>;
+      resolveRegisteredProject?(
+        reference: string
+      ): Promise<import('../shared/agent-project-scope').AuthorizedProjectFolder | null>;
+      listRegisteredProjects?(): Promise<
+        import('../shared/agent-project-scope').AuthorizedProjectFolder[]
+      >;
+    };
+  shell: Omit<PlatformPort<typeof shellContract>, 'getGitReadLifecycleSnapshot'>;
   googleSheets: import('../shared/ipc/google-sheets.contract').GoogleSheetsPort;
   clipboard: PlatformPort<typeof clipboardContract>;
   genome: {
@@ -1098,191 +898,20 @@ export interface PlatformBridge {
   genomeCredentials: PlatformPort<typeof genomeCredentialsContract>;
   workspaceMutations: WorkspaceRendererMutationEvents;
   compute: PlatformPort<typeof computeContract>;
-  cloudSync: ScientificRecoveryPort & {
-    backupWorkspace(request: CloudSyncWorkspaceRequest): Promise<CloudSyncBackupResult>;
-    shareWorkspace(request: CloudSyncWorkspaceRequest): Promise<CloudSyncShareResult>;
-    listSnapshots(): Promise<CloudSyncSnapshotSummary[]>;
-    restoreSnapshot(snapshotId?: string): Promise<CloudSyncRestoreResult>;
-    getStatus(workspaceUuid: string): Promise<WorkspaceSyncStatus>;
-    subscribeStatus(
-      workspaceUuid: string,
-      callback: (event: WorkspaceSyncStatusEvent) => void
-    ): () => void;
-    onOrganizationRegistryChanged(
-      callback: (event: OrganizationRegistryChangedEvent) => void
-    ): () => void;
-    onReplicaLifecycle(
-      callback: (event: WorkspaceSyncReplicaLifecycleEvent) => void | Promise<void>
-    ): () => void;
-    setEnabled(
-      workspaceUuid: string,
-      enabled: boolean,
-      options?: WorkspaceSyncEnableOptions
-    ): Promise<WorkspaceSyncSetEnabledResult>;
-    listOrganizations(): Promise<WorkspaceSyncOrganizationsResult>;
-    createOrganization(
-      request: WorkspaceSyncCreateOrganizationRequest
-    ): Promise<WorkspaceSyncCreateOrganizationResult>;
-    updateOrganization(
-      orgId: string,
-      request: WorkspaceSyncUpdateOrganizationRequest
-    ): Promise<WorkspaceSyncUpdateOrganizationResult>;
-    deleteOrganization(orgId: string): Promise<WorkspaceSyncDeleteOrganizationResult>;
-    listOrganizationDirectory(orgId: string): Promise<WorkspaceSyncOrgDirectoryResult>;
-    getOrganizationProvisioningStatus(
-      orgId: string
-    ): Promise<WorkspaceSyncOrganizationProvisioningStatusResult>;
-    openOrganizationProvisioningPortal(
-      orgId: string
-    ): Promise<WorkspaceSyncOpenOrganizationProvisioningPortalResult>;
-    setOrganizationProvisioningGroupRole(
-      orgId: string,
-      request: WorkspaceSyncSetOrganizationProvisioningGroupRoleRequest
-    ): Promise<WorkspaceSyncSetOrganizationProvisioningGroupRoleResult>;
-    listOrganizationAudit(
-      orgId: string,
-      type?: string
-    ): Promise<WorkspaceSyncOrganizationAuditResult>;
-    inviteOrganizationMember(
-      orgId: string,
-      request: WorkspaceSyncOrgInviteRequest
-    ): Promise<WorkspaceSyncOrgInviteResult>;
-    resendOrganizationInvite(
-      orgId: string,
-      inviteId: string
-    ): Promise<WorkspaceSyncOrgInviteResult>;
-    revokeOrganizationInvite(
-      orgId: string,
-      inviteId: string
-    ): Promise<WorkspaceSyncRevokeInviteResult>;
-    changeOrganizationMemberRole(
-      orgId: string,
-      accountId: string,
-      request: { roleId: WorkspaceSyncOrgRole }
-    ): Promise<WorkspaceSyncOrgMemberMutationResult>;
-    removeOrganizationMember(
-      orgId: string,
-      accountId: string
-    ): Promise<WorkspaceSyncOrgMemberMutationResult>;
-    transferOrganizationOwnership(
-      orgId: string,
-      accountId: string
-    ): Promise<WorkspaceSyncTransferOrganizationOwnershipResult>;
-    prepareOrganizationRegistryClaim(
-      orgId: string,
-      request: OrganizationRegistryClaimPreparationRequest
-    ): Promise<OrganizationRegistryClaimPreparationResult>;
-    claimOrganizationRegistryEntity(
-      orgId: string,
-      request: OrganizationRegistryClaimRequest
-    ): Promise<OrganizationRegistryClaimResult>;
-    getOrganizationRegistryRecordSyncStatus(
-      entityId: string
-    ): Promise<OrganizationRegistryRecordSyncStatusResult>;
-    getOrganizationRegistrySavedRecordReview(
-      orgId: string,
-      entityId: string
-    ): Promise<OrganizationRegistrySavedRecordReviewResult>;
-    resolveOrganizationRegistrySavedRecord(
-      orgId: string,
-      request: OrganizationRegistrySavedRecordResolutionRequest
-    ): Promise<OrganizationRegistrySavedRecordResolutionResult>;
-    listCachedOrganizationRegistries(): Promise<OrganizationRegistryCachedOrganizationsResult>;
-    getOrganizationRegistry(orgId: string): Promise<OrganizationRegistryReadResult>;
-    getOrganizationRegistryRecordDetails(
-      orgId: string,
-      request: OrganizationRegistryRecordDetailsRequest
-    ): Promise<OrganizationRegistryRecordDetailsResult>;
-    syncOrganizationRegistry(orgId: string): Promise<OrganizationRegistrySyncResult>;
-    mutateOrganizationRegistry(
-      orgId: string,
-      request: OrganizationRegistryMutationRequest
-    ): Promise<OrganizationRegistryMutationResult>;
-    configureOrganizationRegistry(
-      orgId: string,
-      request: OrganizationRegistryConfigurationRequest
-    ): Promise<OrganizationRegistryConfigurationResult>;
-    getOrganizationRegistrySyncHealth(orgId: string): Promise<OrganizationRegistrySyncHealthResult>;
-    getOrganizationDeletionImpact(orgId: string): Promise<OrganizationDeletionImpactResult>;
-    resolveOrganizationRegistryConflict(
-      orgId: string,
-      request: OrganizationRegistryConflictResolutionRequest
-    ): Promise<OrganizationRegistryConflictResolutionResult>;
-    listAccess(workspaceUuid: string): Promise<WorkspaceSyncAccessListingResult>;
-    setAccess(
-      workspaceUuid: string,
-      request: WorkspaceSyncSetAccessRequest
-    ): Promise<WorkspaceSyncSetAccessResult>;
-    inviteCollaborator(
-      workspaceUuid: string,
-      request: WorkspaceSyncInviteRequest
-    ): Promise<WorkspaceSyncInviteResult>;
-    revokeInvite(workspaceUuid: string, inviteId: string): Promise<WorkspaceSyncRevokeInviteResult>;
-    resendInvite(workspaceUuid: string, inviteId: string): Promise<WorkspaceSyncInviteResult>;
-    reconcile(workspaceUuid: string): Promise<WorkspaceSyncReconcileResult>;
-    getMergeConflict(workspaceUuid: string): Promise<WorkspaceSyncMergeConflictResult>;
-    resolveMergeConflict(
-      workspaceUuid: string,
-      request: WorkspaceSyncResolveMergeRequest
-    ): Promise<WorkspaceSyncReconcileResult>;
-    forceSync(workspaceUuid: string): Promise<WorkspaceSyncForceSyncResult>;
-    copyShareLink(workspaceUuid: string): Promise<WorkspaceSyncCopyShareLinkResult>;
-    listSyncedProjects(): Promise<WorkspaceSyncProjectSummary[]>;
-    openSyncedProject(remoteWorkspaceId: string): Promise<WorkspaceSyncOpenProjectResult>;
-    resolveConflict(
-      workspaceUuid: string,
-      resolution: WorkspaceSyncConflictResolution
-    ): Promise<WorkspaceSyncResolveConflictResult>;
-    deleteCloudCopy(workspaceUuid: string): Promise<WorkspaceSyncDeleteCloudCopyResult>;
-    updateSelection(
-      workspaceUuid: string,
-      request: WorkspaceSyncSelectionUpdate,
-      options?: WorkspaceSyncEnableOptions
-    ): Promise<WorkspaceSyncUploadPreviewResult>;
-    previewUpload(
-      workspaceUuid: string,
-      options?: WorkspaceSyncEnableOptions
-    ): Promise<WorkspaceSyncUploadPreviewResult>;
-    preflightDeepShare(request: DeepShareSelectionRequest): Promise<DeepSharePreflightResult>;
-    publishDeepShare(request: DeepSharePublishRequest): Promise<DeepSharePublishResult>;
-    cancelDeepShare(): Promise<{ ok: true }>;
-  };
-  benchlingMigration: {
-    getActiveRun(): Promise<BenchlingMigrationRunView | null>;
-    resolveProviderReference(
-      request: BenchlingMigrationResolveProviderReferenceRequest
-    ): Promise<BenchlingMigrationResolveProviderReferenceResult>;
-    surveyImportDestinations(
-      request: BenchlingMigrationSurveyImportDestinationsRequest
-    ): Promise<BenchlingMigrationImportDestinationSurveyView>;
-    getHistory(): Promise<BenchlingMigrationHistorySummaryView[]>;
-    getHistoryDetail(runId: string): Promise<BenchlingMigrationHistoryDetailView>;
-    viewExternalSource(
-      request: ExternalProviderSourceRequest
-    ): Promise<ExternalProviderSourceResult>;
-    importLocalBundle(
-      request?: BenchlingMigrationImportLocalBundleRequest
-    ): Promise<BenchlingMigrationImportLocalBundleResult>;
-    addLinkedItemExports(
-      request: BenchlingMigrationAddLinkedItemExportsRequest
-    ): Promise<BenchlingMigrationAddLinkedItemExportsResult>;
-    appendWorkspaceExports(
-      request: BenchlingMigrationAppendWorkspaceExportsRequest
-    ): Promise<BenchlingMigrationAppendWorkspaceExportsResult>;
-    resolveImportDecision(
-      request: BenchlingMigrationResolveImportDecisionRequest
-    ): Promise<BenchlingMigrationResolveImportDecisionResult>;
-    openLinkedItemRecoveryLocation(
-      request: BenchlingMigrationOpenLinkedItemRecoveryLocationRequest
-    ): Promise<BenchlingMigrationOpenLinkedItemRecoveryLocationResult>;
-    start(runId: string): Promise<BenchlingMigrationRunView>;
-    pause(runId: string): Promise<BenchlingMigrationRunView>;
-    resume(runId: string): Promise<BenchlingMigrationRunView>;
-    cancelPreserved(runId: string): Promise<BenchlingMigrationRunView>;
-    startOverPreserved(runId: string): Promise<BenchlingMigrationRunView>;
-    getReport(runId: string): Promise<BenchlingMigrationReportView | null>;
-    unlock(runId: string): Promise<BenchlingMigrationUnlockResult>;
-    discard(runId: string): Promise<BenchlingMigrationDiscardResult>;
+  cloudSync: ScientificRecoveryPort &
+    Omit<PlatformPort<typeof cloudSyncContract>, 'listWorkspaceHistory'> &
+    PlatformPort<typeof organizationRegistryContract> &
+    PlatformPort<typeof cloudSyncBackupContract> &
+    PlatformPort<typeof cloudSyncDeepShareContract> & {
+      subscribeStatus(
+        workspaceUuid: string,
+        callback: (event: WorkspaceSyncStatusEvent) => void
+      ): () => void;
+      onReplicaLifecycle(
+        callback: (event: WorkspaceSyncReplicaLifecycleEvent) => void | Promise<void>
+      ): () => void;
+    };
+  benchlingMigration: PlatformPort<typeof benchlingMigrationContract> & {
     subscribeProgress(
       runId: string,
       callback: (event: BenchlingMigrationProgressEvent) => void,
@@ -1297,27 +926,8 @@ export interface PlatformBridge {
 
   agentAttachments: PlatformPort<typeof agentAttachmentsContract>;
 
-  agentSdk: {
-    detect(pathOverrides?: AgentCliPathOverridesShape): Promise<AgentSdkDetectionShape>;
-    getHelperLifecycleSnapshot(): Promise<AgentHelperLifecycleSnapshot>;
-    getExternalMcpRegistration(): Promise<ExternalMcpRegistrationSnapshot>;
-    refreshExternalMcpRegistration(): Promise<ExternalMcpRegistrationSnapshot>;
-    getMcpHttpStatus(): Promise<McpHttpStatus>;
-    setMcpHttp(settings: McpHttpSettings): Promise<McpHttpStatus>;
-    probeMatrix(): Promise<AgentProviderProbeShape[]>;
-    onTraceEvent(callback: (payload: AgentTraceEnvelopeShape) => void): () => void;
-    onAuthEvent(callback: (payload: AgentAuthEnvelopeShape) => void): () => void;
-    cancelQuery(queryId: string): Promise<{ ok: boolean; cancelled: boolean; error?: string }>;
-    authenticate(
-      transport: AgentTransport,
-      options?: AgentAuthOptionsShape
-    ): Promise<AgentAuthResultShape>;
-    query(
-      transport: AgentTransport,
-      prompt: string,
-      options?: AgentQueryOptionsShape
-    ): Promise<AgentQueryResultShape>;
-  };
+  agentSdk: Omit<PlatformPort<typeof agentSdkContract>, 'getMcpBridgeLaunchForTest'> &
+    PlatformPort<typeof agentSdkMcpHttpListenerContract>;
   agentSession: PlatformPort<typeof agentSessionContract>;
   conversationLedger: PlatformPort<typeof conversationLedgerContract>;
   config: PlatformPort<typeof configContract>;
