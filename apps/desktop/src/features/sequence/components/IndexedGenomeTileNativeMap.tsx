@@ -56,6 +56,7 @@ import { useReadHoverSurface } from './use-read-hover-surface';
 import { cdsRegionHoverLine } from '@waypoint/workspace-editor/codon-hover-tooltip-lines';
 
 import { CheckIcon, CopyIcon, XIcon } from '../../../components/icons/glyphs';
+import { rendererInteractionQuietDelayMs } from '../../../lib/renderer-interaction-activity';
 import { readAlignmentDetails, type AlignmentReadDetails } from '../alignment-read-client';
 import { alignedReadSourceGenerationKey } from '../aligned-read-source-generation';
 import type { PileupSource } from '../pileup-source';
@@ -562,6 +563,7 @@ export const IndexedGenomeTileNativeMap = memo(
         capCanvasToProvidedHeight: true,
 
         hiddenMapIdlePolicy: 'short-timeout',
+        hiddenMapIdleReleaseDelayMs: rendererInteractionQuietDelayMs,
         themeMode,
         compiledBroadSurfaceRequirement,
         annotationPresentationSnapshot,

@@ -113,6 +113,7 @@ export interface UsePixiMapOptions {
   sequencePresentation?: RenderState['sequencePresentation'];
 
   hiddenMapIdlePolicy?: HiddenMapIdlePolicy;
+  hiddenMapIdleReleaseDelayMs?: () => number;
 
   themeMode?: WebGLThemeMode;
 

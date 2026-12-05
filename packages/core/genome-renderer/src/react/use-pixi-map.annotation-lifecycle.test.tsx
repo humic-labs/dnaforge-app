@@ -410,6 +410,7 @@ function Harness(
     UsePixiMapOptions,
     | 'genome'
     | 'hiddenMapIdlePolicy'
+    | 'hiddenMapIdleReleaseDelayMs'
     | 'compiledBroadSurfaceRequirement'
     | 'annotationPresentationSnapshot'
     | 'annotationResidentPagePublication'
@@ -433,6 +434,7 @@ function Harness(
     genome: props.genome,
     surfaceVisible: props.surfaceVisible,
     hiddenMapIdlePolicy: props.hiddenMapIdlePolicy,
+    hiddenMapIdleReleaseDelayMs: props.hiddenMapIdleReleaseDelayMs,
     compiledBroadSurfaceRequirement: props.compiledBroadSurfaceRequirement,
     annotationPresentationSnapshot: props.annotationPresentationSnapshot,
     annotationResidentPagePublication: props.annotationResidentPagePublication,
@@ -611,6 +613,45 @@ describe('usePixiMap annotation/source lifecycle', () => {
 
     expect(lifecycle.resumeCount).toBe(baselineResumeCount + 1);
   });
+
+  it.each([
+    { outcome: 'release after quiet', reveal: false },
+    { outcome: 'cancel on reveal', reveal: true },
+  ])(
+    'defers hidden renderer teardown during an active gesture and can $outcome',
+    async ({ reveal }) => {
+      const quietDelay = vi
+        .fn()
+        .mockReturnValueOnce(200)
+        .mockReturnValueOnce(50)
+        .mockReturnValue(0);
+      render(
+        <Harness
+          genome={genome('hidden-during-pan')}
+          indexed
+          hiddenMapIdlePolicy="short-timeout"
+          hiddenMapIdleReleaseDelayMs={quietDelay}
+        />
+      );
+      await waitFor(() => expect(latestHandle?.getLinearRenderer()).not.toBeNull());
+
+      vi.useFakeTimers();
+      try {
+        act(() => lifecycle.intersections[0]?.(false));
+        act(() => vi.advanceTimersByTime(3_000));
+        expect(lifecycle.appDestroyCount).toBe(0);
+
+        if (reveal) act(() => lifecycle.intersections[0]?.(true));
+        act(() => vi.advanceTimersByTime(200));
+        expect(lifecycle.appDestroyCount).toBe(0);
+
+        act(() => vi.advanceTimersByTime(50));
+        expect(lifecycle.appDestroyCount).toBe(reveal ? 0 : 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
 
   it('component visibility keeps only the three most-recently-hidden Pixi apps alive', async () => {
     render(
