@@ -14,6 +14,14 @@ export function runWorkerRequest<Message, Result>(
   request: unknown,
   options: WorkerRequestOptions<Message, Result>
 ): Promise<Result> {
+  return runWorkerSession(worker, options, () => worker.postMessage(request));
+}
+
+export function runWorkerSession<Message, Result>(
+  worker: DedicatedWorkerLikeV1,
+  options: WorkerRequestOptions<Message, Result>,
+  post: (onError: (error: Error) => void) => void
+): Promise<Result> {
   return new Promise((resolve, reject) => {
     let settled = false;
     let timer: NodeJS.Timeout | undefined;
@@ -54,6 +62,6 @@ export function runWorkerRequest<Message, Result>(
     worker.on('exit', onExit);
     cancellation?.signal?.addEventListener('abort', onAbort, { once: true });
     if (cancellation?.signal?.aborted) onAbort();
-    else worker.postMessage(request);
+    else post(onError);
   });
 }
