@@ -1847,6 +1847,12 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     },
     [liveSession, liveSnapshot.generation]
   );
+  const handleViewerLoadPhase = useCallback(
+    (phase: 'loading' | 'ready' | 'error', message?: string) => {
+      liveSession.viewerPhase(liveSnapshot.generation, phase, message);
+    },
+    [liveSession, liveSnapshot.generation]
+  );
 
   const loadPhase = computeLoadPhase({
     prepareStatus,
@@ -2991,9 +2997,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
               }
             : null
         }
-        onViewerLoadPhase={(phase, message) =>
-          liveSession.viewerPhase(liveSnapshot.generation, phase, message)
-        }
+        onViewerLoadPhase={handleViewerLoadPhase}
         onTrackError={markVisibleTrackError}
         onFeatureDetailsStateChange={setFeatureDetailsState}
         assemblyChromIds={assemblyChromIds}

@@ -15,7 +15,11 @@ import type { SequenceDataLayerViewSelection } from '../../../shared/sequence-da
 import {
   useSavedSequenceDataLayers,
   type SequenceDataLayerTargetFingerprints,
+  type SequenceDataLayerTrackControls,
 } from './useSequenceDataLayers';
+
+const EMPTY_LAYER_ROWS: SequenceDataLayerTrackControls['rows'] = [];
+const EMPTY_LAYER_ERRORS: SequenceDataLayerTrackControls['errors'] = [];
 
 export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabState | null) {
   const folders = useWorkspaceStore((state) => state.folders);
@@ -162,25 +166,23 @@ export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabS
       snapshot.status === 'opening' ? 'The data layer sources are still opening.' : snapshot.message
     );
   };
-  return {
-    ...layers,
-    annotationColorsByIdentity: annotationColorsSupported
-      ? layers.annotationColorsByIdentity
-      : undefined,
-    missingColor: annotationColorsSupported ? layers.missingColor : undefined,
-    ready: snapshot.status === 'inactive' || snapshot.status === 'ready',
-    capture,
-    trackControls: {
-      ...layers.trackControls,
+  const { rows, errors, onVisibilityChange, onPresentationChange } = layers.trackControls;
+  const layerRows = rows?.length ? rows : EMPTY_LAYER_ROWS;
+  const layerErrors = errors.length ? errors : EMPTY_LAYER_ERRORS;
+  const targetError = native?.key === key && native.kind === 'error' ? native.message : undefined;
+  const captureError = snapshot.status === 'unavailable' ? snapshot.message : undefined;
+  const trackControls = useMemo<SequenceDataLayerTrackControls>(
+    () => ({
       annotationColorsSupported,
-      annotationSourceAliasesRequired: Boolean(
+      annotationSourceAliasesRequired:
         enabled &&
-        layers.trackControls.rows?.some(
+        layerRows.some(
           (row) => row.annotationColorsSupported && row.presentation.style.geometry !== 'matrix'
-        )
-      ),
+        ),
       onAnnotationColorsSupportChange,
-      rows: layers.trackControls.rows?.map((row) => ({
+      onVisibilityChange,
+      onPresentationChange,
+      rows: layerRows.map((row) => ({
         ...row,
         annotationColorsSupported: Boolean(
           annotationColorsSupported &&
@@ -189,10 +191,31 @@ export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabS
         ),
       })),
       errors: [
-        ...layers.trackControls.errors,
-        ...(native?.key === key && native.kind === 'error' ? [native.message] : []),
-        ...(snapshot.status === 'unavailable' ? [snapshot.message] : []),
+        ...layerErrors,
+        ...(targetError === undefined ? [] : [targetError]),
+        ...(captureError === undefined ? [] : [captureError]),
       ],
-    },
+    }),
+    [
+      annotationColorsSupported,
+      enabled,
+      layerRows,
+      onAnnotationColorsSupportChange,
+      onVisibilityChange,
+      onPresentationChange,
+      layerErrors,
+      targetError,
+      captureError,
+    ]
+  );
+  return {
+    ...layers,
+    annotationColorsByIdentity: annotationColorsSupported
+      ? layers.annotationColorsByIdentity
+      : undefined,
+    missingColor: annotationColorsSupported ? layers.missingColor : undefined,
+    ready: snapshot.status === 'inactive' || snapshot.status === 'ready',
+    capture,
+    trackControls,
   };
 }
