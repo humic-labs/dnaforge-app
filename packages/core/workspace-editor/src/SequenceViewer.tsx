@@ -39,7 +39,10 @@ import { computeLineTrackPositions, lineTrackBoundaries } from './line-track-lay
 import { linearScrollEndGeometry, offsetLayoutViewport } from './linear-scroll-headroom';
 import { ensureScrollTopReaches, useScrollCoordinator } from './use-scroll-coordinator';
 import type { ScrollPlacement } from './use-scroll-coordinator';
-import { computeCircularVirtualRowCount } from './circular-buffer-rows';
+import {
+  circularBufferResizeScrollTop,
+  computeCircularVirtualRowCount,
+} from './circular-buffer-rows';
 import { useEditorState, hasUncommittedSequenceEdits } from './hooks/useEditorState';
 import { useKeyboardNavigation } from './hooks/useKeyboardNavigation';
 import { useTrackedRef, summarize } from './hooks/useTrackedRef';
@@ -336,6 +339,7 @@ function WorkspaceEditorInner(
     layoutTotalHeight: number;
   } | null>(null);
   const wasFreezeViewportHeightRef = useRef(false);
+  const unfrozenLayoutRef = useRef<LayoutSnapshot2D | null>(null);
   if (freezeViewportHeight && !wasFreezeViewportHeightRef.current) {
     const container = containerRef.current;
     frozenScrollAnchorRef.current = {
@@ -2206,6 +2210,7 @@ function WorkspaceEditorInner(
     const anchor = frozenScrollAnchorRef.current;
     if (!anchor) return;
     frozenScrollAnchorRef.current = null;
+    unfrozenLayoutRef.current = layoutRef.current;
     const container = containerRef.current;
     if (!container) return;
 
@@ -2993,6 +2998,31 @@ function WorkspaceEditorInner(
 
     const bpOffsetChanged = bpOffset !== prevBpOffsetRef.current;
     const isZoomCommit = bpOffsetChanged || zoomInFlightRef.current;
+    const bufferResizeScrollTop =
+      container &&
+      !rowAnchor &&
+      !isZoomCommit &&
+      !freezeViewportHeight &&
+      unfrozenLayoutRef.current !== layout &&
+      !pendingScrollTargetRef.current &&
+      scrollAnimationRafRef.current === null &&
+      initialScrollAppliedYRef.current !== null
+        ? circularBufferResizeScrollTop(
+            getPreviousLayoutForScrollPreservation()?.summary,
+            layout.summary,
+            container.scrollTop
+          )
+        : null;
+    if (container && bufferResizeScrollTop !== null) {
+      const previousScrollTop = container.scrollTop;
+      container.scrollTop = Math.max(0, bufferResizeScrollTop);
+      if (
+        initialScrollAppliedYRef.current !== null &&
+        Math.abs(initialScrollAppliedYRef.current - previousScrollTop) <= 1
+      ) {
+        initialScrollAppliedYRef.current = container.scrollTop;
+      }
+    }
     const previousPrimers = committedTrackGeometryRef.current?.primers;
     const primerTracksChanged =
       previousPrimers != null &&
@@ -3010,6 +3040,7 @@ function WorkspaceEditorInner(
 
     if (
       (charsPerLineChanged || heightChangedSignificantly || primerTracksChanged) &&
+      bufferResizeScrollTop === null &&
       !rowAnchor &&
       !pendingScrollTargetRef.current &&
       !(screenTrackMorph && screenTrackMorph.layout !== targetLayout) &&
