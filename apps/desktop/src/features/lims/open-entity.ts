@@ -423,7 +423,9 @@ export async function openLimsEntity(input: {
       target.documentId,
       useWorkspaceStore.getState().folders.map((folder) => folder.path)
     ).catch(() => null)) ??
-    (await resolveSequenceDocumentById(target.documentId, []).catch(() => null));
+    (await resolveSequenceDocumentById(target.documentId, [])
+      .then((resolved) => (resolved.ref.kind === 'managed-sequence' ? resolved : null))
+      .catch(() => null));
   if (input.signal?.aborted) return cancelledLimsEntityOpen(target);
   let tabId: string | null;
   if (resolvedDocument) {
