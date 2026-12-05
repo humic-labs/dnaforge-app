@@ -76,6 +76,17 @@ function firePointerAt(
   fireEvent(target, event);
 }
 
+function renderReferenceAndDataRows() {
+  return render(
+    <TrackGutter
+      rows={[referenceRow(), dataRow()]}
+      onToggleVisible={noop}
+      onRemove={noop}
+      onAddTrack={noop}
+    />
+  );
+}
+
 describe('TrackGutter', () => {
   it('shows the empty state + add when there are no lanes', () => {
     render(<TrackGutter rows={[]} onToggleVisible={noop} onRemove={noop} onAddTrack={noop} />);
@@ -129,14 +140,7 @@ describe('TrackGutter', () => {
   });
 
   it('places Add track after the final data track in renderer order', () => {
-    render(
-      <TrackGutter
-        rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
-        onRemove={noop}
-        onAddTrack={noop}
-      />
-    );
+    renderReferenceAndDataRows();
 
     expect(screen.getByTestId('track-gutter-add-row').style.top).toBe(
       'min(500px, calc(var(--track-scroll-top, 0px) + 100% - 32px))'
@@ -144,14 +148,7 @@ describe('TrackGutter', () => {
   });
 
   it('clamps Add track to the visible gutter bottom using the presented scroll receipt', () => {
-    render(
-      <TrackGutter
-        rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
-        onRemove={noop}
-        onAddTrack={noop}
-      />
-    );
+    renderReferenceAndDataRows();
 
     const scrollViewport = screen.getByTestId('track-gutter-scroll-viewport');
     const scrollLayer = screen.getByTestId('track-gutter-scroll-layer');
@@ -187,14 +184,7 @@ describe('TrackGutter', () => {
   });
 
   it('renders one row per lane with its label', () => {
-    render(
-      <TrackGutter
-        rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
-        onRemove={noop}
-        onAddTrack={noop}
-      />
-    );
+    renderReferenceAndDataRows();
     expect(screen.getByTestId('track-gutter-row-lane:reference')).toBeTruthy();
     expect(screen.getByTestId('track-gutter-row-__legacy__:p1')).toBeTruthy();
     expect(screen.getByText('HG002 pileup')).toBeTruthy();
@@ -554,14 +544,7 @@ describe('TrackGutter', () => {
   });
 
   it('gives Reference on/off (no delete); data lanes get both', () => {
-    render(
-      <TrackGutter
-        rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
-        onRemove={noop}
-        onAddTrack={noop}
-      />
-    );
+    renderReferenceAndDataRows();
     expect(screen.getByTestId('track-gutter-visible-lane:reference')).toBeTruthy();
     expect(screen.queryByTestId('track-gutter-remove-lane:reference')).toBeNull();
     expect(screen.getByTestId('track-gutter-visible-__legacy__:p1')).toBeTruthy();
@@ -1218,14 +1201,7 @@ describe('TrackGutter', () => {
   });
 
   it('aligns each row to its lane band (grid mode)', () => {
-    render(
-      <TrackGutter
-        rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
-        onRemove={noop}
-        onAddTrack={noop}
-      />
-    );
+    renderReferenceAndDataRows();
     const ref = screen.getByTestId('track-gutter-row-lane:reference');
     expect(ref.style.position).toBe('absolute');
     expect(ref.style.top).toBe('14px');

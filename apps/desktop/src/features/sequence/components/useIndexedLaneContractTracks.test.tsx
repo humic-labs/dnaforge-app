@@ -120,6 +120,17 @@ function fakeRenderer() {
   };
 }
 
+function createViewportRef<Renderer>(renderer: Renderer) {
+  return {
+    current: {
+      getLinearRenderer: () => renderer,
+      getViewportRange: () => ({ start: 0, end: 1_000_000 }),
+      setViewport: vi.fn(),
+      setViewCenter: vi.fn(),
+    },
+  };
+}
+
 describe('useIndexedLaneContractTracks pileup ownership', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -178,14 +189,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [dataset],
@@ -226,14 +230,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [dataset, transcriptDataset],
@@ -267,14 +264,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
       const { rerender, unmount } = renderHook(
         ({ height }) =>
           useIndexedLaneContractTracks({
-            webglRef: {
-              current: {
-                getLinearRenderer: () => renderer,
-                getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-                setViewport: vi.fn(),
-                setViewCenter: vi.fn(),
-              },
-            },
+            webglRef: createViewportRef(renderer),
             rendererAssembly: rendererAssembly(),
             manifestChrom: 'chr11',
             activeStressDatasets: [{ ...dataset, trackPx: height }],
@@ -324,14 +314,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [dataset],
@@ -353,14 +336,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [],
@@ -582,14 +558,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
     const ucscTrack = quantitativeDataset('ucsc:hg38-gc5BaseBw');
     const unrelatedTrack = quantitativeDataset('ucsc:hg38-phastCons100way');
     const noteLaneContractWired = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-        setViewport: vi.fn(),
-        setViewCenter: vi.fn(),
-      },
-    };
+    const webglRef = createViewportRef(renderer);
 
     const { rerender, unmount } = renderHook(
       ({ datasets }: { datasets: ActiveStressDataset[] }) =>
@@ -623,14 +592,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
     const assembly = rendererAssembly();
     const first = quantitativeDataset('ucsc:hg38-gc5BaseBw');
     const second = quantitativeDataset('ucsc:hg38-phastCons100way');
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-        setViewport: vi.fn(),
-        setViewCenter: vi.fn(),
-      },
-    };
+    const webglRef = createViewportRef(renderer);
     const { rerender, unmount } = renderHook(
       ({ datasets }: { datasets: ActiveStressDataset[] }) =>
         useIndexedLaneContractTracks({
@@ -664,14 +626,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [dataset],
@@ -714,14 +669,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [dataset],
@@ -756,14 +704,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [dataset],
@@ -794,14 +735,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [dataset],
@@ -826,14 +760,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
     const pileupStreaming = {
       streamPileupViaTileEngine: vi.fn(() => true),
     };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-        setViewport: vi.fn(),
-        setViewCenter: vi.fn(),
-      },
-    };
+    const webglRef = createViewportRef(renderer);
     const recordEvent = vi.fn();
 
     const { rerender, unmount } = renderHook(
@@ -989,14 +916,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [dataset],
@@ -1161,14 +1081,7 @@ describe('useIndexedLaneContractTracks pileup ownership', () => {
 
     const { unmount } = renderHook(() =>
       useIndexedLaneContractTracks({
-        webglRef: {
-          current: {
-            getLinearRenderer: () => renderer,
-            getViewportRange: () => ({ start: 0, end: 1_000_000 }),
-            setViewport: vi.fn(),
-            setViewCenter: vi.fn(),
-          },
-        },
+        webglRef: createViewportRef(renderer),
         rendererAssembly: rendererAssembly(),
         manifestChrom: 'chr11',
         activeStressDatasets: [dataset],

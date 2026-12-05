@@ -141,17 +141,21 @@ describe('AlignmentDrawerContent', () => {
   const referencePath = '/path/to/reference.gb';
   const referenceName = 'reference.gb';
 
+  function renderReferenceAlignmentDrawer() {
+    return render(
+      <AlignmentDrawerContent
+        documentId={documentId}
+        sourcePath={referencePath}
+        referenceName={referenceName}
+      />
+    );
+  }
+
   describe('empty state', () => {
     it('shows empty state when no sessions exist', () => {
       mockVerificationState = undefined;
 
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       expect(screen.getByText(/no alignments/i)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /new alignment/i })).toBeInTheDocument();
@@ -160,13 +164,7 @@ describe('AlignmentDrawerContent', () => {
     it('displays the reference name in the header', () => {
       mockVerificationState = undefined;
 
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       expect(screen.getByText(referenceName)).toBeInTheDocument();
     });
@@ -257,13 +255,7 @@ describe('AlignmentDrawerContent', () => {
       mockVerificationState = undefined;
       mockLoadSidecar.mockResolvedValue(false);
 
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
       await act(async () => {
         await Promise.resolve();
         await Promise.resolve();
@@ -381,26 +373,14 @@ describe('AlignmentDrawerContent', () => {
     });
 
     it('displays session name', () => {
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       const matches = screen.getAllByText('Cloning Run 1');
       expect(matches.length).toBeGreaterThanOrEqual(1);
     });
 
     it('displays session mode label', () => {
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       expect(screen.getByText(/1\/clone/)).toBeInTheDocument();
     });
@@ -447,13 +427,7 @@ describe('AlignmentDrawerContent', () => {
       const sessionB = needsEnrichment('session-b');
       mockActiveSession = sessionA;
 
-      const { rerender } = render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      const { rerender } = renderReferenceAlignmentDrawer();
       await act(async () => Promise.resolve());
 
       mockActiveSession = sessionB;
@@ -490,13 +464,7 @@ describe('AlignmentDrawerContent', () => {
       mockActiveSession = createSessionNeedingEnrichment('session-no-annotations');
       mockEnrichSessionMutations.mockResolvedValue();
 
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
       await act(async () => {
         await Promise.resolve();
         await Promise.resolve();
@@ -544,22 +512,10 @@ describe('AlignmentDrawerContent', () => {
         ],
       });
 
-      const first = render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      const first = renderReferenceAlignmentDrawer();
       await act(async () => Promise.resolve());
       first.unmount();
-      const second = render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      const second = renderReferenceAlignmentDrawer();
       await act(async () => Promise.resolve());
 
       expect(mockEnrichSessionMutations).toHaveBeenCalledTimes(1);
@@ -570,13 +526,7 @@ describe('AlignmentDrawerContent', () => {
       });
 
       second.unmount();
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
       await act(async () => Promise.resolve());
       expect(mockEnrichSessionMutations).toHaveBeenCalledTimes(2);
     });
@@ -592,22 +542,10 @@ describe('AlignmentDrawerContent', () => {
           })
       );
 
-      const first = render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      const first = renderReferenceAlignmentDrawer();
       await act(async () => Promise.resolve());
       first.unmount();
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
       await act(async () => Promise.resolve());
 
       expect(mockLoadSidecar).toHaveBeenCalledTimes(1);
@@ -618,13 +556,7 @@ describe('AlignmentDrawerContent', () => {
     });
 
     it('displays tracks with their identity', () => {
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       expect(screen.getByText('clone1')).toBeInTheDocument();
       expect(screen.getByText('clone2')).toBeInTheDocument();
@@ -634,13 +566,7 @@ describe('AlignmentDrawerContent', () => {
     });
 
     it('highlights active session with accent styling', () => {
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       const sessionNames = screen.getAllByText('Cloning Run 1');
       const hasActiveRow = sessionNames.some((el) => el.closest('[class*="bg-accent"]') !== null);
@@ -648,13 +574,7 @@ describe('AlignmentDrawerContent', () => {
     });
 
     it('shows perfect match message when selected track has no mutations', () => {
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       expect(screen.getByText('clone1')).toBeInTheDocument();
       expect(screen.getByText('clone2')).toBeInTheDocument();
@@ -663,13 +583,7 @@ describe('AlignmentDrawerContent', () => {
     });
 
     it('updates store when selecting a different clone', () => {
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       const clone2Option = screen.getByText('clone2').closest('[role="option"]');
       expect(clone2Option).toBeTruthy();
@@ -709,13 +623,7 @@ describe('AlignmentDrawerContent', () => {
     });
 
     it('displays all sessions', () => {
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       expect(screen.getByText('Session 1')).toBeInTheDocument();
 
@@ -723,13 +631,7 @@ describe('AlignmentDrawerContent', () => {
     });
 
     it('can switch active session', () => {
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       const session1Text = screen.getByText('Session 1');
       fireEvent.click(session1Text);
@@ -904,13 +806,7 @@ describe('AlignmentDrawerContent', () => {
       mockActiveSession = session;
       mockViewPreferences = { viewMode: 'single', selectedTrackId: 'track-1' };
 
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-        />
-      );
+      renderReferenceAlignmentDrawer();
 
       const rows = screen.getAllByTestId('alignment-clone-row');
       expect(rows).toHaveLength(2);

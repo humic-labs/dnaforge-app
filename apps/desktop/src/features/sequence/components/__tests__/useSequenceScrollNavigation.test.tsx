@@ -18,6 +18,21 @@ const annotations: Annotation[] = [
   },
 ];
 
+function renderTwoDimensionalScrollNavigation() {
+  return renderHook(() =>
+    useSequenceScrollNavigation({
+      sequenceViewModeRef: { current: '2d' },
+      sequenceViewerRef: { current: null },
+      sequenceAnnotations: [],
+      sequenceSurfaceVisible: true,
+      setHighlightedRange: vi.fn(),
+      setViewCursor: vi.fn(),
+      setSelectedAnnotation: vi.fn(),
+      navigateMapToPosition: vi.fn(),
+    })
+  );
+}
+
 describe('useSequenceScrollNavigation', () => {
   it('keeps the external request identity separate from later ordinary sequence navigation', () => {
     const { result } = renderHook(() =>
@@ -273,18 +288,7 @@ describe('useSequenceScrollNavigation', () => {
     const firstComplete = vi.fn();
     const secondComplete = vi.fn();
     const timedComplete = vi.fn();
-    const { result } = renderHook(() =>
-      useSequenceScrollNavigation({
-        sequenceViewModeRef: { current: '2d' },
-        sequenceViewerRef: { current: null },
-        sequenceAnnotations: [],
-        sequenceSurfaceVisible: true,
-        setHighlightedRange: vi.fn(),
-        setViewCursor: vi.fn(),
-        setSelectedAnnotation: vi.fn(),
-        navigateMapToPosition: vi.fn(),
-      })
-    );
+    const { result } = renderTwoDimensionalScrollNavigation();
 
     act(() => result.current.scrollToPositionWithTimeout(22, firstComplete));
     const firstViewerAcknowledgement = result.current.onScrollToPositionComplete;
@@ -315,18 +319,7 @@ describe('useSequenceScrollNavigation', () => {
   it('coalesces repeated pending positions so the running viewer can acknowledge the latest request', () => {
     const firstComplete = vi.fn();
     const latestComplete = vi.fn();
-    const { result } = renderHook(() =>
-      useSequenceScrollNavigation({
-        sequenceViewModeRef: { current: '2d' },
-        sequenceViewerRef: { current: null },
-        sequenceAnnotations: [],
-        sequenceSurfaceVisible: true,
-        setHighlightedRange: vi.fn(),
-        setViewCursor: vi.fn(),
-        setSelectedAnnotation: vi.fn(),
-        navigateMapToPosition: vi.fn(),
-      })
-    );
+    const { result } = renderTwoDimensionalScrollNavigation();
 
     act(() => result.current.scrollToPositionWithTimeout(22, firstComplete));
     const runningViewerAcknowledgement = result.current.onScrollToPositionComplete;
@@ -340,18 +333,7 @@ describe('useSequenceScrollNavigation', () => {
 
   it('identifies a batched return to the same target as a new command', () => {
     const onComplete = vi.fn();
-    const { result } = renderHook(() =>
-      useSequenceScrollNavigation({
-        sequenceViewModeRef: { current: '2d' },
-        sequenceViewerRef: { current: null },
-        sequenceAnnotations: [],
-        sequenceSurfaceVisible: true,
-        setHighlightedRange: vi.fn(),
-        setViewCursor: vi.fn(),
-        setSelectedAnnotation: vi.fn(),
-        navigateMapToPosition: vi.fn(),
-      })
-    );
+    const { result } = renderTwoDimensionalScrollNavigation();
     act(() => result.current.scrollToPositionWithTimeout(22));
     const firstId = result.current.scrollCommandId;
     const oldAcknowledgement = result.current.onScrollToPositionComplete;
@@ -370,18 +352,7 @@ describe('useSequenceScrollNavigation', () => {
 
   it('gives changed animation or completion ownership a new command identity', () => {
     const onComplete = vi.fn();
-    const { result } = renderHook(() =>
-      useSequenceScrollNavigation({
-        sequenceViewModeRef: { current: '2d' },
-        sequenceViewerRef: { current: null },
-        sequenceAnnotations: [],
-        sequenceSurfaceVisible: true,
-        setHighlightedRange: vi.fn(),
-        setViewCursor: vi.fn(),
-        setSelectedAnnotation: vi.fn(),
-        navigateMapToPosition: vi.fn(),
-      })
-    );
+    const { result } = renderTwoDimensionalScrollNavigation();
     act(() => result.current.scrollToPositionWithTimeout(22));
     const animatedId = result.current.scrollCommandId;
     act(() => result.current.scrollToPositionWithTimeout(22, undefined, { animate: false }));
@@ -431,18 +402,7 @@ describe('useSequenceScrollNavigation', () => {
     (replacement) => {
       const revokedComplete = vi.fn();
       const currentComplete = vi.fn();
-      const { result } = renderHook(() =>
-        useSequenceScrollNavigation({
-          sequenceViewModeRef: { current: '2d' },
-          sequenceViewerRef: { current: null },
-          sequenceAnnotations: [],
-          sequenceSurfaceVisible: true,
-          setHighlightedRange: vi.fn(),
-          setViewCursor: vi.fn(),
-          setSelectedAnnotation: vi.fn(),
-          navigateMapToPosition: vi.fn(),
-        })
-      );
+      const { result } = renderTwoDimensionalScrollNavigation();
       let cancel!: () => void;
       act(() => {
         cancel = result.current.scrollToPositionWithTimeout(22, revokedComplete);
