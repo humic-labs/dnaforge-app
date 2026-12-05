@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { chromium } from 'playwright';
 import {
   observePileupWheelReplies,
@@ -77,7 +78,9 @@ test('pairs overlapping wheel replies with their own calls on the Playwright soc
       Number.isFinite(protocol?.socketSendMs)
     );
     const viewport = {};
-    const read = observer.readViewport(viewport, () => session.send('Runtime.callFunctionOn', {}));
+    const read = observer.readViewport(viewport, undefined, undefined, {
+      evaluate: () => session.send('Runtime.callFunctionOn', {}),
+    });
     await Promise.all([...replies, read]);
 
     assert.ok(sentBeforeYield, 'Wheel commands reach the existing socket in the sending turn.');
@@ -168,6 +171,66 @@ test('stock wheel commands use an uncompressed page connection and pair out-of-o
     }
 
     await assert.rejects(connection.dispatch(params, {}), /Input rejected/);
+  } finally {
+    connection?.close();
+    for (const socket of server.clients) socket.terminate();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('stock viewport reads run the same snapshot on the uncompressed renderer connection', async () => {
+  const server = new wsServer({ host: '127.0.0.1', port: 0, perMessageDeflate: true });
+  await once(server, 'listening');
+  server.on('connection', (socket) => {
+    socket.on('message', (data) => {
+      const { id, method, params } = JSON.parse(data);
+      assert.equal(method, 'Runtime.evaluate');
+      assert.equal(params.returnByValue, true);
+      assert.equal(params.awaitPromise, true);
+      let result;
+      try {
+        result = { result: { value: runInNewContext(params.expression) } };
+      } catch (error) {
+        result = { exceptionDetails: { text: error.message } };
+      }
+      socket.send(JSON.stringify({ id, result }));
+    });
+  });
+  let connection;
+  try {
+    connection = await openStockWheelConnection(
+      `ws://127.0.0.1:${server.address().port}/devtools/page/stock-viewport-test`
+    );
+    const receipt = {};
+    const input = { lane: { trackId: 'lane-"1"', generationKey: 'source-1' }, readLengthBp: 150 };
+    const result = await connection.readViewport(
+      receipt,
+      ({ lane, readLengthBp }) => ({
+        observed: { lane, readLengthBp, complete: false, pendingTiles: 0 },
+        rendererTiming: { clock: 'rendererMonotonicMs', startMs: 100, endMs: 101 },
+      }),
+      input
+    );
+    assert.deepEqual(result, {
+      observed: { ...input, complete: false, pendingTiles: 0 },
+      rendererTiming: { clock: 'rendererMonotonicMs', startMs: 100, endMs: 101 },
+    });
+    assert.equal(receipt.protocolCalls.length, 1);
+    const [protocol] = receipt.protocolCalls;
+    assert.equal(protocol.transport, 'direct-cdp');
+    assert.equal(protocol.method, 'Runtime.evaluate');
+    assert.ok(protocol.socketSendMs <= protocol.socketDataMs);
+    assert.ok(protocol.socketDataMs <= protocol.socketReceiveMs);
+    await assert.rejects(
+      connection.readViewport(
+        {},
+        () => {
+          throw new Error('Viewport read failed');
+        },
+        input
+      ),
+      /Viewport read failed/
+    );
   } finally {
     connection?.close();
     for (const socket of server.clients) socket.terminate();

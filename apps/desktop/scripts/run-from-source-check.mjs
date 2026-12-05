@@ -332,6 +332,13 @@ try {
         const byteReceipts = wheelCommands.filter(({ protocol }) =>
           Number.isFinite(protocol?.socketDataMs)
         );
+        const viewportReplies = report.phases.flatMap(({ observationRetention }) =>
+          (observationRetention?.polls ?? []).flatMap(({ evaluation }) =>
+            (evaluation?.protocolCalls ?? []).filter((protocol) =>
+              Number.isFinite(protocol.socketDataMs)
+            )
+          )
+        );
         console.log(
           `PILEUP_WHEEL_REPLIES ${JSON.stringify({
             status: report.diagnostics.wheelReplyTrace,
@@ -346,6 +353,14 @@ try {
               ? Math.max(
                   ...byteReceipts.map(
                     ({ protocol }) => protocol.socketReceiveMs - protocol.socketDataMs
+                  )
+                )
+              : null,
+            viewportByteReceipts: viewportReplies.length,
+            longestViewportBytesToMessageMs: viewportReplies.length
+              ? Math.max(
+                  ...viewportReplies.map(
+                    (protocol) => protocol.socketReceiveMs - protocol.socketDataMs
                   )
                 )
               : null,
