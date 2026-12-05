@@ -21,27 +21,10 @@ import type {
   NativeNotebookCreateResult,
 } from '../shared/notebook-document';
 import type {
-  FileDocumentClientFlush,
-  FileDocumentClientFlushAck,
-} from '../shared/file-document-client-sync';
-import type {
-  LegacyFileDraft,
-  LegacyFileDraftRetention,
-} from '../shared/file-document-legacy-recovery';
-import type { FileDocumentRequest, FileDocumentSnapshot } from '../shared/file-document';
-import type {
   IndexedFastaSourcePositionRequest,
   SequenceTextRangeRequest,
   SequenceTextRangeResult,
 } from '../shared/sequence-text-range';
-import type {
-  SequenceDocumentRequest,
-  SequenceDocumentSnapshot,
-} from '../shared/sequence-document';
-import type {
-  LegacySequenceDraft,
-  LegacySequenceDraftRetention,
-} from '../shared/sequence-document';
 import type { EntityNavigationTarget } from '../shared/entity-navigation';
 import type { administrationContract } from '../shared/ipc/administration.contract';
 import type { agentAttachmentsContract } from '../shared/ipc/agent-attachments.contract';
@@ -52,13 +35,19 @@ import type { computeContract } from '../shared/ipc/compute.contract';
 import type { configContract } from '../shared/ipc/config.contract';
 import type { conversationLedgerContract } from '../shared/ipc/conversation-ledger.contract';
 import type { dialogContract } from '../shared/ipc/dialog.contract';
+import type { fsContract } from '../shared/ipc/fs.contract';
+import type { fsInlineReferenceTargetContract } from '../shared/ipc/fs-inline-reference-target.contract';
+import type { fsPackagesContract } from '../shared/ipc/fs-packages.contract';
 import type { genomeCredentialsContract } from '../shared/ipc/genome-credentials.contract';
 import type { importReviewContract } from '../shared/ipc/import-review.contract';
 import type { internalFixturesContract } from '../shared/ipc/internal-fixtures.contract';
 import type { keyringContract } from '../shared/ipc/keyring.contract';
+import type { limsContract } from '../shared/ipc/lims.contract';
 import type { pathContract } from '../shared/ipc/path.contract';
 import type { pdfContract } from '../shared/ipc/pdf.contract';
+import type { primerArtifactContract } from '../shared/ipc/primer-artifact.contract';
 import type { scientificDocumentsContract } from '../shared/ipc/scientific-documents.contract';
+import type { sequenceAlignmentHistoryContract } from '../shared/ipc/sequence-alignment-history.contract';
 import type { windowContract } from '../shared/ipc/window.contract';
 import type { AnyContractGroup, ClientOf } from '../shared/ipc/contract';
 import type { entityNavigationContract } from '../shared/ipc/entity-navigation.contract';
@@ -82,43 +71,8 @@ import type {
 } from '../shared/remote-genomics-ipc';
 import type { NativeDocumentWorkspaceRootsRequest } from '../shared/native-document-workspaces';
 import type { WorkspaceRendererMutationEvents } from '../shared/workspace-renderer-mutation';
-import type {
-  OligoClassificationReview,
-  ApplyOligoClassificationRequest,
-  ApplyOligoClassificationResult,
-} from '../shared/oligo-classification';
 import type { GenericMainSendChannel, MainSendArguments } from '../shared/ipc-contract';
 import type { DirtyWorkState } from '../shared/dirty-work-state';
-import type {
-  SequenceDocumentHistoryInput,
-  SequenceDocumentHistoryResult,
-  SequenceDocumentSaveInput,
-  SequenceDocumentSaveResult,
-} from '../shared/sequence-edit-lineage';
-import type {
-  AcceptedAssemblyRevisionPublicationRequest,
-  AcceptedAssemblyRevisionPublicationResult,
-  SequenceRestoreApplyRequest,
-  SequenceRestoreApplyResult,
-  SequenceRestorePreviewRequest,
-  SequenceRestorePreviewResult,
-  SequenceMetadataRevisionRequest,
-  SequenceMetadataRevisionResult,
-  SequenceUserAttachmentMutationRequest,
-  SequenceUserAttachmentMutationResult,
-} from '../shared/sequence-package-revision';
-import type {
-  ActivateSequenceEvidenceRunRequest,
-  AppendSequenceEvidenceStateRequest,
-  AppendSequenceEvidenceStateResult,
-  CompleteSequenceEvidenceRunRequest,
-  CompleteSequenceEvidenceRunResult,
-  FailSequenceEvidenceRunRequest,
-  PublishSequenceAlignmentHistoryRequest,
-  PrepareSequenceEvidenceRunRequest,
-  PrepareSequenceEvidenceRunResult,
-} from '../shared/sequence-package-evidence';
-import type { AdmittedTextFileReadRequest } from '../shared/admitted-file-read';
 import type { UpdateInstallResult, UpdateSimulationArguments } from '../shared/update-ipc';
 import type { PrepackedAnnotationSceneLoadInput } from '@waypoint/genome-renderer';
 import type { UnpackedPartitionedTranscriptSceneBinaryV4 } from '@waypoint/genome-renderer/pure';
@@ -176,12 +130,6 @@ import type {
   GenomeTrackTile,
   IndexedGenomeManifest,
 } from '../shared/indexed-genome';
-import type { PackageScratchLeaseSet } from '../shared/package-scratch-capability';
-
-import type {
-  ResolveInlineReferenceTargetRequest,
-  ResolveInlineReferenceTargetResult,
-} from '../shared/inline-reference-ipc';
 
 export interface GenomeSearchRequestControlV1 extends GenomeSearchRequestIdentityV1 {
   signal?: AbortSignal;
@@ -227,15 +175,6 @@ import type {
   CreateChatTurnWithUserMessageRequest,
 } from '../shared/chat-turn-ipc';
 
-import type { TextFileAtomicWriteInput } from '../shared/text-file-atomic';
-import type {
-  MigrateNotebookPackageAtPathInput,
-  PrepareNotebookPackageRenameInput,
-  PublishNotebookPackageResult,
-  RecoverNotebookPackageRenameInput,
-  SerializablePublishNotebookPackageInput,
-} from '../shared/notebook-package-ipc';
-
 import type {
   AgentUserInputRequest,
   AgentUserInputResponse,
@@ -267,62 +206,6 @@ import type {
   MigrationRenderValidationRequest,
   MigrationRenderValidationResponse,
 } from '../shared/benchling-migration-render-validation';
-import type {
-  LimsApplyImportBatchInput,
-  LimsApplyImportBatchResult,
-  LimsAttachGenomeHypothesisInput,
-  LimsAttachGenomeHypothesisResult,
-  LimsAttachVerifiedGenomeInput,
-  LimsAttachVerifiedGenomeResult,
-  LimsDefineSchemaInput,
-  LimsEntity,
-  LimsLink,
-  LimsLinkEntitiesInput,
-  LimsReplaceOutgoingRelationshipsInput,
-  LimsReplaceOutgoingRelationshipsResult,
-  LimsPrimerUnionRow,
-  LimsQueryRegistrySummariesInput,
-  LimsRecordStrainParentGenomeInput,
-  LimsRecordStrainParentGenomeResult,
-  LimsRefineSchemaInput,
-  LimsBackfillRegistryIdsInput,
-  LimsBackfillRegistryIdsResult,
-  LimsIdScheme,
-  LimsSetIdSchemeInput,
-  LimsRegistryPreview,
-  LimsRegistryPreviewInput,
-  LimsRecordRelationshipTargetQuery,
-  LimsRecordRelationshipTargetPage,
-  LimsRegistrySummaryPage,
-  LimsRegistrationBadgeCandidate,
-  LimsRegistrationBadgeInput,
-  LimsSeedDemoDatasetInput,
-  LimsSeedDemoDatasetResult,
-  LimsSeedMockDemoInput,
-  LimsSeedMockDemoResult,
-  LimsSeedPracticeDemoInput,
-  LimsSeedPracticeDemoResult,
-  LimsSeedStarterRegistryInput,
-  LimsSeedStarterRegistryResult,
-  LimsResetRegistryResult,
-  LimsStrainGenomeSummariesInput,
-  LimsStrainGenomeSummariesResult,
-  LimsStrainGenomeSummary,
-  LimsStrainGenomeSummaryInput,
-  LimsTelemetryInput,
-  LimsUndoImportBatchInput,
-  LimsUndoImportBatchResult,
-  LimsPendingRef,
-  LimsConfirmPendingRefInput,
-  LimsRejectPendingRefCandidateInput,
-  LimsPendingRefActionInput,
-  LimsEntityActionInput,
-  LimsRevertEntityResult,
-  LimsEntityHistoryInput,
-  LimsEntityHistoryEntry,
-  LimsAuditRow,
-  LimsSchemaRow,
-} from '@waypoint/scientific-artifacts/shared/lims';
 import type {
   RendererAgentBridgeCancelPayload,
   RendererAgentBridgePayload,
@@ -422,229 +305,37 @@ export interface PlatformBridge {
       ): Promise<string>;
     };
   importReview: PlatformPort<typeof importReviewContract>;
-  lims: ArtifactRegistryIO & {
-    readCommittedPrimerSource(
-      request: import('../shared/primer-artifact-revision').PrimerArtifactRevisionStateRequest
-    ): Promise<string | null>;
-    readPrimerArtifactRevisionState(
-      request: import('../shared/primer-artifact-revision').PrimerArtifactRevisionStateRequest
-    ): Promise<import('../shared/primer-artifact-revision').PrimerArtifactRevisionState>;
-    revisePrimerArtifact(
-      request: import('../shared/primer-artifact-revision').PrimerArtifactRevisionCommand
-    ): Promise<import('../shared/primer-artifact-revision').PrimerArtifactRevisionResult>;
-    resumePrimerArtifactPublication(
-      request: import('../shared/primer-artifact-revision').PrimerArtifactPublicationResumeRequest
-    ): Promise<import('../shared/primer-artifact-revision').PrimerArtifactRevisionResult>;
-
-    reviewClassification(entityId: string): Promise<OligoClassificationReview>;
-    applyClassification(
-      input: ApplyOligoClassificationRequest
-    ): Promise<ApplyOligoClassificationResult>;
-    ensureSeeded(mutationToken?: string): Promise<void>;
-    defineSchema(input: LimsDefineSchemaInput): Promise<LimsSchemaRow>;
-    refineSchema(input: LimsRefineSchemaInput): Promise<LimsSchemaRow>;
-
-    reconstructLegacyAcceptedPlasmid(
-      input: import('../shared/legacy-accepted-plasmid-reconstruction').LegacyAcceptedPlasmidReconstructionInput,
-      mutationToken?: string
-    ): Promise<
-      import('../shared/legacy-accepted-plasmid-reconstruction').LegacyAcceptedPlasmidReconstructionResult
-    >;
-    upgradeLegacyEntityArtifact(
-      input: import('../shared/legacy-registry-artifact-upgrade').LegacyRegistryArtifactUpgradeInput,
-      mutationToken: string
-    ): Promise<
-      import('../shared/legacy-registry-artifact-upgrade').LegacyRegistryArtifactUpgradeResult
-    >;
-
-    revertEntity(input: LimsEntityActionInput): Promise<LimsRevertEntityResult>;
-    archiveEntity(input: LimsEntityActionInput, mutationToken?: string): Promise<LimsEntity>;
-
-    getEntityHistory(input: LimsEntityHistoryInput): Promise<LimsEntityHistoryEntry[]>;
-    linkEntities(input: LimsLinkEntitiesInput, mutationToken?: string): Promise<LimsLink>;
-    replaceOutgoingRelationships(
-      input: LimsReplaceOutgoingRelationshipsInput,
-      mutationToken?: string
-    ): Promise<LimsReplaceOutgoingRelationshipsResult>;
-
-    countEntitiesByKind(): Promise<Record<string, number>>;
-    applyImportBatch(
-      input: LimsApplyImportBatchInput,
-      mutationToken?: string
-    ): Promise<LimsApplyImportBatchResult>;
-    undoImportBatch(input: LimsUndoImportBatchInput): Promise<LimsUndoImportBatchResult>;
-    pendingRefs(): Promise<LimsPendingRef[]>;
-    confirmPendingRef(input: LimsConfirmPendingRefInput): Promise<void>;
-    rejectPendingRefCandidate(input: LimsRejectPendingRefCandidateInput): Promise<void>;
-    dismissPendingRef(input: LimsPendingRefActionInput): Promise<void>;
-    restorePendingRef(input: LimsPendingRefActionInput): Promise<void>;
-    getRegistrationBadgeCandidates(
-      input: LimsRegistrationBadgeInput
-    ): Promise<LimsRegistrationBadgeCandidate[]>;
-    getAllPrimers(): Promise<LimsPrimerUnionRow[]>;
-    queryRegistrySummaries(
-      input?: LimsQueryRegistrySummariesInput
-    ): Promise<LimsRegistrySummaryPage>;
-    getRegistryPreview(input: LimsRegistryPreviewInput): Promise<LimsRegistryPreview>;
-    queryRecordRelationshipTargets(
-      input: LimsRecordRelationshipTargetQuery
-    ): Promise<LimsRecordRelationshipTargetPage>;
-    getIdSchemes(): Promise<LimsIdScheme[]>;
-
-    setIdScheme(input: LimsSetIdSchemeInput): Promise<LimsIdScheme>;
-    backfillRegistryIds(
-      input?: LimsBackfillRegistryIdsInput
-    ): Promise<LimsBackfillRegistryIdsResult>;
-    getStrainGenomeSummaries(
-      input: LimsStrainGenomeSummariesInput
-    ): Promise<LimsStrainGenomeSummariesResult>;
-    seedDemoDataset(input?: LimsSeedDemoDatasetInput): Promise<LimsSeedDemoDatasetResult>;
-    seedMockDemo(input?: LimsSeedMockDemoInput): Promise<LimsSeedMockDemoResult>;
-    seedPracticeDemo(input?: LimsSeedPracticeDemoInput): Promise<LimsSeedPracticeDemoResult>;
-    seedStarterRegistry(
-      input?: LimsSeedStarterRegistryInput
-    ): Promise<LimsSeedStarterRegistryResult>;
-    resetRegistry(): Promise<LimsResetRegistryResult>;
-    recordStrainParentGenome(
-      input: LimsRecordStrainParentGenomeInput
-    ): Promise<LimsRecordStrainParentGenomeResult>;
-    attachGenomeHypothesis(
-      input: LimsAttachGenomeHypothesisInput
-    ): Promise<LimsAttachGenomeHypothesisResult>;
-    attachVerifiedGenome(
-      input: LimsAttachVerifiedGenomeInput
-    ): Promise<LimsAttachVerifiedGenomeResult>;
-    getStrainGenomeSummary(input: LimsStrainGenomeSummaryInput): Promise<LimsStrainGenomeSummary>;
-    logTelemetry(input: LimsTelemetryInput): Promise<LimsAuditRow>;
-  };
-  fs: ArtifactFiles & {
-    listDirtyDocuments(): Promise<import('../shared/native-document-drafts').NativeDirtyDocument[]>;
-    settleDirtyDocuments(
-      request: import('../shared/native-dirty-documents').NativeDirtySettlementRequest
-    ): Promise<import('../shared/native-dirty-documents').NativeDirtySettlementResult>;
-    onDirtyDocumentsChanged(listener: () => void): () => void;
-    sequenceDocument(request: SequenceDocumentRequest): Promise<SequenceDocumentSnapshot>;
-    isSequenceDocumentAvailable(documentId: string): Promise<boolean>;
-    retainLegacySequenceDraft(draft: LegacySequenceDraft): Promise<LegacySequenceDraftRetention>;
-    completeLegacySequenceDraftMigration(pendingIds: readonly string[]): Promise<void>;
-    subscribeSequenceDocuments(listener: (snapshot: SequenceDocumentSnapshot) => void): () => void;
-    onFileDocumentFlush(listener: (request: FileDocumentClientFlush) => void): () => void;
-    acknowledgeFileDocumentFlush(ack: FileDocumentClientFlushAck): Promise<boolean>;
-    completeLegacyFileDraftMigration(pendingPaths: readonly string[]): Promise<void>;
-    retainLegacyFileDraft(draft: LegacyFileDraft): Promise<LegacyFileDraftRetention>;
-    assertFileDocumentsClean(path: string): Promise<void>;
-    fileDocument(request: FileDocumentRequest): Promise<FileDocumentSnapshot>;
-    tableDocument(
-      command: import('../shared/table-document-command').TableDocumentCommand
-    ): Promise<import('../shared/table-document-command').TableDocumentCommandResult>;
-    subscribeFileDocuments(listener: (snapshot: FileDocumentSnapshot) => void): () => void;
-    beginWorkspaceMutation(
-      workspaceRoot: string,
-      parentToken?: string,
-      waitForAvailability?: boolean,
-      prepare?: 'loose-catalog-sources'
-    ): Promise<string>;
-    endWorkspaceMutation(token: string): Promise<void>;
-    canonicalPath(path: string): Promise<string>;
-
-    readAdmittedTextFile(input: AdmittedTextFileReadRequest): Promise<string>;
-    readTextFileSlice(path: string, maxBytes: number): Promise<{ text: string; bytesRead: number }>;
-
-    readFileBounded(path: string, maxBytes: number): Promise<Uint8Array>;
-    readSequenceTextRange?(input: SequenceTextRangeRequest): Promise<SequenceTextRangeResult>;
-    mapIndexedFastaSourcePosition?(
-      input: IndexedFastaSourcePositionRequest
-    ): Promise<number | null>;
-
-    writeTextFile(
-      path: string,
-      content: string,
-      options?: { append?: boolean },
-      mutationToken?: string
-    ): Promise<void>;
-    appendProjectMemoryEvent?(input: AppendProjectMemoryEventInput): Promise<ProjectMemorySnapshot>;
-    writeTextFileAtomic(input: TextFileAtomicWriteInput): Promise<void>;
-    saveSequenceDocument(input: SequenceDocumentSaveInput): Promise<SequenceDocumentSaveResult>;
-    commitSequenceDocumentHistory(
-      input: SequenceDocumentHistoryInput
-    ): Promise<SequenceDocumentHistoryResult>;
-    publishSequenceMetadataRevision(
-      input: SequenceMetadataRevisionRequest
-    ): Promise<SequenceMetadataRevisionResult>;
-    recoverLegacySequenceMetadataTransaction(
-      packageRoot: string,
-      mutationToken?: string
-    ): Promise<void>;
-    publishAcceptedAssemblyRevision(
-      input: AcceptedAssemblyRevisionPublicationRequest
-    ): Promise<AcceptedAssemblyRevisionPublicationResult>;
-    publishSequenceUserAttachmentMutation(
-      input: SequenceUserAttachmentMutationRequest
-    ): Promise<SequenceUserAttachmentMutationResult>;
-    previewSequenceRestore(
-      input: SequenceRestorePreviewRequest
-    ): Promise<SequenceRestorePreviewResult>;
-    applySequenceRestore(input: SequenceRestoreApplyRequest): Promise<SequenceRestoreApplyResult>;
-    publishSequenceAlignmentHistory(input: PublishSequenceAlignmentHistoryRequest): Promise<string>;
-    prepareSequenceEvidenceRun(
-      input: PrepareSequenceEvidenceRunRequest
-    ): Promise<PrepareSequenceEvidenceRunResult>;
-    activateSequenceEvidenceRun(input: ActivateSequenceEvidenceRunRequest): Promise<void>;
-    completeSequenceEvidenceRun(
-      input: CompleteSequenceEvidenceRunRequest
-    ): Promise<CompleteSequenceEvidenceRunResult>;
-    failSequenceEvidenceRun(input: FailSequenceEvidenceRunRequest): Promise<void>;
-    appendSequenceEvidenceState(
-      input: AppendSequenceEvidenceStateRequest
-    ): Promise<AppendSequenceEvidenceStateResult>;
-
-    publishNotebookPackageV2InMain?(
-      input: SerializablePublishNotebookPackageInput
-    ): Promise<PublishNotebookPackageResult>;
-    migrateNotebookPackageAtPathInMain?(
-      input: MigrateNotebookPackageAtPathInput
-    ): Promise<PublishNotebookPackageResult | null>;
-    prepareNotebookPackageRenameInMain?(
-      input: Omit<PrepareNotebookPackageRenameInput, 'now'>
-    ): Promise<void>;
-    recoverNotebookPackageRenameIfNeededInMain?(
-      input: RecoverNotebookPackageRenameInput
-    ): Promise<PublishNotebookPackageResult | null>;
-
-    contentHash(input: { workspaceRoot: string; workspaceRelativePath: string }): Promise<string>;
-    resolveInlineReferenceTarget(
-      input: ResolveInlineReferenceTargetRequest
-    ): Promise<ResolveInlineReferenceTargetResult>;
-    resolveProjectResourceReference?(
-      reference: string | import('../shared/project-resource-reference').ProjectResourceReference
-    ): Promise<import('../shared/project-resource-reference').ResolvedProjectResourceReference>;
-
-    mkdir(path: string, options?: { recursive?: boolean }, mutationToken?: string): Promise<void>;
-
-    rename(oldPath: string, newPath: string, mutationToken?: string): Promise<void>;
-    packageSequenceFile?(
-      filePath: string,
-      options?: { overwritePackageRoot?: string; requireConverted?: boolean }
-    ): Promise<{
-      productPath: string;
-      packageRoots: string[];
-      converted: boolean;
-      skippedReason: string | null;
-    }>;
-    createPackageScratch?(
-      packageRoot: string,
-      mutationToken?: string
-    ): Promise<PackageScratchLeaseSet>;
-    removePackageScratch?(cleanupToken: string): Promise<void>;
-    renamePackageScratchMember?(
-      cleanupToken: string,
-      oldPath: string,
-      newPath: string
-    ): Promise<void>;
-    move(sourcePath: string, destinationDir: string): Promise<{ destPath: string }>;
-    watchFile(path: string): Promise<void>;
-    unwatchFile(path: string): Promise<void>;
-  };
+  lims: ArtifactRegistryIO &
+    Omit<PlatformPort<typeof limsContract>, keyof ArtifactRegistryIO> &
+    PlatformPort<typeof primerArtifactContract>;
+  fs: ArtifactFiles &
+    Omit<
+      PlatformPort<typeof fsContract>,
+      | 'readTextFile'
+      | 'readFile'
+      | 'sha256File'
+      | 'validateWorkspacePath'
+      | 'readDir'
+      | 'stat'
+      | 'exists'
+      | 'appendProjectMemoryEvent'
+      | 'readSequenceTextRange'
+      | 'mapIndexedFastaSourcePosition'
+    > &
+    Partial<PlatformPort<typeof fsPackagesContract>> &
+    Omit<PlatformPort<typeof fsInlineReferenceTargetContract>, 'resolveProjectResourceReference'> &
+    PlatformPort<typeof sequenceAlignmentHistoryContract> & {
+      readSequenceTextRange?(input: SequenceTextRangeRequest): Promise<SequenceTextRangeResult>;
+      mapIndexedFastaSourcePosition?(
+        input: IndexedFastaSourcePositionRequest
+      ): Promise<number | null>;
+      appendProjectMemoryEvent?(
+        input: AppendProjectMemoryEventInput
+      ): Promise<ProjectMemorySnapshot>;
+      resolveProjectResourceReference?(
+        reference: string | import('../shared/project-resource-reference').ProjectResourceReference
+      ): Promise<import('../shared/project-resource-reference').ResolvedProjectResourceReference>;
+    };
   pdf?: PlatformPort<typeof pdfContract>;
   dialog: PlatformPort<typeof dialogContract>;
   remoteHosts?: RemoteHostsPort;
