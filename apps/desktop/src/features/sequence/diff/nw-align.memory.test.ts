@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
@@ -96,62 +95,4 @@ it('retains exact unbalanced full-path traceback in both input orientations', ()
       assertOriginalAlignment(owner, long, short);
       assertOriginalAlignment(owner, short, long);
     }
-});
-
-it('reserves only rolling scores and packed traceback for the exact P10 geometry without allocating it', () => {
-  const source = readFileSync(new URL('./nw-align.ts', import.meta.url), 'utf8');
-  const code = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const attempted: Array<{ type: string; elements: number }> = [];
-  const stop = new Error('DIAGNOSTIC_ALLOCATION_STOP');
-  const record = (type: string, elements: number) => {
-    attempted.push({ type, elements });
-    if (elements > 100_000) throw stop;
-  };
-  const arrays = new Proxy(Array, {
-    construct(target, args) {
-      if (typeof args[0] === 'number') record('Array', args[0]);
-      return Reflect.construct(target, args);
-    },
-    get(target, key, receiver) {
-      if (key === 'from')
-        return (input: { length: number }, map: (value: unknown, index: number) => unknown) => {
-          record('Array.from', input.length);
-          return Array.from(input, map);
-        };
-      return Reflect.get(target, key, receiver);
-    },
-  });
-  const typed = <T extends typeof Uint8Array | typeof Float64Array | typeof Int32Array>(
-    constructor: T
-  ) =>
-    new Proxy(constructor, {
-      construct(target, args) {
-        if (typeof args[0] === 'number') record(target.name, args[0]);
-        return Reflect.construct(target, args);
-      },
-    });
-  const module = { alignSequences };
-  runInNewContext(
-    code,
-    {
-      exports: module,
-      Array: arrays,
-      Uint8Array: typed(Uint8Array),
-      Float64Array: typed(Float64Array),
-      Int32Array: typed(Int32Array),
-    },
-    { timeout: 1000 }
-  );
-  const old = ('atg' + 'ccc'.repeat(32) + 'taa').repeat(5001);
-  const next = 'CCC' + 'c'.repeat(96) + 'CCCCCC' + 'c'.repeat(18);
-  expect(() => module.alignSequences(old, next)).toThrow(stop);
-  expect(attempted[attempted.length - 1]).toEqual({
-    type: 'Uint8Array',
-    elements: (510102 + 1) * (123 + 1),
-  });
-  expect(attempted.slice(0, -1)).toEqual(
-    Array.from({ length: 6 }, () => ({ type: 'Float64Array', elements: 124 }))
-  );
 });

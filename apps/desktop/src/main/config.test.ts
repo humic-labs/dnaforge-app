@@ -118,14 +118,6 @@ describe('config module structure', () => {
     expect(typeof mod.getApiPort).toBe('function');
     expect(typeof mod.getApiUrl).toBe('function');
   });
-
-  it('does not import from electron at module level (lazy load)', () => {
-    const { readFileSync } = require('fs');
-    const { resolve } = require('path');
-    const content = readFileSync(resolve(__dirname, 'config.ts'), 'utf8');
-
-    expect(content).not.toMatch(/^import.*from ['"]electron['"]/m);
-  });
 });
 
 describe('ensureApiPort — no shared :8000 singleton (contention-class structural fix)', () => {

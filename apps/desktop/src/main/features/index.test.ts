@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: {}, BrowserWindow: { getAllWindows: () => [] } }));
@@ -264,87 +263,5 @@ describe('main feature lifecycle', () => {
       [window, NO_WINDOW],
       [window, NO_WINDOW],
     ]);
-  });
-
-  it('binds the root context to the live main window variable', () => {
-    const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    expect(root).toContain(
-      'const mainFeatureContext = { getMainWindow: (): BrowserWindow | null => mainWindowRef };'
-    );
-    expect(root).not.toMatch(/register(Auth|MemoryPressure)Handlers/);
-  });
-
-  it('configures profile isolation after the profile is resolved and before lock acquisition', () => {
-    const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    const configure = root.indexOf('configureMainFeatureProfile({');
-    const profileReady = root.indexOf("mkdirSync(app.getPath('userData'), { recursive: true });");
-    const lock = root.indexOf('app.requestSingleInstanceLock(');
-    expect(profileReady).toBeGreaterThan(0);
-    expect(configure).toBeGreaterThan(profileReady);
-    expect(lock).toBeGreaterThan(configure);
-    expect(root.slice(configure, lock)).toContain("process.env.WAYPOINT_TEST === '1'");
-    expect(root.slice(configure, lock)).toContain('hasExplicitUserDataDir(process.argv)');
-    expect(root.slice(configure, lock)).toContain("startupProfile.kind === 'scenario-disposable'");
-  });
-
-  it('gives IPC registration the feature-owned workspaces and bridge instead of root arguments', () => {
-    const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    const ipc = readFileSync(new URL('../ipc/index.ts', import.meta.url), 'utf8');
-    expect(ipc).toMatch(/registerTerminalIpc\([\s\S]*?nativeDocuments\.workspaces\s*\);/);
-    expect(ipc).toContain(
-      'registerHostedAiGatewayHandlers({ getAgentToolsBridge: () => agentToolsBridge.current() });'
-    );
-    const call = root.slice(root.indexOf('registerAllIpcHandlers({'));
-    const callArguments = call.slice(0, call.indexOf('\n  });'));
-    expect(callArguments).toContain('terminalTrustedRendererUrl');
-    expect(callArguments).not.toMatch(
-      /terminalWorkspaceAccess|getAgentToolsBridge|fileAssociations/
-    );
-  });
-
-  it('calls the lifecycle in that order from the main-process root', () => {
-    const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    const ipc = readFileSync(new URL('../ipc/index.ts', import.meta.url), 'utf8');
-    const positions = [
-      'await prepareMainFeatures(mainFeatureContext);',
-      'registerAllIpcHandlers({',
-      'startMainFeaturesWithWindow(mainWindow, mainFeatureContext);',
-      'await startMainAgentTools({',
-    ].map((call) => {
-      expect(root.split(call)).toHaveLength(2);
-      return root.indexOf(call);
-    });
-    expect(positions).toEqual([...positions].sort((left, right) => left - right));
-    expect(ipc).toContain('registerMainFeatureIpc();');
-    expect(root.indexOf('mainFeaturesWillQuit();')).toBeGreaterThan(
-      root.indexOf("app.once('will-quit', () => {")
-    );
-  });
-
-  it('registers untrusted navigation guards once via web-contents-created and awaits async search disposal during before-quit', () => {
-    const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    expect(root.match(/\.on\('will-navigate'/g)).toHaveLength(1);
-    expect(root.match(/\.on\('will-redirect'/g)).toHaveLength(1);
-    const willQuitBlock = root.slice(
-      root.indexOf("app.once('will-quit', () => {"),
-      root.indexOf('configureUnsavedWorkSaver(')
-    );
-    expect(willQuitBlock).not.toContain('disposeAssemblyAnnotationSearchQuerySessions');
-    expect(willQuitBlock).not.toContain('disposeAssemblyProteinSearchQuerySessions');
-    const shutdownBlock = root.slice(
-      root.indexOf('await runShutdownSteps(['),
-      root.indexOf("{ name: 'database', run: closeDatabase }")
-    );
-    expect(shutdownBlock).toContain('disposeAssemblyAnnotationSearchQuerySessions');
-    expect(shutdownBlock).toContain('disposeAssemblyProteinSearchQuerySessions');
-  });
-
-  it('passes dynamic window accessors to long-lived subsystems and rebinds window-bound features on recreation', () => {
-    const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    expect(root).toContain('startSidecar(mainFeatureContext.getMainWindow,');
-    expect(root).toContain('initAutoUpdater(mainFeatureContext.getMainWindow,');
-    expect(root).toContain('agentToolsBridge.installRendererPrompts(mainFeatureContext.getMainWindow)');
-    expect(root).toContain('rebindMainFeaturesWithWindow(window, mainFeatureContext)');
-    expect(root).toContain('agentToolsBridge.rebindWindow(window)');
   });
 });

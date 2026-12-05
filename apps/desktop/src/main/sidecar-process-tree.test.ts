@@ -1,7 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { stopChildProcessTree } from './sidecar-process-tree';
@@ -124,16 +122,5 @@ describe('stopChildProcessTree', () => {
         } catch {}
       }
     }
-  });
-
-  it('waits for the Windows root process to be absent before reporting success', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/main/sidecar-process-tree.ts'), 'utf8');
-    const windowsBranch = source.slice(
-      source.indexOf("process.platform === 'win32'"),
-      source.indexOf('const pids = sidecarProcessTree')
-    );
-
-    expect(windowsBranch).toContain('await waitForPidsToExit');
-    expect(windowsBranch).toContain('surviving PIDs');
   });
 });

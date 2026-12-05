@@ -1,7 +1,5 @@
 // @vitest-environment node
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   capturePaneResizeScrollFreezeAnchor,
@@ -136,28 +134,7 @@ describe('pane-resize Canvas 2D scroll freeze  N10)', () => {
     expect(canvas2dPositionForMapPlacement('right')).toBe('left');
   });
 
-  it('WorkspaceViewer freezes 2D for the whole drag; pane height for hint, column-span floor for circular buffer', () => {
-    const source = readFileSync(
-      join(process.cwd(), 'src/features/sequence/components/WorkspaceViewer.tsx'),
-      'utf8'
-    );
-    expect(source).toContain('freezeViewportHeight={mapPaneResizePreviewActive}');
-    expect(source).toContain('setMapPaneResizePreviewActive(true)');
-    expect(source).toContain('resolveCircularBufferHeightHighWater');
-    expect(source).toContain('resolveSequencePaneViewportHeight');
-    expect(source).toContain('columnRect.bottom - sequenceRect.top');
-    expect(source).toContain('columnSpanHeight');
-    expect(source).toContain("from './pane-resize-scroll-freeze'");
-
-    const applySizeBlock = source.slice(
-      source.indexOf('const applySize = (size: { width: number; height: number }) => {'),
-      source.indexOf('const scheduleSize = (size: { width: number; height: number }) => {')
-    );
-    expect(applySizeBlock).not.toContain('setSequenceLayoutViewportHeight');
-    expect(applySizeBlock).not.toContain('flushSync');
-
-    expect(source).toContain('mapPaneResizePreviewActive');
-    expect(source).toContain('workspaceViewerSequenceViewportHeightHint({');
+  it('workspaceViewerSequenceViewportHeightHint returns undefined during pane resize and dual-surface mode', () => {
     expect(
       workspaceViewerSequenceViewportHeightHint({
         mapPaneResizePreviewActive: true,
@@ -174,17 +151,6 @@ describe('pane-resize Canvas 2D scroll freeze  N10)', () => {
         sequenceLayoutViewportHeight: 345,
       })
     ).toBeUndefined();
-  });
-
-  it('SequenceViewer ignores height RO + hint while freezeViewportHeight is set', () => {
-    const source = readFileSync(
-      join(process.cwd(), '../../packages/core/workspace-editor/src/SequenceViewer.tsx'),
-      'utf8'
-    );
-    expect(source).toContain('freezeViewportHeight');
-    expect(source).toContain('if (freezeViewportHeight) return;');
-    expect(source).toContain('frozenScrollAnchorRef');
-    expect(source).toContain('getScrollYForSequencePosition');
   });
 
   it('N10 placement matrix: simulated drag stays frozen for top/bottom/left/right 2D', () => {

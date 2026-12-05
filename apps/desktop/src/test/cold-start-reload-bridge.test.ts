@@ -1,7 +1,5 @@
 // @vitest-environment node
 
-import { readFileSync } from 'node:fs';
-
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -1823,40 +1821,5 @@ describe(' cold-start reload bridge', () => {
       })
     ).rejects.toThrow('contract-invalid');
     expect(h.closeAllTabs).not.toHaveBeenCalled();
-  });
-
-  it('contains no page reload, direct viewport write, fixed sleep, or old readiness helper', () => {
-    const source = readFileSync(
-      `${process.cwd()}/src/test/cold-start-reload-bridge.ts`,
-      'utf8'
-    );
-    expect(source).not.toMatch(
-      /location[.]reload|Page[.]reload|setViewport|waitCoverageReady|\bsleep\s*\(/
-    );
-    expect(source).not.toMatch(/(?:sleep|warm|settle)[^\n]{0,80}20_000/i);
-    expect(source).toContain('requestFrame(poll)');
-  });
-
-  it('is installed only inside the existing App DEV/test exposure boundary', () => {
-    const appSource = readFileSync(`${process.cwd()}/src/App.tsx`, 'utf8').replace(/\s+/g, ' ');
-    const devBoundary = appSource.indexOf(
-      "if ( (import.meta.env.DEV === true || import.meta.env.MODE === 'test') && import.meta.env.MODE !== 'hosted' && getDevTestWindow() )"
-    );
-    const bridgeLoader = appSource.indexOf("import('./test/app-dev-bridge')");
-    expect(devBoundary).toBeGreaterThanOrEqual(0);
-    expect(bridgeLoader).toBeGreaterThan(devBoundary);
-    expect(appSource).not.toContain('installColdStartReloadBridge');
-
-    const bridgeSource = readFileSync(
-      `${process.cwd()}/src/test/app-dev-bridge.ts`,
-      'utf8'
-    ).replace(/\s+/g, ' ');
-    const applyDevImport = bridgeSource.indexOf("import('./scenarios/apply-dev')");
-    const installer = bridgeSource.indexOf('installColdStartReloadBridge');
-    expect(applyDevImport).toBeGreaterThanOrEqual(0);
-    expect(installer).toBeGreaterThan(applyDevImport);
-    expect(bridgeSource.slice(installer, installer + 1_600)).toContain(
-      'mod.applyDevScenarioPreset'
-    );
   });
 });

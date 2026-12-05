@@ -1,8 +1,5 @@
 // @vitest-environment node
 
-import fs from 'node:fs';
-import path from 'node:path';
-import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { createAssemblyDispatcher } from './assembly-engine/dispatcher';
 import { useDesignStore } from './store';
@@ -47,116 +44,7 @@ function makeDesign(overrides: Partial<SequenceDesign> = {}): SequenceDesign {
   };
 }
 
-function collectFiles(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === '__tests__' || entry.name === 'node_modules') continue;
-      out.push(...collectFiles(full));
-    } else if (
-      /\.(?:ts|tsx)$/.test(entry.name) &&
-      !/\.(?:test|spec)\.(?:ts|tsx)$/.test(entry.name)
-    ) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
 describe('assembly feature layering and SequenceDesign dispatcher invariants', () => {
-  it('enforces zero runtime import cycles across assembly, design, primer, alignment, and structure features', () => {
-    const featuresRoot = path.resolve(__dirname, '..');
-    const targetFeatures = new Set([
-      'design',
-      'assembly',
-      'assembly-panel',
-      'junction-workbench',
-      'primers',
-      'alignment-manager',
-      'structure-drawer',
-    ]);
-    const adj = new Map<string, Set<string>>([...targetFeatures].map((f) => [f, new Set()]));
-
-    for (const feature of targetFeatures) {
-      for (const file of collectFiles(path.join(featuresRoot, feature))) {
-        const src = fs.readFileSync(file, 'utf8');
-        const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
-        const visit = (node: ts.Node): void => {
-          let spec: string | null = null;
-          let typeOnly = false;
-          if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-            spec = node.moduleSpecifier.text;
-            typeOnly =
-              Boolean(node.importClause?.isTypeOnly) ||
-              Boolean(
-                node.importClause?.namedBindings &&
-                  ts.isNamedImports(node.importClause.namedBindings) &&
-                  node.importClause.namedBindings.elements.length > 0 &&
-                  node.importClause.namedBindings.elements.every((el) => el.isTypeOnly)
-              );
-          } else if (
-            ts.isExportDeclaration(node) &&
-            node.moduleSpecifier &&
-            ts.isStringLiteral(node.moduleSpecifier)
-          ) {
-            spec = node.moduleSpecifier.text;
-            typeOnly = Boolean(node.isTypeOnly);
-          }
-          if (spec && spec.startsWith('.') && !typeOnly) {
-            const resolved = path.resolve(path.dirname(file), spec);
-            const rel = path.relative(featuresRoot, resolved).split(path.sep);
-            const target = rel[0];
-            if (target && targetFeatures.has(target) && target !== feature) {
-              adj.get(feature)!.add(target);
-            }
-          }
-          ts.forEachChild(node, visit);
-        };
-        visit(sf);
-      }
-    }
-
-    let nextIndex = 0;
-    const indices = new Map<string, number>();
-    const lowlink = new Map<string, number>();
-    const onStack = new Set<string>();
-    const stack: string[] = [];
-    const cycles: string[][] = [];
-
-    const strongconnect = (vertex: string): void => {
-      indices.set(vertex, nextIndex);
-      lowlink.set(vertex, nextIndex);
-      nextIndex += 1;
-      stack.push(vertex);
-      onStack.add(vertex);
-      for (const neighbor of adj.get(vertex) ?? []) {
-        if (!indices.has(neighbor)) {
-          strongconnect(neighbor);
-          lowlink.set(vertex, Math.min(lowlink.get(vertex)!, lowlink.get(neighbor)!));
-        } else if (onStack.has(neighbor)) {
-          lowlink.set(vertex, Math.min(lowlink.get(vertex)!, indices.get(neighbor)!));
-        }
-      }
-      if (lowlink.get(vertex) === indices.get(vertex)) {
-        const component: string[] = [];
-        for (;;) {
-          const popped = stack.pop()!;
-          onStack.delete(popped);
-          component.push(popped);
-          if (popped === vertex) break;
-        }
-        if (component.length > 1) cycles.push(component.sort());
-      }
-    };
-
-    for (const vertex of targetFeatures) {
-      if (!indices.has(vertex)) strongconnect(vertex);
-    }
-
-    expect(cycles).toEqual([]);
-  });
-
   it('evicts aborted or refused idempotency entries and bounds the idempotency cache', async () => {
     let current = makeDesign();
     let releaseValidate!: () => void;

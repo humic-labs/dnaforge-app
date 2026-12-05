@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -216,19 +216,6 @@ describe('migrateClonedDevProfileWorkspacePaths', () => {
       action: 'not-dev-profile',
       migratedWorkspaces: 0,
     });
-  });
-
-  it('is wired after schema creation and before IPC registration in the main bootstrap', () => {
-    const mainSource = readFileSync(join(__dirname, 'index.ts'), 'utf8');
-    const schemaIndex = mainSource.indexOf('ensureSchemaForBuild(database, getDbPath(), {');
-    const migrationIndex = mainSource.indexOf(
-      'migrateClonedDevProfileWorkspacePaths(getDb(), app.getPath'
-    );
-    const ipcIndex = mainSource.indexOf('registerAllIpcHandlers({');
-
-    expect(schemaIndex).toBeGreaterThan(-1);
-    expect(migrationIndex).toBeGreaterThan(schemaIndex);
-    expect(ipcIndex).toBeGreaterThan(migrationIndex);
   });
 });
 

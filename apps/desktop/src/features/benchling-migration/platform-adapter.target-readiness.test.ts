@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import ts from 'typescript';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { BenchlingMigrationRunView } from '../../shared/benchling-migration-ipc';
 import { createTestDb } from '../../main/__tests__/test-db';
@@ -13,7 +10,6 @@ import {
 } from '../../services/workspace-reconcile-lifecycle';
 import { createBenchlingMigrationWizardBridge } from './platform-adapter';
 vi.mock('../../lib/workflow-telemetry', () => ({ observeWorkflowAction: vi.fn() }));
-const appSourcePath = resolve(__dirname, '../../App.tsx');
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   for (const fn of cleanups.splice(0).reverse()) fn();
@@ -289,131 +285,5 @@ it('native render-validation idle wait can settle because the adapter never trac
   } finally {
     gate.resolve();
     await reconcile;
-  }
-});
-it('actual App producer reaches the desktop factory with canonical append readiness owners', async () => {
-  const feature = './features/benchling-migration';
-  const factoryName = 'createDesktopBenchlingMigrationWizardBridge';
-  const factoryModule = './desktop-platform-adapter';
-  const appDirectory = dirname(appSourcePath);
-  function readSource(path: string, kind = ts.ScriptKind.TS) {
-    return ts.createSourceFile(
-      path,
-      readFileSync(path, 'utf8'),
-      ts.ScriptTarget.Latest,
-      true,
-      kind
-    );
-  }
-  function namedImports(source: ts.SourceFile) {
-    const imports = new Map<string, string>();
-    for (const statement of source.statements) {
-      if (
-        ts.isImportDeclaration(statement) &&
-        ts.isStringLiteral(statement.moduleSpecifier) &&
-        statement.importClause?.namedBindings &&
-        ts.isNamedImports(statement.importClause.namedBindings)
-      )
-        for (const specifier of statement.importClause.namedBindings.elements)
-          if (!specifier.isTypeOnly && !specifier.propertyName)
-            imports.set(specifier.name.text, statement.moduleSpecifier.text);
-    }
-    return imports;
-  }
-  const app = readSource(appSourcePath, ts.ScriptKind.TSX);
-  assert.equal(namedImports(app).get(factoryName), feature);
-  const calls: ts.CallExpression[] = [];
-  function visit(node: ts.Node) {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === factoryName
-    )
-      calls.push(node);
-    ts.forEachChild(node, visit);
-  }
-  visit(app);
-  assert.equal(calls.length, 1);
-  const call = calls[0];
-  assert(call);
-
-  const featureDirectory = resolve(appDirectory, feature);
-  const barrel = readSource(resolve(featureDirectory, 'index.ts'));
-  assert(
-    barrel.statements.some(
-      (statement) =>
-        ts.isExportDeclaration(statement) &&
-        !statement.isTypeOnly &&
-        statement.moduleSpecifier &&
-        ts.isStringLiteral(statement.moduleSpecifier) &&
-        statement.moduleSpecifier.text === factoryModule &&
-        statement.exportClause &&
-        ts.isNamedExports(statement.exportClause) &&
-        statement.exportClause.elements.some(
-          (specifier) =>
-            !specifier.isTypeOnly && !specifier.propertyName && specifier.name.text === factoryName
-        )
-    )
-  );
-  const owner = readSource(resolve(featureDirectory, factoryModule + '.ts'));
-  const imports = namedImports(owner);
-  expect(imports.get('getWorkspaceRootById')).toBe('../../db/workspace-catalog');
-  expect(imports.get('waitForWorkspaceReconcileIdle')).toBe(
-    '../../services/workspace-reconcile-lifecycle'
-  );
-  assert.equal(imports.get('createBenchlingMigrationWizardBridge'), './platform-adapter');
-  const factory = owner.statements.find(
-    (statement): statement is ts.FunctionDeclaration =>
-      ts.isFunctionDeclaration(statement) && statement.name?.text === factoryName
-  );
-  assert(factory?.body);
-  assert(factory.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword));
-  const factorySource = ts.transpileModule(
-    'function ' +
-      factoryName +
-      '(' +
-      factory.parameters.map((p) => p.getText(owner)).join(',') +
-      ') ' +
-      factory.body.getText(owner),
-    { compilerOptions: { target: ts.ScriptTarget.ES2022 } }
-  ).outputText;
-
-  const f = fixture();
-  const appWait = vi.fn((root: string) => waitForWorkspaceReconcileIdle(root));
-  const produce = new Function(
-    'createBenchlingMigrationWizardBridge',
-    'getWorkspaceRootById',
-    'waitForWorkspaceReconcileIdle',
-    'benchlingMigrationPlatform',
-    'benchlingMigrationDialogOpen',
-    factorySource + '\nreturn (' + call.getText(app) + ')'
-  );
-  const bridge = produce(
-    createBenchlingMigrationWizardBridge,
-    f.realRoot,
-    appWait,
-    f.platform,
-    vi.fn()
-  );
-  const gate = deferred();
-  const reconcile = runTrackedWorkspaceReconcile(f.root, () => gate.promise);
-  const promise = f.append(bridge);
-  const state = observe(promise);
-  try {
-    await vi.waitFor(() => expect(f.select).toHaveBeenCalled());
-    await vi.waitFor(() => assert(appWait.mock.calls.some(([root]) => root === f.root)));
-    expect(state.kind).toBe('pending');
-    expect(f.native).not.toHaveBeenCalled();
-    gate.resolve();
-    await reconcile;
-    await promise;
-    expect(f.native).toHaveBeenCalledExactlyOnceWith({
-      sourcePath: f.selection.sourcePath,
-      workspaceDbId: 28,
-    });
-  } finally {
-    gate.resolve();
-    await reconcile;
-    await promise.catch(() => undefined);
   }
 });

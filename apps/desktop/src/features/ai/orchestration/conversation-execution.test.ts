@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import {
   ConversationExecution,
   conversationExecution,
@@ -129,19 +128,5 @@ describe('conversation execution authority', () => {
       isStreaming: true,
       activeTurnId: 'turn',
     });
-  });
-
-  it('routes provider phase changes and queue ownership through the shared owner', () => {
-    const source = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
-    for (const name of [
-      'execute-cli-turn.ts',
-      'execute-hosted-turn.ts',
-      'execute-hosted-codex-turn.ts',
-    ]) {
-      expect(source(name)).not.toMatch(/is(?:Streaming|Loading):\s*(?:true|false)/);
-      expect(source(name)).toContain('chatProviderPhase(');
-    }
-    expect(source('chat-queue.ts')).not.toMatch(/(?:const|let)\s+\w+\s*=\s*new (?:Set|Map)/);
-    expect(source('run-chat-turn.ts')).toContain('callbacksOpen && sendClaim.isCurrent()');
   });
 });

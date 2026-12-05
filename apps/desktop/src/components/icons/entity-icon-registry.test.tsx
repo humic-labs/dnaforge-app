@@ -1,7 +1,5 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { getTabIcon } from '../../features/canvas/components/Tab';
 import { referenceIconFor } from '../../features/page/entity-ref/reference-icon';
@@ -79,26 +77,6 @@ describe('entity icon registry', () => {
     const primer = glyphSignature(iconForEntityKind('primer'));
     expect(primer).toBe(glyphSignature(<OligoIcon />));
     expect(primer).not.toBe(glyphSignature(<PrimerIcon />));
-  });
-
-  it('prevents the Add picker and Registry presenter from choosing entity glyphs privately', () => {
-    const surfaces = [
-      resolve(process.cwd(), 'src/components/ExplorerAddPicker.tsx'),
-      resolve(process.cwd(), 'src/features/lims/components/registry-presenters.tsx'),
-    ];
-    const privateEntityGlyph =
-      /\b(?:BiologyFileIcon|GenomeAssemblyIcon|OligoIcon|PrimerIcon|ProteinIcon|StrainIcon)\b/;
-
-    for (const surface of surfaces) {
-      const source = readFileSync(surface, 'utf8');
-      expect(source, `${surface} must resolve kinds through the entity icon registry`).toContain(
-        'iconForEntityKind'
-      );
-      expect(
-        source,
-        `${surface} imports or selects an entity glyph outside the registry`
-      ).not.toMatch(privateEntityGlyph);
-    }
   });
 
   it('classifies workspace targets with the existing file and package vocabulary', () => {

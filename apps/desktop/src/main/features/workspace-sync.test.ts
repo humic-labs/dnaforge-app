@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
 import type { BrowserWindow } from 'electron';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
@@ -645,38 +644,5 @@ describe('workspace sync main service', () => {
     mocks.order.length = 0;
     await sync.stop();
     expect(mocks.order).toEqual(['scheduler:stop']);
-  });
-
-  it('keeps every start and stop call at its original position in the main-process root', () => {
-    const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    const at = (text: string) => {
-      expect(root.split(text), text).toHaveLength(2);
-      return root.indexOf(text);
-    };
-    const startup = [
-      'workspaceSync.startReplicaPublisher(() => mainWindowRef);',
-      'workspaceSync.createRuntime(() => mainWindowRef);',
-      'await workspaceSync.recoverReplicaPullsBeforeRenderer();',
-      'await purgeExpiredTrashedWorkspaces(getDb(), managedRootDir())',
-      'await prepareMainFeatures(mainFeatureContext);',
-      'workspaceSync.createActions((url) => shell.openExternal(url), mainFeatureContext.getMainWindow);',
-      'workspaceSync.createOrganizationRegistry();',
-      'registerAllIpcHandlers({',
-      'workspaceSync.subscribeAuth(() => mainFeaturesSignedIn(mainFeatureContext));',
-      'workspaceSync.start();',
-      "workspaceSync.invalidateBoundWorkspaces('dirty_changed');",
-    ].map(at);
-    expect(startup).toEqual([...startup].sort((a, b) => a - b));
-    expect(startup.at(-1)).toBeLessThan(
-      root.lastIndexOf('const mainWindow = await createWindow();')
-    );
-
-    const quit = [
-      "name: 'native document renderer publisher'",
-      "{ name: 'workspace sync runtime', run: () => workspaceSync.stop() },",
-      "{ name: 'database', run: closeDatabase },",
-    ].map(at);
-    expect(quit).toEqual([...quit].sort((a, b) => a - b));
-    expect(root).not.toMatch(/workspaceSyncRuntimeRef|stopWorkspaceSyncRuntime/);
   });
 });

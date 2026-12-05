@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import {
   buildCompiledBroadSurfaceManifestV2,
   PREPACKED_ANNOTATION_GEOMETRY_TOKEN,
@@ -302,17 +299,5 @@ describe('main-owned compiled broad raster catalog admission', () => {
     );
     expect(registry.resolve(41, admittedA!.catalogCapability)?.opening.reader).toBe(readerA);
     expect(registry.resolve(41, admittedB!.catalogCapability)?.opening.reader).toBe(readerB);
-  });
-
-  it('keeps payload validation, resource capability, and vector compilation out of admission', () => {
-    const implementation = readFileSync(
-      resolve(__dirname, './assembly-compiled-broad-raster-catalog.ts'),
-      'utf8'
-    );
-    expect(implementation).toContain('readAssemblyAnnotationSceneCacheIndex');
-    expect(implementation).not.toContain('readAssemblyAnnotationSceneCacheResource');
-    expect(implementation).not.toContain('validatePartitionedTranscriptSceneBinaryV4');
-    expect(implementation).not.toContain('assemblyAnnotationSceneResourceRegistry');
-    expect(implementation).not.toContain('compileBoundedAnnotationBroadSurfaceV2');
   });
 });

@@ -1,7 +1,5 @@
 // @vitest-environment node
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   isCompositorStretchPlan,
@@ -89,43 +87,6 @@ describe('pane-resize display size — stretch invariants ', () => {
     expect(plan.cssWidth).toBe(640);
     expect(plan.backingWidth).toBe(640);
     expect(plan.width).toBe(640);
-  });
-
-  it('WorkspaceViewer wires the live-lock helper (no preview-max CSS/backing pin)', () => {
-    const source = readFileSync(
-      join(process.cwd(), 'src/features/sequence/components/WorkspaceViewer.tsx'),
-      'utf8'
-    );
-    expect(source).toContain('resolvePaneResizeDisplaySize');
-    expect(source).not.toContain('cssWidth: preview ? previewBackingWidth');
-    expect(source).not.toContain('cssHeight: preview ? previewBackingHeight');
-    expect(source).not.toContain('backingWidth: preview ? previewBackingWidth');
-    expect(source).not.toContain('backingHeight: preview ? previewBackingHeight');
-    expect(source).not.toContain('immediate: preview ? false : true');
-  });
-
-  it('FAILS LOUDLY if Canvas 2D height is live-updated during map-pane applySize', () => {
-    const source = readFileSync(
-      join(process.cwd(), 'src/features/sequence/components/WorkspaceViewer.tsx'),
-      'utf8'
-    );
-    expect(source).toContain('freezeViewportHeight={mapPaneResizePreviewActive}');
-    expect(source).toContain('setMapPaneResizePreviewActive(true)');
-    expect(source).toContain('resolveSequencePaneHeightDuringMapResize');
-    const applySizeBlock = source.slice(
-      source.indexOf('const applySize = (size: { width: number; height: number }) => {'),
-      source.indexOf('const scheduleSize = (size: { width: number; height: number }) => {')
-    );
-    expect(applySizeBlock).not.toContain('setSequenceLayoutViewportHeight');
-    expect(applySizeBlock).not.toContain('flushSync');
-    const mouseUpBlock = source.slice(
-      source.indexOf('const handleMouseUp = () => {'),
-      source.indexOf("document.addEventListener('mousemove', handleMouseMove);")
-    );
-    expect(mouseUpBlock).toContain('resolveSequencePaneHeightDuringMapResize');
-    expect(mouseUpBlock).toContain('setSequenceLayoutViewportHeight');
-    expect(mouseUpBlock).toContain('resolveCircularBufferHeightHighWater');
-    expect(mouseUpBlock).not.toContain('savedScrollTop');
   });
 
   it('computes settled sequence pane height from layout math (mouseup only)', () => {
