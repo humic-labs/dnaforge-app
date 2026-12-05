@@ -314,11 +314,12 @@ function removeLegacyReferenceLibraryTabs(state: CanvasState): CanvasState {
 }
 
 function createDesignTabFromAssemblyTab(tab: LegacyAssemblyPanelTab): Tab {
+  const rawLabel = typeof tab.label === 'string' ? tab.label : '';
   return {
     id: `${tab.id}-design`,
     type: 'design',
     entityId: tab.entityId,
-    label: tab.label.replace(/^Assembly:\s*/i, '') || 'Design',
+    label: rawLabel.replace(/^Assembly:\s*/i, '') || 'Design',
     viewState: tab.viewState,
   };
 }
@@ -515,7 +516,7 @@ function repairLegacySequenceTabs(state: CanvasState): CanvasState {
           ? [normalizeSequenceTab(tab)]
           : [];
       }
-      if (tab.entityId.startsWith('assembly:')) {
+      if (typeof tab.entityId === 'string' && tab.entityId.startsWith('assembly:')) {
         return [
           {
             ...normalizeSequenceTab(tab),
@@ -540,6 +541,27 @@ function repairLegacySequenceTabs(state: CanvasState): CanvasState {
   return repairLayoutForPanels({ ...state, panels });
 }
 
+function normalizePersistedPanel(panelId: string, rawPanel: unknown): PanelState {
+  const panel =
+    rawPanel && typeof rawPanel === 'object' && !Array.isArray(rawPanel)
+      ? (rawPanel as Partial<PanelState>)
+      : {};
+  const rawTabs = Array.isArray(panel.tabs) ? panel.tabs : [];
+  const tabs = rawTabs.filter(
+    (tab): tab is Tab => Boolean(tab) && typeof tab === 'object' && !Array.isArray(tab)
+  );
+  const activeTabId =
+    typeof panel.activeTabId === 'string' && tabs.some((tab) => tab.id === panel.activeTabId)
+      ? panel.activeTabId
+      : (tabs[0]?.id ?? null);
+  return {
+    ...panel,
+    id: panelId,
+    tabs,
+    activeTabId,
+  };
+}
+
 export function migratePersistedCanvasState(persistedState: unknown, version: number): CanvasState {
   if (version < 1) {
     return createDefaultState();
@@ -549,14 +571,26 @@ export function migratePersistedCanvasState(persistedState: unknown, version: nu
   if (
     !state ||
     typeof state !== 'object' ||
+    Array.isArray(state) ||
     !state.panels ||
     typeof state.panels !== 'object' ||
+    Array.isArray(state.panels) ||
     !state.layout ||
-    typeof state.layout !== 'object'
+    typeof state.layout !== 'object' ||
+    Array.isArray(state.layout)
   ) {
     debugWarn('[Canvas] Invalid persisted state structure, resetting');
     return createDefaultState();
   }
+
+  const normalizedPanels: Record<string, PanelState> = {};
+  for (const [panelId, panel] of Object.entries(state.panels as Record<string, unknown>)) {
+    normalizedPanels[panelId] = normalizePersistedPanel(panelId, panel);
+  }
+  const normalizedState: CanvasState = {
+    ...(persistedState as CanvasState),
+    panels: normalizedPanels,
+  };
 
   if (version >= 2) {
     return withRecentlyClosedDefault(
@@ -564,7 +598,7 @@ export function migratePersistedCanvasState(persistedState: unknown, version: nu
         removeLegacyReferenceLibraryTabs(
           repairLegacyChatConversationTabs(
             repairLegacySequenceTabs(
-              dropUnrenderableTabs(repairLayoutForPanels(persistedState as CanvasState))
+              dropUnrenderableTabs(repairLayoutForPanels(normalizedState))
             )
           )
         )
@@ -572,7 +606,7 @@ export function migratePersistedCanvasState(persistedState: unknown, version: nu
     );
   }
 
-  const legacyState = persistedState as PersistedCanvasState;
+  const legacyState = dropUnrenderableTabs(normalizedState) as unknown as PersistedCanvasState;
   const panels: Record<string, PanelState> = {};
 
   for (const [panelId, panel] of Object.entries(legacyState.panels)) {
@@ -600,11 +634,13 @@ export function migratePersistedCanvasState(persistedState: unknown, version: nu
   }
 
   return withRecentlyClosedDefault(
-    repairLegacyChatConversationTabs(
-      repairLayoutForPanels({
-        ...legacyState,
-        panels,
-      })
+    repairArtifactDocumentTabs(
+      repairLegacyChatConversationTabs(
+        repairLayoutForPanels({
+          ...legacyState,
+          panels,
+        })
+      )
     )
   );
 }
@@ -1480,6 +1516,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
         set((state) => {
           const panel = state.panels[panelId];
           if (!panel) return state;
+          if (!panel.tabs.some((t) => t.id === keepTabId)) return state;
 
           const newTabs = panel.tabs.filter((t) => t.id === keepTabId);
           const removedEntries = panel.tabs
