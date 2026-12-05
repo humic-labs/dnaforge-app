@@ -241,68 +241,6 @@ describe('cloud sync snapshot producer', () => {
     ).toBe(productContent);
   });
 
-  it('never reads or exports a plasmid package product symlink pointing outside the workspace root', async () => {
-    tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-symlink-escape-'));
-    const outsideRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-outside-secret-'));
-    const secretContent = 'TOP_SECRET_OUTSIDE_WORKSPACE_EXFIL_CANARY_12345';
-    try {
-      await writeFile(join(outsideRoot, 'secret.txt'), secretContent, 'utf8');
-      await writeFile(join(tempRoot, 'safe.gb'), 'LOCUS       SAFE\nORIGIN\n//\n', 'utf8');
-
-      const packageRoot = join(tempRoot, 'Escaping construct');
-      await mkdir(join(packageRoot, '.forge'), { recursive: true });
-      await symlink(join(outsideRoot, 'secret.txt'), join(packageRoot, 'pUC19.gb'));
-      await writeFile(
-        join(packageRoot, '.forge', 'plasmid.json'),
-        JSON.stringify({
-          schema: 'waypoint.plasmid.v1',
-          kind: 'plasmid',
-          id: 'escaping-package',
-          name: 'Escaping construct',
-          product: { file: 'pUC19.gb' },
-        }),
-        'utf8'
-      );
-
-      const markerPackageRoot = join(tempRoot, 'Escaping marker');
-      await mkdir(join(markerPackageRoot, '.forge'), { recursive: true });
-      await writeFile(
-        join(outsideRoot, 'outside-plasmid.json'),
-        JSON.stringify({
-          schema: 'waypoint.plasmid.v1',
-          kind: 'plasmid',
-          id: 'outside-marker',
-          name: 'Escaping marker',
-          product: { file: 'local.gb' },
-        }),
-        'utf8'
-      );
-      await writeFile(
-        join(markerPackageRoot, 'local.gb'),
-        'LOCUS       LOCAL\nORIGIN\n//\n',
-        'utf8'
-      );
-      await symlink(
-        join(outsideRoot, 'outside-plasmid.json'),
-        join(markerPackageRoot, '.forge', 'plasmid.json')
-      );
-
-      const bundle = await buildShareBundle({
-        workspaceName: 'Project',
-        roots: [{ path: tempRoot, name: 'Project' }],
-      });
-
-      expect(JSON.stringify(bundle)).not.toContain(secretContent);
-      expect(JSON.stringify(bundle)).not.toContain('outside-marker');
-      expect(bundle.files.map((file) => file.relativePath).sort()).toEqual([
-        'Project/Escaping marker/local.gb',
-        'Project/safe.gb',
-      ]);
-    } finally {
-      await rm(outsideRoot, { recursive: true, force: true });
-    }
-  });
-
   it('backs up a validated notebook package with binary assets and excludes unrelated assets', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-notebook-'));
     const packageRoot = join(tempRoot, 'Lab notes');

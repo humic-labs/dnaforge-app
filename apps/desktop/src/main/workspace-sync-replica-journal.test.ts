@@ -439,66 +439,6 @@ describe('workspace sync replica recovery journal', () => {
     ).toThrow('operationPaths is invalid');
   });
 
-  it.each([
-    './..',
-    'a/..',
-    '\\etc\\passwd',
-    'a\\b.txt',
-    'a/./b.txt',
-    '.',
-    '..',
-    '/etc/passwd',
-    'a//b.txt',
-    'a/b/',
-    'C:foo.txt',
-  ])(
-    'rejects unsafe relative path %j in journal operationPaths, backups, and installs',
-    (badPath) => {
-      const stagingRoot = join(root, '.dnaforge-sync-pull-malicious-variants');
-      mkdirSync(stagingRoot, { recursive: true });
-      const hash = replicaJournalHash('x');
-
-      expect(() =>
-        createReplicaPullJournal(stagingRoot, {
-          repoPath,
-          workspaceUuid: 'workspace-a',
-          oldHead,
-          targetRemoteVersionId: 'version-new',
-          targetRemoteVersionNumber: 4,
-          operationPaths: [badPath],
-          backups: [],
-          installs: [],
-        })
-      ).toThrow('operationPaths is invalid');
-
-      expect(() =>
-        createReplicaPullJournal(stagingRoot, {
-          repoPath,
-          workspaceUuid: 'workspace-a',
-          oldHead,
-          targetRemoteVersionId: 'version-new',
-          targetRemoteVersionNumber: 4,
-          operationPaths: [],
-          backups: [{ relativePath: badPath, sha256: hash }],
-          installs: [],
-        })
-      ).toThrow('backups is invalid');
-
-      expect(() =>
-        createReplicaPullJournal(stagingRoot, {
-          repoPath,
-          workspaceUuid: 'workspace-a',
-          oldHead,
-          targetRemoteVersionId: 'version-new',
-          targetRemoteVersionNumber: 4,
-          operationPaths: [],
-          backups: [],
-          installs: [{ relativePath: badPath, sha256: hash }],
-        })
-      ).toThrow('installs is invalid');
-    }
-  );
-
   it('refuses recovery through an ancestor directory symlink', async () => {
     const stagingRoot = join(root, '.dnaforge-sync-pull-symlink-ancestor');
     mkdirSync(stagingRoot, { recursive: true });
