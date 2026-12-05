@@ -1,3 +1,4 @@
+import { runWorkerRequest } from '../worker-request';
 import type { DedicatedWorkerLikeV1 } from './process-worker';
 import type { SourceAnnotationAliasesV1 } from '@waypoint/genome-renderer/pure';
 import type { SearchJobPairV1 } from './assembly-search-chromosome-pool';
@@ -73,47 +74,29 @@ function runWorker<T>(
   name: string,
   exitTiming: 'early' | 'before completion'
 ): Promise<T> {
-  const worker = options.createWorker();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (settle: () => void) => {
-      if (settled) return;
-      settled = true;
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      options.signal?.removeEventListener('abort', onAbort);
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(settle);
-    };
-    const onError = (error: Error) => finish(() => reject(error));
-    const onExit = (code: number) =>
-      onError(new Error(`${name} worker exited ${exitTiming} (code ${code}).`));
-    const onAbort = () => onError(abortError());
-    const onMessage = (message: ExpandedAnnotationSceneWorkerResponse) => {
-      if (isResult(message)) {
-        const value = message.result;
-        finish(() => resolve(value));
-      } else if (message?.type === 'error') {
-        onError(structuredWorkerError(message.error));
-      } else if (
-        message?.type === 'search-progress' &&
-        (request.type === 'compile-search' || request.type === 'compile-searches')
-      ) {
-        options.onAnnotationSearchProgress?.(message.progress);
-      } else {
-        onError(new Error(`${name} worker sent an invalid response.`));
-      }
-    };
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
-    options.signal?.addEventListener('abort', onAbort, { once: true });
-    if (options.signal?.aborted) onAbort();
-    else worker.postMessage(request);
-  });
+  return runWorkerRequest<ExpandedAnnotationSceneWorkerResponse, T>(
+    options.createWorker(),
+    request,
+    {
+      cancellation: { signal: options.signal, error: abortError },
+      exitError: (code) => new Error(`${name} worker exited ${exitTiming} (code ${code}).`),
+      reply(message) {
+        if (isResult(message)) {
+          return { value: message.result };
+        } else if (message?.type === 'error') {
+          return { error: structuredWorkerError(message.error) };
+        } else if (
+          message?.type === 'search-progress' &&
+          (request.type === 'compile-search' || request.type === 'compile-searches')
+        ) {
+          options.onAnnotationSearchProgress?.(message.progress);
+          return undefined;
+        } else {
+          return { error: new Error(`${name} worker sent an invalid response.`) };
+        }
+      },
+    }
+  );
 }
 
 export function runRetainedSourceAnnotationAliasesWorkerV1(

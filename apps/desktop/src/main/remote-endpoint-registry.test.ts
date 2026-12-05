@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import {
   findRemoteEndpointProfileById,
   findRemoteEndpointProfileByTarget,
@@ -11,12 +11,10 @@ import {
   recordRemoteEndpointSuccess,
   saveRemoteEndpointProfile,
 } from './remote-endpoint-registry';
-import { ensureSchema } from './schema';
 
 describe('remote endpoint profile registry', () => {
   it('saves a never-connected host without inventing connection history and preserves it after a failed login', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const profile = saveRemoteEndpointProfile(
       db,
       { target: 'lab-hpc', displayName: 'Lab cluster' },
@@ -41,8 +39,7 @@ describe('remote endpoint profile registry', () => {
     ).toThrow();
   });
   it('renames only the selected profile while preserving its trusted identity and connection history', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     for (const target of ['lab-hpc', 'other-hpc']) {
       recordRemoteEndpointSuccess(db, {
         endpointId: target + '-id',
@@ -74,8 +71,7 @@ describe('remote endpoint profile registry', () => {
   });
 
   it('forgets only the requested recent profile and does not recreate a missing one', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     for (const target of ['lab-hpc', 'other-hpc']) {
       recordRemoteEndpointSuccess(db, {
         endpointId: target + '-id',
@@ -94,8 +90,7 @@ describe('remote endpoint profile registry', () => {
   });
 
   it('persists only secret-free endpoint metadata after a successful connection', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     recordRemoteEndpointSuccess(
       db,
       {
@@ -126,8 +121,7 @@ describe('remote endpoint profile registry', () => {
   });
 
   it('records a sanitized failure only for an already trusted profile', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     recordRemoteEndpointFailure(db, 'unknown', {
       code: 'host-unreachable',
       message: 'Endpoint unavailable.',
@@ -153,8 +147,7 @@ describe('remote endpoint profile registry', () => {
   });
 
   it('does not rotate a trusted target identity when a stale locator reconnects', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     recordRemoteEndpointSuccess(db, {
       endpointId: 'endpoint-current',
       displayName: 'Lab HPC',

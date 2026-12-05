@@ -1,3 +1,4 @@
+import { isUnknownRecord as record } from '../shared/unknown-record';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
@@ -667,8 +668,4 @@ export function applyRecordFieldGraphChangeInsideTx(
   if (!db.inTransaction) throw new Error('Record graph edit requires a transaction.');
   for (const effect of input.delta.catalog) applyCatalogGraphEffectInsideTx(db, input, effect);
   for (const effect of input.delta.lims) applyRegistryGraphEffectInsideTx(db, input, effect);
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

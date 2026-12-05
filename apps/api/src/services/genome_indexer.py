@@ -245,7 +245,7 @@ def is_index_stale(gff_gz_path: Path, current_schema: int) -> bool:
     return cached < current_schema
 
 
-_SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_SAFE_NAME = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 
 
 def _validate_name(name: str) -> str:
@@ -774,6 +774,10 @@ def index_genome(
         )
 
     output_resolved = _resolve_inside(output_dir, ws, must_exist=False)
+    if output_resolved == ws:
+        raise WorkspaceContainmentError(
+            f"output_dir {output_dir} resolves to workspace root {ws}; must be a subdirectory inside workspace"
+        )
     output_resolved.parent.mkdir(parents=True, exist_ok=True)
     _raise_if_cancelled(cancel_check)
 

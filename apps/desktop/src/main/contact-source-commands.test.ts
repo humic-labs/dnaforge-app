@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-electron';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, open, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -20,10 +21,6 @@ import { parseTrackViewDocument } from '../shared/track-view';
 import { savedFileWorkspace } from './saved-file-publication';
 import { listSavedFileVersions, restoreSavedFileSource } from './saved-file-sources';
 import { readFile } from 'node:fs/promises';
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 const folders: string[] = [];

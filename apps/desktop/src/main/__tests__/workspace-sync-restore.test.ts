@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from './schema-test-db';
 import {
   existsSync,
   mkdirSync,
@@ -644,8 +645,7 @@ describe('workspace sync restore rehydrate (A2)', () => {
     const sourceRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-lims-src-'));
     const otherSourceRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-lims-other-'));
     try {
-      const sourceDb = createTestDb();
-      ensureSchema(sourceDb, ':memory:');
+      const sourceDb = createSchemaTestDb();
       sourceDb
         .prepare(
           `INSERT INTO workspaces (id, name, path, created_at, last_opened_at)

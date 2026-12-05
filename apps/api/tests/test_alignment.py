@@ -234,6 +234,15 @@ class TestComputeChecksum:
         assert len(h) == 64
         assert all(c in "0123456789abcdef" for c in h)
 
+    def test_unambiguous_argument_boundaries(self):
+        from src.tools.alignment import compute_checksum
+
+        assert compute_checksum("A" * 10, "C" * 10 + "G" * 10) != compute_checksum(
+            "A" * 10 + "C" * 10, "G" * 10
+        )
+        assert compute_checksum("a:b", "c") != compute_checksum("a", "b:c")
+        assert compute_checksum("a\0b", "c") != compute_checksum("a", "b\0c")
+
 
 class TestGetMafftArgs:
     """Tests for get_mafft_args()."""
@@ -419,6 +428,54 @@ class TestPairwiseEndpoint:
         assert response.status_code == 200
         data = response.json()
         assert "circular_offset" in data
+
+    def test_circular_partial_alignment_registers_local_columns_with_plasmid_positions(
+        self, client
+    ):
+        reference = ("ACGT" * 50)[:200]
+        aligned_ref_full = reference + reference
+        local_ref = aligned_ref_full[120:260]
+        local_query = (
+            local_ref[:4]
+            + ("T" if local_ref[4] != "T" else "C")
+            + local_ref[5:75]
+            + ("-" * 40)
+            + local_ref[115:140]
+        )
+        full_query = ("-" * 120) + local_query + ("-" * 140)
+        circular_output = f">reference\n{aligned_ref_full}\n>query\n{full_query}\n"
+
+        with patch("src.tools.alignment.run_mafft", new_callable=AsyncMock) as mock_run:
+            mock_run.return_value = (circular_output, "")
+            response = client.post(
+                "/api/tools/alignment/pairwise",
+                json={
+                    "query": local_query.replace("-", ""),
+                    "reference": reference,
+                    "is_circular": True,
+                    "use_cache": False,
+                },
+            )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["circular_offset"] == 120
+        assert len(data["mutations"]) == 2
+        assert data["mutations"][0]["type"] == "substitution"
+        assert data["mutations"][0]["position"] == 125
+        assert data["mutations"][1]["type"] == "deletion"
+        assert data["mutations"][1]["position"] == 196
+
+        analysis = data["analysis"]
+        assert len(analysis["structural_regions"]) == 1
+        sr = analysis["structural_regions"][0]
+        assert sr["column_start"] == 75
+        assert sr["column_end"] == 115
+        assert sr["mutation_indices"] == [1]
+
+        assert len(analysis["point_mutations"]) == 1
+        pm = analysis["point_mutations"][0]
+        assert pm["position"] == 125
+        assert pm["column"] == 4
 
     def test_cache_hit(self, client, monkeypatch, tmp_path):
         import src.tools.alignment as alignment_mod
@@ -803,11 +860,11 @@ class TestCacheEndpoints:
 
         monkeypatch.setattr(alignment_mod, "CACHE_DIR", tmp_path)
 
-        from src.tools.alignment import compute_checksum
+        from src.tools.alignment import AlignmentAlgorithm, _pairwise_cache_key
 
         query = "ATCGATCGATCG"
         reference = "ATCGAATCGATCG"
-        cache_key = compute_checksum(query, reference, "auto", "False")
+        cache_key = _pairwise_cache_key(query, reference, AlignmentAlgorithm.AUTO, False)
         cache_file = tmp_path / f"{cache_key}.json"
         cache_file.write_text('{"test": true}')
 
@@ -823,6 +880,78 @@ class TestCacheEndpoints:
         )
         assert response.status_code == 200
         assert response.json()["deleted"] is True
+
+    def test_delete_specific_cache_evicts_pairwise_cache_entry(
+        self, client, monkeypatch, tmp_path
+    ):
+        import src.tools.alignment as alignment_mod
+
+        monkeypatch.setattr(alignment_mod, "CACHE_DIR", tmp_path)
+
+        for is_circular in (False, True):
+            query = "ATCGATCGATCG"
+            reference = "ATCGAATCGATCG"
+            mock_out = (
+                f">reference\n{reference * 2}\n>query\n{query}{'-' * len(reference)}\n"
+                if is_circular
+                else MOCK_MAFFT_OUTPUT
+            )
+            with patch(
+                "src.tools.alignment.run_mafft", new_callable=AsyncMock
+            ) as mock_run:
+                mock_run.return_value = (mock_out, "")
+                first = client.post(
+                    "/api/tools/alignment/pairwise",
+                    json={
+                        "query": query,
+                        "reference": reference,
+                        "algorithm": "auto",
+                        "is_circular": is_circular,
+                        "use_cache": True,
+                    },
+                )
+                assert first.status_code == 200
+                assert first.json()["cached"] is False
+
+                second = client.post(
+                    "/api/tools/alignment/pairwise",
+                    json={
+                        "query": query,
+                        "reference": reference,
+                        "algorithm": "auto",
+                        "is_circular": is_circular,
+                        "use_cache": True,
+                    },
+                )
+                assert second.status_code == 200
+                assert second.json()["cached"] is True
+
+                delete_resp = client.request(
+                    "DELETE",
+                    "/api/tools/alignment/cache",
+                    json={
+                        "query": f"  {query.lower()} \n",
+                        "reference": f"\t{reference.lower()}  ",
+                        "algorithm": "auto",
+                        "is_circular": is_circular,
+                    },
+                )
+                assert delete_resp.status_code == 200
+                assert delete_resp.json()["deleted"] is True
+
+                third = client.post(
+                    "/api/tools/alignment/pairwise",
+                    json={
+                        "query": query,
+                        "reference": reference,
+                        "algorithm": "auto",
+                        "is_circular": is_circular,
+                        "use_cache": True,
+                    },
+                )
+                assert third.status_code == 200
+                assert third.json()["cached"] is False
+                assert mock_run.call_count == 2
 
     def test_clear_all_cache(self, client, monkeypatch, tmp_path):
         import src.tools.alignment as alignment_mod

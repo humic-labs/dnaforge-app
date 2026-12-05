@@ -1,9 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
+import '../../test/fixtures/database-electron';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type Database from 'better-sqlite3';
 

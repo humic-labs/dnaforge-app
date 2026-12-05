@@ -1,3 +1,4 @@
+import { runWorkerRequest } from '../worker-request';
 import type { Worker } from 'node:worker_threads';
 import {
   parseMigrationRenderValidationResponse,
@@ -31,83 +32,37 @@ export async function validateMigrationRenderRequestInDedicatedWorker(
     request,
   };
   const worker = options.createWorker ? options.createWorker() : await createPackagedWorker();
-  return new Promise<MigrationRenderValidationResponse>((resolvePromise, rejectPromise) => {
-    let settled = false;
-    let timer: NodeJS.Timeout | null = null;
-    const cleanup = (): void => {
-      if (timer) clearTimeout(timer);
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-    };
-    const finish = (
-      outcome:
-        | { kind: 'resolve'; value: MigrationRenderValidationResponse }
-        | { kind: 'reject'; error: Error }
-    ): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(() => {
-          if (outcome.kind === 'resolve') resolvePromise(outcome.value);
-          else rejectPromise(outcome.error);
-        });
-    };
-    const onMessage = (message: MainRenderValidationWorkerResponse): void => {
-      if (
-        message?.type === 'result' &&
-        message.schema === MAIN_RENDER_VALIDATION_WORKER_RESULT_SCHEMA
-      ) {
-        try {
-          finish({
-            kind: 'resolve',
-            value: parseMigrationRenderValidationResponse(message.response),
-          });
-        } catch (error) {
-          finish({
-            kind: 'reject',
-            error:
-              error instanceof Error
-                ? error
-                : new Error('The validation worker returned malformed evidence.'),
-          });
+  return runWorkerRequest<MainRenderValidationWorkerResponse, MigrationRenderValidationResponse>(
+    worker,
+    job,
+    {
+      timeout: { ms: options.timeoutMs, message: 'Destination render validation timed out.' },
+      exitError: (code) => new Error(`The validation worker exited early (code ${code}).`),
+      reply(message) {
+        if (
+          message?.type === 'result' &&
+          message.schema === MAIN_RENDER_VALIDATION_WORKER_RESULT_SCHEMA
+        ) {
+          try {
+            return { value: parseMigrationRenderValidationResponse(message.response) };
+          } catch (error) {
+            return {
+              error:
+                error instanceof Error
+                  ? error
+                  : new Error('The validation worker returned malformed evidence.'),
+            };
+          }
         }
-        return;
-      }
-      if (message?.type === 'error') {
-        const error = new Error(message.error.message);
-        error.name = message.error.name;
-        finish({ kind: 'reject', error });
-        return;
-      }
-      finish({
-        kind: 'reject',
-        error: new Error('The validation worker returned an invalid response.'),
-      });
-    };
-    const onError = (error: Error): void => finish({ kind: 'reject', error });
-    const onExit = (code: number): void =>
-      finish({
-        kind: 'reject',
-        error: new Error(`The validation worker exited early (code ${code}).`),
-      });
-    timer = setTimeout(
-      () =>
-        finish({
-          kind: 'reject',
-          error: new Error('Destination render validation timed out.'),
-        }),
-      options.timeoutMs
-    );
-    timer.unref?.();
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
-    worker.postMessage(job);
-  });
+        if (message?.type === 'error') {
+          const error = new Error(message.error.message);
+          error.name = message.error.name;
+          return { error };
+        }
+        return { error: new Error('The validation worker returned an invalid response.') };
+      },
+    }
+  );
 }
 
 async function createPackagedWorker(): Promise<Worker> {

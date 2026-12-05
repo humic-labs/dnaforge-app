@@ -54,8 +54,7 @@ vi.mock('../workspace-git/convert-tree-to-packages', async (importOriginal) => {
   };
 });
 
-import { createTestDb } from './test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
 import { importShareIntoManagedWorkspace } from '../workspace-sync-import-share';
 import { openWorkspaceSyncProject } from '../workspace-sync-projects';
 
@@ -70,8 +69,7 @@ afterEach(() => {
 });
 
 function fixture() {
-  const db = createTestDb();
-  ensureSchema(db, ':memory:');
+  const db = createSchemaTestDb();
   const root = mkdtempSync(join(tmpdir(), 'migration-import-acceptance-'));
   cleanup.push(
     () => db.close(),

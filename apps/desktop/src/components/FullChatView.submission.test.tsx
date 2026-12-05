@@ -1,3 +1,4 @@
+import { cliRouteFixture } from '../test/fixtures/assistant-routes';
 import {
   userMessage,
   userMessagePayload,
@@ -259,11 +260,7 @@ describe('FullChatView submission recovery', () => {
   });
 
   it('restores text, attachments and reference chips when Hosted admission declines the turn', async () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
     vi.mocked(platform).mockReturnValue({
       dialog: { open: vi.fn().mockResolvedValue('/workspace/plasmid.gb') },

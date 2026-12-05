@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../../shared/unknown-record';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
@@ -454,10 +455,6 @@ function normalizeSourceType(value: string): string {
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/gu, '_');
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function sha256(value: string): string {

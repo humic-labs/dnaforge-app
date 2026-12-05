@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import { createDesktopSyncClient, type DesktopSyncClient } from './desktop-sync-client';
 import {
   parseWorkspaceSyncHistoryOptions,
@@ -101,10 +102,6 @@ function parseVersion(value: unknown): WorkspaceSyncHistoryVersion {
     finalizedAt: value.finalizedAt as string | null,
     createdBy: value.createdBy,
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function isUuid(value: unknown): value is string {

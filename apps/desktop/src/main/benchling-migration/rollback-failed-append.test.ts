@@ -10,8 +10,7 @@ import {
   BENCHLING_MIGRATION_ACTION_JOURNAL_SCHEMA,
   type BenchlingMigrationActionJournal,
 } from '../../shared/benchling-migration-action-journal';
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { writeBenchlingMigrationActionJournal } from './action-journal';
 import { rollbackFailedAppendForBestEffort } from './linked-item-recovery-executor';
 import { hashProjectionFiles } from './projection';
@@ -40,8 +39,7 @@ describe('rollbackFailedAppendForBestEffort', () => {
     await writeFile(join(workspacePath, fileA), contentA, 'utf8');
     await writeFile(join(workspacePath, fileB), contentB, 'utf8');
 
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     try {
       const actionId = 'attempt-failed-1';
       const runId = 'migration-run-1';

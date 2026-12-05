@@ -1,10 +1,6 @@
+import '../../test/fixtures/database-electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 import { migrateLegacyWorkspaceSyncRendererRefresh } from '../workspace-sync-renderer-refresh-pending';
 import { ensureSchema } from '../schema';

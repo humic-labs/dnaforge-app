@@ -102,6 +102,17 @@ function queryRegion(
   };
 }
 
+function binForOffset(offset: number, span: number, binCount: number): number {
+  let bin = Math.min(binCount - 1, Math.floor((offset * binCount) / span));
+  while (bin + 1 < binCount && Math.floor(((bin + 1) * span) / binCount) <= offset) {
+    bin += 1;
+  }
+  while (bin > 0 && Math.floor((bin * span) / binCount) > offset) {
+    bin -= 1;
+  }
+  return bin;
+}
+
 function densityBins(
   records: ReadonlyArray<TextIntervalRecord>,
   region: TextIntervalQueryRegion,
@@ -115,14 +126,8 @@ function densityBins(
     const clippedStart = Math.max(region.start, record.start);
     const clippedEnd = Math.min(region.end, record.end);
     if (clippedEnd <= clippedStart) continue;
-    const first = Math.min(
-      binCount - 1,
-      Math.floor(((clippedStart - region.start) * binCount) / span)
-    );
-    const last = Math.min(
-      binCount - 1,
-      Math.floor(((clippedEnd - 1 - region.start) * binCount) / span)
-    );
+    const first = binForOffset(clippedStart - region.start, span, binCount);
+    const last = binForOffset(clippedEnd - 1 - region.start, span, binCount);
     for (let binIndex = first; binIndex <= last; binIndex += 1) counts[binIndex] += 1;
   }
 

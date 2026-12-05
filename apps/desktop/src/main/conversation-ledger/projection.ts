@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../../shared/unknown-record';
 import type { ConversationLedgerEvent } from './envelope';
 import type { JsonSafeValue } from './serialize';
 import { CHAT_TURN_MATERIALIZED_EVENT } from '../../shared/conversation-ledger-ipc';
@@ -63,10 +64,6 @@ interface TurnAccumulator {
 
 const DIAGNOSTIC_TRACE_KINDS = new Set(['assistant_text', 'lifecycle', 'result', 'unknown']);
 const DIAGNOSTIC_PROVIDER_EVENTS = new Set(['thread.started', 'turn.started', 'turn.completed']);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function asRecord(value: JsonSafeValue | undefined): Record<string, unknown> | null {
   return isRecord(value) ? value : null;

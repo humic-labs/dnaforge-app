@@ -1,14 +1,14 @@
 import type { IconProps, PinIconProps } from './types';
 import { entityColorFamily } from '../../shared/entity-color-family';
 
+const outlineAttributes = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor' };
+
 export function SparklesIcon({ size = 14, className }: IconProps) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="1.7"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -26,9 +26,7 @@ export function SendIcon({ size = 16, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -42,9 +40,7 @@ export function SettingsIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -62,9 +58,7 @@ export function SlidersIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -88,9 +82,7 @@ export function SunIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -107,9 +99,7 @@ export function MoonIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -125,9 +115,7 @@ export function HistoryIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -146,9 +134,7 @@ export function SearchIcon({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -165,9 +151,7 @@ export function SidebarIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -212,9 +196,7 @@ export function EyeIcon({ size = 14, className }: IconProps) {
       className={className}
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -230,9 +212,7 @@ export function CloseIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -246,9 +226,7 @@ export function TrashIcon({ size = 12, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -280,9 +258,7 @@ export function PaperclipIcon({ size = 16, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -296,9 +272,7 @@ export function XIcon({ size = 12, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -312,9 +286,7 @@ export function CopyIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -329,9 +301,7 @@ export function CheckIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -345,9 +315,7 @@ export function RefreshIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -369,9 +337,7 @@ export function EditIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -386,9 +352,7 @@ export function OpenExternalIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -406,9 +370,7 @@ export function MoveToTabIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -426,9 +388,7 @@ export function TargetIcon({ size = 14, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -449,9 +409,7 @@ export function ChevronRightIcon({ size = 12, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -499,20 +457,26 @@ export function BiologyFileIcon({
   );
 }
 
-export function createBiologyFileIconElement(sizePx = 14): SVGSVGElement {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+function createIconSvg(sizePx: number, colorFamily: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
   svg.setAttribute('width', String(sizePx));
   svg.setAttribute('height', String(sizePx));
-  svg.setAttribute('data-entity-color-family', 'dna');
+  svg.setAttribute('data-entity-color-family', colorFamily);
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
   svg.setAttribute('stroke-width', '2');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
+  return svg;
+}
+
+export function createBiologyFileIconElement(sizePx = 14): SVGSVGElement {
+  const svg = createIconSvg(sizePx, 'dna');
   for (const d of BIOLOGY_FILE_ICON_PATHS) {
-    const path = document.createElementNS(NS, 'path');
+    const path = document.createElementNS(SVG_NAMESPACE, 'path');
     path.setAttribute('d', d);
     svg.appendChild(path);
   }
@@ -597,6 +561,15 @@ export function GenericFileIcon({
   );
 }
 
+const fileIconOutline = {
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  viewBox: '0 0 24 24',
+} as const;
+
 const FILE_ICON_BASE = 'w-4 h-4 flex-shrink-0 text-fg-subtle';
 const STRUCTURE_GLYPH_PATH =
   'M2.8 4.375Q4 4.375 4 5.575V18.5A2 1.5 0 0 0 8 18.5V5.5A2 1.5 0 0 1 12 5.5V18.5A2 1.5 0 0 0 16 18.5V5.5A2 1.5 0 0 1 20 5.5V17.92Q20 19.12 21.2 19.12';
@@ -607,12 +580,7 @@ export function StructureFileIcon({ colorFamily, className = FILE_ICON_BASE }: I
       data-file-type-icon="structure"
       className={className}
       data-entity-color-family={colorFamily ?? 'protein'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       <path d={STRUCTURE_GLYPH_PATH} />
     </svg>
@@ -648,12 +616,7 @@ export function ImageFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconP
       data-file-type-icon="image"
       className={className}
       data-entity-color-family={colorFamily ?? 'neutral'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       <rect x="3" y="3" width="18" height="18" rx="2" />
       <circle cx="8.5" cy="8.5" r="1.5" />
@@ -668,12 +631,7 @@ export function WebFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconPro
       data-file-type-icon="web"
       className={className}
       data-entity-color-family={colorFamily ?? 'code'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       <circle cx="12" cy="12" r="9" />
       <path d="M3 12h18" />
@@ -688,12 +646,7 @@ export function PdfFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconPro
       data-file-type-icon="pdf"
       className={className}
       data-entity-color-family={colorFamily ?? 'neutral'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
       <path d="M14 3v5h5" />
@@ -708,12 +661,7 @@ export function ArchiveFileIcon({ colorFamily, className = FILE_ICON_BASE }: Ico
       data-file-type-icon="archive"
       className={className}
       data-entity-color-family={colorFamily ?? 'neutral'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       <rect x="3" y="4" width="18" height="4" rx="1" />
       <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
@@ -729,12 +677,7 @@ export function SpreadsheetFileIcon({ colorFamily, className = FILE_ICON_BASE }:
       data-file-type-icon="spreadsheet"
       className={className}
       data-entity-color-family={colorFamily ?? 'data'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <path d="M3 10h18" />
@@ -746,19 +689,9 @@ export function SpreadsheetFileIcon({ colorFamily, className = FILE_ICON_BASE }:
 }
 
 export function createSpreadsheetFileIconElement(sizePx = 14): SVGSVGElement {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('width', String(sizePx));
-  svg.setAttribute('height', String(sizePx));
-  svg.setAttribute('data-entity-color-family', 'data');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
+  const svg = createIconSvg(sizePx, 'data');
 
-  const rect = document.createElementNS(NS, 'rect');
+  const rect = document.createElementNS(SVG_NAMESPACE, 'rect');
   rect.setAttribute('x', '3');
   rect.setAttribute('y', '4');
   rect.setAttribute('width', '18');
@@ -767,7 +700,7 @@ export function createSpreadsheetFileIconElement(sizePx = 14): SVGSVGElement {
   svg.appendChild(rect);
 
   for (const d of ['M3 10h18', 'M3 15h18', 'M9 4v16', 'M15 4v16']) {
-    const path = document.createElementNS(NS, 'path');
+    const path = document.createElementNS(SVG_NAMESPACE, 'path');
     path.setAttribute('d', d);
     svg.appendChild(path);
   }
@@ -781,12 +714,7 @@ export function CodeFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconPr
       data-file-type-icon="code"
       className={className}
       data-entity-color-family={colorFamily ?? 'code'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       <path d="M8 7l-5 5 5 5" />
       <path d="M16 7l5 5-5 5" />
@@ -801,12 +729,7 @@ export function TextFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconPr
       data-file-type-icon="text"
       className={className}
       data-entity-color-family={colorFamily ?? 'neutral'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
       <path d="M14 3v5h5" />
@@ -826,12 +749,7 @@ export function ChatTabIcon({ colorFamily, className = FILE_ICON_BASE }: IconPro
       data-tab-type-icon="chat"
       className={className}
       data-entity-color-family={colorFamily ?? 'neutral'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       {CHAT_TAB_ICON_PATHS.map((d) => (
         <path key={d} d={d} />
@@ -855,12 +773,7 @@ export function NotebookTabIcon({ colorFamily, className = FILE_ICON_BASE }: Ico
       data-tab-type-icon="page"
       className={className}
       data-entity-color-family={colorFamily ?? 'neutral'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       {NOTEBOOK_TAB_ICON_PATHS.map((d) => (
         <path key={d} d={d} />
@@ -882,12 +795,7 @@ export function AssemblyTabIcon({ colorFamily, className = FILE_ICON_BASE }: Ico
       data-tab-type-icon="design"
       className={className}
       data-entity-color-family={colorFamily ?? 'dna'}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
+      {...fileIconOutline}
     >
       {ASSEMBLY_TAB_ICON_PATHS.map((d) => (
         <path key={d} d={d} />
@@ -900,7 +808,7 @@ type SvgShapeSpec =
   | { tag: 'path'; d: string }
   | { tag: 'rect'; x: number; y: number; width: number; height: number; rx?: number }
   | { tag: 'circle'; cx: number; cy: number; r: number }
-  | { tag: 'line'; x1: number; y1: number; x2: number; y2: number; strokeWidth?: number }
+  | { tag: 'line'; x1: number; y1: number; x2: number; y2: number; 'stroke-width'?: number }
   | { tag: 'polygon'; points: string; fill?: string };
 
 const OLIGO_ICON_BACKBONE = { x1: 2.5, y1: 13.5, x2: 16, y2: 13.5 } as const;
@@ -914,7 +822,7 @@ const TAB_TYPE_ICON_SHAPES: Record<
   page: NOTEBOOK_TAB_ICON_PATHS.map((d) => ({ tag: 'path', d })),
   design: ASSEMBLY_TAB_ICON_PATHS.map((d) => ({ tag: 'path', d })),
   primer: [
-    { tag: 'line', ...OLIGO_ICON_BACKBONE, strokeWidth: 3.4 },
+    { tag: 'line', ...OLIGO_ICON_BACKBONE, 'stroke-width': 3.4 },
     { tag: 'polygon', points: OLIGO_ICON_ARROW_POINTS, fill: 'currentColor' },
   ],
   file: [
@@ -945,7 +853,7 @@ const TAB_TYPE_ICON_SHAPES: Record<
   structure: [
     {
       tag: 'path',
-      d: 'M2.8 4.375Q4 4.375 4 5.575V18.5A2 1.5 0 0 0 8 18.5V5.5A2 1.5 0 0 1 12 5.5V18.5A2 1.5 0 0 0 16 18.5V5.5A2 1.5 0 0 1 20 5.5V17.92Q20 19.12 21.2 19.12',
+      d: STRUCTURE_GLYPH_PATH,
     },
   ],
 };
@@ -956,41 +864,12 @@ export function createTabTypeIconElement(tabType: string, sizePx = 14): SVGSVGEl
   ];
   if (!shapes) return null;
 
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('width', String(sizePx));
-  svg.setAttribute('height', String(sizePx));
-  svg.setAttribute('data-entity-color-family', entityColorFamily({ kind: tabType }));
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
+  const svg = createIconSvg(sizePx, entityColorFamily({ kind: tabType }));
 
-  for (const shape of shapes) {
-    const el = document.createElementNS(NS, shape.tag);
-    if (shape.tag === 'path') {
-      el.setAttribute('d', shape.d);
-    } else if (shape.tag === 'rect') {
-      el.setAttribute('x', String(shape.x));
-      el.setAttribute('y', String(shape.y));
-      el.setAttribute('width', String(shape.width));
-      el.setAttribute('height', String(shape.height));
-      if (shape.rx != null) el.setAttribute('rx', String(shape.rx));
-    } else if (shape.tag === 'circle') {
-      el.setAttribute('cx', String(shape.cx));
-      el.setAttribute('cy', String(shape.cy));
-      el.setAttribute('r', String(shape.r));
-    } else if (shape.tag === 'line') {
-      el.setAttribute('x1', String(shape.x1));
-      el.setAttribute('y1', String(shape.y1));
-      el.setAttribute('x2', String(shape.x2));
-      el.setAttribute('y2', String(shape.y2));
-      if (shape.strokeWidth != null) el.setAttribute('stroke-width', String(shape.strokeWidth));
-    } else {
-      el.setAttribute('points', shape.points);
-      if (shape.fill) el.setAttribute('fill', shape.fill);
+  for (const { tag, ...attributes } of shapes) {
+    const el = document.createElementNS(SVG_NAMESPACE, tag);
+    for (const [name, value] of Object.entries(attributes)) {
+      el.setAttribute(name, String(value));
     }
     svg.appendChild(el);
   }

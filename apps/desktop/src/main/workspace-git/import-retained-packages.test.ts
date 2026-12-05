@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-electron';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -35,11 +36,6 @@ vi.mock('../workspace-sync-blob-cache', async (importOriginal) => {
       captureControl.invoke(args[0], () => actual.captureWorkspaceSyncBlob(...args)),
   };
 });
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
-
 type Outcome =
   | { kind: 'fulfilled'; value: Awaited<ReturnType<typeof importIntoManagedWorkspaceRepo>> }
   | { kind: 'rejected'; reason: unknown };

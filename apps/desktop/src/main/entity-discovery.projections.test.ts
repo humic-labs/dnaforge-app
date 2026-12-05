@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-electron';
 import * as scientificReader from './scientific-document-reader';
 import { mkdtemp, realpath, rm, writeFile, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,10 +18,6 @@ import {
 import { getLimsRegistryPreviewInDb } from './lims-registry-projection';
 import { ensureSchema } from './schema';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 it('resolves the same type and icon in Registry, catalog, facet and role queries when projections disagree', () => {

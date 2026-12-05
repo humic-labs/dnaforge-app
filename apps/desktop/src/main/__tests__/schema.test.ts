@@ -1,9 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
+import '../../test/fixtures/database-electron';
+import { describe, it, expect, beforeEach } from 'vitest';
 
 import { ensureSchema, CURRENT_SCHEMA_VERSION } from '../schema';
 import { SchemaVersionTooNewError } from '../native-module-error';

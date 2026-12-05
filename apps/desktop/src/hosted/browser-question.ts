@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import {
   parseHostedBrowserWorkspaceReadProjection,
   type HostedBrowserWorkspaceReadProjection,
@@ -28,10 +29,6 @@ export class HostedBrowserQuestionError extends Error {
     super(message);
     this.name = 'HostedBrowserQuestionError';
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function isUuid(value: unknown): value is string {

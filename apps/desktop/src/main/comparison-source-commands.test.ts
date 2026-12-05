@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-electron';
 import { createHash } from 'node:crypto';
 import {
   copyFile,
@@ -29,10 +30,6 @@ import { parseTrackViewDocument } from '../shared/track-view';
 import { comparisonSourceProjectionId } from '../shared/comparison-source';
 import { savedFileWorkspace } from './saved-file-publication';
 import { listSavedFileVersions, restoreSavedFileSource } from './saved-file-sources';
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 const publicFixture = fileURLToPath(

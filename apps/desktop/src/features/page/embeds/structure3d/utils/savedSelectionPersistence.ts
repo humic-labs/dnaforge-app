@@ -222,40 +222,6 @@ function mergeProjectionWarnings(
   return warnings.length > 0 ? { warnings } : {};
 }
 
-export async function loadSavedSelectionProjections(
-  workspaceRoot: string,
-  refs: ReadonlyArray<SavedSelectionViewRef>,
-  structureArtifactRef: StructureCoordinateArtifactRef | undefined
-): Promise<{
-  groups: HighlightGroup[];
-  errors: Array<{ ref: SavedSelectionViewRef; error: string }>;
-}> {
-  const groups: HighlightGroup[] = [];
-  const errors: Array<{ ref: SavedSelectionViewRef; error: string }> = [];
-  for (const ref of refs) {
-    try {
-      const document = parseSavedResidueSelectionDocument(
-        await platform().fs.readTextFile(
-          resolveWorkspaceArtifactPath(workspaceRoot, ref.artifactPath)
-        )
-      );
-      if (document.id !== ref.selectionId) {
-        throw new Error(`selection identity mismatch (${document.id})`);
-      }
-      assertSavedSelectionStructureCompatibility(document, ref.revisionId, structureArtifactRef);
-      groups.push(
-        projectSavedSelectionRevisionToHighlightGroup(document, ref.revisionId, ref.visible)
-      );
-    } catch (error) {
-      errors.push({
-        ref,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-  return { groups, errors };
-}
-
 export async function loadSavedSelectionProjectionsFromFolders(
   folders: ReadonlyArray<{ path: string }>,
   refs: ReadonlyArray<SavedSelectionViewRef>,

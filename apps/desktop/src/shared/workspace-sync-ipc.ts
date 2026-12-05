@@ -1,3 +1,4 @@
+import { requireRecord } from './unknown-record';
 import type { UserMessage } from '@waypoint/user-messages';
 import type {
   WorkspaceSyncAccessRole,
@@ -500,10 +501,7 @@ export type WorkspaceSyncSetOrganizationProvisioningGroupRoleResult =
 export function parseWorkspaceSyncSetOrganizationProvisioningGroupRoleRequest(
   value: unknown
 ): WorkspaceSyncSetOrganizationProvisioningGroupRoleRequest {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('directory group role request must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'directory group role request must be an object');
   if (
     typeof record.externalGroupId !== 'string' ||
     !record.externalGroupId.trim() ||
@@ -691,10 +689,7 @@ export function parseRemoteWorkspaceId(value: unknown, label = 'remoteWorkspaceI
 
 export function parseWorkspaceSyncHistoryOptions(value: unknown): WorkspaceSyncHistoryOptions {
   if (value === undefined) return {};
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('history options must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'history options must be an object');
   const options: WorkspaceSyncHistoryOptions = {};
   for (const key of Object.keys(record)) {
     if (key !== 'limit' && key !== 'beforeVersionNumber') {
@@ -720,10 +715,7 @@ export function parseWorkspaceSyncSubscriptionId(value: unknown): string {
 export function parseWorkspaceSyncSubscribeStatusRequest(
   value: unknown
 ): WorkspaceSyncSubscribeStatusRequest {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('subscribeStatus request must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'subscribeStatus request must be an object');
   return {
     workspaceUuid: parseWorkspaceUuid(record.workspaceUuid),
     subscriptionId: parseWorkspaceSyncSubscriptionId(record.subscriptionId),
@@ -791,10 +783,7 @@ export function parseWorkspaceSyncGrantRole(value: unknown): WorkspaceSyncGrantR
 }
 
 export function parseWorkspaceSyncSetAccessRequest(value: unknown): WorkspaceSyncSetAccessRequest {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('setAccess request must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'setAccess request must be an object');
   const subject = record.subject;
   if (!subject || typeof subject !== 'object' || Array.isArray(subject)) {
     throw new Error('subject must be an object');
@@ -822,10 +811,7 @@ export function parseWorkspaceSyncSetAccessRequest(value: unknown): WorkspaceSyn
 }
 
 export function parseWorkspaceSyncInviteRequest(value: unknown): WorkspaceSyncInviteRequest {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('invite request must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'invite request must be an object');
   if (typeof record.email !== 'string') throw new Error('email must be a string');
   const email = record.email.trim();
   if (!email || email.length > 320 || !EMAIL_RE.test(email)) {
@@ -837,10 +823,7 @@ export function parseWorkspaceSyncInviteRequest(value: unknown): WorkspaceSyncIn
 export function parseWorkspaceSyncResolveMergeRequest(
   value: unknown
 ): WorkspaceSyncResolveMergeRequest {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('resolve request must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'resolve request must be an object');
   if (typeof record.conflictId !== 'string' || !record.conflictId.trim()) {
     throw new Error('conflictId is required');
   }
@@ -876,10 +859,7 @@ export function parseWorkspaceSyncOrgId(value: unknown, label = 'orgId'): string
 export function parseWorkspaceSyncCreateOrganizationRequest(
   value: unknown
 ): WorkspaceSyncCreateOrganizationRequest {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('createOrganization request must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'createOrganization request must be an object');
   if (typeof record.displayName !== 'string' || !record.displayName.trim()) {
     throw new Error('displayName is required');
   }
@@ -892,10 +872,7 @@ export function parseWorkspaceSyncCreateOrganizationRequest(
 export function parseWorkspaceSyncUpdateOrganizationRequest(
   value: unknown
 ): WorkspaceSyncUpdateOrganizationRequest {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('updateOrganization request must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'updateOrganization request must be an object');
   const request: WorkspaceSyncUpdateOrganizationRequest = {};
   if (Object.prototype.hasOwnProperty.call(record, 'displayName')) {
     if (typeof record.displayName !== 'string' || !record.displayName.trim()) {
@@ -916,10 +893,7 @@ export function parseWorkspaceSyncUpdateOrganizationRequest(
 }
 
 export function parseWorkspaceSyncOrgInviteRequest(value: unknown): WorkspaceSyncOrgInviteRequest {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('organization invite request must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'organization invite request must be an object');
   if (typeof record.email !== 'string') throw new Error('email must be a string');
   const email = record.email.trim();
   if (!email || email.length > 320 || !EMAIL_RE.test(email)) {
@@ -934,10 +908,7 @@ export function parseWorkspaceSyncOrgInviteRequest(value: unknown): WorkspaceSyn
 export function parseWorkspaceSyncOrgRoleChangeRequest(value: unknown): {
   roleId: WorkspaceSyncOrgRole;
 } {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('role change request must be an object');
-  }
-  const record = value as Record<string, unknown>;
+  const record = requireRecord(value, 'role change request must be an object');
   if (record.roleId !== 'owner' && record.roleId !== 'admin' && record.roleId !== 'member') {
     throw new Error('roleId must be owner, admin, or member');
   }

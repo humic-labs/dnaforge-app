@@ -13,7 +13,10 @@ import {
   sourceCheckPileupBlockers,
 } from './lib/pileup-performance.mjs';
 import { createPileupNativeTrace } from './lib/pileup-native-trace.mjs';
-import { observePileupWheelReplies } from './lib/pileup-wheel-reply-trace.mjs';
+import {
+  observePileupWheelReplies,
+  openStockWheelConnection,
+} from './lib/pileup-wheel-reply-trace.mjs';
 import developmentGuard from './dev-single-instance-guard.cjs';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -91,6 +94,21 @@ function evaluateInPage(webSocketUrl, expression) {
     });
     socket.addEventListener('error', () => finish(null));
   });
+}
+
+async function connectStockWheel(page, debugPort) {
+  const session = await page.context().newCDPSession(page);
+  let targetId;
+  try {
+    const { targetInfo } = await session.send('Target.getTargetInfo');
+    targetId = targetInfo.targetId;
+  } finally {
+    await session.detach();
+  }
+  const targets = await getJson(`http://127.0.0.1:${debugPort}/json/list`);
+  const target = Array.isArray(targets) ? targets.find((entry) => entry.id === targetId) : null;
+  assert.ok(target?.webSocketDebuggerUrl, 'The selected renderer has no wheel debug endpoint.');
+  return openStockWheelConnection(target.webSocketDebuggerUrl);
 }
 
 async function readStartup({ devPort, debugPort }) {
@@ -182,6 +200,7 @@ try {
     const wheelReplyTrace = recordWheelReplies ? observePileupWheelReplies(browser) : undefined;
     const diagnosticEvents = [];
     const diagnosticErrors = [];
+    let stockWheelConnection;
     let diagnosticSession;
     let actionTracingContext;
     let runtimeApplicationRoot;
@@ -209,6 +228,9 @@ try {
           )
         );
       assert.ok(page, 'The source-started desktop renderer is missing.');
+      if (recordWheelReplies && !instrumentation) {
+        stockWheelConnection = await connectStockWheel(page, ports.debugPort);
+      }
       let nativeTrace;
       if (instrumentation) {
         if (process.platform === 'darwin') {
@@ -296,6 +318,7 @@ try {
         apiPort: ports.apiPort,
         nativeTrace,
         wheelReplyTrace,
+        stockWheelConnection,
       });
       if (instrumentation) {
         report.diagnostics.instrumentation = instrumentation;
@@ -306,18 +329,31 @@ try {
       }
       if (recordWheelReplies) {
         const wheelCommands = report.diagnostics.inputs.flatMap((input) => input.dispatches ?? []);
+        const byteReceipts = wheelCommands.filter(({ protocol }) =>
+          Number.isFinite(protocol?.socketDataMs)
+        );
         console.log(
           `PILEUP_WHEEL_REPLIES ${JSON.stringify({
             status: report.diagnostics.wheelReplyTrace,
+            transport: stockWheelConnection ? 'direct-cdp' : 'playwright-cdp',
             commands: wheelCommands.length,
-            byteCaptureAttached: wheelReplyTrace?.socketBytesAttached ?? false,
-            byteReceipts: wheelCommands.filter(({ protocol }) =>
-              Number.isFinite(protocol?.socketDataMs)
-            ).length,
+            byteCaptureAttached:
+              stockWheelConnection?.socketBytesAttached ??
+              wheelReplyTrace?.socketBytesAttached ??
+              false,
+            byteReceipts: byteReceipts.length,
+            longestBytesToMessageMs: byteReceipts.length
+              ? Math.max(
+                  ...byteReceipts.map(
+                    ({ protocol }) => protocol.socketReceiveMs - protocol.socketDataMs
+                  )
+                )
+              : null,
             complete: wheelCommands.filter(
               ({ protocol, repliedMs }) =>
                 Number.isFinite(protocol?.socketReceiveMs) &&
-                Number.isFinite(protocol?.playwrightReceiveMs) &&
+                (protocol.transport === 'direct-cdp' ||
+                  Number.isFinite(protocol.playwrightReceiveMs)) &&
                 Number.isFinite(repliedMs)
             ).length,
           })}`
@@ -402,6 +438,7 @@ try {
           console.error(`PILEUP_DIAGNOSTIC_FAILED ${String(error)}`);
         }
       }
+      stockWheelConnection?.close();
       wheelReplyTrace?.close();
       await browser.close();
     }

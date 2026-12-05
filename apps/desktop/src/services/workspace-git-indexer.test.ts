@@ -1,10 +1,11 @@
+import { createSchemaTestDb } from '../main/__tests__/schema-test-db';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMockData, setMockFileContent } from '../test/platform-mocks';
 import { platform } from '../platform';
 import { initializeTestSchema } from '../test/initializeTestSchema';
-import { createTestDb, createFileTestDb } from '../main/__tests__/test-db';
+import { createFileTestDb } from '../main/__tests__/test-db';
 import { ensureSchema } from '../main/schema';
 import { bindCatalogEntityFileInDb } from '../main/catalog-file-binding';
 import {
@@ -298,8 +299,7 @@ describe('indexWorkspaceHeadIntoCatalog (S3 renderer half)', () => {
   ] as const)(
     'refreshes $count exact native sequence fingerprints with drift=$drift',
     async ({ count, drift }) => {
-      const db = createTestDb();
-      ensureSchema(db, ':memory:');
+      const db = createSchemaTestDb();
       const select = vi
         .spyOn(platform().db, 'select')
         .mockImplementation(

@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-electron';
 import type { JSONContent } from '@tiptap/core';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,10 +20,6 @@ import { createSequenceEntityMetadataForSchema } from '@waypoint/scientific-arti
 import { listLimsEntitySchemasInDb } from './lims-engine-core';
 import { readEntitySchemaSnapshotInDb } from './entity-schema-snapshot';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 let fixture: ReturnType<typeof createFileTestDb>;

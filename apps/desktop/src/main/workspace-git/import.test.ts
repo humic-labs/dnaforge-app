@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-electron';
 import { syntheticGenBank } from '../../test/fixtures/sequence-data';
 import {
   activatePreparedQuickLookDestinationWorkspace,
@@ -18,11 +19,6 @@ import {
 import { lstat, readFile, readdir, readlink, realpath, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 import type Database from 'better-sqlite3';
 import { createTestDb } from '../__tests__/test-db';

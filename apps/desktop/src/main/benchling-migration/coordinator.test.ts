@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +16,6 @@ import {
   type MigrationScope,
 } from '../../shared/benchling-migration';
 import { createTestDb, openFileTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
 import type { CommittedOptionalAnalyticsReceipt } from '../analytics-outbox';
 import { seedLimsBuiltinsInDb } from '../lims-engine-core';
 import { isCoordinatorActiveRunCandidate, LocalBenchlingMigrationCoordinator } from './coordinator';
@@ -43,8 +43,7 @@ import { surveyImportDestinations } from './import-destination-survey';
 import type { RegistryTableMappingDecision } from '../../shared/benchling-registry-table-review';
 
 function createGlobalDb() {
-  const db = createTestDb();
-  ensureSchema(db, ':memory:');
+  const db = createSchemaTestDb();
   return db;
 }
 
@@ -305,8 +304,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
   ])(
     'imports $name through new-workspace validation and global publication',
     async ({ folders, notebookCount }) => {
-      const destinationDb = createTestDb();
-      ensureSchema(destinationDb, ':memory:');
+      const destinationDb = createSchemaTestDb();
       seedLimsBuiltinsInDb(destinationDb);
       const zip = join(root, 'new-workspace.zip');
       writeFileSync(
@@ -367,8 +365,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
   );
 
   it('automatically preserves one failed record as a file and imports its valid sibling', async () => {
-    const destinationDb = createTestDb();
-    ensureSchema(destinationDb, ':memory:');
+    const destinationDb = createSchemaTestDb();
     seedLimsBuiltinsInDb(destinationDb);
     const zip = join(root, 'retry-source.zip');
     const badPath = 'Lab/Bad sequence (seq_BADSEQ12).gb';
@@ -460,8 +457,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
   }, 70_000);
 
   it('automatically keeps a failed appended record as a file in an existing workspace', async () => {
-    const destinationDb = createTestDb();
-    ensureSchema(destinationDb, ':memory:');
+    const destinationDb = createSchemaTestDb();
     seedLimsBuiltinsInDb(destinationDb);
     const initialZip = join(root, 'append-initial.zip');
     writeFileSync(
@@ -558,8 +554,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
   }, 70_000);
 
   it('resumes a pending file-local append fallback after app restart', async () => {
-    const destinationDb = createTestDb();
-    ensureSchema(destinationDb, ':memory:');
+    const destinationDb = createSchemaTestDb();
     seedLimsBuiltinsInDb(destinationDb);
     const initialZip = join(root, 'restart-initial.zip');
     const appendZip = join(root, 'restart-append.zip');

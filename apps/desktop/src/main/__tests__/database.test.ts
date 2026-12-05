@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from './schema-test-db';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -638,8 +639,7 @@ describe('database IPC helpers', () => {
 
   it('arms renderer transaction crash cleanup per database handle after a reopen', () => {
     const sender = createTestRendererSender(64);
-    const secondDb = createTestDb();
-    ensureSchema(secondDb, ':memory:');
+    const secondDb = createSchemaTestDb();
     try {
       const wasInFirst = db.inTransaction;
       db.exec('BEGIN');

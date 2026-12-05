@@ -159,20 +159,26 @@ def _find_hits(
     if primer_len > template_len:
         return []
 
+    match_seq = primer if strand == 1 else reverse_complement(primer)
     hits: list[BindingHit] = []
 
     for start in range(template_len - primer_len + 1):
-        mismatches: list[int] = []
+        raw_mismatches: list[int] = []
         exceeded = False
         for i in range(primer_len):
-            if primer[i] != template[start + i]:
-                mismatches.append(i)
-                if len(mismatches) > max_mismatches:
+            if match_seq[i] != template[start + i]:
+                raw_mismatches.append(i)
+                if len(raw_mismatches) > max_mismatches:
                     exceeded = True
                     break
         if exceeded:
             continue
 
+        mismatches = (
+            raw_mismatches
+            if strand == 1
+            else [primer_len - 1 - i for i in reversed(raw_mismatches)]
+        )
         ed = len(mismatches)
         identity = 1.0 - (ed / primer_len)
         end_excl = start + primer_len
@@ -219,9 +225,7 @@ def align_primer(
         template = template + template
 
     hits = _find_hits(query, template, max_edit_distance, strand=1)
-
-    rc_query = reverse_complement(query)
-    hits.extend(_find_hits(rc_query, template, max_edit_distance, strand=-1))
+    hits.extend(_find_hits(query, template, max_edit_distance, strand=-1))
 
     if circular:
         seq_len = len(sequence)
@@ -229,14 +233,14 @@ def align_primer(
         seen_positions: set[tuple[int, int, int]] = set()
         for h in hits:
             norm_start = h.start % seq_len
-            norm_end = h.end % seq_len if h.end <= seq_len else h.end - seq_len
+            norm_end = ((h.end - 1) % seq_len) + 1
             key = (norm_start, norm_end, h.strand)
             if key not in seen_positions:
                 seen_positions.add(key)
                 filtered.append(
                     BindingHit(
                         start=norm_start,
-                        end=norm_end if norm_end > 0 else h.end,
+                        end=norm_end,
                         strand=h.strand,
                         identity=h.identity,
                         edit_distance=h.edit_distance,

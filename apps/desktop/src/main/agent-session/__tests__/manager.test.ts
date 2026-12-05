@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from '../../__tests__/schema-test-db';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const privateProteinRenderer = vi.hoisted(() => vi.fn());
@@ -36,7 +37,6 @@ vi.mock('../../agent-capabilities/runtime-service', async (importOriginal) => {
   };
 });
 
-import { ensureSchema } from '../../schema';
 import { createTestDb } from '../../__tests__/test-db';
 import { AgentSessionManager } from '../manager';
 import { publicAgentTraceDisplay } from '../../../shared/agent-trace-display';
@@ -159,8 +159,7 @@ describe('AgentSessionManager', () => {
   it.each(['ready', 'user-stop', 'service-stop'] as const)(
     'settles a tool-bearing session waiting for startup after %s',
     async (outcome) => {
-      const db = createTestDb();
-      ensureSchema(db, ':memory:');
+      const db = createSchemaTestDb();
       const authority = new SidecarSessionAuthority();
       const spawn = authority.prepareManagedSpawn('initial');
       const provide = createReadyCliMcpBridgeProvider(authority, (snapshot) => ({
@@ -238,8 +237,7 @@ describe('AgentSessionManager', () => {
   );
 
   it('does not acquire MCP authority for an explicit tool-free auxiliary session', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const provide = vi.fn(() => {
       throw new Error('Auxiliary turn acquired MCP authority');
     });
@@ -278,8 +276,7 @@ describe('AgentSessionManager', () => {
     privateProteinRenderer.mockImplementation((turnId) =>
       turnId === 'fresh-author' ? {} : undefined
     );
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const resolveAutomaticSkillInstructions = vi.fn();
     const queryCodex = vi.fn(async (_prompt: string, options: QueryOptions) => {
       expect(options.molecularTrialAuthor).toBe(true);
@@ -312,8 +309,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('launches a validated custom executable even when the built-in CLI is absent', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const queryCodex = vi.fn(async (_prompt: string, options: QueryOptions) => {
       expect(options.binaryPathOverride).toBe('/opt/lab/bin/codex');
       return { ok: true, text: 'done', durationMs: 1, stopState: 'completed' as const };
@@ -351,8 +347,7 @@ describe('AgentSessionManager', () => {
   ] as const)(
     'preserves the %s admission failure across duplicate starts and restart',
     async (provider, auth, reason) => {
-      const db = createTestDb();
-      ensureSchema(db, ':memory:');
+      const db = createSchemaTestDb();
       const execute = vi.fn();
       const manager = new AgentSessionManager({
         db,
@@ -419,8 +414,7 @@ describe('AgentSessionManager', () => {
       userMessage('assistant.nativeAdmissionRejected'),
     ],
   ])('shows and saves one admission message for %s', async (_case, providerError, expected) => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const queryCodex = vi.fn(async () => ({
       ok: false,
       text: '',
@@ -464,8 +458,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('rejects a turn that does not belong to the supplied conversation before provider launch', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     db.prepare(
       `INSERT INTO conversations (id, title, created_at, updated_at, provider, model)
        VALUES
@@ -512,8 +505,7 @@ describe('AgentSessionManager', () => {
   it.each(['codex-sdk', 'claude-agent-sdk', 'grok-acp'] as const)(
     'gives %s the automatic skill index without a manual capability selection',
     async (provider) => {
-      const db = createTestDb();
-      ensureSchema(db, ':memory:');
+      const db = createSchemaTestDb();
       const automaticInstructions =
         'Available DNAForge skills: primer-review at /skills/primer-review/SKILL.md';
       const resolveAutomaticSkillInstructions = vi.fn(async () => ({
@@ -572,8 +564,7 @@ describe('AgentSessionManager', () => {
   );
 
   it('starts a concrete authority session and persists provider trace rows', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     db.prepare(
       `INSERT INTO conversations (id, title, created_at, updated_at, provider, model)
        VALUES (?, ?, ?, ?, ?, ?)`
@@ -723,8 +714,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('projects an immutable attachment snapshot into the exact provider prompt without truncation', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const tail = 'ATTACHMENT_TAIL_SENTINEL';
     const attachmentText = `--- Attached file: long.txt ---\n${'A'.repeat(12_000)}${tail}\n--- End attached file: long.txt ---`;
     const queryCodex = vi.fn(async (prompt: string) => {
@@ -766,8 +756,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('persists and returns the exact validated structured result for a selected turn control', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     insertRunningTurn(db, 'turn_structured', 'codex-sdk');
     const rawResult = '{"answer":42,"units":"bp"}';
     const manager = new AgentSessionManager({
@@ -842,8 +831,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('routes a Grok session through the ACP executor with the native authority profile', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     db.prepare(
       `INSERT INTO conversations (id, title, created_at, updated_at, provider, model)
        VALUES (?, ?, ?, ?, ?, ?)`
@@ -921,8 +909,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('tries the real Grok turn when the non-mutating auth probe is inconclusive', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const queryGrok = vi.fn(async () => ({
       transport: 'grok-acp' as const,
       ok: true,
@@ -963,8 +950,7 @@ describe('AgentSessionManager', () => {
   it.each(['codex-sdk', 'claude-agent-sdk'] as const)(
     'preserves %s prose when no workspace tool was needed or called',
     async (provider) => {
-      const db = createTestDb();
-      ensureSchema(db, ':memory:');
+      const db = createSchemaTestDb();
       const turnId = `turn_ungrounded_${provider === 'codex-sdk' ? 'codex' : 'claude'}`;
       insertRunningTurn(db, turnId, provider);
       const emittedEvents: unknown[] = [];
@@ -1047,8 +1033,7 @@ describe('AgentSessionManager', () => {
   );
 
   it('rejects a required tool workflow when the provider completes without a tool receipt', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     insertRunningTurn(db, 'turn_required_without_tool', 'codex-sdk');
     const manager = new AgentSessionManager({
       db,
@@ -1083,8 +1068,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('accepts a required tool workflow only after an exact completed app-tool receipt', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     insertRunningTurn(db, 'turn_required_with_tool', 'codex-sdk');
     const manager = new AgentSessionManager({
       db,
@@ -1115,8 +1099,7 @@ describe('AgentSessionManager', () => {
   it.each(['codex-sdk', 'claude-agent-sdk'] as const)(
     'reports %s workspace provenance without delaying provider prose',
     async (provider) => {
-      const db = createTestDb();
-      ensureSchema(db, ':memory:');
+      const db = createSchemaTestDb();
       const turnId = `turn_grounded_${provider === 'codex-sdk' ? 'codex' : 'claude'}`;
       insertRunningTurn(db, turnId, provider);
       const emittedEvents: unknown[] = [];
@@ -1207,8 +1190,7 @@ describe('AgentSessionManager', () => {
   it.each(['codex-sdk', 'claude-agent-sdk'] as const)(
     'permits a completed %s tool-only action without manufacturing provider prose',
     async (provider) => {
-      const db = createTestDb();
-      ensureSchema(db, ':memory:');
+      const db = createSchemaTestDb();
       const turnId = `turn_tool_only_${provider === 'codex-sdk' ? 'codex' : 'claude'}`;
       insertRunningTurn(db, turnId, provider);
       const emittedEvents: unknown[] = [];
@@ -1277,8 +1259,7 @@ describe('AgentSessionManager', () => {
   );
 
   it('preserves partial provider text when an unrelated provider failure occurs', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     insertRunningTurn(db, 'turn_partial_failure', 'codex-sdk');
     const manager = new AgentSessionManager({
       db,
@@ -1320,8 +1301,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('consumes a workspace receipt once so a reused turn id cannot inherit grounding', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     insertRunningTurn(db, 'turn_reused', 'codex-sdk');
     let callCount = 0;
     const manager = new AgentSessionManager({
@@ -1357,8 +1337,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('rejects authority profiles whose runtime permission mapping is not implemented', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const manager = new AgentSessionManager({
       db,
       releaseChannel: 'development',
@@ -1378,8 +1357,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('starts Claude Code standard CLI sessions with native CLI runtime options', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const manager = new AgentSessionManager({
       db,
       releaseChannel: 'production',
@@ -1423,8 +1401,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('separates active stopping from an unconfirmed terminal observation', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     db.prepare(
       `INSERT INTO conversations (id, title, created_at, updated_at, provider, model)
        VALUES (?, ?, ?, ?, ?, ?)`
@@ -1522,8 +1499,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('remembers a stop requested while provider capabilities are still resolving', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     let capabilityLookupStarted: () => void = () => {};
     let releaseCapabilityLookup: () => void = () => {};
     const capabilityStarted = new Promise<void>((resolve) => {
@@ -1582,8 +1558,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('uses the main-owned session id when cancelling late renderer work', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     insertRunningTurn(db, 'renderer-turn-id', 'codex-sdk');
     const cancelRenderer = vi.fn(() => 0);
     const manager = new AgentSessionManager({
@@ -1624,8 +1599,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('marks stale running sessions interrupted on startup recovery', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     db.prepare(
       `
         INSERT INTO agent_sessions (
@@ -1688,8 +1662,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('recovers stale Stop intent as interrupted/stop_unconfirmed exactly once', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const turnId = '00000000-0000-4000-8000-000000000001';
     insertRunningTurn(db, turnId, 'claude-agent-sdk');
     db.prepare(
@@ -1747,8 +1720,7 @@ describe('AgentSessionManager', () => {
     'settles a legacy %s chat once from its final reply after restart',
     async (provider) => {
       for (const complete of [true, false]) {
-        const db = createTestDb();
-        ensureSchema(db, ':memory:');
+        const db = createSchemaTestDb();
         const turn = 'chat';
         const conversation = 'conversation_chat';
         const answer = 'The final answer';
@@ -1878,8 +1850,7 @@ describe('AgentSessionManager', () => {
   ] as const)(
     'recovers %s output according to provider confirmation across two restarts (case %#)',
     async (provider, answer, confirmed) => {
-      const db = createTestDb();
-      ensureSchema(db, ':memory:');
+      const db = createSchemaTestDb();
       const query = vi.fn(async () => ({
         ok: true,
         text: answer,
@@ -1930,8 +1901,7 @@ describe('AgentSessionManager', () => {
   );
 
   it('commits one content-free terminal event after a successful local turn', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const manager = new AgentSessionManager({
       db,
       releaseChannel: 'development',
@@ -1993,8 +1963,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('does not claim acknowledged Stop from partial assistant trace items', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const actionId = '22222222-2222-4222-8222-222222222222';
     const manager = new AgentSessionManager({
       db,
@@ -2071,8 +2040,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('resolves a per-session scratch cwd when no workspace is mounted ', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const resolveScratchCwd = vi.fn(async (sessionId: string) => `/tmp/scratch/${sessionId}`);
     let observedCwd: string | undefined;
     const manager = new AgentSessionManager({
@@ -2107,8 +2075,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('logs the real cause but shows the cleaned failure on a failed CLI turn ', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const logFailure = vi.fn();
     const manager = new AgentSessionManager({
       db,
@@ -2157,8 +2124,7 @@ describe('AgentSessionManager', () => {
   });
 
   it('does not log or enrich a normal stop ', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const logFailure = vi.fn();
     const manager = new AgentSessionManager({
       db,

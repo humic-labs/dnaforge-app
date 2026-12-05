@@ -1,23 +1,9 @@
+export type * from './shared-public-types';
 export type { TrackPresentationDrag } from './tracks/types';
-export type {
-  AnnotationCodonCarrierPagePublication,
-  AnnotationFlatPresentationSnapshot,
-  AnnotationFullBodyResidentPagePublication,
-  AnnotationPresentationPage,
-  AnnotationPresentationSnapshot,
-  AnnotationResidentPagePublication,
-  AnnotationResidentPagePublicationApplyResult,
-  AnnotationSearchFocus,
-  Feature,
-  Genome,
-  Primer,
-  SequenceWindow,
-} from './types';
 export { genomeFeatures } from './types';
 export {
   findAnnotationTrackIdentity,
   resolveAnnotationTrackIdentity,
-  type AnnotationTrackIdentityResolution,
 } from './annotation-track-identity';
 export {
   annotationCodonCarrierSignature,
@@ -26,18 +12,8 @@ export {
 export {
   AnnotationResidentPageStore,
   estimateAnnotationPresentationPageBytes,
-  type AnnotationResidentPageIdentity,
-  type AnnotationResidentPageRecord,
-  type AnnotationResidentPageSelection,
-  type AnnotationResidentPageStoreApplyResult,
-  type AnnotationResidentPageStoreOptions,
-  type AnnotationResidentPageStoreRejectionReason,
-  type AnnotationResidentPageStoreTelemetryEvent,
 } from './annotation-resident-page-store';
 
-export type { Chromosome } from './chromosome';
-export type { Assembly, AssemblyChromosomePlacement, AssemblyLocus } from './assembly';
-export type { AssemblySegment } from './assembly-layout';
 export {
   buildAssembly,
   chromLocalBpToGlobal,
@@ -50,25 +26,15 @@ export {
 export {
   assignFeatureLanes,
   assignFeatureLanesByType,
-  type AssignFeatureLanesByTypeOptions,
-  type AssignFeatureLanesByTypeResult,
   type AssignFeatureLanesOptions,
 } from './geometry/lane-assignment';
 export {
   AnnotationTrackLayoutInputError,
   computeAnnotationTrackLayoutPlan,
-  type AnnotationTrackHitBand,
-  type AnnotationTrackLayoutDescriptor,
-  type AnnotationTrackLayoutEntry,
-  type AnnotationTrackLayoutInputErrorCode,
-  type AnnotationTrackLayoutPlan,
-  type AnnotationTrackLayoutPlanInput,
 } from './geometry/annotation-track-layout-plan';
 export {
   ANNOTATION_CANONICAL_IDENTITY_V2,
   annotationCanonicalIdentityV2,
-  type AnnotationCanonicalDirectionV2,
-  type AnnotationCanonicalIdentityV2Input,
 } from './geometry/annotation-canonical-identity-v2';
 
 export {
@@ -85,9 +51,6 @@ export {
   rnaCanonicalSourceColor,
   rnaColorFamilyForType,
   transcriptColorForMode,
-  type AnnotationTypeBadgeStyle,
-  type RnaColorFamily,
-  type TranscriptColorRole,
 } from './feature-colors';
 export {
   TRACK_MANAGEMENT_HEADER_MIN_HEIGHT_PX,
@@ -105,8 +68,6 @@ export {
   PREPACKED_ANNOTATION_PARTITION_SPAN_BP,
   prepackedAnnotationSceneArtifactKey,
   PREPACKED_ANNOTATION_VIEWPORT_DETAIL_V1,
-  type PrepackedAnnotationIsoformMode,
-  type PrepackedAnnotationSceneArtifactKeyInput,
 } from './renderers/pixi/overview/prepacked-annotation-scene';
 export {
   PREBUILT_ANNOTATION_RASTER_LANE_ARTIFACT_V1,
@@ -117,9 +78,6 @@ export {
   isPrebuiltAnnotationRasterLaneProjectionV1,
   isPrebuiltAnnotationRasterPresentationReceiptV1,
   prebuiltAnnotationRasterPresentationArtifactKeyV1,
-  type PrebuiltAnnotationRasterLaneProjectionV1,
-  type PrebuiltAnnotationRasterPresentationIdentityV1,
-  type PrebuiltAnnotationRasterPresentationReceiptV1,
 } from './renderers/pixi/overview/prebuilt-annotation-raster-contract';
 export {
   buildPartitionedTranscriptScene,
@@ -189,8 +147,6 @@ export {
   type CommittedVisibleBroadTrackV2,
   type CompiledBroadSurfaceLaneSlabV2,
   type CompiledBroadSurfaceLevelV2,
-  type CompiledBroadSurfaceAdmissionProvenanceV1,
-  type CompiledBroadSurfaceManifestV2,
   type CompiledBroadSurfaceViewportOwnershipInputV2,
   type ExactBroadSurfaceTilePlacementV2,
   type ExactBroadSurfaceXCropV2,
@@ -205,14 +161,6 @@ export {
   projectAnnotationPolicyV1,
   validateAnnotationPolicyProjectionTableV1,
   visitAnnotationPolicyProjectionV1,
-  type AnnotationPolicyIsoformModeV1,
-  type AnnotationPolicyProjectionFeatureInputV1,
-  type AnnotationPolicyProjectionFeatureV1,
-  type AnnotationPolicyProjectionTableV1,
-  type AnnotationPolicyRuntimeProjectionInputV1,
-  type BuildAnnotationPolicyProjectionTableV1Input,
-  type ProjectedAnnotationPolicyFeatureV1,
-  type ProjectedAnnotationPolicyV1,
 } from './renderers/pixi/overview/annotation-policy-projection-v1';
 export {
   ANNOTATION_POLICY_GPU_ABSENT_LANE,
@@ -223,8 +171,6 @@ export {
   buildAnnotationPolicyGpuInstanceDataV1,
   resolveAnnotationPolicyGpuInstanceV1,
   validateAnnotationPolicyGpuInstanceDataV1,
-  type AnnotationPolicyGpuRuntimeV1,
-  type ResolvedAnnotationPolicyGpuInstanceV1,
 } from './renderers/pixi/overview/annotation-policy-gpu-instances-v1';
 export {
   ANNOTATION_POLICY_DIRECT_SUBMISSION_BANK_V1,
@@ -236,22 +182,12 @@ export {
   directFineTileInstanceCountForLaneLimitV1,
   directSubmissionInstanceCountForLaneLimitV1,
   planAnnotationPolicyDirectSubmissionV1,
-  type AnnotationPolicyDirectFineTileBankV1,
-  type AnnotationPolicyDirectCompiledFineTileBankV1,
-  type AnnotationPolicyDirectCompiledSubmissionBankV1,
-  type AnnotationPolicyDirectCompiledSubmissionModeBankV1,
-  type AnnotationPolicyDirectSubmissionBankV1,
-  type AnnotationPolicyDirectSubmissionModeBankV1,
-  type AnnotationPolicyDirectSubmissionModeV1,
-  type AnnotationPolicyDirectSubmissionPartitionV1,
-  type AnnotationPolicyDirectSubmissionPlanV1,
 } from './renderers/pixi/overview/annotation-policy-direct-submission-bank-v1';
 export {
   ANNOTATION_POLICY_DIRECT_FINE_INDEX_V1,
   assertAnnotationPolicyDirectFineIndexV1,
   buildAnnotationPolicyDirectFineIndexV1,
   materializeAnnotationPolicyDirectFineTileV1,
-  type AnnotationPolicyDirectFineIndexV1,
 } from './renderers/pixi/overview/annotation-policy-direct-fine-index-v1';
 export {
   PARTITIONED_TRANSCRIPT_SCENE_BINARY_V4,
@@ -259,23 +195,13 @@ export {
   resealPartitionedTranscriptSceneBinaryDatasetContractV4,
   unpackPartitionedTranscriptSceneBinaryV4,
   validatePartitionedTranscriptSceneBinaryV4,
-  type AnnotationPolicyDirectFineIndicesV1,
-  type PackedPartitionedTranscriptSceneBinaryV4,
   type PartitionedTranscriptSceneRoleSidecarV1,
-  type PackGpuReadyPartitionedTranscriptSceneBinaryV4Input,
-  type PartitionedTranscriptSceneBinarySha256V4,
-  type PartitionedTranscriptSceneBinaryManifestV4,
-  type UnpackedPartitionedTranscriptSceneBinaryV4,
 } from './renderers/pixi/overview/partitioned-transcript-scene-binary-v4';
 export {
   PARTITIONED_TRANSCRIPT_SCENE_RANGE_CATALOG_V1,
   assertPartitionedTranscriptSceneRangeCatalogV1,
   buildPartitionedTranscriptSceneRangeCatalogV1,
   resealPartitionedTranscriptSceneRangeCatalogV1,
-  type AuthenticatedTranscriptSceneRangeV1,
-  type PartitionedTranscriptSceneModePartitionRangeV1,
-  type PartitionedTranscriptSceneModeRangeCatalogV1,
-  type PartitionedTranscriptSceneRangeCatalogV1,
 } from './renderers/pixi/overview/partitioned-transcript-scene-range-catalog-v1';
 export {
   PARTITIONED_TRANSCRIPT_SCENE_DETAIL_PACKET_V1,
@@ -287,14 +213,6 @@ export {
   isTrustedPartitionedTranscriptSceneDetailInteractionAdmissionV1,
   slicePartitionedTranscriptSceneDetailRolesV1,
   unpackPartitionedTranscriptSceneDetailPacketV1,
-  type PackedPartitionedTranscriptSceneDetailPacketV1,
-  type PartitionedTranscriptSceneDetailPacketManifestV1,
-  type PartitionedTranscriptSceneRangeReaderV1,
-  type TrustedPartitionedTranscriptSceneDetailPacketAdmissionBindingV1,
-  type TrustedPartitionedTranscriptSceneDetailPacketAdmissionV1,
-  type TrustedPartitionedTranscriptSceneDetailInteractionAdmissionV1,
-  type TrustedPartitionedTranscriptSceneDetailInteractionBindingV1,
-  type UnpackedPartitionedTranscriptSceneDetailPacketV1,
 } from './renderers/pixi/overview/partitioned-transcript-scene-detail-packet-v1';
 export {
   COMPILED_BROAD_SURFACE_RGBA8_CELL_V1,
@@ -309,8 +227,6 @@ export {
 export {
   PrepackedAnnotationSceneCompileError,
   compilePrepackedAnnotationScene,
-  type CompilePrepackedAnnotationSceneInput,
-  type PrepackedAnnotationSceneCompileErrorCode,
 } from './renderers/pixi/overview/compile-prepacked-annotation-scene';
 export {
   INDEXED_ANNOTATION_COLOR_BASIS_THEME,
@@ -322,17 +238,12 @@ export {
   isAnnotationColorRoleKeyV1,
   packAnnotationRolePaletteMat4V1,
   resolveAnnotationRoleColorV1,
-  type AnnotationColorRoleKeyV1,
 } from './annotation-role-palette';
 export {
   TRANSCRIPT_PAGE_LANE_STEP_PX,
   TranscriptPageBundleCompileError,
   compileResidentAnnotationPageBundle,
   compileTranscriptPageBundle,
-  type CompiledTranscriptPageBundle,
-  type CompileResidentAnnotationPageBundleInput,
-  type CompileTranscriptPageBundleInput,
-  type TranscriptPageBundleCompileErrorCode,
 } from './renderers/pixi/overview/compile-transcript-page-bundle';
 export {
   PREPACKED_ANNOTATION_INTERACTION_FEATURE_RECORD_BYTES,

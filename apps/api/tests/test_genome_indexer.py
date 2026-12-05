@@ -37,6 +37,7 @@ from src.routes.genome import router as genome_router
 from src.services.genome_indexer import (
     GenomeIndexCancelledError,
     GenomeIndexerError,
+    NameValidationError,
     UnsupportedFormatError,
     WorkspaceContainmentError,
     index_genome,
@@ -170,16 +171,32 @@ class TestSecurity:
             "name`whoami`",
             "$(ls)",
             "",
+            "chr1\n",
+            "chr1\r\n",
         ],
     )
     def test_invalid_names_rejected(self, workspace: Path, bad_name: str) -> None:
-        with pytest.raises((GenomeIndexerError, ValueError)):
+        with pytest.raises(NameValidationError):
             index_genome(
                 input_path=workspace / "source.gb",
                 output_dir=workspace / "derived",
                 name=bad_name,
                 workspace_root=workspace,
             )
+
+    def test_output_equal_to_workspace_root_rejected_without_external_staging(
+        self, workspace: Path
+    ) -> None:
+        before = set(workspace.parent.iterdir())
+        for candidate in (workspace, workspace / ".", workspace / "sub" / ".."):
+            with pytest.raises(WorkspaceContainmentError):
+                index_genome(
+                    input_path=workspace / "source.gb",
+                    output_dir=candidate,
+                    name="chrI",
+                    workspace_root=workspace,
+                )
+        assert set(workspace.parent.iterdir()) == before
 
     def test_unsupported_extension_rejected(self, workspace: Path) -> None:
         bogus = workspace / "source.txt"
