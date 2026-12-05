@@ -2613,6 +2613,19 @@ function WorkspaceViewerInternal({
                         }
                         onSelectedAnnotationChange={handleSelectedAnnotationChange}
                         onSelectionClear={clearSequenceSelection}
+                        onCopyReference={
+                          onCopy && !comparison
+                            ? (range, bases) => {
+                                onCopy({
+                                  ...sequenceViewToSource.selectionAsRange(range),
+                                  sequence: bases,
+                                  orientation: sequenceViewCopyOrientation(false),
+                                  sourceSequence: sourceSequence.sequence,
+                                  sourceAnnotations: sourceSequence.annotations,
+                                });
+                              }
+                            : undefined
+                        }
                         onSequenceContextMenu={handleContextMenu}
                         changedAnnotationNames={changedAnnotationNames}
                         hideReverseComplement={hideReverseComplement}
