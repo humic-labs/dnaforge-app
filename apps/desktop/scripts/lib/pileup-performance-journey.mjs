@@ -1071,6 +1071,16 @@ export async function startCadence(page) {
         }
       };
       const frameTime = (value) => (Number.isFinite(value) && value > 0 ? value - started : null);
+      const sourcePosition = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
+      const invokerTypes = new Set([
+        'classic-script',
+        'module-script',
+        'event-listener',
+        'user-callback',
+        'resolve-promise',
+        'reject-promise',
+        'user-entry-point',
+      ]);
       capture.recordFrames = (entries) => {
         for (const entry of entries) {
           if (entry.startTime < started) continue;
@@ -1104,6 +1114,23 @@ export async function startCadence(page) {
                     ? script.sourceFunctionName
                     : null,
                 durationMs: script.duration,
+                attribution:
+                  name === null
+                    ? null
+                    : {
+                        invokerType: invokerTypes.has(script.invokerType)
+                          ? script.invokerType
+                          : null,
+                        callbackName:
+                          script.invokerType === 'user-callback' &&
+                          typeof script.invoker === 'string' &&
+                          /^[A-Za-z][A-Za-z0-9]{0,79}$/.test(script.invoker)
+                            ? script.invoker
+                            : null,
+                        sourceCharPosition: sourcePosition(script.sourceCharPosition),
+                        sourceLine: sourcePosition(script.sourceLine),
+                        sourceColumn: sourcePosition(script.sourceColumn),
+                      },
               };
             }),
           });
