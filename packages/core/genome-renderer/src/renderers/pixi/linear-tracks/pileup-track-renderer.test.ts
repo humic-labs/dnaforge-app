@@ -3537,6 +3537,50 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     });
 
+    it('prepares outstanding read differences in idle time after the bodies finish', () => {
+      const callbacks: IdleRequestCallback[] = [];
+      vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) =>
+        callbacks.push(callback)
+      );
+      vi.stubGlobal('cancelIdleCallback', vi.fn());
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      const advance = vi.spyOn(PileupReadDifferenceLayer.prototype, 'advancePreparation');
+      const records = makeWindowReads(8_208, 100_000);
+      const final = records[records.length - 1]!;
+      records[records.length - 1] = {
+        ...final,
+        mismatches: [{ pos: final.start, kind: 'sub', length: 1, refBase: 'A', readBase: 'G' }],
+      };
+      const renderer = new PixiPileupTrackRenderer({
+        type: 'pileup-test',
+        readRowsAssignRecordsPerFrame: records.length,
+        readRowsBuildRecordsPerFrame: records.length,
+      });
+      const container = renderer.mount(mountArgs);
+      const paint = readPaint(container, records);
+
+      try {
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsMeshBuildRecordCursor).toBe(records.length);
+        const preparation = advance.mock.lastCall?.[0];
+        expect(preparation?.marksJob.complete).toBe(false);
+        expect(callbacks).toHaveLength(1);
+
+        callbacks[0]({ didTimeout: false, timeRemaining: () => 1 });
+        expect(preparation?.marksJob.complete).toBe(true);
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('pending');
+
+        renderer.paint(paint);
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('reads');
+        expect(renderer.getDiagnostics(container)?.readDifferenceMarkCount).toBe(1);
+      } finally {
+        renderer.unmount(container);
+        advance.mockRestore();
+        clock.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('prioritizes a missing read front within the urgent elapsed-work budget', () => {
       const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
       const c = r.mount(mountArgs);

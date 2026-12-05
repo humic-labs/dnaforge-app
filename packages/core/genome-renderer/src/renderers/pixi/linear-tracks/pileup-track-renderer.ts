@@ -4745,6 +4745,9 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
           finishFirstStaticMesh ? undefined : { workBudgetMs: bodyBudgetMs }
         );
       }
+      const maxDifferenceItems = urgentReadRowsBuild
+        ? READ_ROWS_URGENT_BUILD_RECORDS_PER_FRAME
+        : READ_ROWS_BUILD_RECORDS_PER_FRAME;
       const differenceBudgetMs = remainingReadRowsWorkMs(allowance);
       if (
         (finishFirstStaticMesh || differenceBudgetMs > 0) &&
@@ -4752,40 +4755,55 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       ) {
         state.readDifferenceLayer.advancePreparation(
           active.difference,
-          urgentReadRowsBuild
-            ? READ_ROWS_URGENT_BUILD_RECORDS_PER_FRAME
-            : READ_ROWS_BUILD_RECORDS_PER_FRAME,
+          maxDifferenceItems,
           finishFirstStaticMesh ? undefined : { workBudgetMs: differenceBudgetMs }
         );
       }
+
+      const build = active.job;
+      const bodyComplete = build !== null && isAnnotationRecordVerticesJobComplete(build);
+      const differencesComplete = state.readDifferenceLayer.isPreparationComplete(
+        active.difference
+      );
       if (
-        active.job !== null &&
-        isAnnotationRecordVerticesJobComplete(active.job) &&
-        state.readDifferenceLayer.isPreparationComplete(active.difference) &&
+        bodyComplete &&
+        differencesComplete &&
         this.preparedReadRowsMatchIncoming(state, active, args, allowance)
       ) {
-        const v = finishAnnotationRecordVerticesJob(active.job);
+        const v = finishAnnotationRecordVerticesJob(build);
         this.commitReadRowsSwap(state, v, active, args, rowsY);
         state.rowsMeshBuildJob = null;
         this.rowsMeshBuildChunkCount += 1;
         return;
       }
 
-      const build = active.job;
       if (
         urgentReadRowsBuild &&
         active.input.tileEngineAuthority &&
         build !== null &&
-        !isAnnotationRecordVerticesJobComplete(build) &&
+        (!bodyComplete || !differencesComplete) &&
         active.records === state.incomingReadInput?.records &&
         this.incomingReadBandCoversViewport(state)
       ) {
         this.scheduleIdleReadWork(state, (availableMs) => {
           if (state.rowsMeshBuildJob !== active) return;
-          const processed = advanceAnnotationRecordVerticesJob(build, maxRecords, {
-            workBudgetMs: availableMs,
-          });
-          if (processed > 0) this.rowsMeshBuildChunkCount += 1;
+          const idleAllowance = { startedAt: nowMs(), workBudgetMs: availableMs };
+          const bodyRecords = isAnnotationRecordVerticesJobComplete(build)
+            ? 0
+            : advanceAnnotationRecordVerticesJob(build, maxRecords, { workBudgetMs: availableMs });
+          const idleDifferenceMs = remainingReadRowsWorkMs(idleAllowance);
+          const differenceItems =
+            idleDifferenceMs > 0 &&
+            !state.readDifferenceLayer.isPreparationComplete(active.difference)
+              ? state.readDifferenceLayer.advancePreparation(
+                  active.difference,
+                  maxDifferenceItems,
+                  {
+                    workBudgetMs: idleDifferenceMs,
+                  }
+                )
+              : 0;
+          if (bodyRecords + differenceItems > 0) this.rowsMeshBuildChunkCount += 1;
         });
       }
       this.rowsMeshBuildChunkCount += 1;
