@@ -7,9 +7,10 @@ branch and open a pull request against `dev`.
 Before proposing, mocking up or changing a desktop control, read the
 [desktop styling guide for buttons and toolbar actions](docs/UI_STYLING.md).
 
-Run focused checks for the behavior you change. Existing CI owns the complete
-builds and test suites. Preserve other contributors' work and keep unrelated
-changes separate.
+Run focused checks for the behavior you change. Tests you add or change follow
+the [test rules in CONTRIBUTING.md](CONTRIBUTING.md#tests). Existing CI owns the
+complete builds and test suites. Preserve other contributors' work and keep
+unrelated changes separate.
 
 Use the same public commands as other contributors. Development must not depend
 on private issue trackers, credentials, Git hooks or release infrastructure.
