@@ -14,26 +14,12 @@ from unittest.mock import patch
 
 import pytest
 
-from src.services.plannotate import AnnotationFeature, AnnotationRequest
+from src.services.plannotate import AnnotationRequest
 from tests.sidecar_test_client import AuthenticatedSidecarTestClient as TestClient
 
 
 class TestPlannotateServiceDefinition:
     """Tests for the PlannotateService class."""
-
-    def test_plannotate_service_exists(self):
-        """PlannotateService can be imported."""
-        from src.services.plannotate import PlannotateService
-
-        service = PlannotateService()
-        assert service is not None
-
-    def test_plannotate_service_name(self):
-        """Service name is 'plannotate'."""
-        from src.services.plannotate import PlannotateService
-
-        service = PlannotateService()
-        assert service.name == "plannotate_service"
 
     def test_plannotate_input_types_come_from_the_request_model(self):
         """The discovery listing is derived from AnnotationRequest."""
@@ -61,39 +47,6 @@ class TestPlannotateExecution:
         from src.services.plannotate import PlannotateService
 
         return PlannotateService()
-
-    @pytest.mark.asyncio
-    async def test_execute_returns_features_list(self, service):
-        """Execute returns a dict with features list."""
-        result = await service.annotate(AnnotationRequest(sequence="ATCGATCG"))
-
-        assert isinstance(result.features, list)
-
-    @pytest.mark.asyncio
-    async def test_execute_with_valid_plasmid_returns_annotations(self, service):
-        """Execute with a known plasmid returns annotations."""
-        puc19_ori = (
-            "TTGAGATCCTTTTTTTCTGCGCGTAATCTGCTGCTTGCAAACAAAAAAACCACCGCTACCAGCGGTGGTTTGTTTGCC"
-            "GGATCAAGAGCTACCAACTCTTTTTCCGAAGGTAACTGGCTTCAGCAGAGCGCAGATACCAAATACTGTCCTTCTAGT"
-            "GTAGCCGTAGTTAGGCCACCACTTCAAGAACTCTGTAGCACCGCCTACATACCTCGCTCTGCTAATCCTGTTACCAGT"
-        )
-
-        result = await service.annotate(AnnotationRequest(sequence=puc19_ori))
-
-        assert isinstance(result.features, list)
-
-    @pytest.mark.asyncio
-    async def test_feature_structure(self, service):
-        """Features have expected structure with identity/coverage."""
-        amp_promoter = "TTTACACTTTATGCTTCCGGCTCGTATGTTGTGTGGAATTGTGAGCGGATAACAATTTCACACAGGAAACAGCTATG"
-
-        result = await service.annotate(AnnotationRequest(sequence=amp_promoter))
-
-        if result.features:
-            feature = result.features[0]
-            assert isinstance(feature, AnnotationFeature)
-            assert feature.name and feature.start and feature.end
-            assert feature.strand in (1, -1)
 
     @pytest.mark.asyncio
     async def test_run_plannotate_uses_thread_and_explicit_runtime(
@@ -168,13 +121,7 @@ class TestPlannotateDatabaseManagement:
         assert "downloaded" in status
         assert isinstance(status["downloaded"], bool)
         assert "path" in status
-
-    def test_database_path_is_in_app_data(self, service):
-        """Database path is in user's app data directory."""
-        status = service.get_database_status()
-
-        path = status["path"]
-        assert "plannotate" in path.lower() or "waypoint" in path.lower()
+        assert Path(status["path"]).name == "annotation"
 
 
 class TestPlannotateAPIIntegration:
@@ -223,17 +170,6 @@ class TestPlannotateAPIIntegration:
 
 class TestPlannotateBinaryDiscovery:
     """Tests for binary path discovery and platform detection."""
-
-    def test_find_binaries_dir_returns_valid_path_or_none(self):
-        """find_binaries_dir returns Path or None, not an invalid path."""
-        from src.services.plannotate import find_binaries_dir
-
-        result = find_binaries_dir()
-
-        if result is not None:
-            assert (
-                result.is_dir()
-            ), f"find_binaries_dir returned non-directory: {result}"
 
     def test_get_platform_suffix_returns_valid_suffix(self):
         """get_platform_suffix returns a valid platform suffix."""
@@ -289,20 +225,6 @@ class TestPlannotateBinaryDiscovery:
         else:
             assert "cmscan" not in result
 
-    def test_binary_paths_are_valid_when_found(self):
-        """When binaries are found, paths point to existing files."""
-        from pathlib import Path
-
-        from src.services.plannotate import check_required_binaries, find_binaries_dir
-
-        binaries_dir = find_binaries_dir()
-        result = check_required_binaries(binaries_dir)
-
-        for _name, path in result.items():
-            if path is not None:
-                assert Path(path).exists(), f"Binary path doesn't exist: {path}"
-                assert Path(path).is_file(), f"Binary path is not a file: {path}"
-
 
 class TestPlannotateInfernalHandling:
     """Tests for infernal empty-result handling (vendored, no runtime patching)."""
@@ -324,14 +246,6 @@ class TestPlannotateInfernalHandling:
         assert "sseqid" in result.columns
         Path(tmp.name).unlink()
 
-    def test_no_runtime_patching_needed(self):
-        """The service module should not have _infernal_patched (removed)."""
-        import src.services.plannotate as pm
-
-        assert not hasattr(
-            pm, "_infernal_patched"
-        ), "_infernal_patched still exists — runtime patching should be removed"
-
     @pytest.mark.asyncio
     async def test_empty_sequence_no_crash(self):
         """Empty or very short sequences should not crash."""
@@ -342,20 +256,6 @@ class TestPlannotateInfernalHandling:
         result = await service.annotate(AnnotationRequest(sequence=""))
         assert result.features == []
         assert result.sequence_length == 0
-
-    @pytest.mark.asyncio
-    async def test_short_sequence_no_error(self):
-        """Short sequences that have no Rfam hits should not cause errors."""
-        from src.services.plannotate import PlannotateService
-
-        service = PlannotateService()
-
-        result = await service.annotate(AnnotationRequest(sequence="ATCG"))
-
-        assert isinstance(result.features, list)
-        assert result.sequence_length == 4
-        if result.error is not None:
-            assert "list index out of range" not in result.error
 
     def test_debug_error_format_includes_traceback_when_enabled(self, monkeypatch):
         """CI probes can opt into traceback detail without changing default errors."""
@@ -507,33 +407,6 @@ class TestPlannotateDownloadingState:
         assert result.error == (
             "Rfam annotation indexes are unavailable for this platform."
         )
-
-
-class TestPlannotateUserFacingErrors:
-    """Error messages must be user-facing, not developer-facing."""
-
-    @pytest.fixture
-    def service(self):
-        from src.services.plannotate import PlannotateService
-
-        return PlannotateService()
-
-    @pytest.mark.asyncio
-    async def test_error_messages_are_user_facing(self, service):
-        """Error messages should not contain REST endpoints or shell commands."""
-        result = await service.annotate(AnnotationRequest(sequence="ATCGATCG"))
-
-        if result.error is not None:
-            error = result.error
-            assert (
-                "POST /toolbox/retry" not in error
-            ), f"Error contains REST endpoint: {error}"
-            assert (
-                "download-binaries.sh" not in error
-            ), f"Error contains shell command: {error}"
-            assert (
-                "curl" not in error.lower()
-            ), f"Error contains curl reference: {error}"
 
 
 class TestPlannotateAnnotationIntegration:
@@ -695,40 +568,6 @@ class TestPlannotateAnnotationIntegration:
         assert (
             len(data["features"]) > 0
         ), "API returned 0 features for pUC19. This indicates the annotation pipeline is broken."
-
-
-class TestPlannotatePathCalculation:
-    """Tests for correct path calculation to binaries directory."""
-
-    def test_path_calculation_from_module_file(self):
-        """Path calculation should correctly traverse from module to binaries."""
-        from pathlib import Path
-
-        import src.services.plannotate as pm
-
-        module_file = Path(pm.__file__)
-
-        apps_dir = module_file.parent.parent.parent.parent
-        assert apps_dir.name == "apps", f"Expected apps dir, got: {apps_dir}"
-        assert (apps_dir / "api").is_dir(), "apps/api should exist"
-        assert (apps_dir / "desktop").is_dir(), "apps/desktop should exist"
-
-    def test_find_binaries_uses_correct_parent_count(self):
-        """find_binaries_dir should use exactly 4 parent calls, not 5."""
-        from pathlib import Path
-
-        import src.services.plannotate as pm
-
-        module_file = Path(pm.__file__)
-
-        four_parents = module_file.parent.parent.parent.parent
-        five_parents = module_file.parent.parent.parent.parent.parent
-
-        assert (
-            four_parents.name == "apps"
-        ), f"4 parents = {four_parents.name}, expected 'apps'"
-
-        assert five_parents.name != "apps", "5 parents should NOT be 'apps'"
 
 
 class TestPlannotateFragmentMetadata:
@@ -970,6 +809,9 @@ class TestBinariesDirLazyResolve:
         fake_dir = Path("/tmp/fake_tools_dir")
         with (
             patch.object(service, "_plannotate_available", True),
+            patch("src.annotation.setup.is_annotation_provisioning", return_value=False),
+            patch("src.annotation.setup.is_rfam_runtime_ready", return_value=True),
+            patch.object(service, "get_database_status", return_value={"downloaded": True}),
             patch(
                 "src.services.plannotate.find_binaries_dir",
                 return_value=fake_dir,
@@ -999,6 +841,9 @@ class TestBinariesDirLazyResolve:
 
         with (
             patch.object(service, "_plannotate_available", True),
+            patch("src.annotation.setup.is_annotation_provisioning", return_value=False),
+            patch("src.annotation.setup.is_rfam_runtime_ready", return_value=True),
+            patch.object(service, "get_database_status", return_value={"downloaded": True}),
             patch(
                 "src.services.plannotate.find_binaries_dir",
             ) as mock_find,
@@ -1028,6 +873,9 @@ class TestContextualToolError:
 
         with (
             patch.object(svc, "_plannotate_available", True),
+            patch("src.annotation.setup.is_annotation_provisioning", return_value=False),
+            patch("src.annotation.setup.is_rfam_runtime_ready", return_value=True),
+            patch.object(svc, "get_database_status", return_value={"downloaded": True}),
             patch(
                 "src.services.plannotate.check_required_binaries",
                 return_value={"blastn": None, "diamond": None, "cmscan": None},

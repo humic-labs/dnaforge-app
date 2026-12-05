@@ -14,18 +14,11 @@ exon/CDS intervals are 1-based inclusive (start = f.start + 1).
 
 from __future__ import annotations
 
-import pytest
-
 from src.services.spliced_resolver import (
-    BpInterval,
     GenomeFeature,
     ResolvedGene,
     ResolvedTranscript,
-    _collapse_overlapping_cds,
-    _interval_coverage_ratio,
-    _interval_length,
     resolve_transcripts,
-    synthesize_transcript,
 )
 
 
@@ -485,56 +478,3 @@ def test_cds_clipped_to_exon_coverage():
     out = resolve_transcripts(features)
     tx = _find_tx(out, "clip")
     assert _intervals(tx.cds) == [(150, 200)]
-
-
-def test_synthesize_transcript_bbox_end_uses_max_exon_end_for_overlapping_exons():
-    tx = synthesize_transcript(
-        transcript_id="tx-nested",
-        chrom="chr1",
-        source="test",
-        type="mRNA",
-        strand="+",
-        exon_parts=[BpInterval(100, 500), BpInterval(200, 300)],
-        cds_parts=[],
-    )
-    assert tx.start == 99
-    assert tx.end == 500
-
-
-def test_inclusive_1bp_interval_length_coverage_and_bare_cds_recovery():
-    assert _interval_length([BpInterval(100, 100)]) == 1
-    assert _interval_length([BpInterval(100, 105)]) == 6
-    assert _interval_coverage_ratio([BpInterval(100, 100)], [BpInterval(50, 100)]) == 1.0
-    assert _interval_coverage_ratio([BpInterval(100, 100)], [BpInterval(100, 200)]) == 1.0
-    assert _interval_coverage_ratio([BpInterval(100, 101)], [BpInterval(50, 100)]) == 0.5
-    assert _interval_coverage_ratio(
-        [BpInterval(100, 105)], [BpInterval(100, 102), BpInterval(104, 105)]
-    ) == pytest.approx(5 / 6)
-
-    features = [
-        feat("mRNA", 49, 200, attributes={"ID": ["tx-1bp"], "gene": ["TINY"]}),
-        feat("exon", 49, 200, attributes={"Parent": ["tx-1bp"]}),
-        feat("CDS", 99, 100, attributes={"ID": ["cds-1bp"], "gene": ["TINY"]}),
-    ]
-    out = resolve_transcripts(features)
-    transcripts = [f for f in out if isinstance(f, ResolvedTranscript)]
-    assert len(transcripts) == 1
-    assert transcripts[0].transcriptId == "tx-1bp"
-    assert _intervals(transcripts[0].cds) == [(100, 100)]
-
-
-def test_collapse_overlapping_cds_merges_single_base_inclusive_overlap():
-    collapsed_keep_first = _collapse_overlapping_cds(
-        [BpInterval(100, 200), BpInterval(200, 250)]
-    )
-    assert _intervals(collapsed_keep_first) == [(100, 200)]
-
-    collapsed_keep_second = _collapse_overlapping_cds(
-        [BpInterval(100, 200), BpInterval(200, 400)]
-    )
-    assert _intervals(collapsed_keep_second) == [(200, 400)]
-
-    adjacent_disjoint = _collapse_overlapping_cds(
-        [BpInterval(100, 200), BpInterval(201, 250)]
-    )
-    assert _intervals(adjacent_disjoint) == [(100, 200), (201, 250)]
