@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
+import { collectAlignmentTileTiming } from '../../../scripts/lib/pileup-performance-journey.mjs';
 import {
   classifyPileupAnnotation,
   pileupCoverageCoversViewport,
@@ -565,6 +566,47 @@ function unavailable(value: unknown, field: string): void {
 }
 
 describe('existing pileup journey diagnostic retention', () => {
+  it('joins a local read tile to the browser timing available after its response finishes', () => {
+    const capture = collectAlignmentTileTiming(8000);
+    const timing = {
+      startTime: 1796460900000,
+      requestStart: 2,
+      responseStart: 302,
+      responseEnd: -1,
+    };
+    const request = {
+      method: () => 'POST',
+      timing: () => timing,
+      postDataJSON: () => ({ chrom: 'NC_900001.1', bamPath: '/private/example.bam' }),
+    };
+    const response = {
+      status: () => 200,
+      url: () => 'http://127.0.0.1:8000/tiles/alignment/2/40',
+      request: () => request,
+    };
+    capture.observe({ ...response, url: () => 'http://127.0.0.1:9000/tiles/alignment/2/40' });
+    capture.observe({ ...response, url: () => 'http://127.0.0.1:8000/tiles/coverage/2/40' });
+    capture.observe({ ...response, status: () => 503 });
+    capture.observe(response);
+    expect(capture.snapshot([{ name: 'NC_900001.1' }]).requests[0].responseEndMs).toBeNull();
+    timing.responseEnd = 307;
+    expect(capture.snapshot([{ name: 'NC_900001.1' }])).toEqual({
+      omitted: 0,
+      requests: [
+        {
+          chrom: 'NC_900001.1',
+          level: 2,
+          tileIndex: 40,
+          startEpochMs: 1796460900000,
+          requestStartMs: 2,
+          responseStartMs: 302,
+          responseEndMs: 307,
+        },
+      ],
+    });
+    expect(capture.snapshot([]).requests[0].chrom).toBeNull();
+  });
+
   it('retains the browser frame boundaries on the gesture clock', async () => {
     class FrameObserver {
       static supportedEntryTypes = ['long-animation-frame'];

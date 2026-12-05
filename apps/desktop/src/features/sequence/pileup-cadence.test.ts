@@ -127,7 +127,7 @@ describe('pileup cadence receipt', () => {
     });
   });
 
-  it('bounds attribution and retains only application script names', async () => {
+  it('retains bounded callback attribution for application scripts', async () => {
     await startCadence(page);
     const frame = observers.find((observer) => observer.type === 'long-animation-frame');
     if (!frame) throw new Error('Frame observer missing');
@@ -135,20 +135,44 @@ describe('pileup cadence receipt', () => {
       sourceURL,
       sourceFunctionName,
       duration: 80,
+      invokerType: 'user-callback',
+      invoker: 'ResizeObserverCallback',
+      sourceCharPosition: 12458,
+      sourceLine: 258,
+      sourceColumn: 17,
     });
     const entry = {
       startTime: 110,
       duration: 100,
       blockingDuration: 50,
       scripts: [
-        script(`${location.origin}/src/renderer.ts?token=secret`),
+        script(`${location.origin}/src/use-pixi-map.ts?token=secret`, ''),
         script('file:///Users/private/project/private.js', '/Users/private/project'),
         script('https://other.example/src/private.js?token=secret'),
         script(`${location.origin}/user-files/private.js`, undefined),
         script(`${location.origin}/assets/extra.js`),
       ],
     };
-    frame.callback({ getEntries: () => [{ ...entry, startTime: 99 }, ...Array(10).fill(entry)] });
+    const unavailablePosition = {
+      ...entry,
+      scripts: [
+        {
+          ...script(`${location.origin}/src/renderer.ts`),
+          invoker: 'https://other.example/private',
+          sourceCharPosition: -1,
+          sourceLine: 25.5,
+          sourceColumn: undefined,
+        },
+      ],
+    };
+    frame.callback({
+      getEntries: () => [
+        { ...entry, startTime: 99 },
+        entry,
+        unavailablePosition,
+        ...Array(8).fill(entry),
+      ],
+    });
     frame.records.push(entry);
     now = 300;
     const result = await stopCadence(page, 0);
@@ -163,11 +187,34 @@ describe('pileup cadence receipt', () => {
       blockingDurationMs: 50,
       omittedScripts: 1,
       scripts: [
-        { filename: 'renderer.ts', functionName: 'paintReads', durationMs: 80 },
-        { filename: null, functionName: null, durationMs: 80 },
-        { filename: null, functionName: null, durationMs: 80 },
-        { filename: null, functionName: null, durationMs: 80 },
+        {
+          filename: 'use-pixi-map.ts',
+          functionName: null,
+          durationMs: 80,
+          attribution: {
+            invokerType: 'user-callback',
+            callbackName: 'ResizeObserverCallback',
+            sourceCharPosition: 12458,
+            sourceLine: 258,
+            sourceColumn: 17,
+          },
+        },
+        { filename: null, functionName: null, durationMs: 80, attribution: null },
+        { filename: null, functionName: null, durationMs: 80, attribution: null },
+        { filename: null, functionName: null, durationMs: 80, attribution: null },
       ],
+    });
+    expect(result.longAnimationFrames.entries[1].scripts[0]).toEqual({
+      filename: 'renderer.ts',
+      functionName: 'paintReads',
+      durationMs: 80,
+      attribution: {
+        invokerType: 'user-callback',
+        callbackName: null,
+        sourceCharPosition: null,
+        sourceLine: null,
+        sourceColumn: null,
+      },
     });
     const serialized = JSON.stringify(result.longAnimationFrames);
     for (const privateValue of ['://', '/Users/', 'private', 'secret', '?']) {
