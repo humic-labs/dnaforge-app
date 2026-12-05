@@ -288,8 +288,13 @@ export function groupCutSitesByEnzyme(cutSites: CutSite[]): Map<string, CutSite[
 }
 
 export function isInRecognitionSite(position: number, cutSites: CutSite[]): CutSite | null {
+  if (position < 0) return null;
   for (const site of cutSites) {
-    if (position >= site.recognitionStart && position < site.recognitionEnd) {
+    if (site.recognitionStart < site.recognitionEnd) {
+      if (position >= site.recognitionStart && position < site.recognitionEnd) {
+        return site;
+      }
+    } else if (position >= site.recognitionStart || position < site.recognitionEnd) {
       return site;
     }
   }

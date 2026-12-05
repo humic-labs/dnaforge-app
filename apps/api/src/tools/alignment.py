@@ -326,10 +326,39 @@ class MultipleAlignmentResult(BaseModel):
     num_sequences: int = Field(..., description="Number of sequences")
 
 
+_PAIRWISE_CACHE_VERSION = "pairwise-v5-single-reference-cycle-gap-copy"
+
+
+def _normalize_alignment_sequence(seq: str) -> str:
+    return "".join(seq.split()).upper()
+
+
 def compute_checksum(*args: str) -> str:
-    """Compute SHA256 checksum of concatenated strings."""
-    combined = "".join(args)
-    return hashlib.sha256(combined.encode()).hexdigest()
+    """Compute SHA256 checksum of length-prefixed strings."""
+    combined = "\0".join(f"{len(arg)}:{arg}" for arg in args)
+    return hashlib.sha256(combined.encode("utf-8")).hexdigest()
+
+
+def _pairwise_cache_key(
+    query: str,
+    reference: str,
+    algorithm: AlignmentAlgorithm,
+    is_circular: bool,
+) -> str:
+    normalized_query = _normalize_alignment_sequence(query)
+    normalized_reference = _normalize_alignment_sequence(reference)
+    effective_reference = (
+        normalized_reference + normalized_reference
+        if is_circular
+        else normalized_reference
+    )
+    return compute_checksum(
+        _PAIRWISE_CACHE_VERSION,
+        normalized_query,
+        effective_reference,
+        algorithm.value,
+        str(is_circular),
+    )
 
 
 def get_cached_alignment(cache_key: str) -> Optional[dict]:
@@ -729,12 +758,11 @@ async def _execute_pairwise_alignment(
         reference = reference + reference
 
     if request.use_cache:
-        cache_key = compute_checksum(
-            "pairwise-v5-single-reference-cycle-gap-copy",
-            query,
-            reference,
-            request.algorithm.value,
-            str(request.is_circular),
+        cache_key = _pairwise_cache_key(
+            request.query,
+            request.reference,
+            request.algorithm,
+            request.is_circular,
         )
         cached = get_cached_alignment(cache_key)
         if cached:
@@ -850,6 +878,9 @@ async def _execute_pairwise_alignment(
     analysis = analyze_alignment(aligned_query, aligned_reference)
 
     mutations = analysis["mutations"]
+    local_columns = [
+        _find_column_for_position(m.position, aligned_reference) for m in mutations
+    ]
     if circular_offset > 0:
         for mut in mutations:
             mut.position = (
@@ -860,12 +891,12 @@ async def _execute_pairwise_alignment(
         {
             "type": m.type,
             "position": m.position,
-            "column": _find_column_for_position(m.position, aligned_reference),
+            "column": column,
             "length": m.length,
             "ref_base": m.ref_base,
             "query_base": m.query_base,
         }
-        for m in mutations
+        for m, column in zip(mutations, local_columns, strict=True)
     ]
     try:
         structural_analysis = analyze_alignment_structure(
@@ -1191,12 +1222,11 @@ async def delete_cache_entry(request: CacheDeleteRequest) -> dict:
     alignments use fresh data instead of stale cache.
     """
 
-    reference = request.reference
-    if request.is_circular:
-        reference = reference + reference
-
-    cache_key = compute_checksum(
-        request.query, reference, request.algorithm.value, str(request.is_circular)
+    cache_key = _pairwise_cache_key(
+        request.query,
+        request.reference,
+        request.algorithm,
+        request.is_circular,
     )
     return await asyncio.to_thread(_delete_cache_entry_sync, cache_key)
 

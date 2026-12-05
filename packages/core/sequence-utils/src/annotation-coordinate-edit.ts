@@ -62,6 +62,28 @@ function withOriginSegments(
   });
 }
 
+function remapOriginSpanningSegmentsForInsert(
+  segments: Array<{ start: number; end: number }>,
+  insertPos: number,
+  insertLen: number,
+  sequenceLength?: number
+): Array<{ start: number; end: number }> {
+  const mapped = segments.map((segment) => remapRangeForInsert(segment, insertPos, insertLen));
+  if (sequenceLength === undefined || (insertPos !== 0 && insertPos !== sequenceLength)) {
+    return mapped;
+  }
+  for (let index = 0; index + 1 < segments.length; index += 1) {
+    if (segments[index].end === sequenceLength && segments[index + 1].start === 1) {
+      if (insertPos === 0) {
+        mapped[index + 1] = { ...mapped[index + 1], start: 1 };
+      } else {
+        mapped[index] = { ...mapped[index], end: sequenceLength + insertLen };
+      }
+    }
+  }
+  return mapped;
+}
+
 export function adjustAnnotationsForInsert(
   annotations: Annotation[],
   insertPos: number,
@@ -70,13 +92,13 @@ export function adjustAnnotationsForInsert(
 ): Annotation[] {
   if (insertLen === 0) return annotations;
   return annotations.map((annotation) => {
-    if (annotation.start > annotation.end && annotation.segments?.length)
+    if (annotation.start > annotation.end && annotation.segments?.length) {
+      const segments = originSpanningSegments(annotation, sequenceLength);
       return withOriginSegments(
         annotation,
-        originSpanningSegments(annotation, sequenceLength).map((segment) =>
-          remapRangeForInsert(segment, insertPos, insertLen)
-        )
+        remapOriginSpanningSegmentsForInsert(segments, insertPos, insertLen, sequenceLength)
       )!;
+    }
     if (annotation.start <= annotation.end && annotation.segments?.length) {
       const segments = annotation.segments.map((segment) =>
         remapRangeForInsert(segment, insertPos, insertLen)

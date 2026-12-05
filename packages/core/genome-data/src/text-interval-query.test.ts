@@ -80,4 +80,49 @@ describe('text interval regional query contract', () => {
       )[0].kind
     ).toBe('density');
   });
+
+  it('counts records into the exact emitted bin intervals when binCount does not divide span', () => {
+    const cases = [
+      { start: 0, end: 10, binCount: 3 },
+      { start: 0, end: 17, binCount: 5 },
+      { start: 50, end: 150, binCount: 7 },
+    ];
+    for (const { start, end, binCount } of cases) {
+      for (let x = start; x < end; x += 1) {
+        const pair: AnnotationRecord[] = [
+          { chrom: 'chr1', start: x, end: x + 1, name: 'a' },
+          { chrom: 'chr1', start: x, end: x + 1, name: 'b' },
+        ];
+        const [result] = queryTextIntervalRegions(
+          buildTextIntervalQueryIndex(pair),
+          [{ refName: 'chr1', start, end }],
+          { maxRecords: 1, maxOverlap: 1, densityBinCount: binCount }
+        );
+        expect(result.kind).toBe('density');
+        if (result.kind !== 'density') throw new Error('expected density');
+        const expected = result.bins.map((bin) => (x >= bin.start && x < bin.end ? 2 : 0));
+        expect(result.bins.map((bin) => bin.count)).toEqual(expected);
+      }
+
+      const mixed: AnnotationRecord[] = Array.from({ length: end - start }, (_, offset) => ({
+        chrom: 'chr1',
+        start: start + offset,
+        end: Math.min(end, start + offset + (offset % 4) + 1),
+        name: `r-${offset}`,
+      }));
+      const [mixedResult] = queryTextIntervalRegions(
+        buildTextIntervalQueryIndex(mixed),
+        [{ refName: 'chr1', start, end }],
+        { maxRecords: 1, maxOverlap: 1, densityBinCount: binCount }
+      );
+      expect(mixedResult.kind).toBe('density');
+      if (mixedResult.kind !== 'density') throw new Error('expected density');
+      for (const bin of mixedResult.bins) {
+        const oracle = mixed.filter(
+          (record) => record.start < bin.end && record.end > bin.start
+        ).length;
+        expect(bin.count).toBe(oracle);
+      }
+    }
+  });
 });
