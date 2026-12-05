@@ -1384,6 +1384,39 @@ describe('IndexedGenomeTab', () => {
     );
   });
 
+  it('updates the camera readout without rendering the unchanged viewer again', async () => {
+    workspaceState.loading = false;
+    mockInit.mockResolvedValue({ length: 135_086_622 });
+    const tab = indexedTab();
+    resetCanvasStore(tab);
+    render(<IndexedGenomeTab tab={tab} />);
+    await waitFor(() => expect(viewerProps.current).not.toBeNull());
+    act(() => {
+      (viewerProps.current?.onLoadPhase as ((phase: 'ready') => void) | undefined)?.('ready');
+      const changeViewport = viewerProps.current?.onViewportRangeChange as (
+        range: { start: number; end: number }
+      ) => void;
+      changeViewport({ start: 1_999, end: 5_499 });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('indexed-genome-live-range')).toHaveTextContent('2,000–5,499');
+    });
+    const viewerBeforePan = viewerProps.current!;
+    const changeViewport = viewerBeforePan.onViewportRangeChange as (
+      range: { start: number; end: number }
+    ) => void;
+
+    act(() => changeViewport({ start: 2_999, end: 6_499 }));
+
+    expect(screen.getByTestId('indexed-genome-live-range')).toHaveTextContent('3,000–6,499');
+    const viewerAfterPan = viewerProps.current!;
+    const changedProps = Object.keys(viewerAfterPan).filter(
+      (key) => !Object.is(viewerBeforePan[key], viewerAfterPan[key])
+    );
+    expect(changedProps).toEqual([]);
+    expect(viewerAfterPan === viewerBeforePan).toBe(true);
+  });
+
   it('keeps camera-owned coordinates out of the toolbar and opens the shared FindBar', async () => {
     workspaceState.loading = false;
     mockInit.mockResolvedValue({ length: 135_086_622 });

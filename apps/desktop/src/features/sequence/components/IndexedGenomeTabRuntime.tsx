@@ -10,7 +10,7 @@ import {
   userEntityLabel,
 } from '@waypoint/user-messages';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { annotationTypeBadgeStyle } from '@waypoint/genome-renderer/pure';
 import type { GenomeAssembly, TrackAdmissionRequestV1 } from '@waypoint/genome-data';
 import { FindBar } from '@waypoint/workspace-editor/find-bar';
@@ -81,6 +81,7 @@ type ViewerSearchHighlight = {
 };
 
 const GENOME_DRAWING_MIN_WIDTH = 160;
+const MemoizedIndexedGenomeViewer = memo(IndexedGenomeViewer);
 
 export function IndexedGenomeTabRuntime({
   tabId,
@@ -243,6 +244,8 @@ export function IndexedGenomeTabRuntime({
       : loadPhase;
   const loadingChrom = assembly?.displayName ?? visualChrom;
   const loadingFileName = assembly?.displayName ?? fileName;
+  const { openNavigator } = mutationNavigator;
+  const openMutationNavigator = useCallback(() => void openNavigator(), [openNavigator]);
   const scrollHostRef = useRef<HTMLDivElement>(null);
   const gutterWidth = useTrackGutterLayoutStore((state) =>
     state.collapsedByTabId[tabId] ? GUTTER_COLLAPSED_WIDTH : state.width
@@ -339,7 +342,7 @@ export function IndexedGenomeTabRuntime({
             prepareError={prepareError}
             viewerLoadError={viewerLoadError}
             onAddVariantTrackRequest={mutationNavigator.attachNetworkRequest}
-            onOpenMutationNavigator={() => void mutationNavigator.openNavigator()}
+            onOpenMutationNavigator={openMutationNavigator}
           />
           <IndexedGenomeTabFindBar
             sequenceSearchReady={sequenceSearchReady}
@@ -526,7 +529,7 @@ function IndexedGenomeTabViewerSurface({
     <>
       {}
       {canShowViewer && manifest ? (
-        <IndexedGenomeViewer
+        <MemoizedIndexedGenomeViewer
           laneOwnerId={tabId}
           allowAutomaticSignalReadPileupViews={allowAutomaticSignalReadPileupViews}
           dataLayerTracks={dataLayerTracks}
