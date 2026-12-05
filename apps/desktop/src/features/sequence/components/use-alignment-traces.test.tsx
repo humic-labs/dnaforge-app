@@ -82,3 +82,26 @@ it('shows prepared waveforms on the first render of the destination session', as
   expect(frames.every((frame) => frame.length === 1 && frame[0] === 'second')).toBe(true);
   expect(read).toHaveBeenCalledTimes(2);
 });
+
+it('keeps the same pinned chromatogram visible during relocation and publishes a failed recheck', async () => {
+  const moved = Promise.withResolvers<Uint8Array>();
+  read.mockReset().mockResolvedValueOnce(sangerRead()).mockReturnValueOnce(moved.promise);
+  const tracks = [
+    {
+      id: 'read',
+      queryPath: 'read.ab1',
+      label: 'Read',
+      alignment: { alignedQuery: 'AC', alignedReference: 'AC', referenceOffset: 0 },
+    } as VerificationTrack,
+  ];
+  const view = renderHook(({ path, owner }) => useAlignmentTraces(path, 'AC', tracks, owner), {
+    initialProps: { path: '/old/ref.gb', owner: 'reference@sha' },
+  });
+  await waitFor(() => expect(view.result.current.rows.has('read')).toBe(true));
+  view.rerender({ path: '/moved/ref.gb', owner: 'reference@sha' });
+  expect(view.result.current.rows.has('read')).toBe(true);
+  expect(read.mock.calls.map((call) => call[0])).toEqual(['/old/read.ab1', '/moved/read.ab1']);
+  await act(async () => moved.reject(new Error('The relative evidence file is missing')));
+  expect(view.result.current.rows.size).toBe(0);
+  expect(view.result.current.missing).toEqual(['Read']);
+});

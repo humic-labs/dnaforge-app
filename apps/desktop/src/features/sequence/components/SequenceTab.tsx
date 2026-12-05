@@ -1230,7 +1230,8 @@ export function SequenceTab({
   } = useAlignmentTraces(
     evidencePath,
     sequence?.sequence ?? '',
-    activeSession?.tracks ?? EMPTY_SESSION_READS
+    activeSession?.tracks ?? EMPTY_SESSION_READS,
+    pinnedReference ? revisionDocumentId : undefined
   );
   useLayoutEffect(
     () =>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import {
   decodeSequenceDocument,
   reverseComplement,
@@ -153,30 +153,41 @@ function createTraceLoader(referencePath: string | null, reference: string) {
 export function useAlignmentTraces(
   referencePath: string | null,
   reference: string,
-  tracks: Tracks
+  tracks: Tracks,
+  pinnedRevision?: string
 ) {
   const loader = useMemo(
     () => createTraceLoader(referencePath, reference),
-    [referencePath, reference]
+    [referencePath, reference, pinnedRevision]
   );
-  const [loaded, setLoaded] = useState<{
+  const [displayed, setDisplayed] = useState<{
     loader: typeof loader;
     tracks: Tracks;
+    reference: string;
+    pinnedRevision?: string;
     result: TraceResult;
   }>();
-  useEffect(() => {
+  useLayoutEffect(() => {
     let active = true;
-    void loader.get(tracks).promise.then((result) => {
-      if (active) setLoaded({ loader, tracks, result });
-    });
+    const publish = (result: TraceResult) => {
+      if (active) setDisplayed({ loader, tracks, reference, pinnedRevision, result });
+    };
+    const entry = loader.get(tracks);
+    if (entry.result) publish(entry.result);
+    else void entry.promise.then(publish);
     return () => {
       active = false;
     };
-  }, [tracks, loader]);
+  }, [tracks, loader, reference, pinnedRevision]);
   const prepare = useCallback((next: Tracks) => loader.get(next).promise, [loader]);
-  const result =
-    loaded?.loader === loader && loaded.tracks === tracks
-      ? loaded.result
-      : (loader.peek(tracks) ?? empty);
-  return { ...result, prepare };
+  const samePinnedTrace =
+    referencePath &&
+    pinnedRevision &&
+    displayed?.pinnedRevision === pinnedRevision &&
+    displayed.reference === reference;
+  const previous =
+    displayed?.tracks === tracks && (displayed.loader === loader || samePinnedTrace)
+      ? displayed.result
+      : empty;
+  return { ...(loader.peek(tracks) ?? previous), prepare };
 }
