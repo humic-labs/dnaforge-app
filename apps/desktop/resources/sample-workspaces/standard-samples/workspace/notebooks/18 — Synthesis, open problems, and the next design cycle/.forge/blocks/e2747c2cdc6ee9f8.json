@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "e2747c2cdc6ee9f8",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — State what was established, what failed, and what the next cycle must change."
+          }
+        ]
+      }
+    ]
+  }
+}

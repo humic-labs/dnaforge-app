@@ -1,0 +1,35 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "abf2955e37a7d89f",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-161979b5",
+          "label": "ODC_0001 (run control)",
+          "entityType": "sequence",
+          "entityId": "sample-161979b5",
+          "path": "sequences/kits/open-plasmids/ODC_0001",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " is included as a sequencing-run control to separate a bad read from a bad construct."
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "34849b0b72412310",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Read-through is 2 to 4 percent for all four positions — low, but not zero. Across three tandem units the compounded leak is enough to lift the OFF state of a gate by roughly 8 percent."
+      }
+    ]
+  }
+}

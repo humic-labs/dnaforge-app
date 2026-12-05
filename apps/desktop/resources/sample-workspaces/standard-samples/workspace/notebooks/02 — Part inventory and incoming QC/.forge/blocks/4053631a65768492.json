@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "4053631a65768492",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Every part above was verified by full-plasmid sequencing. Junction reads are the ones that matter: a correct interior with a scrambled fusion site is the failure this catches."
+      }
+    ]
+  }
+}

@@ -241,6 +241,10 @@ export function hasWorkspaceSyncMutationLeaseForTest(workspaceRoot?: string): bo
   return [...states.values()].some((state) => state.holder === 'exclusive');
 }
 
+export function workspaceMutationHasWaiters(workspaceRoot: string): boolean {
+  return (states.get(lockKeyFor(workspaceRoot))?.waiters.length ?? 0) > 0;
+}
+
 export function workspaceMutationWaiterCountForTest(workspaceRoot: string): number {
   return states.get(lockKeyFor(workspaceRoot))?.waiters.length ?? 0;
 }

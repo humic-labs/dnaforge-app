@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "2887feae74c5ff94",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Specific growth rate from OD600 across the exponential window, gate versus empty "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-825ea421",
+          "label": "DVK_EF",
+          "entityType": "sequence",
+          "entityId": "sample-825ea421",
+          "path": "sequences/kits/moclo-cidar/DVK_EF",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", four biological replicates."
+      }
+    ]
+  }
+}

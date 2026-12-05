@@ -6,7 +6,13 @@ import {
 } from '@waypoint/user-messages';
 import type { TerminalPort } from '../../shared/terminal-port';
 import { safeFocus } from '../../shared/utils/safeFocus';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -14,6 +20,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { useCommandRegistry } from '../../commands';
 import { confirmDialog } from '../../components/confirm-dialog-store';
+import { usePresentationEligibility } from '../../presentation/PresentationSurface';
 import { createTerminalFileLinkProvider } from './terminal-links';
 import { quoteTerminalPath, splitTerminalInput } from './terminal-input';
 import { platform } from '../../platform';
@@ -119,7 +126,7 @@ export function TerminalPane({
   onResize(id: string, direction: TerminalResizeDirection, pixels: number): void;
   onMove(source: string, target: string, side: 'before' | 'after'): void;
   direction: 'horizontal' | 'vertical';
-  onContextMenu(id: string, x: number, y: number): void;
+  onContextMenu(id: string, event: ReactMouseEvent<HTMLElement>): void;
   running: boolean;
   canSuggest: boolean;
   fixedDimensions?: TerminalFixedDimensions;
@@ -127,6 +134,7 @@ export function TerminalPane({
   bell: boolean;
 }) {
   const { dispatchCommand } = useCommandRegistry();
+  const presented = usePresentationEligibility('presentation');
   const location = useRef({ cwd, shellPath, userHome });
   location.current = { cwd, shellPath, userHome };
   const container = useRef<HTMLDivElement>(null);
@@ -1077,6 +1085,11 @@ export function TerminalPane({
     return () => cancelAnimationFrame(frame);
   }, [fixedDimensions?.cols, fixedDimensions?.rows]);
   useEffect(() => {
+    if (!presented) return;
+    const frame = requestAnimationFrame(() => handle.current?.fit());
+    return () => cancelAnimationFrame(frame);
+  }, [presented]);
+  useEffect(() => {
     if (handle.current) handle.current.terminal.options.disableStdin = !running;
   }, [running]);
 
@@ -1115,7 +1128,7 @@ export function TerminalPane({
             .catch((error: unknown) => onError(String(error)));
         else if (behavior === 'copyPaste' || behavior === 'paste')
           void pane.paste().catch((error: unknown) => onError(String(error)));
-        else onContextMenu(id, event.clientX, event.clientY);
+        else onContextMenu(id, event);
       }}
       onDragOver={(event) => {
         if (

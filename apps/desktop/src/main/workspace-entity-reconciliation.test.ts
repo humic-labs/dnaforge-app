@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { serializeGenBank } from '@waypoint/sequence-utils';
@@ -14,13 +14,30 @@ import {
   buildSequencePackageDocument,
   serializeSequencePackageDocument,
 } from '../db/sequence-package';
-import { MANAGED_SEQUENCE_CONTENT_FIELD } from '../shared/managed-sequence-document';
+import {
+  MANAGED_SEQUENCE_CONTENT_FIELD,
+  MANAGED_SEQUENCE_DOCUMENT_FIELD,
+} from '../shared/managed-sequence-document';
+import {
+  ENTITY_ARTIFACT_CURRENT_SCHEMA,
+  ENTITY_ARTIFACT_SCHEMA,
+  entityArtifactSchemaSnapshot,
+  parseEntityArtifact,
+} from '../shared/entity-artifact';
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { seedLimsBuiltinsInDb } from './lims-engine-core';
 import { readLimsAuditExportRowsFromWorkspace } from './lims-git-export';
-import { queryLimsEntitiesInDb, registerLimsEntityInDb } from './lims';
+import {
+  archiveLimsEntityInDb,
+  getLimsRegistryPreviewInDb,
+  listLimsEntitySchemasInDb,
+  queryLimsEntitiesInDb,
+  refineLimsSchemaInDb,
+  registerLimsEntityInDb,
+} from './lims';
 import { reconcileWorkspaceEntitiesInMain } from './workspace-entity-reconciliation';
+import { relocateWorkspaceFileRefsInDb } from './workspace-relocate';
 
 let db: Database.Database;
 let workspaceRoot: string;
@@ -124,6 +141,83 @@ describe('reconcileWorkspaceEntitiesInMain', () => {
     expect(readLimsAuditExportRowsFromWorkspace(workspaceRoot)).toEqual(beforeExport);
   });
 
+  it('preserves the settled audit and managed sequence binding when refreshing a moved package', async () => {
+    const id = 'moved-sequence';
+    const packageRoot = join(workspaceRoot, 'Sequence');
+    const destinationRoot = join(workspaceRoot, 'Moved-sequence');
+    const marker = join(packageRoot, '.forge', 'plasmid.json');
+    const productPath = join(packageRoot, 'sequence.gb');
+    mkdirSync(dirname(marker), { recursive: true });
+    const product = serializeGenBank({
+      id,
+      name: 'Sequence',
+      description: '',
+      sequence: 'ACGT',
+      length: 4,
+      annotations: [],
+      circular: false,
+    });
+    const metadata = serializeSequencePackageDocument(
+      buildSequencePackageDocument({ id, name: 'Sequence', product: { file: 'sequence.gb' } })
+    );
+    writeFileSync(productPath, product);
+    writeFileSync(marker, metadata);
+    expect(
+      await reconcileWorkspaceEntitiesInMain(db, { workspaceRoot, candidatePaths: [marker] })
+    ).toMatchObject({ reconciled: 1, conflicts: 0, errors: [] });
+    const [initial] = queryLimsEntitiesInDb(db, { id, limit: 1 });
+    expect(initial.fields[MANAGED_SEQUENCE_DOCUMENT_FIELD]).toEqual({
+      kind: 'managed-sequence',
+      packageId: id,
+      packageRoot,
+    });
+    db.prepare(
+      `INSERT INTO catalog_entities
+       (id, type, name, locator, storage_type, status, created_at, updated_at)
+       VALUES (?, 'file', 'sequence.gb', ?, 'file', 'active', 0, 0)`
+    ).run('sequence-catalog', `file://${productPath}`);
+    db.prepare(
+      `INSERT INTO catalog_entity_files
+       (id, entity_id, workspace_id, path, file_kind, status, created_at, updated_at)
+       VALUES ('sequence-file', 'sequence-catalog', 1, ?, 'genbank', 'current', 0, 0)`
+    ).run(productPath);
+    renameSync(packageRoot, destinationRoot);
+    const moved = db.transaction(() =>
+      relocateWorkspaceFileRefsInDb(db, {
+        workspaceRoot,
+        oldPath: packageRoot,
+        newPath: destinationRoot,
+      })
+    )();
+    expect(moved.catalog.updated).toBe(1);
+    expect(
+      db.prepare('SELECT path FROM catalog_entity_files WHERE id=?').get('sequence-file')
+    ).toEqual({ path: join(destinationRoot, 'sequence.gb') });
+    const settledAudit = db.prepare('SELECT * FROM lims_audit ORDER BY event_seq').all();
+    const [settled] = queryLimsEntitiesInDb(db, { id, limit: 1 });
+    const refreshed = await reconcileWorkspaceEntitiesInMain(db, {
+      workspaceRoot,
+      candidatePaths: [join(destinationRoot, '.forge', 'plasmid.json')],
+    });
+    expect(refreshed).toMatchObject({ conflicts: 0, errors: [] });
+    expect(db.prepare('SELECT * FROM lims_audit ORDER BY event_seq').all()).toEqual(settledAudit);
+    expect(refreshed.reconciled).toBe(0);
+    const [recovered] = queryLimsEntitiesInDb(db, { id, limit: 1 });
+    const expectedDocument = {
+      kind: 'managed-sequence',
+      packageId: id,
+      packageRoot: destinationRoot,
+    };
+    expect(settled.fields[MANAGED_SEQUENCE_DOCUMENT_FIELD]).toEqual(expectedDocument);
+    expect(recovered.fields[MANAGED_SEQUENCE_DOCUMENT_FIELD]).toEqual(expectedDocument);
+    expect(recovered).toMatchObject({ id: initial.id, workspaceId: initial.workspaceId });
+    expect(recovered.fields[MANAGED_SEQUENCE_CONTENT_FIELD]).toEqual(
+      initial.fields[MANAGED_SEQUENCE_CONTENT_FIELD]
+    );
+    expect(readFileSync(join(destinationRoot, '.forge', 'plasmid.json'), 'utf8')).toBe(metadata);
+    expect(readFileSync(join(destinationRoot, 'sequence.gb'), 'utf8')).toBe(product);
+  });
+
   it('atomically reconciles a notebook package into catalog, pages, projection receipts, and LIMS', async () => {
     writeNotebookPackage('Experiment', 'nb-1', 'Experiment', 'Initial notes');
 
@@ -159,6 +253,32 @@ describe('reconcileWorkspaceEntitiesInMain', () => {
       conflicts: 0,
       errors: [],
     });
+  });
+
+  it('leaves a remembered developer import source outside catalog, pages, and LIMS', async () => {
+    writeNotebookPackage('Experiment', 'nb-source', 'Experiment', 'Fixture notes');
+    db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?)').run(
+      'developer-import-source-roots',
+      JSON.stringify([workspaceRoot]),
+      Date.now()
+    );
+    const counts = () =>
+      db
+        .prepare(
+          `SELECT (SELECT COUNT(*) FROM catalog_entity_files) AS files,
+            (SELECT COUNT(*) FROM pages) AS pages,
+            (SELECT COUNT(*) FROM lims_entity WHERE kind='notebook') AS notebooks`
+        )
+        .get();
+    const before = counts();
+
+    await expect(reconcileWorkspaceEntitiesInMain(db, { workspaceRoot })).resolves.toEqual({
+      scanned: 0,
+      reconciled: 0,
+      conflicts: 0,
+      errors: [],
+    });
+    expect(counts()).toEqual(before);
   });
 
   it('keeps the scoped page and its package binding when reconciling an older notebook registration', async () => {
@@ -242,6 +362,85 @@ describe('reconcileWorkspaceEntitiesInMain', () => {
       },
     ]);
   });
+
+  it.each([false, true])(
+    'rewrites a legacy Registry record once in the current format without changing content or history (%s)',
+    async (archived) => {
+      const schema = listLimsEntitySchemasInDb(db).find(
+        ({ entityKind }) => entityKind === 'strain'
+      );
+      if (!schema) throw new Error('Strain schema is missing.');
+      const snapshot = entityArtifactSchemaSnapshot(schema);
+      const fields = {
+        genotypeCanonical: 'recA1',
+        artifact: { schema: ENTITY_ARTIFACT_SCHEMA, relativePath: 'records/legacy.entity.json' },
+      };
+      const registered = registerLimsEntityInDb(db, {
+        id: 'legacy-strain',
+        kind: 'strain',
+        name: 'Legacy strain',
+        fields,
+        schemaRevisionId: snapshot.schemaRevisionId,
+        schemaSnapshot: snapshot,
+        workspaceId: 1,
+      });
+      refineLimsSchemaInDb(db, {
+        schemaId: schema.schemaId,
+        fields: [
+          ...schema.fields,
+          { key: 'laterRequired', label: 'Later required', type: 'text', required: true },
+        ],
+      });
+      if (archived) archiveLimsEntityInDb(db, { id: registered.id });
+      const path = join(workspaceRoot, fields.artifact.relativePath);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(
+        path,
+        JSON.stringify({
+          schema: ENTITY_ARTIFACT_SCHEMA,
+          id: registered.id,
+          kind: 'strain',
+          name: 'Legacy strain',
+          fields,
+          registrationStatus: registered.registrationStatus,
+          domainStatus: null,
+          relationships: [],
+          topExtension: { retained: true },
+          source: { type: 'manual', values: {}, sourceExtension: ['original'] },
+        })
+      );
+      const state = () => ({
+        preview: getLimsRegistryPreviewInDb(db, { entityId: registered.id }),
+        audit: db.prepare('SELECT * FROM lims_audit ORDER BY event_seq').all(),
+      });
+      const before = state();
+      const request = { workspaceRoot, candidatePaths: [path] };
+
+      expect(await reconcileWorkspaceEntitiesInMain(db, request)).toMatchObject({
+        conflicts: 0,
+        errors: [],
+      });
+      const upgraded = readFileSync(path, 'utf8');
+      expect(parseEntityArtifact(upgraded)).toMatchObject({
+        schema: ENTITY_ARTIFACT_CURRENT_SCHEMA,
+        schemaRevisionId: snapshot.schemaRevisionId,
+        schemaSnapshot: before.preview.schemaSnapshot,
+        archived,
+        fields,
+        topExtension: { retained: true },
+        source: { sourceExtension: ['original'] },
+      });
+      expect(state()).toEqual(before);
+
+      expect(await reconcileWorkspaceEntitiesInMain(db, request)).toMatchObject({
+        reconciled: 0,
+        conflicts: 0,
+        errors: [],
+      });
+      expect(readFileSync(path, 'utf8')).toBe(upgraded);
+      expect(state()).toEqual(before);
+    }
+  );
 
   it('detects projection-only conflicts when SQLite pages diverge from synchronized base', async () => {
     writeNotebookPackage('ConflictNote', 'nb-conflict', 'ConflictNote', 'Original');

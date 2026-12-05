@@ -1,4 +1,7 @@
-import { isAbsolutePathLike, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  isAbsolutePathLike,
+  pathRelativeToBoundary,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const PROJECT_MEMORY_SCHEMA = {
   manifest: 'waypoint.project-memory.manifest.v1',
@@ -493,7 +496,7 @@ export function createArtifactRenamedProjectMemoryEvent(input: {
     schema: PROJECT_MEMORY_SCHEMA.event,
     eventId: stableId('evt'),
     operationId,
-    idempotencyKey: `artifact_renamed:${input.entityId}:${before}:${after}`,
+    idempotencyKey: `artifact_renamed:${input.entityId}:${before}:${after}${input.operationId ? `:${input.operationId}` : ''}`,
     eventType: 'artifact_renamed',
     actor: { kind: 'user' },
     createdAt: nowIso(),

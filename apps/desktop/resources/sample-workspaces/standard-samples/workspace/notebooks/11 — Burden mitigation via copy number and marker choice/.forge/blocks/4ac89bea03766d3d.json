@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "4ac89bea03766d3d",
+  "node": {
+    "type": "heading",
+    "attrs": {
+      "level": 1
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Burden mitigation via copy number and marker choice"
+      }
+    ]
+  }
+}

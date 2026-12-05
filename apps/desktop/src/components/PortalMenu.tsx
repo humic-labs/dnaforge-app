@@ -38,22 +38,14 @@ interface MenuPlacement {
 
 const MENU_MARGIN = 8;
 
-function tabDestination(
-  anchor: HTMLElement | null,
-  menu: HTMLElement | null,
-  backwards: boolean,
-  containsTarget: (target: Node) => boolean
-): HTMLElement | null {
-  if (!anchor || !menu) return null;
-  const scope = anchor.closest('dialog[open]') ?? anchor.ownerDocument;
-  const candidates = Array.from(
+function tabOrder(scope: ParentNode, excluded: (element: HTMLElement) => boolean): HTMLElement[] {
+  return Array.from(
     scope.querySelectorAll<HTMLElement>(
       'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"],audio[controls],video[controls],summary'
     )
   )
     .filter((element) => {
-      if (element.tabIndex < 0 || element.matches(':disabled') || containsTarget(element))
-        return false;
+      if (element.tabIndex < 0 || element.matches(':disabled') || excluded(element)) return false;
       for (let current: HTMLElement | null = element; current; current = current.parentElement) {
         if (current.hidden || current.inert || current.hasAttribute('inert')) return false;
         const style = getComputedStyle(current);
@@ -67,8 +59,28 @@ function tabDestination(
         (a.element.tabIndex || Infinity) - (b.element.tabIndex || Infinity) || a.index - b.index
     )
     .map(({ element }) => element);
+}
+
+function tabDestination(
+  anchor: HTMLElement | null,
+  menu: HTMLElement | null,
+  backwards: boolean,
+  containsTarget: (target: Node) => boolean
+): HTMLElement | null {
+  if (!anchor || !menu) return null;
+  const candidates = tabOrder(
+    anchor.closest('dialog[open]') ?? anchor.ownerDocument,
+    containsTarget
+  );
   const index = candidates.indexOf(anchor);
   return index < 0 ? null : (candidates[index + (backwards ? -1 : 1)] ?? null);
+}
+
+function tabStaysInside(menu: HTMLElement | null, active: Element | null, backwards: boolean) {
+  if (!menu || !(active instanceof HTMLElement)) return false;
+  const fields = tabOrder(menu, () => false);
+  const index = fields.indexOf(active);
+  return index >= 0 && (backwards ? index > 0 : index < fields.length - 1);
 }
 
 function computePlacement(
@@ -483,7 +495,10 @@ function BoundPortalMenu({
       )
         return;
       if (menuId !== 'root') return;
-      if (role === 'dialog') {
+      if (
+        role === 'dialog' &&
+        tabStaysInside(menuRef.current, document.activeElement, e.shiftKey)
+      ) {
         dialogTabPending = true;
         return;
       }

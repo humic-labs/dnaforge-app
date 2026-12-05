@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "fd1a1c98994a0eeb",
+  "node": {
+    "type": "heading",
+    "attrs": {
+      "level": 2
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Why this is the honest test"
+      }
+    ]
+  }
+}

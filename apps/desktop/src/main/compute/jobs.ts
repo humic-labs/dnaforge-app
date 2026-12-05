@@ -615,6 +615,42 @@ export class ComputeJobRegistry {
     }
   }
 
+  recoverLegacyResult(id: string): Promise<ComputeRecoveryResult> {
+    const recover = this.deps.recoverLegacyResult;
+    const job = this.get(id);
+    if (!job || job.state !== 'imported' || !job.workspaceRoot || !job.remoteId)
+      return Promise.reject(new Error('The imported compute job is unavailable.'));
+    if (!recover) return Promise.reject(new Error('Compute recovery is unavailable.'));
+    const root = job.workspaceRoot;
+    const db = this.deps.db();
+    const assertCurrent = () => {
+      if (this.stopped || this.deps.db() !== db) throw new Error('COMPUTE_MIGRATION_OWNER_CHANGED');
+    };
+    const operation = (this.recoveryTails.get(root) ?? Promise.resolve()).then(() => {
+      assertCurrent();
+      const current = this.get(id);
+      if (
+        !current ||
+        current.state !== 'imported' ||
+        current.workspaceRoot !== root ||
+        current.provider !== job.provider ||
+        current.remoteId !== job.remoteId
+      )
+        throw new Error('The imported compute job is unavailable.');
+      return recover(current, assertCurrent);
+    });
+    const settled: Promise<void> = operation
+      .then(
+        () => {},
+        () => {}
+      )
+      .finally(() => {
+        if (this.recoveryTails.get(root) === settled) this.recoveryTails.delete(root);
+      });
+    this.recoveryTails.set(root, settled);
+    return operation;
+  }
+
   private recoverImportedResult(job: ComputeJobRecord): void {
     const recover = this.deps.recoverLegacyResult;
     if (!recover || this.stopped || !job.workspaceRoot || !job.remoteId) return;

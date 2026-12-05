@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "eb1aa873f76538f2",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Marker: ampicillin versus kanamycin. Beta-lactamase is itself a secreted, well-expressed protein and is not a free choice."
+      }
+    ]
+  }
+}

@@ -94,20 +94,38 @@ describe('resolveAssistantSendRoute', () => {
     );
   });
 
-  it('fails closed when the stored CLI route is signed out instead of crossing vendor boundaries', () => {
+  it('falls back from a signed-out Claude default to ready Codex subscription access', () => {
     const resolution = resolveAssistantSendRoute(
       state({
         assistantRoute: CLAUDE_ROUTE,
         agentDetection: detection(codex(), claude({ auth: 'unauthenticated' })),
       }),
-      false,
-      CORE
+      true,
+      WITH_HOSTED
     );
     expect(resolution).toEqual({
-      status: 'blocked',
+      status: 'fallback',
       preferred: CLAUDE_ROUTE,
+      preferredReadiness: 'needs-login',
+      route: CODEX_ROUTE,
     });
   });
+
+  it.each(['apikey', null] as const)(
+    'blocks fallback when Codex authentication is %s, even with Hosted ready',
+    (authMode) => {
+      const routeState = state({
+        assistantRoute: CLAUDE_ROUTE,
+        agentDetection: detection(codex({ authMode }), claude({ auth: 'unauthenticated' })),
+        hostedRouteReadiness: 'ready',
+      });
+
+      expect(resolveAssistantSendRoute(routeState, true, WITH_HOSTED)).toEqual({
+        status: 'blocked',
+        preferred: CLAUDE_ROUTE,
+      });
+    }
+  );
 
   it('fails closed when the stored CLI is not installed', () => {
     expect(

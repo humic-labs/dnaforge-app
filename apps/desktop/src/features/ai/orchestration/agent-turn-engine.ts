@@ -37,7 +37,7 @@ export type AgentTurnEngineId =
 
 export type AgentTurnEngineKind = 'cli' | 'hosted-codex' | 'byok';
 
-export type AgentTurnDisposition = 'completed' | 'stopped';
+export type AgentTurnDisposition = 'completed' | 'failed' | 'cancelled' | 'stopped';
 
 export interface AgentTurnCommonContext {
   readonly set: ChatStoreSet;
@@ -63,6 +63,7 @@ export interface CliAgentTurnRequest {
   readonly kind: 'cli';
   readonly common: AgentTurnCommonContext;
   readonly transport: AgentTransport;
+  readonly requireCodexChatGptDefault?: true;
   readonly binaryPathOverride?: string;
   readonly permissionMode: AgentCliPermissionMode;
   readonly permissions: ResolvedAgentPermissions;
@@ -141,6 +142,7 @@ export const defaultCliTurnEngineAdapter: AgentTurnEngineAdapter<'cli'> = {
       conversationId: request.common.conversationId,
       turnId: request.common.turnId,
       transport: request.transport,
+      ...(request.requireCodexChatGptDefault ? { requireCodexChatGptDefault: true } : {}),
       ...(request.binaryPathOverride ? { binaryPathOverride: request.binaryPathOverride } : {}),
       permissionMode: request.permissionMode,
       permissions: request.permissions,
@@ -251,7 +253,4 @@ export function createAgentTurnEngine(
 
 export const defaultAgentTurnEngine: AgentTurnEngine = createAgentTurnEngine();
 
-export {
-  createIsolatedTurnEventQueue,
-  type IsolatedTurnEventQueue,
-} from './turn-execution';
+export { createIsolatedTurnEventQueue, type IsolatedTurnEventQueue } from './turn-execution';

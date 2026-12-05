@@ -1,0 +1,62 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "567d98bca924ae24",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Repression-based AND: "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-17d5acad",
+          "label": "R0010 (pLac)",
+          "entityType": "sequence",
+          "entityId": "sample-17d5acad",
+          "path": "sequences/kits/moclo-cidar/R0010_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-84f9f52b",
+          "label": "R0040 (pTet)",
+          "entityType": "sequence",
+          "entityId": "sample-84f9f52b",
+          "path": "sequences/kits/moclo-cidar/R0040_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " each drive a repressor, and the output unit is derepressed only when both inputs are present."
+      }
+    ]
+  }
+}

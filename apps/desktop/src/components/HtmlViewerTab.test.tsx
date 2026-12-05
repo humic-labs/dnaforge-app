@@ -1,12 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { stageLiteralOpenSnapshot } from '../features/document-opening/literal-open-snapshot';
 
 const mocks = vi.hoisted(() => ({
   readTextFile: vi.fn(),
+  htmlViewerDocuments: undefined as
+    | { open: (html: string) => Promise<string>; close: (url: string) => Promise<void> }
+    | undefined,
 }));
 
 vi.mock('../platform', () => ({
-  platform: () => ({ fs: { readTextFile: mocks.readTextFile } }),
+  platform: () => ({
+    fs: { readTextFile: mocks.readTextFile },
+    htmlViewerDocuments: mocks.htmlViewerDocuments,
+  }),
 }));
 
 vi.mock('../hooks/resolveFilePath', () => ({
@@ -21,6 +29,36 @@ describe('HtmlViewerTab ', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.readTextFile.mockResolvedValue(SAMPLE_HTML);
+    mocks.htmlViewerDocuments = undefined;
+  });
+
+  it('frames the document served by the platform so its scripts are not bound by the app policy', async () => {
+    const open = vi.fn(async (html: string) => `waypoint-html-viewer://document/${html.length}`);
+    const close = vi.fn(async () => undefined);
+    mocks.htmlViewerDocuments = { open, close };
+    const url = `waypoint-html-viewer://document/${SAMPLE_HTML.length}`;
+
+    const { rerender, unmount } = render(<HtmlViewerTab filePath="/ws/report.html" />);
+    const iframe = await screen.findByTestId('html-viewer-iframe');
+    expect(open).toHaveBeenCalledWith(SAMPLE_HTML);
+    expect(iframe).toHaveAttribute('src', url);
+    expect(iframe).not.toHaveAttribute('srcdoc');
+    fireEvent.click(screen.getByTestId('html-viewer-enable-scripts'));
+    expect(screen.getByTestId('html-viewer-iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    expect(screen.getByTestId('html-viewer-iframe')).toHaveAttribute('src', url);
+
+    mocks.readTextFile.mockResolvedValue('<p>next</p>');
+    rerender(<HtmlViewerTab filePath="/ws/next.html" />);
+    await waitFor(() =>
+      expect(screen.getByTestId('html-viewer-iframe')).toHaveAttribute(
+        'src',
+        'waypoint-html-viewer://document/11'
+      )
+    );
+    expect(close).toHaveBeenCalledWith(url);
+
+    unmount();
+    expect(close).toHaveBeenLastCalledWith('waypoint-html-viewer://document/11');
   });
 
   it('renders the HTML in a fully-sandboxed iframe by default (no scripts)', async () => {
@@ -28,6 +66,22 @@ describe('HtmlViewerTab ', () => {
     const iframe = await screen.findByTestId('html-viewer-iframe');
     expect(iframe).toHaveAttribute('srcdoc', SAMPLE_HTML);
     expect(iframe.getAttribute('sandbox')).toBe('');
+  });
+
+  it('shows the admitted HTML through initial effect replay after the path is replaced', async () => {
+    const filePath = '/ws/admitted.html';
+    stageLiteralOpenSnapshot(filePath, { kind: 'html', text: SAMPLE_HTML });
+    mocks.readTextFile.mockResolvedValue('<h1>Replacement</h1>');
+
+    render(
+      <StrictMode>
+        <HtmlViewerTab filePath={filePath} />
+      </StrictMode>
+    );
+
+    const iframe = await screen.findByTestId('html-viewer-iframe');
+    expect(iframe).toHaveAttribute('srcdoc', SAMPLE_HTML);
+    expect(mocks.readTextFile).not.toHaveBeenCalled();
   });
 
   it('names each file and sandbox instance independently without exposing its path', async () => {

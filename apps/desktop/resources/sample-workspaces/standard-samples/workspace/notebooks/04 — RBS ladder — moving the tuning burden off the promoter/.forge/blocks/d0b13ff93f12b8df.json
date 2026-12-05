@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "d0b13ff93f12b8df",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Recover the dynamic range lost by retiring the weak promoter, using translation initiation instead."
+          }
+        ]
+      }
+    ]
+  }
+}

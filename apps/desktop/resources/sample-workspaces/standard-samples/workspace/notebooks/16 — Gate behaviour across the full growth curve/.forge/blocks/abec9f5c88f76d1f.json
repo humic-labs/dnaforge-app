@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "abec9f5c88f76d1f",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Test the charter criterion that mid-exponential performance is retained into stationary phase."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -9,6 +9,7 @@ import {
 } from '@waypoint/scientific-artifacts/shared/entity-types';
 import { z } from 'zod';
 import { catalogIconContext } from '../shared/catalog-icon-context';
+import { entityFieldSearchableText } from '../shared/registry-query';
 import {
   entityDiscoveryRequestSchema,
   entityDiscoveryResolveRequestSchema,
@@ -61,6 +62,9 @@ function prepareConnection(db: Database.Database): string {
   connectionIds.set(db, identity);
   db.function('entity_discovery_text', { deterministic: true }, (value: unknown) =>
     typeof value === 'string' ? normalizeEntityDiscoveryText(value) : ''
+  );
+  db.function('entity_discovery_registry_text', { deterministic: true }, (fields: unknown) =>
+    normalizeEntityDiscoveryText(entityFieldSearchableText(parseRegistryFields(fields)))
   );
   db.function('entity_discovery_project', { deterministic: true }, (repo: unknown, id: unknown) =>
     workspaceScopeKey(typeof repo === 'string' ? repo : null, typeof id === 'number' ? id : null)
@@ -370,9 +374,11 @@ export function searchEntitiesInDb(
     const params = [...scoped.params];
     if (query) {
       clauses.push(
-        '(instr(normalizedName,?)>0 OR instr(normalizedRegistryId,?)>0 OR entity_discovery_text(id)=?)'
+        `(instr(normalizedName,?)>0 OR instr(normalizedRegistryId,?)>0 OR entity_discovery_text(id)=?
+          OR EXISTS (SELECT 1 FROM lims_entity record WHERE record.id=candidates.id
+            AND instr(entity_discovery_registry_text(record.fields),?)>0))`
       );
-      params.push(query, query, query);
+      params.push(query, query, query, query);
     }
     if (filter?.category) {
       clauses.push('category=?');
@@ -529,4 +535,16 @@ export function entityDiscoveryTypesInDb(
       coverage: coverage(db, cte, request.scope),
     };
   })();
+}
+
+function parseRegistryFields(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'string') return {};
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
 }

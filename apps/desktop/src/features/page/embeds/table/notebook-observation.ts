@@ -71,7 +71,7 @@ type OriginGuard = ReturnType<typeof captureOriginGuard>;
 
 interface TableIntent {
   observation: TableOperationObservation;
-  owner: Editor;
+  owner: object;
   refId: string;
   position: number;
   revisionId: string;
@@ -88,7 +88,7 @@ interface TableRevision {
   committed: boolean;
 }
 interface TableSource {
-  owner: Editor;
+  owner: object;
   pageId: string;
   workspaceRoot: string;
   current: boolean;
@@ -120,7 +120,7 @@ interface TableReceipt {
   readbackMatch?: boolean;
 }
 
-let sources = new WeakMap<Editor, TableSource>();
+let sources = new WeakMap<object, TableSource>();
 let snapshots = new WeakMap<JSONContent, TableNotebookSave>();
 const currentSources = new Map<string, TableSource>();
 const sourceKey = (root: string, pageId: string) => JSON.stringify([root, pageId]);
@@ -167,7 +167,7 @@ export function retireTableNotebookSource(owner: Editor | null): void {
 }
 
 export function bindTableNotebookSource(
-  owner: Editor,
+  owner: object,
   pageId: string,
   workspaceRoot: string
 ): void {
@@ -206,6 +206,31 @@ export function bindTableNotebookSource(
   }
 }
 
+function tableIntent(
+  owner: object,
+  position: number,
+  refId: string,
+  data: unknown,
+  observation: TableOperationObservation | undefined
+): TableIntent | null {
+  try {
+    if (!isTableOperationObservation(observation)) return null;
+    return {
+      owner,
+      refId,
+      position,
+      revisionId: crypto.randomUUID(),
+      acceptedAtMs: Date.now(),
+      guard: captureOriginGuard(),
+      data,
+      observation: { ...observation, calculation: { ...observation.calculation } },
+    };
+  } catch (_error) {
+    void _error;
+    return null;
+  }
+}
+
 export function updateTableNotebookAttributes(
   owner: Editor,
   position: number,
@@ -225,23 +250,7 @@ export function updateTableNotebookAttributes(
     throw new Error('The table source changed. Reopen the source notebook.');
   }
   const data = { ...node.attrs.data, ...patch };
-  let intent: TableIntent | null = null;
-  try {
-    if (isTableOperationObservation(observation)) {
-      intent = {
-        owner,
-        refId,
-        position,
-        revisionId: crypto.randomUUID(),
-        acceptedAtMs: Date.now(),
-        guard: captureOriginGuard(),
-        data,
-        observation: { ...observation, calculation: { ...observation.calculation } },
-      };
-    }
-  } catch (_error) {
-    void _error;
-  }
+  const intent = tableIntent(owner, position, refId, data, observation);
   const transaction = owner.state.tr.setNodeMarkup(position, undefined, { ...node.attrs, data });
   if (intent) transaction.setMeta(TABLE_NOTEBOOK_UPDATE_META, intent);
   try {
@@ -408,26 +417,94 @@ export function captureTableNotebookDocumentUpdate(input: {
       return;
     }
     bindTableNotebookSource(input.owner, input.pageId, input.workspaceRoot);
-    const source = sources.get(input.owner)!;
+    captureTableRevision({
+      owner: input.owner,
+      source: sources.get(input.owner)!,
+      doc: input.owner.state.doc,
+      pageId: input.pageId,
+      content: input.content,
+      intent,
+      sameData: (left, right) => left === right,
+    });
+  } catch (_error) {
+    void _error;
+  }
+}
+
+function sharedTableNotebookSource(
+  owner: object,
+  pageId: string,
+  workspaceRoot: string
+): TableSource {
+  const existing = sources.get(owner);
+  if (existing?.current && existing.pageId === pageId && existing.workspaceRoot === workspaceRoot)
+    return existing;
+  const shared = currentSources.get(sourceKey(workspaceRoot, pageId));
+  if (shared?.current) {
+    sources.set(owner, shared);
+    return shared;
+  }
+  bindTableNotebookSource(owner, pageId, workspaceRoot);
+  return sources.get(owner)!;
+}
+
+export function captureNativeTableNotebookUpdate(input: {
+  owner: object;
+  pageId: string;
+  workspaceRoot: string | null;
+  transaction: Transaction;
+  position: number;
+  refId: string;
+  data: unknown;
+  content: JSONContent;
+  observation?: TableOperationObservation;
+}): void {
+  try {
+    if (!input.transaction.docChanged || !input.workspaceRoot) return;
+    const source = sharedTableNotebookSource(input.owner, input.pageId, input.workspaceRoot);
+    captureTableRevision({
+      owner: input.owner,
+      source,
+      doc: input.transaction.doc,
+      pageId: input.pageId,
+      content: input.content,
+      intent:
+        tableIntent(input.owner, input.position, input.refId, input.data, input.observation) ??
+        undefined,
+      sameData: (left, right) =>
+        left === right || canonicalNotebookJson(left) === canonicalNotebookJson(right),
+    });
+  } catch (_error) {
+    void _error;
+  }
+}
+
+function captureTableRevision(input: {
+  owner: object;
+  source: TableSource;
+  doc: Transaction['doc'];
+  pageId: string;
+  content: JSONContent;
+  intent: TableIntent | undefined;
+  sameData: (left: unknown, right: unknown) => boolean;
+}): void {
+  const { source, intent } = input;
+  try {
     source.epoch += 1;
     const dataByRef = new Map<string, unknown>();
-    input.owner.state.doc.descendants((node) => {
+    input.doc.descendants((node) => {
       if (node.type.name === 'embed' && node.attrs.type === 'table') {
         const ref = node.attrs.refId as string;
         dataByRef.set(ref, dataByRef.has(ref) ? null : node.attrs.data);
       }
     });
     for (const [ref, revision] of source.revisions) {
-      if (dataByRef.get(ref) !== revision.data) {
+      if (!input.sameData(dataByRef.get(ref), revision.data)) {
         retire(revision);
         source.revisions.delete(ref);
       }
     }
-    if (
-      intent?.owner === input.owner &&
-      input.transaction.docChanged &&
-      dataByRef.get(intent.refId) === intent.data
-    ) {
+    if (intent?.owner === input.owner && dataByRef.get(intent.refId) === intent.data) {
       const previous = source.revisions.get(intent.refId);
       if (previous) retire(previous);
       source.revisions.delete(intent.refId);

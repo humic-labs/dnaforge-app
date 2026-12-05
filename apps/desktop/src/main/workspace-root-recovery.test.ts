@@ -21,6 +21,7 @@ let db: Database.Database;
 let root: string;
 let oldRoot: string;
 let movedRoot: string;
+let managedRootDir: string;
 const uuid = '11111111-2222-4333-8444-555555555555';
 function makeProject(path: string, identity = uuid) {
   mkdirSync(join(path, '.git'), { recursive: true });
@@ -34,7 +35,7 @@ function workspace() {
   return db.prepare('SELECT * FROM workspaces WHERE id=1').get();
 }
 function relink(selectedPath = movedRoot) {
-  return relinkWorkspaceRoot(db, { repoPath: oldRoot, selectedPath });
+  return relinkWorkspaceRoot(db, { repoPath: oldRoot, selectedPath }, managedRootDir);
 }
 beforeEach(() => {
   db = createTestDb();
@@ -42,6 +43,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'dnaforge-root-relink-')));
   oldRoot = join(root, 'original');
   movedRoot = join(root, 'moved');
+  managedRootDir = join(root, 'user-data', 'managed-workspaces');
   makeProject(oldRoot);
   db.prepare(
     'INSERT INTO workspaces(id,name,path,repo_uuid,created_at,last_opened_at) VALUES(1,?,?,?,?,?)'
@@ -108,6 +110,27 @@ describe('missing workspace root recovery', () => {
     expect(readFileSync(join(movedRoot, 'experiment.txt'), 'utf8')).toBe(
       'Original experiment bytes.\n'
     );
+  });
+  it('relinks a managed project moved inside its own storage folder', () => {
+    const managedRepo = join(managedRootDir, uuid, 'repo-moved');
+    mkdirSync(join(managedRootDir, uuid), { recursive: true });
+    renameSync(oldRoot, managedRepo);
+    expect(relink(managedRepo)).toEqual({
+      status: 'relinked',
+      workspaceId: 1,
+      repoPath: managedRepo,
+    });
+  });
+  it('rejects app storage targets outside the project own storage folder', () => {
+    const otherSlot = join(managedRootDir, '99999999-2222-4333-8444-555555555555', 'repo');
+    mkdirSync(join(otherSlot, '..'), { recursive: true });
+    renameSync(oldRoot, otherSlot);
+    const before = workspace();
+    expect(relink(otherSlot)).toEqual({ status: 'rejected', reason: 'invalid-target' });
+    const appData = join(root, 'user-data');
+    makeProject(appData);
+    expect(relink(appData)).toEqual({ status: 'rejected', reason: 'invalid-target' });
+    expect(workspace()).toEqual(before);
   });
   it('rejects an already registered target without merging either project', () => {
     renameSync(oldRoot, movedRoot);

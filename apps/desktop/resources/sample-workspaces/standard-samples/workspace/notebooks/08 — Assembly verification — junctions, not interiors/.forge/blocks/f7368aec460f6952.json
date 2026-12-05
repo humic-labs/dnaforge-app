@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "f7368aec460f6952",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "A flanking-primer PCR gives a correctly sized band whenever the parts are present in the right order. It says nothing about whether each 4-base fusion scar is correct, and a single-base scar error shifts the downstream reading frame."
+      }
+    ]
+  }
+}

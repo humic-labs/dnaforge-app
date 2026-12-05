@@ -72,6 +72,35 @@ describe('CreateAminoAcidSequenceDialog — save-location picker ', () => {
     );
   });
 
+  it('defaults a packaged sequence to the folder that holds its package, not the package itself', async () => {
+    const onConfirm = vi.fn();
+    render(
+      <CreateAminoAcidSequenceDialog
+        pending={{
+          ...PENDING,
+          sourceFilePath: '/ws/sequences/mioC/mioC.gb',
+          sourcePackageRoot: '/ws/sequences/mioC',
+        }}
+        onCancel={vi.fn()}
+        onConfirm={onConfirm}
+        roots={ROOTS}
+      />
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('create-amino-acid-sequence-destination').textContent).toBe(
+        'sequences/mioC CDS-abc12345.faa'
+      )
+    );
+    expect(recordProteinsMock.previewProteinArtifactPath).toHaveBeenLastCalledWith(
+      '/ws',
+      'mioC CDS',
+      PENDING.sequence,
+      '/ws/sequences'
+    );
+    fireEvent.click(screen.getByTestId('create-amino-acid-sequence-confirm'));
+    expect(onConfirm).toHaveBeenCalledWith('mioC CDS', '/ws/sequences', '/ws');
+  });
+
   it('hides the picker gracefully when no workspace roots are known', () => {
     render(
       <CreateAminoAcidSequenceDialog

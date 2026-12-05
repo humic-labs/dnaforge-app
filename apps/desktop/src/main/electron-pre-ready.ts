@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { app, protocol, safeStorage } from 'electron';
 
-import { registerAssemblyAnnotationSceneScheme } from './ipc/assembly-annotation-scene-scheme';
+import { registerPrivilegedSchemes } from './privileged-schemes';
 import { startNativeCrashReporter } from './native-crash-reporter-start';
 import { initSentryMain } from './sentry';
 import { preferCurrentThread } from './thread-scheduling.cjs';
@@ -81,7 +81,7 @@ export function configureElectronBeforeReady(): void {
   startNativeCrashReporter();
   initSentryMain();
 
-  registerAssemblyAnnotationSceneScheme(protocol);
+  registerPrivilegedSchemes(protocol);
 
   if (process.platform === 'linux') {
     app.commandLine.appendSwitch('ozone-platform-hint', 'auto');

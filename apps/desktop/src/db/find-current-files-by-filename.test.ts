@@ -1,11 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import { findCurrentFilesByFilename } from './find-current-files-by-filename';
+import { buildSequencePackageDocument, serializeSequencePackageDocument } from './sequence-package';
 
 const selectMock = vi.fn();
+const readTextFileMock = vi.fn();
 
 vi.mock('../platform', () => ({
-  platform: () => ({ db: { select: selectMock } }),
+  platform: () => ({ db: { select: selectMock }, fs: { readTextFile: readTextFileMock } }),
 }));
 
 const ROOT = '/ws/alpha';
@@ -22,11 +24,26 @@ function row(path: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-beforeEach(() => selectMock.mockReset());
+function packageMeta(productFile: string): string {
+  return serializeSequencePackageDocument(
+    buildSequencePackageDocument({ id: 'pkg-1', name: 'pkg', product: { file: productFile } })
+  );
+}
+
+function selectByQuery(input: { files?: unknown[]; packages?: unknown[] }) {
+  selectMock.mockImplementation(async (sql: string) =>
+    String(sql).includes('file_kind IN') ? (input.packages ?? []) : (input.files ?? [])
+  );
+}
+
+beforeEach(() => {
+  selectMock.mockReset();
+  readTextFileMock.mockReset();
+});
 
 describe('findCurrentFilesByFilename', () => {
   it('returns in-root current matches', async () => {
-    selectMock.mockResolvedValue([row(`${ROOT}/sequences/E1010m_CD/E1010m_CD.gb`)]);
+    selectByQuery({ files: [row(`${ROOT}/sequences/E1010m_CD/E1010m_CD.gb`)] });
 
     const found = await findCurrentFilesByFilename('E1010m_CD.gb', ROOT);
 
@@ -57,19 +74,21 @@ describe('findCurrentFilesByFilename', () => {
   });
 
   it('excludes rows outside the owning root', async () => {
-    selectMock.mockResolvedValue([
-      row(`${ROOT}/a/E1010m_CD.gb`),
-      row('/ws/beta/a/E1010m_CD.gb', { relative_path: 'a/E1010m_CD.gb' }),
-    ]);
+    selectByQuery({
+      files: [
+        row(`${ROOT}/a/E1010m_CD.gb`),
+        row('/ws/beta/a/E1010m_CD.gb', { relative_path: 'a/E1010m_CD.gb' }),
+      ],
+    });
 
     const found = await findCurrentFilesByFilename('E1010m_CD.gb', ROOT);
     expect(found.map((f) => f.path)).toEqual(['a/E1010m_CD.gb']);
   });
 
   it('does not treat a shared-prefix sibling root as in-root', async () => {
-    selectMock.mockResolvedValue([
-      row('/ws/alpha-archive/a/E1010m_CD.gb', { relative_path: 'a/E1010m_CD.gb' }),
-    ]);
+    selectByQuery({
+      files: [row('/ws/alpha-archive/a/E1010m_CD.gb', { relative_path: 'a/E1010m_CD.gb' })],
+    });
 
     expect(await findCurrentFilesByFilename('E1010m_CD.gb', ROOT)).toEqual([]);
   });
@@ -81,14 +100,14 @@ describe('findCurrentFilesByFilename', () => {
   });
 
   it('returns every in-root match so the caller can judge ambiguity', async () => {
-    selectMock.mockResolvedValue([row(`${ROOT}/kits/pUC19.gb`), row(`${ROOT}/backup/pUC19.gb`)]);
+    selectByQuery({ files: [row(`${ROOT}/kits/pUC19.gb`), row(`${ROOT}/backup/pUC19.gb`)] });
 
     const found = await findCurrentFilesByFilename('pUC19.gb', ROOT);
     expect(found).toHaveLength(2);
   });
 
   it('derives the relative path when the column is null', async () => {
-    selectMock.mockResolvedValue([row(`${ROOT}/a/b.gb`, { relative_path: null })]);
+    selectByQuery({ files: [row(`${ROOT}/a/b.gb`, { relative_path: null })] });
     const found = await findCurrentFilesByFilename('b.gb', ROOT);
     expect(found[0].path).toBe('a/b.gb');
   });
@@ -103,5 +122,75 @@ describe('findCurrentFilesByFilename', () => {
     selectMock.mockResolvedValue([]);
     await findCurrentFilesByFilename('sequences/kits/moclo-cidar/DVA_AE.gb', ROOT);
     expect(String(selectMock.mock.calls[0][1][0])).toBe('%/DVA\\_AE.gb');
+  });
+
+  it('finds the package a GenBank file was converted into', async () => {
+    selectByQuery({
+      packages: [row(`${ROOT}/sequences/E1010m_CD`, { entity_id: 'pkg-1', object_uuid: 'uuid-p' })],
+    });
+    readTextFileMock.mockResolvedValue(packageMeta('E1010m_CD.gb'));
+
+    const found = await findCurrentFilesByFilename('sequences/E1010m_CD.gb', ROOT);
+
+    expect(found).toEqual([
+      {
+        path: 'sequences/E1010m_CD',
+        contentHash: 'git:abc123',
+        objectUuid: 'uuid-p',
+        entityId: 'pkg-1',
+      },
+    ]);
+    expect(readTextFileMock).toHaveBeenCalledWith(
+      `${ROOT}/sequences/E1010m_CD/.forge/plasmid.json`
+    );
+    const packageCall = selectMock.mock.calls.find(([sql]) => String(sql).includes('file_kind IN'));
+    expect(String(packageCall?.[0])).toMatch(/status\s*=\s*'current'/);
+    expect(packageCall?.[1]).toEqual(['waypoint-sequence', 'waypoint-plasmid', '%/E1010m\\_CD']);
+  });
+
+  it('🟥 does NOT take a stem-named package whose product is another file', async () => {
+    selectByQuery({ packages: [row(`${ROOT}/sequences/E1010m_CD`)] });
+    readTextFileMock.mockResolvedValue(packageMeta('E1010m_CD.gbk'));
+
+    expect(await findCurrentFilesByFilename('E1010m_CD.gb', ROOT)).toEqual([]);
+  });
+
+  it('skips a package whose metadata cannot be read', async () => {
+    selectByQuery({ packages: [row(`${ROOT}/sequences/E1010m_CD`)] });
+    readTextFileMock.mockRejectedValue(new Error('ENOENT'));
+
+    expect(await findCurrentFilesByFilename('E1010m_CD.gb', ROOT)).toEqual([]);
+  });
+
+  it('does not read packages outside the owning root', async () => {
+    selectByQuery({
+      packages: [row('/ws/beta/sequences/E1010m_CD', { relative_path: 'sequences/E1010m_CD' })],
+    });
+
+    expect(await findCurrentFilesByFilename('E1010m_CD.gb', ROOT)).toEqual([]);
+    expect(readTextFileMock).not.toHaveBeenCalled();
+  });
+
+  it('returns a loose file and a package together so the caller can judge ambiguity', async () => {
+    selectByQuery({
+      files: [row(`${ROOT}/backup/E1010m_CD.gb`)],
+      packages: [row(`${ROOT}/sequences/E1010m_CD`)],
+    });
+    readTextFileMock.mockResolvedValue(packageMeta('E1010m_CD.gb'));
+
+    const found = await findCurrentFilesByFilename('E1010m_CD.gb', ROOT);
+    expect(found.map((f) => f.path)).toEqual(['backup/E1010m_CD.gb', 'sequences/E1010m_CD']);
+  });
+
+  it('looks for packages only when the name is a GenBank file', async () => {
+    selectMock.mockResolvedValue([]);
+
+    await findCurrentFilesByFilename('E1010m (mRFP)', ROOT);
+    await findCurrentFilesByFilename('notes.md', ROOT);
+
+    expect(selectMock).toHaveBeenCalledTimes(2);
+    expect(selectMock.mock.calls.every(([sql]) => !String(sql).includes('file_kind IN'))).toBe(
+      true
+    );
   });
 });

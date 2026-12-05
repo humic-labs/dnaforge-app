@@ -1,3 +1,4 @@
+import { syntheticGenBank } from '../../test/fixtures/sequence-data';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
@@ -39,7 +40,7 @@ describe('collectManagedHeadIndex (S3 main half)', () => {
   it('lists every tracked blob at HEAD with its git oid + size, including nested paths', async () => {
     await initManagedRepo(dir);
     mkdirSync(join(dir, 'sub'), { recursive: true });
-    writeFileSync(join(dir, 'pUC19.gb'), 'LOCUS pUC19 2686 bp\n');
+    writeFileSync(join(dir, 'pUC19.gb'), syntheticGenBank('pUC19'));
     writeFileSync(join(dir, 'sub', 'genome.fasta'), '>seq\nACGT\n');
     await commitAllIfDirty(dir, 'add');
 
@@ -51,7 +52,7 @@ describe('collectManagedHeadIndex (S3 main half)', () => {
     );
     expect(byPath['pUC19.gb']).toBeUndefined();
     expect(byPath['pUC19/pUC19.gb'].oid).toMatch(/^[0-9a-f]{40}$/);
-    expect(byPath['pUC19/pUC19.gb'].sizeBytes).toBe('LOCUS pUC19 2686 bp\n'.length);
+    expect(byPath['pUC19/pUC19.gb'].sizeBytes).toBe(syntheticGenBank('pUC19').length);
     expect(byPath['sub/genome.fasta'].sizeBytes).toBe('>seq\nACGT\n'.length);
   });
 
@@ -180,11 +181,11 @@ describe('collectManagedHeadIndex (S3 main half)', () => {
 
   it('auto-commits working-tree drift before reading HEAD (HEAD becomes the single truth)', async () => {
     await initManagedRepo(dir);
-    writeFileSync(join(dir, 'a.gb'), 'LOCUS a 1 bp\n');
+    writeFileSync(join(dir, 'a.gb'), syntheticGenBank('a', 'A'));
     await commitAllIfDirty(dir, 'first');
 
-    writeFileSync(join(dir, 'a.gb'), 'LOCUS a 2 bp\n');
-    writeFileSync(join(dir, 'b.gb'), 'LOCUS b 1 bp\n');
+    writeFileSync(join(dir, 'a.gb'), syntheticGenBank('a', 'AC'));
+    writeFileSync(join(dir, 'b.gb'), syntheticGenBank('b', 'T'));
 
     const index = await collectManagedHeadIndex(dir);
     const paths = index.files.map((f) => f.relPath).sort();
@@ -252,7 +253,7 @@ describe('collectManagedHeadIndex (S3 main half)', () => {
       writeFileSync(join(dir, 'notes', `irrelevant-${index}.txt`), `note ${index}\n`);
     }
     writeFileSync(join(dir, 'notes', 'preserved.txt'), 'catalog-bound legacy file\n');
-    writeFileSync(join(dir, 'genome.gb'), 'LOCUS genome 4 bp\n');
+    writeFileSync(join(dir, 'genome.gb'), syntheticGenBank('genome'));
     writeFileSync(join(dir, 'reads.bam'), 'alignment-placeholder\n');
     writeFileSync(join(dir, 'oligo.primer.json'), '{}\n');
     writeFileSync(join(dir, 'pkg', '.forge', 'plasmid.json'), '{}\n');

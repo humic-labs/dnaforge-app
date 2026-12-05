@@ -1,0 +1,175 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "07738d5758037a0b",
+  "node": {
+    "type": "embed",
+    "attrs": {
+      "type": "table",
+      "version": 1,
+      "refId": "gg-colony-pcr",
+      "data": {
+        "id": "gg-colony-pcr",
+        "name": "Colony PCR (20 µL, Taq)",
+        "rows": 5,
+        "cols": 7,
+        "cells": [
+          [
+            {
+              "value": "Component",
+              "type": "text"
+            },
+            {
+              "value": "µL / rxn",
+              "type": "text"
+            },
+            {
+              "value": "Master mix (µL)",
+              "type": "text"
+            },
+            {
+              "value": "# reactions",
+              "type": "text"
+            },
+            {
+              "value": "8",
+              "type": "number"
+            },
+            {
+              "value": "mult (×1.1)",
+              "type": "text"
+            },
+            {
+              "value": "8.8",
+              "type": "number"
+            }
+          ],
+          [
+            {
+              "value": "2× master mix",
+              "type": "text"
+            },
+            {
+              "value": "10",
+              "type": "number"
+            },
+            {
+              "value": "=B2*$G$1",
+              "type": "formula"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "M13-F (10 µM)",
+              "type": "text"
+            },
+            {
+              "value": "0.5",
+              "type": "number"
+            },
+            {
+              "value": "=B3*$G$1",
+              "type": "formula"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "M13-R (10 µM)",
+              "type": "text"
+            },
+            {
+              "value": "0.5",
+              "type": "number"
+            },
+            {
+              "value": "=B4*$G$1",
+              "type": "formula"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "Water",
+              "type": "text"
+            },
+            {
+              "value": "9",
+              "type": "number"
+            },
+            {
+              "value": "=B5*$G$1",
+              "type": "formula"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  "extension": {
+    "kind": "rich-block",
+    "type": "table",
+    "version": 1
+  }
+}

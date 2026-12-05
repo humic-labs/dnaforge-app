@@ -2351,7 +2351,14 @@ describe('reconcileWorkspaceRoot — plasmid packages ', () => {
 
     await reconcileWorkspaceRoot('/ws');
 
-    expect(sha256File).not.toHaveBeenCalledWith('/ws/pMyConstruct/pMyConstruct.gb');
+    expect(
+      sha256File.mock.calls.filter(([path]) => path === '/ws/pMyConstruct/pMyConstruct.gb')
+    ).toHaveLength(1);
+    expect(await getCatalogFileForPath('/ws/pMyConstruct/pMyConstruct.gb')).toBeNull();
+    expect(await getCatalogFileForPath('/ws/pMyConstruct')).toMatchObject({
+      file_kind: 'waypoint-sequence',
+      content_hash: await MockFsModule.sha256File('/ws/pMyConstruct/pMyConstruct.gb'),
+    });
     expect(sha256File).not.toHaveBeenCalledWith(
       '/ws/pMyConstruct/primers/pMyConstruct.primers.fasta'
     );

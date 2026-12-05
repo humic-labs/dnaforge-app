@@ -332,8 +332,12 @@ export function StatusPill({
   );
 }
 
-export function iconForLimsKind(kind: string, className = 'h-3.5 w-3.5 flex-shrink-0') {
-  return iconForEntityKind(kind, className);
+export function iconForLimsKind(
+  kind: string,
+  className = 'h-3.5 w-3.5 flex-shrink-0',
+  colorKind?: string
+) {
+  return iconForEntityKind(kind, className, colorKind ? { kind: colorKind } : {});
 }
 
 export const registryTypeLabel = entityKindLabel;

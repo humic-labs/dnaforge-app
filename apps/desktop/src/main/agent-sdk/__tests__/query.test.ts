@@ -1,5 +1,6 @@
+import { queryClaudeCode, queryCodex } from '../query';
 import { userMessage } from '@waypoint/user-messages';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUILT_IN_AGENT_PERMISSIONS } from '../../../shared/agent-permissions';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -116,7 +117,8 @@ vi.mock('../grok-acp', () => ({
   runGrokAcpTurn: mockRunGrokAcpTurn,
 }));
 
-vi.mock('../local-codex-app-server', () => ({
+vi.mock('../local-codex-app-server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../local-codex-app-server')>()),
   appServerNotificationAsCodexSdkEvent: vi.fn((notification) => notification),
   launchLocalCodexAppServer: mockLaunchLocalCodexAppServer,
   runLocalCodexAppServerTurn: mockRunLocalCodexAppServerTurn,
@@ -228,10 +230,6 @@ function expectScrubbedClaudeEnv(env: Record<string, unknown> | undefined): void
 }
 
 describe('agent-sdk query transports', () => {
-  beforeAll(async () => {
-    await import('../query');
-  }, 30_000);
-
   beforeEach(() => {
     vi.clearAllMocks();
     nativeProcesses.spawn.mockReset().mockImplementation(nativeProcesses.originalSpawn!);
@@ -448,6 +446,139 @@ describe('agent-sdk query transports', () => {
     expect(processProtection.dispose).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['authentication_failed', 'Sign in', 'authentication_required'],
+    ['rate_limit', 'Try again later', 'provider_capacity'],
+    ['invalid_request', 'Invalid request', 'provider_rejected'],
+    ['server_error', 'Internal server error', 'provider_error'],
+    ['server_error', 'Provider DNS error (ENOTFOUND)', 'dns_resolution_failed'],
+    ['unknown', 'getaddrinfo ENOTFOUND fixture.invalid', 'dns_resolution_failed'],
+    ['unknown', 'Unclassified condition', 'unknown'],
+  ])(
+    'retains a Claude %s failure through a trailing process exit',
+    async (code, detail, reason) => {
+      mockClaudeQuery.mockReturnValue(
+        (async function* () {
+          yield {
+            type: 'assistant',
+            error: code,
+            message: { content: [{ type: 'text', text: detail }] },
+          };
+          yield {
+            type: 'result',
+            subtype: 'error_during_execution',
+            is_error: true,
+            errors: [detail],
+          };
+          throw new Error('Claude Code process exited with code 1');
+        })()
+      );
+      expect(
+        await queryClaudeCode('fixture', { purpose: 'chat', toolExposure: 'none', emitTrace: true })
+      ).toMatchObject({
+        ok: false,
+        error: detail,
+        failure: { reason, stage: 'provider_stream' },
+      });
+    }
+  );
+
+  it.each(['throw', 'recover'] as const)(
+    'handles a Claude assistant error before %s',
+    async (outcome) => {
+      mockClaudeQuery.mockReturnValue(
+        (async function* () {
+          yield { type: 'assistant', error: 'rate_limit', message: { content: [] } };
+          if (outcome === 'throw') throw new Error('Claude Code process exited with code 1');
+          yield { type: 'result', subtype: 'success', result: 'Recovered' };
+        })()
+      );
+      const value = await queryClaudeCode('fixture', {
+        purpose: 'chat',
+        toolExposure: 'none',
+        emitTrace: true,
+      });
+      if (outcome === 'throw')
+        expect(value).toMatchObject({
+          ok: false,
+          failure: { reason: 'provider_capacity', stage: 'provider_stream' },
+        });
+      else {
+        expect(value).toMatchObject({ ok: true, text: 'Recovered' });
+        expect(value.failure).toBeUndefined();
+      }
+    }
+  );
+
+  it('identifies a Codex account model rejection from the terminal SDK diagnostic', async () => {
+    const message = 'This model is not supported with a ChatGPT account.';
+    mockCodexRunStreamed.mockResolvedValue({
+      events: (async function* () {
+        yield { type: 'turn.failed', error: { message } };
+        throw new Error('Codex Exec exited with code 1: local diagnostic');
+      })(),
+    });
+    expect(
+      await queryCodex('fixture', { purpose: 'chat', toolExposure: 'none', emitTrace: true })
+    ).toMatchObject({
+      ok: false,
+      error: message,
+      failure: { reason: 'provider_rejected', stage: 'provider_stream' },
+    });
+  });
+
+  it.each([true, false])(
+    'classifies blank chat output with completed tool = %s for both providers',
+    async (completed) => {
+      mockClaudeQuery.mockReturnValue(
+        claudeMessages([
+          ...(completed
+            ? [{ type: 'user', message: { content: [{ type: 'tool_result', is_error: false }] } }]
+            : []),
+          { type: 'result', subtype: 'success', result: '' },
+        ])
+      );
+      mockCodexRunStreamed.mockResolvedValue({
+        events: claudeMessages([
+          ...(completed
+            ? [{ type: 'item.completed', item: { type: 'command_execution', status: 'completed' } }]
+            : []),
+          { type: 'turn.completed' },
+        ]),
+      });
+      const options = { purpose: 'chat', toolExposure: 'none', emitTrace: true } as const;
+      const expected = completed
+        ? { ok: true }
+        : { ok: false, failure: { reason: 'no_response', stage: 'provider_stream' } };
+      for (const query of [queryClaudeCode, queryCodex])
+        expect(await query('fixture', options)).toMatchObject(expected);
+    }
+  );
+
+  it.each([
+    ['end_turn', 'Literal [REDACTED].', true],
+    ['end_turn', 'Use claude-example.', true],
+    ['max_tokens', 'Unfinished words', false],
+    ['end_turn', '', false],
+  ] as const)(
+    'confirms only the complete visible Claude result (%s, %s)',
+    async (stop, text, confirmed) => {
+      mockClaudeQuery.mockReturnValue(
+        claudeMessages([
+          { type: 'assistant', message: { content: [{ type: 'text', text: 'Working' }] } },
+          { type: 'result', subtype: 'success', is_error: false, result: text, stop_reason: stop },
+        ])
+      );
+      const result = await queryClaudeCode('fixture', {
+        purpose: 'chat',
+        toolExposure: 'none',
+        emitTrace: true,
+      });
+      expect(result.confirmedFinalReply).toBe(confirmed);
+      if (text.includes('claude-example')) expect(result.text).toBe('Use [REDACTED]');
+    }
+  );
+
   it('does not duplicate Claude assistant text with the final result message', async () => {
     mockClaudeQuery.mockReturnValue(
       claudeMessages([
@@ -485,6 +616,64 @@ describe('agent-sdk query transports', () => {
         ok: false,
         stopState: 'failed',
         providerConversationId: 'fixture-session',
+      });
+    }
+  );
+
+  it.each([true, false])(
+    'recognizes a native Claude prompt refusal with trace %s',
+    async (emitTrace) => {
+      mockClaudeQuery.mockReturnValue(
+        claudeMessages([
+          {
+            type: 'result',
+            subtype: 'error_during_execution',
+            is_error: true,
+            errors: ['Input rejected'],
+            terminal_reason: 'prompt_too_long',
+            session_id: 'thread-1',
+          },
+        ])
+      );
+      const { queryClaudeCode } = await import('../query');
+      await expect(queryClaudeCode('test', { emitTrace })).resolves.toMatchObject({
+        ok: false,
+        providerInputLimit: 'context-window',
+        providerConversationId: 'thread-1',
+      });
+    }
+  );
+
+  it.each([
+    {
+      event: { result: 'Prompt is too long · the request is ~1050 tokens (limit 1000)' },
+      error: 'Claude Code returned an error result: Prompt is too long',
+    },
+    {
+      event: { result: '', terminal_reason: 'prompt_too_long' },
+      error: 'Claude Code process exited with code 1',
+    },
+  ])(
+    'preserves the Claude context refusal through a following SDK exception',
+    async ({ event, error }) => {
+      mockClaudeQuery.mockReturnValue(
+        (async function* () {
+          yield {
+            type: 'result',
+            subtype: 'success',
+            is_error: true,
+            session_id: 'thread-1',
+            ...event,
+          };
+          throw new Error(error);
+        })()
+      );
+      const { queryClaudeCode } = await import('../query');
+      await expect(queryClaudeCode('test', { emitTrace: true })).resolves.toMatchObject({
+        ok: false,
+        providerInputLimit: 'context-window',
+        providerConversationId: 'thread-1',
+        error,
       });
     }
   );
@@ -1086,6 +1275,19 @@ describe('agent-sdk query transports', () => {
     expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
   });
 
+  it('observes a missing configured executable before launching either native provider', async () => {
+    const binaryPathOverride = join(fakeCompanionDir, 'moved-provider');
+    for (const query of [queryClaudeCode, queryCodex]) {
+      expect(
+        await query('fixture', { purpose: 'chat', toolExposure: 'none', binaryPathOverride })
+      ).toMatchObject({
+        ok: false,
+        failure: { reason: 'executable_unavailable', stage: 'provider_start' },
+      });
+    }
+    expect(processProtection.prepare).not.toHaveBeenCalled();
+  });
+
   it('uses a custom Codex-compatible executable without requiring the built-in detection result', async () => {
     mockDetectCodex.mockResolvedValue({
       cli: 'missing',
@@ -1100,18 +1302,18 @@ describe('agent-sdk query transports', () => {
     await expect(
       queryCodex('custom harness probe', {
         purpose: 'probe',
-        binaryPathOverride: '/opt/lab/bin/codex',
+        binaryPathOverride: fakeCompanionScript,
       })
     ).resolves.toMatchObject({ ok: true, text: 'CODEX_OK' });
     expect(mockCodexConstructor).toHaveBeenCalledWith(
       expect.objectContaining({ codexPathOverride: '/protected/runtime-wrapper' })
     );
     expect(processProtection.executable).toHaveBeenCalledWith(
-      '/opt/lab/bin/codex',
+      fakeCompanionScript,
       expect.any(Object)
     );
     expect(processProtection.prepare).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: 'codex', runtimeExecutable: '/opt/lab/bin/codex' })
+      expect.objectContaining({ provider: 'codex', runtimeExecutable: fakeCompanionScript })
     );
   });
 
@@ -1145,6 +1347,26 @@ describe('agent-sdk query transports', () => {
     expect(mockLaunchLocalCodexAppServer).toHaveBeenCalledWith(
       expect.objectContaining({ molecularTrialAuthor: true })
     );
+  });
+
+  it('retains the native Codex request size refusal through the query result', async () => {
+    const { AppServerSupervisorError } = await import('../../hosted-codex/app-server-supervisor');
+    mockRunLocalCodexAppServerTurn.mockRejectedValueOnce(
+      new AppServerSupervisorError('child_error', 'Input rejected.', true)
+    );
+    const { queryCodex } = await import('../query');
+    await expect(
+      queryCodex('current request', {
+        purpose: 'chat',
+        cwd: '/workspace',
+        cliMcpBridge,
+        requestUserInput: vi.fn(),
+      })
+    ).resolves.toMatchObject({
+      ok: false,
+      error: 'Input rejected.',
+      providerInputLimit: 'request-size',
+    });
   });
 
   it('uses App Server for interactive Codex chat turns so native requests are answerable', async () => {
@@ -1400,6 +1622,106 @@ describe('agent-sdk query transports', () => {
     expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
     expect(dispose).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    [{ type: 'apiKey' }, {}],
+    [{ type: 'chatgpt' }, { model_provider: 'custom' }],
+    [{ type: 'chatgpt' }, { chatgpt_base_url: 'https://example.test' }],
+    [{ type: 'chatgpt' }, { openai_base_url: 'https://example.test' }],
+    [{ type: 'chatgpt' }, { model_providers: { openai: { base_url: 'https://example.test' } } }],
+    [{ type: 'chatgpt' }, { service_tier: 'priority' }],
+  ])(
+    'rejects a non-default Codex fallback before a thread starts (%#)',
+    async (account, overrides) => {
+      const request = vi.fn(async (method: string) => {
+        if (method === 'account/read') return { account };
+        if (method === 'config/read')
+          return { config: { model_provider: 'openai', service_tier: null, ...overrides } };
+        throw new Error(`Unexpected ${method}`);
+      });
+      const dispose = vi.fn();
+      mockLaunchLocalCodexAppServer.mockResolvedValueOnce({ supervisor: { request }, dispose });
+      const { queryCodex } = await import('../query');
+      await expect(
+        queryCodex('data that must stay local', {
+          purpose: 'chat',
+          requestUserInput: vi.fn(),
+          requireCodexChatGptDefault: true,
+        })
+      ).resolves.toMatchObject({ ok: false, failureReason: 'admission_rejected' });
+      expect(request.mock.calls.map(([method]) => method)).toEqual(['account/read', 'config/read']);
+      expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
+      expect(mockCodexConstructor).not.toHaveBeenCalled();
+      expect(dispose).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each(['standard', 'priority', 'signed-out'] as const)(
+    'checks the effective Codex thread and current account before sending (%s)',
+    async (route) => {
+      let accountReads = 0;
+      const request = vi.fn(async (method: string, _params: unknown) => {
+        if (method === 'account/read') {
+          accountReads++;
+          return {
+            account: route === 'signed-out' && accountReads > 1 ? null : { type: 'chatgpt' },
+          };
+        }
+        if (method === 'config/read')
+          return { config: { model_provider: 'openai', service_tier: null } };
+        if (method === 'model/list') {
+          return {
+            data: [{ id: 'default-model', displayName: 'Default', isDefault: true }],
+            nextCursor: null,
+          };
+        }
+        if (method === 'thread/start')
+          return {
+            thread: { id: 'scoped-thread' },
+            modelProvider: 'openai',
+            serviceTier: route === 'priority' ? 'priority' : null,
+          };
+        if (method === 'turn/start') return { turn: { id: 'first-turn' } };
+        throw new Error(`Unexpected ${method}`);
+      });
+      const dispose = vi.fn();
+      mockLaunchLocalCodexAppServer.mockResolvedValueOnce({
+        protocol: { client: ['model/list'] },
+        supervisor: { request },
+        dispose,
+      });
+      mockRunLocalCodexAppServerTurn.mockImplementationOnce(
+        async ({
+          transport,
+          message,
+        }: Parameters<
+          typeof import('../local-codex-app-server').runLocalCodexAppServerTurn
+        >[0]) => {
+          await transport.request('thread/start', {});
+          await transport.request('turn/start', { input: message });
+          return { ok: true, threadId: 'scoped-thread', text: 'scripted reply' };
+        }
+      );
+      const { queryCodex } = await import('../query');
+      const result = await queryCodex('synthetic message', {
+        purpose: 'chat',
+        requestUserInput: vi.fn(),
+        requireCodexChatGptDefault: true,
+      });
+      if (route === 'standard') {
+        expect(result).toMatchObject({ ok: true, text: 'scripted reply' });
+        expect(request).toHaveBeenCalledWith('turn/start', { input: 'synthetic message' });
+      } else {
+        expect(result).toMatchObject({
+          ok: false,
+          error: expect.stringContaining('Codex fallback'),
+        });
+        expect(request).not.toHaveBeenCalledWith('turn/start', expect.anything());
+      }
+      expect(mockCodexConstructor).not.toHaveBeenCalled();
+      expect(dispose).toHaveBeenCalledOnce();
+    }
+  );
 
   it('rejects a stale Codex model and effort pair before starting the model turn', async () => {
     const dispose = vi.fn();

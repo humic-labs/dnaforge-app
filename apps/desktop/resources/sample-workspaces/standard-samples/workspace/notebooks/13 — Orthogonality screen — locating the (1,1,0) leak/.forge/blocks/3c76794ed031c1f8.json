@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "3c76794ed031c1f8",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Pairwise: each regulator against each non-cognate promoter, one interaction per well. Nine combinations, four replicates."
+      }
+    ]
+  }
+}

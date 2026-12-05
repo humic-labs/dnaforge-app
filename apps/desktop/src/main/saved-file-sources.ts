@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   captureWorkspaceSyncBlob,
+  prepareWorkspaceSyncBlob,
+  type WorkspaceSyncBlobIdentity,
   hashWorkspaceSyncFileOnDisk,
   materializeWorkspaceSyncFile,
   receiveWorkspaceSyncBlob,
@@ -248,6 +250,15 @@ export async function captureSavedFileSource(
 ): Promise<SavedFileSourceReceipt> {
   const stage = await stageExistingFileSource(db, input.path, input.expectedSha256, input.blobRoot);
   return stage(input);
+}
+
+export async function prepareLooseFileCapture(db: Database.Database, path: string, sizeBytes: number, signal: AbortSignal) {
+  return prepareWorkspaceSyncBlob(path, { cacheRoot: blobRoot(db), maxBytes: sizeBytes, signal });
+}
+
+export function stagePreparedLooseFile(db: Database.Database, path: string, identity: WorkspaceSyncBlobIdentity) {
+  const manifest = validateMembers([{ relativePath: '', kind: 'file', ...identity }]);
+  return (owner: Owner) => append(db, { ...owner, path }, manifest, 'committed');
 }
 
 export async function stageExistingFileSource(

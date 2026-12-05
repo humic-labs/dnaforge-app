@@ -134,6 +134,7 @@ describe('pileup cadence receipt', () => {
       status: 'unsupported',
       entries: [],
       omittedEntries: 0,
+      frames: [],
     });
     expect(result.longTaskDurationsMs).toEqual([]);
   });
@@ -146,6 +147,7 @@ describe('pileup cadence receipt', () => {
       status: 'unavailable',
       entries: [],
       omittedEntries: 0,
+      frames: [],
     });
     expect(result.longTaskDurationsMs).toEqual([]);
   });

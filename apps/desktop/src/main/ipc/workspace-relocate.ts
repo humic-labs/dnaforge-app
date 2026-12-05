@@ -4,6 +4,7 @@ import { workspaceRelocateContract } from '../../shared/ipc/workspace-relocate.c
 import type {
   RelocateEntityFileInput,
   RelocateEntityFileResult,
+  RetryRelocationDeliveryInput,
 } from '../../shared/workspace-relocate-types';
 
 export type { RelocateEntityFileInput, RelocateEntityFileResult };
@@ -22,8 +23,19 @@ export function relinkMovedEntityFile(
   return nativeDocuments.fileRelocations.relinkMovedEntityFile(input, rendererOwnerId);
 }
 
+export function retryRelocationDelivery(
+  input: RetryRelocationDeliveryInput,
+  rendererOwnerId?: number
+): Promise<RelocateEntityFileResult> {
+  return nativeDocuments.fileRelocations.retryRelocationDelivery(input, rendererOwnerId);
+}
+
 export function registerWorkspaceRelocateHandlers(): void {
   handleGroup(workspaceRelocateContract, {
+    retryRelocationDelivery: (
+      event,
+      input: RetryRelocationDeliveryInput
+    ): Promise<RelocateEntityFileResult> => retryRelocationDelivery(input, event.sender.id),
     relocateEntityFile: (
       event,
       input: RelocateEntityFileInput

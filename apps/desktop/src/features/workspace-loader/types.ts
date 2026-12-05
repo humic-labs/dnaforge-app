@@ -24,7 +24,7 @@ export interface OpenWorkspaceOptions {
 export interface WorkspaceInstance {
   id: string;
   displayName: string;
-  rootFolders: Array<{ path: string; name: string; pinned?: boolean }>;
+  rootFolders: Array<{ path: string; name: string; pinned?: boolean; mountedAlias?: string }>;
   workspaceFilePath?: string;
   source: WorkspaceSource;
   writable: boolean;

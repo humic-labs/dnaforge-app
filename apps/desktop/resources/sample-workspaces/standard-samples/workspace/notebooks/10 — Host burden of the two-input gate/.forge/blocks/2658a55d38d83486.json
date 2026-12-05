@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "2658a55d38d83486",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Fully induced gate grows 14 percent slower than the empty-vector control. Uninduced is within noise, so the cost is expression, not plasmid maintenance."
+      }
+    ]
+  }
+}

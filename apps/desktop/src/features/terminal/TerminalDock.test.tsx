@@ -203,11 +203,64 @@ describe('TerminalDock lifecycle hardening', () => {
         'Terminal: AddedDuringBoot'
       );
     });
-    expect(h.openInFocusedPanel).not.toHaveBeenCalledWith(
-      'terminal',
-      's-1',
-      expect.any(String)
+    expect(h.openInFocusedPanel).not.toHaveBeenCalledWith('terminal', 's-1', expect.any(String));
+  });
+
+  it('keeps a split group moved into a native window together as one group', async () => {
+    h.list.mockResolvedValue([makeSession('s-1'), makeSession('s-2')]);
+    const { container } = render(<TerminalDock floatingGroupId="moved-group" />);
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-terminal-tab-id="s-2"]')).not.toBeNull()
     );
+    const groups = [...container.querySelectorAll('[data-terminal-tab-group-id]')];
+    expect(groups.map((group) => group.getAttribute('data-terminal-tab-group-id'))).toEqual([
+      'moved-group',
+    ]);
+    expect(groups[0]!.getAttribute('data-split')).toBe('true');
+    expect(
+      [...groups[0]!.querySelectorAll('[data-terminal-tab-id]')].map((row) =>
+        row.getAttribute('data-terminal-tab-id')
+      )
+    ).toEqual(['s-1', 's-2']);
+  });
+
+  it('adds new native-window sessions to the saved moved group instead of a duplicate group', async () => {
+    localStorage.setItem(
+      'dnaforge.terminal.layout.v1:moved-group',
+      JSON.stringify({
+        version: 3,
+        groups: [{ id: 'moved-group', sessions: ['s-1'], direction: 'vertical' }],
+      })
+    );
+    h.list.mockResolvedValue([makeSession('s-1'), makeSession('s-2')]);
+    const { container } = render(<TerminalDock floatingGroupId="moved-group" />);
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-terminal-tab-id="s-2"]')).not.toBeNull()
+    );
+    const groups = [...container.querySelectorAll('[data-terminal-tab-group-id]')];
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.getAttribute('data-direction')).toBe('vertical');
+    expect(
+      [...groups[0]!.querySelectorAll('[data-terminal-tab-id]')].map((row) =>
+        row.getAttribute('data-terminal-tab-id')
+      )
+    ).toEqual(['s-1', 's-2']);
+  });
+
+  it('keeps one group per unsaved session in the main window', async () => {
+    h.list.mockResolvedValue([makeSession('s-1'), makeSession('s-2')]);
+    const { container } = render(<TerminalDock />);
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-terminal-tab-id="s-2"]')).not.toBeNull()
+    );
+    expect(
+      [...container.querySelectorAll('[data-terminal-tab-group-id]')].map((group) =>
+        group.getAttribute('data-terminal-tab-group-id')
+      )
+    ).toEqual(['s-1', 's-2']);
   });
 
   it('swallows localStorage.setItem quota errors instead of throwing during commit', async () => {
@@ -267,7 +320,9 @@ describe('TerminalDock lifecycle hardening', () => {
     await waitFor(() => expect(h.list).toHaveBeenCalledTimes(2));
 
     const element = document.createElement('div');
-    vi.spyOn(element, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 100, 100)] as unknown as DOMRectList);
+    vi.spyOn(element, 'getClientRects').mockReturnValue([
+      new DOMRect(0, 0, 100, 100),
+    ] as unknown as DOMRectList);
 
     await act(async () => {
       h.paneOnReady.get('s-new')?.({

@@ -136,7 +136,7 @@ export function LooseSequencePackageNotice({
         await reconcileWorkspaceAfterFilesChanged({
           workspaceRoot,
           revealPath: packageRoots[0],
-          strict: true,
+          strict: !recovery,
         });
       } catch (error) {
         console.warn('[LooseSequencePackageNotice] refresh after conversion failed:', error);

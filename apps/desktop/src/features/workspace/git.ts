@@ -180,6 +180,17 @@ export async function gitCommitPaths(
   );
 }
 
+export async function gitPathsMatchHead(dirPath: string, files: string[]): Promise<boolean> {
+  if (files.length === 0) return false;
+  try {
+    await runGit(['ls-files', '--error-unmatch', '--', ...files], dirPath);
+    await runGit(['diff', '--quiet', 'HEAD', '--', ...files], dirPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function gitLog(dirPath: string, count: number = 10): Promise<string> {
   const safeCount = Math.max(1, Math.min(100, Math.floor(count)));
   const result = await runGit(['log', '--oneline', `-${safeCount}`], dirPath);

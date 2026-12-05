@@ -12,6 +12,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -81,6 +82,137 @@ const owner = () => {
 };
 
 describe('native notebook legacy package boundary', () => {
+  it('inserts a packaged project sequence as a native mention of its package', async () => {
+    const native = owner();
+    try {
+      const packageRoot = join(root, 'pUC19');
+      await mkdir(packageRoot);
+      db.prepare(
+        'INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)'
+      ).run(
+        'package-puc19',
+        'sequence',
+        'pUC19',
+        'file://' + packageRoot,
+        'file',
+        'active',
+        7,
+        1,
+        1
+      );
+      bindCatalogEntityFileInDb(db, {
+        entityId: 'package-puc19',
+        path: packageRoot,
+        workspaceRoot: root,
+        fileKind: 'waypoint-sequence',
+        status: 'current',
+      });
+      const binding = db
+        .prepare('SELECT content_hash,object_uuid FROM catalog_entity_files WHERE entity_id=?')
+        .get('package-puc19') as { content_hash: string | null; object_uuid: string | null };
+      const state = await native.create({
+        title: 'Package mention',
+        workspaceRoot: root,
+        requestId: 'package-mention',
+      });
+
+      await native.execute({
+        documentId: state.documentId,
+        expectedRevision: state.revision,
+        operation: {
+          kind: 'insert',
+          index: state.blockCount,
+          source: { kind: 'entity', type: 'sequence', entityId: 'package-puc19' },
+        },
+      });
+
+      const after = await native.execute({
+        documentId: state.documentId,
+        operation: { kind: 'inspect', limit: 50 },
+      });
+      const mention = after
+        .blocks!.flatMap(({ block }) => block.content ?? [])
+        .find((node) => node.type === 'mention');
+      expect(mention?.attrs).toMatchObject({
+        entityType: 'sequence',
+        entityId: 'package-puc19',
+        label: 'pUC19',
+        path: 'pUC19',
+        contentHash: binding.content_hash,
+        objectUuid: binding.object_uuid,
+      });
+    } finally {
+      await native.close();
+    }
+  });
+
+  it('returns the table identity when an agent inserts a table', async () => {
+    const native = owner();
+    try {
+      const state = await native.create({
+        title: 'Table insertion',
+        workspaceRoot: root,
+        requestId: 'table-insertion',
+      });
+
+      const inserted = await native.executePublic({
+        pageId: state.documentId,
+        expectedRevision: state.revision,
+        operation: {
+          kind: 'insert',
+          index: state.blockCount,
+          source: { kind: 'table', rows: 3, columns: 2 },
+        },
+      });
+
+      const after = await native.execute({
+        documentId: state.documentId,
+        operation: { kind: 'inspect', limit: 50 },
+      });
+      const table = after
+        .blocks!.map(({ block }) => block)
+        .find((block) => block.attrs?.type === 'table');
+      expect(inserted.tableId).toEqual(expect.any(String));
+      expect(table?.attrs?.refId).toBe(inserted.tableId);
+    } finally {
+      await native.close();
+    }
+  });
+
+  it('returns only the advertised entity target fields from notebook search', async () => {
+    const native = owner();
+    try {
+      const path = join(root, 'pUC19', 'pUC19.gb');
+      db.prepare(
+        'INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)'
+      ).run('sequence-puc19', 'sequence', 'pUC19', 'file://' + path, 'file', 'active', 7, 1, 1);
+      bindCatalogEntityFileInDb(db, {
+        entityId: 'sequence-puc19',
+        path,
+        workspaceRoot: root,
+        fileKind: 'genbank',
+        status: 'current',
+      });
+
+      const created = await native.create({
+        title: 'Search notebook',
+        workspaceRoot: root,
+        requestId: 'search-shape',
+      });
+
+      await expect(
+        native.executePublic({
+          pageId: created.documentId,
+          operation: { kind: 'search', type: 'sequence', query: 'pUC19', limit: 10 },
+        })
+      ).resolves.toEqual({
+        items: [{ entityId: 'sequence-puc19', type: 'sequence', name: 'pUC19' }],
+      });
+    } finally {
+      await native.close();
+    }
+  });
+
   it('scans a dirty current notebook without warning or writing and holds a genuine legacy migration', async () => {
     const native = owner();
     try {
@@ -459,6 +591,48 @@ describe('native notebook legacy package boundary', () => {
       synchronized_fingerprint: projectedFingerprint(),
     });
     expect(state.warnings ?? []).toEqual([]);
+    await native.close();
+  });
+  it('keeps its own publication as the saved baseline when an outside edit lands during publication', async () => {
+    const native = owner();
+    let state = await native.create({
+      title: 'Raced report',
+      workspaceRoot: root,
+      requestId: 'raced-report',
+    });
+    state = await native.execute({
+      documentId: state.documentId,
+      expectedRevision: state.revision,
+      operation: {
+        kind: 'splice-blocks',
+        index: state.blockCount,
+        deleteCount: 0,
+        blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Human addition' }] }],
+      },
+    });
+    const markdownPath = notebookPackagePaths(state.path).markdownPath;
+    const trace = vi.spyOn(console, 'info').mockImplementation((label, detail) => {
+      if (
+        label === '[Notebook publication]' &&
+        (detail as { phase?: string }).phase === 'reading-published-source'
+      )
+        writeFileSync(markdownPath, '# Raced report\n\nOutside **edit**.\n');
+    });
+    const saved = await native
+      .executePublic({
+        pageId: state.documentId,
+        expectedRevision: state.revision,
+        operation: { kind: 'save' },
+      })
+      .finally(() => trace.mockRestore());
+    expect(saved).toMatchObject({ saved: true, dirty: false });
+    const reopened = await native.execute({
+      documentId: state.documentId,
+      operation: { kind: 'inspect-copy' },
+    });
+    expect(reopened.dirty).toBe(false);
+    expect(JSON.stringify(reopened.copy.content)).toContain('Outside ');
+    expect(JSON.stringify(reopened.copy.content)).not.toContain('Human addition');
     await native.close();
   });
   it('renames an externally rewritten markerless notebook and reopens its existing identity', async () => {

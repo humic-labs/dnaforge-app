@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "bab84f844ca0f00c",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Plate reader, 96-well, three biological and three technical replicates. Fluorescence normalised to OD600 and reported at mid-exponential phase."
+      }
+    ]
+  }
+}

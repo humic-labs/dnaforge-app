@@ -36,16 +36,22 @@ function invalidRoot(message: string): never {
   throw new Error(`PROJECT_ROOT_INVALID: ${message}`);
 }
 
+export function isOwnManagedProjectFolder(
+  rootPath: string,
+  repoUuid: string,
+  managedRoot: string
+): boolean {
+  const container = dirname(rootPath);
+  return dirname(container) === managedRoot && basename(container) === repoUuid;
+}
+
 function validateManagedProjectRoot(
   rootPath: string,
   row: ProjectRow | undefined,
   managedRoot: string
 ): void {
   if (!row?.repo_uuid) invalidRoot('Use the app to create or import a project.');
-  if (
-    rootPath !== join(managedRoot, row.repo_uuid, 'repo') ||
-    basename(dirname(rootPath)) !== row.repo_uuid
-  )
+  if (!isOwnManagedProjectFolder(rootPath, row.repo_uuid, managedRoot))
     invalidRoot('The content directory does not match its project identity.');
   const gitStat = lstatSync(join(rootPath, '.git'), { throwIfNoEntry: false });
   const identity = gitStat?.isDirectory() ? managedProjectIdentity(rootPath) : null;

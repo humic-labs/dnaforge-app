@@ -19,11 +19,33 @@ import type { AcceptedSequenceMetadataOwner } from './managed-sequence-repositor
 import { useSequenceStore } from './store';
 import { parseSequenceFileAsDocument } from '../../shared/parse-sequence-file';
 
+async function workspaceIsArchivedOrTrashed(root: string): Promise<boolean> {
+  try {
+    const rows = await platform().db.select<
+      Array<{ archived_at: number | null; trashed_at: number | null }>
+    >('SELECT archived_at, trashed_at FROM workspaces WHERE path = ?', [root]);
+    return (
+      rows.length === 1 && rows.every((row) => row.archived_at != null || row.trashed_at != null)
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function readActiveScientificNamespace(root: string) {
+  try {
+    return await readScientificNamespace(root);
+  } catch (cause) {
+    if (await workspaceIsArchivedOrTrashed(root)) return null;
+    throw cause;
+  }
+}
+
 export const acceptedSequenceMetadataOwner: AcceptedSequenceMetadataOwner = {
   async load(packageRoot) {
     const root = findWorkspaceRootForPath(useWorkspaceStore.getState().folders, packageRoot);
     if (!root) return null;
-    const namespace = await readScientificNamespace(root);
+    const namespace = await readActiveScientificNamespace(root);
     if (!namespace) return null;
     const paths = sequencePackagePaths(packageRoot);
     const relativeMeta = pathRelativeToBoundary(paths.metaPath, root);

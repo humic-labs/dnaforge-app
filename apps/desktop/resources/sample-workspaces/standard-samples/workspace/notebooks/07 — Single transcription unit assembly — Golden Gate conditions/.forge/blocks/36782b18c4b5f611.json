@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "36782b18c4b5f611",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Lock the assembly chemistry on the easy case, so a later failure is a design failure and not a protocol failure."
+          }
+        ]
+      }
+    ]
+  }
+}

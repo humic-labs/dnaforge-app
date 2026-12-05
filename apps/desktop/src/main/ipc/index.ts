@@ -11,8 +11,8 @@ import { registerMolecularDocumentIpcHandlers } from './molecular-documents';
 import { handleGroup } from '../../shared/ipc-contract';
 import { runtimeProvenanceContract } from '../../shared/ipc/runtime-provenance.contract';
 import { app } from 'electron';
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { developmentCheckoutRoot } from '../development-checkout';
 import { getDb, registerDatabaseHandlers } from './database';
 import { registerFilesystemHandlers } from './filesystem';
 import { registerScientificDocumentHandlers } from './scientific-documents';
@@ -91,18 +91,6 @@ import { pathContract } from '../../shared/ipc/path.contract';
 
 const mainProcessStartedAtMs = Date.now();
 
-function findRepoRoot(start: string): string | null {
-  let dir = resolve(start);
-  for (let i = 0; i < 8; i += 1) {
-    if (existsSync(resolve(dir, 'Cargo.toml'))) return dir;
-    if (existsSync(resolve(dir, '.git'))) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-  return null;
-}
-
 export interface RegisterAllIpcHandlersDeps {
   googleSheetsTrustedRendererUrl?: () => string | null;
   terminalTrustedRendererUrl?: () => string | null;
@@ -136,19 +124,14 @@ export function registerAllIpcHandlers(deps: RegisterAllIpcHandlersDeps = {}): v
         env: process.env,
       }).publicationRoot;
     },
-    projectRoot: () => {
-      if (app.isPackaged) return null;
-      return findRepoRoot(process.cwd()) ?? findRepoRoot(app.getAppPath());
-    },
+    projectRoot: () => developmentCheckoutRoot(),
   });
 
   handleGroup(runtimeProvenanceContract, {
     getProvenance: async (): Promise<RuntimeProvenance> => {
       await ensureApiPort();
       const sidecarSourceFingerprint = await getSidecarSourceFingerprint();
-      const projectRoot = app.isPackaged
-        ? null
-        : (findRepoRoot(process.cwd()) ?? findRepoRoot(app.getAppPath()));
+      const projectRoot = developmentCheckoutRoot();
 
       return {
         kind: 'electron-main',
@@ -263,7 +246,6 @@ export function registerAllIpcHandlers(deps: RegisterAllIpcHandlersDeps = {}): v
     },
     grantedCapabilities: () => [...DEFAULT_MCP_GRANT_CAPABILITIES],
     jobs: computeJobs,
-    recoverLegacyResult: recoverLegacyComputeResult,
     userManifestsDir: computeUserManifestsDir(app.getPath('userData')),
     restartSidecar,
   });

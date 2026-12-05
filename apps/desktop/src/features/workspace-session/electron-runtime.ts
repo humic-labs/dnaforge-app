@@ -19,6 +19,7 @@ import {
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { readAcceptedScientificFile } from '../../services/read-accepted-scientific-file';
 import { isDeveloperImportSourcePath } from '../../shared/developer-import-sources';
+import { stripWorkspaceScope } from '../../shared/workspace-scoped-identity';
 
 const PROTECTED_TOP_LEVEL = new Set(['.git', '.dnaforge', '.forge', '.waypoint']);
 
@@ -97,7 +98,11 @@ export function createElectronWorkspaceRuntime(
         file.path,
         maxBytes
       );
-      if (accepted && file.resourceId && accepted.resourceId !== file.resourceId)
+      if (
+        accepted &&
+        file.resourceId &&
+        stripWorkspaceScope(accepted.resourceId) !== stripWorkspaceScope(file.resourceId)
+      )
         throw new Error(
           `Accepted project file identity changed before it could be opened: ${file.path}.`
         );

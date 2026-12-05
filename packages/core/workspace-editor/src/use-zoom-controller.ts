@@ -1,7 +1,11 @@
 import { inputTargetAllows, subscribeInputRevocation } from '@waypoint/platform/input-ownership';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { WheelMotion, shouldAnimateWheel } from '@waypoint/platform/wheel-motion';
+import {
+  WheelMotion,
+  shouldAnimateWheel,
+  whenWheelPrecisionKnown,
+} from '@waypoint/platform/wheel-motion';
 import { canvasTestWindow } from './canvas-test-bridge';
 import type { RefObject } from 'react';
 import {
@@ -1332,37 +1336,44 @@ export function useZoomController(opts: UseZoomControllerOpts): UseZoomControlle
       inputOwnerRef.current = 'wheel';
 
       cursorRef.current = { clientX: e.clientX, clientY: e.clientY };
-      pendingDeltaPxRef.current += wheelDelta;
       setZooming(true);
       resetSettleTimer();
 
       if (opts.continuous) {
-        const coarse = shouldAnimateWheel(e, container.ownerDocument);
-        const firstCoarseStep = coarse && !coarseZoomMotionRef.current.pending;
-        if (!coarse) coarseZoomMotionRef.current.cancel();
-        const target = computeNextZoomFromDelta(
-          coarse ? zoomLevelRef.current : (pendingTargetZoomRef.current ?? zoomLevelRef.current),
-          pendingDeltaPxRef.current,
-          sensitivity,
-          minZoom,
-          maxZoom,
-          Number.POSITIVE_INFINITY
-        );
-        if (coarse) {
-          coarseZoomMotionRef.current.add(
-            Math.log(target / zoomLevelRef.current),
-            Math.log(zoomLevelRef.current),
-            now,
-            clampLogZoom
+        const applyContinuousWheel = (appliedAt: number) => {
+          if (inputOwnerRef.current !== 'wheel' || frozenAnchorRef.current === null) return;
+          pendingDeltaPxRef.current += wheelDelta;
+          const coarse = shouldAnimateWheel(e, container.ownerDocument);
+          const firstCoarseStep = coarse && !coarseZoomMotionRef.current.pending;
+          if (!coarse) coarseZoomMotionRef.current.cancel();
+          const target = computeNextZoomFromDelta(
+            coarse ? zoomLevelRef.current : (pendingTargetZoomRef.current ?? zoomLevelRef.current),
+            pendingDeltaPxRef.current,
+            sensitivity,
+            minZoom,
+            maxZoom,
+            Number.POSITIVE_INFINITY
           );
-        } else pendingTargetZoomRef.current = target === zoomLevelRef.current ? null : target;
-        pendingDeltaPxRef.current = 0;
-        pendingZoomDirectionRef.current = wheelDelta < 0 ? 1 : -1;
+          if (coarse) {
+            coarseZoomMotionRef.current.add(
+              Math.log(target / zoomLevelRef.current),
+              Math.log(zoomLevelRef.current),
+              appliedAt,
+              clampLogZoom
+            );
+          } else pendingTargetZoomRef.current = target === zoomLevelRef.current ? null : target;
+          pendingDeltaPxRef.current = 0;
+          pendingZoomDirectionRef.current = wheelDelta < 0 ? 1 : -1;
 
-        if (!firstCoarseStep || !flushPendingCommit(now, 'tick')) requestFrameRef.current?.();
+          if (!firstCoarseStep || !flushPendingCommit(appliedAt, 'tick'))
+            requestFrameRef.current?.();
+        };
+        if (!whenWheelPrecisionKnown(e, () => applyContinuousWheel(performance.now())))
+          applyContinuousWheel(now);
         return;
       }
 
+      pendingDeltaPxRef.current += wheelDelta;
       const previewZoom = computeNextZoomFromDelta(
         zoomLevelRef.current,
         pendingDeltaPxRef.current,

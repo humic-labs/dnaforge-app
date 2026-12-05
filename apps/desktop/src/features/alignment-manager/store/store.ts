@@ -1321,7 +1321,8 @@ export const useVerificationStore = create<VerificationStore>()(
               const querySequence = queryInReferenceCoordinates(
                 alignmentResult.aligned_reference,
                 alignmentResult.aligned_query,
-                referenceSequence
+                referenceSequence,
+                alignmentResult.circular_offset ?? 0
               );
               const apiMutations = alignmentResult.mutations ?? [];
               const coverage = calculateCoverage(

@@ -149,6 +149,7 @@ vi.mock('../native-document-startup-recovery', () => ({
 }));
 vi.mock('../sidecar-session-runtime', () => ({
   nativeDocumentFetch: mocks.fetch,
+  sidecarFetch: vi.fn(),
   registerNativeDocumentCommandServer: mocks.registerServer,
   sidecarSessionAuthority: {
     bindNativeDocumentProfile: mocks.bindProfile,

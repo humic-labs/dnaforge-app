@@ -1,0 +1,58 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "c7d14ef2d7dfb630",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-4d0b00cd",
+          "label": "C0062 (LuxR)",
+          "entityType": "sequence",
+          "entityId": "sample-4d0b00cd",
+          "path": "sequences/kits/moclo-cidar/C0062_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " activates "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-84f9f52b",
+          "label": "R0040 (pTet)",
+          "entityType": "sequence",
+          "entityId": "sample-84f9f52b",
+          "path": "sequences/kits/moclo-cidar/R0040_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " at 6 percent of its cognate activity. Nothing else exceeds 1 percent."
+      }
+    ]
+  }
+}

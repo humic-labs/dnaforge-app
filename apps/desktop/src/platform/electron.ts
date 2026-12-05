@@ -23,7 +23,7 @@ import type {
   TrustedAssemblyAnnotationSceneV4,
 } from './types';
 import { createReferenceAssetsPlatformBridge } from './reference-assets';
-import { forwardGroup, type ClientOf } from '../shared/ipc/contract';
+import { forwardGroup } from '../shared/ipc/contract';
 import {
   packMolecularDocument,
   packedMolecularDocumentByteLength,
@@ -76,6 +76,7 @@ import {
   startupContract,
   terminalContract,
   thirdPartyNoticesContract,
+  htmlViewerDocumentsContract,
   trackStoreContract,
   trackViewsContract,
   updateContract,
@@ -179,6 +180,7 @@ interface AnnotationSceneWireMaterializationDeps {
 
 export type AnnotationSceneResourceMaterializationErrorCode =
   | 'invalid-capability'
+  | 'expired-capability'
   | 'invalid-response'
   | 'payload-length-mismatch'
   | 'resource-fetch-failed'
@@ -191,6 +193,36 @@ export class AnnotationSceneResourceMaterializationError extends Error {
     super(message);
     this.name = 'AnnotationSceneResourceMaterializationError';
     this.code = code;
+  }
+}
+
+const MAX_EXPIRED_ANNOTATION_CAPABILITY_REISSUES = 2;
+
+function expiredAnnotationCapabilityError(): AnnotationSceneResourceMaterializationError {
+  return new AnnotationSceneResourceMaterializationError(
+    'expired-capability',
+    'The annotation resource capability expired before the renderer could read it.'
+  );
+}
+
+async function readWithFreshAnnotationCapability<T>(
+  read: () => Promise<T>,
+  signal: AbortSignal | undefined
+): Promise<T> {
+  for (let reissues = 0; ; reissues += 1) {
+    signal?.throwIfAborted();
+    try {
+      return await read();
+    } catch (error) {
+      if (
+        reissues >= MAX_EXPIRED_ANNOTATION_CAPABILITY_REISSUES ||
+        signal?.aborted ||
+        !(error instanceof AnnotationSceneResourceMaterializationError) ||
+        error.code !== 'expired-capability'
+      ) {
+        throw error;
+      }
+    }
   }
 }
 
@@ -347,17 +379,19 @@ async function materializeAssemblyAnnotationResourcePayload(
   deps: AnnotationSceneWireMaterializationDeps
 ): Promise<Uint8Array> {
   const resource = wire.resource;
+  const now = deps.now ?? Date.now;
   if (
     resource.byteCount !== wire.byteCount ||
     resource.payloadSha256 !== expectedPayloadSha256 ||
-    (deps.now ?? Date.now)() >= resource.expiresAtMs ||
+    !Number.isFinite(resource.expiresAtMs) ||
     !isExactAnnotationSceneResourceUrl(resource.url)
   ) {
     throw new AnnotationSceneResourceMaterializationError(
       'invalid-capability',
-      'The annotation resource carried an invalid or expired capability.'
+      'The annotation resource carried an invalid capability.'
     );
   }
+  if (now() >= resource.expiresAtMs) throw expiredAnnotationCapabilityError();
   try {
     const response = await (deps.fetchResource ?? fetch)(resource.url, {
       method: 'GET',
@@ -365,6 +399,9 @@ async function materializeAssemblyAnnotationResourcePayload(
       credentials: 'omit',
       signal: options?.signal,
     });
+    if (response.status === 404 && now() >= resource.expiresAtMs) {
+      throw expiredAnnotationCapabilityError();
+    }
     if (
       !response.ok ||
       response.headers.get('content-length') !== String(wire.byteCount) ||
@@ -429,11 +466,13 @@ async function readAssemblyAnnotationScene(
     retainedTrustedAssemblyAnnotationScenes.set(retainedKey!, retained);
     return retained;
   }
-  const wire = (await api().genome.readAssemblyAnnotationScene(
-    request
-  )) as AssemblyAnnotationSceneWireReadResult | null;
-  const result = await materializeAssemblyAnnotationSceneWireResult(wire, options);
-  if (!wire || wire.status !== 'hit' || !result || result.status !== 'hit') return result;
+  const result = await readWithFreshAnnotationCapability(async () => {
+    const wire = (await api().genome.readAssemblyAnnotationScene(
+      request
+    )) as AssemblyAnnotationSceneWireReadResult | null;
+    return materializeAssemblyAnnotationSceneWireResult(wire, options);
+  }, options?.signal);
+  if (!result || result.status !== 'hit') return result;
   try {
     const trusted = admitTrustedAssemblyAnnotationScene(request, result);
     if (!trusted) {
@@ -459,22 +498,24 @@ async function readAssemblyCompiledBroadInteractionV1(
   request: AssemblyAnnotationSceneReadRequest,
   options?: { signal?: AbortSignal }
 ): Promise<AssemblyCompiledBroadInteractionHitResultV1 | null> {
-  options?.signal?.throwIfAborted();
-  const wire = (await api().genome.readAssemblyCompiledBroadInteractionV1(
-    request
-  )) as AssemblyCompiledBroadInteractionWireHitResultV1 | null;
-  return materializeAssemblyCompiledBroadInteractionWireResultV1(wire, options);
+  return readWithFreshAnnotationCapability(async () => {
+    const wire = (await api().genome.readAssemblyCompiledBroadInteractionV1(
+      request
+    )) as AssemblyCompiledBroadInteractionWireHitResultV1 | null;
+    return materializeAssemblyCompiledBroadInteractionWireResultV1(wire, options);
+  }, options?.signal);
 }
 
 async function readAssemblyAnnotationSceneDetailV1(
   request: AssemblyAnnotationSceneDetailReadRequestV1,
   options?: { signal?: AbortSignal }
 ): Promise<AssemblyAnnotationSceneDetailReadResultV1 | null> {
-  options?.signal?.throwIfAborted();
-  const wire = (await api().genome.readAssemblyAnnotationSceneDetailV1(
-    request
-  )) as AssemblyAnnotationSceneDetailWireReadResultV1 | null;
-  return materializeAssemblyAnnotationSceneDetailWireResultV1(request, wire, options);
+  return readWithFreshAnnotationCapability(async () => {
+    const wire = (await api().genome.readAssemblyAnnotationSceneDetailV1(
+      request
+    )) as AssemblyAnnotationSceneDetailWireReadResultV1 | null;
+    return materializeAssemblyAnnotationSceneDetailWireResultV1(request, wire, options);
+  }, options?.signal);
 }
 
 function retainedTrustedAssemblyAnnotationSceneKey(
@@ -881,6 +922,7 @@ export const electronBridge: PlatformBridge = {
   remoteHosts: forwardGroup(remoteHostsContract, () => api().remoteHosts),
   looseSequenceFiles: forwardGroup(looseSequenceFilesContract, () => api().looseSequenceFiles),
   thirdPartyNotices: forwardGroup(thirdPartyNoticesContract, () => api().thirdPartyNotices),
+  htmlViewerDocuments: forwardGroup(htmlViewerDocumentsContract, () => api().htmlViewerDocuments),
   remoteGenomics: {
     ...forwardGroup(remoteGenomicsContract, () => api().remoteGenomics!),
     subscribeStatus: (callback) => api().remoteGenomics!.subscribeStatus(callback),

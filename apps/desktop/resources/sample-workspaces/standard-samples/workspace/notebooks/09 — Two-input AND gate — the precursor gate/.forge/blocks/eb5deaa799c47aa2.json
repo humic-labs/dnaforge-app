@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "eb5deaa799c47aa2",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "34-fold ON/OFF at mid-exponential. Criterion cleared. The OFF state sits 8 percent above the floor, consistent with the compounded read-through measured in entry 06 — a prediction that held."
+      }
+    ]
+  }
+}

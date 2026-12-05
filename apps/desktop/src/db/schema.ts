@@ -997,6 +997,16 @@ export const messageAttachments = sqliteTable('message_attachments', {
   kind: text('kind').notNull(),
 });
 
+export const pendingNativeChatReplies = sqliteTable('pending_native_chat_replies', {
+  sessionId: text('session_id')
+    .primaryKey()
+    .references(() => agentSessions.id, { onDelete: 'cascade' }),
+  turnId: text('turn_id')
+    .notNull()
+    .references(() => chatTurns.id, { onDelete: 'cascade' }),
+  content: text('content'),
+});
+
 export const agentStructuredOutputs = sqliteTable('agent_structured_outputs', {
   turnId: text('turn_id').primaryKey(),
   schemaJson: text('schema_json', { mode: 'json' }).notNull(),

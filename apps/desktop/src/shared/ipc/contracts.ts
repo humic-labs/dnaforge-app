@@ -29,6 +29,7 @@ import { molecularCatalogContract } from './molecular-catalog.contract';
 import { molecularDataContract } from './molecular-data.contract';
 import { looseSequenceFilesContract } from './loose-sequence-files.contract';
 import { thirdPartyNoticesContract } from './third-party-notices.contract';
+import { htmlViewerDocumentsContract } from './html-viewer-documents.contract';
 import { remoteHostsContract } from './remote-hosts.contract';
 import { agentFeedbackContract } from './agent-feedback.contract';
 import { windowContract } from './window.contract';
@@ -101,6 +102,7 @@ export const ipcContracts = [
   scientificRecoveryContract,
   remoteHostsContract,
   thirdPartyNoticesContract,
+  htmlViewerDocumentsContract,
   looseSequenceFilesContract,
   agentFeedbackContract,
   analyticsContract,
@@ -189,6 +191,7 @@ export {
   looseSequenceFilesContract,
   remoteHostsContract,
   thirdPartyNoticesContract,
+  htmlViewerDocumentsContract,
   windowContract,
   genomeCredentialsContract,
   pathContract,

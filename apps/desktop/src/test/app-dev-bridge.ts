@@ -58,6 +58,7 @@ export function installAppDevBridge(): void {
       ...(liveWindow.__scenarios || {}),
       applyScenarioDev: mod.applyScenarioDev,
       applyDevScenarioPreset: mod.applyDevScenarioPreset,
+      getDevScenarioPresetById: mod.getDevScenarioPresetById,
       replayLastAppliedDevScenario: mod.replayLastAppliedDevScenario,
       getActiveDevScenarioPresetId: mod.getActiveDevScenarioPresetId,
       getLastAppliedDevScenarioPresetId: mod.getLastAppliedDevScenarioPresetId,

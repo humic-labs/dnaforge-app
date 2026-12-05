@@ -5,6 +5,7 @@ import {
 
 import { migrateDatabaseOnlyNotebooksForWorkspace } from '../db/workspace-artifacts';
 import { findWorkspaceRootForPath } from '../db/workspace-catalog';
+import { waitForNativeFileDocumentReadiness } from '../features/workspace/file-document-client';
 import { recordWorkspaceIndex } from '../features/workspace-loader/workspace-telemetry';
 import { notifyGitStatusChanged } from '../hooks/useGitStatus';
 import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
@@ -20,7 +21,11 @@ import {
   type WorkspaceDisplayOutcome,
 } from './workspace-display-participants';
 import { throwInjectedWorkspaceOperationFailure } from './workspace-operation-test-injection';
-import { runTrackedWorkspaceReconcile } from './workspace-reconcile-lifecycle';
+import {
+  nextWorkspaceReconcileMark,
+  recordCompletedMigratingReconcile,
+  runTrackedWorkspaceReconcile,
+} from './workspace-reconcile-lifecycle';
 import {
   reportEntityReconcileConflicts,
   reportPrimerReconcileFailures,
@@ -126,6 +131,8 @@ export async function reconcileWorkspaceOnMount(
     displayDelivery: 'optional',
   };
   const durable = await runTrackedWorkspaceReconcile(workspaceRoot, async () => {
+    await waitForNativeFileDocumentReadiness().catch(() => undefined);
+    assertStillCurrent(input);
     if (isDeveloperImportSourcePath(workspaceRoot)) return reconstructDurably(input);
     const notebookMigration = await migrateDatabaseOnlyNotebooksForWorkspace(workspaceRoot);
     if (notebookMigration.failed.length > 0) {
@@ -177,6 +184,7 @@ async function reconstructDurably(
   input: WorkspaceReconcileOperationInput
 ): Promise<MountedWorkspaceReconcileResult> {
   const { workspaceRoot } = input;
+  const startMark = nextWorkspaceReconcileMark();
   const projectLifecycle = captureProjectLifecycle(workspaceRoot);
   assertStillCurrent(input);
   if (input.filesChanged?.notifyGitStatus) notifyGitStatusChanged(workspaceRoot);
@@ -196,6 +204,15 @@ async function reconstructDurably(
     throw error;
   });
   assertStillCurrent(input);
+  if (
+    input.catalogSource === 'head' &&
+    input.healManagedHead &&
+    !input.mutationToken &&
+    durable.result.errors.length === 0 &&
+    !durable.result.migrationIssues?.length &&
+    durable.entityResult.errors.length === 0
+  )
+    recordCompletedMigratingReconcile(workspaceRoot, startMark);
   recordWorkspaceIndex(workspaceRoot, durable.result.visibleFileCount ?? durable.result.scanned);
   observeProjectLifecyclePhase(workspaceRoot, projectLifecycle, 'indexed');
   reportPrimerReconcileFailures(workspaceRoot, durable.result);

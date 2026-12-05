@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "6500ddc2703fe39c",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Level 0 (basic parts: promoter, RBS, CDS, terminator)  →  Golden Gate  →  Level 1 (one transcription unit)  →  Golden Gate  →  Level 2 (multigene)."
+          }
+        ]
+      }
+    ]
+  }
+}

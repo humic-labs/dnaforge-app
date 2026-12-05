@@ -148,6 +148,28 @@ describe('notebook layout menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('follows editability changes that do not emit an editor update', () => {
+    const editor = createEditor();
+    act(() => {
+      editor.setEditable(false, false);
+    });
+    render(<NotebookLayoutControl editor={editor} />);
+    const selector = screen.getByRole('button', { name: 'Notebook layout', exact: true });
+    expect(selector).toBeDisabled();
+
+    act(() => {
+      editor.setEditable(true, false);
+    });
+    expect(selector).toBeEnabled();
+    chooseLayout('Two columns');
+    expect(getNotebookLayout(editor.state)).toBe('two-columns');
+
+    act(() => {
+      editor.setEditable(false, false);
+    });
+    expect(selector).toBeDisabled();
+  });
+
   it('returns all columns to a single section through the same visible control', () => {
     const editor = createEditor();
     render(<NotebookLayoutControl editor={editor} />);

@@ -1,14 +1,14 @@
 // @vitest-environment node
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TABLE_NOTEBOOK_BLOCK } from '../shared/table-notebook-contract';
-import { isUnknownRecord } from '../shared/notebook-content-extension';
 import { parseNotebookMarkdown, serializeNotebookMarkdown } from './notebook-markdown-codec';
+import { readBundledSampleNotebook } from '../test/bundled-sample-notebooks';
 
 const SAMPLE_WORKSPACE_RELATIVE = 'resources/sample-workspaces/standard-samples/workspace';
 const SAMPLE_WORKSPACE = [
@@ -18,15 +18,9 @@ const SAMPLE_WORKSPACE = [
 
 function shippedNotebookContent(): unknown {
   if (!SAMPLE_WORKSPACE) throw new Error('Standard sample workspace is missing');
-  const path = join(
-    SAMPLE_WORKSPACE,
-    'notebooks/MoClo Golden Gate — red fluorescent transcription unit/.forge/notebook.json'
-  );
-  const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
-  if (!isUnknownRecord(parsed) || !('content' in parsed)) {
-    throw new Error('Bundled MoClo notebook has no content document');
-  }
-  return parsed.content;
+  return readBundledSampleNotebook(
+    join(SAMPLE_WORKSPACE, 'notebooks/MoClo Golden Gate — red fluorescent transcription unit')
+  ).content;
 }
 
 function tableBlock(index: number) {

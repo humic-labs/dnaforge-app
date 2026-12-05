@@ -118,7 +118,6 @@ async function drainConversationQueue(
       const onAccepted = (): void => {
         if (!initialHeadSettled) onInitialMessageSaved?.();
         const effects = takeSubmissionEffects(conversationId, next.id);
-        if (next.routeFallback) announceAssistantRouteFallback(next.routeFallback);
         const onStarted = effects?.onStarted;
         if (onStarted) {
           try {
@@ -160,6 +159,12 @@ async function drainConversationQueue(
             },
             routeSelection: next.routeSelection,
             routeSnapshot: next.routeSnapshot,
+            ...(next.routeFallback
+              ? {
+                  routeFallback: next.routeFallback,
+                  onFallbackSent: announceAssistantRouteFallback,
+                }
+              : {}),
             cliModelSettings: next.cliModelSettings,
             capabilitySelection: next.capabilitySelection,
             attachments: next.attachments,

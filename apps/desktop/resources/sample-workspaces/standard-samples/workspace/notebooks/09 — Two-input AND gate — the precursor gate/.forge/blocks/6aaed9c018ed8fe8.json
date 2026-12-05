@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "6aaed9c018ed8fe8",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "A split activator gives a sharper transfer function but needs two well-matched expression levels. Entry 03 showed the promoter ladder here is compressed, so matching is unreliable. Repression trades steepness for robustness, which the charter values more."
+      }
+    ]
+  }
+}
