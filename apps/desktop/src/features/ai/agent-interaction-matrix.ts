@@ -466,223 +466,75 @@ export const AGENT_INTERACTION_MODES = [
 
 export type AgentInteractionId = (typeof AGENT_INTERACTION_MODES)[number]['id'];
 
-const NATIVE_SUPPORT: Readonly<Record<AgentTransport, ReadonlySet<AgentInteractionId>>> = {
-  'claude-agent-sdk': new Set(
-    AGENT_INTERACTION_MODES.map((mode) => mode.id).filter(
-      (id) => id !== 'memory.native_reset' && id !== 'auth.logout'
-    )
-  ),
-  'codex-sdk': new Set(
-    AGENT_INTERACTION_MODES.map((mode) => mode.id).filter(
-      (id) =>
-        !id.startsWith('schedule.') &&
-        !id.startsWith('notification.') &&
-        !id.startsWith('worktree.') &&
-        id !== 'command.slash' &&
-        id !== 'command.custom'
-    )
-  ),
-  'grok-acp': new Set(
-    AGENT_INTERACTION_MODES.map((mode) => mode.id).filter(
-      (id) => !id.startsWith('schedule.') && !id.startsWith('notification.') && id !== 'turn.queue'
-    )
-  ),
-};
+interface ModeCapabilities {
+  readonly native: readonly AgentTransport[];
+  readonly dnaforge?: true;
+  readonly fullBridge: readonly AgentTransport[];
+  readonly fullUi: readonly AgentTransport[];
+}
 
-const DNAFORGE_SUPPORT = new Set<AgentInteractionId>(['command.custom', 'memory.manage']);
+const none: readonly AgentTransport[] = [];
+const claudeOnly: readonly AgentTransport[] = ['claude-agent-sdk'];
+const codexOnly: readonly AgentTransport[] = ['codex-sdk'];
+const claudeAndCodex: readonly AgentTransport[] = ['claude-agent-sdk', 'codex-sdk'];
+const claudeAndGrok: readonly AgentTransport[] = ['claude-agent-sdk', 'grok-acp'];
+const codexAndGrok: readonly AgentTransport[] = ['codex-sdk', 'grok-acp'];
+const allProviders: readonly AgentTransport[] = ['claude-agent-sdk', 'codex-sdk', 'grok-acp'];
 
-const FULL_BRIDGE: Readonly<Record<AgentTransport, ReadonlySet<AgentInteractionId>>> = {
-  'claude-agent-sdk': new Set([
-    'question.single',
-    'question.multi',
-    'question.free_text',
-    'question.default',
-    'question.cancel',
-    'plan.enter',
-    'plan.presentation',
-    'plan.decision',
-    'plan.edit',
-    'plan.indicator',
-    'subagent.spawn',
-    'subagent.progress',
-    'stream.partial',
-    'reasoning.display',
-    'todo.display',
-    'turn.stop',
-    'turn.queue',
-    'command.slash',
-    'command.custom',
-    'skill.invoke',
-    'memory.manage',
-    'plugin.manage',
-    'session.resume',
-    'session.fork',
-    'session.history',
-    'attachment.input',
-    'output.structured',
-    'auth.login',
-    'schedule.create',
-    'schedule.list',
-    'schedule.cancel',
-    'schedule.wakeup',
-    'notification.push',
-  ]),
-  'codex-sdk': new Set([
-    'question.single',
-    'question.multi',
-    'question.free_text',
-    'question.default',
-    'question.cancel',
-    'approval.tool',
-    'approval.command',
-    'approval.file_change',
-    'plan.presentation',
-    'subagent.progress',
-    'stream.partial',
-    'reasoning.display',
-    'todo.display',
-    'diff.review',
-    'turn.stop',
-    'turn.queue',
-    'command.custom',
-    'skill.invoke',
-    'memory.manage',
-    'memory.native_reset',
-    'plugin.manage',
-    'session.resume',
-    'session.fork',
-    'session.history',
-    'mcp.elicitation',
-    'attachment.input',
-    'output.structured',
-    'auth.login',
-  ]),
-  'grok-acp': new Set([
-    'question.single',
-    'question.multi',
-    'question.free_text',
-    'question.default',
-    'question.cancel',
-    'approval.tool',
-    'approval.command',
-    'approval.file_change',
-    'plan.presentation',
-    'subagent.progress',
-    'stream.partial',
-    'reasoning.display',
-    'todo.display',
-    'turn.stop',
-    'command.slash',
-    'command.custom',
-    'skill.invoke',
-    'memory.manage',
-    'memory.native_reset',
-    'plugin.manage',
-    'session.resume',
-    'session.fork',
-    'session.history',
-    'mcp.elicitation',
-    'attachment.input',
-    'output.structured',
-    'auth.login',
-  ]),
-};
+function fullySupportedBy(providers: readonly AgentTransport[]): ModeCapabilities {
+  return { native: providers, fullBridge: providers, fullUi: providers };
+}
 
-const FULL_UI: Readonly<Record<AgentTransport, ReadonlySet<AgentInteractionId>>> = {
-  'claude-agent-sdk': new Set([
-    'question.single',
-    'question.multi',
-    'question.free_text',
-    'question.default',
-    'question.cancel',
-    'plan.enter',
-    'plan.presentation',
-    'plan.decision',
-    'plan.edit',
-    'plan.indicator',
-    'subagent.spawn',
-    'subagent.progress',
-    'stream.partial',
-    'reasoning.display',
-    'todo.display',
-    'turn.stop',
-    'turn.queue',
-    'command.slash',
-    'command.custom',
-    'skill.invoke',
-    'memory.manage',
-    'plugin.manage',
-    'session.resume',
-    'session.fork',
-    'session.history',
-    'attachment.input',
-    'output.structured',
-    'auth.login',
-    'schedule.create',
-    'schedule.list',
-    'schedule.cancel',
-    'schedule.wakeup',
-    'notification.push',
-  ]),
-  'codex-sdk': new Set([
-    'question.single',
-    'question.multi',
-    'question.free_text',
-    'question.default',
-    'question.cancel',
-    'approval.tool',
-    'approval.command',
-    'approval.file_change',
-    'plan.presentation',
-    'subagent.progress',
-    'stream.partial',
-    'reasoning.display',
-    'todo.display',
-    'diff.review',
-    'turn.stop',
-    'turn.queue',
-    'command.custom',
-    'skill.invoke',
-    'memory.manage',
-    'memory.native_reset',
-    'plugin.manage',
-    'session.resume',
-    'session.fork',
-    'session.history',
-    'mcp.elicitation',
-    'attachment.input',
-    'output.structured',
-    'auth.login',
-  ]),
-  'grok-acp': new Set([
-    'question.single',
-    'question.multi',
-    'question.free_text',
-    'question.default',
-    'question.cancel',
-    'approval.tool',
-    'approval.command',
-    'approval.file_change',
-    'plan.presentation',
-    'subagent.progress',
-    'stream.partial',
-    'reasoning.display',
-    'todo.display',
-    'turn.stop',
-    'command.slash',
-    'command.custom',
-    'skill.invoke',
-    'memory.manage',
-    'memory.native_reset',
-    'plugin.manage',
-    'session.resume',
-    'session.fork',
-    'session.history',
-    'mcp.elicitation',
-    'attachment.input',
-    'output.structured',
-    'auth.login',
-  ]),
+const MODE_CAPABILITIES: Readonly<Record<AgentInteractionId, ModeCapabilities>> = {
+  'question.single': fullySupportedBy(allProviders),
+  'question.multi': fullySupportedBy(allProviders),
+  'question.free_text': fullySupportedBy(allProviders),
+  'question.default': fullySupportedBy(allProviders),
+  'question.cancel': fullySupportedBy(allProviders),
+  'approval.tool': { native: allProviders, fullBridge: codexAndGrok, fullUi: codexAndGrok },
+  'approval.command': { native: allProviders, fullBridge: codexAndGrok, fullUi: codexAndGrok },
+  'approval.file_change': { native: allProviders, fullBridge: codexAndGrok, fullUi: codexAndGrok },
+  'plan.enter': { native: allProviders, fullBridge: claudeOnly, fullUi: claudeOnly },
+  'plan.presentation': fullySupportedBy(allProviders),
+  'plan.decision': { native: allProviders, fullBridge: claudeOnly, fullUi: claudeOnly },
+  'plan.edit': { native: allProviders, fullBridge: claudeOnly, fullUi: claudeOnly },
+  'plan.indicator': { native: allProviders, fullBridge: claudeOnly, fullUi: claudeOnly },
+  'subagent.spawn': { native: allProviders, fullBridge: claudeOnly, fullUi: claudeOnly },
+  'subagent.progress': fullySupportedBy(allProviders),
+  'stream.partial': fullySupportedBy(allProviders),
+  'reasoning.display': fullySupportedBy(allProviders),
+  'todo.display': fullySupportedBy(allProviders),
+  'diff.review': { native: allProviders, fullBridge: codexOnly, fullUi: codexOnly },
+  'turn.stop': fullySupportedBy(allProviders),
+  'turn.queue': fullySupportedBy(claudeAndCodex),
+  'command.slash': fullySupportedBy(claudeAndGrok),
+  'command.custom': {
+    native: claudeAndGrok,
+    dnaforge: true,
+    fullBridge: allProviders,
+    fullUi: allProviders,
+  },
+  'skill.invoke': fullySupportedBy(allProviders),
+  'memory.manage': { ...fullySupportedBy(allProviders), dnaforge: true },
+  'memory.native_reset': fullySupportedBy(codexAndGrok),
+  'plugin.manage': fullySupportedBy(allProviders),
+  'session.resume': fullySupportedBy(allProviders),
+  'session.fork': fullySupportedBy(allProviders),
+  'session.history': fullySupportedBy(allProviders),
+  'mcp.elicitation': { native: allProviders, fullBridge: codexAndGrok, fullUi: codexAndGrok },
+  'attachment.input': fullySupportedBy(allProviders),
+  'attachment.output': { native: allProviders, fullBridge: none, fullUi: none },
+  'output.structured': fullySupportedBy(allProviders),
+  'auth.login': fullySupportedBy(allProviders),
+  'auth.logout': { native: codexAndGrok, fullBridge: none, fullUi: none },
+  'auth.account_switch': { native: allProviders, fullBridge: none, fullUi: none },
+  'schedule.create': fullySupportedBy(claudeOnly),
+  'schedule.list': fullySupportedBy(claudeOnly),
+  'schedule.cancel': fullySupportedBy(claudeOnly),
+  'schedule.wakeup': fullySupportedBy(claudeOnly),
+  'notification.push': fullySupportedBy(claudeOnly),
+  'worktree.enter': { native: claudeAndGrok, fullBridge: none, fullUi: none },
+  'worktree.exit': { native: claudeAndGrok, fullBridge: none, fullUi: none },
 };
 
 const providerLabel = (provider: AgentTransport): string =>
@@ -705,11 +557,10 @@ function reviewedException(
 
 function buildCell(
   provider: AgentTransport,
-  mode: AgentInteractionModeDefinition
+  mode: (typeof AGENT_INTERACTION_MODES)[number]
 ): AgentInteractionCell {
-  const dnaforge = DNAFORGE_SUPPORT.has(mode.id as AgentInteractionId);
-  const native = NATIVE_SUPPORT[provider].has(mode.id as AgentInteractionId);
-  if (!native && !dnaforge) {
+  const { native, dnaforge, fullBridge, fullUi } = MODE_CAPABILITIES[mode.id];
+  if (!native.includes(provider) && !dnaforge) {
     return {
       agentSupport: 'not-advertised',
       bridge: 'not-applicable',
@@ -718,8 +569,8 @@ function buildCell(
       userLoss: `${providerLabel(provider)} does not advertise ${mode.label.toLowerCase()} in the reviewed protocol surface.`,
     };
   }
-  const bridge = FULL_BRIDGE[provider].has(mode.id as AgentInteractionId) ? 'full' : 'none';
-  const ui = FULL_UI[provider].has(mode.id as AgentInteractionId) ? 'full' : 'none';
+  const bridge = fullBridge.includes(provider) ? 'full' : 'none';
+  const ui = fullUi.includes(provider) ? 'full' : 'none';
   if (bridge === 'full' && ui === 'full') {
     return {
       agentSupport: dnaforge ? 'dnaforge' : 'native',
