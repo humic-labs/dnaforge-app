@@ -3433,6 +3433,43 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     );
 
+    it('continues settled row assignment in idle time after hitting the paint cap', () => {
+      const callbacks: IdleRequestCallback[] = [];
+      vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) =>
+        callbacks.push(callback)
+      );
+      vi.stubGlobal('cancelIdleCallback', vi.fn());
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+      const renderer = new PixiPileupTrackRenderer({
+        type: 'pileup-test',
+        readRowsAssignRecordsPerFrame: 10,
+      });
+      const container = renderer.mount(mountArgs);
+      const paint = readPaint(container, makeWindowReads(26, 100_000));
+
+      try {
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsAssignmentBuildRecordsLastFrame).toBe(10);
+        expect(callbacks).toHaveLength(0);
+
+        clock.mockReturnValue(100);
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsAssignmentBuildRecordsLastFrame).toBe(10);
+        expect(callbacks).toHaveLength(1);
+
+        callbacks[0]({ didTimeout: false, timeRemaining: () => 3 });
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('pending');
+        renderer.paint(paint);
+        expect(renderer.getDiagnostics(container)?.rowsAssignmentBuildRecordsLastFrame).toBe(0);
+        expect(renderer.getDiagnostics(container)?.rowsMeshRecordCount).toBe(26);
+        expect(renderer.getReadPresentationSnapshot(container)?.kind).toBe('reads');
+      } finally {
+        renderer.unmount(container);
+        clock.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('skips exhausted idle deadlines and discards work on replacement or unmount', () => {
       const { callbacks, cancel, slices, restore } = idleAssignmentClock();
       const r = new PixiPileupTrackRenderer({ type: 'pileup' });
