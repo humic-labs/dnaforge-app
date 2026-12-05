@@ -44,6 +44,17 @@ function readEmptyClickDiagnostics() {
   ).__WAYPOINT_MOLSTAR_EMPTY_CLICK__;
 }
 
+function renderClickDetectionWithoutResidue(
+  onRightClick: Parameters<typeof useClickDetection>[0]['onRightClick']
+) {
+  return renderHook(() =>
+    useClickDetection({
+      onRightClick,
+      hasHoveredResidue: false,
+    })
+  );
+}
+
 describe('useClickDetection', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -204,12 +215,7 @@ describe('useClickDetection', () => {
   it('lets MolStar receive the full right-button pointer stream and opens once on release', () => {
     const canvas = document.createElement('canvas');
     const onRightClick = vi.fn();
-    const { result } = renderHook(() =>
-      useClickDetection({
-        onRightClick,
-        hasHoveredResidue: false,
-      })
-    );
+    const { result } = renderClickDetectionWithoutResidue(onRightClick);
     const down = pointerEvent(canvas, { button: 2, clientX: 10, clientY: 20 });
     const up = pointerEvent(canvas, { button: 2, clientX: 10, clientY: 20 });
 
@@ -227,12 +233,7 @@ describe('useClickDetection', () => {
   it('suppresses the browser context menu without deciding click versus drag', () => {
     const canvas = document.createElement('canvas');
     const onRightClick = vi.fn();
-    const { result } = renderHook(() =>
-      useClickDetection({
-        onRightClick,
-        hasHoveredResidue: false,
-      })
-    );
+    const { result } = renderClickDetectionWithoutResidue(onRightClick);
     const contextMenu = pointerEvent(canvas, {
       button: 2,
       clientX: 10,
@@ -251,12 +252,7 @@ describe('useClickDetection', () => {
   it('uses maximum observed movement so drag-out-and-back never becomes a click', () => {
     const canvas = document.createElement('canvas');
     const onRightClick = vi.fn();
-    const { result } = renderHook(() =>
-      useClickDetection({
-        onRightClick,
-        hasHoveredResidue: false,
-      })
-    );
+    const { result } = renderClickDetectionWithoutResidue(onRightClick);
 
     act(() => {
       result.current.onPointerDownCapture(
@@ -280,12 +276,7 @@ describe('useClickDetection', () => {
     vi.useFakeTimers();
     const canvas = document.createElement('canvas');
     const onRightClick = vi.fn();
-    const { result } = renderHook(() =>
-      useClickDetection({
-        onRightClick,
-        hasHoveredResidue: false,
-      })
-    );
+    const { result } = renderClickDetectionWithoutResidue(onRightClick);
 
     act(() => {
       result.current.onPointerDownCapture(pointerEvent(canvas, { button: 2 }));
@@ -300,12 +291,7 @@ describe('useClickDetection', () => {
   it('clears a cancelled right-button gesture and ignores a later release', () => {
     const canvas = document.createElement('canvas');
     const onRightClick = vi.fn();
-    const { result } = renderHook(() =>
-      useClickDetection({
-        onRightClick,
-        hasHoveredResidue: false,
-      })
-    );
+    const { result } = renderClickDetectionWithoutResidue(onRightClick);
 
     act(() => {
       result.current.onPointerDownCapture(pointerEvent(canvas, { button: 2, pointerId: 9 }));
@@ -320,12 +306,7 @@ describe('useClickDetection', () => {
     const canvas = document.createElement('canvas');
     const outside = document.createElement('div');
     const onRightClick = vi.fn();
-    const { result } = renderHook(() =>
-      useClickDetection({
-        onRightClick,
-        hasHoveredResidue: false,
-      })
-    );
+    const { result } = renderClickDetectionWithoutResidue(onRightClick);
 
     act(() => {
       result.current.onPointerDownCapture(pointerEvent(canvas, { button: 2, pointerId: 11 }));

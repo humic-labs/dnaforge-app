@@ -47,6 +47,17 @@ vi.mock('../../../shared/parse-sequence-file', () => ({
   }),
 }));
 
+function renderCleanFileWatcher(onReload: Parameters<typeof useFileWatcher>[0]['onReload']) {
+  return renderHook(() =>
+    useFileWatcher({
+      filePath: '/test/file.gb',
+      documentId: 'sequence-file',
+      isDirty: false,
+      onReload,
+    })
+  );
+}
+
 describe('useFileWatcher', () => {
   beforeEach(() => {
     fileChangedListeners = [];
@@ -62,14 +73,7 @@ describe('useFileWatcher', () => {
 
   it('suppressNextChange prevents reload on our own file write', async () => {
     const onReload = vi.fn();
-    const { result } = renderHook(() =>
-      useFileWatcher({
-        filePath: '/test/file.gb',
-        documentId: 'sequence-file',
-        isDirty: false,
-        onReload,
-      })
-    );
+    const { result } = renderCleanFileWatcher(onReload);
 
     act(() => {
       result.current.suppressNextChange();
@@ -150,14 +154,7 @@ describe('useFileWatcher', () => {
 
   it('ignores changes for different file paths', () => {
     const onReload = vi.fn();
-    const { result } = renderHook(() =>
-      useFileWatcher({
-        filePath: '/test/file.gb',
-        documentId: 'sequence-file',
-        isDirty: false,
-        onReload,
-      })
-    );
+    const { result } = renderCleanFileWatcher(onReload);
 
     act(() => {
       for (const listener of fileChangedListeners) {
@@ -180,14 +177,7 @@ describe('useFileWatcher', () => {
       )
       .mockResolvedValueOnce('LOCUS remote\nORIGIN\n        1 gggg\n//');
     const onReload = vi.fn();
-    renderHook(() =>
-      useFileWatcher({
-        filePath: '/test/file.gb',
-        documentId: 'sequence-file',
-        isDirty: false,
-        onReload,
-      })
-    );
+    renderCleanFileWatcher(onReload);
 
     act(() => {
       for (const listener of fileChangedListeners) listener('/test/file.gb');
@@ -210,14 +200,7 @@ describe('useFileWatcher', () => {
       new Error("Error invoking remote method 'fs:readTextFile': Error: ENOENT: no such file")
     );
     const onReload = vi.fn();
-    renderHook(() =>
-      useFileWatcher({
-        filePath: '/test/file.gb',
-        documentId: 'sequence-file',
-        isDirty: false,
-        onReload,
-      })
-    );
+    renderCleanFileWatcher(onReload);
 
     act(() => {
       for (const listener of fileChangedListeners) listener('/test/file.gb');

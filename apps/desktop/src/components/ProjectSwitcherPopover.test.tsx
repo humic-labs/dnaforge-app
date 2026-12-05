@@ -41,6 +41,21 @@ function RecoveryScene() {
   );
 }
 
+function renderManagedProjectSwitcher(
+  onOpenProject: React.ComponentProps<typeof ProjectSwitcherPopover>['onOpenProject']
+) {
+  return render(
+    <ProjectSwitcherPopover
+      x={10}
+      y={20}
+      openRepoPaths={['/managed/a/repo']}
+      onClose={vi.fn()}
+      onOpenProject={onOpenProject}
+      onImportProject={vi.fn()}
+    />
+  );
+}
+
 describe('ProjectSwitcherPopover', () => {
   it.each(['relinked', 'rejected'] as const)(
     'retargets retained tabs only after a verified folder recovery: %s',
@@ -141,16 +156,7 @@ describe('ProjectSwitcherPopover', () => {
 
   it('lists every current project, marks open ones, and shows all three sections ', async () => {
     const onOpenProject = vi.fn();
-    render(
-      <ProjectSwitcherPopover
-        x={10}
-        y={20}
-        openRepoPaths={['/managed/a/repo']}
-        onClose={vi.fn()}
-        onOpenProject={onOpenProject}
-        onImportProject={vi.fn()}
-      />
-    );
+    renderManagedProjectSwitcher(onOpenProject);
 
     const current = await screen.findByTestId('project-switcher-current');
     expect(within(current).getByTestId('project-switcher-row-uuid-a')).toHaveTextContent('Open');
@@ -284,16 +290,7 @@ describe('ProjectSwitcherPopover', () => {
 
   it('restores an archived project before opening it (row click)', async () => {
     const onOpenProject = vi.fn();
-    render(
-      <ProjectSwitcherPopover
-        x={10}
-        y={20}
-        openRepoPaths={['/managed/a/repo']}
-        onClose={vi.fn()}
-        onOpenProject={onOpenProject}
-        onImportProject={vi.fn()}
-      />
-    );
+    renderManagedProjectSwitcher(onOpenProject);
 
     const archived = await screen.findByTestId('project-switcher-archived');
     fireEvent.click(within(archived).getByText('Archived Project'));
@@ -310,16 +307,7 @@ describe('ProjectSwitcherPopover', () => {
 
   it('restores in place via the visible Restore button without opening', async () => {
     const onOpenProject = vi.fn();
-    render(
-      <ProjectSwitcherPopover
-        x={10}
-        y={20}
-        openRepoPaths={['/managed/a/repo']}
-        onClose={vi.fn()}
-        onOpenProject={onOpenProject}
-        onImportProject={vi.fn()}
-      />
-    );
+    renderManagedProjectSwitcher(onOpenProject);
 
     fireEvent.click(await screen.findByTestId('project-switcher-restore-uuid-c'));
 
@@ -331,16 +319,7 @@ describe('ProjectSwitcherPopover', () => {
   it('does not open when restore reports 0 rows changed (record missing)', async () => {
     libraryMocks.restoreWorkspace.mockResolvedValueOnce(0);
     const onOpenProject = vi.fn();
-    render(
-      <ProjectSwitcherPopover
-        x={10}
-        y={20}
-        openRepoPaths={['/managed/a/repo']}
-        onClose={vi.fn()}
-        onOpenProject={onOpenProject}
-        onImportProject={vi.fn()}
-      />
-    );
+    renderManagedProjectSwitcher(onOpenProject);
 
     const archived = await screen.findByTestId('project-switcher-archived');
     fireEvent.click(within(archived).getByText('Archived Project'));

@@ -23,16 +23,22 @@ function dropFiles(files: File[]) {
   });
 }
 
+function renderIdleExportIntake(
+  onDropExport: React.ComponentProps<typeof LocalExportIntakeStep>['onDropExport']
+) {
+  return render(
+    <LocalExportIntakeStep
+      pendingState={null}
+      onChooseExport={vi.fn()}
+      onDropExport={onDropExport}
+    />
+  );
+}
+
 describe('LocalExportIntakeStep', () => {
   it('keeps the source screen mounted and blocks another drop while reading', () => {
     const onDropExport = vi.fn();
-    const { rerender } = render(
-      <LocalExportIntakeStep
-        pendingState={null}
-        onChooseExport={vi.fn()}
-        onDropExport={onDropExport}
-      />
-    );
+    const { rerender } = renderIdleExportIntake(onDropExport);
     const button = screen.getByTestId('benchling-migration-choose-export');
     const help = screen.getByTestId('benchling-export-video');
     rerender(
@@ -64,13 +70,7 @@ describe('LocalExportIntakeStep', () => {
 
   it('starts a run from a dropped export', async () => {
     const onDropExport = vi.fn(async () => undefined);
-    render(
-      <LocalExportIntakeStep
-        pendingState={null}
-        onChooseExport={vi.fn()}
-        onDropExport={onDropExport}
-      />
-    );
+    renderIdleExportIntake(onDropExport);
 
     dropFiles([exportFile('/Users/x/Downloads/Export_-_2026-08-05.zip')]);
 
@@ -81,13 +81,7 @@ describe('LocalExportIntakeStep', () => {
 
   it('explains a drop whose path cannot be resolved instead of failing silently', async () => {
     const onDropExport = vi.fn(async () => undefined);
-    render(
-      <LocalExportIntakeStep
-        pendingState={null}
-        onChooseExport={vi.fn()}
-        onDropExport={onDropExport}
-      />
-    );
+    renderIdleExportIntake(onDropExport);
 
     dropFiles([exportFile()]);
 
@@ -104,13 +98,7 @@ describe('LocalExportIntakeStep', () => {
         'guidance.drop-a-benchling-zip-or-html-export'
       );
     });
-    render(
-      <LocalExportIntakeStep
-        pendingState={null}
-        onChooseExport={vi.fn()}
-        onDropExport={onDropExport}
-      />
-    );
+    renderIdleExportIntake(onDropExport);
 
     dropFiles([exportFile('/Users/x/Downloads/notes.zip')]);
 

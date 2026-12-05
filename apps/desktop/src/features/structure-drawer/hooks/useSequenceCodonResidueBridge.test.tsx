@@ -37,19 +37,26 @@ function resetRegistry() {
 
 afterEach(resetRegistry);
 
+function renderLinkedSequenceBridge(
+  hoveredCodonStore: ReturnType<typeof createHoveredCodonStore>,
+  hoveredResidueStore: ReturnType<typeof createHoveredResidueStore>
+) {
+  return renderHook(() =>
+    useSequenceCodonResidueBridge({
+      entityId: FILE_PATH,
+      hoveredCodonStore,
+      hoveredResidueStore,
+    })
+  );
+}
+
 describe('useSequenceCodonResidueBridge', () => {
   it('bridges any sequence-sourced codon store write into the structure residue store', () => {
     const hoveredCodonStore = createHoveredCodonStore();
     const hoveredResidueStore = createHoveredResidueStore();
     useStructureLinkRegistry.getState().registerLink(LINK);
 
-    renderHook(() =>
-      useSequenceCodonResidueBridge({
-        entityId: FILE_PATH,
-        hoveredCodonStore,
-        hoveredResidueStore,
-      })
-    );
+    renderLinkedSequenceBridge(hoveredCodonStore, hoveredResidueStore);
 
     act(() => {
       hoveredCodonStore.set({ start: 112, end: 114, strand: 1, source: 'sequence' });
@@ -79,13 +86,7 @@ describe('useSequenceCodonResidueBridge', () => {
       },
     });
 
-    renderHook(() =>
-      useSequenceCodonResidueBridge({
-        entityId: FILE_PATH,
-        hoveredCodonStore,
-        hoveredResidueStore,
-      })
-    );
+    renderLinkedSequenceBridge(hoveredCodonStore, hoveredResidueStore);
 
     act(() => {
       hoveredCodonStore.set({ start: 112, end: 114, strand: 1, source: 'sequence' });
@@ -115,13 +116,7 @@ describe('useSequenceCodonResidueBridge', () => {
       },
     });
 
-    renderHook(() =>
-      useSequenceCodonResidueBridge({
-        entityId: FILE_PATH,
-        hoveredCodonStore,
-        hoveredResidueStore,
-      })
-    );
+    renderLinkedSequenceBridge(hoveredCodonStore, hoveredResidueStore);
 
     act(() => {
       hoveredCodonStore.set({ start: 112, end: 114, strand: 1, source: 'sequence' });
@@ -162,13 +157,7 @@ describe('useSequenceCodonResidueBridge', () => {
     const hoveredResidueStore = createHoveredResidueStore();
     useStructureLinkRegistry.getState().registerLink(LINK);
 
-    renderHook(() =>
-      useSequenceCodonResidueBridge({
-        entityId: FILE_PATH,
-        hoveredCodonStore,
-        hoveredResidueStore,
-      })
-    );
+    renderLinkedSequenceBridge(hoveredCodonStore, hoveredResidueStore);
 
     act(() => {
       hoveredResidueStore.set({ structureId: STRUCTURE_ID, chain: 'H', position: 8 });
@@ -187,13 +176,7 @@ describe('useSequenceCodonResidueBridge', () => {
     const hoveredResidueStore = createHoveredResidueStore();
     useStructureLinkRegistry.getState().registerLink(LINK);
 
-    renderHook(() =>
-      useSequenceCodonResidueBridge({
-        entityId: FILE_PATH,
-        hoveredCodonStore,
-        hoveredResidueStore,
-      })
-    );
+    renderLinkedSequenceBridge(hoveredCodonStore, hoveredResidueStore);
 
     act(() => {
       hoveredCodonStore.set({ start: 112, end: 114, strand: 1, source: 'sequence' });
@@ -216,13 +199,7 @@ describe('useSequenceCodonResidueBridge', () => {
     });
     hoveredResidueStore.set({ structureId: STRUCTURE_ID, chain: 'H', position: 5 });
 
-    renderHook(() =>
-      useSequenceCodonResidueBridge({
-        entityId: FILE_PATH,
-        hoveredCodonStore,
-        hoveredResidueStore,
-      })
-    );
+    renderLinkedSequenceBridge(hoveredCodonStore, hoveredResidueStore);
 
     act(() => {
       hoveredCodonStore.set(null);
@@ -241,13 +218,7 @@ describe('useSequenceCodonResidueBridge', () => {
     useStructureLinkRegistry.getState().registerLink(LINK);
     hoveredResidueStore.set({ structureId: STRUCTURE_ID, chain: 'H', position: 9 });
 
-    renderHook(() =>
-      useSequenceCodonResidueBridge({
-        entityId: FILE_PATH,
-        hoveredCodonStore,
-        hoveredResidueStore,
-      })
-    );
+    renderLinkedSequenceBridge(hoveredCodonStore, hoveredResidueStore);
 
     act(() => {
       hoveredCodonStore.set(null);

@@ -10,26 +10,24 @@ function roots() {
   ];
 }
 
+function renderExistingImportRoot() {
+  return render(
+    <ImportDestinationPicker
+      roots={roots()}
+      selected={{ kind: 'existing-root', rootPath: '/ws/ecoli' }}
+      onSelect={vi.fn()}
+    />
+  );
+}
+
 describe('ImportDestinationPicker  D4)', () => {
   it('does not present Registry as a storage destination', () => {
-    render(
-      <ImportDestinationPicker
-        roots={roots()}
-        selected={{ kind: 'existing-root', rootPath: '/ws/ecoli' }}
-        onSelect={vi.fn()}
-      />
-    );
+    renderExistingImportRoot();
     expect(screen.queryByRole('treeitem', { name: /register as entities/i })).toBeNull();
   });
 
   it('lists New workspace + every open workspace root', () => {
-    render(
-      <ImportDestinationPicker
-        roots={roots()}
-        selected={{ kind: 'existing-root', rootPath: '/ws/ecoli' }}
-        onSelect={vi.fn()}
-      />
-    );
+    renderExistingImportRoot();
     expect(screen.getByTestId('dest-new-workspace')).toBeTruthy();
     expect(screen.getByText('E. coli work')).toBeTruthy();
     expect(screen.getByText('Yeast project')).toBeTruthy();
@@ -137,13 +135,7 @@ describe('ImportDestinationPicker  D4)', () => {
   });
 
   it('shows no expander when listSubfolders is not provided (root-level only)', () => {
-    render(
-      <ImportDestinationPicker
-        roots={roots()}
-        selected={{ kind: 'existing-root', rootPath: '/ws/ecoli' }}
-        onSelect={vi.fn()}
-      />
-    );
+    renderExistingImportRoot();
     expect(screen.queryByTestId('dest-expand-E. coli work')).toBeNull();
   });
 });

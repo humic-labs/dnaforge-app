@@ -7,6 +7,10 @@ import type {
 import type { ValidationLinkedItemRecoveryEvidence } from '../../shared/benchling-migration';
 import { ValidationStep } from './MigrationValidationStep';
 
+function renderValidation(run: BenchlingMigrationRunView, report: BenchlingMigrationReportView) {
+  return render(<ValidationStep run={run} report={report} pending={false} onUnlock={() => undefined} />);
+}
+
 describe('MigrationValidationStep', () => {
   it.each(['verified', 'stale-action', 'failed-source'] as const)(
     'checks the new workspace external ZIP receipt before unlock: %s',
@@ -180,7 +184,7 @@ describe('MigrationValidationStep', () => {
       ],
     };
 
-    render(<ValidationStep run={run} report={report} pending={false} onUnlock={() => undefined} />);
+    renderValidation(run, report);
 
     expect(screen.getByText('Some of your notebook did not come across')).toBeInTheDocument();
     expect(screen.queryByText('ZIP verification failed')).not.toBeInTheDocument();
@@ -210,9 +214,7 @@ describe('MigrationValidationStep', () => {
         },
       ],
     };
-    render(
-      <ValidationStep run={runView()} report={report} pending={false} onUnlock={() => undefined} />
-    );
+    renderValidation(runView(), report);
     const details = screen.getByTestId('benchling-native-import-decisions');
     expect(details).toHaveTextContent('Migration history was added to this existing project.');
     expect(details).toHaveTextContent('1 existing item linked');
@@ -226,14 +228,7 @@ describe('MigrationValidationStep', () => {
   });
 
   it('keeps internal provider and converter evidence out of the final screen', () => {
-    render(
-      <ValidationStep
-        run={runView()}
-        report={reportView()}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(runView(), reportView());
 
     expect(screen.queryByText('Source and capture evidence')).not.toBeInTheDocument();
     expect(screen.queryByTestId('benchling-migration-provider-activity')).not.toBeInTheDocument();
@@ -262,9 +257,7 @@ describe('MigrationValidationStep', () => {
     };
     report.issues = [boundedWarning];
 
-    render(
-      <ValidationStep run={runView()} report={report} pending={false} onUnlock={() => undefined} />
-    );
+    renderValidation(runView(), report);
 
     expect(screen.queryByTestId('benchling-migration-provider-activity')).not.toBeInTheDocument();
     expect(screen.queryByText(boundedWarning.message)).not.toBeInTheDocument();
@@ -282,22 +275,13 @@ describe('MigrationValidationStep', () => {
       countsAreExact: false,
     };
 
-    render(
-      <ValidationStep run={runView()} report={report} pending={false} onUnlock={() => undefined} />
-    );
+    renderValidation(runView(), report);
 
     expect(screen.queryByTestId('benchling-migration-provider-activity')).not.toBeInTheDocument();
   });
 
   it('keeps live Direct Folder capture attestation out of the final screen', () => {
-    render(
-      <ValidationStep
-        run={directFolderRunView()}
-        report={directFolderReportView()}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(directFolderRunView(), directFolderReportView());
 
     expect(
       screen.queryByTestId('benchling-migration-direct-folder-attestation')
@@ -320,14 +304,7 @@ describe('MigrationValidationStep', () => {
       issues: [],
       evidence: null,
     };
-    render(
-      <ValidationStep
-        run={directFolderRunView()}
-        report={report}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(directFolderRunView(), report);
 
     expect(
       screen.queryByTestId('benchling-migration-direct-folder-attestation')
@@ -336,14 +313,7 @@ describe('MigrationValidationStep', () => {
   });
 
   it('shows a compact local ZIP completion state instead of technical inventory', () => {
-    render(
-      <ValidationStep
-        run={localFolderRunView()}
-        report={localFolderReportView()}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(localFolderRunView(), localFolderReportView());
 
     expect(screen.queryByText('Source and capture evidence')).not.toBeInTheDocument();
     expect(screen.queryByTestId('benchling-migration-provider-activity')).not.toBeInTheDocument();
@@ -393,7 +363,7 @@ describe('MigrationValidationStep', () => {
       ],
     };
 
-    render(<ValidationStep run={run} report={report} pending={false} onUnlock={() => undefined} />);
+    renderValidation(run, report);
 
     expect(screen.getByText('Imported with warnings')).toBeVisible();
     expect(screen.getByTestId('benchling-migration-import-summary')).toHaveTextContent(
@@ -422,14 +392,7 @@ describe('MigrationValidationStep', () => {
       },
     };
 
-    render(
-      <ValidationStep
-        run={localFolderRunView()}
-        report={report}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(localFolderRunView(), report);
 
     const importScope = within(
       screen.getByTestId('benchling-migration-direct-folder-import-scope')
@@ -447,14 +410,7 @@ describe('MigrationValidationStep', () => {
   });
 
   it('keeps live Folder Tree capture attestation out of the final screen', () => {
-    render(
-      <ValidationStep
-        run={folderTreeRunView()}
-        report={folderTreeReportView()}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(folderTreeRunView(), folderTreeReportView());
 
     expect(
       screen.queryByTestId('benchling-migration-folder-tree-attestation')
@@ -474,14 +430,7 @@ describe('MigrationValidationStep', () => {
       issues: [],
       evidence: null,
     };
-    render(
-      <ValidationStep
-        run={folderTreeRunView()}
-        report={report}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(folderTreeRunView(), report);
 
     expect(
       screen.queryByTestId('benchling-migration-folder-tree-attestation')
@@ -495,7 +444,7 @@ describe('MigrationValidationStep', () => {
     const report = localFolderReportView();
     report.scope = run.scope;
 
-    render(<ValidationStep run={run} report={report} pending={false} onUnlock={() => undefined} />);
+    renderValidation(run, report);
 
     expect(screen.getByText('Import complete')).toBeVisible();
     expect(screen.getByText('2 entities in this export were checked.')).toBeVisible();
@@ -514,14 +463,7 @@ describe('MigrationValidationStep', () => {
     }
     report.localExport.evidence.sha256 = `sha256:${'0'.repeat(64)}`;
 
-    render(
-      <ValidationStep
-        run={localFolderRunView()}
-        report={report}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(localFolderRunView(), report);
 
     expect(screen.getByText('ZIP verification failed')).toBeInTheDocument();
     expect(screen.getByTestId('benchling-migration-unlock')).toBeDisabled();
@@ -542,7 +484,7 @@ describe('MigrationValidationStep', () => {
     }
     report.localExport.evidence.sha256 = `sha256:${'0'.repeat(64)}`;
 
-    render(<ValidationStep run={run} report={report} pending={false} onUnlock={() => undefined} />);
+    renderValidation(run, report);
 
     expect(screen.getByText('ZIP verification failed')).toBeInTheDocument();
     expect(screen.getByTestId('benchling-migration-unlock')).toBeDisabled();
@@ -552,14 +494,7 @@ describe('MigrationValidationStep', () => {
     const run = localFolderRunView();
     run.sourceArtifact = undefined;
 
-    render(
-      <ValidationStep
-        run={run}
-        report={localFolderReportView()}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(run, localFolderReportView());
 
     expect(screen.getByText('ZIP verification failed')).toBeInTheDocument();
     expect(
@@ -572,14 +507,7 @@ describe('MigrationValidationStep', () => {
     const report = reportView();
     report.scope = folderTreeScope;
 
-    render(
-      <ValidationStep
-        run={folderTreeRunView()}
-        report={report}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(folderTreeRunView(), report);
 
     expect(
       screen.queryByTestId('benchling-migration-folder-tree-attestation')
@@ -595,14 +523,7 @@ describe('MigrationValidationStep', () => {
       relationshipId: `rel_${index}`,
     }));
 
-    render(
-      <ValidationStep
-        run={localFolderRunView()}
-        report={report}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(localFolderRunView(), report);
 
     expect(
       screen.queryByTestId('benchling-migration-missing-linked-items')
@@ -633,14 +554,7 @@ describe('MigrationValidationStep', () => {
       },
     ];
 
-    render(
-      <ValidationStep
-        run={localFolderRunView()}
-        report={report}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(localFolderRunView(), report);
 
     expect(screen.getByText('Imported with warnings')).toBeVisible();
     expect(screen.getByTestId('benchling-migration-import-summary')).toHaveTextContent(
@@ -997,10 +911,7 @@ const folderTreeScope = {
 
 describe('provider reference details', () => {
   it('does not expose internal reference accounting in the completion modal', () => {
-    render(
-      <ValidationStep
-        run={localFolderRunView()}
-        report={{
+    renderValidation(localFolderRunView(), {
           ...reportView(),
           providerReferences: {
             schema: 'dnaforge.benchling.provider-reference-outcomes.v1',
@@ -1015,11 +926,7 @@ describe('provider reference details', () => {
             details: [],
             truncated: false,
           },
-        }}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+        });
 
     expect(screen.queryByTestId('benchling-migration-reference-outcomes')).not.toBeInTheDocument();
     expect(screen.queryByText('8 references in this notebook')).not.toBeInTheDocument();
@@ -1060,7 +967,7 @@ describe('the completed import', () => {
       },
     ];
 
-    render(<ValidationStep run={run} report={report} pending={false} onUnlock={() => undefined} />);
+    renderValidation(run, report);
 
     expect(screen.getByTestId('benchling-migration-import-summary')).toHaveTextContent(
       '2 imported · 2 kept as files · 0 failed'
@@ -1095,14 +1002,7 @@ describe('the completed import', () => {
       },
     };
 
-    render(
-      <ValidationStep
-        run={localFolderRunView()}
-        report={report}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(localFolderRunView(), report);
 
     expect(screen.queryByText('What this import changed')).not.toBeInTheDocument();
     expect(screen.getByText('Imported with warnings')).toBeVisible();
@@ -1129,14 +1029,7 @@ describe('the completed import', () => {
       errorMessage: 'The notebook did not pass validation.',
     };
 
-    render(
-      <ValidationStep
-        run={run}
-        report={localFolderReportView()}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(run, localFolderReportView());
 
     expect(screen.queryByText('What this import changed')).not.toBeInTheDocument();
     expect(screen.getByTestId('import-receipt-imported')).toHaveTextContent('2entities imported');
@@ -1148,14 +1041,7 @@ describe('the completed import', () => {
     delete (report.projections as Partial<typeof report.projections>).nativeRepresentations;
 
     expect(() =>
-      render(
-        <ValidationStep
-          run={localFolderRunView()}
-          report={report}
-          pending={false}
-          onUnlock={() => undefined}
-        />
-      )
+      renderValidation(localFolderRunView(), report)
     ).not.toThrow();
     expect(screen.queryByTestId('benchling-migration-native-outcomes')).not.toBeInTheDocument();
   });
@@ -1175,14 +1061,7 @@ describe('the completed import', () => {
       exceptions: 0,
     };
 
-    render(
-      <ValidationStep
-        run={localFolderRunView()}
-        report={report}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(localFolderRunView(), report);
 
     expect(screen.queryByTestId('benchling-migration-native-outcomes')).not.toBeInTheDocument();
     expect(screen.queryByText('4899')).not.toBeInTheDocument();
@@ -1376,14 +1255,7 @@ describe('the completed import', () => {
         updatedAt: '2026-08-29T12:00:00.000Z',
       },
     };
-    render(
-      <ValidationStep
-        run={run}
-        report={localFolderReportView()}
-        pending={false}
-        onUnlock={() => undefined}
-      />
-    );
+    renderValidation(run, localFolderReportView());
 
     expect(screen.getByTestId('benchling-migration-unlock')).toBeDisabled();
   });

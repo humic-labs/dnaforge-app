@@ -596,6 +596,14 @@ afterEach(async () => {
   expect(mutationMocks.withRendererWorkspaceMutation).toHaveBeenCalledTimes(mutationCalls);
 });
 
+function renderWorkspaceBrowser(
+  onWorkspaceChanged: React.ComponentProps<typeof FileBrowser>['onWorkspaceChanged']
+) {
+  return render(
+    <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onWorkspaceChanged={onWorkspaceChanged} />
+  );
+}
+
 describe('FileBrowser', () => {
   it('preserves the actual Files file Open action', async () => {
     setMockWorkspaceState({
@@ -1853,9 +1861,7 @@ describe('FileBrowser', () => {
       'makes registered %s available without starting a project rebuild',
       async (name) => {
         const changed = vi.fn();
-        render(
-          <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onWorkspaceChanged={changed} />
-        );
+        renderWorkspaceBrowser(changed);
         await screen.findByText('plasmid');
         fireEvent.contextMenu(screen.getByText('plasmid'));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Text File', exact: true }));
@@ -1896,9 +1902,7 @@ describe('FileBrowser', () => {
       if (name === 'Notes.txt')
         catalogMocks.registerWorkspaceFile.mockRejectedValueOnce(new Error('catalog unavailable'));
       try {
-        render(
-          <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onWorkspaceChanged={changed} />
-        );
+        renderWorkspaceBrowser(changed);
         await screen.findByText('plasmid');
         fireEvent.contextMenu(screen.getByText('plasmid'));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Text File', exact: true }));
@@ -2058,13 +2062,7 @@ describe('FileBrowser', () => {
 
     it('rebinds catalog identity after renaming a file', async () => {
       const onWorkspaceChanged = vi.fn();
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          onWorkspaceChanged={onWorkspaceChanged}
-        />
-      );
+      renderWorkspaceBrowser(onWorkspaceChanged);
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -2113,13 +2111,7 @@ describe('FileBrowser', () => {
       fileBrowserMockState.createdEntries.set('/mock/test/workspace/plasmid copy.gb', {
         isDirectory: false,
       });
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          onWorkspaceChanged={onWorkspaceChanged}
-        />
-      );
+      renderWorkspaceBrowser(onWorkspaceChanged);
 
       await screen.findByText('plasmid');
       fireEvent.contextMenu(screen.getByText('plasmid'));
@@ -2161,9 +2153,7 @@ describe('FileBrowser', () => {
       packageCopyMocks.duplicateHostedSequencePackage.mockResolvedValueOnce(destination);
       const changed = vi.fn().mockResolvedValue(undefined);
       try {
-        render(
-          <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onWorkspaceChanged={changed} />
-        );
+        renderWorkspaceBrowser(changed);
         await screen.findByText('Sequence');
         fireEvent.contextMenu(screen.getByText('Sequence'));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
@@ -2242,13 +2232,7 @@ describe('FileBrowser', () => {
               : []),
           ],
         });
-        render(
-          <FileBrowser
-            onFileSelect={vi.fn()}
-            onAddFolder={vi.fn()}
-            onWorkspaceChanged={onWorkspaceChanged}
-          />
-        );
+        renderWorkspaceBrowser(onWorkspaceChanged);
         try {
           if (action === 'move') {
             window.dispatchEvent(
@@ -2296,13 +2280,7 @@ describe('FileBrowser', () => {
         void refresh.catch(() => {});
         const onWorkspaceChanged = vi.fn(() => refresh);
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-        render(
-          <FileBrowser
-            onFileSelect={vi.fn()}
-            onAddFolder={vi.fn()}
-            onWorkspaceChanged={onWorkspaceChanged}
-          />
-        );
+        renderWorkspaceBrowser(onWorkspaceChanged);
         try {
           if (action === 'move') {
             window.dispatchEvent(
@@ -2460,13 +2438,7 @@ describe('FileBrowser', () => {
       const onWorkspaceChanged = vi.fn();
       platformMocks.fileTrash.mockRejectedValue(new Error('Native Trash is unavailable'));
       try {
-        render(
-          <FileBrowser
-            onFileSelect={vi.fn()}
-            onAddFolder={vi.fn()}
-            onWorkspaceChanged={onWorkspaceChanged}
-          />
-        );
+        renderWorkspaceBrowser(onWorkspaceChanged);
         await screen.findByText('plasmid');
         expect(screen.queryByTestId('file-trash-open')).toBeNull();
         fireEvent.contextMenu(screen.getByText('plasmid'));
@@ -2501,13 +2473,7 @@ describe('FileBrowser', () => {
       platformMocks.fileTrash.mockRejectedValue(new Error('Native Trash is unavailable'));
       platformMocks.trashItem.mockRejectedValue(new Error('Finish the pending project mutation.'));
       try {
-        render(
-          <FileBrowser
-            onFileSelect={vi.fn()}
-            onAddFolder={vi.fn()}
-            onWorkspaceChanged={onWorkspaceChanged}
-          />
-        );
+        renderWorkspaceBrowser(onWorkspaceChanged);
         await screen.findByText('plasmid');
         fireEvent.contextMenu(screen.getByText('plasmid'));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
@@ -2620,13 +2586,7 @@ describe('FileBrowser', () => {
             : runFileTrashMock(request)
         );
         try {
-          render(
-            <FileBrowser
-              onFileSelect={vi.fn()}
-              onAddFolder={vi.fn()}
-              onWorkspaceChanged={onWorkspaceChanged}
-            />
-          );
+          renderWorkspaceBrowser(onWorkspaceChanged);
 
           await waitFor(() => {
             expect(screen.getByText('plasmid')).toBeInTheDocument();

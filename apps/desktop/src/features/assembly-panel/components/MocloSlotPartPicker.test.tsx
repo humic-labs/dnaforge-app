@@ -51,6 +51,18 @@ vi.mock('../../design/moclo-part-catalog', async (importOriginal) => ({
   loadMocloCatalogCandidates: mocks.loadCandidates,
 }));
 
+function renderFirstProjectSlot(onChoose: React.ComponentProps<typeof PickerHarness>['onChoose']) {
+  return render(
+    <PickerHarness
+      design={schemaDesign()}
+      projectRoot="/project-b"
+      slotIndex={0}
+      onChoose={onChoose}
+      onClose={vi.fn()}
+    />
+  );
+}
+
 describe('MocloSlotPartPicker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -109,15 +121,7 @@ describe('MocloSlotPartPicker', () => {
       skippedSourceCount: 0,
     });
     const onChoose = vi.fn();
-    render(
-      <PickerHarness
-        design={schemaDesign()}
-        projectRoot="/project-b"
-        slotIndex={0}
-        onChoose={onChoose}
-        onClose={vi.fn()}
-      />
-    );
+    renderFirstProjectSlot(onChoose);
     await screen.findByTestId('moclo-candidate-alpha');
     const input = screen.getByRole('searchbox');
     fireEvent.keyDown(input, { key: 'ArrowDown' });
@@ -139,15 +143,7 @@ describe('MocloSlotPartPicker', () => {
     };
     mocks.loadCandidates.mockResolvedValue({ candidates: [part], skippedSourceCount: 0 });
     const onChoose = vi.fn();
-    render(
-      <PickerHarness
-        design={schemaDesign()}
-        projectRoot="/project-b"
-        slotIndex={0}
-        onChoose={onChoose}
-        onClose={vi.fn()}
-      />
-    );
+    renderFirstProjectSlot(onChoose);
     const row = await screen.findByRole('option', { name: /ScENO1 Terminator.*pYTK051/ });
     expect(row.querySelector('.font-semibold')?.textContent).toBe('ScENO1 Terminator');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ENO1' } });
@@ -252,15 +248,7 @@ describe('MocloSlotPartPicker', () => {
       skippedSourceCount: 0,
     });
     const onChoose = vi.fn();
-    render(
-      <PickerHarness
-        design={schemaDesign()}
-        projectRoot="/project-b"
-        slotIndex={0}
-        onChoose={onChoose}
-        onClose={vi.fn()}
-      />
-    );
+    renderFirstProjectSlot(onChoose);
     await screen.findByRole('option', { name: /Other-kit part/ });
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(
