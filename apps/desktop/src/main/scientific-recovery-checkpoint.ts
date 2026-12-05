@@ -47,6 +47,7 @@ export interface ScientificRecoveryDependencies {
   openDatabase?: (path: string) => Database.Database;
   afterStep?: (step: string, path: string) => void | Promise<void>;
   flushFile?: (path: string) => Promise<void>;
+  syncDir?: (path: string) => Promise<void>;
 }
 
 const FORMAT = 'dnaforge.scientific-recovery';
@@ -221,9 +222,10 @@ export async function copyScientificRecoveryTree(
     }
     await deps.afterStep?.('copied-member', file.path);
   }
+  const syncDir = deps.syncDir ?? syncDirectory;
   for (const file of [...files].reverse())
-    if (file.kind === 'directory') await syncDirectory(join(target, file.path));
-  await syncDirectory(target);
+    if (file.kind === 'directory') await syncDir(join(target, file.path));
+  await syncDir(target);
 }
 
 export function openScientificRecoveryDatabase(
@@ -344,7 +346,8 @@ export async function captureScientificRecoveryCheckpoint(input: {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if ((await realpath(directory)) !== resolve(directory))
     throw new Error('Recovery storage is a filesystem alias.');
-  await syncDirectory(dirname(directory));
+  const syncDir = deps.syncDir ?? syncDirectory;
+  await syncDir(dirname(directory));
   await assertSelfContainedScientificGit(root);
   const before = await inventoryScientificRecoveryTree(root);
   for (const file of before) {
@@ -423,7 +426,7 @@ export async function captureScientificRecoveryCheckpoint(input: {
     files: before,
   };
   await writeScientificRecoveryJson(join(staging, 'manifest.json'), manifest, deps);
-  await syncDirectory(staging);
+  await syncDir(staging);
   await verifyScientificRecoveryCheckpoint(staging, { db, workspaceId, deps, allowStaging: true });
   await deps.afterStep?.('before-checkpoint-publication', staging);
   await verifyScientificRecoveryCheckpoint(staging, { db, workspaceId, deps, allowStaging: true });
@@ -436,7 +439,7 @@ export async function captureScientificRecoveryCheckpoint(input: {
     throw new Error('Recovery source changed before publication. No checkpoint was published.');
   await rename(staging, join(directory, id));
   await deps.afterStep?.('checkpoint-renamed', join(directory, id));
-  await syncDirectory(directory);
+  await syncDir(directory);
   return manifest;
 }
 

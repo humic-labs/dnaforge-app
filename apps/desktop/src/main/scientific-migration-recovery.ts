@@ -176,7 +176,7 @@ export async function listScientificRecoveryCheckpoints(
   );
   if (entries === null) return [];
   const checkpoints: ScientificRecoveryCheckpoint[] = [];
-  await syncDirectory(directory);
+  await (deps.syncDir ?? syncDirectory)(directory);
   for (const entry of entries) {
     if (!UUID.test(entry.name) || !entry.isDirectory() || entry.isSymbolicLink()) continue;
 
@@ -583,6 +583,7 @@ export async function createScientificLegacyRecovery(input: {
   preservedCurrentCheckpointId: string;
 }> {
   const { db, workspaceId, deps = {} } = input;
+  const syncDir = deps.syncDir ?? syncDirectory;
   if (db.inTransaction) throw new Error('Recovery cannot enter an open transaction.');
   assertSavedState();
   const workspace = db
@@ -661,7 +662,7 @@ export async function createScientificLegacyRecovery(input: {
           { flag: 'w', mode: 0o600 }
         );
         await (deps.flushFile ?? flushScientificRecoveryFile)(join(git, 'config'));
-        await syncDirectory(git);
+        await syncDir(git);
       }
       const result = {
         directory: final,
@@ -695,7 +696,7 @@ export async function createScientificLegacyRecovery(input: {
       await writeFile(join(staging, 'RECOVERY.md'), readme, { flag: 'wx', mode: 0o600 });
       await (deps.flushFile ?? flushScientificRecoveryFile)(join(staging, 'RECOVERY.md'));
       await (deps.flushFile ?? flushScientificRecoveryFile)(databasePath);
-      await syncDirectory(profile);
+      await syncDir(profile);
       await verifyScientificRecoveryCheckpoint(source, { db, workspaceId, deps });
       await verifyScientificRecoveryCheckpoint(join(directory, preserved.id), {
         db,
@@ -714,7 +715,7 @@ export async function createScientificLegacyRecovery(input: {
         files: await inventoryScientificRecoveryTree(project),
       };
       await writeScientificRecoveryJson(join(staging, 'recovery.json'), receipt, deps);
-      await syncDirectory(staging);
+      await syncDir(staging);
       assertSavedState();
       input.beforeSnapshot?.();
       await deps.afterStep?.('before-recovery-publication', staging);
@@ -725,7 +726,7 @@ export async function createScientificLegacyRecovery(input: {
       input.beforeSnapshot?.();
       await rename(staging, final);
       await deps.afterStep?.('recovery-renamed', final);
-      await syncDirectory(directory);
+      await syncDir(directory);
       return result;
     } finally {
       releaseDatabase();

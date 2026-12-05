@@ -1,8 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  cp,
+  lstat,
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineScientificDocument } from '@waypoint/scientific-objects';
 import {
   parseOperationId,
@@ -40,7 +49,9 @@ import {
   listScientificRecoveryCheckpoints,
   prepareScientificLegacyDatabase,
 } from './scientific-migration-recovery';
+import { syncDirectory } from './fs-durability';
 import {
+  flushScientificRecoveryFile,
   hashScientificRecoveryFile,
   inventoryScientificRecoveryTree,
   scientificRecoveryDirectory,
@@ -59,15 +70,75 @@ afterEach(() => {
   dirty.hasDirtyWork = false;
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
-const deps = { openDatabase: openFileTestDb };
+const noopDurability = async () => {};
+const deps: ScientificRecoveryDependencies = {
+  openDatabase: openFileTestDb,
+  flushFile: noopDurability,
+  syncDir: noopDurability,
+};
+const durableDeps: ScientificRecoveryDependencies = {
+  openDatabase: openFileTestDb,
+  flushFile: flushScientificRecoveryFile,
+  syncDir: syncDirectory,
+};
 const gitEnvironment = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
 const must = <T>(value: { ok: true; value: T } | { ok: false; error: unknown }): T => {
   if (!value.ok) throw new Error(JSON.stringify(value.error));
   return value.value;
 };
 
+let template: {
+  dbBytes: Buffer;
+  projectDir: string;
+  cleanup: () => void;
+};
+
+beforeAll(async () => {
+  const allocated = createFileTestDb('scientific-legacy-template');
+  const tmpDir = await realpath(allocated.tmpDir);
+  allocated.db.close();
+  const dbPath = join(tmpDir, 'dnaforge.db');
+  const db = openFileTestDb(dbPath);
+  try {
+    db.pragma('journal_mode = WAL');
+    db.pragma('foreign_keys = ON');
+    ensureSchema(db, dbPath);
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    db.pragma('journal_mode = DELETE');
+  } finally {
+    db.close();
+  }
+  const dbBytes = await readFile(dbPath);
+  const projectDir = join(tmpDir, 'project');
+  await mkdir(join(projectDir, 'contents'), { recursive: true });
+  await writeFile(join(projectDir, 'contents', 'template.fasta'), '>baseline\nACGTACGT\n');
+  execFileSync('git', ['init', '--quiet', projectDir], { env: gitEnvironment });
+  execFileSync('git', ['-C', projectDir, 'add', '.'], { env: gitEnvironment });
+  execFileSync(
+    'git',
+    [
+      '-C',
+      projectDir,
+      '-c',
+      'user.name=Recovery Test',
+      '-c',
+      'user.email=recovery@example.test',
+      'commit',
+      '--quiet',
+      '-m',
+      'Legacy baseline',
+    ],
+    { env: gitEnvironment }
+  );
+  template = { dbBytes, projectDir, cleanup: allocated.cleanup };
+});
+
+afterAll(() => {
+  template?.cleanup();
+});
+
 async function fixture() {
-  const allocated = createFileTestDb('scientific-legacy-pressure');
+  const allocated = createFileTestDb('scientific-legacy-pressure', template.dbBytes);
   const tmpDir = await realpath(allocated.tmpDir);
   allocated.db.close();
   const file = {
@@ -82,31 +153,11 @@ async function fixture() {
     if (file.db.open) file.db.close();
     allocated.cleanup();
   });
-  ensureSchema(file.db, file.dbPath);
   const root = join(file.tmpDir, 'project'),
     otherRoot = join(file.tmpDir, 'unrelated-project');
-  await mkdir(join(root, 'contents'), { recursive: true });
+  await cp(template.projectDir, root, { recursive: true });
   await mkdir(otherRoot);
-  await writeFile(join(root, 'contents', 'template.fasta'), '>baseline\nACGTACGT\n');
   await writeFile(join(otherRoot, 'untouched.txt'), 'unrelated original');
-  execFileSync('git', ['init', '--quiet', root], { env: gitEnvironment });
-  execFileSync('git', ['-C', root, 'add', '.'], { env: gitEnvironment });
-  execFileSync(
-    'git',
-    [
-      '-C',
-      root,
-      '-c',
-      'user.name=Recovery Test',
-      '-c',
-      'user.email=recovery@example.test',
-      'commit',
-      '--quiet',
-      '-m',
-      'Legacy baseline',
-    ],
-    { env: gitEnvironment }
-  );
   const insert = file.db.prepare(
     'INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES (?,?,?,1)'
   );
@@ -284,7 +335,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
     accept(f);
     const before = Buffer.from(f.db.serialize());
     const result = await recover(f);
-    expect(Buffer.from(f.db.serialize())).toEqual(before);
+    expect(Buffer.from(f.db.serialize()).equals(before)).toBe(true);
     const recovered = openFileTestDb(join(result.profilePath, 'dnaforge.db'));
     try {
       expect(recovered.pragma('user_version', { simple: true })).toBe(41);
@@ -309,7 +360,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
       const before = Buffer.from(f.db.serialize());
       await expect(f.ensure()).rejects.toThrow(`schema ${version} is incomplete or inconsistent`);
       expect(f.store.read().head).toBeNull();
-      expect(Buffer.from(f.db.serialize())).toEqual(before);
+      expect(Buffer.from(f.db.serialize()).equals(before)).toBe(true);
     }
   );
 
@@ -384,7 +435,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
     accept(f);
     const before = Buffer.from(f.db.serialize());
     const result = await recover(f);
-    expect(Buffer.from(f.db.serialize())).toEqual(before);
+    expect(Buffer.from(f.db.serialize()).equals(before)).toBe(true);
     const recovered = openFileTestDb(join(result.profilePath, 'dnaforge.db'));
     try {
       expect(recovered.pragma('user_version', { simple: true })).toBe(41);
@@ -542,7 +593,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
 
     expect(result.projectPath).toBe(join(result.profilePath, 'project'));
     expect(await inventoryScientificRecoveryTree(f.root)).toEqual(beforeFiles);
-    expect(Buffer.from(f.db.serialize())).toEqual(beforeDb);
+    expect(Buffer.from(f.db.serialize()).equals(beforeDb)).toBe(true);
     const preserved = await verifyScientificRecoveryCheckpoint(
       join(scientificRecoveryDirectory(f.db), result.preservedCurrentCheckpointId),
       { db: f.db, workspaceId: f.workspaceId, deps }
@@ -700,7 +751,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
     } finally {
       legacy.close();
     }
-    expect(Buffer.from(f.db.serialize())).toEqual(originalDb);
+    expect(Buffer.from(f.db.serialize()).equals(originalDb)).toBe(true);
     expect(await inventoryScientificRecoveryTree(f.root)).toEqual(originalFiles);
   });
 
@@ -806,7 +857,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
         await expect(recover(f)).rejects.toThrow(/histor|locator|relocate/iu);
         expect(await outputs(f)).toEqual([]);
       }
-      expect(Buffer.from(f.db.serialize())).toEqual(originalDb);
+      expect(Buffer.from(f.db.serialize()).equals(originalDb)).toBe(true);
       expect(await inventoryScientificRecoveryTree(f.root)).toEqual(originalFiles);
       expect(await inventoryScientificRecoveryTree(f.otherRoot)).toEqual(otherFiles);
     }
@@ -898,7 +949,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
           legacy.close();
         }
       }
-      expect(Buffer.from(f.db.serialize())).toEqual(originalDb);
+      expect(Buffer.from(f.db.serialize()).equals(originalDb)).toBe(true);
       expect(await inventoryScientificRecoveryTree(f.root)).toEqual(originalFiles);
     }
   );
@@ -943,7 +994,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
       expect(await checkpoints(f)).toHaveLength(1);
       await expect(recover(f)).rejects.toThrow(/histor|locator|absolute|rebind/iu);
       expect(await outputs(f)).toEqual([]);
-      expect(Buffer.from(f.db.serialize())).toEqual(originalDb);
+      expect(Buffer.from(f.db.serialize()).equals(originalDb)).toBe(true);
       expect(await inventoryScientificRecoveryTree(f.root)).toEqual(originalFiles);
     }
   );
@@ -1102,9 +1153,10 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
 
   it('retains both archives and publishes nothing when recovery database durability fails', async () => {
     const f = await fixture();
-    await f.ensure();
+    await f.ensure(durableDeps);
     await expect(
       recover(f, {
+        ...durableDeps,
         flushFile: async (path) => {
           if (path.includes('legacy-') && path.endsWith('dnaforge.db'))
             throw new Error('Recovery fsync EIO');
@@ -1126,11 +1178,12 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
 
   it('refuses publication if the sanitized Git configuration durability barrier fails', async () => {
     const f = await fixture();
-    await f.ensure();
+    await f.ensure(durableDeps);
     let recoveryStarted = false,
       originalConfigCopied = false;
     await expect(
       recover(f, {
+        ...durableDeps,
         afterStep: (step, path) => {
           if (step === 'recovery-staging-created') recoveryStarted = true;
           if (recoveryStarted && step === 'copied-member' && path === '.git/config')
@@ -1179,7 +1232,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
       const originalDb = Buffer.from(f.db.serialize());
       await expect(f.ensure()).rejects.toThrow('qualified scientific schema 42 or 43 to 41');
       expect(f.store.read().head).toBeNull();
-      expect(Buffer.from(f.db.serialize())).toEqual(originalDb);
+      expect(Buffer.from(f.db.serialize()).equals(originalDb)).toBe(true);
       const [baseline] = await checkpoints(f),
         clone = join(f.tmpDir, 'clone.db');
       await copyFile(join(scientificRecoveryDirectory(f.db), baseline.id, 'database.db'), clone);
@@ -1225,7 +1278,7 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
         recoveryDirectory: '/output',
       })
     ).toThrow('verified pre-enrollment');
-    expect(Buffer.from(f.db.serialize())).toEqual(before);
+    expect(Buffer.from(f.db.serialize()).equals(before)).toBe(true);
   });
 
   it('does not confuse another project checkpoint with the requested project recovery authority', async () => {
