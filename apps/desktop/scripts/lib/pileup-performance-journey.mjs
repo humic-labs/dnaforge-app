@@ -1289,6 +1289,52 @@ async function wheelGesture(
 
 export { wheelGesture };
 
+export function collectAlignmentTileTiming(apiPort) {
+  const prefix = `http://127.0.0.1:${apiPort}/tiles/alignment/`;
+  const samples = [];
+  let omitted = 0;
+  const time = (value) => (Number.isFinite(value) && value >= 0 ? value : null);
+
+  return {
+    observe(response) {
+      if (response.status() !== 200) return;
+      const url = response.url();
+      if (!url.startsWith(prefix)) return;
+      const route = /^(\d+)\/(\d+)$/.exec(url.slice(prefix.length));
+      const request = response.request();
+      if (!route || request.method() !== 'POST') return;
+      if (samples.length === 1024) {
+        omitted += 1;
+        return;
+      }
+      samples.push({ request, level: Number(route[1]), tileIndex: Number(route[2]) });
+    },
+    snapshot(contigs) {
+      const names = new Set(contigs.map(({ name }) => name));
+      const requests = samples.map(({ request, level, tileIndex }) => {
+        let chrom = null;
+        try {
+          const requested = request.postDataJSON()?.chrom;
+          if (names.has(requested)) chrom = requested;
+        } catch {
+          chrom = null;
+        }
+        const timing = request.timing();
+        return {
+          chrom,
+          level,
+          tileIndex,
+          startEpochMs: time(timing.startTime),
+          requestStartMs: time(timing.requestStart),
+          responseStartMs: time(timing.responseStart),
+          responseEndMs: time(timing.responseEnd),
+        };
+      });
+      return { requests, omitted };
+    },
+  };
+}
+
 export async function runPileupPerformanceJourney({
   page,
   output,
@@ -1332,6 +1378,15 @@ export async function runPileupPerformanceJourney({
   const errors = [];
   let preparing = !fixture?.savedViewPath;
   let scope = 'preparation';
+  let alignmentTiming =
+    stockWheelConnection && profile === 'portable-dense'
+      ? collectAlignmentTileTiming(apiPort)
+      : null;
+  const finishAlignmentTiming = () => {
+    if (!alignmentTiming) return;
+    report.diagnostics.alignmentTileNetwork = alignmentTiming.snapshot(fixture?.contigs ?? []);
+    alignmentTiming = null;
+  };
   const onError = (error) => errors.push(`Renderer: ${error.message}`);
   const onRequestFailure = (request) => {
     report.diagnostics.requestFailures.push({
@@ -1346,6 +1401,7 @@ export async function runPileupPerformanceJourney({
     }
   };
   const onResponse = (response) => {
+    if (!preparing) alignmentTiming?.observe(response);
     if (response.status() >= 400) {
       const preparationPending =
         preparing &&
@@ -1739,6 +1795,7 @@ export async function runPileupPerformanceJourney({
       });
       await flush();
     }
+    finishAlignmentTiming();
     await nativeTrace?.finishJourney?.({ page, cdp });
     for (const phase of report.phases) {
       scope = `evidence:${phase.label}`;
@@ -1796,6 +1853,7 @@ export async function runPileupPerformanceJourney({
     await flush();
     return report;
   } catch (error) {
+    finishAlignmentTiming();
     report.failures = [...errors, String(error?.stack ?? error)];
     report.diagnostics.failureUiText = await page
       .locator('body')
