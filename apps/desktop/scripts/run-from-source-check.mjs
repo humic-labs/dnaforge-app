@@ -329,17 +329,26 @@ try {
       }
       if (recordWheelReplies) {
         const wheelCommands = report.diagnostics.inputs.flatMap((input) => input.dispatches ?? []);
+        const byteReceipts = wheelCommands.filter(({ protocol }) =>
+          Number.isFinite(protocol?.socketDataMs)
+        );
         console.log(
           `PILEUP_WHEEL_REPLIES ${JSON.stringify({
             status: report.diagnostics.wheelReplyTrace,
+            transport: stockWheelConnection ? 'direct-cdp' : 'playwright-cdp',
             commands: wheelCommands.length,
             byteCaptureAttached:
               stockWheelConnection?.socketBytesAttached ??
               wheelReplyTrace?.socketBytesAttached ??
               false,
-            byteReceipts: wheelCommands.filter(({ protocol }) =>
-              Number.isFinite(protocol?.socketDataMs)
-            ).length,
+            byteReceipts: byteReceipts.length,
+            longestBytesToMessageMs: byteReceipts.length
+              ? Math.max(
+                  ...byteReceipts.map(
+                    ({ protocol }) => protocol.socketReceiveMs - protocol.socketDataMs
+                  )
+                )
+              : null,
             complete: wheelCommands.filter(
               ({ protocol, repliedMs }) =>
                 Number.isFinite(protocol?.socketReceiveMs) &&
