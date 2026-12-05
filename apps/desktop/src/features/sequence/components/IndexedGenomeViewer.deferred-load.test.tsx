@@ -504,6 +504,20 @@ function assemblySessionConfig(chrom: string, length: number) {
   };
 }
 
+function chr11ViewerProps(manifest = freshManifest()) {
+  return { manifest, length: 135_000_000, sessionId: 'session-chr11' };
+}
+
+function twoChromosomeSessions() {
+  return {
+    assemblyChromIds: ['chr11', 'chr12'],
+    assemblySessionConfigs: [
+      assemblySessionConfig('chr11', 135_000_000),
+      assemblySessionConfig('chr12', 135_000_000),
+    ],
+  };
+}
+
 function fixturePrepackedSceneHitResult(
   descriptor: {
     sceneKey?: string;
@@ -1013,14 +1027,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
     mockEmptySequenceWindow();
-    const { unmount } = render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-        isActive={false}
-      />
-    );
+    const { unmount } = render(<IndexedGenomeViewer {...chr11ViewerProps()} isActive={false} />);
     await new Promise((r) => setTimeout(r, 20));
     expect(mockGetFeatures).not.toHaveBeenCalled();
     expect(mockGetTrackTile).not.toHaveBeenCalled();
@@ -1113,13 +1120,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockEmptySequenceWindow();
 
     try {
-      render(
-        <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
-        />
-      );
+      render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
       const host = await screen.findByTestId('indexed-genome-canvas-host');
       const map = screen.getByTestId('indexed-genome-webgl-map');
       expect(host).toHaveClass('overflow-hidden');
@@ -1154,9 +1155,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     const { unmount } = render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps()}
         onLoadPhase={onLoadPhase}
         onTrackError={onTrackError}
       />
@@ -1400,27 +1399,13 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
     mockEmptySequenceWindow();
-    const { rerender } = render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-        isActive={false}
-      />
-    );
+    const { rerender } = render(<IndexedGenomeViewer {...chr11ViewerProps()} isActive={false} />);
     await new Promise((r) => setTimeout(r, 20));
     expect(mockGetFeatures).not.toHaveBeenCalled();
     expect(mockGetTrackTile).not.toHaveBeenCalled();
     expect(mockGetAnnotationTile).not.toHaveBeenCalled();
 
-    rerender(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-        isActive={true}
-      />
-    );
+    rerender(<IndexedGenomeViewer {...chr11ViewerProps()} isActive={true} />);
     await waitFor(() => expect(mockGetAnnotationTile).toHaveBeenCalled());
     expect(mockGetFeatures).not.toHaveBeenCalled();
     expect(mockGetAnnotationTile.mock.calls[0][0]).toBe('session-chr11');
@@ -1447,31 +1432,12 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const manifest = freshManifest();
 
     const { rerender } = render(
-      <IndexedGenomeViewer
-        manifest={manifest}
-        length={135_000_000}
-        sessionId="session-chr11"
-        isActive={true}
-      />
+      <IndexedGenomeViewer {...chr11ViewerProps(manifest)} isActive={true} />
     );
     await waitFor(() => expect(mockGetAnnotationTile).toHaveBeenCalledTimes(1));
 
-    rerender(
-      <IndexedGenomeViewer
-        manifest={manifest}
-        length={135_000_000}
-        sessionId="session-chr11"
-        isActive={false}
-      />
-    );
-    rerender(
-      <IndexedGenomeViewer
-        manifest={manifest}
-        length={135_000_000}
-        sessionId="session-chr11"
-        isActive={true}
-      />
-    );
+    rerender(<IndexedGenomeViewer {...chr11ViewerProps(manifest)} isActive={false} />);
+    rerender(<IndexedGenomeViewer {...chr11ViewerProps(manifest)} isActive={true} />);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
@@ -1489,13 +1455,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
     mockEmptySequenceWindow();
-    render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-      />
-    );
+    render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
     await waitFor(() => expect(mockGetAnnotationTile).toHaveBeenCalled());
     expect(await screen.findByLabelText('Max lanes')).toHaveValue('2');
     expect(mockGetTrackTile).not.toHaveBeenCalled();
@@ -1515,9 +1475,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps()}
         annotationMapperPolicy={{ isoformMode: 'expanded', laneLimit: 8 }}
         onAnnotationMapperPolicyChange={onAnnotationMapperPolicyChange}
       />
@@ -1589,13 +1547,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
     mockEmptySequenceWindow();
-    render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-      />
-    );
+    render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
     await waitFor(() => {
       expect(screen.getByTestId('indexed-genome-webgl-map')).toHaveAttribute(
         'data-feature-count',
@@ -1645,13 +1597,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     };
     debugWindow.__webglExposeForTests = true;
     try {
-      render(
-        <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
-        />
-      );
+      render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
       await waitFor(() => expect(debugWindow.__indexedGenomeViewerDebug?.scene).toBeTruthy());
 
       expect(debugWindow.__indexedGenomeViewerDebug?.scene).toMatchObject({
@@ -1710,7 +1656,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     });
     mockGetSequence.mockResolvedValue('');
     mockGetSequenceWindow.mockReset();
-    const pendingSequenceWindow = Promise.withResolvers<ReturnType<typeof sequenceWindowResponse>>();
+    const pendingSequenceWindow =
+      Promise.withResolvers<ReturnType<typeof sequenceWindowResponse>>();
     let pendingSequenceRequest: {
       sessionId: string;
       request: Parameters<typeof sequenceWindowResponse>[1];
@@ -1748,13 +1695,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.centerBp = 1_000_500;
 
     try {
-      render(
-        <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
-        />
-      );
+      render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
       await waitFor(() => expect(screen.getByTestId('indexed-genome-webgl-map')).toBeTruthy());
 
       const onCameraChange = webglState.props?.onCameraChange as
@@ -1841,13 +1782,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
-    render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-      />
-    );
+    render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
     await waitFor(() => expect(screen.getByTestId('indexed-genome-webgl-map')).toBeTruthy());
 
     const onCameraChange = webglState.props?.onCameraChange as
@@ -1903,13 +1838,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     };
     webglState.viewportRange = { start: 1_000_000, end: 1_000_000 + 512 * 1024 };
 
-    render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-      />
-    );
+    render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
     await waitFor(() => expect(screen.getByTestId('indexed-genome-webgl-map')).toBeTruthy());
     const onCameraChange = webglState.props?.onCameraChange as
       | ((centerBp: number, reason: 'scroll' | 'zoom') => void)
@@ -1953,13 +1882,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.centerBp = 1_000_500;
 
     try {
-      render(
-        <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
-        />
-      );
+      render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
       await waitFor(() => expect(screen.getByTestId('indexed-genome-webgl-map')).toBeTruthy());
 
       const onCameraChange = webglState.props?.onCameraChange as
@@ -2007,14 +1930,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.centerBp = 1_000_500;
     const onTrackError = vi.fn();
 
-    render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-        onTrackError={onTrackError}
-      />
-    );
+    render(<IndexedGenomeViewer {...chr11ViewerProps()} onTrackError={onTrackError} />);
     await waitFor(() => expect(screen.getByTestId('indexed-genome-webgl-map')).toBeTruthy());
 
     const onCameraChange = webglState.props?.onCameraChange as
@@ -2051,13 +1967,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.centerBp = 1_000_500;
 
     try {
-      render(
-        <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
-        />
-      );
+      render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
       await waitFor(() => {
         expect(screen.getByTestId('indexed-genome-webgl-map')).toHaveAttribute(
           'data-feature-count',
@@ -2152,9 +2062,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     try {
       render(
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
+          {...chr11ViewerProps()}
           assemblyChromIds={['chr11', 'chr12']}
           onViewportRangeChange={onViewportRangeChange}
         />
@@ -2231,9 +2139,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps()}
         assemblyChromIds={['chr11', 'chr12']}
         onViewportRangeChange={onViewportRangeChange}
       />
@@ -2438,11 +2344,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         requireFullAssemblyReadiness
         onLoadPhase={onLoadPhase}
       />
@@ -2510,11 +2412,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         prepackedAnnotationSceneCache={
           { status: 'not-applicable', descriptor: null, result: null, error: null } as never
         }
@@ -2540,11 +2438,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
       />
     );
 
@@ -2588,11 +2482,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
       />
     );
 
@@ -2648,11 +2538,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={3_088_269_832}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyByChrom={
           new Map([
             ['chr11', []],
@@ -2719,11 +2605,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyByChrom={
           new Map([
             ['chr11', []],
@@ -2830,11 +2712,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const baseProps = {
       manifest: freshManifest(),
       length: 270_000_000,
-      assemblyChromIds: ['chr11', 'chr12'],
-      assemblySessionConfigs: [
-        assemblySessionConfig('chr11', 135_000_000),
-        assemblySessionConfig('chr12', 135_000_000),
-      ],
+      ...twoChromosomeSessions(),
       assemblyByChrom: new Map([
         ['chr11', []],
         ['chr12', []],
@@ -2933,11 +2811,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       manifest: freshManifest(),
       length: 270_000_000,
       sessionId: 'session-chr11',
-      assemblyChromIds: ['chr11', 'chr12'],
-      assemblySessionConfigs: [
-        assemblySessionConfig('chr11', 135_000_000),
-        assemblySessionConfig('chr12', 135_000_000),
-      ],
+      ...twoChromosomeSessions(),
       assemblyByChrom: new Map([
         ['chr11', []],
         ['chr12', []],
@@ -3005,11 +2879,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
             manifest={freshManifest()}
             length={270_000_000}
             sessionId="session-chr11"
-            assemblyChromIds={['chr11', 'chr12']}
-            assemblySessionConfigs={[
-              assemblySessionConfig('chr11', 135_000_000),
-              assemblySessionConfig('chr12', 135_000_000),
-            ]}
+            {...twoChromosomeSessions()}
             assemblyByChrom={
               new Map([
                 ['chr11', []],
@@ -3100,11 +2970,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       manifest: freshManifest(),
       length: 270_000_000,
       sessionId: 'session-chr11',
-      assemblyChromIds: ['chr11', 'chr12'],
-      assemblySessionConfigs: [
-        assemblySessionConfig('chr11', 135_000_000),
-        assemblySessionConfig('chr12', 135_000_000),
-      ],
+      ...twoChromosomeSessions(),
       assemblyByChrom: new Map([
         ['chr11', []],
         ['chr12', []],
@@ -3190,11 +3056,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyByChrom={
           new Map([
             ['chr11', []],
@@ -3273,11 +3135,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           manifest={freshManifest()}
           length={270_000_000}
           sessionId="session-chr11"
-          assemblyChromIds={['chr11', 'chr12']}
-          assemblySessionConfigs={[
-            assemblySessionConfig('chr11', 135_000_000),
-            assemblySessionConfig('chr12', 135_000_000),
-          ]}
+          {...twoChromosomeSessions()}
           assemblyByChrom={
             new Map([
               ['chr11', []],
@@ -3623,11 +3481,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyByChrom={
           new Map([
             ['chr11', []],
@@ -3741,11 +3595,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyByChrom={
           new Map([
             ['chr11', []],
@@ -3844,11 +3694,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyByChrom={
           new Map([
             ['chr11', []],
@@ -3920,9 +3766,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     };
     const renderViewer = (themeMode: 'light' | 'dark') => (
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps()}
         themeMode={themeMode}
         prepackedAnnotationSceneCache={cacheForTheme(themeMode) as never}
       />
@@ -3954,11 +3798,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyByChrom={
           new Map([
             ['chr11', []],
@@ -3993,11 +3833,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         requireFullAssemblyReadiness
         onLoadPhase={onLoadPhase}
         onTrackError={onTrackError}
@@ -4080,11 +3916,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           manifest={freshManifest()}
           length={270_000_000}
           sessionId="session-chr11"
-          assemblyChromIds={['chr11', 'chr12']}
-          assemblySessionConfigs={[
-            assemblySessionConfig('chr11', 135_000_000),
-            assemblySessionConfig('chr12', 135_000_000),
-          ]}
+          {...twoChromosomeSessions()}
           assemblyByChrom={
             new Map([
               ['chr11', []],
@@ -4301,11 +4133,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           manifest={freshManifest()}
           length={270_000_000}
           sessionId="session-chr11"
-          assemblyChromIds={['chr11', 'chr12']}
-          assemblySessionConfigs={[
-            assemblySessionConfig('chr11', 135_000_000),
-            assemblySessionConfig('chr12', 135_000_000),
-          ]}
+          {...twoChromosomeSessions()}
           assemblyByChrom={
             new Map([
               ['chr11', []],
@@ -4700,11 +4528,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           manifest={freshManifest()}
           length={genomeLength}
           sessionId="session-chr11"
-          assemblyChromIds={['chr11', 'chr12']}
-          assemblySessionConfigs={[
-            assemblySessionConfig('chr11', 135_000_000),
-            assemblySessionConfig('chr12', 135_000_000),
-          ]}
+          {...twoChromosomeSessions()}
           assemblyByChrom={
             new Map([
               ['chr11', []],
@@ -4927,11 +4751,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyFeatures={[
           {
             id: 1,
@@ -5147,11 +4967,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyFeatures={[
           {
             id: 1,
@@ -5342,11 +5158,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           manifest={freshManifest()}
           length={270_000_000}
           sessionId="session-chr11"
-          assemblyChromIds={['chr11', 'chr12']}
-          assemblySessionConfigs={[
-            assemblySessionConfig('chr11', 135_000_000),
-            assemblySessionConfig('chr12', 135_000_000),
-          ]}
+          {...twoChromosomeSessions()}
           assemblyFeatures={[
             {
               id: 1,
@@ -5502,11 +5314,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         manifest={freshManifest()}
         length={270_000_000}
         sessionId="session-chr11"
-        assemblyChromIds={['chr11', 'chr12']}
-        assemblySessionConfigs={[
-          assemblySessionConfig('chr11', 135_000_000),
-          assemblySessionConfig('chr12', 135_000_000),
-        ]}
+        {...twoChromosomeSessions()}
         assemblyFeatures={[
           {
             id: 1,
@@ -5638,11 +5446,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
             manifest={freshManifest()}
             length={270_000_000}
             sessionId="session-chr11"
-            assemblyChromIds={['chr11', 'chr12']}
-            assemblySessionConfigs={[
-              assemblySessionConfig('chr11', 135_000_000),
-              assemblySessionConfig('chr12', 135_000_000),
-            ]}
+            {...twoChromosomeSessions()}
             assemblyByChrom={
               new Map([
                 ['chr11', []],
@@ -5762,11 +5566,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           manifest={freshManifest()}
           length={270_000_000}
           sessionId="session-chr11"
-          assemblyChromIds={['chr11', 'chr12']}
-          assemblySessionConfigs={[
-            assemblySessionConfig('chr11', 135_000_000),
-            assemblySessionConfig('chr12', 135_000_000),
-          ]}
+          {...twoChromosomeSessions()}
           assemblyByChrom={
             new Map([
               ['chr11', []],
@@ -5884,11 +5684,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           manifest={freshManifest()}
           length={270_000_000}
           sessionId="session-chr11"
-          assemblyChromIds={['chr11', 'chr12']}
-          assemblySessionConfigs={[
-            assemblySessionConfig('chr11', 135_000_000),
-            assemblySessionConfig('chr12', 135_000_000),
-          ]}
+          {...twoChromosomeSessions()}
           assemblyByChrom={
             new Map([
               ['chr11', []],
@@ -6346,9 +6142,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     try {
       render(
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
+          {...chr11ViewerProps()}
           assemblyChromIds={['chr11', 'chr12']}
           overviewTextureStatus="miss"
           onTrackError={onTrackError}
@@ -6566,9 +6360,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     try {
       render(
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
+          {...chr11ViewerProps()}
           assemblyChromIds={['chr11']}
           overviewTextureStatus="miss"
           onTrackError={onTrackError}
@@ -6667,9 +6459,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     try {
       const view = render(
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
+          {...chr11ViewerProps()}
           assemblyChromIds={['chr11', 'chr12']}
           assemblySessionConfigs={[
             assemblySessionConfig('chr11', 135_086_622),
@@ -6812,9 +6602,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       const loadCountBeforeFocus = loadGenome.mock.calls.length;
       view.rerender(
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
+          {...chr11ViewerProps()}
           assemblyChromIds={['chr11', 'chr12']}
           assemblySessionConfigs={[
             assemblySessionConfig('chr11', 135_086_622),
@@ -6938,9 +6726,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       webglState.centerBp = 136_000_500;
       render(
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
+          {...chr11ViewerProps()}
           assemblyChromIds={['chr11', 'chr12']}
           assemblySessionConfigs={[
             assemblySessionConfig('chr11', 135_086_622),
@@ -7043,13 +6829,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
-    render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-      />
-    );
+    render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
     await waitFor(() => expect(screen.getByTestId('indexed-genome-webgl-map')).toBeTruthy());
 
     const onCameraChange = webglState.props?.onCameraChange as
@@ -7113,13 +6893,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.centerBp = 1_000_500;
 
     try {
-      render(
-        <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
-        />
-      );
+      render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
       await waitFor(() => expect(screen.getByTestId('indexed-genome-webgl-map')).toBeTruthy());
 
       const onCameraChange = webglState.props?.onCameraChange as
@@ -7198,13 +6972,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
-    render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-      />
-    );
+    render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
     await waitFor(() => expect(screen.getByTestId('indexed-genome-webgl-map')).toBeTruthy());
 
     const onCameraChange = webglState.props?.onCameraChange as
@@ -7251,13 +7019,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
-    render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-      />
-    );
+    render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
     await waitFor(() => expect(screen.getByTestId('indexed-genome-webgl-map')).toBeTruthy());
 
     const onCameraChange = webglState.props?.onCameraChange as
@@ -7331,9 +7093,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     const { unmount } = render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps()}
         onFeatureDetailsStateChange={onFeatureDetailsStateChange}
       />
     );
@@ -7436,9 +7196,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     const { rerender } = render(
       <IndexedGenomeViewer
-        manifest={manifest}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps(manifest)}
         targetViewport={null}
         onTargetViewportCommitted={onTargetViewportCommitted}
       />
@@ -7447,9 +7205,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     rerender(
       <IndexedGenomeViewer
-        manifest={manifest}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps(manifest)}
         targetViewport={{ id: 1, start: 2_000_000, end: 2_002_000 }}
         onTargetViewportCommitted={onTargetViewportCommitted}
       />
@@ -7490,9 +7246,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const annotationCallsAfterCommit = mockGetAnnotationTile.mock.calls.length;
     rerender(
       <IndexedGenomeViewer
-        manifest={manifest}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps(manifest)}
         targetViewport={{ id: 1, start: 2_000_000, end: 2_002_000 }}
         onTargetViewportCommitted={onTargetViewportCommitted}
       />
@@ -7625,9 +7379,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps()}
         targetViewport={{ id: 7, start: 100_000, end: 110_000 }}
         onTargetViewportCommitted={onTargetViewportCommitted}
       />
@@ -7655,9 +7407,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const onTargetViewportCommitted = vi.fn();
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
+        {...chr11ViewerProps()}
         targetViewport={{ id: 8, start: 100_000, end: 100_155 }}
         onTargetViewportCommitted={onTargetViewportCommitted}
       />
@@ -7697,13 +7447,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
-    render(
-      <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={135_000_000}
-        sessionId="session-chr11"
-      />
-    );
+    render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
     await waitFor(() => {
       expect(screen.getByTestId('indexed-genome-webgl-map')).toHaveAttribute(
         'data-feature-count',
@@ -7772,13 +7516,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         })
       );
 
-      render(
-        <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={135_000_000}
-          sessionId="session-chr11"
-        />
-      );
+      render(<IndexedGenomeViewer {...chr11ViewerProps()} />);
 
       await act(async () => {
         await Promise.resolve();
