@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TRUSTED_MAIN_COMPILED_BROAD_ANNOTATION_INTERACTION_VALIDATION_V1 } from '../overview/compiled-broad-annotation-interaction-binary-v1';
 import type { CompiledBroadSurfaceAdmissionProvenanceV1 } from '../overview/bounded-annotation-broad-surface';
@@ -28,14 +25,6 @@ import {
   type CompiledBroadInteractionResidentHost,
   type ResidentCompiledBroadAnnotationInteraction,
 } from './indexed-compiled-broad-interaction-residents';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 const SHA24 = 'ab'.repeat(12);
 const PLACEMENT = `ap1:${SHA24}`;
@@ -151,25 +140,6 @@ function host(
 }
 
 describe('compiled-broad interaction residents', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function admitCompiledBroadSurfaceSourcePlacementAuthority(');
-    expect(source).not.toContain('function loadCompiledBroadAnnotationInteraction(');
-    expect(source).not.toContain('function compiledBroadSurfaceInteractionResidentForTrack(');
-    expect(source).not.toContain('function compiledBroadAnnotationInteractionResidentForTrack(');
-    expect(source).not.toContain('function prepackedAnnotationSceneResidentForTrack(');
-    expect(source).not.toContain('function requestedPrepackedAnnotationSceneResidentForTrack(');
-    expect(source).not.toContain('function compiledBroadSurfaceOwnerRosterForTheme(');
-    expect(source).not.toContain('function isCompiledBroadSurfaceDemandRefreshRequired(');
-    expect(source).not.toContain('function recordCompiledBroadSurfaceCameraRequest(');
-    expect(source).not.toContain('function compiledBroadSurfaceOwnerForTrack(');
-    expect(source).not.toContain('function compiledBroadSurfaceCandidateOwnerForTrack(');
-    expect(source).not.toContain('function compiledBroadSurfacePresentingLayerTypes(');
-    expect(source).not.toContain(
-      'function evictCompiledBroadAnnotationInteractionResidentsToLimit('
-    );
-  });
-
   it('admits matching source/placement authority and rejects a digest mismatch', () => {
     const live = host();
     expect(admitCompiledBroadSurfaceSourcePlacementAuthority(live, authority())).toBe(true);

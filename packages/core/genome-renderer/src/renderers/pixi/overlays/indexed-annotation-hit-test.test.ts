@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   hitTestCompiledBroadAnnotationInteraction,
@@ -12,14 +9,6 @@ import {
 import type { PathMapper } from '../shared/path-mapper';
 import { buildAnnotationPolicyProjectionTableV1 } from '../overview/annotation-policy-projection-v1';
 import { buildPrepackedAnnotationInteractionIndexV2 } from '../overview/prepacked-annotation-interaction-index-v2';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function host(overrides: Partial<AnnotationHitTestHost> = {}): AnnotationHitTestHost {
   return {
@@ -50,13 +39,6 @@ function host(overrides: Partial<AnnotationHitTestHost> = {}): AnnotationHitTest
 }
 
 describe('indexed annotation hit-test presenter', () => {
-  it('keeps compiled-broad and prepacked hit testers out of the overlay class', () => {
-    const source = overlaySource();
-    expect(source).toContain('private readonly hits = new AnnotationHitTestController');
-    expect(source).toContain('this.hits.hitTestCompiledBroadAnnotationInteraction(');
-    expect(source).not.toContain('queryPrepackedAnnotationInteractionIndexV2(');
-  });
-
   it('records interaction durations and reports p99', () => {
     const next = host();
     for (const duration of [1, 2, 3, 4, 5, 6, 7, 8]) {

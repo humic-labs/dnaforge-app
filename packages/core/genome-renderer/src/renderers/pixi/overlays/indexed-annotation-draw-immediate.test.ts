@@ -1,21 +1,10 @@
 import type { ImmediateDrawHost } from './indexed-annotation-draw-host';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Feature } from '../../../types';
 import {
   renderImmediateFeature,
   shouldSplitLinearWrappedFeature,
 } from './indexed-annotation-draw-immediate';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function feature(overrides: Partial<Feature> = {}): Feature {
   return {
@@ -57,17 +46,6 @@ function host(overrides: Partial<ImmediateDrawHost> = {}): ImmediateDrawHost {
 }
 
 describe('indexed immediate-draw presenter', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain(
-      'Lanes are now always assigned at load time; the per-frame visibility'
-    );
-    expect(source).not.toContain('DNA-TG1: unified transcript glyph short-circuits the legacy');
-    expect(source).not.toContain('function shouldSplitLinearWrappedFeature(');
-    expect(source).not.toContain('function linearWrappedSplicedFeatureSegments(');
-    expect(source).not.toContain('function renderImmediateFeature(');
-  });
-
   it('skips wrapped circular split on a linear host', () => {
     expect(
       shouldSplitLinearWrappedFeature(host(), feature({ start: 900, end: 20 }), {

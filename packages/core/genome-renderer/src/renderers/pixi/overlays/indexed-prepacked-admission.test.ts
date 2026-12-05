@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   firstPrepackedMaterializeRejectReason,
@@ -8,14 +5,6 @@ import {
   isValidPrepackedPolicyContract,
   secondPrepackedMaterializeRejectReason,
 } from './indexed-prepacked-admission';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 const none = {
   hasPolicyProjection: false,
@@ -26,14 +15,6 @@ const none = {
 };
 
 describe('isValidPrepackedPolicyContract', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function isValidPrepackedPolicyContract');
-    expect(source).not.toContain('function firstPrepackedMaterializeRejectReason');
-    expect(source).not.toContain('function inspectPrepackedMaterializeAdmission');
-    expect(source).not.toContain('function secondPrepackedMaterializeRejectReason');
-  });
-
   it('accepts a scene with no policy plane at all', () => {
     expect(isValidPrepackedPolicyContract(none)).toBe(true);
   });

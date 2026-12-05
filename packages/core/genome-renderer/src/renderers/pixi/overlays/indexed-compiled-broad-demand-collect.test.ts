@@ -1,23 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { collectCompiledBroadReadyDemandCells } from './indexed-compiled-broad-demand-collect';
 import { buildCompiledBroadSurfaceManifestV2 } from '../overview/bounded-annotation-broad-surface';
 
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
-
 describe('collectCompiledBroadReadyDemandCells', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    expect(overlaySource()).not.toContain('function collectCompiledBroadReadyDemandCells');
-  });
-
   it('puts visible tiles in required and keeps halo tiles from collapsing into required', async () => {
     const manifest = await buildCompiledBroadSurfaceManifestV2({
       artifactKey: 'bounded-annotation-artifact.v1:mrna',

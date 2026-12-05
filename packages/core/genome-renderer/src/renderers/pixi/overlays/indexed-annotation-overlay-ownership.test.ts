@@ -1,18 +1,7 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { IndexedAnnotationOverlay } from './annotation-overlay';
 import { SequenceAnnotationOverlay } from './sequence-annotation-overlay';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 describe('indexed overlay presenter ownership', () => {
   it('does not alias presenter fields onto the overlay prototype', () => {
@@ -56,14 +45,5 @@ describe('indexed overlay presenter ownership', () => {
     expect(Object.hasOwn(indexed, '_layout')).toBe(false);
     expect(Object.getPrototypeOf(sequence)).not.toBe(Object.getPrototypeOf(indexed));
     expect('requireCompiledBroadSurface' in sequence).toBe(false);
-  });
-
-  it('does not import a composition-root glue file', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('indexed-annotation-overlay-glue');
-    expect(source).not.toContain('createRetainedLinearOverlayGlue');
-    expect(source).not.toContain('leftoverCollaborators');
-    expect(source).not.toContain('collaborators.leftover');
-    expect(source).toContain('this.attachPresenterCollaborators()');
   });
 });

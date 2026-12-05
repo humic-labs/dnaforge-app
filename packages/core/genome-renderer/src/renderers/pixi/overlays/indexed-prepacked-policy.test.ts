@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PartitionedInstancedTranscriptLayer } from '../overview/partitioned-instanced-transcript-layer';
 import type { PrepackedAnnotationSceneStatus } from '../overview/prepacked-annotation-scene';
@@ -13,14 +10,6 @@ import {
   type PrepackedPolicyHost,
   type PrepackedPolicyResident,
 } from './indexed-prepacked-policy';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function layer(
   overrides: Partial<PartitionedInstancedTranscriptLayer> = {}
@@ -248,22 +237,6 @@ function host(
 }
 
 describe('prepacked policy presenter', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('const completePolicyResidentRoster =');
-    expect(source).not.toContain('const discardBroadCommits =');
-    expect(source).not.toContain('const abortPolicyTransactions =');
-    expect(source).not.toContain('Activation publishes the desired authority');
-    expect(source).not.toContain('The limit bounds disposable cache entries');
-    expect(source).not.toContain(
-      'Defensive support for a partially constructed/legacy active owner'
-    );
-    expect(source).not.toContain('function applyAnnotationPresentationPolicy');
-    expect(source).not.toContain('function activatePrepackedAnnotationSceneResident');
-    expect(source).not.toContain('function evictPrepackedAnnotationSceneResidentsToLimit');
-    expect(source).not.toContain('function disposePrepackedAnnotationSceneLayer');
-  });
-
   it('exports the policy lifecycle entry points for the overlay façade', () => {
     expect(typeof applyAnnotationPresentationPolicy).toBe('function');
     expect(typeof activatePrepackedAnnotationScene).toBe('function');

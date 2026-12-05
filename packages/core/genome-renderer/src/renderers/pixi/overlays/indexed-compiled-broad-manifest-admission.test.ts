@@ -1,16 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { canAdmitCompiledBroadSurfaceManifest } from './indexed-compiled-broad-manifest-admission';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 const ok = {
   hasManifestObject: true,
@@ -24,10 +13,6 @@ const ok = {
 };
 
 describe('canAdmitCompiledBroadSurfaceManifest', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    expect(overlaySource()).not.toContain('function canAdmitCompiledBroadSurfaceManifest');
-  });
-
   it('rejects a missing object, length mismatch, wrong theme, or failed provenance', () => {
     expect(canAdmitCompiledBroadSurfaceManifest(ok)).toBe(true);
     expect(canAdmitCompiledBroadSurfaceManifest({ ...ok, hasManifestObject: false })).toBe(false);

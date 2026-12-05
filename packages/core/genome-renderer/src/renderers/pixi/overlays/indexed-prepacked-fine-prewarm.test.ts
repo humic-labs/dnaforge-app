@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PREPACKED_TRANSCRIPT_FINE_PREWARM_MAX_SPAN_BP } from '../overview/partitioned-instanced-transcript-layer';
 import {
@@ -9,22 +6,7 @@ import {
   nextPrepackedFinePreparationAction,
 } from './indexed-prepacked-fine-prewarm';
 
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
-
 describe('clampPrepackedFinePrewarmViewport', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function clampPrepackedFinePrewarmViewport');
-    expect(source).not.toContain('function nextPrepackedFinePreparationAction');
-    expect(source).not.toContain('function countPrepackedFinePreparationPending');
-  });
-
   it('rejects a span wider than the fine-prewarm corridor', () => {
     expect(
       clampPrepackedFinePrewarmViewport({

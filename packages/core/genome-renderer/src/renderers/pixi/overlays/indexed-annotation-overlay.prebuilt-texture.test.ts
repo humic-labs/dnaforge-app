@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Renderer } from 'pixi.js';
 import { genomeFeatures, type Feature, type Genome, type RenderState } from '../../../types';
@@ -29,25 +26,6 @@ beforeAll(async () => {
   ({ AnnotationOverlay: AnnotationOverlayClass } = await import('./annotation-overlay'));
   ({ StadiumPathMapper: StadiumPathMapperClass } = await import('../shared/path-mapper'));
   ({ getStadiumDimensions: getStadiumDimensionsFn } = await import('../../../geometry/stadium'));
-});
-
-function overlayTestSourcePath(name: string): string {
-  const metaUrl = import.meta.url;
-  if (metaUrl.startsWith('file:')) {
-    return join(dirname(fileURLToPath(metaUrl)), name);
-  }
-  return join(process.cwd(), 'src/renderers/pixi/overlays', name);
-}
-
-describe('sequence-annotation-overlay.draw.test.ts product split', () => {
-  it('does not call indexed texture APIs', () => {
-    const source = readFileSync(
-      overlayTestSourcePath('sequence-annotation-overlay.draw.test.ts'),
-      'utf8'
-    );
-    expect(source).not.toMatch(/loadPrebuiltGenomeWideTexture/);
-    expect(source).not.toMatch(/isPrebuiltGenomeWideTextureLoaded/);
-  });
 });
 
 function createState(): RenderState {

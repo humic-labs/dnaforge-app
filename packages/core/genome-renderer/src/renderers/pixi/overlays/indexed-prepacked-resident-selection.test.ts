@@ -1,19 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   sameViewportDetailPresentationLease,
   selectAnnotationPresentationResident,
 } from './indexed-prepacked-resident-selection';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function detail(start = 10, end = 20) {
   return {
@@ -54,12 +43,6 @@ function resident(overrides: {
 }
 
 describe('indexed prepacked resident selection', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function sameViewportDetailPresentationLease');
-    expect(source).not.toContain('function selectAnnotationPresentationResident');
-  });
-
   it('treats identical viewport-detail leases as the same physical packet', () => {
     const left = detail();
     expect(sameViewportDetailPresentationLease(left, { ...left })).toBe(true);

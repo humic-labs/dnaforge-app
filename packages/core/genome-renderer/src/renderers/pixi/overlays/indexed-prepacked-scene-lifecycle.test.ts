@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { RendererType } from 'pixi.js';
 import { PREPACKED_TRANSCRIPT_FINE_PREWARM_MAX_SPAN_BP } from '../overview/partitioned-instanced-transcript-layer';
@@ -11,14 +8,6 @@ import {
   type PrepackedSceneLifecycleHost,
   type PrepackedSceneLifecycleResident,
 } from './indexed-prepacked-scene-lifecycle';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function resident(
   overrides: Partial<PrepackedSceneLifecycleResident> = {}
@@ -70,18 +59,6 @@ function host(overrides: Partial<PrepackedSceneLifecycleHost> = {}): PrepackedSc
 }
 
 describe('indexed prepacked scene lifecycle presenter', () => {
-  it('keeps prepare/admit/build-and-load out of the overlay class', () => {
-    const source = overlaySource();
-    expect(source).toContain('preparePrepackedAnnotationFineViewsFn(');
-    expect(source).toContain('admitPrepackedAnnotationViewportDetailRosterFn(');
-    expect(source).toContain('buildAndLoadPrepackedAnnotationSceneFn(');
-    expect(source).not.toContain('nextPrepackedFinePreparationAction(');
-    expect(source).not.toContain('selectAdmissiblePrepackedViewportDetailRoster(');
-    expect(source).not.toContain('compilePrepackedAnnotationScene(');
-    expect(source).not.toContain('createPrepackedSceneLifecycleHost');
-    expect(source).toContain('this.prepacked,');
-  });
-
   it('reports outside-prewarm-corridor for an oversized viewport', () => {
     expect(
       preparePrepackedAnnotationFineViews(

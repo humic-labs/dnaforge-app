@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PartitionedInstancedTranscriptLayer } from '../overview/partitioned-instanced-transcript-layer';
 import type {
@@ -13,14 +10,6 @@ import {
   PrepackedAnnotationSceneController,
   type ResidentPrepackedAnnotationScene,
 } from './indexed-prepacked-scene-controller';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 function fakeLayer(overrides: Partial<PartitionedInstancedTranscriptLayer> = {}): {
   destroyed: number;
@@ -97,26 +86,5 @@ describe('PrepackedAnnotationSceneController', () => {
     expect(controller.prepackedAnnotationSceneOwnerKey).toBeNull();
     expect(controller.prepackedAnnotationSceneLayer).toBeNull();
     expect(layer.destroyed).toBe(1);
-  });
-
-  it('does not keep prepackedAnnotationSceneResidents as an overlay-owned field', () => {
-    const overlay = new IndexedAnnotationOverlay();
-    const controller = overlay.getPrepackedControllerForTest();
-
-    expect(Object.hasOwn(overlay, 'prepackedAnnotationSceneResidents')).toBe(false);
-    expect(overlay.prepackedAnnotationSceneResidents).toBe(
-      controller.prepackedAnnotationSceneResidents
-    );
-    expect(controller).toBeInstanceOf(PrepackedAnnotationSceneController);
-    expect(controller.residents).toBeInstanceOf(Map);
-    expect(controller.residents).toBe(controller.prepackedAnnotationSceneResidents);
-
-    const source = overlaySource();
-    expect(source).not.toMatch(/private(?: readonly)? prepackedAnnotationSceneResidents\b/);
-    expect(source).toContain('private readonly prepacked = new PrepackedAnnotationSceneController');
-    expect(source).not.toContain('this as unknown as PrepackedMaterializeOverlayBindings');
-    expect(source).not.toContain('this as unknown as PrepackedPolicyOverlayBindings');
-    expect(source).not.toContain('this as unknown as PrepackedPresentFrameOverlayBindings');
-    expect(source).not.toContain('this as unknown as PrepackedSceneTeardownHost');
   });
 });

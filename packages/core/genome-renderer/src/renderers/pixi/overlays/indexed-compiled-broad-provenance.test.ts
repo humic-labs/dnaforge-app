@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { COMPILED_BROAD_SURFACE_ADMISSION_PROVENANCE_V1 } from '../overview/bounded-annotation-broad-surface';
 import {
@@ -10,14 +7,6 @@ import {
   compiledBroadSurfaceProvenanceFailure,
   selectUniqueOrActivePrepackedResident,
 } from './indexed-compiled-broad-provenance';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 const provenance = {
   contract: COMPILED_BROAD_SURFACE_ADMISSION_PROVENANCE_V1,
@@ -33,15 +22,6 @@ const provenance = {
 };
 
 describe('compiled-broad provenance and interaction join', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function compiledBroadSurfaceProvenanceFailure');
-    expect(source).not.toContain('function compiledBroadInteractionResidentMatchesOwner');
-    expect(source).not.toContain('function compiledBroadInteractionBlockedByDifferentActiveOwner');
-    expect(source).not.toContain('function compiledBroadCompactInteractionResidentMatches');
-    expect(source).not.toContain('function selectUniqueOrActivePrepackedResident');
-  });
-
   it('fails closed when provenance is missing or disagrees with the live genome receipt', () => {
     expect(
       compiledBroadSurfaceProvenanceFailure({

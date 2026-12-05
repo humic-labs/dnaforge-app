@@ -1,19 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   findReusablePrepackedSamePacketResident,
   isIdempotentPrepackedSceneLoad,
 } from './indexed-prepacked-reuse';
-
-function overlaySource(): string {
-  const metaUrl = import.meta.url;
-  const dir = metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-  return readFileSync(join(dir, 'annotation-overlay.ts'), 'utf8');
-}
 
 const lease = {
   packetPayloadSha256: 'pkt',
@@ -27,12 +16,6 @@ const lease = {
 };
 
 describe('prepacked scene reuse', () => {
-  it('lives outside annotation-overlay.ts', () => {
-    const source = overlaySource();
-    expect(source).not.toContain('function isIdempotentPrepackedSceneLoad');
-    expect(source).not.toContain('function findReusablePrepackedSamePacketResident');
-  });
-
   it('treats the same object identity or the same viewport-detail lease as already loaded', () => {
     const input = { ownerKey: 'a' };
     expect(

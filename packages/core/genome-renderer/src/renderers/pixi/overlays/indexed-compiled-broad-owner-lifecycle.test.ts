@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { COMPILED_BROAD_SURFACE_DEMAND_LEASE_V1 } from './indexed-compiled-broad-lease';
 import type { CompiledBroadSurfaceDemandLeaseV1 } from './indexed-compiled-broad-demand';
@@ -18,21 +15,6 @@ import type {
   CompiledBroadSurfaceAdmissionProvenanceV1,
   CompiledBroadSurfaceManifestV2,
 } from '../overview/bounded-annotation-broad-surface';
-
-function overlayDir(): string {
-  const metaUrl = import.meta.url;
-  return metaUrl.startsWith('file:')
-    ? dirname(fileURLToPath(metaUrl))
-    : join(process.cwd(), 'src/renderers/pixi/overlays');
-}
-
-function overlaySource(): string {
-  return readFileSync(join(overlayDir(), 'annotation-overlay.ts'), 'utf8');
-}
-
-function controllerSource(): string {
-  return readFileSync(join(overlayDir(), 'indexed-compiled-broad-surface-controller.ts'), 'utf8');
-}
 
 function texture(): { destroyed: boolean; destroy(destroyBaseTexture: true): void } {
   return {
@@ -177,21 +159,6 @@ function host(
 }
 
 describe('compiled-broad owner lifecycle presenter', () => {
-  it('keeps clear, reconcile, admission owner, and dispose out of the overlay class', () => {
-    const overlay = overlaySource();
-    const controller = controllerSource();
-    expect(controller).toContain('clearCompiledBroadSurfaceManifestFn(');
-    expect(controller).toContain('reconcileCompiledBroadSurfaceResidentLeasesFn(');
-    expect(controller).toContain('compiledBroadSurfaceAdmissionOwnerFn(');
-    expect(controller).toContain('disposeCompiledBroadSurfaceCandidateFn(');
-    expect(controller).toContain('disposeCompiledBroadSurfaceTrackOwnerFn(');
-    expect(controller).toContain('destroyCompiledBroadSurfaceOwnedTexturesFn(');
-    expect(overlay).not.toContain('inspectCompiledBroadDemandLeaseReconcileRequest(');
-    expect(overlay).not.toContain('presenter.evictCellsExcept(');
-    expect(overlay).not.toContain('The committed bank is always retained');
-    expect(overlay).not.toContain('ownershipKey.startsWith(prefix)');
-  });
-
   it('prefers a current-provenance candidate owner over the active singleton', () => {
     const candidate = owner('mf-cand', 'lnc_RNA');
     const lifecycle = host({

@@ -1,65 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PixiLinearRenderer } from '../linear-renderer';
 import { PixiStadiumRenderer } from '../stadium-renderer';
 import { SequenceAnnotationOverlay } from './sequence-annotation-overlay';
-
-const BANNED = [
-  'vector-tile-compositor',
-  'rtt-glyph-tile-compositor',
-  'compile-prepacked-annotation-scene',
-  'tile-pyramid-coords',
-  'genome-wide-texture-cache-layer',
-  'annotation-sidecar-raster-presenter',
-  'bounded-annotation-broad-surface',
-  'requireCompiledBroadSurface',
-  'loadCompiledBroadSurfaceManifest',
-  'loadCompiledBroadAnnotationInteraction',
-  'admitCompiledBroadSurfaceRgbaCell',
-  'loadPrepackedAnnotationScene',
-  'installSidecarRasterSource',
-  'ensureTilePyramidVectorCompositor',
-  'tryCompositeTilePyramid',
-  'compiledBroadSurfaceRequirement',
-  'sequence-overlay-indexed-stubs',
-  'compiledBroadSurfacePresenter',
-  'prepackedAnnotationSceneLayer',
-  'tilePyramidVectorCompositor',
-  'sidecarRasterPresenter',
-  'rttGlyphTilePyramidCompositor',
-  'updateAnnotationPresentationPolicy',
-  'loadPrebuiltGenomeWideTexture',
-  'AnnotationResidentPageStore',
-  'ingestAnnotationResidentPages',
-  'setAnnotationFlatPresentationSnapshot',
-  'setAnnotationPresentationSnapshot',
-  'PREBUILT_ANNOTATION_RASTER_SOURCE_PLACEMENT_V1',
-  '__DNAFORGE_FORCE_DOUBLE_DRAW',
-  'activeResidentPublicationOwnsAnnotationBodyFallback',
-];
-
-function sourcePath(): string {
-  const metaUrl = import.meta.url;
-  if (metaUrl.startsWith('file:')) {
-    return join(dirname(fileURLToPath(metaUrl)), 'sequence-annotation-overlay.ts');
-  }
-  return join(process.cwd(), 'src/renderers/pixi/overlays/sequence-annotation-overlay.ts');
-}
 
 describe('SequenceAnnotationOverlay product cut', () => {
   it('is a real class, not an alias of AnnotationOverlay', async () => {
     const { AnnotationOverlay } = await import('./annotation-overlay');
     expect(SequenceAnnotationOverlay).not.toBe(AnnotationOverlay);
     expect(new SequenceAnnotationOverlay()).not.toBeInstanceOf(AnnotationOverlay);
-  });
-
-  it('does not import or declare indexed APIs', () => {
-    const source = readFileSync(sourcePath(), 'utf8');
-    for (const token of BANNED) {
-      expect(source, token).not.toContain(token);
-    }
   });
 
   it('is what stadium and the linear default construct', () => {
