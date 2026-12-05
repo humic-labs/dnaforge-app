@@ -235,7 +235,7 @@ async function observation(
   };
   const evaluate = (read, input) =>
     viewportConnection
-      ? viewportConnection.readViewport(receipt.evaluation, read, input, page)
+      ? viewportConnection.evaluate(receipt.evaluation, read, input, page)
       : page.evaluate(read, input);
   let result;
   try {
@@ -1100,8 +1100,10 @@ export async function startCadence(page) {
   });
 }
 
-export async function stopCadence(page, expectedDeltaY) {
-  return page.evaluate(async (expectedDeltaY) => {
+export async function stopCadence(page, expectedDeltaY, connection, receipt = {}) {
+  const evaluate = (read, input) =>
+    connection ? connection.evaluate(receipt, read, input, page) : page.evaluate(read, input);
+  return evaluate(async (expectedDeltaY) => {
     const capture = window.__pileupPerformanceCapture;
     if (!capture) throw new Error('The gesture cadence recorder is absent.');
     const deliveryStarted = performance.now();
@@ -1212,7 +1214,7 @@ async function wheelGesture(
   collector.cadenceStop = { startMs: performance.now(), endMs: null, outcome: null };
   let cadence;
   try {
-    cadence = await stopCadence(page, deltaY * 120);
+    cadence = await stopCadence(page, deltaY * 120, stockWheelConnection, collector.cadenceStop);
     collector.cadenceStop.outcome = 'fulfilled';
   } catch (error) {
     collector.cadenceStop.outcome = 'rejected';

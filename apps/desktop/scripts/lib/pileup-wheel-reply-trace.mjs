@@ -125,7 +125,7 @@ export function observePileupWheelReplies(browser) {
         session.send('Input.dispatchMouseEvent', params)
       );
     },
-    readViewport(evaluation, read, input, page) {
+    evaluate(evaluation, read, input, page) {
       evaluation.protocolCalls = [];
       return activeDispatch.run({ viewport: evaluation.protocolCalls }, () =>
         page.evaluate(read, input)
@@ -211,7 +211,7 @@ export async function openStockWheelConnection(endpoint) {
       receipt.protocol = protocol;
       return send('Input.dispatchMouseEvent', params, protocol);
     },
-    async readViewport(receipt, read, input) {
+    async evaluate(receipt, read, input) {
       const method = 'Runtime.evaluate';
       const protocol = { method };
       receipt.protocolCalls = [protocol];

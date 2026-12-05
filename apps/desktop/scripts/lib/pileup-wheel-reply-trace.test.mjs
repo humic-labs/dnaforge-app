@@ -78,7 +78,7 @@ test('pairs overlapping wheel replies with their own calls on the Playwright soc
       Number.isFinite(protocol?.socketSendMs)
     );
     const viewport = {};
-    const read = observer.readViewport(viewport, undefined, undefined, {
+    const read = observer.evaluate(viewport, undefined, undefined, {
       evaluate: () => session.send('Runtime.callFunctionOn', {}),
     });
     await Promise.all([...replies, read]);
@@ -182,14 +182,14 @@ test('stock viewport reads run the same snapshot on the uncompressed renderer co
   const server = new wsServer({ host: '127.0.0.1', port: 0, perMessageDeflate: true });
   await once(server, 'listening');
   server.on('connection', (socket) => {
-    socket.on('message', (data) => {
+    socket.on('message', async (data) => {
       const { id, method, params } = JSON.parse(data);
       assert.equal(method, 'Runtime.evaluate');
       assert.equal(params.returnByValue, true);
       assert.equal(params.awaitPromise, true);
       let result;
       try {
-        result = { result: { value: runInNewContext(params.expression) } };
+        result = { result: { value: await runInNewContext(params.expression) } };
       } catch (error) {
         result = { exceptionDetails: { text: error.message } };
       }
@@ -203,9 +203,9 @@ test('stock viewport reads run the same snapshot on the uncompressed renderer co
     );
     const receipt = {};
     const input = { lane: { trackId: 'lane-"1"', generationKey: 'source-1' }, readLengthBp: 150 };
-    const result = await connection.readViewport(
+    const result = await connection.evaluate(
       receipt,
-      ({ lane, readLengthBp }) => ({
+      async ({ lane, readLengthBp }) => ({
         observed: { lane, readLengthBp, complete: false, pendingTiles: 0 },
         rendererTiming: { clock: 'rendererMonotonicMs', startMs: 100, endMs: 101 },
       }),
@@ -222,7 +222,7 @@ test('stock viewport reads run the same snapshot on the uncompressed renderer co
     assert.ok(protocol.socketSendMs <= protocol.socketDataMs);
     assert.ok(protocol.socketDataMs <= protocol.socketReceiveMs);
     await assert.rejects(
-      connection.readViewport(
+      connection.evaluate(
         {},
         () => {
           throw new Error('Viewport read failed');

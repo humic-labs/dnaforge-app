@@ -78,6 +78,31 @@ describe('pileup cadence receipt', () => {
     expect(observers.every((observer) => observer.disconnect.mock.calls.length === 1)).toBe(true);
   });
 
+  it('stops the same cadence recorder through the selected stock connection', async () => {
+    await startCadence(page);
+    const capture = Reflect.get(window, '__pileupPerformanceCapture');
+    now = 120;
+    capture.onWheel({ isTrusted: true, deltaY: 25 });
+    now = 155;
+    const receipt = {};
+    const connection = {
+      evaluate: vi.fn((_receipt, read, input) => read(input)),
+    };
+    const oldRoute = { evaluate: vi.fn() };
+    const result = await stopCadence(oldRoute, 25, connection, receipt);
+    expect(connection.evaluate).toHaveBeenCalledWith(receipt, expect.any(Function), 25, oldRoute);
+    expect(oldRoute.evaluate).not.toHaveBeenCalled();
+    expect(result.durationMs).toBe(55);
+    expect(result.wheel).toEqual({
+      eventCount: 1,
+      deltaY: 25,
+      untrustedCount: 0,
+      firstTrustedEventMs: 20,
+      lastTrustedEventMs: 20,
+    });
+    expect(Reflect.get(window, '__pileupPerformanceCapture')).toBeUndefined();
+  });
+
   it('bounds attribution and retains only application script names', async () => {
     await startCadence(page);
     const frame = observers.find((observer) => observer.type === 'long-animation-frame');

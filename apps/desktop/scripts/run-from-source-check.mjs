@@ -339,6 +339,9 @@ try {
             )
           )
         );
+        const cadenceStopReplies = report.diagnostics.inputs
+          .flatMap(({ cadenceStop }) => cadenceStop?.protocolCalls ?? [])
+          .filter((protocol) => Number.isFinite(protocol.socketDataMs));
         console.log(
           `PILEUP_WHEEL_REPLIES ${JSON.stringify({
             status: report.diagnostics.wheelReplyTrace,
@@ -360,6 +363,14 @@ try {
             longestViewportBytesToMessageMs: viewportReplies.length
               ? Math.max(
                   ...viewportReplies.map(
+                    (protocol) => protocol.socketReceiveMs - protocol.socketDataMs
+                  )
+                )
+              : null,
+            cadenceStopByteReceipts: cadenceStopReplies.length,
+            longestCadenceStopBytesToMessageMs: cadenceStopReplies.length
+              ? Math.max(
+                  ...cadenceStopReplies.map(
                     (protocol) => protocol.socketReceiveMs - protocol.socketDataMs
                   )
                 )
