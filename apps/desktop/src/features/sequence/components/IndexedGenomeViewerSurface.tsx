@@ -71,7 +71,7 @@ import type { AssemblyPrepackedAnnotationSceneCacheState } from './useAssemblyPr
 import type { BamTrackImportController } from './useBamTrackImport';
 import type { PrepackedAssemblyAnnotationScenePresentationReceipt } from './usePrepackedAssemblyAnnotationScene';
 import type { AlignmentReferenceIdentity } from '../alignment-header-client';
-import type { AlignedReadTrackStatusSnapshot } from '../aligned-read-track-lifecycle';
+import type { AlignedReadTrackLifecycleSignal } from '../aligned-read-track-lifecycle';
 import type { PileupSource } from '../pileup-source';
 
 export function AlignedReadRepairNotice({ bamImport }: { bamImport: BamTrackImportController }) {
@@ -212,7 +212,7 @@ export function IndexedGenomeViewerSurface({
   annotationPreparationState,
   ucscTrackErrors,
   onRetryUcscTracks,
-  pileupTrackStatuses,
+  pileupTrackLifecycle,
   onRetryPileupTrack,
   bamImport,
   onAddVariantTrackRequest,
@@ -342,7 +342,7 @@ export function IndexedGenomeViewerSurface({
   annotationPreparationState: 'idle' | 'preparing' | 'error';
   ucscTrackErrors: Readonly<Record<string, string>>;
   onRetryUcscTracks: () => void;
-  pileupTrackStatuses: AlignedReadTrackStatusSnapshot;
+  pileupTrackLifecycle: AlignedReadTrackLifecycleSignal;
   onRetryPileupTrack: (trackId: string) => void;
   bamImport: BamTrackImportController;
   onAddVariantTrackRequest?: (request: TrackAdmissionRequestV1) => Promise<void>;
@@ -532,7 +532,7 @@ export function IndexedGenomeViewerSurface({
             rendererReadyEpoch={rendererReadyEpoch}
             ucscTrackErrors={ucscTrackErrors}
             onRetryUcscTracks={onRetryUcscTracks}
-            pileupTrackStatuses={pileupTrackStatuses}
+            pileupTrackLifecycle={pileupTrackLifecycle}
             onRetryPileupTrack={onRetryPileupTrack}
             bamImport={bamImport}
             onAddVariantTrackRequest={onAddVariantTrackRequest}

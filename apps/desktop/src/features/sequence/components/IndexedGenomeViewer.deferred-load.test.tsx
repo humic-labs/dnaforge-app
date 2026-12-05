@@ -12,6 +12,7 @@ import {
   assemblyAnnotationSceneInteractionOwnerKeyV3,
   type AssemblyAnnotationRasterReadResultV2,
 } from '../../../shared/indexed-genome';
+import { createAlignedReadTrackLifecycleSignal } from '../aligned-read-track-lifecycle';
 import type { AnnotationIndex } from '../genome-annotation-index';
 import { buildGenomeAssembly, referenceAssemblyById } from '../reference-catalog';
 import { resetRendererInteractionActivityForTest } from '../../../lib/renderer-interaction-activity';
@@ -2282,6 +2283,33 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     await waitFor(() => expect(onLoadPhase).toHaveBeenCalledWith('ready'));
     expect(mockGetAnnotationTile).not.toHaveBeenCalled();
     expect(mockGetSequenceWindow).not.toHaveBeenCalled();
+  });
+
+  it('keeps pileup lifecycle changes out of the viewer render', () => {
+    const trackLifecycle = createAlignedReadTrackLifecycleSignal();
+    const stream = vi
+      .spyOn(indexedPileupStreamingModule, 'useIndexedPileupStreaming')
+      .mockReturnValue({
+        streamPileupViaTileEngine: vi.fn(() => true),
+        noteLaneContractWired: vi.fn(),
+        firstInteractionReadiness: {
+          inspect: () => ({ key: 'lifecycle-render-test', reason: 'ready' }),
+        },
+        trackLifecycle,
+        retryTrack: vi.fn(),
+      } as never);
+
+    try {
+      render(<IndexedGenomeViewer manifest={freshManifest()} length={20_000} />);
+      expect(stream).toHaveBeenCalled();
+      const viewerRenders = stream.mock.calls.length;
+
+      act(() => trackLifecycle.set('test-pileup', { phase: 'ready', kind: 'reads' }));
+
+      expect(stream).toHaveBeenCalledTimes(viewerRenders);
+    } finally {
+      stream.mockRestore();
+    }
   });
 
   it('streams the hosted assembly camera to BAMs before chromosome sessions exist', async () => {

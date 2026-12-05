@@ -4,15 +4,7 @@ import type { ComparisonProjectionProps } from './comparison-projection-props';
 import type { ContactProjectionProps } from './contact-projection-props';
 import { toUserMessage } from '@waypoint/user-messages';
 import { assemblyContigNaming } from '../contig-name-map';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   GenomeFeature,
@@ -1786,11 +1778,6 @@ export function IndexedGenomeViewer({
     onTrackDataPublished: experimentalHybridStreaming.publishAlignment,
     reconnectRemoteTrack: bamImport.reconnectRemoteTrack,
   });
-  const pileupTrackStatuses = useSyncExternalStore(
-    pileupStreaming.trackLifecycle.subscribe,
-    pileupStreaming.trackLifecycle.getSnapshot,
-    pileupStreaming.trackLifecycle.getSnapshot
-  );
   const { streamPileupViaTileEngine } = pileupStreaming;
   const ucscStreaming = useIndexedUcscTrackStreaming({
     webglRef,
@@ -3722,7 +3709,7 @@ export function IndexedGenomeViewer({
       annotationPreparationState={annotationPreparationState}
       ucscTrackErrors={ucscStreaming.trackErrors}
       onRetryUcscTracks={ucscStreaming.retryFailedTiles}
-      pileupTrackStatuses={pileupTrackStatuses}
+      pileupTrackLifecycle={pileupStreaming.trackLifecycle}
       onRetryPileupTrack={pileupStreaming.retryTrack}
       bamImport={bamImport}
       onAddVariantTrackRequest={onAddVariantTrackRequest}
