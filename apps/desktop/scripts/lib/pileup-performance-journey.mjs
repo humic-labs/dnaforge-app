@@ -240,7 +240,7 @@ async function observation(
   let result;
   try {
     const evaluation = await evaluate(
-      ({ lane, readLengthBp, traceMarker }) => {
+      ({ lane, readLengthBp, traceMarker, retainTileTransport }) => {
         const startMs = performance.now();
         if (traceMarker) performance.mark(`${traceMarker}-start`);
         const finish = (observed) => {
@@ -582,6 +582,17 @@ async function observation(
           ],
           retainedPreparation,
         };
+        if (retainTileTransport && driver.transportQueue && composition?.visibleTiles) {
+          retainedPreparation.alignmentTileLoading = {
+            transport: driver.transportQueue,
+            visible: composition.visibleTiles.map(({ chrom, level, index, state }) => ({
+              chrom,
+              level,
+              index,
+              state,
+            })),
+          };
+        }
         if (traceMarker) {
           retainedPreparation.pendingTileKeys = (composition?.visibleTiles ?? [])
             .filter((tile) => tile.state === 'pending')
@@ -593,6 +604,7 @@ async function observation(
         lane: { trackId: lane.trackId, generationKey: lane.generationKey },
         readLengthBp,
         traceMarker,
+        retainTileTransport: Boolean(viewportConnection),
       }
     );
     result = evaluation.observed;
