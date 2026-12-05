@@ -111,6 +111,78 @@ describe('LIMS genotype parsing, reconstruction, and relationship extraction pro
     );
   });
 
+  it('parses suffixed range deletions as range targets while preserving feature deletions with digits or punctuation', () => {
+    fc.assert(
+      fc.property(
+        dnaArb(40, 80),
+        fc.integer({ min: 1, max: 18 }),
+        fc.integer({ min: 19, max: 35 }),
+        fc.constantFrom<'.. del' | '-Δ' | '_∆' | '..Δ' | '- del'>(
+          '.. del',
+          '-Δ',
+          '_∆',
+          '..Δ',
+          '- del'
+        ),
+        (seq, delStart, delEnd, fmt) => {
+          const parent: AnnotatedSequence = {
+            id: 'parent-range',
+            name: 'Parent',
+            sequence: seq,
+            length: seq.length,
+            circular: false,
+            annotations: [],
+          };
+          const token =
+            fmt === '.. del'
+              ? `${delStart}..${delEnd} del`
+              : fmt === '-Δ'
+                ? `${delStart}-${delEnd}Δ`
+                : fmt === '_∆'
+                  ? `${delStart}_${delEnd}∆`
+                  : fmt === '..Δ'
+                    ? `${delStart}..${delEnd}Δ`
+                    : `${delStart}-${delEnd} del`;
+
+          const parsed = parseLimsGenotype(token);
+          expect(parsed.errors).toEqual([]);
+          expect(parsed.edits).toEqual([
+            {
+              kind: 'deletion',
+              token,
+              target: { type: 'range', start: delStart, end: delEnd },
+            },
+          ]);
+
+          const applied = applyLimsGenotypeEdits(parent, parsed.edits);
+          expect(applied.sequence).toBe(seq.slice(0, delStart - 1) + seq.slice(delEnd));
+          expect(applied.applied).toHaveLength(1);
+        }
+      ),
+      { numRuns: 100 }
+    );
+
+    fc.assert(
+      fc.property(
+        fc.stringMatching(/^[A-Za-z][A-Za-z0-9]{0,5}(?:[-_.][A-Za-z0-9]{1,4})?$/),
+        fc.constantFrom(' del', 'Δ', '∆', ' delta'),
+        (featureName, suffix) => {
+          const token = `${featureName}${suffix}`;
+          const parsed = parseLimsGenotype(token);
+          expect(parsed.errors).toEqual([]);
+          expect(parsed.edits).toEqual([
+            {
+              kind: 'deletion',
+              token,
+              target: { type: 'feature', name: featureName },
+            },
+          ]);
+        }
+      ),
+      { numRuns: 100 }
+    );
+  });
+
   it('extractGenotypeRelationships and extractSourceRelationships never throw, deduplicate edges, and exclude self-lineage', () => {
     fc.assert(
       fc.property(fc.string({ maxLength: 120 }), identArb, (text, selfName) => {
