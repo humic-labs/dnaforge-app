@@ -910,44 +910,6 @@ function openInPanel(
   return result;
 }
 
-export function retargetOpenSequenceTab(
-  current: SequenceDocumentRef,
-  next: SequenceDocumentRef,
-  options: {
-    readonly label: string;
-    readonly presentation: SequenceOpenPresentation | null;
-  }
-): string | null {
-  const store = useCanvasStore.getState();
-  const currentDocumentId = sequenceDocumentKey(current);
-  const nextDocumentId = sequenceDocumentKey(next);
-  const source = store.findTab('sequence', currentDocumentId);
-  if (!source) return null;
-
-  const duplicate = store.findTab('sequence', nextDocumentId);
-  if (duplicate && duplicate.tabId !== source.tabId) {
-    store.closeTab(duplicate.panelId, duplicate.tabId);
-  }
-
-  const presentationPatch = presentationTabPatch(options.presentation ?? undefined);
-  store.retargetTab(
-    source.panelId,
-    source.tabId,
-    { type: 'sequence', sequenceDocument: next },
-    {
-      label: options.label,
-      readOnly: presentationPatch?.readOnly ?? false,
-      quickLookSource: presentationPatch?.quickLookSource,
-      sourceFileName: presentationPatch?.sourceFileName,
-      isDirty: false,
-      loadStatus: 'loaded',
-    }
-  );
-  store.focusPanel(source.panelId);
-  store.setActiveTab(source.panelId, source.tabId);
-  return source.tabId;
-}
-
 async function registerSequenceFileInCatalog(
   filePath: string,
   label: string,

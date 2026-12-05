@@ -4,12 +4,9 @@ import { RegistryOpenButton } from './registry/RegistryOpenButton';
 import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import {
   formatLimsRelationshipType,
-  type InlineDnaSequenceRef,
-  type LimsEntity,
   type LimsEntityHistoryEntry,
   type LimsFieldChange,
   type LimsRegistryLinkedEntitySummary,
-  type LimsRegistryOpenTarget,
   type LimsRegistrationStatus,
   type LimsRegistrySummary,
 } from '@waypoint/scientific-artifacts/shared/lims';
@@ -182,87 +179,6 @@ export function RegistryHistoryTimeline({
   );
 }
 
-export function RegistryProvenance({ summary }: { summary: LimsRegistrySummary }) {
-  const sequenceTarget = sequenceOpenTarget(summary);
-  const rows = [
-    ['Format', summary.sequenceSummary?.sourceFormat ?? sequenceTarget?.sequence.sourceFormat],
-    ['Hash', summary.sequenceSummary?.contentHash ?? sequenceTarget?.sequence.contentHash],
-    [
-      'Size',
-      typeof sequenceTarget?.sequence.sizeBytes === 'number'
-        ? `${sequenceTarget.sequence.sizeBytes.toLocaleString()} bytes`
-        : undefined,
-    ],
-    [
-      'Modified',
-      typeof sequenceTarget?.sequence.modifiedAt === 'number'
-        ? formatRegistryUpdatedAt(sequenceTarget.sequence.modifiedAt)
-        : undefined,
-    ],
-    ['Source', sequenceTarget?.source],
-  ].filter((row): row is [string, string] => typeof row[1] === 'string' && row[1].length > 0);
-
-  if (rows.length === 0) return null;
-  return (
-    <dl data-testid="lims-registry-preview-provenance" className="mt-2 space-y-1 text-xs">
-      {rows.map(([label, value]) => (
-        <div key={label} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
-          <dt className="text-fg-subtle">{label}</dt>
-          <dd className="min-w-0 truncate font-mono text-[11px] text-fg-muted" title={value}>
-            {value}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-export function RegistryInlineSequence({
-  label,
-  sequence,
-}: {
-  label: string;
-  sequence: InlineDnaSequenceRef | null;
-}) {
-  if (!sequence) return null;
-
-  return (
-    <div
-      data-testid="lims-registry-preview-inline-sequence"
-      className="rounded border border-border bg-bg-subtle px-3 py-2"
-    >
-      <div className="text-[11px] font-semibold uppercase text-fg-subtle">{label}</div>
-      <div className="mt-1 max-h-28 overflow-auto break-all font-mono text-xs leading-5 text-fg">
-        {sequence.bases}
-      </div>
-      {sequence.contentHash && (
-        <dl className="mt-2 grid grid-cols-[44px_minmax(0,1fr)] gap-2 text-xs">
-          <dt className="text-fg-subtle">Hash</dt>
-          <dd className="min-w-0 truncate font-mono text-[11px] text-fg-muted">
-            {sequence.contentHash}
-          </dd>
-        </dl>
-      )}
-    </div>
-  );
-}
-
-export function inlineSequenceForEntity(entity: LimsEntity): InlineDnaSequenceRef | null {
-  const value = entity.fields.sequence;
-  if (!value || typeof value !== 'object') return null;
-  const sequence = value as Partial<InlineDnaSequenceRef>;
-  if (sequence.mode !== 'inline' || typeof sequence.bases !== 'string' || !sequence.bases) {
-    return null;
-  }
-  return {
-    mode: 'inline',
-    bases: sequence.bases,
-    topology: 'linear',
-    length: typeof sequence.length === 'number' ? sequence.length : sequence.bases.length,
-    contentHash: sequence.contentHash,
-  };
-}
-
 export function RegistryLinkedRecordRow({
   entry,
   onPreview,
@@ -297,13 +213,6 @@ export function RegistryLinkedRecordRow({
       />
     </div>
   );
-}
-
-function sequenceOpenTarget(
-  summary: LimsRegistrySummary
-): Extract<LimsRegistryOpenTarget, { kind: 'sequence_file' }> | null {
-  const target = summary.representation.openTarget;
-  return target?.kind === 'sequence_file' ? target : null;
 }
 
 export function StatusPill({
