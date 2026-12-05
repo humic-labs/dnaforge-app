@@ -50,10 +50,15 @@ export async function purgeExpiredTrashedWorkspaces(
   return purged.length ? { purged } : { purged: [] };
 }
 
+export interface PurgeTrashedWorkspaceOptions {
+  withCleanPaths?: <T>(paths: readonly string[], operation: () => Promise<T>) => Promise<T>;
+}
+
 export async function purgeTrashedWorkspaceByUuid(
   db: Database.Database,
   managedRootDir: string,
-  repoUuid: string
+  repoUuid: string,
+  options: PurgeTrashedWorkspaceOptions = {}
 ): Promise<boolean> {
   const row = db
     .prepare(
@@ -62,71 +67,75 @@ export async function purgeTrashedWorkspaceByUuid(
     )
     .get(repoUuid) as TrashedWorkspaceRow | undefined;
   if (!row) return false;
-  return purgeManagedWorkspaceRow(db, managedRootDir, row);
+  return purgeManagedWorkspaceRow(db, managedRootDir, row, undefined, options);
 }
 
 async function purgeManagedWorkspaceRow(
   db: Database.Database,
   managedRootDir: string,
   row: TrashedWorkspaceRow,
-  expiry?: { now: number; retentionMs: number }
+  expiry?: { now: number; retentionMs: number },
+  options: PurgeTrashedWorkspaceOptions = {}
 ): Promise<boolean> {
   const releaseMutation = await acquireWorkspaceSyncMutationLease(row.path);
   try {
-    const releaseDatabase = await acquireWorkspaceSyncDatabaseFence(db);
-    try {
-      const current = db
-        .prepare(
-          `SELECT id, repo_uuid, name, path, trashed_at
+    const run = async (): Promise<boolean> => {
+      const releaseDatabase = await acquireWorkspaceSyncDatabaseFence(db);
+      try {
+        const current = db
+          .prepare(
+            `SELECT id, repo_uuid, name, path, trashed_at
          FROM workspaces
          WHERE id = ?
            AND repo_uuid = ?
            AND path = ?
            AND trashed_at IS NOT NULL
          LIMIT 1`
-        )
-        .get(row.id, row.repo_uuid, row.path) as TrashedWorkspaceRow | undefined;
-      if (!current || typeof current.trashed_at !== 'number') return false;
-      if (expiry && current.trashed_at + expiry.retentionMs > expiry.now) return false;
+          )
+          .get(row.id, row.repo_uuid, row.path) as TrashedWorkspaceRow | undefined;
+        if (!current || typeof current.trashed_at !== 'number') return false;
+        if (expiry && current.trashed_at + expiry.retentionMs > expiry.now) return false;
 
-      await assertWorkspaceMigrationActionsSettled(current.path);
-      const refusal = permanentDeletionRefusal(db, current);
-      if (refusal) {
-        if (expiry) return false;
-        throw refusal;
-      }
-      if (await hasWorkspaceFileTrashPayloads(current.path)) {
-        if (expiry) return false;
-        throw new Error(
-          'This project still contains items in file Trash. Restore the project to recover those items.'
-        );
-      }
-      const directory = await managedWorkspaceDirectory(managedRootDir, current);
-      try {
-        await assertProjectTrashAllowed(db, current.id, current.path);
-      } catch (error) {
-        if (expiry && error instanceof Error && error.message.startsWith('SAVED_ENTITY_CONTENT:'))
-          return false;
-        throw error;
-      }
-      if (directory) await rm(directory, { recursive: true, force: false });
+        await assertWorkspaceMigrationActionsSettled(current.path);
+        const refusal = permanentDeletionRefusal(db, current);
+        if (refusal) {
+          if (expiry) return false;
+          throw refusal;
+        }
+        if (await hasWorkspaceFileTrashPayloads(current.path)) {
+          if (expiry) return false;
+          throw new Error(
+            'This project still contains items in file Trash. Restore the project to recover those items.'
+          );
+        }
+        const directory = await managedWorkspaceDirectory(managedRootDir, current);
+        try {
+          await assertProjectTrashAllowed(db, current.id, current.path);
+        } catch (error) {
+          if (expiry && error instanceof Error && error.message.startsWith('SAVED_ENTITY_CONTENT:'))
+            return false;
+          throw error;
+        }
+        if (directory) await rm(directory, { recursive: true, force: false });
 
-      const deleted = db
-        .prepare(
-          `DELETE FROM workspaces
+        const deleted = db
+          .prepare(
+            `DELETE FROM workspaces
          WHERE id = ?
            AND repo_uuid = ?
            AND path = ?
            AND trashed_at = ?`
-        )
-        .run(current.id, current.repo_uuid, current.path, current.trashed_at);
-      if (deleted.changes !== 1) {
-        throw new Error('[trash] workspace lifecycle changed during permanent deletion');
+          )
+          .run(current.id, current.repo_uuid, current.path, current.trashed_at);
+        if (deleted.changes !== 1) {
+          throw new Error('[trash] workspace lifecycle changed during permanent deletion');
+        }
+        return true;
+      } finally {
+        releaseDatabase();
       }
-      return true;
-    } finally {
-      releaseDatabase();
-    }
+    };
+    return options.withCleanPaths ? await options.withCleanPaths([row.path], run) : await run();
   } finally {
     releaseMutation();
   }

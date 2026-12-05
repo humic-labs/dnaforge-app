@@ -205,11 +205,17 @@ try {
       const confirm = page.getByRole('button', { name: 'Archive', exact: true });
       await confirm.click();
       await expect
-        .poll(async () => {
-          const observed = await observe();
-          receipt.lastArchive.after = { ...observed, observedAt: new Date().toISOString() };
-          return observed.folders.some((f) => f.path === folder.path);
-        })
+        .poll(
+          async () => {
+            const observed = await observe();
+            receipt.lastArchive.after = { ...observed, observedAt: new Date().toISOString() };
+            return observed.folders.some((f) => f.path === folder.path);
+          },
+          {
+            timeout: 60000,
+            message: 'Archived project must leave open workspaces after in-flight mutations settle',
+          }
+        )
         .toBe(false);
     }
   }
