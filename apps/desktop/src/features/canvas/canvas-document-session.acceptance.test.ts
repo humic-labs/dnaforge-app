@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratePersistedCanvasState, partializeCanvasState, useCanvasStore } from './store';
 import { resolveTabEditor } from './tab-editor';
-import { projectTabStripTab } from './tab-menu-presentation';
+import { projectTabStripTab, resolveTabWorkspacePath } from './tab-menu-presentation';
+import { trackViewFixture } from '../../shared/track-view-fixture';
 import { saveTargetForTab } from './artifact-document-lifecycle';
 import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import type { Tab, TabType } from './types';
@@ -155,6 +156,60 @@ describe('canvas document session acceptance', () => {
     expect(saveTargetForTab(tab)).toEqual({ kind: 'tab', tabId: tab.id });
     expect(projectTabStripTab(tab).isIndexedSequence).toBe(true);
     expect(tab.sequenceDocument).toEqual(catalog);
+  });
+
+  it('keeps a linked source tab across a saved-view restore and reveals its own file', async () => {
+    const store = useCanvasStore.getState();
+    const source = {
+      kind: 'managed-sequence',
+      packageRoot: '/workspace/read.seq',
+      packageId: 'read-1',
+    } as const;
+    const id = store.openTab('main', {
+      type: 'sequence',
+      entityId: source.packageId,
+      sequenceDocument: source,
+      label: 'Read 1',
+    });
+    const saved = {
+      document: trackViewFixture(),
+      path: '/workspace/layout.json',
+      revision: 'revision',
+    };
+    store.retargetTab(
+      'main',
+      id,
+      {
+        type: 'sequence',
+        sequenceDocument: {
+          kind: 'indexed-sequence',
+          documentId: saved.document.reference.assemblyId,
+        },
+      },
+      {
+        label: saved.document.name,
+        trackView: saved,
+        trackViewSourceTab: { document: source, label: 'Read 1', indexed: false },
+      }
+    );
+    const serialized = JSON.stringify(partializeCanvasState(useCanvasStore.getState()));
+    const restored = migratePersistedCanvasState(JSON.parse(serialized), 7);
+    useCanvasStore.setState({ panels: restored.panels });
+    const tab = restored.panels.main.tabs[0];
+    expect(projectTabStripTab(tab)).toMatchObject({
+      label: 'Read 1',
+      iconContext: { kind: 'sequence' },
+      isIndexedSequence: false,
+    });
+    expect(tab.trackView?.path).toBe(saved.path);
+    expect(await resolveTabWorkspacePath('main', id)).toBe(source.packageRoot);
+    expect(saveTargetForTab(tab)).toEqual({ kind: 'tab', tabId: id });
+    expect(
+      projectTabStripTab({ ...tab, trackViewSourceTab: undefined, label: 'stale' })
+    ).toMatchObject({
+      label: saved.document.name,
+      iconContext: { kind: 'track-view' },
+    });
   });
 
   it('changes identity only through an explicit complete identity command', () => {

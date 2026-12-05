@@ -1,6 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { validateTrackViewDocument, type SavedTrackView } from '../../shared/track-view';
+import {
+  requireResolvedTrackView,
+  validateTrackViewDocument,
+  type SavedTrackView,
+} from '../../shared/track-view';
 import { trackViewFixture } from '../../shared/track-view-fixture';
 import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { useCanvasStore } from '../canvas/store';
@@ -113,6 +117,40 @@ describe('reopening the active tab after restart', () => {
       expect(commitGuard()).toBe(false);
     }
   );
+
+  it('keeps a verified live reference visible during a saved layout switch', async () => {
+    const { tab, saved } = restore('sequence');
+    const live: SavedTrackView = {
+      ...saved,
+      resolvedReference: {
+        kind: 'project-file',
+        sourcePath: '/retained/reference.gb',
+        binding: {
+          kind: 'project-file',
+          sourceId: saved.document.reference.assemblyId,
+          scope: 'project',
+          sha256: 'a'.repeat(64),
+          extension: '.gb',
+        },
+      },
+    };
+    let reject!: (error: Error) => void;
+    ports.read.mockImplementation(
+      () =>
+        new Promise((_resolve, fail) => {
+          reject = fail;
+        })
+    );
+    const hook = renderHook(({ trackView }) => useRestoredTrackView({ ...tab, trackView }, true), {
+      initialProps: { trackView: saved },
+    });
+    expect(hook.result.current).toBeUndefined();
+    hook.rerender({ trackView: requireResolvedTrackView(live) });
+    expect(hook.result.current).toBe('ready');
+    await waitFor(() => expect(ports.read).toHaveBeenCalled());
+    await act(async () => reject(new Error('Missing reference')));
+    expect(hook.result.current).toBe('Missing reference');
+  });
 
   it('preserves changes made while the saved file is being read', async () => {
     const { tab, saved } = restore('sequence');

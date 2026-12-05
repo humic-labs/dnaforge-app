@@ -152,6 +152,13 @@ export interface SavedViewsOrigin {
 
 export interface Tab {
   savedViewsOrigin?: SavedViewsOrigin;
+  trackViewSourceTab?: {
+    document: SequenceDocumentRef;
+    label: string;
+    indexed: boolean;
+    entityKind?: string;
+    sourceFileName?: string;
+  };
   indexedViewInstanceId?: string;
   initialIndexedLayout?: { captureSession: string } | { sha256: string };
   indexedReferenceRebind?: { savedReferenceId: string; admittedReferenceId: string };

@@ -84,43 +84,43 @@ export function useSequenceViewState(
 
   const mapViewRef = useRef({ viewState, readCameraZoom });
   mapViewRef.current = { viewState, readCameraZoom };
-  const setTabViewStateRef = useRef(setTabViewState);
-  setTabViewStateRef.current = setTabViewState;
-  const documentIdRef = useRef(documentId);
-  documentIdRef.current = documentId;
-
-  const pendingTabRef = useRef<SequenceViewStatePatch>({});
-  const pendingMemoryRef = useRef<SequenceViewStatePatch>({});
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useMemo(
+    () => ({
+      tab: {} as SequenceViewStatePatch,
+      memory: {} as SequenceViewStatePatch,
+      timer: null as ReturnType<typeof setTimeout> | null,
+    }),
+    [documentId]
+  );
 
   const flush = useCallback(() => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
+    if (pending.timer !== null) {
+      clearTimeout(pending.timer);
+      pending.timer = null;
     }
-    const tabPending = pendingTabRef.current;
+    const tabPending = pending.tab;
     if (Object.keys(tabPending).length > 0) {
-      pendingTabRef.current = {};
-      if (hasLiveTabForDocument(documentIdRef.current)) {
-        setTabViewStateRef.current(modelPatchToTabViewState(tabPending));
+      pending.tab = {};
+      if (hasLiveTabForDocument(documentId)) {
+        setTabViewState(modelPatchToTabViewState(tabPending));
       }
     }
-    const memoryPending = pendingMemoryRef.current;
+    const memoryPending = pending.memory;
     if (Object.keys(memoryPending).length > 0) {
-      pendingMemoryRef.current = {};
-      writeSequenceViewMemory(documentIdRef.current, memoryPending);
+      pending.memory = {};
+      writeSequenceViewMemory(documentId, memoryPending);
     }
-  }, []);
+  }, [pending, documentId, setTabViewState]);
 
   const schedule = useCallback(
     (delayMs = PERSIST_DEBOUNCE_MS) => {
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
+      if (pending.timer !== null) clearTimeout(pending.timer);
+      pending.timer = setTimeout(() => {
+        pending.timer = null;
         flush();
       }, delayMs);
     },
-    [flush]
+    [flush, pending]
   );
 
   const patch = useCallback<SequenceViewStatePatchFn>(
@@ -131,22 +131,22 @@ export function useSequenceViewState(
         (gated.rendererVisibility !== undefined || gated.mapPlacement !== undefined)
       ) {
         const { viewState: current, readCameraZoom: readZoom } = mapViewRef.current;
-        gated = rememberMapLayoutZoom({ ...current, ...pendingTabRef.current }, gated, readZoom);
+        gated = rememberMapLayoutZoom({ ...current, ...pending.tab }, gated, readZoom);
       }
       if (Object.keys(gated).length === 0) return;
-      pendingMemoryRef.current = mergeSequenceViewStatePatch(pendingMemoryRef.current, gated);
+      pending.memory = mergeSequenceViewStatePatch(pending.memory, gated);
       if (opts?.debounce) {
-        pendingTabRef.current = mergeSequenceViewStatePatch(pendingTabRef.current, gated);
+        pending.tab = mergeSequenceViewStatePatch(pending.tab, gated);
         schedule(opts.debounceMs);
       } else {
-        const immediate = mergeSequenceViewStatePatch(pendingTabRef.current, gated);
-        pendingTabRef.current = {};
-        setTabViewStateRef.current(modelPatchToTabViewState(immediate));
+        const immediate = mergeSequenceViewStatePatch(pending.tab, gated);
+        pending.tab = {};
+        setTabViewState(modelPatchToTabViewState(immediate));
         schedule();
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [schedule]
+    [schedule, pending, setTabViewState]
   );
 
   useEffect(() => {
@@ -164,7 +164,7 @@ export function useSequenceViewState(
     if (Object.keys(memory).length === 0) return;
     const toSeed = sequenceViewPatchMissingFrom(memory, readModelPatchForDocument(documentId));
     if (Object.keys(toSeed).length > 0) {
-      setTabViewStateRef.current(modelPatchToTabViewState(toSeed));
+      setTabViewState(modelPatchToTabViewState(toSeed));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentId, capabilityCtx]);

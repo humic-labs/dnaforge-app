@@ -726,8 +726,18 @@ function PanelContentInternal({
       case 'sequence':
         debugLog('[PanelContent] Rendering sequence tab with key:', tab.entityId);
         if (tab.sequenceDocument) {
+          const source = tab.trackView?.resolvedReference;
+          const key = JSON.stringify([
+            tab.id,
+            sequenceDocumentKey(tab.sequenceDocument),
+            source?.kind === 'project-file' && [
+              source.sourcePath,
+              source.binding.sha256,
+              source.binding.companion?.sha256,
+            ],
+          ]);
           return (
-            <SequenceErrorBoundary key={tab.entityId} documentLabel={tab.label}>
+            <SequenceErrorBoundary key={key} documentLabel={tab.label}>
               <SequenceDocumentTabContent tab={tab} />
             </SequenceErrorBoundary>
           );

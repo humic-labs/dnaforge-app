@@ -848,7 +848,14 @@ export function SharedSequenceReadViewer({
   const [size, setSize] = useState({ width: 1, height: 1 });
   const [rendererEpoch, setRendererEpoch] = useState(0);
   const [genomeEpoch, setGenomeEpoch] = useState(0);
-  const initialViewportDocumentRef = useRef<string | null>(null);
+  const viewportKey = JSON.stringify([
+    sequence.id,
+    readView?.saved?.workspaceRoot,
+    readView?.saved?.document.id,
+    readView?.saved?.document.viewport.start0,
+    readView?.saved?.document.sequenceView?.presentation?.sequenceViewportCenterBp,
+  ]);
+  const initialViewportKeyRef = useRef<string | null>(null);
   const appliedColumnNavigationRef = useRef<{
     documentId: string;
     requestId: number;
@@ -1047,7 +1054,7 @@ export function SharedSequenceReadViewer({
 
   useLayoutEffect(() => {
     if (!scene || genomeEpoch === 0 || size.width <= 1 || size.height <= 1) return;
-    if (initialViewportDocumentRef.current === sequence.id) return;
+    if (initialViewportKeyRef.current === viewportKey) return;
     const map = mapRef.current;
     if (!map) return;
     const end = Math.max(
@@ -1066,17 +1073,17 @@ export function SharedSequenceReadViewer({
     } finally {
       applyingZoomRef.current = false;
     }
-    initialViewportDocumentRef.current = sequence.id;
+    initialViewportKeyRef.current = viewportKey;
     appliedZoomRef.current = {
       documentId: sequence.id,
       zoomPercent,
       width: size.width,
       genomeEpoch,
     };
-  }, [scene, sequence.id, genomeEpoch, size.width, size.height, zoomPercent, readView?.saved]);
+  }, [scene, sequence.id, genomeEpoch, size.width, size.height, zoomPercent, readView?.saved, viewportKey]);
 
   useLayoutEffect(() => {
-    if (!scene || genomeEpoch === 0 || initialViewportDocumentRef.current !== sequence.id) return;
+    if (!scene || genomeEpoch === 0 || initialViewportKeyRef.current !== viewportKey) return;
     const previous = appliedZoomRef.current;
 
     if (
@@ -1108,7 +1115,7 @@ export function SharedSequenceReadViewer({
       width: size.width,
       genomeEpoch,
     };
-  }, [scene, sequence.id, genomeEpoch, size.width, zoomPercent, observeViewport]);
+  }, [scene, sequence.id, genomeEpoch, size.width, zoomPercent, observeViewport, viewportKey]);
 
   useLayoutEffect(() => {
     if (scrollToPosition == null) {
@@ -1116,7 +1123,7 @@ export function SharedSequenceReadViewer({
       return;
     }
 
-    if (!scene || genomeEpoch === 0 || initialViewportDocumentRef.current !== sequence.id) return;
+    if (!scene || genomeEpoch === 0 || initialViewportKeyRef.current !== viewportKey) return;
     const map = mapRef.current;
     if (!map?.getLinearRenderer()) return;
     const commandId = scrollCommandId ?? null;
@@ -1148,6 +1155,7 @@ export function SharedSequenceReadViewer({
     size.width,
     size.height,
     scrollToPosition,
+    viewportKey,
     scrollCommandId,
     scrollCommandRequestId,
     columnNavigation,

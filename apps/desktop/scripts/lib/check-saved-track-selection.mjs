@@ -5,6 +5,51 @@ import { expect } from '@playwright/test';
 import sharp from 'sharp';
 import { SANGER_FIXTURE_GAP_COLUMN } from './sanger-alignment-fixture.mjs';
 
+export async function checkSavedTrackSwitch(page, name, readCount) {
+  const drawer = page.getByTestId('sequence-saved-track-views').filter({ visible: true });
+  const viewer = page.getByTestId('shared-sequence-read-viewer').filter({ visible: true });
+  const canvas = viewer.locator('canvas[data-sequence-wheel-zoom-target]');
+  await expect(canvas).toBeVisible();
+  const frames = await canvas.evaluateHandle((original) => {
+    const panel = [...document.querySelectorAll('[data-testid="sequence-saved-track-views"]')].find(
+      (node) => node.getBoundingClientRect().width > 0
+    );
+    let interrupted = false;
+    let frame;
+    const observe = () => {
+      interrupted ||=
+        !original.getBoundingClientRect().width || !panel?.getBoundingClientRect().width;
+      frame = requestAnimationFrame(observe);
+    };
+    observe();
+    return {
+      stop() {
+        cancelAnimationFrame(frame);
+        return interrupted;
+      },
+    };
+  });
+  let interrupted;
+  try {
+    await drawer.getByText(name, { exact: true }).click();
+    await expect(drawer.locator('[aria-current=true]')).toContainText(name);
+    await expect(viewer.locator('[data-testid^="track-gutter-row-alignment-query-"]')).toHaveCount(
+      readCount
+    );
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    );
+  } finally {
+    interrupted = await frames.evaluate((capture) => capture.stop());
+    await frames.dispose();
+  }
+  assert.equal(
+    interrupted,
+    false,
+    'Switching layouts for one reference must keep its canvas and sidebar visible.'
+  );
+}
+
 export async function checkSavedTrackSelection(page, out) {
   await mkdir(out, { recursive: true });
   const viewer = page.getByTestId('shared-sequence-read-viewer').filter({ visible: true });

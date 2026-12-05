@@ -308,7 +308,13 @@ describe('sidebar Track View navigation', () => {
       'main',
       origin.id,
       expect.anything(),
-      expect.objectContaining({ trackView: saved })
+      expect.objectContaining({
+        trackView: saved,
+        trackViewSourceTab: expect.objectContaining({
+          document: origin.sequenceDocument,
+          label: origin.label,
+        }),
+      })
     );
     expect(other.isDirty).toBe(true);
     expect(mocks.focus).not.toHaveBeenCalled();

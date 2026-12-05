@@ -55,3 +55,75 @@ it('requires an indexed source before mounting the indexed renderer', () => {
     })
   );
 });
+
+it('retains an indexed renderer across layouts only for the same tab and verified source revision', () => {
+  const { sequenceView: _unused, ...document } = trackViewFixture();
+  const entry = {
+    id: 'assembly',
+    name: 'Example',
+    organism: '',
+    description: '',
+    members: [],
+    assetCacheKey: 'assembly-cache',
+    referenceIdentity: { sequenceIdentity: 'sequence-a', annotationIdentity: 'annotation-a' },
+    portableView: { generationRoot: '/data/v1', bundleFingerprint: 'bundle-a', trackTypes: [] },
+  };
+  const first: IndexedViewerTab = {
+    type: 'sequence',
+    id: 'tab',
+    entityId: 'view-a',
+    label: 'A',
+    indexedGenome: { sourcePath: '/project/chrom.gff3.gz', sourceExt: 'gff3.gz', chrom: 'chr1' },
+    trackView: {
+      document,
+      path: '/project/a',
+      revision: 'a',
+      resolvedReference: { kind: 'prepared-assembly', entry },
+    },
+  };
+  const other = {
+    ...first,
+    entityId: 'view-b',
+    trackView: { ...first.trackView!, path: '/project/b', revision: 'b' },
+  };
+  const key = indexedViewerMountKey(first);
+  expect(indexedViewerMountKey(other)).toBe(key);
+  expect(indexedViewerMountKey({ ...other, id: 'other-tab' })).not.toBe(key);
+  expect(
+    indexedViewerMountKey({
+      ...other,
+      trackView: {
+        ...other.trackView,
+        resolvedReference: {
+          kind: 'prepared-assembly',
+          entry: {
+            ...entry,
+            portableView: { ...entry.portableView, bundleFingerprint: 'bundle-b' },
+          },
+        },
+      },
+    })
+  ).not.toBe(key);
+  const keyForFile = (path: string, companionSha: string) =>
+    indexedViewerMountKey({
+      ...other,
+      trackView: {
+        ...other.trackView,
+        path,
+        resolvedReference: {
+          kind: 'project-file',
+          sourcePath: first.indexedGenome.sourcePath,
+          binding: {
+            kind: 'project-file',
+            scope: 'project',
+            sourceId: 'ref',
+            sha256: 'gff-digest',
+            extension: '.gff3.gz',
+            companion: { sha256: companionSha, extension: '.fa' },
+          },
+        },
+      },
+    });
+  expect(keyForFile('/a', 'fasta-a')).toBe(keyForFile('/b', 'fasta-a'));
+  expect(keyForFile('/a', 'fasta-a')).not.toBe(keyForFile('/a', 'fasta-b'));
+});

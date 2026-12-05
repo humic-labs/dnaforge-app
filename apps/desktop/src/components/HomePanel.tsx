@@ -246,20 +246,23 @@ export function HomePanel({
                     Open tabs
                   </h2>
                   <div className="flex flex-1 min-h-0 flex-col gap-1 overflow-y-auto pr-1">
-                    {openTabs.map(({ panelId, tab }) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => handleOpenTab(panelId, tab.id)}
-                        className={`${INTERACTION_CLASS} flex min-w-0 items-center gap-3 rounded px-3 py-2 text-left text-sm`}
-                        data-testid={`home-open-tab-${tab.id}`}
-                      >
-                        {getTabIconForTab(projectTabStripTab(tab))}
-                        <span className="min-w-0 flex-1 truncate font-medium text-fg">
-                          {tab.label}
-                        </span>
-                      </button>
-                    ))}
+                    {openTabs.map(({ panelId, tab }) => {
+                      const presentation = projectTabStripTab(tab);
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => handleOpenTab(panelId, tab.id)}
+                          className={`${INTERACTION_CLASS} flex min-w-0 items-center gap-3 rounded px-3 py-2 text-left text-sm`}
+                          data-testid={`home-open-tab-${tab.id}`}
+                        >
+                          {getTabIconForTab(presentation)}
+                          <span className="min-w-0 flex-1 truncate font-medium text-fg">
+                            {presentation.label}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

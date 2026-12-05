@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
 import { automationUserDataPath } from '../src/main/automation-profile.cjs';
 import { checkSangerAlignmentPan } from './check-sanger-alignment-pan.mjs';
-import { checkSavedTrackSelection } from './lib/check-saved-track-selection.mjs';
+import { checkSavedTrackSelection, checkSavedTrackSwitch } from './lib/check-saved-track-selection.mjs';
 import { createSavedSangerFixture } from './lib/sanger-alignment-fixture.mjs';
 import { watchTrackReload } from './lib/track-reload-observer.mjs';
 import { reloadNativePage } from './lib/native-journey-readiness.mjs';
@@ -135,6 +135,11 @@ try {
   const alignmentPath = await createSavedSangerFixture(page, workspace);
   await checkSangerAlignmentPan(page, alignmentPath, join(stage, 'sanger-pan'));
   await checkSavedTrackSelection(page, join(stage, 'track-selection'));
+  const drawer = page.getByTestId('sequence-saved-track-views').filter({ visible: true });
+  if (!(await drawer.isVisible()))
+    await page.getByTestId('toolbar-saved-track-views').filter({ visible: true }).click();
+  await checkSavedTrackSwitch(page, 'Forward read only', 1);
+  await checkSavedTrackSwitch(page, 'Gapped Sanger pan', 2);
   receipt.workspace = workspace;
   receipt.saved = saved;
   assert.deepEqual(receipt.pageErrors, []);

@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { useState } from 'react';
+import { trackViewFixture } from '../../../shared/track-view-fixture';
+import type { SequenceReadView } from '../sequence-track-view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { annotatedSequenceToParsedPlasmid } from '../adapters';
 import { SharedSequenceReadViewer } from './SharedSequenceReadViewer';
@@ -7,6 +9,8 @@ import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 
 const native = vi.hoisted(() => ({
   range: null as [number, number] | null,
+  setViewport: vi.fn(),
+  ready: () => {},
   drag: (_start: number, _end: number) => {},
 }));
 
@@ -24,6 +28,8 @@ vi.mock('./IndexedGenomeTileNativeMap', async (importOriginal) => {
     getLaneScreenSnapshot: () => ({ trackScreenBounds: { read: { topPx: 80, bottomPx: 140 } } }),
   };
   const handle = {
+    setViewport: native.setViewport,
+    subscribeToPresentedFrames: () => () => {},
     getLinearRenderer: () => renderer,
     requestRender() {},
     setSelectionRow() {},
@@ -39,10 +45,14 @@ vi.mock('./IndexedGenomeTileNativeMap', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('./IndexedGenomeTileNativeMap')>()),
     IndexedGenomeTileNativeMap: forwardRef(function Map(
-      props: { onSelectionChange(start: number, end: number): void },
+      props: {
+        onSelectionChange(start: number, end: number): void;
+        onRendererGenomeCommit(epoch: number): void;
+      },
       ref
     ) {
       useImperativeHandle(ref, () => handle, []);
+      native.ready = () => props.onRendererGenomeCommit(1);
       native.drag = (start, end) => {
         native.range = [Math.min(start, end), Math.max(start, end)];
         props.onSelectionChange(...native.range);
@@ -71,7 +81,13 @@ const lanes = [
     alignedQuery: alignment.alignedQuery,
   },
 ];
-function Viewer({ externalControls = false }: { externalControls?: boolean }) {
+function Viewer({
+  externalControls = false,
+  view,
+}: {
+  externalControls?: boolean;
+  view?: SequenceReadView;
+}) {
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   return (
     <>
@@ -82,6 +98,7 @@ function Viewer({ externalControls = false }: { externalControls?: boolean }) {
         </>
       )}
       <SharedSequenceReadViewer
+        readView={view}
         sequence={sequence}
         plasmid={plasmid}
         alignmentLanes={lanes}
@@ -173,4 +190,32 @@ it('releases a gap-only pick after an external selection takes ownership', () =>
   fireEvent.click(ui.getByRole('button', { name: 'Clear range' }));
   expect(native.range).toBeNull();
   expect(viewer.dataset.selectionTarget).toBeUndefined();
+});
+
+it('restores each saved layout viewport when the canvas stays on the same reference', () => {
+  const view = (id: string, start0: number): SequenceReadView => ({
+    referenceId: sequence.id,
+    stack: [],
+    tabId: 'tab',
+    saved: {
+      document: { ...trackViewFixture(id), viewport: { start0, end0: start0 + 30 } },
+      path: '/project/' + id,
+      revision: 'revision',
+    },
+  });
+  const bounds = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(0, 0, 480, 240));
+  try {
+    const a = view('layout-a', 20);
+    const ui = render(<Viewer view={a} />);
+    act(() => native.ready());
+    expect(native.setViewport).toHaveBeenLastCalledWith(expect.objectContaining({ start: 20 }));
+    const canvas = ui.getByTestId('map');
+    ui.rerender(<Viewer view={view('layout-b', 150)} />);
+    expect(ui.getByTestId('map')).toBe(canvas);
+    expect(native.setViewport).toHaveBeenLastCalledWith(expect.objectContaining({ start: 150 }));
+  } finally {
+    bounds.mockRestore();
+  }
 });

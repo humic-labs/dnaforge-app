@@ -944,6 +944,12 @@ export type ResolvedSavedTrackView = SavedTrackView & {
   resolvedReference: NonNullable<SavedTrackView['resolvedReference']>;
 };
 
+const resolvedTrackViews = new WeakSet<SavedTrackView>();
+
+export function isResolvedTrackView(saved: SavedTrackView): saved is ResolvedSavedTrackView {
+  return resolvedTrackViews.has(saved);
+}
+
 export function requireResolvedTrackView(saved: SavedTrackView): ResolvedSavedTrackView {
   const source = saved.resolvedReference;
   if (!source || saved.referenceProblem)
@@ -962,6 +968,7 @@ export function requireResolvedTrackView(saved: SavedTrackView): ResolvedSavedTr
       (document.reference.sequenceIdentity ?? savedReferenceContentIdentity(document.reference,source.entry.referenceVersionHistory)?.sequenceIdentity)) {
     throw new Error('The verified assembly does not belong to this saved view.');
   }
+  resolvedTrackViews.add(saved);
   return saved as ResolvedSavedTrackView;
 }
 

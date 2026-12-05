@@ -204,6 +204,10 @@ function retargetTabDocument(tab: Tab, identity: CanvasTabIdentity, updates: Tab
         ? tab.assemblyEditDesignId
         : undefined,
     ...updates,
+    trackViewSourceTab:
+      trackView && identity.type === 'sequence'
+        ? (updates.trackViewSourceTab ?? tab.trackViewSourceTab)
+        : undefined,
   };
   assertKnownTabType(next);
   assertLogicalSequenceTab(next);

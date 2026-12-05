@@ -10,6 +10,8 @@ import type { IndexedGenomeReferenceState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
 import { presentDocument } from '../canvas/present-document';
 import { isTabDirty } from '../canvas/artifact-document-lifecycle';
+import { classifyTabSession } from '../canvas/tab-document-session';
+import type { Tab } from '../canvas/types';
 import { useCanvasStore } from '../canvas/store';
 import { trackViewMatchesSavedConfiguration } from './track-view-configuration';
 import { platform } from '../../platform';
@@ -30,6 +32,7 @@ interface OpenTrackViewOptions {
   intoTabId?: string;
   commitGuard?: () => boolean;
   replacingView?: boolean;
+  trackViewSourceTab?: Tab['trackViewSourceTab'];
   expectedDocumentId?: string;
 }
 
@@ -158,7 +161,19 @@ export function beginTrackViewNavigation(tabId: string) {
           );
         canReplaceDirtyLayout = () => control?.inspect().revision === copiedFromRevision;
       }
+      const source = classifyTabSession(origin);
+      const trackViewSourceTab =
+        !origin.trackView && source.kind === 'sequence' && source.document
+          ? {
+              document: source.document,
+              label: origin.quickLookSource?.sourceFileName ?? origin.label,
+              indexed: source.editor === 'indexed',
+              entityKind: origin.entityKind,
+              sourceFileName: origin.sourceFileName,
+            }
+          : origin.trackViewSourceTab;
       return await openSavedTrackView(saved, {
+        trackViewSourceTab,
         intoTabId: tabId,
         commitGuard: guard,
         replacingView: true,
@@ -247,6 +262,7 @@ async function mountResolvedTrackView(
     const store = useCanvasStore.getState();
     const identity = { type: 'sequence', sequenceDocument: sequenceView.reference } as const;
     const updates = {
+      ...(options.trackViewSourceTab && { trackViewSourceTab: options.trackViewSourceTab }),
       label: saved.document.name,
       trackView: saved,
       loadStatus: 'loaded',
@@ -285,6 +301,7 @@ async function mountResolvedTrackView(
     const document = indexedPresentation(saved.document);
     const { chrom } = document.reference.chromosomes[0];
     const updates = {
+      ...(options.trackViewSourceTab && { trackViewSourceTab: options.trackViewSourceTab }),
       label: document.name,
       trackView: saved,
       openingTrackViewPath: undefined,
@@ -360,6 +377,7 @@ async function mountResolvedTrackView(
     intoTabId: options.intoTabId,
     commitGuard: () => !options.signal?.aborted && options.commitGuard?.() !== false,
     savedView: saved,
+    trackViewSourceTab: options.trackViewSourceTab,
     replacingView: options.replacingView,
     viewEntity: { id: savedSequenceViewTabId(saved), name: document.name },
     initialAnnotationMapperPolicy: document.annotation.policy,

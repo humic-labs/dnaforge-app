@@ -46,6 +46,7 @@ import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identit
 
 export interface OpenAssemblyOptions {
   savedView?: ResolvedSavedTrackView;
+  trackViewSourceTab?: import('../canvas/types').Tab['trackViewSourceTab'];
   indexedReferenceRebind?: import('../canvas/types').Tab['indexedReferenceRebind'];
   placement?: OpenStrategy;
   intoTabId?: string;
@@ -425,6 +426,9 @@ function mountOpenAssemblyTab(args: {
             initialIndexedLayout: initialIndexedLayoutCapture,
           }),
         openingTrackViewPath: undefined,
+        ...(args.options.trackViewSourceTab && {
+          trackViewSourceTab: args.options.trackViewSourceTab,
+        }),
         ...(args.options.savedView && {
           trackView: args.options.savedView,
           isDirty: false,

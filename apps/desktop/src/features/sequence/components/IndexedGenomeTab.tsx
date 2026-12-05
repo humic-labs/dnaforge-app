@@ -1117,11 +1117,12 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     }),
     [sourceCtimeMs, sourceMtimeMs]
   );
-  const retainedFile = indexedState?.fileReference;
+  const retainedFile = Boolean(indexedState?.fileReference);
+  const retainedFileProject = indexedState?.fileReference?.project;
   const workspaceRoot = useMemo(
     () =>
       retainedFile
-        ? (retainedFile.project ?? null)
+        ? (retainedFileProject ?? null)
         : (indexedState?.workspaceRoot ??
           pickIndexedGenomeWorkspaceRoot(
             genomeOpenSourcePath,
@@ -1132,6 +1133,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       genomeOpenSourcePath,
       indexedState?.workspaceRoot,
       retainedFile,
+      retainedFileProject,
       workspace.path,
       workspaceFolders,
     ]

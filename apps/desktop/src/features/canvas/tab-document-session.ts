@@ -64,10 +64,23 @@ export function isIndexedViewerTab(tab: Tab): tab is IndexedViewerTab {
 }
 
 export function indexedViewerMountKey(tab: IndexedViewerTab): string {
+  const source = tab.trackView?.resolvedReference;
+  const entry = source?.kind === 'prepared-assembly' ? source.entry : undefined;
+  const binding =
+    source?.kind === 'project-file' ? source.binding : tab.trackView?.document.referenceBinding;
   return JSON.stringify([
     tab.id,
-    tab.entityId,
     tab.indexedGenome.assembly?.assemblyId ?? tab.indexedGenome.sourcePath,
-    tab.trackView?.path,
+    entry
+      ? [
+          entry.assetCacheKey,
+          entry.referenceIdentity?.sequenceIdentity,
+          entry.referenceIdentity?.annotationIdentity,
+          entry.portableView?.generationRoot,
+          entry.portableView?.bundleFingerprint,
+        ]
+      : binding?.kind === 'project-file'
+        ? [binding.scope, binding.sourceId, binding.sha256, binding.companion?.sha256]
+        : (tab.indexedGenome.assemblyPortableBundleFingerprint ?? tab.entityId),
   ]);
 }

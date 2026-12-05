@@ -38,11 +38,10 @@ export const TabBar = React.memo(function TabBar({
 }: TabBarProps) {
   useSequenceStore((state) =>
     tabs
-      .map((tab) =>
-        tab.sequenceDocument
-          ? (state.sequences[sequenceDocumentKey(tab.sequenceDocument)]?.molecule ?? '')
-          : ''
-      )
+      .map((tab) => {
+        const source = tab.trackViewSourceTab?.document ?? tab.sequenceDocument;
+        return source ? (state.sequences[sequenceDocumentKey(source)]?.molecule ?? '') : '';
+      })
       .join('|')
   );
   const [contextMenu, setContextMenu] = useState<{

@@ -260,6 +260,18 @@ describe('useSequenceViewState — patch (immediate fields)', () => {
 });
 
 describe('useSequenceViewState — patch (debounced viewport) + flush', () => {
+  it('flushes pending camera changes to the outgoing view when the mounted viewer switches', () => {
+    openSequenceTab('layout-a');
+    openSequenceTab('layout-b');
+    const hook = renderHook((id) => useSequenceViewState(id), { initialProps: 'layout-a' });
+    act(() => hook.result.current[1]({ zoom: 57 }, { debounce: true }));
+    hook.rerender('layout-b');
+    expect(readSequenceViewMemory('layout-a').zoom).toBe(57);
+    expect(readSequenceViewMemory('layout-b').zoom).toBeUndefined();
+    expect(hook.result.current[0].zoom).toBe(100);
+    hook.unmount();
+  });
+
   it('coalesces debounced viewport writes to the tab store', () => {
     vi.useFakeTimers();
     const path = 'sequence-document-scroll';

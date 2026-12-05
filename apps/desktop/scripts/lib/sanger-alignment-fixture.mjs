@@ -63,7 +63,7 @@ export async function createSavedSangerFixture(page, workspace) {
       const { stateToSidecar, serializeSidecar } =
         await import('/src/features/alignment-manager/store/sidecar.ts');
       const { platform } = await import('/src/platform/index.ts');
-      const { saveCurrentSequenceTrackView } =
+      const { saveCurrentSequenceTrackView, editSavedTrackInstance } =
         await import('/src/features/sequence/sequence-track-view.ts');
       const sessionId = crypto.randomUUID(),
         time = new Date().toISOString();
@@ -108,15 +108,20 @@ export async function createSavedSangerFixture(page, workspace) {
         hash
       );
       useSequenceStore.getState().setSequence(documentId, product.sequence);
-      const saved = await saveCurrentSequenceTrackView({
-        name: 'Gapped Sanger pan',
+      const options = {
         reference: { kind: 'catalog-sequence', entityId: documentId },
         referenceName: 'Pan reference',
         length: reference.length,
         workspaceRoot: workspace,
         sessionId,
         inputSequenceIds: [],
-      });
+      };
+      const saved = await saveCurrentSequenceTrackView({ ...options, name: 'Gapped Sanger pan' });
+      const reduced = await saveCurrentSequenceTrackView({ ...options, name: 'Forward read only' });
+      const stack = reduced.document.state.stack;
+      const reverse = stack.find((row) => row.kind === 'sanger' && row.sourceId === tracks[1].id);
+      if (!reverse) throw Error('Missing reverse fixture track');
+      await editSavedTrackInstance(reduced, stack, { type: 'remove', id: reverse.id });
       return saved.path;
     },
     {

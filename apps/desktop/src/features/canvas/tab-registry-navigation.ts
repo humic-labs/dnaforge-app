@@ -18,9 +18,10 @@ export function tabRegistryReference(tab: Tab | undefined): EntityRegistryRefere
     tab.sourceFileView
   )
     return null;
-  if (tab.trackView) return { kind: 'entity', entityId: tab.trackView.document.id };
+  if (tab.trackView && !tab.trackViewSourceTab)
+    return { kind: 'entity', entityId: tab.trackView.document.id };
   if (tab.type === 'sequence') {
-    const document = tab.sequenceDocument;
+    const document = tab.trackViewSourceTab?.document ?? tab.sequenceDocument;
     if (document?.kind === 'import-source-sequence') return null;
     if (document?.kind === 'managed-sequence')
       return { kind: 'entity', entityId: document.packageId };
@@ -132,7 +133,11 @@ export function useTabRegistryNavigation(panelId: string, tabId: string) {
       if (!resolved || !tab) return;
       const store = useCanvasStore.getState();
       store.setActiveTab(panelId, tabId);
-      if (tab.type === 'sequence' && tab.sequenceDocument?.kind === 'managed-sequence')
+      if (
+        tab.type === 'sequence' &&
+        !tab.trackView &&
+        tab.sequenceDocument?.kind === 'managed-sequence'
+      )
         requestManagedSequenceMetadata(tab.sequenceDocument.packageId);
       else
         store.setTabViewState(panelId, tabId, {

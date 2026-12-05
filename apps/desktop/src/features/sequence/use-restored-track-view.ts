@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { requireResolvedTrackView } from '../../shared/track-view';
+import { isResolvedTrackView, requireResolvedTrackView } from '../../shared/track-view';
 import { platform } from '../../platform';
 import { useToastStore } from '../../stores/toast-store';
 import { toUserMessage } from '@waypoint/user-messages';
@@ -96,5 +96,6 @@ export function useRestoredTrackView(tab: Tab | null | undefined, active: boolea
       current = false;
     };
   }, [active, tabId, saved, dirty]);
-  return checked?.saved === saved ? checked?.result : undefined;
+  if (checked?.saved === saved) return checked?.result;
+  return saved && isResolvedTrackView(saved) ? 'ready' : undefined;
 }
