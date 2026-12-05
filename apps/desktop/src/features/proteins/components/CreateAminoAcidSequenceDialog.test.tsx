@@ -34,6 +34,19 @@ beforeEach(() => {
   );
 });
 
+function renderPendingSequenceDialog(
+  onConfirm: React.ComponentProps<typeof CreateAminoAcidSequenceDialog>['onConfirm']
+) {
+  return render(
+    <CreateAminoAcidSequenceDialog
+      pending={PENDING}
+      onCancel={vi.fn()}
+      onConfirm={onConfirm}
+      roots={ROOTS}
+    />
+  );
+}
+
 describe('CreateAminoAcidSequenceDialog — save-location picker ', () => {
   it('renders nothing when pending is null', () => {
     render(
@@ -115,14 +128,7 @@ describe('CreateAminoAcidSequenceDialog — save-location picker ', () => {
 
   it('selecting a folder updates the destination preview AND is passed to onConfirm', async () => {
     const onConfirm = vi.fn();
-    render(
-      <CreateAminoAcidSequenceDialog
-        pending={PENDING}
-        onCancel={vi.fn()}
-        onConfirm={onConfirm}
-        roots={ROOTS}
-      />
-    );
+    renderPendingSequenceDialog(onConfirm);
 
     fireEvent.click(screen.getByTestId('protein-picker-folder-/ws'));
 
@@ -138,14 +144,7 @@ describe('CreateAminoAcidSequenceDialog — save-location picker ', () => {
 
   it('confirms with the SOURCE-FILE-FOLDER default and the original workspaceRoot when the user never touches the picker', async () => {
     const onConfirm = vi.fn();
-    render(
-      <CreateAminoAcidSequenceDialog
-        pending={PENDING}
-        onCancel={vi.fn()}
-        onConfirm={onConfirm}
-        roots={ROOTS}
-      />
-    );
+    renderPendingSequenceDialog(onConfirm);
     await waitFor(() => expect(recordProteinsMock.previewProteinArtifactPath).toHaveBeenCalled());
     fireEvent.click(screen.getByTestId('create-amino-acid-sequence-confirm'));
     expect(onConfirm).toHaveBeenCalledWith('mioC CDS', '/ws/sequences', '/ws');
@@ -235,14 +234,7 @@ describe('CreateAminoAcidSequenceDialog — save-location picker ', () => {
 
   it('disables Confirm when the name is emptied or whitespace-only', async () => {
     const onConfirm = vi.fn();
-    render(
-      <CreateAminoAcidSequenceDialog
-        pending={PENDING}
-        onCancel={vi.fn()}
-        onConfirm={onConfirm}
-        roots={ROOTS}
-      />
-    );
+    renderPendingSequenceDialog(onConfirm);
     await waitFor(() => expect(recordProteinsMock.previewProteinArtifactPath).toHaveBeenCalled());
     expect(screen.getByTestId('create-amino-acid-sequence-confirm')).not.toBeDisabled();
 

@@ -82,6 +82,19 @@ vi.mock('../store', () => ({
   },
 }));
 
+function renderCleanNotebookWatcher(
+  onReload: Parameters<typeof useNotebookFileWatcher>[0]['onReload']
+) {
+  return renderHook(() =>
+    useNotebookFileWatcher({
+      pageId: 'page-1',
+      workspaceRoot: '/workspace',
+      isDirty: false,
+      onReload,
+    })
+  );
+}
+
 describe('useNotebookFileWatcher', () => {
   beforeEach(() => {
     __resetReferenceGenerationForTests();
@@ -152,14 +165,7 @@ describe('useNotebookFileWatcher', () => {
   it('reinstalls a failed native watch before Retry reports the notebook current', async () => {
     watchFile.mockRejectedValueOnce(new Error('Native watch registration failed'));
     const onReload = vi.fn();
-    const { result } = renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    const { result } = renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(result.current.state).toBe('reload-unavailable'));
     act(() => result.current.retryExternalReload());
     await waitFor(() => expect(result.current.state).toBe('current'));
@@ -177,14 +183,7 @@ describe('useNotebookFileWatcher', () => {
     });
     const onReload = vi.fn();
 
-    renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(getCurrentCatalogFileForEntity).toHaveBeenCalledOnce());
     expect(onReload).not.toHaveBeenCalled();
 
@@ -217,14 +216,7 @@ describe('useNotebookFileWatcher', () => {
 
   it('reloads a clean notebook from canonical Markdown', async () => {
     const onReload = vi.fn();
-    renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
     upsertPageFromArtifact.mockClear();
     onReload.mockClear();
@@ -263,14 +255,7 @@ describe('useNotebookFileWatcher', () => {
       })
     );
     const onReload = vi.fn();
-    const { result } = renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    const { result } = renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(result.current.showExternalChangeToast).toBe(true));
     expect(result.current.showExternalReloadError).toBe(false);
     expect(upsertPageFromArtifact).not.toHaveBeenCalled();
@@ -341,14 +326,7 @@ describe('useNotebookFileWatcher', () => {
       .mockResolvedValue(resolvedNotebook('external markdown', 'external markdown'));
     const onReload = vi.fn();
 
-    renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(resolveArtifactFile).toHaveBeenCalledOnce());
 
     markdown = 'external markdown';
@@ -482,14 +460,7 @@ describe('useNotebookFileWatcher', () => {
 
   it('does not report a newer read failure recovered when an earlier reload completes', async () => {
     const onReload = vi.fn();
-    const { result } = renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    const { result } = renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
     markdown = 'first unreadable revision';
     resolveArtifactFile.mockRejectedValueOnce(new Error('first source failure'));
@@ -595,14 +566,7 @@ describe('useNotebookFileWatcher', () => {
       return resolvedNotebook('original markdown', 'original markdown');
     });
     const onReload = vi.fn();
-    const { unmount } = renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    const { unmount } = renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(resolveArtifactFile).toHaveBeenCalledOnce());
     unmount();
     await act(async () => {
@@ -649,14 +613,7 @@ describe('useNotebookFileWatcher', () => {
     'ignores a %s file read from the previous notebook binding',
     async (outcome) => {
       const onReload = vi.fn();
-      const { result } = renderHook(() =>
-        useNotebookFileWatcher({
-          pageId: 'page-1',
-          workspaceRoot: '/workspace',
-          isDirty: false,
-          onReload,
-        })
-      );
+      const { result } = renderCleanNotebookWatcher(onReload);
       await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
       readTextFile.mockClear();
       const pending = Promise.withResolvers<string>();
@@ -695,14 +652,7 @@ describe('useNotebookFileWatcher', () => {
 
   it('keeps a superseded outside-edit read failure from displacing the reconciled notebook', async () => {
     const onReload = vi.fn();
-    const { result } = renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    const { result } = renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
     const retired = Promise.withResolvers<string>();
     readTextFile.mockReturnValueOnce(retired.promise);
@@ -731,14 +681,7 @@ describe('useNotebookFileWatcher', () => {
 
   it('does not reread the notebook on a reconcile without a pending outside-edit check', async () => {
     const onReload = vi.fn();
-    renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
     readTextFile.mockClear();
     getCurrentCatalogFileForEntity.mockClear();
@@ -820,14 +763,7 @@ describe('useNotebookFileWatcher', () => {
 
   it('retains unreadable-file recovery when a delayed save conflict arrives', async () => {
     const onReload = vi.fn();
-    const { result } = renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    const { result } = renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
     onReload.mockClear();
     markdown = 'unreadable external revision';
@@ -847,14 +783,7 @@ describe('useNotebookFileWatcher', () => {
 
   it('keeps the editor intact and exposes a retry when changed Markdown is invalid', async () => {
     const onReload = vi.fn();
-    const { result } = renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    const { result } = renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
     onReload.mockClear();
     upsertPageFromArtifact.mockClear();
@@ -915,14 +844,7 @@ describe('useNotebookFileWatcher', () => {
 
   it('does not tear down or re-upsert an open notebook when an unrelated workspace file changes', async () => {
     const onReload = vi.fn();
-    renderHook(() =>
-      useNotebookFileWatcher({
-        pageId: 'page-1',
-        workspaceRoot: '/workspace',
-        isDirty: false,
-        onReload,
-      })
-    );
+    renderCleanNotebookWatcher(onReload);
     await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
     expect(watchFile).toHaveBeenCalledOnce();
     upsertPageFromArtifact.mockClear();

@@ -11,6 +11,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function renderDraggableHandle(handle: JunctionFieldHandle) {
+  return render(
+    <JunctionHandleOverlay
+      handles={[handle]}
+      pxPerBase={10}
+      scrollLeft={0}
+      height={100}
+      onPreview={vi.fn()}
+      onCommit={vi.fn()}
+      onLivePreview={vi.fn()}
+      onLivePreviewEnd={vi.fn()}
+    />
+  );
+}
+
 describe('JunctionHandleOverlay', () => {
   it('keeps drag local and commits the final field value', async () => {
     const preview = vi.fn();
@@ -310,18 +325,7 @@ describe('JunctionHandleOverlay', () => {
       height: 12,
     });
 
-    render(
-      <JunctionHandleOverlay
-        handles={[handle]}
-        pxPerBase={10}
-        scrollLeft={0}
-        height={100}
-        onPreview={vi.fn()}
-        onCommit={vi.fn()}
-        onLivePreview={vi.fn()}
-        onLivePreviewEnd={vi.fn()}
-      />
-    );
+    renderDraggableHandle(handle);
 
     const button = screen.getByTestId('junction-field-handle-primerPbs-pbs-end');
     const line = screen.getByTestId('junction-field-handle-line-primerPbs-pbs-end');
@@ -375,18 +379,7 @@ describe('JunctionHandleOverlay', () => {
     });
     const handle = fieldHandle({ x: 0, y: 24, height: 12 });
 
-    render(
-      <JunctionHandleOverlay
-        handles={[handle]}
-        pxPerBase={10}
-        scrollLeft={0}
-        height={100}
-        onPreview={vi.fn()}
-        onCommit={vi.fn()}
-        onLivePreview={vi.fn()}
-        onLivePreviewEnd={vi.fn()}
-      />
-    );
+    renderDraggableHandle(handle);
 
     const button = screen.getByTestId('junction-field-handle-primerPbs-pbs-end');
     const line = screen.getByTestId('junction-field-handle-line-primerPbs-pbs-end');
@@ -413,18 +406,7 @@ describe('JunctionHandleOverlay', () => {
       guideStartY: 48,
     });
 
-    render(
-      <JunctionHandleOverlay
-        handles={[handle]}
-        pxPerBase={10}
-        scrollLeft={0}
-        height={100}
-        onPreview={vi.fn()}
-        onCommit={vi.fn()}
-        onLivePreview={vi.fn()}
-        onLivePreviewEnd={vi.fn()}
-      />
-    );
+    renderDraggableHandle(handle);
 
     const button = screen.getByTestId('junction-field-handle-homologyArm-tail-start');
     const line = screen.getByTestId('junction-field-handle-line-homologyArm-tail-start');
@@ -456,18 +438,7 @@ describe('JunctionHandleOverlay', () => {
       disabled: true,
     });
 
-    render(
-      <JunctionHandleOverlay
-        handles={[handle]}
-        pxPerBase={10}
-        scrollLeft={0}
-        height={100}
-        onPreview={vi.fn()}
-        onCommit={vi.fn()}
-        onLivePreview={vi.fn()}
-        onLivePreviewEnd={vi.fn()}
-      />
-    );
+    renderDraggableHandle(handle);
 
     const marker = screen.getByTestId('junction-field-handle-homologyArm-tail-start');
     const line = screen.getByTestId('junction-field-handle-line-homologyArm-tail-start');
@@ -824,18 +795,7 @@ describe('JunctionHandleOverlay', () => {
       visualSpan: { startX: 80, endX: 120 },
     });
 
-    render(
-      <JunctionHandleOverlay
-        handles={[handle]}
-        pxPerBase={10}
-        scrollLeft={0}
-        height={100}
-        onPreview={vi.fn()}
-        onCommit={vi.fn()}
-        onLivePreview={vi.fn()}
-        onLivePreviewEnd={vi.fn()}
-      />
-    );
+    renderDraggableHandle(handle);
 
     const button = screen.getByTestId('junction-field-handle-goldenGateOverhang-boundary');
     const span = screen.getByTestId('junction-field-handle-span-goldenGateOverhang-boundary');

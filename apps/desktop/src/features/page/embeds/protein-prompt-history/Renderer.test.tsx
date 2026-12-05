@@ -158,6 +158,28 @@ function addRecordedVersion(label = 'Context + chemistry · v10') {
   ]);
 }
 
+function renderSavedPromptHistory() {
+  return render(
+    <ProteinPromptHistoryRenderer
+      type="protein-prompt-history"
+      refId="history"
+      attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
+      selected={false}
+      onRemove={() => {}}
+    />
+  );
+}
+
+function renderPromptHistoryPage() {
+  return render(
+    <ProteinPromptHistoryRenderer
+      attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
+      selected={false}
+      onRemove={() => {}}
+    />
+  );
+}
+
 describe('protein run comparison notebook', () => {
   it('offers comparison only when at least two distinct saved structures exist', async () => {
     mocks.listPreviews.mockResolvedValue([
@@ -213,13 +235,7 @@ describe('protein run comparison notebook', () => {
   });
   it('shows the complete version trajectory without treating saved views as quality judgments', async () => {
     addRecordedVersion('V12');
-    render(
-      <ProteinPromptHistoryRenderer
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderPromptHistoryPage();
     const trajectory = await screen.findByTestId('protein-corpus-trajectory');
     expect(trajectory).toHaveTextContent('2 recorded variants · 2 guidance bodies · 2 attempts');
     fireEvent.click(within(trajectory).getByText(/Corpus trajectory/));
@@ -273,13 +289,7 @@ describe('protein run comparison notebook', () => {
       },
     ]);
     await act(async () => {
-      render(
-        <ProteinPromptHistoryRenderer
-          attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-          selected={false}
-          onRemove={() => {}}
-        />
-      );
+      renderPromptHistoryPage();
     });
     const row = await screen.findByTestId('protein-run-row');
     const structures = within(row).getByRole('group', {
@@ -352,13 +362,7 @@ describe('protein run comparison notebook', () => {
 
   it('keeps the opened run selected when another batch result arrives', async () => {
     addRecordedVersion('V12');
-    render(
-      <ProteinPromptHistoryRenderer
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderPromptHistoryPage();
     const row = await screen.findByTestId('protein-run-row');
     fireEvent.click(within(row).getByRole('button', { name: 'View New filter view' }));
     await waitFor(() => expect(mocks.getReference).toHaveBeenLastCalledWith('view-v10'));
@@ -429,13 +433,7 @@ describe('protein run comparison notebook', () => {
         },
       }))
     );
-    render(
-      <ProteinPromptHistoryRenderer
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderPromptHistoryPage();
     const row = await screen.findByTestId('protein-run-row');
     fireEvent.click(within(row).getByRole('button', { name: 'Switch KcsA to V11' }));
     await waitFor(() => expect(mocks.getReference).toHaveBeenLastCalledWith('view-V11-recovery'));
@@ -484,13 +482,7 @@ describe('protein run comparison notebook', () => {
         preview: 'data:image/png;base64,AA==',
       }))
     );
-    render(
-      <ProteinPromptHistoryRenderer
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderPromptHistoryPage();
     const row = await screen.findByTestId('protein-run-row');
     expect(screen.getAllByTestId('protein-run-row')).toHaveLength(1);
     expect(within(row).getByRole('button', { name: 'Run 1 for KcsA' })).toHaveAttribute(
@@ -625,15 +617,7 @@ describe('protein run comparison notebook', () => {
 
   it('has one row per question with every version available, including when search matches only v10', async () => {
     addRecordedVersion();
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
     await screen.findByRole('table', { name: 'Protein comparison runs' });
     expect(screen.getAllByTestId('protein-run-row')).toHaveLength(1);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search history' }), {
@@ -665,15 +649,7 @@ describe('protein run comparison notebook', () => {
 
   it('compares the two selected archived prompts inside their case row', async () => {
     addRecordedVersion();
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
     await screen.findByRole('table', { name: 'Protein comparison runs' });
     expect(screen.getAllByTestId('protein-run-row')).toHaveLength(1);
     const row = screen.getByTestId('protein-run-row');
@@ -700,15 +676,7 @@ describe('protein run comparison notebook', () => {
   it('keeps the current version and prompt when the requested view cannot open', async () => {
     addRecordedVersion();
     mocks.getReference.mockResolvedValue(null);
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
     await screen.findByRole('table', { name: 'Protein comparison runs' });
     expect(screen.getAllByTestId('protein-run-row')).toHaveLength(1);
     const row = screen.getByTestId('protein-run-row');
@@ -784,15 +752,7 @@ describe('protein run comparison notebook', () => {
   });
 
   it('opens the exact linked chat only from Chat', async () => {
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
     const table = await screen.findByRole('table', { name: 'Protein comparison runs' });
     expect(within(table).getAllByRole('button', { name: 'Chat' })).toHaveLength(1);
     fireEvent.click(within(table).getByRole('button', { name: 'Chat' }));
@@ -803,15 +763,7 @@ describe('protein run comparison notebook', () => {
   it('keeps an earlier view tab while opening another run for comparison', async () => {
     mocks.rightTabs.push({ id: 'older-preview', type: 'structure', proteinRunPreview: true });
     mocks.navigate.mockResolvedValue({ created: true, panelId: 'right', tabId: 'new-preview' });
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
     const table = await screen.findByRole('table', { name: 'Protein comparison runs' });
     fireEvent.click(within(table).getByRole('button', { name: 'View Prompt scene' }));
     await waitFor(() =>
@@ -831,15 +783,7 @@ describe('protein run comparison notebook', () => {
   });
 
   it('finds a run by its saved scene title', async () => {
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
     await screen.findByRole('table', { name: 'Protein comparison runs' });
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search history' }), {
       target: { value: 'Prompt scene' },
@@ -901,15 +845,7 @@ describe('protein run comparison notebook', () => {
         },
       },
     ]);
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
     const table = await screen.findByRole('table', { name: 'Protein comparison runs' });
     expect(within(table).getAllByTestId('protein-run-row')).toHaveLength(2);
     expect(
@@ -930,15 +866,7 @@ describe('protein run comparison notebook', () => {
   });
 
   it('resizes the system-prompt column without sorting and restores its width', async () => {
-    const view = render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    const view = renderSavedPromptHistory();
     const table = await screen.findByRole('table', { name: 'Protein comparison runs' });
     const promptCol = table.querySelectorAll('col')[2] as HTMLTableColElement;
     const initialWidth = promptCol.style.width;
@@ -953,15 +881,7 @@ describe('protein run comparison notebook', () => {
     );
     const resizedWidth = promptCol.style.width;
     view.unmount();
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
     const restoredTable = await screen.findByRole('table', { name: 'Protein comparison runs' });
     expect((restoredTable.querySelectorAll('col')[2] as HTMLTableColElement).style.width).toBe(
       resizedWidth
@@ -1006,15 +926,7 @@ describe('protein run comparison notebook', () => {
         conversationCount: 0,
       },
     ]);
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
     expect(
       await screen.findByText('No captured or reviewed runs recorded yet.')
     ).toBeInTheDocument();
@@ -1066,15 +978,7 @@ describe('protein run comparison notebook', () => {
         feedback: [],
       },
     ]);
-    render(
-      <ProteinPromptHistoryRenderer
-        type="protein-prompt-history"
-        refId="history"
-        attrs={{ pageId: 'page-protein-prompt-trials-v1' }}
-        selected={false}
-        onRemove={() => {}}
-      />
-    );
+    renderSavedPromptHistory();
 
     const table = await screen.findByRole('table', { name: 'Protein comparison runs' });
     const rows = within(table).getAllByTestId('protein-run-row');

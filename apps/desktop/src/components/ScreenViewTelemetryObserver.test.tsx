@@ -12,6 +12,17 @@ const analyticsMocks = vi.hoisted(() => ({
 }));
 vi.mock('../lib/analytics', () => analyticsMocks);
 
+function renderFilesScreenObserver() {
+  return render(
+    <ScreenViewTelemetryObserver
+      activeView="files"
+      hasActiveWorkspace={true}
+      projectHomeVisible={false}
+      ready={true}
+    />
+  );
+}
+
 describe('ScreenViewTelemetryObserver', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,14 +59,7 @@ describe('ScreenViewTelemetryObserver', () => {
   });
 
   it('ignores background tab mounts and emits the next committed active destination', async () => {
-    const view = render(
-      <ScreenViewTelemetryObserver
-        activeView="files"
-        hasActiveWorkspace={true}
-        projectHomeVisible={false}
-        ready={true}
-      />
-    );
+    const view = renderFilesScreenObserver();
     act(() => {
       useCanvasStore.setState((state) => ({
         panels: {
@@ -92,14 +96,7 @@ describe('ScreenViewTelemetryObserver', () => {
   });
 
   it('emits sidebar navigation only after the destination render commits', () => {
-    const view = render(
-      <ScreenViewTelemetryObserver
-        activeView="files"
-        hasActiveWorkspace={true}
-        projectHomeVisible={false}
-        ready={true}
-      />
-    );
+    const view = renderFilesScreenObserver();
     view.rerender(
       <ScreenViewTelemetryObserver
         activeView="search"
@@ -132,14 +129,7 @@ describe('ScreenViewTelemetryObserver', () => {
   });
 
   it('names a chat tab and keeps a notebook tab as page', async () => {
-    const view = render(
-      <ScreenViewTelemetryObserver
-        activeView="files"
-        hasActiveWorkspace={true}
-        projectHomeVisible={false}
-        ready={true}
-      />
-    );
+    const view = renderFilesScreenObserver();
     act(() => {
       useCanvasStore.setState({
         panels: {

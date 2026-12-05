@@ -40,6 +40,18 @@ const defaultProps = {
   circular: true,
 };
 
+function renderPrefilledPrimerForm(
+  onSave: React.ComponentProps<typeof PrimerCreationForm>['onSave']
+) {
+  return render(
+    <PrimerCreationForm
+      {...defaultProps}
+      onSave={onSave}
+      initialSequence="ATCGATCGATCGATCGATCG"
+    />
+  );
+}
+
 describe('PrimerCreationForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -451,13 +463,7 @@ describe('PrimerCreationForm', () => {
 
   it('calls onSave with correct input when submitted', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
-    render(
-      <PrimerCreationForm
-        {...defaultProps}
-        onSave={onSave}
-        initialSequence="ATCGATCGATCGATCGATCG"
-      />
-    );
+    renderPrefilledPrimerForm(onSave);
 
     fireEvent.change(screen.getByTestId('primer-name-input'), {
       target: { value: 'lacZ_F1' },
@@ -789,13 +795,7 @@ describe('PrimerCreationForm', () => {
 
   it('blocks submit and errors when the name is empty', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
-    render(
-      <PrimerCreationForm
-        {...defaultProps}
-        onSave={onSave}
-        initialSequence="ATCGATCGATCGATCGATCG"
-      />
-    );
+    renderPrefilledPrimerForm(onSave);
     fireEvent.submit(screen.getByTestId('primer-creation-form'));
     expect(await screen.findByTestId('primer-form-error')).toHaveTextContent('Enter a name');
     expect(onSave).not.toHaveBeenCalled();
@@ -803,13 +803,7 @@ describe('PrimerCreationForm', () => {
 
   it('surfaces registry or history save failures and leaves the form open', async () => {
     const onSave = vi.fn().mockRejectedValue(new Error('Git history commit failed'));
-    render(
-      <PrimerCreationForm
-        {...defaultProps}
-        onSave={onSave}
-        initialSequence="ATCGATCGATCGATCGATCG"
-      />
-    );
+    renderPrefilledPrimerForm(onSave);
 
     fireEvent.change(screen.getByTestId('primer-name-input'), { target: { value: 'lacZ_F1' } });
     fireEvent.submit(screen.getByTestId('primer-creation-form'));
@@ -828,13 +822,7 @@ describe('PrimerCreationForm', () => {
         )
       )
       .mockResolvedValueOnce(undefined);
-    render(
-      <PrimerCreationForm
-        {...defaultProps}
-        onSave={onSave}
-        initialSequence="ATCGATCGATCGATCGATCG"
-      />
-    );
+    renderPrefilledPrimerForm(onSave);
     fireEvent.change(screen.getByTestId('primer-name-input'), { target: { value: 'lacZ_F1' } });
     fireEvent.submit(screen.getByTestId('primer-creation-form'));
     expect(await screen.findByRole('alert')).toHaveTextContent(

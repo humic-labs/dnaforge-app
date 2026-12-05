@@ -264,6 +264,29 @@ function getActiveTab(panelId: string): Tab | null {
   return panel.tabs.find((t) => t.id === panel.activeTabId) ?? null;
 }
 
+function renderMainPanelPortal() {
+  return render(
+    <TabPortalProvider>
+      <div data-testid="panel-area">
+        <TabPortalTarget tab={getActiveTab('main')} />
+      </div>
+    </TabPortalProvider>
+  );
+}
+
+function renderSplitPanelPortals(panel2Id: string) {
+  return render(
+    <TabPortalProvider>
+      <div data-testid="panel-1">
+        <TabPortalTarget tab={getActiveTab('main')} />
+      </div>
+      <div data-testid="panel-2">
+        <TabPortalTarget tab={getActiveTab(panel2Id)} />
+      </div>
+    </TabPortalProvider>
+  );
+}
+
 describe('TabPortalProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -319,16 +342,7 @@ describe('TabPortalProvider', () => {
       mockOpenTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Verify 1' });
       mockOpenTab(panel2Id, { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
 
-      render(
-        <TabPortalProvider>
-          <div data-testid="panel-1">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-          <div data-testid="panel-2">
-            <TabPortalTarget tab={getActiveTab(panel2Id)} />
-          </div>
-        </TabPortalProvider>
-      );
+      renderSplitPanelPortals(panel2Id);
 
       expect(screen.getByTestId('panel-content-verify-1')).toBeInTheDocument();
       expect(screen.getByTestId('panel-content-verify-2')).toBeInTheDocument();
@@ -371,13 +385,7 @@ describe('TabPortalProvider', () => {
         indexedGenome: indexedTabMarker('chr22'),
       });
 
-      render(
-        <TabPortalProvider>
-          <div data-testid="panel-area">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-        </TabPortalProvider>
-      );
+      renderMainPanelPortal();
 
       expect(screen.getByTestId('panel-content-chr22.gbff')).toBeInTheDocument();
 
@@ -496,13 +504,7 @@ describe('TabPortalProvider', () => {
       mockOpenTab('main', { type: 'text', entityId: 'notes-1', label: 'Notes' });
       mockOpenTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
 
-      render(
-        <TabPortalProvider>
-          <div data-testid="panel-area">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-        </TabPortalProvider>
-      );
+      renderMainPanelPortal();
 
       const panelArea = screen.getByTestId('panel-area');
       expect(panelArea).toContainElement(screen.getByTestId('panel-content-verify-2'));
@@ -515,13 +517,7 @@ describe('TabPortalProvider', () => {
       mockOpenTab('main', { type: 'structure', entityId: 'fun12.cif', label: 'FUN12' });
       mockOpenTab('main', { type: 'structure', entityId: '1fs0.pdb', label: '1FS0' });
 
-      render(
-        <TabPortalProvider>
-          <div data-testid="panel-area">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-        </TabPortalProvider>
-      );
+      renderMainPanelPortal();
 
       expect(screen.getByTestId('panel-content-1fs0.pdb')).toHaveAttribute('data-panel-id', 'main');
       expect(screen.queryByTestId('panel-content-fun12.cif')).not.toBeInTheDocument();
@@ -743,13 +739,7 @@ describe('TabPortalProvider', () => {
         label: 'Notes',
       });
 
-      const { rerender, unmount } = render(
-        <TabPortalProvider>
-          <div data-testid="panel-area">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-        </TabPortalProvider>
-      );
+      const { rerender, unmount } = renderMainPanelPortal();
 
       expect(acquireCachedViewerLeaseSpy).toHaveBeenCalledTimes(1);
       expect(acquireCachedViewerLeaseSpy).toHaveBeenCalledWith('pane-cache:pane:main');
@@ -788,13 +778,7 @@ describe('TabPortalProvider', () => {
       mockOpenTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Verify 1' });
       mockOpenTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
 
-      const { rerender } = render(
-        <TabPortalProvider>
-          <div data-testid="panel-area">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-        </TabPortalProvider>
-      );
+      const { rerender } = renderMainPanelPortal();
 
       expect(screen.getByTestId('panel-content-verify-2')).toBeInTheDocument();
 
@@ -828,13 +812,7 @@ describe('TabPortalProvider', () => {
         indexedGenome: indexedTabMarker('chr22'),
       });
 
-      const { rerender } = render(
-        <TabPortalProvider>
-          <div data-testid="panel-area">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-        </TabPortalProvider>
-      );
+      const { rerender } = renderMainPanelPortal();
 
       expect(panelContentRenderSpy).toHaveBeenCalledWith('chr11.gbff', 'sequence');
       expect(panelContentRenderSpy).toHaveBeenCalledWith('chr22.gbff', 'sequence');
@@ -882,16 +860,7 @@ describe('TabPortalProvider', () => {
         label: 'Move',
       });
 
-      const { rerender } = render(
-        <TabPortalProvider>
-          <div data-testid="panel-1">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-          <div data-testid="panel-2">
-            <TabPortalTarget tab={getActiveTab(panel2Id)} />
-          </div>
-        </TabPortalProvider>
-      );
+      const { rerender } = renderSplitPanelPortals(panel2Id);
 
       expect(screen.getByTestId('panel-content-verify-move')).toBeInTheDocument();
 
@@ -928,16 +897,7 @@ describe('TabPortalProvider', () => {
       };
       window.addEventListener(TAB_PORTAL_HOST_ATTACHED_EVENT, onAttached);
 
-      const { rerender } = render(
-        <TabPortalProvider>
-          <div data-testid="panel-1">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-          <div data-testid="panel-2">
-            <TabPortalTarget tab={getActiveTab(panel2Id)} />
-          </div>
-        </TabPortalProvider>
-      );
+      const { rerender } = renderSplitPanelPortals(panel2Id);
       attachedTabIds.length = 0;
 
       act(() => {
@@ -962,13 +922,7 @@ describe('TabPortalProvider', () => {
 
   describe('tab lifecycle', () => {
     it('mounts new tab content when tab is opened', () => {
-      const { rerender } = render(
-        <TabPortalProvider>
-          <div data-testid="panel-area">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-        </TabPortalProvider>
-      );
+      const { rerender } = renderMainPanelPortal();
 
       expect(screen.queryByTestId('panel-content-verify-new')).not.toBeInTheDocument();
 
@@ -994,13 +948,7 @@ describe('TabPortalProvider', () => {
         label: 'Close Me',
       });
 
-      const { rerender } = render(
-        <TabPortalProvider>
-          <div data-testid="panel-area">
-            <TabPortalTarget tab={getActiveTab('main')} />
-          </div>
-        </TabPortalProvider>
-      );
+      const { rerender } = renderMainPanelPortal();
 
       expect(screen.getByTestId('panel-content-verify-close')).toBeInTheDocument();
 
@@ -1170,13 +1118,7 @@ describe('TabPortalTarget', () => {
     mockOpenTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Tab 1' });
     mockOpenTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Tab 2' });
 
-    const { rerender } = render(
-      <TabPortalProvider>
-        <div data-testid="panel-area">
-          <TabPortalTarget tab={getActiveTab('main')} />
-        </div>
-      </TabPortalProvider>
-    );
+    const { rerender } = renderMainPanelPortal();
 
     let panelArea = screen.getByTestId('panel-area');
     expect(panelArea).toContainElement(screen.getByTestId('panel-content-verify-2'));
