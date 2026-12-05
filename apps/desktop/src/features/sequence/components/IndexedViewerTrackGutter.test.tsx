@@ -22,7 +22,10 @@ import { useLaneContractStore, type ActiveStressDataset } from '../lane-contract
 import { UCSC_TRACK_RECOVERING_STATUS } from '../ucsc-streaming-status';
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
 
-import type { AlignedReadTrackStatusSnapshot } from '../aligned-read-track-lifecycle';
+import {
+  createAlignedReadTrackLifecycleSignal,
+  type AlignedReadTrackStatusSnapshot,
+} from '../aligned-read-track-lifecycle';
 import type { RemoteEndpointProfileV1 } from '../../../shared/remote-genomics-ipc';
 import {
   coverageDepthToSliderPosition,
@@ -306,6 +309,10 @@ function renderGutter(
             : { coverageDepthP99: 200, coverageDepthMax: 2_000 }),
       }) as never,
   } as IndexedGenomeTileNativeMapHandle;
+  const pileupTrackLifecycle = createAlignedReadTrackLifecycleSignal();
+  for (const [trackId, status] of Object.entries(pileupTrackStatuses)) {
+    pileupTrackLifecycle.set(trackId, status);
+  }
   const renderAtEpoch = (rendererReadyEpoch: number) => (
     <IndexedViewerTrackGutter
       dataLayerControls={dataLayerControls}
@@ -331,7 +338,7 @@ function renderGutter(
       rendererReadyEpoch={rendererReadyEpoch}
       ucscTrackErrors={ucscTrackErrors}
       onRetryUcscTracks={onRetryUcscTracks}
-      pileupTrackStatuses={pileupTrackStatuses}
+      pileupTrackLifecycle={pileupTrackLifecycle}
       onRetryPileupTrack={onRetryPileupTrack}
       bamImport={{
         busy: null,
@@ -357,6 +364,7 @@ function renderGutter(
   const rendered = render(renderAtEpoch(1));
   return {
     ...rendered,
+    pileupTrackLifecycle,
     scrollTracksBy,
     setTrackStackEndReserve,
     setTrackPresentationOrder,
@@ -754,7 +762,7 @@ describe('IndexedViewerTrackGutter', () => {
     const onRetryPileupTrack = vi.fn();
     const onRepairPileupTrack = vi.fn();
 
-    renderGutter(
+    const { pileupTrackLifecycle } = renderGutter(
       undefined,
       null,
       null,
@@ -785,6 +793,13 @@ describe('IndexedViewerTrackGutter', () => {
     fireEvent.click(screen.getByLabelText('Repair Tumor BAM'));
     expect(onRepairPileupTrack).toHaveBeenCalledWith('bam-a');
     expect(onRetryPileupTrack).not.toHaveBeenCalled();
+
+    act(() => pileupTrackLifecycle.set('bam-a', { phase: 'ready', kind: 'empty' }));
+
+    expect(screen.getByTestId('aligned-read-gutter-status-bam-a')).toHaveTextContent(
+      'No reads here'
+    );
+    expect(screen.queryByLabelText('Repair Tumor BAM')).not.toBeInTheDocument();
   });
 
   it('shows the backing endpoint name on a visible hybrid when both source lanes are hidden', async () => {

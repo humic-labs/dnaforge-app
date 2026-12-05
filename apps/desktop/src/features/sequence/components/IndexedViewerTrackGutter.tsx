@@ -18,6 +18,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -64,7 +65,7 @@ import {
 import {
   alignedReadStatusWithRemoteConnection,
   alignedReadTrackStatusView,
-  type AlignedReadTrackStatusSnapshot,
+  type AlignedReadTrackLifecycleSignal,
 } from '../aligned-read-track-lifecycle';
 import type { HostedReferenceUcscTrackTargetV1 } from '../../../shared/hosted-reference-ucsc-targets';
 import { ucscTrackTargetForAssembly } from '../ucsc-assembly-alias';
@@ -225,7 +226,7 @@ interface IndexedViewerTrackGutterProps {
   rendererReadyEpoch: number;
   ucscTrackErrors?: Readonly<Record<string, string>>;
   onRetryUcscTracks?: () => void;
-  pileupTrackStatuses?: AlignedReadTrackStatusSnapshot;
+  pileupTrackLifecycle: AlignedReadTrackLifecycleSignal;
   onRetryPileupTrack?: (trackId: string) => void;
   bamImport: BamTrackImportController;
   onAddVariantTrackRequest?: (request: TrackAdmissionRequestV1) => Promise<void>;
@@ -258,7 +259,7 @@ export function IndexedViewerTrackGutter({
   rendererReadyEpoch,
   ucscTrackErrors,
   onRetryUcscTracks,
-  pileupTrackStatuses,
+  pileupTrackLifecycle,
   onRetryPileupTrack,
   bamImport,
   onAddVariantTrackRequest,
@@ -266,6 +267,11 @@ export function IndexedViewerTrackGutter({
   bands,
   webglRef,
 }: IndexedViewerTrackGutterProps) {
+  const pileupTrackStatuses = useSyncExternalStore(
+    pileupTrackLifecycle.subscribe,
+    pileupTrackLifecycle.getSnapshot,
+    pileupTrackLifecycle.getSnapshot
+  );
   const width = useTrackGutterLayoutStore((state) => state.width);
   const handleResize = useTrackGutterLayoutStore((state) => state.setWidth);
   const collapsed = useTrackGutterLayoutStore(
@@ -735,7 +741,7 @@ export function IndexedViewerTrackGutter({
         pileupSourceLane?.dataset.kind === 'pileup' ? pileupSourceLane.dataset.source : undefined;
       const pileupStatus = pileupSource?.bamPath
         ? alignedReadStatusWithRemoteConnection(
-            pileupTrackStatuses?.[pileupStatusTrackId] ?? { phase: 'loading' },
+            pileupTrackStatuses[pileupStatusTrackId] ?? { phase: 'loading' },
             pileupSource.admissionError ? undefined : pileupSource.remote?.connection
           )
         : null;
@@ -926,7 +932,7 @@ export function IndexedViewerTrackGutter({
         return 'default';
       }
       const status = alignedReadStatusWithRemoteConnection(
-        pileupTrackStatuses?.[pileupStatusTrackId] ?? { phase: 'loading' },
+        pileupTrackStatuses[pileupStatusTrackId] ?? { phase: 'loading' },
         pileupSourceLane.dataset.source.admissionError
           ? undefined
           : pileupSourceLane.dataset.source.remote?.connection
