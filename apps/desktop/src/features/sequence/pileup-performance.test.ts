@@ -4,6 +4,8 @@ import {
   PILEUP_PERFORMANCE_LIMITS,
   classifyPileupPerformance,
   pileupCoverageCoversViewport,
+  pileupObservationComplete,
+  pileupObservationFailures,
 } from '../../../scripts/lib/pileup-performance.mjs';
 
 function report(profile = 'portable-dense') {
@@ -704,6 +706,18 @@ describe('saved pileup performance qualification', () => {
     const input = report();
     mutate(input);
     expect(check(input, 'loading').found.status).toBe('fail');
+  });
+
+  it('names the completion checks a page observation still fails', () => {
+    const phase = report().phases.find((entry) => entry.label === 'pan-26612bp')!;
+    const observed = { ...phase, checks: { meshComplete: true }, errors: [] as string[] };
+    const expectation = phase.annotation.expectation;
+    expect(pileupObservationFailures(observed, expectation)).toEqual([]);
+    expect(pileupObservationComplete(observed, expectation)).toBe(true);
+    const pending = { ...observed, checks: { meshComplete: false }, errors: ['x'] };
+    expect(pileupObservationFailures(pending, expectation)).toEqual(['meshComplete', 'errors']);
+    expect(pileupObservationComplete(pending, expectation)).toBe(false);
+    expect(pileupObservationFailures(null, expectation)).toEqual(['observation']);
   });
 
   it('measures gesture loading on the page clock, not the harness clock', () => {

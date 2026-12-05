@@ -61,8 +61,9 @@ export function pileupCoverageCoversViewport(viewport) {
   );
 }
 
-export function pileupObservationComplete(observed, expectation, target = {}) {
-  if (!object(observed) || !object(observed.checks) || !object(observed.viewport)) return false;
+export function pileupObservationFailures(observed, expectation, target = {}) {
+  if (!object(observed) || !object(observed.checks) || !object(observed.viewport))
+    return ['observation'];
   const viewport = observed.viewport;
   const lifecycle = observed.presentation?.lifecycle;
   const checks = {
@@ -80,11 +81,13 @@ export function pileupObservationComplete(observed, expectation, target = {}) {
       (!Number.isFinite(target?.spanBp) ||
         Math.abs(viewport.endBp - viewport.startBp - target.spanBp) <= 2),
   };
-  return (
-    Object.values(checks).every(Boolean) &&
-    Array.isArray(observed.errors) &&
-    observed.errors.length === 0
-  );
+  const failing = Object.keys(checks).filter((name) => !checks[name]);
+  if (!Array.isArray(observed.errors) || observed.errors.length > 0) failing.push('errors');
+  return failing;
+}
+
+export function pileupObservationComplete(observed, expectation, target = {}) {
+  return pileupObservationFailures(observed, expectation, target).length === 0;
 }
 
 function createCheck(id, required = true) {

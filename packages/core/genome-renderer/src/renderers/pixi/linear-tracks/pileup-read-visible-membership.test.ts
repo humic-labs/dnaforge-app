@@ -58,7 +58,7 @@ describe('current visible read membership', () => {
     const job = beginReadVisibleMembershipJob(shared, [...shared, read(1000, 1010)], 100, 200);
     let clock = 0;
     const now = () => (clock += 0.1);
-    expect(advanceReadVisibleMembershipJob(job, 1000, { workBudgetMs: 0.25, now })).toBeGreaterThan(
+    expect(advanceReadVisibleMembershipJob(job, 1000, { workBudgetMs: 0.15, now })).toBeGreaterThan(
       0
     );
     expect(isReadVisibleMembershipJobComplete(job)).toBe(false);
@@ -88,7 +88,7 @@ describe('current visible read membership', () => {
   });
 
   it('does not read the clock again without consuming more input', () => {
-    const shared = Array.from({ length: 32 }, (_, i) => read(100 + i, 200 + i));
+    const shared = Array.from({ length: 512 }, (_, i) => read(100 + i, 200 + i));
     const job = beginReadVisibleMembershipJob(shared, [...shared], 100, 400);
     const checkedItems: number[] = [];
     advanceReadVisibleMembershipJob(job, Number.POSITIVE_INFINITY, {
@@ -98,7 +98,7 @@ describe('current visible read membership', () => {
         return 0;
       },
     });
-    expect(checkedItems).toEqual(Array.from({ length: 17 }, (_, i) => i * 4));
+    expect(checkedItems).toEqual(Array.from({ length: 17 }, (_, i) => i * 64));
     expect(finishReadVisibleMembershipJob(job)).toBe(true);
   });
 
@@ -110,8 +110,8 @@ describe('current visible read membership', () => {
       workBudgetMs: 2,
       now: () => checks++,
     });
-    expect(consumed).toBe(8);
-    expect(job.candidateCursor + job.incomingCursor).toBe(8);
+    expect(consumed).toBe(128);
+    expect(job.candidateCursor + job.incomingCursor).toBe(128);
     expect(isReadVisibleMembershipJobComplete(job)).toBe(false);
     advanceReadVisibleMembershipJob(job, Number.POSITIVE_INFINITY);
     expect(finishReadVisibleMembershipJob(job)).toBe(true);

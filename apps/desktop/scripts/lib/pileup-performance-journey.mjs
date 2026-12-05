@@ -693,6 +693,7 @@ async function complete(
         meshFraction: latest.viewport.meshFraction,
         pendingTiles: latest.viewport.pendingTiles,
         recordCount: latest.viewport.recordCount,
+        annotationFailures: latest.annotation?.failures ?? null,
       };
       const signature = JSON.stringify(state);
       poll.signatureChanged = signature !== previous;
@@ -960,9 +961,9 @@ const pileupRulesSource = readFileSync(
   'utf8'
 ).replace(/^export /gmu, '');
 const completionMonitorSource = `window.__pileupReadObservation = ${readPileupObservation};
-window.__pileupObservationComplete = (() => {
+window.__pileupObservationFailures = (() => {
 ${pileupRulesSource}
-return pileupObservationComplete;
+return pileupObservationFailures;
 })();`;
 
 export async function startCadence(page, completion) {
@@ -1008,9 +1009,9 @@ export async function startCadence(page, completion) {
       monitor.tick = () => {
         const atMs = performance.now();
         monitor.frames += 1;
-        let complete = false;
+        let failing = ['observation-error'];
         try {
-          complete = window.__pileupObservationComplete(
+          failing = window.__pileupObservationFailures(
             window.__pileupReadObservation(completion).observed,
             completion.expectation,
             completion.target
@@ -1019,10 +1020,12 @@ export async function startCadence(page, completion) {
           monitor.observationErrors += 1;
           monitor.lastObservationError = String(error?.message ?? error);
         }
-        if (complete !== monitor.previous) {
-          monitor.previous = complete;
+        const complete = failing.length === 0;
+        const signature = failing.join(',');
+        if (signature !== monitor.previous) {
+          monitor.previous = signature;
           if (monitor.transitions.length < 64)
-            monitor.transitions.push({ atMs: atMs - monitor.lastWheelAtMs, complete });
+            monitor.transitions.push({ atMs: atMs - monitor.lastWheelAtMs, complete, failing });
           else monitor.omittedTransitions += 1;
         }
         monitor.completeSinceMs = complete ? (monitor.completeSinceMs ?? atMs) : null;

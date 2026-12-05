@@ -250,6 +250,8 @@ function coverageFill(
 const READ_ROWS_ASSIGN_RECORDS_PER_FRAME = 512;
 const READ_ROWS_ASSIGN_WORK_BUDGET_MS = 0.75;
 const READ_ROWS_URGENT_ASSIGN_WORK_BUDGET_MS = 2;
+const READ_ROWS_SETTLED_WORK_BUDGET_MS = 8;
+const READ_ROWS_SETTLED_AFTER_MS = 50;
 const READ_ROWS_RETAIN_RECORDS_PER_FRAME = 512;
 const READ_ROWS_BUILD_RECORDS_PER_FRAME = 512;
 const FIRST_STATIC_MESH_BATCH_SIZE = 4;
@@ -568,6 +570,8 @@ interface ContainerState {
   rowsMeshBuildJob: ReadRowsMeshBuildJob | null;
   rowsAssignmentBuildJob: ReadRowsAssignmentBuildJob | null;
   rowsPreparationIdleHandle: number | null;
+  viewportStillSinceMs: number;
+  readRowsSettled: boolean;
   rowsAssignmentBuildChunkCount: number;
   rowsAssignmentBuildRecordsLastFrame: number;
   rowsRetainBuildJob: ReadRowsRetainBuildJob | null;
@@ -1646,6 +1650,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   private readonly readRowsUrgentAssignRecordsPerFrame: number;
   private readonly readRowsAssignWorkBudgetMs: number;
   private readonly readRowsUrgentAssignWorkBudgetMs: number;
+  private readonly readRowsSettledWorkBudgetMs: number;
   private readonly readRowsRetainRecordsPerFrame: number;
   private coverageDepthScratch: Float32Array | null = null;
   private coverageGaussianScratch: Float32Array | null = null;
@@ -1685,6 +1690,10 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     this.readRowsUrgentAssignWorkBudgetMs =
       options.readRowsAssignWorkBudgetMs == null
         ? Math.max(this.readRowsAssignWorkBudgetMs, READ_ROWS_URGENT_ASSIGN_WORK_BUDGET_MS)
+        : this.readRowsAssignWorkBudgetMs;
+    this.readRowsSettledWorkBudgetMs =
+      options.readRowsAssignWorkBudgetMs == null
+        ? Math.max(this.readRowsUrgentAssignWorkBudgetMs, READ_ROWS_SETTLED_WORK_BUDGET_MS)
         : this.readRowsAssignWorkBudgetMs;
     this.readRowsRetainRecordsPerFrame = Math.max(
       1,
@@ -1939,6 +1948,8 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       rowsMeshBuildJob: null,
       rowsAssignmentBuildJob: null,
       rowsPreparationIdleHandle: null,
+      viewportStillSinceMs: 0,
+      readRowsSettled: false,
       rowsAssignmentBuildChunkCount: 0,
       rowsAssignmentBuildRecordsLastFrame: 0,
       rowsRetainBuildJob: null,
@@ -2119,6 +2130,14 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     this.lastRowsAssignmentBuildRecordsThisFrame = 0;
     this.lastRowsRetainBuildRecordsThisFrame = 0;
     this.lastRowsMeshBuildRecordsThisFrame = 0;
+    if (
+      state.lastViewportStartBp !== args.viewportBpRange.start ||
+      state.lastViewportEndBp !== args.viewportBpRange.end
+    ) {
+      state.viewportStillSinceMs = paintStartedAt;
+    }
+    state.readRowsSettled =
+      paintStartedAt - state.viewportStillSinceMs >= READ_ROWS_SETTLED_AFTER_MS;
     state.lastViewportStartBp = args.viewportBpRange.start;
     state.lastViewportEndBp = args.viewportBpRange.end;
     const tileEngineAuthority = data?.dataAuthority === 'tile-engine';
@@ -2176,7 +2195,7 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const readPreparationAllowance: ReadRowsPreparationAllowance = {
       startedAt: recordsStartedAt,
       workBudgetMs: workInput.urgentReadRowsWork
-        ? this.readRowsUrgentAssignWorkBudgetMs
+        ? this.urgentReadRowsWorkBudgetMs(state)
         : this.readRowsAssignWorkBudgetMs,
     };
     const exactReadCommit = this.selectReadPreparationInput(
@@ -3120,10 +3139,19 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const handle = globalThis.requestIdleCallback((deadline) => {
       if (state.rowsPreparationIdleHandle !== handle) return;
       state.rowsPreparationIdleHandle = null;
-      const availableMs = Math.min(deadline.timeRemaining(), this.readRowsUrgentAssignWorkBudgetMs);
+      const availableMs = Math.min(
+        deadline.timeRemaining(),
+        this.urgentReadRowsWorkBudgetMs(state)
+      );
       if (availableMs > 0) advance(availableMs);
     });
     state.rowsPreparationIdleHandle = handle;
+  }
+
+  private urgentReadRowsWorkBudgetMs(state: ContainerState): number {
+    return state.readRowsSettled
+      ? this.readRowsSettledWorkBudgetMs
+      : this.readRowsUrgentAssignWorkBudgetMs;
   }
 
   private cancelIdleReadWork(state: ContainerState): void {
