@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { exportCanonicalClosure, importCanonicalRecords } from './codec-public';
+import { expectDurableEqualEdit } from './equal-edit.test-support';
 
 import {
   applyWorkspaceMutation,
@@ -258,24 +259,13 @@ describe('first workspace revision reducer slice', () => {
   });
 
   it('creates one resource revision and one workspace version', () => {
-    const graph = emptyGraph();
     const resourceId = must(parseResourceId('resource-alpha'));
-    const result = applyWorkspaceMutation({
-      graph,
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('create-alpha')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId,
-        path: must(parseWorkspacePath('notes/alpha.txt')),
-        state: fileState('alpha'),
-        origin: { kind: 'created' },
-      },
+    const result = createFileResource({
+      resourceId,
+      path: 'notes/alpha.txt',
+      contents: 'alpha',
+      operationId: 'create-alpha',
     });
-
-    expect(result.kind).toBe('changed');
-    if (result.kind !== 'changed') throw new Error('Expected changed result.');
     expect(result.effects).toEqual({
       resourceState: 'created',
       resourceRevision: 'created',
@@ -308,20 +298,12 @@ describe('first workspace revision reducer slice', () => {
   });
 
   it('shares identical material state while keeping logical resource revisions distinct', () => {
-    const first = applyWorkspaceMutation({
-      graph: emptyGraph(),
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('create-first')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('resource-first')),
-        path: must(parseWorkspacePath('notes/first.txt')),
-        state: fileState('shared bytes'),
-        origin: { kind: 'created' },
-      },
+    const first = createFileResource({
+      resourceId: 'resource-first',
+      path: 'notes/first.txt',
+      contents: 'shared bytes',
+      operationId: 'create-first',
     });
-    if (first.kind !== 'changed') throw new Error('Expected first create to change.');
     const second = applyWorkspaceMutation({
       graph: first.graph,
       refName: MAIN_REF,
@@ -352,60 +334,53 @@ describe('first workspace revision reducer slice', () => {
     );
   });
 
-  it('treats an equal-state edit as a no-op', () => {
-    const state = fileState('same');
-    const created = applyWorkspaceMutation({
-      graph: emptyGraph(),
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('create-for-edit')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('resource-edit')),
-        path: must(parseWorkspacePath('notes/edit.txt')),
-        state,
-        origin: { kind: 'created' },
-      },
-    });
-    if (created.kind !== 'changed') throw new Error('Expected create to change.');
-    const revisionId = versionResources(created)[0]?.revisionId;
-    if (!revisionId) throw new Error('Expected created revision.');
-
-    const edited = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: must(parseOperationId('edit-with-same-state')),
-      mutation: {
-        kind: 'edit-resource',
-        resourceId: must(parseResourceId('resource-edit')),
-        expectedRevision: revisionId,
-        state: fileState('same'),
-      },
-    });
-
-    expect(edited.kind).toBe('no-op');
-    if (edited.kind !== 'no-op') throw new Error('Expected no-op edit.');
-    expect(edited.reason).toBe('state-unchanged');
-    expect(edited.head).toBe(created.version.id);
-    expect(edited.recordWrites.map((write) => write.kind)).toEqual(['operation-receipt']);
-  });
+  it.each([
+    {
+      contents: 'same',
+      createId: 'create-for-edit',
+      id: 'resource-edit',
+      path: 'notes/edit.txt',
+      editId: 'edit-with-same-state',
+      recreateState: true,
+    },
+    {
+      contents: 'stable',
+      createId: 'receipt-base',
+      id: 'receipt-resource',
+      path: 'notes/stable.txt',
+      editId: 'receipt-no-op',
+      recreateState: false,
+    },
+  ])(
+    'persists the no-op for $contents material',
+    ({ contents, createId, id, path, editId, recreateState }) => {
+      const state = fileState(contents);
+      const resourceId = must(parseResourceId(id));
+      const created = createFileResource({ resourceId, path, state, operationId: createId });
+      const expectedRevision = versionResources(created)[0]?.revisionId;
+      if (!expectedRevision) throw new Error('Expected created revision.');
+      expectDurableEqualEdit({
+        graph: created.graph,
+        refName: MAIN_REF,
+        expectedHead: created.version.id,
+        operationId: must(parseOperationId(editId)),
+        mutation: {
+          kind: 'edit-resource',
+          resourceId,
+          expectedRevision,
+          state: recreateState ? fileState(contents) : state,
+        },
+      });
+    }
+  );
 
   it('moves a resource by creating only a workspace version', () => {
-    const created = applyWorkspaceMutation({
-      graph: emptyGraph(),
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('create-for-move')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('resource-move')),
-        path: must(parseWorkspacePath('notes/old.txt')),
-        state: fileState('move me'),
-        origin: { kind: 'created' },
-      },
+    const created = createFileResource({
+      resourceId: 'resource-move',
+      path: 'notes/old.txt',
+      contents: 'move me',
+      operationId: 'create-for-move',
     });
-    if (created.kind !== 'changed') throw new Error('Expected create to change.');
     const priorRevision = versionResources(created)[0]?.revisionId;
     if (!priorRevision) throw new Error('Expected created revision.');
 
@@ -593,46 +568,27 @@ describe('operation receipts', () => {
     expect(replay.kind).toBe('replay');
   });
 
-  it('rejects duplicate derived-origin sources without throwing', () => {
-    const source = createFileResource({
-      resourceId: 'origin-source',
-      path: 'source.txt',
-      contents: 'source',
-      operationId: 'origin-source-create',
-    });
-    const sourceRevision = versionResources(source)[0]?.revisionId;
-    if (!sourceRevision) throw new Error('Expected source revision.');
-    const result = applyWorkspaceMutation({
-      graph: source.graph,
-      refName: MAIN_REF,
-      expectedHead: source.version.id,
-      operationId: must(parseOperationId('duplicate-origin-create')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('duplicate-origin-resource')),
-        path: must(parseWorkspacePath('derived.txt')),
-        state: fileState('derived'),
-        origin: {
-          kind: 'derived',
-          relation: 'copy',
-          sources: [sourceRevision, sourceRevision],
-        },
-      },
-    });
-    expect(result.kind).toBe('rejected');
-    if (result.kind !== 'rejected') throw new Error('Expected duplicate-origin rejection.');
-    expect(result.error).toEqual({
-      kind: 'invalid-mutation',
+  it.each([
+    {
+      sourceId: 'origin-source',
+      operation: 'duplicate-origin',
+      relation: 'copy',
+      count: 2,
       reason: 'derived origin contains duplicate sources',
-    });
-  });
-
-  it('rejects an oversized derived origin before canonical request hashing', () => {
+    },
+    {
+      sourceId: 'large-origin-source',
+      operation: 'large-origin',
+      relation: 'merge',
+      count: 4_097,
+      reason: 'derived origin exceeds 4096 sources',
+    },
+  ] as const)('rejects a $relation with $count repeated origin sources', (example) => {
     const source = createFileResource({
-      resourceId: 'large-origin-source',
+      resourceId: example.sourceId,
       path: 'source.txt',
       contents: 'source',
-      operationId: 'large-origin-source-create',
+      operationId: `${example.sourceId}-create`,
     });
     const sourceRevision = versionResources(source)[0]?.revisionId;
     if (!sourceRevision) throw new Error('Expected source revision.');
@@ -640,185 +596,109 @@ describe('operation receipts', () => {
       graph: source.graph,
       refName: MAIN_REF,
       expectedHead: source.version.id,
-      operationId: must(parseOperationId('large-origin-create')),
+      operationId: must(parseOperationId(`${example.operation}-create`)),
       mutation: {
         kind: 'create-resource',
-        resourceId: must(parseResourceId('large-origin-resource')),
+        resourceId: must(parseResourceId(`${example.operation}-resource`)),
         path: must(parseWorkspacePath('derived.txt')),
         state: fileState('derived'),
         origin: {
           kind: 'derived',
-          relation: 'merge',
-          sources: [sourceRevision, ...Array.from({ length: 4_096 }, () => sourceRevision)],
+          relation: example.relation,
+          sources: [
+            sourceRevision,
+            ...Array.from({ length: example.count - 1 }, () => sourceRevision),
+          ],
         },
       },
     });
-    expect(result).toMatchObject({
-      kind: 'rejected',
-      error: { kind: 'invalid-mutation', reason: 'derived origin exceeds 4096 sources' },
-    });
+    if (result.kind !== 'rejected') throw new Error('Expected invalid derived origin.');
+    expect(result.error).toEqual({ kind: 'invalid-mutation', reason: example.reason });
   });
 
-  it('exports, imports, and replays a no-op receipt in a fresh graph', () => {
-    const state = fileState('stable');
-    const created = applyWorkspaceMutation({
-      graph: emptyGraph(),
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('receipt-base')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('receipt-resource')),
-        path: must(parseWorkspacePath('notes/stable.txt')),
-        state,
-        origin: { kind: 'created' },
-      },
-    });
-    if (created.kind !== 'changed') throw new Error('Expected base create to change.');
-    const revisionId = versionResources(created)[0]?.revisionId;
-    if (!revisionId) throw new Error('Expected base revision.');
-    const operationId = must(parseOperationId('receipt-no-op'));
-    const mutation = {
-      kind: 'edit-resource' as const,
-      resourceId: must(parseResourceId('receipt-resource')),
-      expectedRevision: revisionId,
-      state,
-    };
-    const noOp = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId,
-      mutation,
-    });
-    if (noOp.kind !== 'no-op') throw new Error('Expected no-op.');
-    expect(noOp.recordWrites).toHaveLength(1);
-
-    const imported = must(importCanonicalRecords(exportCanonicalClosure(noOp.graph)));
-    const replay = applyWorkspaceMutation({
-      graph: imported,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId,
-      mutation,
-    });
-    expect(replay.kind).toBe('replay');
-    if (replay.kind !== 'replay') throw new Error('Expected imported receipt replay.');
-    expect(replay.original).toEqual({
-      operationId,
-      outcome: 'no-op',
-      head: created.version.id,
-      reason: 'state-unchanged',
-      recordWrites: noOp.recordWrites,
-    });
-  });
-
-  it('exports, imports, and replays an exact conflict receipt in a fresh graph', () => {
-    const created = createFileResource({
-      resourceId: 'receipt-conflict-base-resource',
-      path: 'notes/occupied.txt',
+  it.each([
+    {
+      outcome: 'conflict',
+      baseId: 'receipt-conflict-base-resource',
+      baseOp: 'receipt-conflict-base',
+      basePath: 'notes/occupied.txt',
       contents: 'occupied',
-      operationId: 'receipt-conflict-base',
-    });
-    const operationId = must(parseOperationId('receipt-conflict'));
-    const mutation = {
-      kind: 'create-resource' as const,
-      resourceId: must(parseResourceId('receipt-conflict-resource')),
-      path: must(parseWorkspacePath('notes/occupied.txt')),
-      state: fileState('conflicting contents'),
-      origin: { kind: 'created' as const },
-    };
-    const conflict = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId,
-      mutation,
-    });
-    if (conflict.kind !== 'conflict') throw new Error('Expected a path conflict.');
-
-    const imported = must(importCanonicalRecords(exportCanonicalClosure(conflict.graph)));
-    const replay = applyWorkspaceMutation({
-      graph: imported,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId,
-      mutation,
-    });
-    expect(replay).toEqual({
-      kind: 'replay',
-      graph: imported,
-      original: {
-        operationId,
-        outcome: 'conflict',
-        conflicts: conflict.conflicts,
-        recordWrites: conflict.recordWrites,
-      },
-    });
-  });
-
-  it('exports, imports, and replays an exact rejection receipt in a fresh graph', () => {
-    const created = createFileResource({
-      resourceId: 'receipt-rejection-resource',
-      path: 'notes/original.txt',
+      resourceId: 'receipt-conflict-resource',
+      path: 'notes/occupied.txt',
+      replacement: 'conflicting contents',
+      op: 'receipt-conflict',
+    },
+    {
+      outcome: 'rejected',
+      baseId: 'receipt-rejection-resource',
+      baseOp: 'receipt-rejection-base',
+      basePath: 'notes/original.txt',
       contents: 'original',
-      operationId: 'receipt-rejection-base',
+      resourceId: 'receipt-rejection-resource',
+      path: 'notes/replacement.txt',
+      replacement: 'replacement',
+      op: 'receipt-rejection',
+    },
+  ] as const)('exports, imports, and replays the $outcome receipt', (example) => {
+    const created = createFileResource({
+      resourceId: example.baseId,
+      operationId: example.baseOp,
+      path: example.basePath,
+      contents: example.contents,
     });
-    const operationId = must(parseOperationId('receipt-rejection'));
-    const mutation = {
-      kind: 'create-resource' as const,
-      resourceId: must(parseResourceId('receipt-rejection-resource')),
-      path: must(parseWorkspacePath('notes/replacement.txt')),
-      state: fileState('replacement'),
-      origin: { kind: 'created' as const },
+    const operationId = must(parseOperationId(example.op));
+    const request = {
+      refName: MAIN_REF,
+      expectedHead: created.version.id,
+      operationId,
+      mutation: {
+        kind: 'create-resource' as const,
+        resourceId: must(parseResourceId(example.resourceId)),
+        path: must(parseWorkspacePath(example.path)),
+        state: fileState(example.replacement),
+        origin: { kind: 'created' as const },
+      },
     };
-    const rejected = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId,
-      mutation,
-    });
-    if (rejected.kind !== 'rejected') throw new Error('Expected duplicate-resource rejection.');
-
-    const imported = must(importCanonicalRecords(exportCanonicalClosure(rejected.graph)));
-    const replay = applyWorkspaceMutation({
-      graph: imported,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId,
-      mutation,
-    });
+    const result = applyWorkspaceMutation({ ...request, graph: created.graph });
+    if (result.kind !== example.outcome) throw new Error(`Expected ${example.outcome}.`);
+    const detail =
+      result.kind === 'conflict'
+        ? { conflicts: [{ kind: 'path-conflict', paths: [example.basePath, example.path] }] }
+        : {
+            error: {
+              kind: 'invalid-mutation',
+              reason: 'resource already exists in this workspace',
+            },
+          };
+    expect(
+      result.kind === 'conflict' ? { conflicts: result.conflicts } : { error: result.error }
+    ).toEqual(detail);
+    const records = exportCanonicalClosure(result.graph);
+    const graph = must(importCanonicalRecords(records));
+    const replay = applyWorkspaceMutation({ ...request, graph });
     expect(replay).toEqual({
       kind: 'replay',
-      graph: imported,
+      graph,
       original: {
         operationId,
-        outcome: 'rejected',
-        error: rejected.error,
-        recordWrites: rejected.recordWrites,
+        outcome: example.outcome,
+        ...detail,
+        recordWrites: result.recordWrites,
       },
     });
+    expect(exportCanonicalClosure(replay.graph)).toEqual(records);
   });
 
   it('rejects operation-ID reuse with different intent before and after export/import', () => {
     const operationId = must(parseOperationId('reused-operation'));
     const resourceId = must(parseResourceId('reused-resource'));
     const state = fileState('original');
-    const first = applyWorkspaceMutation({
-      graph: emptyGraph(),
-      refName: MAIN_REF,
-      expectedHead: null,
+    const first = createFileResource({
+      resourceId,
       operationId,
-      mutation: {
-        kind: 'create-resource',
-        resourceId,
-        path: must(parseWorkspacePath('notes/original.txt')),
-        state,
-        origin: { kind: 'created' },
-      },
+      path: 'notes/original.txt',
+      state,
     });
-    if (first.kind !== 'changed') throw new Error('Expected first operation to change.');
     const differentIntent = {
       graph: first.graph,
       refName: MAIN_REF,
@@ -833,19 +713,15 @@ describe('operation receipts', () => {
       },
     };
 
-    const local = applyWorkspaceMutation(differentIntent);
-    expect(local).toMatchObject({
-      kind: 'rejected',
-      error: { kind: 'operation-id-reused', operationId },
-      recordWrites: [],
-    });
-    const imported = must(importCanonicalRecords(exportCanonicalClosure(first.graph)));
-    const afterImport = applyWorkspaceMutation({ ...differentIntent, graph: imported });
-    expect(afterImport).toMatchObject({
-      kind: 'rejected',
-      error: { kind: 'operation-id-reused', operationId },
-      recordWrites: [],
-    });
+    const verifyRejection = (graph: typeof first.graph) => {
+      expect(applyWorkspaceMutation({ ...differentIntent, graph })).toMatchObject({
+        kind: 'rejected',
+        error: { kind: 'operation-id-reused', operationId },
+        recordWrites: [],
+      });
+    };
+    verifyRejection(first.graph);
+    verifyRejection(must(importCanonicalRecords(exportCanonicalClosure(first.graph))));
   });
 });
 
@@ -1126,12 +1002,13 @@ describe('resource lifecycle mutations', () => {
   });
 });
 
-function createFileResource(input: {
-  readonly resourceId: string;
-  readonly path: string;
-  readonly contents: string;
-  readonly operationId: string;
-}) {
+function createFileResource(
+  input: {
+    readonly resourceId: string;
+    readonly path: string;
+    readonly operationId: string;
+  } & ({ readonly contents: string } | { readonly state: ResourceState })
+) {
   const result = applyWorkspaceMutation({
     graph: emptyGraph(),
     refName: MAIN_REF,
@@ -1141,7 +1018,7 @@ function createFileResource(input: {
       kind: 'create-resource',
       resourceId: must(parseResourceId(input.resourceId)),
       path: must(parseWorkspacePath(input.path)),
-      state: fileState(input.contents),
+      state: 'state' in input ? input.state : fileState(input.contents),
       origin: { kind: 'created' },
     },
   });

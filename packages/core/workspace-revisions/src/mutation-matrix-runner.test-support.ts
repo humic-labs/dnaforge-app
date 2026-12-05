@@ -1,3 +1,4 @@
+import { expectDurableEqualEdit } from './equal-edit.test-support';
 import { exportCanonicalClosure, importCanonicalRecords } from './codec-public';
 import type { WorkspaceVersionView } from './index';
 import {
@@ -129,7 +130,7 @@ function executeEqualEdit(row: MutationMatrixCase, fixed: FixedInputs): MatrixOb
   const state = fileState('same-state');
   const base = createFile(row, fixed, state);
   const before = primarySlot(base, fixed);
-  const result = applyWorkspaceMutation({
+  const result = expectDurableEqualEdit({
     graph: base.graph,
     refName: MAIN_REF,
     expectedHead: base.version.id,
