@@ -140,6 +140,8 @@ try {
     await page.getByTestId('toolbar-saved-track-views').filter({ visible: true }).click();
   await checkSavedTrackSwitch(page, 'Forward read only', 1);
   await checkSavedTrackSwitch(page, 'Gapped Sanger pan', 2);
+  await checkSavedTrackSwitch(page, 'Independent short read', 1);
+  await checkSavedTrackSwitch(page, 'Gapped Sanger pan', 2);
   receipt.workspace = workspace;
   receipt.saved = saved;
   assert.deepEqual(receipt.pageErrors, []);

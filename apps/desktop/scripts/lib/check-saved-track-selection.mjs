@@ -22,10 +22,19 @@ export async function checkSavedTrackSwitch(page, name, readCount) {
       );
     const expectedHeight = readHeights()[0];
     const incompleteTraceFrames = [];
+    const cameras = [];
+    const recordCamera = () => {
+      const map = window.__webglRendererByProduct?.indexed?.getCurrentPathMapper();
+      if (!map) return;
+      const camera = [map.bpCenterX(0), map.pixelsPerBp];
+      if (!cameras.length || camera.some((value, i) => value !== cameras.at(-1)[i]))
+        cameras.push(camera);
+    };
     let frame;
     const observe = () => {
       interrupted ||=
         !original.getBoundingClientRect().width || !panel?.getBoundingClientRect().width;
+      recordCamera();
       const heights = readHeights();
       if (!heights.length || heights.some((height) => height !== expectedHeight))
         incompleteTraceFrames.push(heights);
@@ -35,7 +44,8 @@ export async function checkSavedTrackSwitch(page, name, readCount) {
     return {
       stop() {
         cancelAnimationFrame(frame);
-        return { interrupted, incompleteTraceFrames };
+        recordCamera();
+        return { interrupted, incompleteTraceFrames, cameras };
       },
     };
   });
@@ -59,6 +69,15 @@ export async function checkSavedTrackSwitch(page, name, readCount) {
     false,
     'Switching layouts for one reference must keep its canvas and sidebar visible.'
   );
+  const { cameras } = observation;
+  assert.ok(cameras.length, 'Expected a camera for the visible reference.');
+  const endpoints = [cameras[0], cameras.at(-1)];
+  for (const [x, scale] of cameras) {
+    assert.ok(
+      endpoints.some(([endX, endScale]) => Math.abs(x - endX) < 1 && Math.abs(scale - endScale) < 0.01),
+      'Intermediate position or zoom while switching saved layouts: ' + JSON.stringify(cameras)
+    );
+  }
   assert.deepEqual(
     observation.incompleteTraceFrames,
     [],

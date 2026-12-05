@@ -29,9 +29,12 @@ export async function createSavedSangerFixture(page, workspace) {
     .join('');
   const forwardPath = join(directory, 'forward.ab1'),
     reversePath = join(directory, 'reverse.ab1');
+  const shortPath = join(directory, 'short.ab1');
+  const shortRead = reference.slice(140, 620);
   await Promise.all([
     writeFile(forwardPath, sangerRead(alignedQuery)),
     writeFile(reversePath, sangerRead(reverseRead)),
+    writeFile(shortPath, sangerRead(shortRead)),
   ]);
   return page.evaluate(
     async ({
@@ -43,6 +46,8 @@ export async function createSavedSangerFixture(page, workspace) {
       alignedQuery,
       forwardPath,
       reversePath,
+      shortPath,
+      shortRead,
     }) => {
       const { registerWorkspaceFile } = await import('/src/db/workspace-catalog.ts');
       const { withRendererWorkspaceMutation } =
@@ -93,7 +98,26 @@ export async function createSavedSangerFixture(page, workspace) {
         createdAt: time,
         tracks,
       };
-      const data = { documentId, activeSessionId: sessionId, sessions: [session] };
+      const independentSession = {
+        ...session,
+        id: crypto.randomUUID(),
+        name: 'Short read alignment',
+        tracks: [{
+          ...tracks[0],
+          id: crypto.randomUUID(),
+          label: 'Short read',
+          queryPath: shortPath,
+          alignment: {
+            ...tracks[0].alignment,
+            alignedReference: shortRead,
+            alignedQuery: shortRead,
+            referenceOffset: 140,
+            coverageStart: 141,
+            coverageEnd: 620,
+          },
+        }],
+      };
+      const data = { documentId, activeSessionId: sessionId, sessions: [session, independentSession] };
       const sidecar = serializeSidecar(stateToSidecar('Pan reference', data, {}, 'sha256:' + hash));
       await platform().fs.writeTextFile(referencePath + '.waypoint.json', sidecar);
       const owner = useVerificationStore.getState();
@@ -122,6 +146,11 @@ export async function createSavedSangerFixture(page, workspace) {
       const reverse = stack.find((row) => row.kind === 'sanger' && row.sourceId === tracks[1].id);
       if (!reverse) throw Error('Missing reverse fixture track');
       await editSavedTrackInstance(reduced, stack, { type: 'remove', id: reverse.id });
+      await saveCurrentSequenceTrackView({
+        ...options,
+        name: 'Independent short read',
+        sessionId: independentSession.id,
+      });
       return saved.path;
     },
     {
@@ -133,6 +162,8 @@ export async function createSavedSangerFixture(page, workspace) {
       alignedQuery,
       forwardPath,
       reversePath,
+      shortPath,
+      shortRead,
     }
   );
 }
