@@ -240,7 +240,7 @@ async function observation(
   let result;
   try {
     const evaluation = await evaluate(
-      ({ lane, readLengthBp, traceMarker }) => {
+      ({ lane, readLengthBp, traceMarker, retainTileTransport }) => {
         const startMs = performance.now();
         if (traceMarker) performance.mark(`${traceMarker}-start`);
         const finish = (observed) => {
@@ -582,6 +582,17 @@ async function observation(
           ],
           retainedPreparation,
         };
+        if (retainTileTransport && driver.transportQueue && composition?.visibleTiles) {
+          retainedPreparation.alignmentTileLoading = {
+            transport: driver.transportQueue,
+            visible: composition.visibleTiles.map(({ chrom, level, index, state }) => ({
+              chrom,
+              level,
+              index,
+              state,
+            })),
+          };
+        }
         if (traceMarker) {
           retainedPreparation.pendingTileKeys = (composition?.visibleTiles ?? [])
             .filter((tile) => tile.state === 'pending')
@@ -593,6 +604,7 @@ async function observation(
         lane: { trackId: lane.trackId, generationKey: lane.generationKey },
         readLengthBp,
         traceMarker,
+        retainTileTransport: Boolean(viewportConnection),
       }
     );
     result = evaluation.observed;
@@ -1001,6 +1013,7 @@ export async function startCadence(page) {
         firstTrustedEventMs: null,
         lastTrustedEventMs: null,
       },
+      trustedNonzeroWheel: { last: null, slowest: null },
       onWheel: null,
     };
     capture.onWheel = (event) => {
@@ -1011,6 +1024,19 @@ export async function startCadence(page) {
         const elapsed = performance.now() - started;
         capture.wheel.firstTrustedEventMs ??= elapsed;
         capture.wheel.lastTrustedEventMs = elapsed;
+        if (event.deltaY === 0 || !Number.isFinite(event.timeStamp)) return;
+        const delivery = capture.trustedNonzeroWheel;
+        const sample = {
+          browserEventMs: event.timeStamp - started,
+          listenerMs: elapsed,
+          deltaY: event.deltaY,
+        };
+        delivery.last = sample;
+        const slowest = delivery.slowest;
+        const deliveryMs = elapsed - sample.browserEventMs;
+        if (!slowest || deliveryMs > slowest.listenerMs - slowest.browserEventMs) {
+          delivery.slowest = sample;
+        }
       }
     };
     document.addEventListener('wheel', capture.onWheel, { capture: true, passive: true });
@@ -1133,6 +1159,7 @@ export async function stopCadence(page, expectedDeltaY, connection, receipt = {}
       endedAtEpochMs: performance.timeOrigin + ended,
       wheelDeliveryWaitMs: ended - deliveryStarted,
       wheel: capture.wheel,
+      trustedNonzeroWheel: capture.trustedNonzeroWheel,
     };
   }, expectedDeltaY);
 }

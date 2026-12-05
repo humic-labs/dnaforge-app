@@ -103,6 +103,30 @@ describe('pileup cadence receipt', () => {
     expect(Reflect.get(window, '__pileupPerformanceCapture')).toBeUndefined();
   });
 
+  it('retains the last and slowest trusted nonzero wheel delivery', async () => {
+    await startCadence(page);
+    const capture = Reflect.get(window, '__pileupPerformanceCapture');
+    now = 140;
+    capture.onWheel({ isTrusted: true, deltaY: -10, timeStamp: 111 });
+    now = 190;
+    capture.onWheel({ isTrusted: true, deltaY: -10, timeStamp: 115 });
+    now = 198;
+    capture.onWheel({ isTrusted: true, deltaY: -10, timeStamp: 195 });
+    now = 201;
+    capture.onWheel({ isTrusted: false, deltaY: -10, timeStamp: 104 });
+    now = 205;
+    capture.onWheel({ isTrusted: true, deltaY: 0, timeStamp: 108 });
+    now = 210;
+    const result = await stopCadence(page, -40);
+
+    expect(result.wheel.lastTrustedEventMs).toBe(105);
+    expect(result.wheel.deltaY).toBe(-40);
+    expect(result.trustedNonzeroWheel).toEqual({
+      last: { browserEventMs: 95, listenerMs: 98, deltaY: -10 },
+      slowest: { browserEventMs: 15, listenerMs: 90, deltaY: -10 },
+    });
+  });
+
   it('bounds attribution and retains only application script names', async () => {
     await startCadence(page);
     const frame = observers.find((observer) => observer.type === 'long-animation-frame');

@@ -43,7 +43,7 @@ function alignmentRequest(
     kind: 'alignment',
     level: 0,
     tileIndex,
-    body: { bamPath: '/fake.bam', segments: [] },
+    body: { bamPath: '/fake.bam', chrom: 'chr16' },
     priority,
   };
 }
@@ -146,6 +146,9 @@ describe('tile-engine transport scheduling', () => {
     try {
       await settleTilePromises();
       expect(started).toEqual([0]);
+      expect(limited.debugSnapshot().active).toMatchObject([
+        { kind: 'alignment', chrom: 'chr16', level: 0, tileIndex: 0 },
+      ]);
       pending.push(
         limited(
           coverageRequest(1, {
@@ -166,6 +169,10 @@ describe('tile-engine transport scheduling', () => {
           signal
         )
       );
+      expect(limited.debugSnapshot().queued).toMatchObject([
+        { kind: 'coverage-assembly', chrom: null, level: 6, tileIndex: 1 },
+        { kind: 'alignment', chrom: 'chr16', level: 0, tileIndex: 2 },
+      ]);
       await settleTilePromises();
       expect(started).toContain(1);
       expect(started).toContain(2);

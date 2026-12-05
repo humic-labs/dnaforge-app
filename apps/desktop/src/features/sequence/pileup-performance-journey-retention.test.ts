@@ -442,6 +442,16 @@ function observationFixture(missing?: 'mapper' | 'diagnostic' | 'driver', thrown
       stableBandReady: true,
       readyBandTileCount: 4,
       expectedBandTileCount: 4,
+      visibleTiles: [
+        { chrom: 'chr1', level: 2, index: 48, state: 'pending', readCount: null },
+        { chrom: 'chr1', level: 2, index: 49, state: 'ready', readCount: 2 },
+      ],
+    },
+    transportQueue: {
+      active: [{ kind: 'alignment', chrom: 'chr1', level: 2, tileIndex: 48, ageMs: 140 }],
+      queued: [{ kind: 'coverage-assembly', chrom: null, level: 5, tileIndex: 8, ageMs: 200 }],
+      started: 15,
+      settled: 14,
     },
     coverageCorridorFloor: { state: 'ready' },
     cache: { byteSize: 100, entries: 1, errors: [] },
@@ -522,8 +532,20 @@ function observationFixture(missing?: 'mapper' | 'diagnostic' | 'driver', thrown
     pileupRangeMatchesViewport,
   };
   return {
-    run: (tracePrefix?: string) =>
-      subject('observation', bindings)(page, lane, 150, receipt, tracePrefix),
+    run: (tracePrefix?: string, useViewportConnection = false) =>
+      subject('observation', bindings)(
+        page,
+        lane,
+        150,
+        receipt,
+        tracePrefix,
+        useViewportConnection
+          ? {
+              evaluate: (_receipt: unknown, callback: unknown, argument: unknown) =>
+                page.evaluate(callback, argument),
+            }
+          : undefined
+      ),
     receipt,
     calls,
     lane,
@@ -924,6 +946,26 @@ describe('existing pileup journey diagnostic retention', () => {
     });
     unavailable(retained, 'identity.sourceGenerationKey');
     unavailable(retained, 'identity.presentationOwnerKey');
+  });
+
+  it('retains matching tile queue and cache states in the timed viewport read', async () => {
+    const f = observationFixture();
+    const ordinary = record(record(await f.run()).retainedPreparation);
+    const timed = record(record(await f.run(undefined, true)).retainedPreparation);
+
+    expect(ordinary.alignmentTileLoading).toBeUndefined();
+    expect(timed.alignmentTileLoading).toEqual({
+      transport: {
+        active: [{ kind: 'alignment', chrom: 'chr1', level: 2, tileIndex: 48, ageMs: 140 }],
+        queued: [{ kind: 'coverage-assembly', chrom: null, level: 5, tileIndex: 8, ageMs: 200 }],
+        started: 15,
+        settled: 14,
+      },
+      visible: [
+        { chrom: 'chr1', level: 2, index: 48, state: 'pending' },
+        { chrom: 'chr1', level: 2, index: 49, state: 'ready' },
+      ],
+    });
   });
 
   it('9 distinguishes unavailable values from measured zero or false', async () => {
