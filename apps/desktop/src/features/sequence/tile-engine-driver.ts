@@ -393,9 +393,8 @@ type SelectedReadTile = {
   sourceId: string;
   tileStartBp: number;
   tileEndBp: number;
-  truncated: boolean;
-  records: ReadonlyArray<PileupRecord>;
-  alternateColumns: ReadonlyArray<PileupAlternateColumn>;
+  payload: AlignmentTilePayload;
+  chromSource: ChromSources;
 };
 type ReadTileRecordsCacheEntry = {
   records: PileupRecord[];
@@ -2764,7 +2763,6 @@ export class TileEngineDriver {
 
   private collectReadyReadTilesFromCache(args: {
     viewLevel: number;
-    guidesOnly: boolean;
     compositionStartBp: number;
     compositionEndBp: number;
     expectedBandTileKeys: Set<string>;
@@ -2785,8 +2783,6 @@ export class TileEngineDriver {
       if (!sourceId.startsWith('aln:')) continue;
       const payload = entry.data.payload as AlignmentTilePayload | undefined;
       if (!payload) continue;
-      const reads = Array.isArray(payload.reads) ? payload.reads : [];
-      const alternateRows = Array.isArray(payload.alternateColumns) ? payload.alternateColumns : [];
       const chrom = chromFromSourceId(sourceId);
       const chromSrc = chrom ? this.chromSources.get(chrom) : undefined;
       if (!chromSrc) continue;
@@ -2803,21 +2799,13 @@ export class TileEngineDriver {
       const tileRecordsKey = `${sourceId}:${entry.key.level}:${entry.key.index}:g${payloadRevision}`;
       windowStartBp = windowStartBp == null ? gStart : Math.min(windowStartBp, gStart);
       windowEndBp = windowEndBp == null ? gEnd : Math.max(windowEndBp, gEnd);
-      const projection = this.projectReadTile(
-        payload,
-        reads,
-        alternateRows,
-        chromSrc,
-        !args.guidesOnly
-      );
       tiles.push({
         cacheKey: tileRecordsKey,
         sourceId,
         tileStartBp: gStart,
         tileEndBp: gEnd,
-        truncated: payload.truncated === true,
-        records: args.guidesOnly ? [] : projection.records,
-        alternateColumns: projection.alternateColumns,
+        payload,
+        chromSource: chromSrc,
       });
     }
     return { tiles, readyBandTileKeys, windowStartBp, windowEndBp };
@@ -2875,7 +2863,6 @@ export class TileEngineDriver {
       this.computeReadCompositionBand(view, level);
     const collected = this.collectReadyReadTilesFromCache({
       viewLevel: level,
-      guidesOnly,
       compositionStartBp,
       compositionEndBp,
       expectedBandTileKeys,
@@ -2944,9 +2931,17 @@ export class TileEngineDriver {
     let truncated = false;
     let previous: SelectedReadTile | null = null;
     for (const tile of tiles) {
-      appendOwnedReadRecords(records, tile, previous);
-      alternateColumns.push(...tile.alternateColumns);
-      truncated ||= tile.truncated;
+      const { payload, chromSource } = tile;
+      const projection = this.projectReadTile(
+        payload,
+        Array.isArray(payload.reads) ? payload.reads : [],
+        Array.isArray(payload.alternateColumns) ? payload.alternateColumns : [],
+        chromSource,
+        !guidesOnly
+      );
+      if (!guidesOnly) appendOwnedReadRecords(records, projection.records, tile, previous);
+      alternateColumns.push(...projection.alternateColumns);
+      truncated ||= payload.truncated === true;
       previous = tile;
     }
     const composed = {
@@ -3551,6 +3546,7 @@ function driverNowMs(): number {
 
 function appendOwnedReadRecords(
   out: PileupRecord[],
+  records: ReadonlyArray<PileupRecord>,
   tile: SelectedReadTile,
   previous: SelectedReadTile | null
 ): void {
@@ -3558,7 +3554,7 @@ function appendOwnedReadRecords(
     previous !== null &&
     previous.sourceId === tile.sourceId &&
     previous.tileEndBp >= tile.tileStartBp - 1;
-  for (const record of tile.records) {
+  for (const record of records) {
     if (record.end <= tile.tileStartBp || record.start >= tile.tileEndBp) continue;
     if (contiguousPrevious && record.start < tile.tileStartBp) continue;
     out.push(record);
