@@ -187,6 +187,14 @@ function pileupDataset(source?: PileupSource): ActiveStressDataset {
   };
 }
 
+function hg002Dataset() {
+  return pileupDataset({
+    bamPath: '/fixtures/HG002.bam',
+    indexPath: '/fixtures/HG002.bam.bai',
+    referencePath: '/fixtures/GRCh38.fa',
+  });
+}
+
 function sourceGeneration(version: number): NonNullable<PileupSource['generation']> {
   const file = (suffix: string) => ({
     canonicalPath: `/fixtures/HG002.bam${suffix}`,
@@ -264,6 +272,20 @@ function fakeRenderer(presentedRange?: () => { start: number; end: number }) {
     }),
     getTrackDiagnostics: vi.fn(() => null),
     getRendererDebugSnapshot: vi.fn(() => null),
+  };
+}
+
+function presentedFrameMapRef(
+  renderer: ReturnType<typeof fakeRenderer>,
+  getViewportRange: () => { start: number; end: number }
+) {
+  return {
+    current: {
+      getLinearRenderer: () => renderer,
+      getViewportRange,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn(() => () => undefined),
+    },
   };
 }
 
@@ -791,11 +813,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         requestRender,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
     const { result, rerender, unmount } = renderHook(
       ({ activeDataset, width }: { activeDataset: ActiveStressDataset; width: number }) =>
         useIndexedPileupStreaming({
@@ -964,11 +982,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getLinearRenderer: () => renderer,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, rerender, unmount } = renderHook(
       ({ assembly }: { assembly: Assembly }) =>
@@ -1484,11 +1498,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getLinearRenderer: () => renderer,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -1519,11 +1529,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -1571,11 +1577,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -1637,11 +1639,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -1689,11 +1687,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
         webglRef,
@@ -1774,11 +1768,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -1840,11 +1830,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -1899,11 +1885,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         requestRender,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -1959,11 +1941,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         requestRender: vi.fn(),
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
         webglRef,
@@ -2030,11 +2008,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const renderer = fakeRenderer();
     const hybridSetTrackData = vi.fn();
     let currentRange = { start: 100_000, end: 101_000 };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
     const publisher = new ExperimentalHybridPileupPublisher({
       definitions: [
         {
@@ -2134,11 +2108,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2195,11 +2165,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         requestRender: vi.fn(),
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
         webglRef,
@@ -2266,11 +2232,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2312,11 +2274,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2361,11 +2319,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2416,11 +2370,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getViewportRange: () => currentRange,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2589,11 +2539,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getLinearRenderer: () => renderer,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2649,11 +2595,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getLinearRenderer: () => renderer,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2696,11 +2638,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getLinearRenderer: () => renderer,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2746,11 +2684,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getLinearRenderer: () => renderer,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2806,11 +2740,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getLinearRenderer: () => renderer,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -2858,11 +2788,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getLinearRenderer: () => renderer,
       },
     };
-    const dataset = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const dataset = hg002Dataset();
 
     const { result, rerender, unmount } = renderHook(
       ({ assembly }: { assembly: Assembly }) =>
@@ -2981,11 +2907,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         getLinearRenderer: () => renderer,
       },
     };
-    const sourced = pileupDataset({
-      bamPath: '/fixtures/HG002.bam',
-      indexPath: '/fixtures/HG002.bam.bai',
-      referencePath: '/fixtures/GRCh38.fa',
-    });
+    const sourced = hg002Dataset();
     const unsourced = pileupDataset();
 
     const { result, rerender, unmount } = renderHook(
@@ -3043,11 +2965,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       },
     };
     const sourced = {
-      ...pileupDataset({
-        bamPath: '/fixtures/HG002.bam',
-        indexPath: '/fixtures/HG002.bam.bai',
-        referencePath: '/fixtures/GRCh38.fa',
-      }),
+      ...hg002Dataset(),
       coverage: ignoredTileEngineCoverage(),
     } satisfies ActiveStressDataset;
 
@@ -3480,14 +3398,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     vi.useFakeTimers();
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 101_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({
       bamPath: 'http://127.0.0.1:61234/v1/session/alignment.cram',
       indexPath: '/tmp/dnaforge-remote-index/alignment.crai',
@@ -3538,14 +3449,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     vi.useFakeTimers();
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 101_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({
       bamPath: '/fixtures/local-stalled.bam',
       indexPath: '/fixtures/local-stalled.bam.bai',
@@ -3585,14 +3489,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     vi.useFakeTimers();
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 101_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({
       bamPath: 'http://127.0.0.1:61234/v1/session/alignment.cram',
       indexPath: '/tmp/dnaforge-remote-index/alignment.crai',
@@ -4273,14 +4170,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('turns manual Retry on a remote track into a real transport reconnect', async () => {
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 101_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({
       bamPath: 'http://127.0.0.1:61234/v1/source/alignment.bam',
       indexPath: '/tmp/dnaforge-remote-index/alignment.bam.bai',
@@ -4316,14 +4206,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('blocks permanent failures without a timer and performs one manual retry', async () => {
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 220_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({ bamPath: '/fixtures/missing-index.bam' });
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -4368,14 +4251,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('retires resident data when the sidecar rejects a changed source generation', async () => {
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 220_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({
       bamPath: '/fixtures/replaced.bam',
       indexPath: '/fixtures/replaced.bam.bai',
@@ -4423,14 +4299,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     vi.useFakeTimers();
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 220_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({ bamPath: '/fixtures/manual-sidecar-refresh.bam' });
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -4489,14 +4358,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     vi.useFakeTimers();
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 220_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({ bamPath: '/fixtures/exhausted-recovery.bam' });
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -4556,14 +4418,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       .mockResolvedValueOnce('http://localhost:8027');
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 220_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({ bamPath: '/fixtures/sidecar-restart.bam' });
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
@@ -4611,14 +4466,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       .mockResolvedValueOnce('http://localhost:8027');
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 220_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = presentedFrameMapRef(renderer, () => range);
     const firstDataset = pileupDataset({ bamPath: '/fixtures/source-before-restart.bam' });
     const replacementDataset = pileupDataset({ bamPath: '/fixtures/source-after-restart.bam' });
     const { result, rerender, unmount } = renderHook(
