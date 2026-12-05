@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useToastStore } from '../../../stores/toast-store';
 import { useGitHistory } from './useGitHistory';
 const ports = vi.hoisted(() => ({
   gitRepoRoot: vi.fn(),
@@ -25,6 +26,7 @@ const entry = { hash: 'old', message: 'initial', date: '', relativeDate: '' };
 describe('Git history request ownership', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    act(() => useToastStore.getState().clearToasts());
     ports.gitRepoRoot.mockResolvedValue('/repo');
     ports.gitFileLog.mockResolvedValue([entry]);
   });
@@ -57,6 +59,32 @@ describe('Git history request ownership', () => {
       expect(result.current.selectedCommitSequence).toBeNull();
     }
   );
+  it('announces the initial version when a log refresh starts while it is being created', async () => {
+    const commit = deferred<void>();
+    const created = { ...entry, hash: 'initial', message: 'Initial version' };
+    let committed = false;
+    ports.gitFileLog.mockImplementation(async () => (committed ? [created] : []));
+    ports.commitSequenceFileHistory.mockImplementation(() =>
+      commit.promise.then(() => {
+        committed = true;
+      })
+    );
+    const onCommit = vi.fn();
+    const { result } = renderHook(() => useGitHistory({ filePath: '/repo/a.gb', onCommit }));
+    await waitFor(() => expect(ports.commitSequenceFileHistory).toHaveBeenCalledTimes(1));
+    act(() => {
+      void result.current.refreshLog();
+    });
+    await act(async () => {
+      commit.resolve();
+    });
+    await waitFor(() => expect(result.current.log[0]?.hash).toBe('initial'));
+    expect(ports.commitSequenceFileHistory).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(useToastStore.getState().toasts.map((toast) => toast.definition)).toEqual([
+      'use-git-history-created-initial-version-for-git-tracking',
+    ]);
+  });
   it('does not replace the new file log with an older file completion', async () => {
     const oldLog = deferred<(typeof entry)[]>();
     ports.gitFileLog
