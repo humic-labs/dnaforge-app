@@ -194,7 +194,7 @@ export interface IndexedGenomeTileNativeMapProps
 
   onRendererReady?: (epoch: number) => void;
 
-  onRendererGenomeCommit?: (epoch: number) => void;
+  onRendererGenomeCommit?: (epoch: number, genome: Genome) => void;
 
   interactionEnabled?: boolean;
   syncViewportRangeOnCameraScroll?: boolean;

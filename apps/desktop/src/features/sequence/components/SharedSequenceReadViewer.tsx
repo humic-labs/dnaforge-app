@@ -12,6 +12,7 @@ import {
   equalTrackFrames,
   type TrackInstance,
   type TrackInstanceCommand,
+  type TrackStack,
 } from '@waypoint/genome-data';
 import type { SequenceReadView } from '../sequence-track-view';
 import { MenuNativeSelect, SequenceContextMenu } from '@waypoint/ui-components';
@@ -64,6 +65,7 @@ import {
   type AnnotationChangeDecoration,
   type LinearSequencePresentation,
   type RenderState,
+  type Genome,
 } from '@waypoint/genome-renderer';
 import { useDarkMode } from '../../../context/DarkModeContext';
 import { useAttachedReadsStore } from '../tracks/attached-reads-store';
@@ -263,6 +265,7 @@ export function SharedSequenceReadViewer({
     }
   }, [sequence, plasmid, coordinateSpace, alignmentLanes, attachedReads, comparison]);
   const [preview, setPreview] = useState<TrackInstanceCommand | null>(null);
+  const installedStack = useRef<TrackStack | undefined>(undefined);
   const presentedStack = useMemo(() => {
     const stack = readView?.stack;
     if (!preview || !stack) return stack;
@@ -855,6 +858,7 @@ export function SharedSequenceReadViewer({
     readView?.saved?.document.viewport.start0,
     readView?.saved?.document.sequenceView?.presentation?.sequenceViewportCenterBp,
   ]);
+  const committedGenomeRef = useRef<Genome | null>(null);
   const initialViewportKeyRef = useRef<string | null>(null);
   const appliedColumnNavigationRef = useRef<{
     documentId: string;
@@ -999,6 +1003,7 @@ export function SharedSequenceReadViewer({
       sizing:{kind:'fixed',pixels:instance.heightPx??entry.trackPx},quantitativeSourceSummary:entry.source.quantitativeSummary
     }));
     renderer.setTrackInstances([...headers,...signalRows,...rows.map((row) => row.track)].sort((a,b)=>a.order-b.order));
+    installedStack.current = presentedStack;
     for (const {instance} of signals.binding.lanes)
       publishTrackInstanceData(renderer, instance,{records:signals.data?.get(instance.id)??[]},projectedFrame);
     for (const { instance, lane, frame } of rows) {
@@ -1052,8 +1057,8 @@ export function SharedSequenceReadViewer({
     signals.binding, signals.data,
   ]);
 
-  useLayoutEffect(() => {
-    if (!scene || genomeEpoch === 0 || size.width <= 1 || size.height <= 1) return;
+  const applySavedViewport = useCallback((epoch: number) => {
+    if (!scene || scene.genome !== committedGenomeRef.current || size.width <= 1 || size.height <= 1) return;
     if (initialViewportKeyRef.current === viewportKey) return;
     const map = mapRef.current;
     if (!map) return;
@@ -1078,9 +1083,19 @@ export function SharedSequenceReadViewer({
       documentId: sequence.id,
       zoomPercent,
       width: size.width,
-      genomeEpoch,
+      genomeEpoch: epoch,
     };
-  }, [scene, sequence.id, genomeEpoch, size.width, size.height, zoomPercent, readView?.saved, viewportKey]);
+  }, [scene, sequence.id, size.width, size.height, zoomPercent, readView?.saved, viewportKey]);
+
+  const commitGenome = useCallback((epoch: number, genome: Genome) => {
+    committedGenomeRef.current = genome;
+    applySavedViewport(epoch);
+    setGenomeEpoch(epoch);
+  }, [applySavedViewport]);
+
+  useLayoutEffect(() => {
+    applySavedViewport(genomeEpoch);
+  }, [applySavedViewport, genomeEpoch]);
 
   useLayoutEffect(() => {
     if (!scene || genomeEpoch === 0 || initialViewportKeyRef.current !== viewportKey) return;
@@ -1558,7 +1573,7 @@ export function SharedSequenceReadViewer({
         }}
       >
         {readView && presentedStack && (
-          <SequenceReadTrackGutter stack={presentedStack} originalStack={readView.stack} mapRef={mapRef} rendererEpoch={rendererEpoch} onCommand={edit} onPreview={setPreview}/>
+          <SequenceReadTrackGutter installedStack={installedStack} originalStack={readView.stack} mapRef={mapRef} rendererEpoch={rendererEpoch} onCommand={edit} onPreview={setPreview}/>
         )}
         <div
           ref={wrapperRef}
@@ -1624,7 +1639,7 @@ export function SharedSequenceReadViewer({
               }}
               onCameraChange={handleCameraChange}
               onRendererReady={setRendererEpoch}
-              onRendererGenomeCommit={setGenomeEpoch}
+              onRendererGenomeCommit={commitGenome}
               style={{ width: '100%', height: '100%' }}
             />
           ) : (

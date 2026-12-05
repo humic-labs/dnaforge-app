@@ -461,7 +461,7 @@ async function mountViewer(
     boundary.ready = true;
     act(() => {
       options().onRendererReady?.(1);
-      options().onRendererGenomeCommit?.(1);
+      options().onRendererGenomeCommit?.(1, options().genome);
     });
     await waitFor(() =>
       expect(
@@ -614,7 +614,7 @@ describe('Sanger read caller presentation', () => {
       expect(events('first_viewport_presented')).toEqual([]);
       f.view.rerender(viewer(current));
       await f.renderer.loadGenome(options().genome);
-      act(() => options().onRendererGenomeCommit?.(2));
+      act(() => options().onRendererGenomeCommit?.(2, options().genome));
       await waitFor(() => expect(lane(f.data.mock.calls).data).not.toBe(obsoleteLaneData));
       f.renderer.render(state());
       expect(paintReceipt(f.renderer, f.data.mock.calls).receipt).toMatchObject({
@@ -1161,7 +1161,7 @@ describe('Sanger read caller presentation', () => {
         expect(useSequenceStore.getState().getVersion(documentKey)).toBe(version);
         expect(useSequenceStore.getState().draftLineages[documentKey]).toBe(lineage);
         await f.renderer.loadGenome(options().genome);
-        act(() => options().onRendererGenomeCommit?.(2));
+        act(() => options().onRendererGenomeCommit?.(2, options().genome));
         const active = f;
         await waitFor(() => expect(lane(active.data.mock.calls).data).not.toBe(identityData));
         frame(options().genome);

@@ -245,7 +245,7 @@ export interface UsePixiMapOptions {
 
   onRendererReady?: (epoch: number) => void;
 
-  onRendererGenomeCommit?: (epoch: number) => void;
+  onRendererGenomeCommit?: (epoch: number, genome: Genome) => void;
 
   onFatalFrameError?: (failure: WebGLFatalFrameCircuitSnapshot) => void;
 

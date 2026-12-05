@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
+import type { TrackStack } from '@waypoint/genome-data';
 
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
 import { normalizeLaneScreenBands, type LaneScreenBands } from './lane-screen-bands';
@@ -20,13 +21,15 @@ function bandsKey(b: LaneScreenBands): string {
   return `r${bandKey(b.reference)}|a${bandKey(b.annotation)}|s${bandKey(b.sequence)}|f${focusKey}|${data}`;
 }
 
-export function useLaneScreenBands(
+export function usePresentedLaneLayout(
   webglRef: RefObject<IndexedGenomeTileNativeMapHandle | null>,
   rendererEpoch = 0,
-  trackLayoutKey = ''
-): LaneScreenBands {
-  const [bands, setBands] = useState<LaneScreenBands>(EMPTY);
-  const lastKeyRef = useRef<string>('');
+  installedStack?: RefObject<TrackStack | undefined>
+) {
+  const [layout, setLayout] = useState<{ bands: LaneScreenBands; stack?: TrackStack }>({
+    bands: EMPTY,
+  });
+  const last = useRef<{ key: string; stack?: TrackStack } | null>(null);
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
@@ -39,10 +42,12 @@ export function useLaneScreenBands(
       if (!snap) return;
       const next = normalizeLaneScreenBands(snap);
       const key = bandsKey(next);
-      if (key !== lastKeyRef.current) {
-        lastKeyRef.current = key;
-        if (presented) flushSync(() => setBands(next));
-        else setBands(next);
+      const stack = installedStack?.current;
+      if (key !== last.current?.key || stack !== last.current?.stack) {
+        last.current = { key, stack };
+        const update = () => setLayout({ bands: next, stack });
+        if (presented) flushSync(update);
+        else update();
       }
     };
     const attach = () => {
@@ -53,14 +58,8 @@ export function useLaneScreenBands(
         return;
       }
       unsubscribe = map.subscribeToPresentedFrames(() => read(map, true));
-      read(map);
+      if (!installedStack) read(map);
       map.requestRender();
-      if (trackLayoutKey) {
-        retryFrame = requestAnimationFrame(() => {
-          read(map);
-          map.requestRender();
-        });
-      }
     };
     attach();
     return () => {
@@ -68,7 +67,14 @@ export function useLaneScreenBands(
       if (retryFrame !== null) cancelAnimationFrame(retryFrame);
       unsubscribe?.();
     };
-  }, [webglRef, rendererEpoch, trackLayoutKey]);
+  }, [webglRef, rendererEpoch, installedStack]);
 
-  return bands;
+  return layout;
+}
+
+export function useLaneScreenBands(
+  webglRef: RefObject<IndexedGenomeTileNativeMapHandle | null>,
+  rendererEpoch = 0
+): LaneScreenBands {
+  return usePresentedLaneLayout(webglRef, rendererEpoch).bands;
 }

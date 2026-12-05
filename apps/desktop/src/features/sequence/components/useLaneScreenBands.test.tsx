@@ -1,9 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
 import type { RefObject } from 'react';
+import type { TrackStack } from '@waypoint/genome-data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
-import { useLaneScreenBands } from './useLaneScreenBands';
+import { useLaneScreenBands, usePresentedLaneLayout } from './useLaneScreenBands';
 
 describe('useLaneScreenBands', () => {
   afterEach(() => {
@@ -79,5 +80,45 @@ describe('useLaneScreenBands', () => {
     unmount();
     expect(unsubscribe).toHaveBeenCalledOnce();
     expect(listeners.size).toBe(0);
+  });
+
+  it('publishes the installed track stack and its measured bounds together when the canvas presents', () => {
+    const first: TrackStack = [];
+    const second: TrackStack = [];
+    const installed = { current: first };
+    const listeners = new Set<() => void>();
+    let trackId = 'first';
+    const map = {
+      current: {
+        requestRender: vi.fn(),
+        subscribeToPresentedFrames(listener: () => void) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        getLinearRenderer: () => ({
+          getLaneScreenSnapshot: () => ({
+            trackScreenBounds: {
+              [trackId]: { topPx: 58, heightPx: 138, scrollsVertically: true },
+            },
+          }),
+        }),
+      },
+    } as unknown as RefObject<IndexedGenomeTileNativeMapHandle | null>;
+    const present = () =>
+      act(() => {
+        for (const notify of listeners) notify();
+      });
+    const { result, rerender } = renderHook(() => usePresentedLaneLayout(map, 1, installed));
+    present();
+    expect(result.current.stack).toBe(first);
+    installed.current = second;
+    trackId = 'second';
+    rerender();
+    expect(result.current.stack).toBe(first);
+    expect(result.current.bands.dataBounds.first?.heightPx).toBe(138);
+    present();
+    expect(result.current.stack).toBe(second);
+    expect(result.current.bands.dataBounds.second?.heightPx).toBe(138);
+    expect(result.current.bands.dataBounds.first).toBeUndefined();
   });
 });

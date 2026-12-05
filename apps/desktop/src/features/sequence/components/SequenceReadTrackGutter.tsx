@@ -5,7 +5,7 @@ import { TrackGutter, GUTTER_UNBANDED_ROW_HEIGHT_PX, type TrackMovePlacement } f
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
 import { useTrackGutterScroll } from './useTrackGutterScroll';
 import { useTrackGutterLayoutStore } from './track-gutter-layout-store';
-import { useLaneScreenBands } from './useLaneScreenBands';
+import { usePresentedLaneLayout } from './useLaneScreenBands';
 import type { LaneScreenBands } from './lane-screen-bands';
 import { type GutterRow, unionReferenceBand } from './track-gutter-rows';
 
@@ -128,26 +128,28 @@ export function readMoveCommand(
   };
 }
 
+const EMPTY_STACK: TrackStack = [];
+
 export function SequenceReadTrackGutter({
-  stack,
+  installedStack,
   originalStack,
   mapRef,
   rendererEpoch,
   onCommand,
   onPreview,
 }: {
-  stack: TrackStack;
+  installedStack: RefObject<TrackStack | undefined>;
   originalStack: TrackStack;
   mapRef: RefObject<IndexedGenomeTileNativeMapHandle | null>;
   rendererEpoch: number;
   onCommand: (command: TrackInstanceCommand) => void;
   onPreview: (command: TrackInstanceCommand | null) => void;
 }) {
-  const layoutKey = useMemo(
-    () => JSON.stringify(stack.map((t) => [t.id, t.visible, t.heightPx])),
-    [stack]
+  const { bands, stack = EMPTY_STACK } = usePresentedLaneLayout(
+    mapRef,
+    rendererEpoch,
+    installedStack
   );
-  const bands = useLaneScreenBands(mapRef, rendererEpoch, layoutKey);
   const scrollLayerRef = useTrackGutterScroll(mapRef, rendererEpoch);
   const width = useTrackGutterLayoutStore((s) => s.width);
   const resize = useTrackGutterLayoutStore((s) => s.setWidth);

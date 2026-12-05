@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { trackViewFixture } from '../../../shared/track-view-fixture';
 import type { SequenceReadView } from '../sequence-track-view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { annotatedSequenceToParsedPlasmid } from '../adapters';
 import { SharedSequenceReadViewer } from './SharedSequenceReadViewer';
+import type { Genome } from '@waypoint/genome-renderer';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 
 const native = vi.hoisted(() => ({
@@ -47,12 +48,13 @@ vi.mock('./IndexedGenomeTileNativeMap', async (importOriginal) => {
     IndexedGenomeTileNativeMap: forwardRef(function Map(
       props: {
         onSelectionChange(start: number, end: number): void;
-        onRendererGenomeCommit(epoch: number): void;
+        genome: Genome;
+        onRendererGenomeCommit(epoch: number, genome: Genome): void;
       },
       ref
     ) {
       useImperativeHandle(ref, () => handle, []);
-      native.ready = () => props.onRendererGenomeCommit(1);
+      native.ready = () => props.onRendererGenomeCommit(1, props.genome);
       native.drag = (start, end) => {
         native.range = [Math.min(start, end), Math.max(start, end)];
         props.onSelectionChange(...native.range);
@@ -83,11 +85,22 @@ const lanes = [
 ];
 function Viewer({
   externalControls = false,
+  axis = alignment,
   view,
 }: {
   externalControls?: boolean;
+  axis?: typeof alignment;
   view?: SequenceReadView;
 }) {
+  const alignmentLanes = useMemo(
+    () =>
+      lanes.map((lane) => ({
+        ...lane,
+        alignedReference: axis.gappedSequence,
+        alignedQuery: axis.alignedQuery,
+      })),
+    [axis]
+  );
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   return (
     <>
@@ -101,8 +114,8 @@ function Viewer({
         readView={view}
         sequence={sequence}
         plasmid={plasmid}
-        alignmentLanes={lanes}
-        coordinateSpace={alignment}
+        alignmentLanes={alignmentLanes}
+        coordinateSpace={axis}
         selection={selection}
         onSelectionChange={setSelection}
         onViewportChange={() => {}}
@@ -192,30 +205,36 @@ it('releases a gap-only pick after an external selection takes ownership', () =>
   expect(viewer.dataset.selectionTarget).toBeUndefined();
 });
 
-it('restores each saved layout viewport when the canvas stays on the same reference', () => {
-  const view = (id: string, start0: number): SequenceReadView => ({
-    referenceId: sequence.id,
-    stack: [],
-    tabId: 'tab',
-    saved: {
-      document: { ...trackViewFixture(id), viewport: { start0, end0: start0 + 30 } },
-      path: '/project/' + id,
-      revision: 'revision',
-    },
-  });
-  const bounds = vi
-    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-    .mockReturnValue(new DOMRect(0, 0, 480, 240));
-  try {
-    const a = view('layout-a', 20);
-    const ui = render(<Viewer view={a} />);
-    act(() => native.ready());
-    expect(native.setViewport).toHaveBeenLastCalledWith(expect.objectContaining({ start: 20 }));
-    const canvas = ui.getByTestId('map');
-    ui.rerender(<Viewer view={view('layout-b', 150)} />);
-    expect(ui.getByTestId('map')).toBe(canvas);
-    expect(native.setViewport).toHaveBeenLastCalledWith(expect.objectContaining({ start: 150 }));
-  } finally {
-    bounds.mockRestore();
+it.each([alignment, { ...alignment, gappedSequence: 'A----CT--', alignedQuery: 'AA--TCT--' }])(
+  'restores a saved viewport with its committed coordinate space $gappedSequence',
+  (nextAxis) => {
+    const view = (id: string, start0: number): SequenceReadView => ({
+      referenceId: sequence.id,
+      stack: [],
+      tabId: 'tab',
+      saved: {
+        document: { ...trackViewFixture(id), viewport: { start0, end0: start0 + 30 } },
+        path: '/project/' + id,
+        revision: 'revision',
+      },
+    });
+    const bounds = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 480, 240));
+    try {
+      const a = view('layout-a', 20);
+      const ui = render(<Viewer view={a} />);
+      act(() => native.ready());
+      expect(native.setViewport).toHaveBeenLastCalledWith(expect.objectContaining({ start: 20 }));
+      const canvas = ui.getByTestId('map');
+      ui.rerender(<Viewer axis={nextAxis} view={view('layout-b', 150)} />);
+      if (nextAxis !== alignment)
+        expect(native.setViewport).toHaveBeenLastCalledWith(expect.objectContaining({ start: 20 }));
+      expect(ui.getByTestId('map')).toBe(canvas);
+      act(() => native.ready());
+      expect(native.setViewport).toHaveBeenLastCalledWith(expect.objectContaining({ start: 150 }));
+    } finally {
+      bounds.mockRestore();
+    }
   }
-});
+);

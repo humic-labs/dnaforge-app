@@ -1439,7 +1439,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
         pendingViewCenterBpRef.current = null;
       }
       const rendererGenomeCommitEpoch = ++rendererGenomeCommitEpochRef.current;
-      optionsRef.current.onRendererGenomeCommit?.(rendererGenomeCommitEpoch);
+      optionsRef.current.onRendererGenomeCommit?.(rendererGenomeCommitEpoch, activeGenome);
       const rendererReadyEpoch = ++rendererReadyEpochRef.current;
       optionsRef.current.onRendererReady?.(rendererReadyEpoch);
 
@@ -1738,7 +1738,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
           );
           presentedGenomeRef.current = targetGenome;
           const rendererGenomeCommitEpoch = ++rendererGenomeCommitEpochRef.current;
-          optionsRef.current.onRendererGenomeCommit?.(rendererGenomeCommitEpoch);
+          optionsRef.current.onRendererGenomeCommit?.(rendererGenomeCommitEpoch, targetGenome);
           if (interactionRef.current) {
             interactionRef.current.genomeLength = targetGenome.length;
             interactionRef.current.genomeCircular = latest.circular;
