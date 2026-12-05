@@ -46,3 +46,39 @@ it('projects the current legacy AB1 on a rapid saved-view change and ignores the
     '/second/reverse.ab1',
   ]);
 });
+
+it('shows prepared waveforms on the first render of the destination session', async () => {
+  const bytes = sangerRead();
+  const secondRead = Promise.withResolvers<Uint8Array>();
+  const tracks = (id: string): VerificationTrack[] => [
+    {
+      id,
+      queryPath: id + '.ab1',
+      label: id,
+      alignment: { alignedQuery: 'AC', alignedReference: 'AC', referenceOffset: 0 },
+    } as VerificationTrack,
+  ];
+  const first = tracks('first');
+  const second = tracks('second');
+  read.mockReset().mockResolvedValueOnce(bytes).mockReturnValueOnce(secondRead.promise);
+  const frames: string[][] = [];
+  const view = renderHook(
+    ({ tracks }) => {
+      const result = useAlignmentTraces('/project/ref.gb', 'AC', tracks);
+      frames.push([...result.rows.keys()]);
+      return result;
+    },
+    { initialProps: { tracks: first } }
+  );
+  await waitFor(() => expect(view.result.current.rows.has('first')).toBe(true));
+  const loading = view.result.current.prepare(second);
+  view.rerender({ tracks: first });
+  expect(view.result.current.rows.has('first')).toBe(true);
+  secondRead.resolve(bytes);
+  await loading;
+  frames.length = 0;
+  await act(async () => view.rerender({ tracks: second }));
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames.every((frame) => frame.length === 1 && frame[0] === 'second')).toBe(true);
+  expect(read).toHaveBeenCalledTimes(2);
+});

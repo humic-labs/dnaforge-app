@@ -8,6 +8,7 @@ import { useSavedReadAttachments } from './use-saved-read-attachments';
 import { useAttachedReadsStore } from '../tracks/attached-reads-store';
 import { sequenceAlignmentRevision, sequenceTrackStack } from '../sequence-track-view';
 import { isAbsoluteFilesystemPath } from '../../alignment-manager/utils/alignment-query-path';
+import { registerTrackViewPreparation } from '../track-view-preparation';
 import { useAlignmentTraces } from './use-alignment-traces';
 import type { VerificationTrack } from '../../alignment-manager/types';
 import { sequenceMetadataSession } from '../../entity-details/public/session';
@@ -21,7 +22,7 @@ import {
 } from '@waypoint/user-messages';
 import { useProjectEditFolders } from '../../workspace-loader/public/use-project-edit-folders';
 import { projectPathIsReadOnly } from '../../workspace-loader/public/project-edit-folders';
-import { useMemo, useCallback, useEffect, useRef, useState } from 'react';
+import { useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   annotatedSequenceToParsedPlasmid,
@@ -1111,12 +1112,21 @@ export function SequenceTab({
     activeDrawer === 'saved-track-views' ||
     activeDrawer === 'alignments'
   );
+  const evidenceKey = JSON.stringify([
+    revisionDocumentId,
+    documentRef.kind,
+    documentRef.kind === 'managed-sequence'
+      ? documentRef.packageRoot
+      : documentRef.kind === 'import-source-sequence'
+        ? documentRef.sourcePath
+        : null,
+  ]);
   const [evidenceOwner, setEvidenceOwner] = useState<{
-    ref: SequenceDocumentRef;
+    key: string;
     path: string;
   }>();
   const evidencePath = pinnedReference
-    ? evidenceOwner?.ref === documentRef
+    ? evidenceOwner?.key === evidenceKey
       ? evidenceOwner.path
       : null
     : filePath;
@@ -1129,7 +1139,7 @@ export function SequenceTab({
         : resolveSequenceDocument(documentRef).then((resolved) => resolved.sourcePath);
     void source.then(
       (path) => {
-        if (active) setEvidenceOwner({ ref: documentRef, path });
+        if (active) setEvidenceOwner({ key: evidenceKey, path });
       },
       (error) => {
         if (active) {
@@ -1141,7 +1151,7 @@ export function SequenceTab({
     return () => {
       active = false;
     };
-  }, [documentRef, pinnedReference, needsEvidence]);
+  }, [documentRef, pinnedReference, needsEvidence, evidenceKey]);
   const savedAttachments = useSavedReadAttachments(
     tabId,
     savedView?.document.id,
@@ -1213,10 +1223,47 @@ export function SequenceTab({
       activeSession ? sequenceAlignmentRevision(sequenceDocumentId, activeSession) : undefined,
     [sequenceDocumentId, activeSession]
   );
-  const { rows: waveformByRead, missing: missingTraces } = useAlignmentTraces(
+  const {
+    rows: waveformByRead,
+    missing: missingTraces,
+    prepare: prepareTraces,
+  } = useAlignmentTraces(
     evidencePath,
     sequence?.sequence ?? '',
     activeSession?.tracks ?? EMPTY_SESSION_READS
+  );
+  useLayoutEffect(
+    () =>
+      registerTrackViewPreparation(tabId, async (saved, assertCurrent) => {
+        const destination = saved.document.sequenceView;
+        const sessionId = destination?.alignment?.sessionId;
+        if (
+          !destination ||
+          !sessionId ||
+          !evidencePath ||
+          !sequence?.sequence ||
+          sequenceDocumentKey(destination.reference) !== sequenceDocumentId ||
+          saved.resolvedReference.kind !== 'project-file' ||
+          (pinnedReference && saved.resolvedReference.binding.sha256 !== pinnedReference.sha256)
+        )
+          return;
+        const findSession = () =>
+          useVerificationStore
+            .getState()
+            .verificationState[
+              sequenceDocumentId
+            ]?.sessions.find((session) => session.id === sessionId);
+        let session = findSession();
+        if (!session) {
+          const store = useVerificationStore.getState();
+          store.registerReferenceSource(sequenceDocumentId, evidencePath);
+          await store.loadSidecar(sequenceDocumentId);
+          assertCurrent();
+          session = findSession();
+        }
+        if (session) await prepareTraces(session.tracks);
+      }),
+    [tabId, evidencePath, sequence?.sequence, sequenceDocumentId, pinnedReference, prepareTraces]
   );
   const unavailableReads = [...savedAttachments.missing, ...missingTraces].join(', ');
   const alignmentProjection = useMemo(() => {

@@ -1,3 +1,4 @@
+import { registerTrackViewPreparation } from './track-view-preparation';
 import { afterEach, describe, expect, expectTypeOf, it, vi, beforeEach } from 'vitest';
 import { validateTrackViewDocument, type SavedTrackView } from '../../shared/track-view';
 import { trackViewFixture } from '../../shared/track-view-fixture';
@@ -392,6 +393,32 @@ describe('sidebar Track View navigation', () => {
       expect(mocks.focus).not.toHaveBeenCalled();
     }
   );
+  it('keeps the current view until the renderer is ready and discards a superseded preparation', async () => {
+    const { origin, saved } = setup();
+    mocks.read.mockResolvedValue(saved);
+    const started = Promise.withResolvers<void>();
+    const done = Promise.withResolvers<void>();
+    const prepare = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        started.resolve();
+        return done.promise;
+      })
+      .mockResolvedValue(undefined);
+    const unregister = registerTrackViewPreparation(origin.id, prepare);
+    try {
+      const first = beginTrackViewNavigation(origin.id)(saved.path);
+      await started.promise;
+      expect(mocks.retarget).not.toHaveBeenCalled();
+      await beginTrackViewNavigation(origin.id)(saved.path);
+      done.resolve();
+      await expect(first).rejects.toThrow('cancelled');
+      expect(mocks.retarget).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
+  });
+
   it('allows only the latest selection to finish, even when an earlier native read resolves last', async () => {
     const { origin, saved } = setup();
     const read = Promise.withResolvers<typeof saved>();

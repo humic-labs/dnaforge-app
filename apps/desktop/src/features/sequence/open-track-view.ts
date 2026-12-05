@@ -1,3 +1,4 @@
+import { prepareTrackView } from './track-view-preparation';
 import { extensionForPath } from './indexed-genome-paths';
 import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import {
@@ -259,6 +260,10 @@ async function mountResolvedTrackView(
           unsupported.kind +
           ' tracks that require indexed source support. The saved view is preserved.'
       );
+    if (options.intoTabId) {
+      await prepareTrackView(options.intoTabId, saved, () => assertCurrentRequest(options));
+      assertCurrentRequest(options);
+    }
     const store = useCanvasStore.getState();
     const identity = { type: 'sequence', sequenceDocument: sequenceView.reference } as const;
     const updates = {
