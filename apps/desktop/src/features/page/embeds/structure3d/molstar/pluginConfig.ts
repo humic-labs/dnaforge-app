@@ -4,6 +4,7 @@ import { Binding } from 'molstar/lib/mol-util/binding';
 import { ButtonsType, ModifiersKeys } from 'molstar/lib/mol-util/input/input-observer';
 import type { MolstarPlugin } from './cache';
 import { installViewerSelectionInteractions } from './viewerSelection';
+import { prelinkInteractionPrograms } from './interactionProgramPrelink';
 import { shouldEnableTestBridge } from '../../../../../lib/test-bridge-gate';
 
 const SPIN_AXIS: [number, number, number] = [0, -1, 0];
@@ -189,6 +190,7 @@ export async function initializePlugin(
     plugin.canvas3d.setProps(buildInitialCanvas3dProps(plugin.canvas3d.props));
     configureCanvas3dZoomBindings(plugin);
     installViewerSelectionInteractions(plugin);
+    prelinkInteractionPrograms(plugin.canvas3d, plugin.canvas3dContext?.passes.draw.marking);
   }
 
   const configuredAt = performance.now();
