@@ -1001,6 +1001,7 @@ export async function startCadence(page) {
         firstTrustedEventMs: null,
         lastTrustedEventMs: null,
       },
+      trustedNonzeroWheel: { last: null, slowest: null },
       onWheel: null,
     };
     capture.onWheel = (event) => {
@@ -1011,6 +1012,19 @@ export async function startCadence(page) {
         const elapsed = performance.now() - started;
         capture.wheel.firstTrustedEventMs ??= elapsed;
         capture.wheel.lastTrustedEventMs = elapsed;
+        if (event.deltaY === 0 || !Number.isFinite(event.timeStamp)) return;
+        const delivery = capture.trustedNonzeroWheel;
+        const sample = {
+          browserEventMs: event.timeStamp - started,
+          listenerMs: elapsed,
+          deltaY: event.deltaY,
+        };
+        delivery.last = sample;
+        const slowest = delivery.slowest;
+        const deliveryMs = elapsed - sample.browserEventMs;
+        if (!slowest || deliveryMs > slowest.listenerMs - slowest.browserEventMs) {
+          delivery.slowest = sample;
+        }
       }
     };
     document.addEventListener('wheel', capture.onWheel, { capture: true, passive: true });
@@ -1133,6 +1147,7 @@ export async function stopCadence(page, expectedDeltaY, connection, receipt = {}
       endedAtEpochMs: performance.timeOrigin + ended,
       wheelDeliveryWaitMs: ended - deliveryStarted,
       wheel: capture.wheel,
+      trustedNonzeroWheel: capture.trustedNonzeroWheel,
     };
   }, expectedDeltaY);
 }
