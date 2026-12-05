@@ -52,6 +52,7 @@ describe('perf-log per-call console echo gate (regression: DNA-TG1 codon scroll 
     window.__perfEnabled = true;
     window.__perfConsole = true;
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(performance, 'now').mockReturnValueOnce(100).mockReturnValueOnce(100.25);
 
     time('cheap', () => 1);
 
