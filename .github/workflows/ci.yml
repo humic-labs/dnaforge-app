@@ -68,6 +68,16 @@ jobs:
       - *a1
       - *a2
       - run: node --test scripts/ci/*.test.mjs .github/scripts/*.test.mjs
+  helpers-linux:
+    name: Rust helpers on Linux
+    uses: ./.github/workflows/rust-helpers.yml
+    with:
+      runner: ubuntu-latest
+  helpers-macos:
+    name: Rust helpers on macOS
+    uses: ./.github/workflows/rust-helpers.yml
+    with:
+      runner: macos-latest
   desktop-build:
     name: Desktop build and typecheck
     needs:
@@ -80,7 +90,8 @@ jobs:
           persist-credentials: false
       - name: Setup pnpm
         uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - &node-pnpm
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -108,14 +119,6 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm --dir apps/desktop typecheck
-      - &a7
-        name: Build the Rust helpers the desktop app runs
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends musl-tools
-          rustup target add x86_64-unknown-linux-musl
-          pnpm --dir apps/desktop helpers:build
   desktop-discovery:
     name: Desktop full-suite inventory
     needs:
@@ -132,7 +135,7 @@ jobs:
           persist-credentials: false
       - &a4
         uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
-      - *a2
+      - *node-pnpm
       - &a5
         name: Install locked dependencies
         run: pnpm install --frozen-lockfile
@@ -157,6 +160,8 @@ jobs:
     needs:
       - plan
       - desktop-build
+      - desktop-discovery
+      - helpers-linux
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -167,16 +172,26 @@ jobs:
       - *a1
       - *a3
       - *a4
-      - *a2
+      - *node-pnpm
       - *a5
       - *a6
-      - *a7
+      - &helpers
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: rust-helpers-${{ runner.os }}
+          path: apps/desktop/resources/helpers
+      - &helpers-executable
+        run: chmod +x apps/desktop/resources/helpers/dna-*
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: app-bundle
           path: apps/desktop/out
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-inventory
+          path: ${{ runner.temp }}/inventory
       - name: Run full-suite partition without retries
-        run: node .ci-control/scripts/ci/qualification.mjs desktop --root "$GITHUB_WORKSPACE" --manifest "$RUNNER_TEMP/candidate/manifest.json" --shard "${{ matrix.shard }}" --out "$RUNNER_TEMP/shard/report.json"
+        run: node .ci-control/scripts/ci/qualification.mjs desktop --root "$GITHUB_WORKSPACE" --manifest "$RUNNER_TEMP/candidate/manifest.json" --inventory "$RUNNER_TEMP/inventory/inventory.json" --shard "${{ matrix.shard }}" --out "$RUNNER_TEMP/shard/report.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -193,7 +208,7 @@ jobs:
     steps:
       - *a1
       - *a4
-      - *a2
+      - *node-pnpm
       - *a5
       - run: pnpm -r --filter "./packages/**" run --if-present test
   desktop:
@@ -230,6 +245,8 @@ jobs:
           retention-days: 30
   sidecar:
     name: Rust helpers and Python sidecar tests
+    needs:
+      - helpers-linux
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -242,18 +259,23 @@ jobs:
       - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
         with:
           version: 0.13.5
-          enable-cache: false
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-suffix: dev
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .nvmrc
       - name: Install the security-patched Python the sidecar pins
         run: node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
-      - name: Build the Rust helpers
+      - *helpers
+      - name: Use the built Rust helpers
         run: |
-          set -euo pipefail
-          cargo build --release --bin dna-indexer --bin dna-coverage
-          echo "DNA_INDEXER_PATH=$PWD/target/release/dna-indexer" >> "$GITHUB_ENV"
-          echo "DNA_COVERAGE_PATH=$PWD/target/release/dna-coverage" >> "$GITHUB_ENV"
+          chmod +x apps/desktop/resources/helpers/dna-*
+          echo "DNA_INDEXER_PATH=$PWD/apps/desktop/resources/helpers/dna-indexer-x86_64-unknown-linux-musl" >> "$GITHUB_ENV"
+          echo "DNA_COVERAGE_PATH=$PWD/apps/desktop/resources/helpers/dna-coverage-x86_64-unknown-linux-musl" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: rust-workspace-test-${{ runner.os }}-${{ runner.arch }}
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
       - name: Install the sidecar's dependencies
@@ -267,6 +289,8 @@ jobs:
     env:
       DNAFORGE_TEMPORARY_HELPER_BUILD: '1'
       DNAFORGE_PILEUP_TIMING_WAIVED_TREE: ${{ ((github.event_name == 'pull_request' && (github.base_ref == 'staging' || github.base_ref == 'prod')) || (github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/prod'))) && vars.DNAFORGE_PILEUP_TIMING_WAIVED_TREE || '' }}
+    needs:
+      - helpers-macos
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -278,14 +302,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .nvmrc
-          cache: pnpm
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version-file: .python-version
       - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
         with:
           version: 0.13.5
-          enable-cache: false
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-suffix: dev
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install the security-patched Python the sidecar pins
@@ -293,8 +318,8 @@ jobs:
       - name: Install the sidecar's dependencies
         working-directory: apps/api
         run: uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python"
-      - name: Build the Rust helpers the desktop app runs
-        run: pnpm --dir apps/desktop helpers:build
+      - *helpers
+      - *helpers-executable
       - name: Run the app from source and wait until it is up
         env:
           PILEUP_PERFORMANCE_OUTPUT: ${{ runner.temp }}/pileup-evidence/source
@@ -324,6 +349,7 @@ jobs:
     name: Native journey ${{ matrix.journey }}
     needs:
       - plan
+      - helpers-macos
     if: needs.plan.outputs.native == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
@@ -347,7 +373,9 @@ jobs:
       - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
         with:
           version: 0.13.5
-          enable-cache: false
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-suffix: genome
       - *a5
       - name: Install trusted driver dependencies
         working-directory: .ci-control
@@ -357,16 +385,17 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install capture tool
         run: command -v ffmpeg || brew install ffmpeg
-      - name: Build native helpers
+      - *helpers
+      - name: Build the base's native helpers
         run: |-
-          pnpm --dir apps/desktop helpers:build
+          chmod +x apps/desktop/resources/helpers/dna-*
           pnpm --dir .ci-baseline/apps/desktop helpers:build
       - name: Install pinned Python
         run: node .ci-control/scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
       - name: Install isolated sidecar dependencies
         run: |-
-          (cd apps/api && uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python")
-          (cd .ci-baseline/apps/api && uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python")
+          (cd apps/api && uv sync --frozen --extra genome --python "$VIRTUAL_ENV/bin/python")
+          (cd .ci-baseline/apps/api && uv sync --frozen --extra genome --python "$VIRTUAL_ENV/bin/python")
       - name: Rebuild both desktop native ABIs
         run: |-
           EXPLICIT_REBUILD=1 REQUIRE_ELECTRON_ABI_VERIFY=1 node apps/desktop/scripts/rebuild-native.cjs

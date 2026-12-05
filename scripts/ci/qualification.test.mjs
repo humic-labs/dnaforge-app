@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { inspectDesktopReports, inspectNativeReports } from './qualification.mjs';
+import {
+  expectedFilesFromInventory,
+  inspectDesktopReports,
+  inspectNativeReports,
+} from './qualification.mjs';
 
 const journeys = ['workspace', 'track', 'genome', 'canvas', 'chat', 'palettes'];
 
@@ -400,5 +404,108 @@ for (const [name, mutate] of invalidNativeCases) {
     const input = nativeFixture();
     mutate(input);
     assert.throws(() => inspectNativeReports(input));
+  });
+}
+
+function inventoryFixture() {
+  const source = manifest();
+  const files = source.desktopShards.map((shard) => `src/feature-${shard}.test.ts`);
+  const shards = Object.fromEntries(
+    source.desktopShards.map((shard) => [String(shard), [files[shard - 1]]])
+  );
+  return {
+    manifest: source,
+    inventory: { ...source, kind: 'inventory', files, shards },
+    shard: 3,
+  };
+}
+
+test('inventory shard lookup returns exact persisted shard files without mutating input', () => {
+  const input = inventoryFixture();
+  const original = structuredClone(input);
+  assert.deepEqual(expectedFilesFromInventory(freeze(input)), ['src/feature-3.test.ts']);
+  assert.deepEqual(input, original);
+});
+
+test('inventory shard lookup returns null for legacy inventories without per-shard lists', () => {
+  const input = inventoryFixture();
+  delete input.inventory.shards;
+  assert.equal(expectedFilesFromInventory(input), null);
+});
+
+const invalidInventoryShardCases = [
+  [
+    'wrong kind',
+    (input) => {
+      input.inventory.kind = 'desktop';
+    },
+  ],
+  [
+    'source commit mismatch',
+    (input) => {
+      input.inventory.sourceSha = '4'.repeat(40);
+    },
+  ],
+  [
+    'source tree mismatch',
+    (input) => {
+      input.inventory.sourceTree = '4'.repeat(40);
+    },
+  ],
+  [
+    'unknown requested shard',
+    (input) => {
+      input.shard = 9;
+    },
+  ],
+  [
+    'non-object shards map',
+    (input) => {
+      input.inventory.shards = [];
+    },
+  ],
+  [
+    'missing shard key',
+    (input) => {
+      delete input.inventory.shards['8'];
+    },
+  ],
+  [
+    'extra shard key',
+    (input) => {
+      input.inventory.shards['9'] = ['src/feature-1.test.ts'];
+    },
+  ],
+  [
+    'empty shard partition',
+    (input) => {
+      input.inventory.shards['1'] = [];
+    },
+  ],
+  [
+    'duplicate file across shards',
+    (input) => {
+      input.inventory.shards['2'] = [...input.inventory.shards['1']];
+    },
+  ],
+  [
+    'undeclared shard file',
+    (input) => {
+      input.inventory.shards['1'] = ['src/unlisted.test.ts'];
+    },
+  ],
+  [
+    'omitted inventory file',
+    (input) => {
+      input.inventory.files.push('src/omitted.test.ts');
+    },
+  ],
+];
+
+for (const [name, mutate] of invalidInventoryShardCases) {
+  test(`inventory shard lookup rejects ${name}`, () => {
+    const input = inventoryFixture();
+    mutate(input);
+    assert.throws(() => expectedFilesFromInventory(input));
   });
 }

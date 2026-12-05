@@ -165,7 +165,63 @@ function normalizeFile(root, filename) {
   return relative;
 }
 
-async function discover(root, shard) {
+export function expectedFilesFromInventory({ manifest, inventory, shard }) {
+  assert.equal(inventory?.kind, 'inventory', 'Expected desktop inventory report');
+  sameIdentity(manifest, inventory);
+  const expectedShards = unique(manifest.desktopShards, 'Expected shards');
+  assert.ok(expectedShards.has(shard), 'Unknown shard');
+  if (inventory.shards === undefined) return null;
+  assert.ok(
+    inventory.shards && typeof inventory.shards === 'object' && !Array.isArray(inventory.shards),
+    'Invalid inventory shard map'
+  );
+  const allFiles = unique(inventory.files, 'Desktop inventory');
+  assert.deepEqual(
+    Object.keys(inventory.shards).sort(),
+    [...expectedShards].map(String).sort(),
+    'Inventory shards differ from manifest'
+  );
+  const seenFiles = new Set();
+  for (const shardIndex of expectedShards) {
+    const shardFiles = unique(
+      inventory.shards[String(shardIndex)],
+      `Shard ${shardIndex} inventory`
+    );
+    for (const file of shardFiles) {
+      assert.ok(allFiles.has(file), `Unexpected shard inventory file ${file}`);
+      assert.ok(!seenFiles.has(file), `Duplicate shard inventory file ${file}`);
+      seenFiles.add(file);
+    }
+  }
+  assert.deepEqual(
+    [...seenFiles].sort(),
+    [...allFiles].sort(),
+    'Inventory shards omitted discovered files'
+  );
+  return [...inventory.shards[String(shard)]].sort();
+}
+
+function groupSpecifications(specifications) {
+  const groups = new Map();
+  for (const spec of specifications) {
+    const key = JSON.stringify([spec.project.config.sequence.groupOrder ?? 0, spec.pool]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(spec);
+  }
+  return [...groups.values()];
+}
+
+async function shardSpecifications(ctx, groups, shardSpec) {
+  const shardCtx = shardSpec
+    ? Object.create(ctx, {
+        config: { value: { ...ctx.config, shard: shardSpec }, enumerable: true },
+      })
+    : ctx;
+  const sequencer = new ctx.config.sequence.sequencer(shardCtx);
+  return (await Promise.all(groups.map((files) => sequencer.shard(files)))).flat();
+}
+
+async function discover(root, { shard, desktopShards } = {}) {
   const desktop = path.join(root, 'apps/desktop');
   const require = createRequire(path.join(desktop, 'package.json'));
   const environment = {
@@ -184,22 +240,33 @@ async function discover(root, shard) {
     process.chdir(desktop);
     const { createVitest } = await import(pathToFileURL(require.resolve('vitest/node')).href);
     ctx = await createVitest('test', { root: desktop, run: true, watch: false, shard });
-    let specifications = await ctx.globTestSpecifications();
+    const specifications = await ctx.globTestSpecifications();
+    const groups = shard || desktopShards ? groupSpecifications(specifications) : null;
     if (shard) {
-      const groups = new Map();
-      for (const spec of specifications) {
-        const key = JSON.stringify([spec.project.config.sequence.groupOrder ?? 0, spec.pool]);
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(spec);
-      }
-      const sequencer = new ctx.config.sequence.sequencer(ctx);
-      specifications = (
-        await Promise.all([...groups.values()].map((files) => sequencer.shard(files)))
-      ).flat();
+      const selected = await shardSpecifications(ctx, groups);
+      const files = selected.map((spec) => normalizeFile(root, spec.moduleId));
+      unique(files, 'Discovered files');
+      return { files: files.sort() };
     }
     const files = specifications.map((spec) => normalizeFile(root, spec.moduleId));
     unique(files, 'Discovered files');
-    return files.sort();
+    files.sort();
+    if (!desktopShards) return { files };
+    const shardIndices = [...unique(desktopShards, 'Expected shards')];
+    const count = shardIndices.length;
+    const shards = {};
+    for (const index of shardIndices) {
+      const selected = await shardSpecifications(ctx, groups, { index, count });
+      const shardFiles = selected.map((spec) => normalizeFile(root, spec.moduleId));
+      unique(shardFiles, `Discovered shard ${index}`);
+      shards[String(index)] = shardFiles.sort();
+    }
+    assert.deepEqual(
+      Object.values(shards).flat().sort(),
+      files,
+      'Discovered shard partition differs from inventory'
+    );
+    return { files, shards };
   } finally {
     try {
       await ctx?.close();
@@ -293,13 +360,22 @@ async function main(args) {
     assert.equal(git(root, 'rev-parse', 'HEAD'), manifest.sourceSha, 'Source changed');
     assert.equal(git(root, 'rev-parse', 'HEAD^{tree}'), manifest.sourceTree, 'Tree changed');
   }
-  if (command === 'inventory')
-    return write(opt.out, { ...manifest, kind: 'inventory', files: await discover(root) });
+  if (command === 'inventory') {
+    const desktopShards =
+      Array.isArray(manifest.desktopShards) && manifest.desktopShards.length > 0
+        ? manifest.desktopShards
+        : null;
+    const discovered = await discover(root, { desktopShards });
+    return write(opt.out, { ...manifest, kind: 'inventory', ...discovered });
+  }
   if (command === 'desktop') {
     const shard = Number(opt.shard);
     assert.ok(manifest.desktopShards.includes(shard), 'Unknown shard');
     const shards = manifest.desktopShards.length;
-    const expectedFiles = await discover(root, `${shard}/${shards}`);
+    const expectedFiles =
+      (opt.inventory
+        ? expectedFilesFromInventory({ manifest, inventory: read(opt.inventory), shard })
+        : null) ?? (await discover(root, { shard: `${shard}/${shards}` })).files;
     const resultFile = path.resolve(opt.out + '.vitest.json');
     mkdirSync(path.dirname(resultFile), { recursive: true });
     let failure;

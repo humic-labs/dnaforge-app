@@ -23,6 +23,7 @@
     "agent-tools:generate": "vite-node --config vitest.config.ts scripts/generate-renderer-tool-manifest.ts",
     "agent-tools:check": "vite-node --config vitest.config.ts scripts/generate-renderer-tool-manifest.ts --check",
     "build": "node scripts/check-release-notes.cjs && node scripts/with-build-heap.cjs electron-vite build",
+    "build:main": "node scripts/check-release-notes.cjs && node scripts/with-build-heap.cjs node scripts/build-main-only.mjs",
     "prebuild:e2e": "node scripts/prepare-opendataloader-runtime.cjs",
     "build:e2e": "node scripts/dev-single-instance-guard.cjs --assert-stopped && electron-vite build --mode test",
     "check:release-notes": "node scripts/check-release-notes.cjs",
