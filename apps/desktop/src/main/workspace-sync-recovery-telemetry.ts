@@ -7,6 +7,11 @@ import type { CommittedOptionalAnalyticsReceipt } from './analytics-outbox';
 import type { WorkspaceSyncQueueJob } from './workspace-sync-queue';
 import type { WorkspaceSyncRecoveryCandidateIntent } from './workspace-sync-recovery-candidate';
 import { assertCommittedDatabaseReadAllowed } from './workspace-sync-database-fence';
+import {
+  receiptClock,
+  receiptOriginSchema,
+  workspaceSyncReceiptLedger,
+} from './workspace-sync-receipt-ledger';
 
 export const WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX =
   '_cloud_backup_recovery_telemetry_receipt_v1:';
@@ -30,65 +35,19 @@ type WorkspaceSyncRecoveryTelemetry = {
   publish(readCommitted: () => WorkspaceSyncRecoveryTelemetryEvent | null): boolean;
 };
 
-const clock = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
-const originSchema = z
-  .object({
-    consentScope: z.string().uuid(),
-    contextId: z.string().uuid(),
-    processId: z.string().uuid(),
-    classification: z.enum(['synthetic', 'private', 'unknown', 'eligible_release']),
-  })
-  .strict();
 const terminalSchema = z
   .object({
     eventId: z.string().uuid(),
     outcome: z.literal('retained'),
-    occurredAtMs: clock,
+    occurredAtMs: receiptClock,
   })
   .strict();
-const attemptSchema = z
-  .object({
-    operationId: z.string().uuid(),
-    parentOperationId: z.string().uuid().nullable(),
-    acceptedEventId: z.string().uuid(),
-    origin: originSchema,
-    startedAtMs: clock,
-    terminal: terminalSchema.nullable(),
-  })
-  .strict();
-const ledgerSchema = z
-  .object({
-    format: z.literal('workspace-sync-recovery'),
-    schemaVersion: z.literal(1),
-    jobId: z.string().min(1).max(128),
-    jobCreatedAtMs: clock,
-    ownerAccountId: z.string().min(1).max(128),
-    attempts: z.array(attemptSchema).min(1).max(256),
-  })
-  .strict()
-  .superRefine((value, context) => {
-    const ids = new Set<string>();
-    for (const [index, attempt] of value.attempts.entries()) {
-      const previous = value.attempts[index - 1];
-      const invalid =
-        attempt.startedAtMs < value.jobCreatedAtMs ||
-        (attempt.terminal !== null && attempt.terminal.occurredAtMs < attempt.startedAtMs) ||
-        attempt.parentOperationId === attempt.operationId ||
-        (previous !== undefined &&
-          attempt.startedAtMs < (previous.terminal?.occurredAtMs ?? previous.startedAtMs));
-      const ownIds = [
-        attempt.operationId,
-        attempt.acceptedEventId,
-        ...(attempt.terminal ? [attempt.terminal.eventId] : []),
-      ];
-      if (invalid || ownIds.some((id) => ids.has(id)) || new Set(ownIds).size !== ownIds.length)
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'Invalid native upload receipt lineage.',
-        });
-      for (const id of ownIds) ids.add(id);
-    }
-  });
+const { ledgerSchema, readLedger, writeLedger } = workspaceSyncReceiptLedger(
+  WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX,
+  'workspace-sync-recovery',
+  1,
+  terminalSchema
+);
 type Ledger = z.infer<typeof ledgerSchema>;
 let telemetry: WorkspaceSyncRecoveryTelemetry | null = null;
 
@@ -96,43 +55,6 @@ export function configureWorkspaceSyncRecoveryTelemetry(
   next: WorkspaceSyncRecoveryTelemetry | null
 ): void {
   telemetry = next;
-}
-
-function readLedger(db: Database.Database, key: string): { value: Ledger; encoded: string } | null {
-  const row = z
-    .object({ value: z.string() })
-    .safeParse(db.prepare('SELECT value FROM settings WHERE key = ?').get(key));
-  if (!row.success) return null;
-  try {
-    const parsed = ledgerSchema.safeParse(JSON.parse(row.data.value));
-    return parsed.success && key === WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX + parsed.data.jobId
-      ? { value: parsed.data, encoded: row.data.value }
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeLedger(
-  db: Database.Database,
-  key: string,
-  value: Ledger,
-  previous: string | null,
-  nowMs: number
-): void {
-  const encoded = JSON.stringify(ledgerSchema.parse(value));
-  if (previous === null) {
-    db.prepare(
-      'INSERT INTO settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO NOTHING'
-    ).run(key, encoded, nowMs);
-  } else {
-    db.prepare('UPDATE settings SET value = ?, updated_at = ? WHERE key = ? AND value = ?').run(
-      encoded,
-      nowMs,
-      key,
-      previous
-    );
-  }
 }
 
 export function acceptWorkspaceSyncRecoveryTelemetry(
@@ -146,7 +68,7 @@ export function acceptWorkspaceSyncRecoveryTelemetry(
 ): void {
   try {
     if (!db.inTransaction || input.job.operation !== 'upload') return;
-    const identity = z.object({ id: z.string().uuid(), startedAt: clock }).safeParse({
+    const identity = z.object({ id: z.string().uuid(), startedAt: receiptClock }).safeParse({
       id: input.intent.acceptedOperationId,
       startedAt: input.intent.createdAtMs,
     });
@@ -168,7 +90,7 @@ export function acceptWorkspaceSyncRecoveryTelemetry(
       )
         return;
       if (telemetry?.currentAccountId() !== input.intent.ownerAccountId) return;
-      const origin = originSchema.safeParse(telemetry?.captureOrigin());
+      const origin = receiptOriginSchema.safeParse(telemetry?.captureOrigin());
       if (!origin.success) return;
       const value: Ledger = {
         format: 'workspace-sync-recovery',
@@ -202,8 +124,8 @@ export function settleWorkspaceSyncRecoveryTelemetry(
     const identity = z
       .object({
         id: z.string().uuid(),
-        startedAt: clock,
-        retainedAt: clock,
+        startedAt: receiptClock,
+        retainedAt: receiptClock,
       })
       .safeParse({
         id: input.intent.acceptedOperationId,
