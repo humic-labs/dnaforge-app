@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   renderHook,
   waitFor,
@@ -480,6 +481,54 @@ async function mountViewer(
 }
 
 describe('Sanger read caller presentation', () => {
+  it('previews the click target while keeping the committed columns and row until pointerdown', async () => {
+    const loaded = await mountedRead();
+    const f = await mountViewer(loaded.sequence);
+    try {
+      const canvas = document.createElement('canvas');
+      f.view.getByTestId('indexed-genome-webgl-map').appendChild(canvas);
+      f.renderer.render(state());
+      const id = lane(f.data.mock.calls).id;
+      const y = f.renderer.getLaneScreenSnapshot().trackScreenBounds[id].topPx + 2;
+      const path = f.renderer.getCurrentPathMapper()!;
+      const point = (type: string, init: MouseEventInit = {}) =>
+        fireEvent(
+          canvas,
+          new MouseEvent(type, { bubbles: true, clientX: path.bpCenterX(2), clientY: y, ...init })
+        );
+      point('pointermove');
+      expect(state().selectionPreviewRow).toBeUndefined();
+      state().highlightRange = [1, 3];
+      point('pointermove', { clientX: path.bpLeftX(4) });
+      expect(state().selectionPreviewRow).toBeUndefined();
+      point('pointermove', { clientX: path.bpLeftX(1) - 0.5 });
+      expect(state().selectionPreviewRow).toBeUndefined();
+      point('pointermove');
+      const preview = state().selectionPreviewRow;
+      expect(preview).toEqual({ trackId: id });
+      expect(state().highlightRow).toBeUndefined();
+      expect(state().highlightRange).toEqual([1, 3]);
+      point('pointermove');
+      expect(state().selectionPreviewRow).toBe(preview);
+      point('pointermove', { shiftKey: true });
+      expect(state().selectionPreviewRow).toBeUndefined();
+      point('pointermove');
+      point('pointerout', { relatedTarget: document.body });
+      expect(state().selectionPreviewRow).toBeUndefined();
+      point('pointermove');
+      point('pointerdown');
+      expect(state().selectionPreviewRow).toBeUndefined();
+      expect(state().highlightRow).toEqual({ trackId: id });
+      expect(state().highlightRange).toEqual([1, 3]);
+      point('pointermove');
+      expect(state().selectionPreviewRow).toBeUndefined();
+    } finally {
+      f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
+
   it('joins the actual accepted read and fresh exact lane paint to its current-genome frame', async () => {
     const loaded = await mountedRead();
     boundary.clock.now = 2_000;

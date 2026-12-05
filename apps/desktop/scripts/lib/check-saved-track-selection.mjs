@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect } from '@playwright/test';
+import sharp from 'sharp';
+import { SANGER_FIXTURE_GAP_COLUMN } from './sanger-alignment-fixture.mjs';
+
+export async function checkSavedTrackSelection(page, out) {
+  await mkdir(out, { recursive: true });
+  const viewer = page.getByTestId('shared-sequence-read-viewer').filter({ visible: true });
+  const canvas = viewer.locator('canvas[data-sequence-wheel-zoom-target]');
+  const box = await canvas.boundingBox();
+  const gap = SANGER_FIXTURE_GAP_COLUMN;
+  const camera = () =>
+    page.evaluate((column) => {
+      const renderer = window.__webglRendererByProduct.indexed;
+      const map = renderer.getCurrentPathMapper();
+      const layout = renderer.getRendererDebugSnapshot().laneContract.overlayLayout;
+      return {
+        x: map.bpCenterX(column),
+        scale: map.pixelsPerBp,
+        reference: layout.fwdStrandCenter,
+        ruler: layout.rulerY,
+      };
+    }, gap);
+  let projection = await camera();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (
+    let attempt = 0;
+    Math.abs(projection.x - box.width / 2) > box.width / 4 && attempt < 5;
+    attempt++
+  ) {
+    const previous = projection.x;
+    await page.mouse.wheel(projection.x - box.width / 2, 0);
+    await expect.poll(async () => Math.abs((await camera()).x - previous)).toBeGreaterThan(1);
+    projection = await camera();
+  }
+  assert.ok(projection.x > 6 * projection.scale && projection.x < box.width - 6 * projection.scale);
+  const x = (column) => box.x + projection.x + (column - gap) * projection.scale;
+  const read = async (label) => {
+    const row = viewer.locator('[data-track-gutter-row]').filter({ hasText: label });
+    const band = await row.boundingBox();
+    return {
+      id: (await row.getAttribute('data-testid')).replace('track-gutter-row-', ''),
+      y: band.y + band.height / 2,
+    };
+  };
+  const forward = await read('Forward read');
+  const reverse = await read('Reverse read');
+  const consensus = await read('Sample consensus');
+  const referenceY = box.y + projection.reference;
+  const check = async (target, start, end) => {
+    await expect(viewer).toHaveAttribute('data-selection-target', target);
+    await expect(viewer).toHaveAttribute('data-column-start', String(start));
+    await expect(viewer).toHaveAttribute('data-column-end', String(end));
+    if (target === forward.id || target === reverse.id)
+      await expect(viewer.getByTestId('sequence-read-inspection')).toContainText(
+        target === forward.id ? 'Forward read' : 'Reverse read'
+      );
+  };
+  const drag = async (from, to, y) => {
+    const direction = Math.sign(to - from);
+    const halfCell = (direction * projection.scale) / 2;
+    await page.mouse.move(x(from) - halfCell, y);
+    await page.mouse.down();
+    await page.mouse.move(x(to) + halfCell, y, { steps: 8 });
+    await page.mouse.up();
+  };
+  const capture = async (name) => {
+    await page.mouse.move(box.x - 3, box.y + 3);
+    const shot = await page.screenshot({ scale: 'css', path: join(out, name + '.png') });
+    return sharp(shot)
+      .resize({ width: await page.evaluate(() => window.innerWidth) })
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+  };
+  const difference = (a, b, column, y) => {
+    const i = (Math.floor(y) * a.info.width + Math.floor(x(column))) * a.info.channels;
+    return Math.max(...[0, 1, 2].map((k) => Math.abs(a.data[i + k] - b.data[i + k])));
+  };
+  await page.mouse.click(x(gap - 6), referenceY);
+  const baseline = await capture('clear');
+  await drag(gap - 4, gap, forward.y);
+  await check(forward.id, gap - 4, gap);
+  const selected = await capture('forward');
+  await page.mouse.click(x(gap - 2), reverse.y);
+  await check(reverse.id, gap - 4, gap);
+  const switched = await capture('reverse');
+  assert.ok(
+    difference(baseline, selected, gap, forward.y) > 4,
+    'Forward highlight must include the gap column.'
+  );
+  assert.ok(
+    difference(baseline, switched, gap, forward.y) < 4,
+    'Leaving the forward row must remove its fill.'
+  );
+  assert.ok(
+    difference(baseline, switched, gap, reverse.y) > 4,
+    'Reverse highlight must include the same gap column.'
+  );
+  assert.ok(
+    difference(baseline, switched, gap + 1, reverse.y) < 4,
+    'The next column must remain outside the highlight.'
+  );
+  await page.mouse.click(x(gap - 1), consensus.y);
+  await check('alignment-consensus-clone', gap - 4, gap);
+  await page.mouse.click(x(gap - 2), box.y + projection.ruler);
+  await check('forward', gap - 4, gap);
+  await page.mouse.click(x(gap + 5), reverse.y);
+  await expect(viewer).not.toHaveAttribute('data-selection-target', /.+/);
+  await drag(gap + 4, gap, referenceY);
+  await check('forward', gap, gap + 4);
+  await page.mouse.click(x(gap + 2), forward.y);
+  await check(forward.id, gap, gap + 4);
+}

@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
 import { automationUserDataPath } from '../src/main/automation-profile.cjs';
 import { checkSangerAlignmentPan } from './check-sanger-alignment-pan.mjs';
+import { checkSavedTrackSelection } from './lib/check-saved-track-selection.mjs';
 import { createSavedSangerFixture } from './lib/sanger-alignment-fixture.mjs';
 import { watchTrackReload } from './lib/track-reload-observer.mjs';
 import { reloadNativePage } from './lib/native-journey-readiness.mjs';
@@ -130,8 +131,10 @@ try {
   await expect.poll(async () => (await inspect()).ok, { timeout: 60000 }).toBe(true);
   assert.equal((await inspect()).document.name, 'Agent rename');
   await step('reopened-with-persisted-baseline');
+  await page.evaluate(() => { window.__webglExposeForTests = true; });
   const alignmentPath = await createSavedSangerFixture(page, workspace);
   await checkSangerAlignmentPan(page, alignmentPath, join(stage, 'sanger-pan'));
+  await checkSavedTrackSelection(page, join(stage, 'track-selection'));
   receipt.workspace = workspace;
   receipt.saved = saved;
   assert.deepEqual(receipt.pageErrors, []);

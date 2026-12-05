@@ -3,6 +3,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sangerRead } from '../../src/test/sanger-read-fixture.ts';
 
+export const SANGER_FIXTURE_GAP_COLUMN = 190;
+
 export async function createSavedSangerFixture(page, workspace) {
   const directory = join(workspace, 'Sanger pan ' + randomUUID().slice(0, 8));
   await mkdir(directory);
@@ -18,8 +20,8 @@ export async function createSavedSangerFixture(page, workspace) {
     '\n//\n';
   await writeFile(referencePath, text);
   const hash = createHash('sha256').update(text).digest('hex');
-  const alignedReference = reference.slice(0, 190) + '-' + reference.slice(190);
-  const alignedQuery = reference.slice(0, 190) + 'G' + reference.slice(190);
+  const alignedReference = reference.slice(0, SANGER_FIXTURE_GAP_COLUMN) + '-' + reference.slice(SANGER_FIXTURE_GAP_COLUMN);
+  const alignedQuery = reference.slice(0, SANGER_FIXTURE_GAP_COLUMN) + 'G' + reference.slice(SANGER_FIXTURE_GAP_COLUMN);
   const complementary = { A: 'T', C: 'G', G: 'C', T: 'A' };
   const reverseRead = Array.from(alignedQuery)
     .reverse()
