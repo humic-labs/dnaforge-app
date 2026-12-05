@@ -590,9 +590,19 @@ function resolveInsideWithoutSymlinkAncestors(root: string, relativePath: string
 }
 
 function isSafeRelativePath(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length === 0 || isAbsolute(value)) return false;
-  const normalized = value.replace(/\\/g, '/');
-  return normalized !== '..' && !normalized.startsWith('../') && !normalized.includes('/../');
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.includes('\0') ||
+    value.includes('\\') ||
+    isAbsolute(value) ||
+    /^[A-Za-z]:/.test(value)
+  ) {
+    return false;
+  }
+  return value
+    .split('/')
+    .every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
 function isGitOid(value: string): boolean {

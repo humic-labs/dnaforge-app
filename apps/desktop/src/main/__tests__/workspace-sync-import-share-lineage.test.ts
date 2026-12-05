@@ -47,7 +47,7 @@ import {
   type WorkspaceSyncObservation,
 } from '../workspace-sync-observation';
 
-function deepBundle() {
+function deepBundle(relativePath = 'pUC19.gb') {
   const content = syntheticGenBank('pUC19');
   return createDeepShareBundleV1({
     schema: 'dnaforge.deep-share/v1',
@@ -74,8 +74,8 @@ function deepBundle() {
       {
         id: 'file-1',
         ownerArtifactId: 'artifact-root',
-        relativePath: 'pUC19.gb',
-        name: 'pUC19.gb',
+        relativePath,
+        name: relativePath.split(/[\\/]/).pop() || 'file',
         role: 'primary',
         contentType: 'text/plain',
         sizeBytes: Buffer.byteLength(content),
@@ -381,6 +381,46 @@ describe('importShareIntoManagedWorkspace Deep Share lineage', () => {
       });
 
       expect(result.warnings).toEqual(['Legacy LIMS data was preserved but not imported.']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      db.close();
+    }
+  });
+
+  it.each([
+    '.Git/config',
+    '.git\\config',
+    ' .git/config',
+    '.git/config ',
+    'sub/.Git/config',
+    '.DNAFORGE/share-lineage.json',
+    '.dnaforge\\share-lineage.json',
+    ' .dnaforge/share-lineage.json',
+    '.dnaforge/share-lineage.json/nested',
+  ])('rejects reserved or unsafe deep-share materialization path %j', async (unsafePath) => {
+    const db = createSchemaTestDb();
+    const root = mkdtempSync(join(tmpdir(), 'deep-share-reserved-path-'));
+    try {
+      await expect(
+        importShareIntoManagedWorkspace({
+          shortId: 'deep12345',
+          token: 'secret',
+          managedRootDir: root,
+          db,
+          createWorkspaceUuid: () => '33333333-3333-4333-8333-333333333333',
+          client: {
+            load: async () => ({
+              status: 'ok' as const,
+              shareId: 'share-unsafe',
+              shortId: 'deep12345',
+              createdAt: null,
+              bundle: deepBundle(unsafePath),
+            }),
+          },
+        })
+      ).rejects.toThrow(/reserved or unsafe/i);
+      expect(existsSync(join(root, '33333333-3333-4333-8333-333333333333'))).toBe(false);
+      expect(db.prepare('SELECT COUNT(*) AS count FROM workspaces').get()).toEqual({ count: 0 });
     } finally {
       rmSync(root, { recursive: true, force: true });
       db.close();

@@ -65,6 +65,33 @@ export interface PreparedDeepShareImport {
   managedRootDir: string;
 }
 
+function isReservedOrUnsafeDeepSharePath(relativePath: string): boolean {
+  if (
+    relativePath !== relativePath.trim() ||
+    relativePath.includes('\\') ||
+    !isSafeRelativePath(relativePath)
+  ) {
+    return true;
+  }
+  const normalizedSegments = relativePath.split('/').map((segment) => segment.toLowerCase());
+  if (normalizedSegments.some((segment) => segment.trim().replace(/\.+$/, '') === '.git')) {
+    return true;
+  }
+  const normalizedPath = normalizedSegments.join('/');
+  const reservedLineagePath = SHARE_LINEAGE_RELATIVE_PATH.toLowerCase();
+  return (
+    normalizedPath === reservedLineagePath || normalizedPath.startsWith(`${reservedLineagePath}/`)
+  );
+}
+
+function assertSafeDeepSharePaths(bundle: DeepShareBundleV1) {
+  for (const file of bundle.files) {
+    if (isReservedOrUnsafeDeepSharePath(file.relativePath)) {
+      throw new Error(`Deep Share file path is reserved or unsafe: ${file.relativePath}`);
+    }
+  }
+}
+
 function assertIndependentShareFiles(bundle: DeepShareBundleV1) {
   for (const file of bundle.files) {
     if (!isWorkImportCandidate(file.relativePath)) continue;
@@ -88,6 +115,7 @@ export async function prepareDeepShareImport(
   if (!response.shareId || response.shortId !== input.shortId)
     throw new Error('Deep Share source identity did not match the requested link.');
   const bundle = structuredClone(parsed.bundle);
+  assertSafeDeepSharePaths(bundle);
   assertIndependentShareFiles(bundle);
   const workspaceUuid = input.createWorkspaceUuid?.() ?? randomUUID();
   const displayName = privateForkName(input.db, bundle.source.artifact.name);
@@ -313,12 +341,7 @@ export function createAuthenticatedDeepShareImportClient(
 async function materializeFiles(repoPath: string, bundle: DeepShareBundleV1): Promise<void> {
   const root = resolve(repoPath);
   for (const file of bundle.files) {
-    if (
-      !isSafeRelativePath(file.relativePath) ||
-      file.relativePath === SHARE_LINEAGE_RELATIVE_PATH ||
-      file.relativePath === '.git' ||
-      file.relativePath.startsWith('.git/')
-    ) {
+    if (isReservedOrUnsafeDeepSharePath(file.relativePath)) {
       throw new Error(`Deep Share file path is reserved or unsafe: ${file.relativePath}`);
     }
     const destination = resolve(repoPath, ...file.relativePath.split('/'));
