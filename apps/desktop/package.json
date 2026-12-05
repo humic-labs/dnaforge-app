@@ -145,7 +145,7 @@
     "electron-updater": "^6.8.3",
     "entities": "7.0.1",
     "generic-filehandle2": "2.2.1",
-    "glob": "^10.5.0",
+    "glob": "^14.0.6",
     "ipaddr.js": "1.9.1",
     "isomorphic-git": "^1.38.6",
     "koffi": "3.3.6",
