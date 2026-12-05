@@ -20,6 +20,10 @@ import {
   resetIndexedLiveViewportForTests,
   waitForIndexedLiveViewport,
 } from '../indexed-live-viewport';
+import {
+  markRendererInteractionActivity,
+  resetRendererInteractionActivityForTest,
+} from '../../../lib/renderer-interaction-activity';
 import { IndexedGenomeTab } from './IndexedGenomeTab';
 import { computeLoadPhase } from './indexed-genome-load-phase';
 
@@ -3803,6 +3807,65 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       expect(stored()).toEqual({ start0: 8000, end0: 14000 });
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('keeps the settled viewport out of the canvas store while the camera is still moving', async () => {
+    const tab = assemblyIndexedTab();
+    resetCanvasStore(tab);
+    render(<IndexedGenomeTab tab={tab} />);
+    await waitForSessionSubscription();
+    act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!)));
+    await waitFor(() => expect(viewerState.props).not.toBeNull());
+    act(() => window.dispatchEvent(new Event('pagehide')));
+
+    const idle = vi.fn<() => void>();
+    const requestIdle = vi.fn((callback: () => void) => {
+      idle.mockImplementation(callback);
+      return 41;
+    });
+    vi.stubGlobal('requestIdleCallback', requestIdle);
+    vi.stubGlobal('cancelIdleCallback', vi.fn());
+    const stored = () => useCanvasStore.getState().panels.main.tabs[0].viewState?.indexedViewport;
+    const move = viewerState.props!.onViewportRangeChange as (range: {
+      start: number;
+      end: number;
+    }) => void;
+    const original = stored();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      markRendererInteractionActivity();
+      act(() => move({ start: 12000, end: 18000 }));
+      act(() => {
+        vi.advanceTimersByTime(120);
+      });
+      expect(requestIdle).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(129);
+      });
+      expect(requestIdle).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(requestIdle).toHaveBeenCalledTimes(1);
+
+      markRendererInteractionActivity();
+      act(() => idle());
+      expect(stored()).toEqual(original);
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(requestIdle).toHaveBeenCalledTimes(2);
+      act(() => idle());
+      expect(stored()).toEqual({ start0: 12000, end0: 18000 });
+
+      markRendererInteractionActivity();
+      act(() => move({ start: 8000, end: 14000 }));
+      act(() => window.dispatchEvent(new Event('pagehide')));
+      expect(stored()).toEqual({ start0: 8000, end0: 14000 });
+    } finally {
+      vi.useRealTimers();
+      resetRendererInteractionActivityForTest();
     }
   });
 
