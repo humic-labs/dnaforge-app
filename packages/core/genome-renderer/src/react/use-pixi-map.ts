@@ -1061,6 +1061,17 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
     };
     recoverRendererImplRef.current = recoverRendererFromFailure;
 
+    const releaseHiddenMap = () => {
+      hideTimer = null;
+      if (destroyed || visibleRef.current || frameCircuitIsOpen()) return;
+      const delayMs = optionsRef.current.hiddenMapIdleReleaseDelayMs?.() ?? 0;
+      if (Number.isFinite(delayMs) && delayMs > 0) {
+        hideTimer = setTimeout(releaseHiddenMap, delayMs);
+        return;
+      }
+      if (!isContainerActuallyVisible(container)) teardownPixi(idleReleaseReason);
+    };
+
     const intersectionCallbackAuthority = createDisposableCallbackAuthority<
       Parameters<IntersectionObserverCallback>
     >((entries) => {
@@ -1108,17 +1119,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
             });
           }
           if (hideTimer === null) {
-            hideTimer = setTimeout(() => {
-              hideTimer = null;
-              if (
-                !destroyed &&
-                !visibleRef.current &&
-                !isContainerActuallyVisible(container) &&
-                !frameCircuitIsOpen()
-              ) {
-                teardownPixi(idleReleaseReason);
-              }
-            }, IDLE_RELEASE_MS);
+            hideTimer = setTimeout(releaseHiddenMap, IDLE_RELEASE_MS);
           }
         }
       }
