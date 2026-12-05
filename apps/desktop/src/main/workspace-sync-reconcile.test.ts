@@ -592,4 +592,130 @@ describe('reconcileWithChoices', () => {
       ['file:new.txt', 'edit-edit', true],
     ]);
   });
+
+  describe('loose-file relocation during path conflicts', () => {
+    const TARGET = 'plasmids/target';
+
+    it('relocates a remote loose file under its new key for mine, both, and theirs', () => {
+      const disputeInput = {
+        workspaceId: 'workspace-a',
+        base: bundle(pkg()),
+        local: bundle(pkg({}, TARGET)),
+        remote: bundle({ ...pkg(), [TARGET]: 'remote loose bytes' }),
+        remoteAuthorLabel: 'Alice',
+        localAuthorLabel: 'Bob',
+      };
+
+      const mine = contents(reconcileWithChoices(disputeInput, { 'seq:seq-1': 'mine' }));
+      expect(mine[`${TARGET}/sequence.gb`]).toBe('LOCUS pUC19');
+      expect(mine["plasmids/target (Alice's version)"]).toBe('remote loose bytes');
+
+      const both = contents(reconcileWithChoices(disputeInput, { 'seq:seq-1': 'both' }));
+      expect(both[`${TARGET}/sequence.gb`]).toBe('LOCUS pUC19');
+      expect(both["plasmids/target (Alice's version)"]).toBe('remote loose bytes');
+
+      const theirs = contents(reconcileWithChoices(disputeInput, { 'seq:seq-1': 'theirs' }));
+      expect(theirs[TARGET]).toBe('remote loose bytes');
+      expect(theirs["plasmids/target (Bob's version)/sequence.gb"]).toBe('LOCUS pUC19');
+    });
+
+    it('relocates a local loose file under its new key for theirs, mine, and both', () => {
+      const disputeInput = {
+        workspaceId: 'workspace-a',
+        base: bundle(pkg()),
+        local: bundle({ ...pkg(), [TARGET]: 'local loose bytes' }),
+        remote: bundle(pkg({}, TARGET)),
+        remoteAuthorLabel: 'Alice',
+        localAuthorLabel: 'Bob',
+      };
+
+      const theirs = contents(reconcileWithChoices(disputeInput, { [`file:${TARGET}`]: 'theirs' }));
+      expect(theirs[`${TARGET}/sequence.gb`]).toBe('LOCUS pUC19');
+      expect(theirs["plasmids/target (Bob's version)"]).toBe('local loose bytes');
+
+      const mine = contents(reconcileWithChoices(disputeInput, { [`file:${TARGET}`]: 'mine' }));
+      expect(mine[TARGET]).toBe('local loose bytes');
+      expect(mine["plasmids/target (Alice's version)/sequence.gb"]).toBe('LOCUS pUC19');
+
+      const both = contents(reconcileWithChoices(disputeInput, { [`file:${TARGET}`]: 'both' }));
+      expect(both[TARGET]).toBe('local loose bytes');
+      expect(both["plasmids/target (Alice's version)/sequence.gb"]).toBe('LOCUS pUC19');
+    });
+
+    it('relocates loose files when only the remote resource id is referenced in choices', () => {
+      const localLooseInput = {
+        workspaceId: 'workspace-a',
+        base: null,
+        local: bundle({ [TARGET]: 'local loose' }),
+        remote: bundle(pkg({}, TARGET)),
+        remoteAuthorLabel: 'Alice',
+        localAuthorLabel: 'Bob',
+      };
+      const localMoved = contents(reconcileWithChoices(localLooseInput, { 'seq:seq-1': 'theirs' }));
+      expect(localMoved[`${TARGET}/sequence.gb`]).toBe('LOCUS pUC19');
+      expect(localMoved["plasmids/target (Bob's version)"]).toBe('local loose');
+
+      const remoteLooseInput = {
+        workspaceId: 'workspace-a',
+        base: null,
+        local: bundle(pkg({}, TARGET)),
+        remote: bundle({ [TARGET]: 'remote loose' }),
+        remoteAuthorLabel: 'Alice',
+        localAuthorLabel: 'Bob',
+      };
+      const remoteMovedMine = contents(
+        reconcileWithChoices(remoteLooseInput, { [`file:${TARGET}`]: 'mine' })
+      );
+      expect(remoteMovedMine[`${TARGET}/sequence.gb`]).toBe('LOCUS pUC19');
+      expect(remoteMovedMine["plasmids/target (Alice's version)"]).toBe('remote loose');
+
+      const remoteMovedBoth = contents(
+        reconcileWithChoices(remoteLooseInput, { [`file:${TARGET}`]: 'both' })
+      );
+      expect(remoteMovedBoth[`${TARGET}/sequence.gb`]).toBe('LOCUS pUC19');
+      expect(remoteMovedBoth["plasmids/target (Alice's version)"]).toBe('remote loose');
+    });
+
+    it('resolves both edit-edit and path collision when a moved package also has concurrent edits', () => {
+      const combinedInput = {
+        workspaceId: 'workspace-a',
+        base: bundle(pkg()),
+        local: bundle(pkg({ 'sequence.gb': 'LOCUS local edit' }, TARGET)),
+        remote: bundle({
+          ...pkg({ 'sequence.gb': 'LOCUS remote edit' }),
+          [TARGET]: 'remote loose bytes',
+        }),
+        remoteAuthorLabel: 'Alice',
+        localAuthorLabel: 'Bob',
+      };
+
+      const mine = contents(reconcileWithChoices(combinedInput, { 'seq:seq-1': 'mine' }));
+      expect(mine[`${TARGET}/sequence.gb`]).toBe('LOCUS local edit');
+      expect(mine["plasmids/target (Alice's version)"]).toBe('remote loose bytes');
+
+      const theirs = contents(reconcileWithChoices(combinedInput, { 'seq:seq-1': 'theirs' }));
+      expect(theirs[MEMBER]).toBe('LOCUS remote edit');
+      expect(theirs[TARGET]).toBe('remote loose bytes');
+
+      expect(reconcileWithChoices(combinedInput, { 'seq:seq-1': 'both' }).kind).toBe('failed');
+    });
+
+    it('preserves a non-conflicting remote edit when resolving a pure path collision with mine', () => {
+      const composeInput = {
+        workspaceId: 'workspace-a',
+        base: bundle(pkg()),
+        local: bundle(pkg({}, TARGET)),
+        remote: bundle({
+          ...pkg({ 'sequence.gb': 'LOCUS remote edit' }),
+          [TARGET]: 'remote loose bytes',
+        }),
+        remoteAuthorLabel: 'Alice',
+        localAuthorLabel: 'Bob',
+      };
+
+      const merged = contents(reconcileWithChoices(composeInput, { 'seq:seq-1': 'mine' }));
+      expect(merged[`${TARGET}/sequence.gb`]).toBe('LOCUS remote edit');
+      expect(merged["plasmids/target (Alice's version)"]).toBe('remote loose bytes');
+    });
+  });
 });

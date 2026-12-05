@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { lstat, mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   BUNDLE_SCHEMA_CAPABILITY_HEADER,
   DEFAULT_SHARE_BUNDLE_LIMITS,
@@ -182,6 +182,8 @@ async function collectRootFiles(
   reserveBytes: (bytes: number) => boolean
 ): Promise<void> {
   const rootName = safePathSegment(root.name || basename(root.path) || 'workspace');
+  const resolvedRoot = resolve(root.path);
+  const canonicalRoot = await realpath(root.path);
   const collectionResults = new Map<string, boolean>();
   const notebookPackageRoots = new Set<string>();
 
@@ -194,6 +196,22 @@ async function collectRootFiles(
     const previousResult = collectionResults.get(absolutePath);
     if (previousResult !== undefined) return previousResult;
 
+    if (!isWithinRootPath(resolvedRoot, resolve(absolutePath))) {
+      collectionResults.set(absolutePath, false);
+      return false;
+    }
+    let realAbsolutePath: string;
+    try {
+      realAbsolutePath = await realpath(absolutePath);
+    } catch {
+      collectionResults.set(absolutePath, false);
+      return false;
+    }
+    if (!isWithinRootPath(canonicalRoot, realAbsolutePath)) {
+      collectionResults.set(absolutePath, false);
+      return false;
+    }
+
     const bundlePath = bundlePathFor(absolutePath);
     let legacyNotebook: ValidatedLegacyNotebookSyncFile | null = null;
     if (entryName.toLowerCase().endsWith('.wpnote.json')) {
@@ -203,7 +221,7 @@ async function collectRootFiles(
         DEFAULT_SHARE_BUNDLE_LIMITS.maxFileBytes
       );
     }
-    const fileStat = legacyNotebook ? null : await stat(absolutePath);
+    const fileStat = legacyNotebook ? null : await stat(realAbsolutePath);
     if (fileStat && !fileStat.isFile()) {
       collectionResults.set(absolutePath, false);
       return false;
@@ -268,7 +286,7 @@ async function collectRootFiles(
             notebookMarkdownCandidate,
             DEFAULT_SHARE_BUNDLE_LIMITS.maxFileBytes
           )
-        : await readFile(absolutePath);
+        : await readFile(realAbsolutePath);
     const binary = classification.contentType === 'application/octet-stream';
     const content = binary ? bytes.toString('base64') : bytes.toString('utf8');
     if (
@@ -297,14 +315,25 @@ async function collectRootFiles(
     const forgeRoot = join(packageRoot, '.forge');
     const plasmidMarker = join(forgeRoot, SEQUENCE_PACKAGE_META_NAME);
     try {
-      const content = await readFile(plasmidMarker, 'utf8');
-      const document = parseSequencePackageDocument(content);
-      const productPath = join(packageRoot, document.product.file);
-      const product = await lstat(productPath);
-      if (product.isFile() || product.isSymbolicLink()) {
-        const productIncluded = await collectFile(productPath, basename(document.product.file));
-        if (productIncluded) {
-          await collectFile(plasmidMarker, SEQUENCE_PACKAGE_META_NAME);
+      const realMarkerPath = await realpath(plasmidMarker);
+      if (isWithinRootPath(canonicalRoot, realMarkerPath)) {
+        const content = await readFile(realMarkerPath, 'utf8');
+        const document = parseSequencePackageDocument(content);
+        const productPath = join(packageRoot, document.product.file);
+        if (isWithinRootPath(resolvedRoot, resolve(productPath))) {
+          const product = await lstat(productPath);
+          if (product.isFile() || product.isSymbolicLink()) {
+            const realProductPath = await realpath(productPath);
+            if (isWithinRootPath(canonicalRoot, realProductPath)) {
+              const productIncluded = await collectFile(
+                productPath,
+                basename(document.product.file)
+              );
+              if (productIncluded) {
+                await collectFile(plasmidMarker, SEQUENCE_PACKAGE_META_NAME);
+              }
+            }
+          }
         }
       }
     } catch {}
@@ -536,6 +565,11 @@ function cleanWorkspaceName(value: string): string {
 
 function safePathSegment(value: string): string {
   return cleanWorkspaceName(value).replace(/[\\/:\0]/g, '-');
+}
+
+function isWithinRootPath(rootDir: string, candidatePath: string): boolean {
+  const rel = relative(rootDir, candidatePath);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 function sha256Hex(value: string): string {

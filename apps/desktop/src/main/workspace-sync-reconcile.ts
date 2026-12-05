@@ -133,8 +133,29 @@ export function reconcileWithChoices(
   const localLabel = safeLabel(input.localAuthorLabel ?? 'my');
 
   for (const [resourceId, choice] of Object.entries(choices)) {
+    const baseResource = base.get(resourceId) ?? null;
     const mine = local.get(resourceId) ?? null;
     const theirs = remote.get(resourceId) ?? null;
+    const hasContentConflict =
+      mine !== null &&
+      theirs !== null &&
+      mine.contentHash !== theirs.contentHash &&
+      (baseResource === null ||
+        (mine.contentHash !== baseResource.contentHash &&
+          theirs.contentHash !== baseResource.contentHash));
+    const hasMoveConflict =
+      mine !== null &&
+      theirs !== null &&
+      baseResource !== null &&
+      mine.path !== theirs.path &&
+      mine.path !== baseResource.path &&
+      theirs.path !== baseResource.path;
+    const hasDeleteEditConflict =
+      baseResource !== null &&
+      mine !== null &&
+      theirs === null &&
+      (mine.contentHash !== baseResource.contentHash || mine.path !== baseResource.path);
+    const hasSelfConflict = hasContentConflict || hasMoveConflict || hasDeleteEditConflict;
 
     const rivalOfMine = mine ? occupantOfPath(remote, mine.path) : null;
     const rivalOfTheirs = theirs ? occupantOfPath(local, theirs.path) : null;
@@ -142,45 +163,72 @@ export function reconcileWithChoices(
       mine &&
       rivalOfMine &&
       rivalOfMine.id !== mine.id &&
-      (choice === 'mine' || choice === 'both')
+      (choice === 'mine' || (choice === 'both' && !hasSelfConflict))
     ) {
-      remote.set(
-        rivalOfMine.id,
-        relocateResource(rivalOfMine, labeledCopyPath(rivalOfMine.path, remoteLabel, local, remote))
+      replaceRelocatedResource(
+        remote,
+        rivalOfMine,
+        labeledCopyPath(rivalOfMine.path, remoteLabel, local, remote)
       );
-      continue;
+      if (!hasSelfConflict) continue;
     }
     if (mine && rivalOfMine && rivalOfMine.id !== mine.id && choice === 'theirs') {
-      local.set(
-        mine.id,
-        relocateResource(mine, labeledCopyPath(mine.path, localLabel, local, remote))
-      );
-      continue;
+      if (!hasSelfConflict) {
+        replaceRelocatedResource(
+          local,
+          mine,
+          labeledCopyPath(mine.path, localLabel, local, remote)
+        );
+        continue;
+      }
     }
     if (!mine && theirs && rivalOfTheirs && rivalOfTheirs.id !== theirs.id) {
       if (choice === 'theirs') {
-        local.set(
-          rivalOfTheirs.id,
-          relocateResource(
-            rivalOfTheirs,
-            labeledCopyPath(rivalOfTheirs.path, localLabel, local, remote)
-          )
+        replaceRelocatedResource(
+          local,
+          rivalOfTheirs,
+          labeledCopyPath(rivalOfTheirs.path, localLabel, local, remote)
         );
       } else {
-        remote.set(
-          theirs.id,
-          relocateResource(theirs, labeledCopyPath(theirs.path, remoteLabel, local, remote))
+        replaceRelocatedResource(
+          remote,
+          theirs,
+          labeledCopyPath(theirs.path, remoteLabel, local, remote)
         );
       }
       continue;
     }
 
     if (choice === 'theirs') {
-      if (theirs) local.set(resourceId, theirs);
-      else local.delete(resourceId);
+      if (theirs) {
+        if (rivalOfTheirs && rivalOfTheirs.id !== theirs.id) {
+          replaceRelocatedResource(
+            local,
+            rivalOfTheirs,
+            labeledCopyPath(rivalOfTheirs.path, localLabel, local, remote)
+          );
+        }
+        local.set(resourceId, theirs);
+      } else {
+        local.delete(resourceId);
+      }
     } else if (choice === 'mine') {
-      if (mine) remote.set(resourceId, mine);
-      else remote.delete(resourceId);
+      if (mine) {
+        if (
+          rivalOfMine &&
+          rivalOfMine.id !== mine.id &&
+          remote.get(rivalOfMine.id) === rivalOfMine
+        ) {
+          replaceRelocatedResource(
+            remote,
+            rivalOfMine,
+            labeledCopyPath(rivalOfMine.path, remoteLabel, local, remote)
+          );
+        }
+        remote.set(resourceId, mine);
+      } else {
+        remote.delete(resourceId);
+      }
     } else if (choice === 'both') {
       if (!mine || !theirs || mine.kind !== 'file' || theirs.kind !== 'file') {
         return {
@@ -816,6 +864,17 @@ function rejectedReason(result: Extract<ApplyMutationResult, { kind: 'rejected' 
 function nextOperationId(context: ModelContext, label: string) {
   context.operationCounter.value += 1;
   return must(parseOperationId(`reconcile-${label}-${context.operationCounter.value}`));
+}
+
+function replaceRelocatedResource(
+  resources: Map<string, ReconcileResource>,
+  previous: ReconcileResource,
+  destination: string
+): ReconcileResource {
+  const relocated = relocateResource(previous, destination);
+  if (relocated.id !== previous.id) resources.delete(previous.id);
+  resources.set(relocated.id, relocated);
+  return relocated;
 }
 
 function relocateResource(

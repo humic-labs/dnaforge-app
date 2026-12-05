@@ -35,4 +35,42 @@ describe('scientific-artifacts path-boundary', () => {
     expect(isPathInsideBoundary('/old/sub/a.gb', '/old')).toBe(true);
     expect(pathRelativeToBoundary('/old/sub/a.gb', '/old')).toBe('sub/a.gb');
   });
+
+  it('treats backslashes as literal filename characters on POSIX and does not infer win32 from POSIX paths', () => {
+    expect(
+      isPathInsideBoundary('/Users/alice/proj\\secret', '/Users/alice/proj', {
+        platform: 'posix',
+      })
+    ).toBe(false);
+    expect(isPathInsideBoundary('/Users/alice/proj\\secret', '/Users/alice/proj')).toBe(false);
+    expect(pathRelativeToBoundary('/Users/alice/proj\\secret', '/Users/alice/proj')).toBeNull();
+    expect(
+      isPathInsideBoundary('/Users/alice/proj/file\\name.gb', '/Users/alice/proj', {
+        platform: 'posix',
+      })
+    ).toBe(true);
+    expect(
+      pathRelativeToBoundary('/Users/alice/proj/file\\name.gb', '/Users/alice/proj', {
+        platform: 'posix',
+      })
+    ).toBe('file\\name.gb');
+  });
+
+  it('rejects empty roots, empty candidates, and unnormalized dot traversal segments', () => {
+    expect(isPathInsideBoundary('/etc/passwd', '')).toBe(false);
+    expect(isPathInsideBoundary('', '/Users/alice/proj')).toBe(false);
+    expect(isPathInsideBoundary('', '')).toBe(false);
+    expect(isPathInsideBoundary('/ws/../etc/passwd', '/ws')).toBe(false);
+    expect(isPathInsideBoundary('/ws/..', '/ws')).toBe(false);
+    expect(isPathInsideBoundary('/ws/./a.gb', '/ws')).toBe(false);
+    expect(isPathInsideBoundary('/ws/a.gb', '/ws/..')).toBe(false);
+    expect(isPathInsideBoundary('C:\\ws\\..\\secret.gb', 'C:\\ws', { platform: 'win32' })).toBe(
+      false
+    );
+    expect(isPathInsideBoundary('C:../secret.gb', 'C:', { platform: 'win32' })).toBe(false);
+    expect(isPathInsideBoundary('/ws/.forge/plasmid.json', '/ws')).toBe(true);
+    expect(isPathInsideBoundary('/ws/a..b/c.gb', '/ws')).toBe(true);
+    expect(isPathInsideBoundary('//server/share/sub/a.gb', '//server/share')).toBe(true);
+    expect(isPathInsideBoundary('//server/share-other/a.gb', '//server/share')).toBe(false);
+  });
 });

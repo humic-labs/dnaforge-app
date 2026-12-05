@@ -31,6 +31,14 @@ export function isPathInsideBoundary(
   );
   const candidate = normalizePathForBoundary(candidatePath, { platform });
   const root = normalizePathForBoundary(rootPath, { platform });
+  if (
+    !candidate ||
+    !root ||
+    hasTraversalSegment(candidate, platform) ||
+    hasTraversalSegment(root, platform)
+  ) {
+    return false;
+  }
   const rootPrefix = root.endsWith('/') ? root : `${root}/`;
   return candidate === root || candidate.startsWith(rootPrefix);
 }
@@ -121,11 +129,14 @@ export function isSafeWorkspaceRelativePath(path: string): boolean {
 }
 
 function inferPathPlatform(...paths: string[]): PathBoundaryPlatform {
-  if (paths.some((value) => /^(?:[A-Za-z]:|\\\\|\/\/)/.test(value) || value.includes('\\'))) {
+  if (paths.some((value) => /^(?:[A-Za-z]:|\\\\)/.test(value))) {
     return 'win32';
   }
-  if (paths.some((value) => value.startsWith('/'))) {
+  if (paths.some((value) => value.startsWith('/') && !value.startsWith('//'))) {
     return 'posix';
+  }
+  if (paths.some((value) => value.startsWith('//') || value.includes('\\'))) {
+    return 'win32';
   }
   return typeof process !== 'undefined' && process.platform === 'win32' ? 'win32' : 'posix';
 }
@@ -136,10 +147,17 @@ function normalizePlatform(platform: PathBoundaryPlatform | string): PathBoundar
 
 function stripTrailingBoundarySlashes(input: string, platform: PathBoundaryPlatform): string {
   if (input === '/') return input;
-  if (platform === 'win32' && /^[A-Za-z]:\/$/.test(input)) return input;
+  if (platform === 'win32' && /^[A-Za-z]:\/+$/.test(input)) return `${input.slice(0, 2)}/`;
   return input.replace(/\/+$/, '');
 }
 
 function normalizePathSeparators(input: string, platform: PathBoundaryPlatform): string {
-  return stripTrailingBoundarySlashes(input.replace(/\\/g, '/'), platform);
+  const separated = platform === 'win32' ? input.replace(/\\/g, '/') : input;
+  return stripTrailingBoundarySlashes(separated, platform);
+}
+
+function hasTraversalSegment(normalizedPath: string, platform: PathBoundaryPlatform): boolean {
+  const pathWithoutDrive =
+    platform === 'win32' ? normalizedPath.replace(/^[A-Za-z]:/, '') : normalizedPath;
+  return pathWithoutDrive.split('/').some((segment) => segment === '.' || segment === '..');
 }
