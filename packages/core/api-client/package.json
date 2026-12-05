@@ -22,6 +22,6 @@
   "license": "GPL-3.0-only",
   "devDependencies": {
     "typescript": "^5.0.0",
-    "vitest": "^4.0.18"
+    "vitest": "^4.1.11"
   }
 }
