@@ -1,3 +1,4 @@
+import { cliRouteFixture, providerRouteFixture } from '../../test/fixtures/assistant-routes';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { installAnalyticsFirehose } from '../../lib/analytics-firehose';
@@ -923,11 +924,7 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('lets users choose Codex CLI as the built-in assistant source', async () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'provider',
-      provider: 'anthropic',
-      model: 'claude-sonnet-4-20250514',
-    };
+    mockAISettingsState.assistantRoute = providerRouteFixture('anthropic', 'claude-sonnet-4-20250514');
     await renderPanel();
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
@@ -1134,11 +1131,7 @@ describe('AgentIntegrationsPanel', () => {
   it('keeps the active chip compact so the Claude Code label stays visible', async () => {
     const detection = claudeAuthenticatedDetection();
     mockAISettingsState.agentDetection = detection;
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'claude-agent-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('claude-agent-sdk');
     mockAISettingsState.agentTransport = 'claude-agent-sdk';
     mockAgentSdkDetect.mockResolvedValue(detection);
 
@@ -1216,11 +1209,7 @@ describe('AgentIntegrationsPanel', () => {
 
   it('does not expose CLI permission modes in the normal host settings row', async () => {
     mockAISettingsState.agentTransport = 'codex-sdk';
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
 
     await renderPanel();
 

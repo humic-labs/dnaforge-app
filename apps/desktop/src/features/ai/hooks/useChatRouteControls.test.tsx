@@ -1,3 +1,4 @@
+import { cliRouteFixture } from '../../../test/fixtures/assistant-routes';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -149,11 +150,7 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
   it('keeps desktop-only routes out of the hosted browser, including a stale CLI selection', () => {
     const previousRuntime = document.documentElement.dataset.dnaforgeRuntime;
     document.documentElement.dataset.dnaforgeRuntime = 'hosted-browser';
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.hostedRouteReadiness = 'ready';
 
     try {
@@ -300,11 +297,7 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
   });
 
   it('keeps model and reasoning visible and moves secondary controls into a drill-down menu', () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.cliModelSettings['codex-sdk'] = {
       model: 'gpt-6-astra',
       reasoningEffort: 'ultra',
@@ -401,11 +394,7 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
   });
 
   it('does not erase a saved speed choice while model discovery is temporarily empty', async () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.cliModelSettings['codex-sdk'] = {
       model: 'gpt-6-astra',
       reasoningEffort: 'high',
@@ -449,11 +438,7 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
   });
 
   it('shows an explicit retry state instead of a one-option Claude picker when proof is absent', () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'claude-agent-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('claude-agent-sdk');
     mockAISettingsState.agentDetection = {
       codex: {
         cli: 'missing',
@@ -495,11 +480,7 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
   });
 
   it('exposes Claude fast mode and runtime output styles in the same secondary menu', () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'claude-agent-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('claude-agent-sdk');
     mockAISettingsState.cliModelSettings['claude-agent-sdk'] = {
       model: 'claude-opus-4-7',
       reasoningEffort: 'max',
@@ -632,11 +613,7 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
   });
 
   it('re-polls Hosted availability before treating a signed-in picker as Sign in required', async () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.hostedRouteReadiness = 'needs-login';
     mockAISettingsState.setAssistantRoute.mockClear();
     mockAuthState.hydrated = true;
@@ -677,11 +654,7 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
   });
 
   it('does not start sign-in for a signed-in account when Hosted stays unready after refresh', async () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.hostedRouteReadiness = 'needs-login';
     mockAISettingsState.setAssistantRoute.mockClear();
     mockAuthState.hydrated = true;
@@ -821,11 +794,7 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
   });
 
   it('records the clicked Hosted tier before sign-in opens, and keeps it if sign-in is declined', async () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.hostedRouteReadiness = 'needs-login';
     mockAISettingsState.setAssistantRoute.mockClear();
     mockAuthState.hydrated = true;

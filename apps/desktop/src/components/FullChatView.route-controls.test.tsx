@@ -1,3 +1,4 @@
+import { cliRouteFixture, providerRouteFixture } from '../test/fixtures/assistant-routes';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -231,11 +232,7 @@ describe('FullChatView route controls', () => {
   });
 
   it('keeps CLI permission mode out of the composer and host picker', () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
 
     render(<FullChatView workspacePath="/workspace" />);
@@ -250,11 +247,7 @@ describe('FullChatView route controls', () => {
   });
 
   it('keeps skills automatic while Agent Actions can stage an explicit memory', async () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
     mockAgentCapabilitiesDiscover.mockResolvedValue({
       schemaVersion: 1,
@@ -315,11 +308,7 @@ describe('FullChatView route controls', () => {
 
   it('clears history and Actions before opening extension settings', async () => {
     const onOpenAssistantSources = vi.fn();
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
     mockAgentCapabilitiesDiscover.mockResolvedValue({
       schemaVersion: 1,
@@ -348,11 +337,7 @@ describe('FullChatView route controls', () => {
   });
 
   it('stages memory visibly without rewriting the user question', async () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
     mockAgentCapabilitiesDiscover.mockResolvedValue({
       schemaVersion: 1,
@@ -394,11 +379,7 @@ describe('FullChatView route controls', () => {
   });
 
   it('lets the active CLI model override and reasoning effort be changed from the chat composer', () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
     mockAISettingsState.agentDetection = {
       ...mockAISettingsState.agentDetection,
@@ -459,11 +440,7 @@ describe('FullChatView route controls', () => {
   });
 
   it('keeps a custom CLI model as an explicit escape hatch from the composer picker', () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
     mockAISettingsState.cliModelSettings = {
       'codex-sdk': { model: null, reasoningEffort: 'high' },
@@ -487,11 +464,7 @@ describe('FullChatView route controls', () => {
   });
 
   it('resolves old null CLI effort state to a concrete selected effort', () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'claude-agent-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('claude-agent-sdk');
     mockAISettingsState.agentTransport = 'claude-agent-sdk';
     mockAISettingsState.cliModelSettings = {
       'codex-sdk': { model: null, reasoningEffort: null },
@@ -561,11 +534,7 @@ describe('FullChatView route controls', () => {
     mockAISettingsState.isConfigured = false;
     mockAISettingsState.provider = 'openai';
     mockAISettingsState.model = 'gpt-4o';
-    mockAISettingsState.assistantRoute = {
-      kind: 'provider',
-      provider: 'openai',
-      model: 'gpt-4o',
-    };
+    mockAISettingsState.assistantRoute = providerRouteFixture('openai', 'gpt-4o');
     mockAISettingsState.providerStatuses = {
       anthropic: { isConfigured: false },
       openai: { isConfigured: false },
@@ -609,11 +578,7 @@ describe('FullChatView route controls', () => {
 
   it('keeps chat history visible and blocks sends when the active CLI host needs login', async () => {
     const onConfigureHost = vi.fn();
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
     mockAISettingsState.agentDetection = {
       ...mockAISettingsState.agentDetection,
@@ -680,11 +645,7 @@ describe('FullChatView route controls', () => {
   });
 
   it('shows a neutral "Checking" status (not "Authenticate") while CLI detection is in flight, without blocking send', () => {
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
     mockAISettingsState.agentDetection =
       null as unknown as typeof mockAISettingsState.agentDetection;

@@ -1,3 +1,4 @@
+import { providerRouteFixture } from '../test/fixtures/assistant-routes';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -185,11 +186,7 @@ describe('FullChatView transcript completed turns', () => {
     };
     mockChatState.activeTurnId = 'turn-cli';
     mockChatState.isLoading = true;
-    mockAISettingsState.assistantRoute = {
-      kind: 'provider',
-      provider: 'openai',
-      model: 'gpt-4o',
-    };
+    mockAISettingsState.assistantRoute = providerRouteFixture('openai', 'gpt-4o');
     mockAISettingsState.agentTransport = null;
 
     render(<FullChatView workspacePath="/workspace" conversationId="visible-conv" />);

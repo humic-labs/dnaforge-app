@@ -1,3 +1,4 @@
+import { cliRouteFixture } from '../test/fixtures/assistant-routes';
 import { createHash } from 'node:crypto';
 import { act, fireEvent, getConfig, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -92,11 +93,7 @@ async function burst(
 describe('FullChatView attachment admission during consecutive drops', () => {
   beforeEach(() => {
     resetFullChatViewHarness();
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentTransport = 'codex-sdk';
     mockChatState.currentConversationId = 'other-conversation';
     mockChatState.conversations = [
