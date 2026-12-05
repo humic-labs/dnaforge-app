@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -30,7 +31,10 @@ vi.mock('../platform', () => ({
 }));
 
 import { buildSequencePackageDocument, sequencePackagePaths } from '../db/sequence-package';
-import { commitSequenceFileHistory } from './sequence-document-save-completion';
+import {
+  commitSequenceFileHistory,
+  completeSavedSequenceDocument,
+} from './sequence-document-save-completion';
 
 const genbank =
   'LOCUS       pUC19  12 bp    DNA     circular SYN\nORIGIN\n        1 acgtacgtacgt\n//\n';
@@ -91,5 +95,55 @@ describe('commitSequenceFileHistory', () => {
     await commitSequenceFileHistory(join(root, 'loose.gb'), 'Initial version', root);
 
     expect(git(['show', '--name-only', '--format=', 'HEAD'])).toBe('loose.gb');
+  });
+});
+
+describe('completeSavedSequenceDocument history commit', () => {
+  let root: string;
+  const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'sequence-save-completion-')));
+    git(['init', '--quiet']);
+    git(['config', 'user.name', 'DNAForge Test']);
+    git(['config', 'user.email', 'test@dnaforge.invalid']);
+    writeFileSync(join(root, 'pUC19.gb'), genbank);
+    git(['add', '.']);
+    git(['commit', '--quiet', '-m', 'Initial project']);
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('reports committed when another writer already committed the saved file', async () => {
+    const sourcePath = join(root, 'pUC19.gb');
+    writeFileSync(sourcePath, genbank.replace('acgtacgtacgt', 'acgtacgtacga'));
+    git(['commit', '--quiet', '-am', 'reconcile: capture working changes']);
+
+    const completion = await completeSavedSequenceDocument(
+      { documentId: 'pUC19', sourcePath },
+      'Apply reviewed sequencing mutations',
+      async () => {}
+    );
+
+    expect(completion).toEqual({ status: 'committed', repositoryRoot: root });
+  });
+
+  it('reports commit-failed when the saved file is still not in history', async () => {
+    const sourcePath = join(root, 'pUC19.gb');
+    writeFileSync(sourcePath, genbank.replace('acgtacgtacgt', 'acgtacgtacga'));
+    writeFileSync(join(root, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nexit 1\n', {
+      mode: 0o755,
+    });
+
+    const completion = await completeSavedSequenceDocument(
+      { documentId: 'pUC19', sourcePath },
+      'Apply reviewed sequencing mutations',
+      async () => {}
+    );
+
+    expect(completion.status).toBe('commit-failed');
+    expect(git(['status', '--porcelain'])).toBe('M  pUC19.gb');
   });
 });

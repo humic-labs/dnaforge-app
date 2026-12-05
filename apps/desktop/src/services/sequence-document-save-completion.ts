@@ -5,7 +5,12 @@ import type {
   SequenceDocumentHistoryResult,
 } from '../shared/sequence-edit-lineage';
 import { emitLimsRegistrationChanged } from '../features/lims/events';
-import { gitCommitFile, gitCommitPaths, gitRepoRoot } from '../features/workspace/public/git';
+import {
+  gitCommitFile,
+  gitCommitPaths,
+  gitPathsMatchHead,
+  gitRepoRoot,
+} from '../features/workspace/public/git';
 import {
   fromPackageRelative,
   parseSequencePackageDocument,
@@ -100,7 +105,10 @@ export async function completeSavedSequenceDocument(
         completion = { status: 'committed', repositoryRoot };
       }
     } catch (error: unknown) {
-      completion = { status: 'commit-failed', error };
+      completion =
+        !receipt && (await savedSequenceHistoryMatchesHead(document.sourcePath, repositoryRoot))
+          ? { status: 'committed', repositoryRoot }
+          : { status: 'commit-failed', error };
     }
   }
 
@@ -158,6 +166,22 @@ export async function commitSequenceFileHistory(
     return relative;
   });
   await gitCommitPaths(repositoryRoot, message, relativePaths);
+}
+
+async function savedSequenceHistoryMatchesHead(
+  sourcePath: string,
+  repositoryRoot: string
+): Promise<boolean> {
+  try {
+    const paths = (await packageRevisionPathsForSavedFile(sourcePath)) ?? [sourcePath];
+    const relativePaths = paths
+      .map((path) => pathRelativeToBoundary(path, repositoryRoot))
+      .filter((path): path is string => Boolean(path));
+    if (relativePaths.length !== paths.length) return false;
+    return await gitPathsMatchHead(repositoryRoot, relativePaths);
+  } catch {
+    return false;
+  }
 }
 
 async function packageRevisionPathsForSavedFile(sourcePath: string): Promise<string[] | null> {
