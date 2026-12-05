@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { installPresentationInput } from './browser-input';
 import { presentationOwner as owner } from './ownership';

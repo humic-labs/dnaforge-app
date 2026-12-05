@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
 import { initializeTestSchema } from '../../test/initializeTestSchema';
 import { createEntityReference } from '../../db/entity-references';

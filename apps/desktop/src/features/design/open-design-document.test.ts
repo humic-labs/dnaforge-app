@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
 import { openDesignDocument } from './open-design-document';
 import { useDesignStore } from './store';

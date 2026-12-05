@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { markExtensionDrawing } from './extension-render-capture';
 import { molstarPluginFixture } from '@/test/fixtures/molstar-plugin';
 import { describe, expect, it, vi } from 'vitest';

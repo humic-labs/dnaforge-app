@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { parsePDB } from 'molstar/lib/mol-io/reader/pdb/parser';
 import { trajectoryFromPDB } from 'molstar/lib/mol-model-formats/structure/pdb';

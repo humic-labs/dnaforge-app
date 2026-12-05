@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { molstarPluginFixture } from '@/test/fixtures/molstar-plugin';
 import { expect, it } from 'vitest';
 import { CIF } from 'molstar/lib/mol-io/reader/cif';

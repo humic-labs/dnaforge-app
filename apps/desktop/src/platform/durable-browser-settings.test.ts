@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SELECT_SETTING_SQL, UPSERT_SETTING_SQL } from '../shared/settings-sql';
 import { createHostedMemoryDb } from '../hosted/memory-db';

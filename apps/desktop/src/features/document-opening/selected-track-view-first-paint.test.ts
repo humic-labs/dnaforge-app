@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openSelectedDocument } from './open-selected-document';
 import { openFileBrowserFile } from '../../components/open-file-browser-file';

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { userMessage } from '@waypoint/user-messages';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 

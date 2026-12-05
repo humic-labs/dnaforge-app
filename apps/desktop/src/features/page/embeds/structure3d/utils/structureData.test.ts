@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchStructureData, fetchStructureFromUrl } from './structureData';
 import * as cache from './structureDataCache';

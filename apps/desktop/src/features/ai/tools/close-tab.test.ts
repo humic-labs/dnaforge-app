@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { closeTabTool } from './close-tab';

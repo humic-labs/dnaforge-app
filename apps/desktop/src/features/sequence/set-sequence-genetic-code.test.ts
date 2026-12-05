@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildCustomGeneticCode, parseGenBankFull } from '@waypoint/sequence-utils';
 import type { AnnotatedSequence, Annotation } from '@waypoint/sequence-utils';

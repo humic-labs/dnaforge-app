@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { BUILT_IN_AGENT_PERMISSIONS } from '../../../shared/agent-permissions';
 import { createElement } from 'react';

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { isTranscriptGlyphV2Enabled, refreshTranscriptGlyphV2Flag } from './transcript-glyph-flag';

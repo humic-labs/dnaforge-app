@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { RendererAgentBridgePayload } from './install-renderer-agent-bridge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

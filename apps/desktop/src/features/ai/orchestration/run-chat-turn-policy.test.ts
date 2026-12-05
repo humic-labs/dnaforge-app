@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { getChatTransportMocks, resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
 import { userMessage } from '@waypoint/user-messages';
 import { describe, it, expect, vi, beforeEach } from 'vitest';

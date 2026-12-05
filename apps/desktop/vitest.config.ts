@@ -40,9 +40,13 @@ export default defineConfig({
   test: {
     runner: './scripts/assembly-corpus-test-runner.mjs',
     globals: true,
-    environment: 'jsdom',
+    environment: 'node',
 
-    environmentMatchGlobs: [['src/main/**', 'node']],
+    environmentMatchGlobs: [
+      ['**/*.test.tsx', 'jsdom'],
+      ['src/features/page/hooks/useNotebookFileWatcher.test.ts', 'jsdom'],
+      ['src/features/sequence/hooks/useFileWatcher.test.ts', 'jsdom'],
+    ],
     include: ['src/**/*.test.{ts,tsx}', '../../e2e/helpers/**/*.test.ts'],
     exclude: ['src/features/ai/__tests__/integration/**/*.test.ts', ...assemblyCatalogExclusions()],
 
@@ -51,8 +55,9 @@ export default defineConfig({
 
     testTimeout: process.env.CI ? 20000 : 5000,
     retry: 0,
-    maxWorkers: 2,
+    pool: 'forks',
+    maxWorkers: 4,
     minWorkers: 1,
-    poolOptions: { forks: { maxForks: 2, minForks: 1 } },
+    poolOptions: { forks: { maxForks: 4, minForks: 1 } },
   },
 });

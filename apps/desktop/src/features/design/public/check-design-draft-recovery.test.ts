@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest';
 import { useDesignStore } from '../store';
 import { checkDesignDraftRecovery } from './check-design-draft-recovery';

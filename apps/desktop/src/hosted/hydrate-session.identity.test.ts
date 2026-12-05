@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceSessionSnapshot } from '@waypoint/domain-services';
 import { createHostedMemoryDb } from './memory-db';

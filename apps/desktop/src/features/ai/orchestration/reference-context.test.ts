@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { getChatTransportMocks, resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';

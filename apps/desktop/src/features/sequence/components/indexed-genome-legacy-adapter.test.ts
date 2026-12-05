@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { Feature } from '@waypoint/genome-renderer';

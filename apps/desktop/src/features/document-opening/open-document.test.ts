@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDocument, resolveFileDocumentKind } from './open-document';
 import { cancelledDocumentOpen } from '../canvas/document-presentation';

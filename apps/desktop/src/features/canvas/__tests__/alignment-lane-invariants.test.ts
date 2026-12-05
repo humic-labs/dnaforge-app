@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useVerificationStore } from '../../alignment-manager/store';
 import type { VerificationTrack } from '../../alignment-manager/types';

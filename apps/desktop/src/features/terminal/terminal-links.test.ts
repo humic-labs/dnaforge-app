@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Terminal, type ILink } from '@xterm/xterm';
 import { expect, it, vi } from 'vitest';
 import { createTerminalFileLinkProvider } from './terminal-links';

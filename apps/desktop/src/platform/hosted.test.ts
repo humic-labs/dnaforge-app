@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { hostedWorkspaceSessionController } from '../hosted/controller';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHostedRuntimeProfile } from '../shared/runtime-profile';

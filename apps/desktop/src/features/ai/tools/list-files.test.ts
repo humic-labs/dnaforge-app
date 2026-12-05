@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';

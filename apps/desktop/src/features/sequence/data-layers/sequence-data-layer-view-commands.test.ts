@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { sequenceDataLayerIndexedTargetId } from '../../../shared/sequence-data-layer-indexed-target';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useCanvasStore } from '../../canvas/store';

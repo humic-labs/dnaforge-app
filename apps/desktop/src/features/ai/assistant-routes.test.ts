@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { cliRouteFixture, providerRouteFixture } from '../../test/fixtures/assistant-routes';
 import { afterEach, describe, expect, it } from 'vitest';
 import {

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { canOpenSlashAsk, isTextEntryElement, type SlashAskGateEnv } from './gate';
 
