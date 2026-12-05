@@ -2,11 +2,13 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { referenceFrame, bindTrackSource } from '@waypoint/genome-data';
+import type { ReferenceVerificationState } from '../../alignment-manager/types';
 import type { SavedTrackView } from '../../../shared/track-view';
 import { useCanvasStore } from '../../canvas/store';
 import { SequenceSavedTrackViews } from './SequenceSavedTrackViews';
 
 const f = vi.hoisted(() => ({
+  history: {} as Record<string, ReferenceVerificationState>,
   list: vi.fn(),
   open: vi.fn(),
   navigate: vi.fn(),
@@ -28,13 +30,16 @@ vi.mock('../../alignment-manager/public/recorded-alignment-details', () => ({
   RecordedAlignmentDetails: () => null,
 }));
 vi.mock('../../alignment-manager/store', () => ({
-  useVerificationStore: Object.assign((selector: Function) => selector({ verificationState: {} }), {
-    getState: () => ({
-      verificationState: {},
-      registerReferenceSource: f.register,
-      loadSidecar: f.loadHistory,
-    }),
-  }),
+  useVerificationStore: Object.assign(
+    (selector: Function) => selector({ verificationState: f.history }),
+    {
+      getState: () => ({
+        verificationState: f.history,
+        registerReferenceSource: f.register,
+        loadSidecar: f.loadHistory,
+      }),
+    }
+  ),
 }));
 vi.mock('../../alignment-manager/public/check-sanger-clones', () => ({
   executeCloneCheck: vi.fn(),
@@ -48,6 +53,7 @@ vi.mock('../../alignment-manager/public/select-alignment-query-files', () => ({
 vi.mock('../track-view-control', () => ({ getTrackViewControl: vi.fn() }));
 beforeEach(() => {
   vi.clearAllMocks();
+  f.history = {};
   f.navigate.mockReturnValue(f.open);
 });
 afterEach(cleanup);
@@ -251,4 +257,80 @@ it('offers saved-view actions on the invoked row by pointer and keyboard', async
   fireEvent.contextMenu(await screen.findByRole('button', { name: /^Old layout/ }));
   expect(screen.getByRole('menuitem', { name: 'Restore' })).toBeVisible();
   expect(f.open).not.toHaveBeenCalled();
+});
+
+it('identifies the recorded alignment behind each layout and separates runs without layouts', async () => {
+  const run = (id: string, name: string, archived = false) => ({
+    id,
+    name,
+    archived,
+    mode: 'multi-per-clone' as const,
+    createdAt: '2026-11-08T03:42:00Z',
+    tracks: [],
+  });
+  f.history.ref = {
+    documentId: 'ref',
+    activeSessionId: null,
+    sessions: [
+      run('source', 'Manual alignment review'),
+      run('other', 'Unreviewed run'),
+      run('old', 'Archived run', true),
+    ],
+  };
+  f.history.foreign = {
+    documentId: 'foreign',
+    activeSessionId: null,
+    sessions: [run('source', 'Other reference run')],
+  };
+  const from = (name: string, referenceId = 'ref', sessionId = 'source') => {
+    const saved = view(name, 'ref', referenceId === 'ref' ? 'reference' : 'input');
+    return {
+      ...saved,
+      document: {
+        ...saved.document,
+        reference: { assemblyId: referenceId },
+        sequenceView: { alignment: { sessionId } },
+      },
+    };
+  };
+  f.list.mockResolvedValue({
+    views: [
+      from('All reads'),
+      from('Paired reads'),
+      from('From another reference', 'foreign'),
+      from('Missing source', 'missing'),
+    ],
+    errors: [],
+  });
+  render(
+    <SequenceSavedTrackViews
+      reference={{ kind: 'catalog-sequence', entityId: 'ref' }}
+      referenceName="Reference"
+      referencePath="/p/ref.gb"
+      readOnly={false}
+      length={90}
+      workspaceRoot="/p"
+      tabId="tab"
+    />
+  );
+  for (const label of ['All reads', 'Paired reads']) {
+    const row = await screen.findByRole('button', { name: new RegExp('^' + label) });
+    expect(row).toHaveTextContent('Source alignment · Manual alignment review');
+  }
+  expect(screen.getByRole('button', { name: /^From another reference/ })).toHaveTextContent(
+    'Source alignment · Other reference run'
+  );
+  expect(screen.getByRole('button', { name: /^Missing source/ })).not.toHaveTextContent(
+    'Manual alignment review'
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Alignments without a saved view 1' }));
+  expect(
+    within(screen.getByRole('list', { name: 'Alignments without a saved view' })).getAllByRole(
+      'button'
+    )
+  ).toHaveLength(1);
+  expect(screen.getByRole('button', { name: /^Unreviewed run/ })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Alignments without a saved view 1' }));
+  expect(screen.getByRole('button', { name: /^Archived run/ })).toBeVisible();
 });

@@ -48,7 +48,8 @@ export function SequenceSavedTrackViews(current: Props) {
   const pinnedProject = useWorkspaceStore((store) =>
     store.folders.some((folder) => folder.path === workspaceRoot && folder.pinned)
   );
-  const history = useVerificationStore((store) => store.verificationState[sequenceId]);
+  const recordedByReference = useVerificationStore((store) => store.verificationState);
+  const history = recordedByReference[sequenceId];
   useEffect(() => {
     if (
       !referencePath ||
@@ -329,6 +330,12 @@ export function SequenceSavedTrackViews(current: Props) {
       <ul aria-label={archived ? 'Archived views' : 'Saved views'} className="-mx-1 space-y-0.5">
         {matching.map(({ saved, roles }) => {
           const active = selected?.saved.path === saved.path;
+          const alignment = saved.document.sequenceView?.alignment;
+          const source = alignment
+            ? recordedByReference[saved.document.reference.assemblyId]?.sessions.find(
+                (session) => session.id === alignment.sessionId
+              )
+            : undefined;
           const updated = new Date(saved.document.updatedAt);
           const lastSaved = 'Last saved ' + savedDateTime.format(updated);
           const related = !roles.includes('reference') && saved.document.reference.name;
@@ -377,16 +384,13 @@ export function SequenceSavedTrackViews(current: Props) {
                     {savedDate.format(updated)}
                   </time>
                   <span className="col-span-2 mt-0.5 text-xs leading-4 text-fg-muted">
-                    {opening === saved.path
-                      ? 'Opening…'
-                      : describeSavedView(
-                          saved,
-                          history?.sessions.find(
-                            (session) =>
-                              session.id === saved.document.sequenceView?.alignment?.sessionId
-                          )?.tracks
-                        )}
+                    {opening === saved.path ? 'Opening…' : describeSavedView(saved, source?.tracks)}
                   </span>
+                  {source && (
+                    <span className="col-span-2 truncate text-xs text-fg-muted" title={source.name}>
+                      {'Source alignment · ' + source.name}
+                    </span>
+                  )}
                   {related && (
                     <span className="col-span-2 truncate text-xs text-fg-muted">
                       {'Reference · ' + related}
@@ -457,11 +461,11 @@ export function SequenceSavedTrackViews(current: Props) {
             onClick={() => setHistoryOpen(!historyOpen)}
           >
             <HistoryIcon size={14} />
-            <span className="flex-1">Alignment history</span>
+            <span className="flex-1">Alignments without a saved view</span>
             <span className="tabular-nums">{previousSessions.length}</span>
           </button>
           {historyOpen && (
-            <ul aria-label="Recorded alignments" className="mt-1">
+            <ul aria-label="Alignments without a saved view" className="mt-1">
               {previousSessions.map((session) => (
                 <li key={session.id}>
                   <button
