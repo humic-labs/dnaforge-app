@@ -163,6 +163,7 @@ import {
 } from '../../proteins/components/CreateAminoAcidSequenceDialog';
 import { openLimsEntity } from '../../lims/open-entity';
 import { createPlatformIndexedGenomeDataSource } from '../../../lib/platform-indexed-genome-data-source';
+import { rendererInteractionQuietDelayMs } from '../../../lib/renderer-interaction-activity';
 import {
   IndexedGenomeIsoformDialog,
   type IndexedGenomeIsoformDialogState,
@@ -963,17 +964,30 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
         end: normalized.end0,
       };
       cancelPendingViewportSave.current?.();
-      const timer = setTimeout(() => {
-        if (typeof window.requestIdleCallback !== 'function') {
-          flushIndexedViewportPersist();
-          return;
-        }
-        const idle = window.requestIdleCallback(flushIndexedViewportPersist, {
-          timeout: INDEXED_VIEWPORT_PERSIST_DEBOUNCE_MS,
-        });
-        cancelPendingViewportSave.current = () => window.cancelIdleCallback(idle);
-      }, INDEXED_VIEWPORT_PERSIST_DEBOUNCE_MS);
-      cancelPendingViewportSave.current = () => clearTimeout(timer);
+      const persistOnceCameraIsQuiet = (delayMs: number) => {
+        const timer = setTimeout(() => {
+          const quietDelayMs = rendererInteractionQuietDelayMs();
+          if (quietDelayMs > 0) {
+            persistOnceCameraIsQuiet(quietDelayMs);
+            return;
+          }
+          if (typeof window.requestIdleCallback !== 'function') {
+            flushIndexedViewportPersist();
+            return;
+          }
+          const idle = window.requestIdleCallback(
+            () => {
+              const remainingMs = rendererInteractionQuietDelayMs();
+              if (remainingMs > 0) persistOnceCameraIsQuiet(remainingMs);
+              else flushIndexedViewportPersist();
+            },
+            { timeout: INDEXED_VIEWPORT_PERSIST_DEBOUNCE_MS }
+          );
+          cancelPendingViewportSave.current = () => window.cancelIdleCallback(idle);
+        }, delayMs);
+        cancelPendingViewportSave.current = () => clearTimeout(timer);
+      };
+      persistOnceCameraIsQuiet(INDEXED_VIEWPORT_PERSIST_DEBOUNCE_MS);
     },
     [flushIndexedViewportPersist]
   );
