@@ -147,7 +147,7 @@
     "generic-filehandle2": "2.2.1",
     "glob": "^10.5.0",
     "ipaddr.js": "1.9.1",
-    "isomorphic-git": "^1.38.6",
+    "isomorphic-git": "^1.38.8",
     "koffi": "3.3.6",
     "linkedom": "0.18.12",
     "lowlight": "3.3.0",
