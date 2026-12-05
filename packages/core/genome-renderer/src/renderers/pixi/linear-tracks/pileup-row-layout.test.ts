@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { PileupRecord } from '@waypoint/genome-data';
 
@@ -266,6 +266,30 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
     expect(actual.rows).toEqual(expected.rows);
     expect(actual.hiddenReadCount).toBe(expected.hiddenReadCount);
     expect(actual.hiddenReadCount).toBeGreaterThan(0);
+  });
+
+  it('checks saved placements only for equal starts in a fresh ordered window', () => {
+    const ordered = makeReads(53_248, 80, 197);
+    const reads = [
+      ordered[0],
+      { ...ordered[0] },
+      { ...ordered[0], readId: 'same-start' },
+      ...ordered.slice(1),
+    ];
+    const expected = new PersistentRowLayout().assign(reads, 80);
+    const layout = new PersistentRowLayout();
+    const placed = Reflect.get(layout, 'placed') as Map<string, unknown>;
+    const lookups = vi.spyOn(placed, 'get');
+    const job = layout.beginAssignment(reads, 80, { coordinateOrdered: true });
+
+    while (!job.complete) layout.advanceAssignment(job, 512);
+    const actual = layout.finishAssignment(job);
+
+    expect(actual.rows).toEqual(expected.rows);
+    expect(actual.recordStats).toEqual(expected.recordStats);
+    expect(actual.hiddenReadCount).toBe(expected.hiddenReadCount);
+    expect(actual.readHitIndex.recordIndexFor(reads[1])).toBe(1);
+    expect(lookups).toHaveBeenCalledTimes(2);
   });
 
   it('bounds interval searches while filling a dense retained window in coordinate order', () => {

@@ -21,6 +21,7 @@ interface PileupReadRecordStats {
 interface OccupiedRowPrefix {
   nextRow: number;
   earliestEnd: number;
+  highestStart: number;
 }
 
 export interface PileupRowAssignmentJob {
@@ -163,8 +164,12 @@ export class PersistentRowLayout implements PileupRowLayout {
     baselineCursors: number[],
     occupiedPrefix: OccupiedRowPrefix | null
   ): number {
-    const existing = this.placed.get(key);
-    if (existing != null) return existing[4];
+    if (occupiedPrefix && this.baseline === null && s > occupiedPrefix.highestStart) {
+      occupiedPrefix.highestStart = s;
+    } else {
+      const existing = this.placed.get(key);
+      if (existing != null) return existing[4];
+    }
     const inherited = this.baseline?.placed.get(key);
     let r = inherited && inherited[4] < maxRows ? inherited[4] : 0;
     if (!inherited || inherited[4] >= maxRows) {
@@ -256,7 +261,9 @@ export class PersistentRowLayout implements PileupRowLayout {
       rowCursors: [],
       baselineRowCursors: [],
       occupiedPrefix:
-        coordinateOrdered && this.rows.length === 0 ? { nextRow: 0, earliestEnd: Infinity } : null,
+        coordinateOrdered && this.rows.length === 0
+          ? { nextRow: 0, earliestEnd: Infinity, highestStart: -Infinity }
+          : null,
       order,
       totalCount: n,
       processedCount: 0,
