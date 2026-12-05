@@ -1,3 +1,4 @@
+import { sizedOutline } from './svg-attributes';
 import type {
   IconProps,
   PlannotateIconProps,
@@ -28,11 +29,7 @@ export function PlannotateIcon({ size = 16, className, hovered }: PlannotateIcon
 
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...sizedOutline(size)}
       strokeLinecap="round"
       className={className}
       style={{ overflow: 'visible' }}
@@ -108,11 +105,7 @@ export function PlannotateSpinner({ size = 16, className }: IconProps) {
       style={{ width: size, height: size, animationDuration: '2.5s' }}
     >
       <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
+        {...sizedOutline(size)}
         strokeLinecap="round"
       >
         {}
@@ -164,11 +157,7 @@ export function AnnotationsIcon({
 
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...sizedOutline(size)}
       strokeLinecap="round"
       className={className}
       data-entity-color-family={colorFamily}
@@ -222,11 +211,7 @@ export function AlignmentIcon({ colorFamily, size = 16, className, hovered }: Al
 
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...sizedOutline(size)}
       strokeLinecap="round"
       className={className}
       data-entity-color-family={colorFamily}
@@ -266,11 +251,7 @@ export function ComplementIcon({ size = 16, className, hovered, active }: Comple
 
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...sizedOutline(size)}
       className={className}
     >
       <g opacity="0.7">
@@ -347,11 +328,7 @@ export function TranslationIcon({ size = 14, className, hovered }: TranslationIc
   const t = 'transform 0.15s ease-out, opacity 0.15s ease-out';
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...sizedOutline(size)}
       className={className}
     >
       <text
@@ -404,11 +381,7 @@ export function PrimerIcon({ size = 16, className, hovered, active }: PrimerIcon
   const primerOpacity = isActive ? 0.9 : 0.25;
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...sizedOutline(size)}
       className={className}
     >
       {}
@@ -468,11 +441,7 @@ export function CutSitesIcon({ size = 16, className, hovered, active }: CutSites
   const cutOpacity = hovered || isActive ? 0.9 : 0.25;
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...sizedOutline(size)}
       className={className}
     >
       {}
@@ -530,11 +499,7 @@ export function SmartTranslationIcon({ size = 16, className, hovered }: SmartTra
 
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...sizedOutline(size)}
       className={className}
     >
       {}
@@ -558,11 +523,7 @@ export function REToolIcon({ size = 16, className, hovered }: REToolIconProps) {
   const shift = hovered ? 1 : 0;
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+      {...sizedOutline(size)}
       className={className}
     >
       {}
