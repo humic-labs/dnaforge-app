@@ -188,4 +188,93 @@ mod tests {
         assert_eq!(ids[0], "X.cds.1");
         assert_eq!(ids[1], "X.ncrna.1");
     }
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+        use std::collections::HashSet;
+
+        fn stem_strategy() -> impl Strategy<Value = Option<(String, String)>> {
+            prop_oneof![
+                Just(None),
+                "[A-Z][A-Z0-9]{1,5}".prop_map(|s| Some(("gene".to_string(), s))),
+                "[a-z][0-9]{3}".prop_map(|s| Some(("locus_tag".to_string(), s))),
+            ]
+        }
+
+        fn feature_strategy() -> impl Strategy<Value = Feature> {
+            (
+                prop_oneof![
+                    Just("gene"),
+                    Just("mRNA"),
+                    Just("CDS"),
+                    Just("exon"),
+                    Just("misc_feature"),
+                    Just("ncRNA"),
+                ],
+                1u64..=100,
+                0u64..=50,
+                prop_oneof![Just(Strand::Plus), Just(Strand::Minus), Just(Strand::Unknown)],
+                stem_strategy(),
+            )
+                .prop_map(|(ftype, start, len, strand, stem)| {
+                    let qualifiers = stem.into_iter().map(|(k, v)| (k, Some(v))).collect();
+                    Feature {
+                        feature_type: ftype.to_string(),
+                        strand,
+                        intervals: vec![Interval {
+                            start,
+                            end: start + len,
+                        }],
+                        qualifiers,
+                        location_string: format!("{}..{}", start, start + len),
+                    }
+                })
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            #[test]
+            fn cluster_ids_are_unique_deterministic_and_follow_ordinal_contract(
+                features in prop::collection::vec(feature_strategy(), 0..=40),
+                chrom in "[a-z]{3}[0-9]{1,2}",
+            ) {
+                let ids_first = build_cluster_ids(&features, &chrom);
+                let ids_second = build_cluster_ids(&features, &chrom);
+                prop_assert_eq!(&ids_first, &ids_second);
+                prop_assert_eq!(ids_first.len(), features.len());
+
+                let unique: HashSet<&String> = ids_first.iter().collect();
+                prop_assert_eq!(unique.len(), features.len());
+
+                let mut grouped: HashMap<(String, String), Vec<(u64, u32)>> = HashMap::new();
+                for (feat, id) in features.iter().zip(&ids_first) {
+                    if let Some(stem) = extract_stem(feat) {
+                        let prefix = format!("{}.{}.", stem, type_id(feat));
+                        prop_assert!(id.starts_with(&prefix));
+                        let ord: u32 = id[prefix.len()..].parse().unwrap();
+                        grouped
+                            .entry((stem, type_id(feat)))
+                            .or_default()
+                            .push((feat.start(), ord));
+                    } else {
+                        let base = coordinate_hash_id(feat, &chrom);
+                        let base_prefix = format!("{base}.");
+                        prop_assert!(id == &base || id.starts_with(&base_prefix));
+                    }
+                }
+
+                for (_key, mut items) in grouped {
+                    items.sort_by_key(|&(_, ord)| ord);
+                    let expected_ords: Vec<u32> = (1..=(items.len() as u32)).collect();
+                    let actual_ords: Vec<u32> = items.iter().map(|&(_, ord)| ord).collect();
+                    prop_assert_eq!(actual_ords, expected_ords);
+                    for pair in items.windows(2) {
+                        prop_assert!(pair[0].0 <= pair[1].0);
+                    }
+                }
+            }
+        }
+    }
 }

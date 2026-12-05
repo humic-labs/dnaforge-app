@@ -8,3 +8,6 @@ description = "Exact WebAssembly port of the compiled broad surface cell rasteri
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+
+[dev-dependencies]
+proptest.workspace = true

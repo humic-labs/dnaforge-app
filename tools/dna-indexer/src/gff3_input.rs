@@ -1818,4 +1818,141 @@ mod tests {
         let typed = err.downcast_ref::<IndexerError>().expect("typed error");
         assert_eq!(typed.code(), "GFF3_PARSE_FAILED");
     }
+
+    mod proptests {
+        use super::*;
+        use crate::gff_emit::{emit_gff3, escape_gff3_attr};
+        use proptest::prelude::*;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static PROP_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+        fn write_prop_temp(contents: &[u8]) -> std::path::PathBuf {
+            let seq = PROP_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "gff3_prop_{}_{}.gff3",
+                std::process::id(),
+                seq
+            ));
+            let mut file = File::create(&path).unwrap();
+            file.write_all(contents).unwrap();
+            path
+        }
+
+        fn gff_feature_strategy(record_len: u64) -> impl Strategy<Value = Feature> {
+            (
+                prop_oneof![Just("gene"), Just("misc_feature"), Just("CDS")],
+                1u64..=record_len,
+                1u64..=record_len,
+                prop_oneof![Just(Strand::Plus), Just(Strand::Minus), Just(Strand::Unknown)],
+                "[A-Za-z0-9_;=&,%-]([A-Za-z0-9 _;=&,%-]{0,18}[A-Za-z0-9_;=&,%-])?",
+            )
+                .prop_map(|(ftype, a, b, strand, note)| {
+                    let (start, end) = (a.min(b), a.max(b));
+                    Feature {
+                        feature_type: ftype.to_string(),
+                        strand,
+                        intervals: vec![Interval { start, end }],
+                        qualifiers: vec![("note".to_string(), Some(note))],
+                        location_string: format!("{start}..{end}"),
+                    }
+                })
+        }
+
+        fn record_strategy() -> impl Strategy<Value = ParsedRecord> {
+            (
+                20u64..=300,
+                prop_oneof![Just(Topology::Linear), Just(Topology::Circular)],
+            )
+                .prop_flat_map(|(length, topology)| {
+                    (
+                        Just(length),
+                        Just(topology),
+                        prop::collection::vec(gff_feature_strategy(length), 1..=8),
+                    )
+                })
+                .prop_map(|(length, topology, features)| ParsedRecord {
+                    name: "chr1".to_string(),
+                    length,
+                    topology,
+                    features,
+                    sequence: vec![b'a'; length as usize],
+                })
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(128))]
+
+            #[test]
+            fn escape_and_url_decode_round_trip(raw in "\\PC{0,64}") {
+                let escaped = escape_gff3_attr(&raw);
+                prop_assert!(!escaped.contains([';', '=', '&', ',', '\t', '\n', '\r']));
+                prop_assert_eq!(url_decode(&escaped), raw);
+            }
+
+            #[test]
+            fn parse_row_and_validate_row_agree_without_panicking(line in "[^\n\r]{0,160}") {
+                let parsed = parse_row(&line);
+                let validated = validate_row(&line);
+                prop_assert_eq!(parsed.is_ok(), validated.is_ok());
+                if let Ok(row) = parsed {
+                    prop_assert!(row.start >= 1);
+                    prop_assert!(row.end >= row.start);
+                    if row.feature_type.eq_ignore_ascii_case("CDS") {
+                        prop_assert!(matches!(row.phase, Some(0..=2)));
+                    } else {
+                        prop_assert_eq!(row.phase, None);
+                    }
+                }
+            }
+
+            #[test]
+            fn emit_gff3_round_trips_through_parse_gff3(record in record_strategy()) {
+                let emitted = emit_gff3(&record, "chr1", "test");
+                let path = write_prop_temp(emitted.as_bytes());
+                let parsed = parse_gff3(&path, None);
+                std::fs::remove_file(&path).ok();
+
+                let parsed = parsed.unwrap();
+                prop_assert_eq!(parsed.record.topology, record.topology);
+                prop_assert_eq!(parsed.record.features.len(), record.features.len());
+
+                let mut expected_rows: Vec<(String, u64, u64, String)> = record
+                    .features
+                    .iter()
+                    .map(|f| {
+                        (
+                            f.feature_type.clone(),
+                            f.start(),
+                            f.end(),
+                            f.qualifier("note").unwrap().to_string(),
+                        )
+                    })
+                    .collect();
+                let mut actual_rows: Vec<(String, u64, u64, String)> = parsed
+                    .record
+                    .features
+                    .iter()
+                    .map(|f| {
+                        (
+                            f.feature_type.clone(),
+                            f.start(),
+                            f.end(),
+                            f.qualifier("note").unwrap().to_string(),
+                        )
+                    })
+                    .collect();
+                expected_rows.sort();
+                actual_rows.sort();
+                prop_assert_eq!(actual_rows, expected_rows);
+            }
+
+            #[test]
+            fn malformed_gff3_files_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..=256)) {
+                let path = write_prop_temp(&bytes);
+                let _ = parse_gff3(&path, None);
+                std::fs::remove_file(&path).ok();
+            }
+        }
+    }
 }

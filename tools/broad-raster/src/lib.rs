@@ -1169,4 +1169,302 @@ mod tests {
             Err(RasterError::InvalidBufferSize)
         );
     }
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+
+        fn encode_glyph_with_dir(
+            start_bp: f64,
+            end_bp: f64,
+            half_h: f32,
+            dir_sign: f32,
+            color: [f32; 4],
+        ) -> Vec<u8> {
+            let start_chunk = (start_bp / BP_COORDINATE_CHUNK_SIZE).floor();
+            let start_rem = start_bp - start_chunk * BP_COORDINATE_CHUNK_SIZE;
+            let end_chunk = (end_bp / BP_COORDINATE_CHUNK_SIZE).floor();
+            let end_rem = end_bp - end_chunk * BP_COORDINATE_CHUNK_SIZE;
+            let mut bytes = Vec::with_capacity(GLYPH_STRIDE_BYTES);
+            for v in [
+                start_chunk as f32,
+                start_rem as f32,
+                end_chunk as f32,
+                end_rem as f32,
+                0.0f32,
+                half_h,
+                dir_sign,
+                0.0f32,
+                color[0],
+                color[1],
+                color[2],
+                color[3],
+            ] {
+                bytes.extend_from_slice(&v.to_le_bytes());
+            }
+            bytes
+        }
+
+        fn painted_x_bounds(pixels: &[u8], width: usize, height: usize) -> Option<(usize, usize)> {
+            let mut min_x = usize::MAX;
+            let mut max_x = 0usize;
+            let mut found = false;
+            for y in 0..height {
+                for x in 0..width {
+                    if pixels[(y * width + x) * RGBA + 3] > 0 {
+                        min_x = min_x.min(x);
+                        max_x = max_x.max(x);
+                        found = true;
+                    }
+                }
+            }
+            found.then_some((min_x, max_x))
+        }
+
+        fn painted_y_bounds(pixels: &[u8], width: usize, height: usize) -> Option<(usize, usize)> {
+            let mut min_y = usize::MAX;
+            let mut max_y = 0usize;
+            let mut found = false;
+            for y in 0..height {
+                for x in 0..width {
+                    if pixels[(y * width + x) * RGBA + 3] > 0 {
+                        min_y = min_y.min(y);
+                        max_y = max_y.max(y);
+                        found = true;
+                    }
+                }
+            }
+            found.then_some((min_y, max_y))
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            #[test]
+            fn pixel_span_stays_within_surface_bounds(
+                lo in -1000.0f64..1000.0,
+                hi in -1000.0f64..1000.0,
+                limit in 0usize..=512,
+            ) {
+                match pixel_span(lo, hi, limit) {
+                    Some((min, max)) => {
+                        prop_assert!(limit > 0);
+                        prop_assert!(min <= max);
+                        prop_assert!(max < limit);
+                    }
+                    None => {
+                        prop_assert!(
+                            limit == 0
+                                || hi.ceil() - 1.0 < 0.0
+                                || lo.floor() >= limit as f64
+                                || hi.ceil() - 1.0 < lo.floor()
+                        );
+                    }
+                }
+            }
+
+            #[test]
+            fn subpixel_alpha_scale_is_bounded_and_monotone(
+                w1 in -10.0f64..10.0,
+                delta in 0.0f64..10.0,
+            ) {
+                let w2 = w1 + delta;
+                let a1 = retained_subpixel_alpha_scale(w1);
+                let a2 = retained_subpixel_alpha_scale(w2);
+                prop_assert!(a1.is_finite() && (0.0..=1.0).contains(&a1));
+                prop_assert!(a2.is_finite() && (0.0..=1.0).contains(&a2));
+                prop_assert!(a1 <= a2);
+                if w1 <= 0.0 {
+                    prop_assert_eq!(a1, 0.0);
+                }
+                if w2 >= SUBPIXEL_MIN_WIDTH_PX {
+                    prop_assert_eq!(a2, 1.0);
+                }
+            }
+
+            #[test]
+            fn arrow_coverage_is_bounded_and_horizontally_symmetric(
+                x1 in 0.0f64..20.0,
+                width in 2.0f64..20.0,
+                y1 in 0.0f64..20.0,
+                height in 2.0f64..20.0,
+                arrow_frac in 0.01f64..0.49,
+                px in -2.0f64..42.0,
+                py in -2.0f64..42.0,
+            ) {
+                let x2 = x1 + width;
+                let y2 = y1 + height;
+                let center_y = (y1 + y2) / 2.0;
+                let arrow_width = width * arrow_frac;
+
+                let fwd = arrow_pixel_coverage(
+                    x1, y1, x2, y2, center_y, arrow_width, 1.0, px, py, px + 1.0, py + 1.0,
+                );
+                let mirror_left = x1 + x2 - (px + 1.0);
+                let mirror_right = x1 + x2 - px;
+                let rev = arrow_pixel_coverage(
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    center_y,
+                    arrow_width,
+                    -1.0,
+                    mirror_left,
+                    py,
+                    mirror_right,
+                    py + 1.0,
+                );
+                prop_assert!(fwd.is_finite() && (-1e-9..=1.0 + 1e-9).contains(&fwd));
+                prop_assert!(rev.is_finite() && (-1e-9..=1.0 + 1e-9).contains(&rev));
+                prop_assert!((fwd - rev).abs() < 1e-9);
+            }
+
+            #[test]
+            fn role_over_preserves_probability_simplex_bounds(
+                blends in prop::collection::vec((0usize..4, 0.0f64..=1.0), 1..=16)
+            ) {
+                let mut acc = [0.0f64; 4];
+                for (role, alpha) in blends {
+                    let _ = role_over(&mut acc, 0, role, alpha);
+                    let sum: f64 = acc.iter().sum();
+                    for &w in &acc {
+                        prop_assert!(w.is_finite() && (-1e-12..=1.0 + 1e-12).contains(&w));
+                    }
+                    prop_assert!(sum <= 1.0 + 1e-12);
+                }
+            }
+
+            #[test]
+            fn horizontal_and_vertical_projection_is_monotonic(
+                start_a in 10.0f64..100.0,
+                shift_bp in 0.0f64..100.0,
+                span_bp in 10.0f64..60.0,
+                dir_sign in prop_oneof![Just(-1.0f32), Just(0.0f32), Just(1.0f32)],
+            ) {
+                let surface = Surface {
+                    tile_physical_width_px: 64.0,
+                    guard_px: 4.0,
+                    dpr: 1.0,
+                    lane_row_stride_px: 12.0,
+                    lane_row_tail_gutter_px: 2.0,
+                    width_px: 72,
+                    height_px: 36,
+                };
+                let cell = Cell {
+                    tile_span_bp: 300.0,
+                    nominal_start_bp: 0.0,
+                    nominal_end_bp_exclusive: 300.0,
+                    first_lane_row: 0,
+                    source_lane_row_count: 3,
+                };
+                let render_single = |lane: usize, s: f64, e: f64| -> Result<Vec<u8>, TestCaseError> {
+                    let mut payload =
+                        encode_glyph_with_dir(s, e, 3.0, dir_sign, [0.8, 0.2, 0.4, 1.0]);
+                    let prefix_offset = payload.len();
+                    let prefixes: [u32; 4] = [
+                        0,
+                        u32::from(lane == 0),
+                        u32::from(lane <= 1),
+                        1,
+                    ];
+                    for p in prefixes {
+                        payload.extend_from_slice(&p.to_le_bytes());
+                    }
+                    let sections = Sections {
+                        payload: &payload,
+                        glyph_offset: 0,
+                        glyph_count: 1,
+                        prefix_offset,
+                        prefix_count: 4,
+                        max_primitive_span_bp: (e - s).max(1.0),
+                    };
+                    let partitions = [Partition {
+                        first_instance: 0,
+                        min_start_bp: s,
+                        max_end_bp: e,
+                        lane_prefix_offset: 0,
+                        lane_prefix_count: 4,
+                    }];
+                    let mut pixels = vec![0u8; surface.width_px * surface.height_px * RGBA];
+                    let mut target = Target::rgba(&mut pixels);
+                    let (count, wrote) =
+                        rasterize_cell(&sections, &partitions, &cell, &surface, &mut target)
+                            .unwrap();
+                    prop_assert_eq!(count, 1);
+                    prop_assert!(wrote);
+                    Ok(pixels)
+                };
+
+                let start_b = start_a + shift_bp;
+                let pix_a = render_single(0, start_a, start_a + span_bp)?;
+                let pix_b = render_single(0, start_b, start_b + span_bp)?;
+                let (min_xa, max_xa) = painted_x_bounds(&pix_a, surface.width_px, surface.height_px).unwrap();
+                let (min_xb, max_xb) = painted_x_bounds(&pix_b, surface.width_px, surface.height_px).unwrap();
+                prop_assert!(min_xa <= min_xb);
+                prop_assert!(max_xa <= max_xb);
+
+                let pix_lane2 = render_single(2, start_a, start_a + span_bp)?;
+                let (_, max_y0) = painted_y_bounds(&pix_a, surface.width_px, surface.height_px).unwrap();
+                let (min_y2, _) = painted_y_bounds(&pix_lane2, surface.width_px, surface.height_px).unwrap();
+                prop_assert!(max_y0 < min_y2);
+            }
+
+            #[test]
+            fn arbitrary_payloads_and_dimensions_never_panic(
+                payload in prop::collection::vec(any::<u8>(), 0..=256),
+                glyph_offset in 0usize..=300,
+                glyph_count in 0usize..=8,
+                prefix_offset in 0usize..=300,
+                prefix_count in 0usize..=8,
+                width_px in 0usize..=16,
+                height_px in 0usize..=16,
+                first_lane_row in 0usize..=4,
+                source_lane_row_count in 0usize..=4,
+                pixel_buf_len in 0usize..=1024,
+                use_roles in any::<bool>(),
+                roles in prop::collection::vec(0u8..=8, 0..=8),
+            ) {
+                let sections = Sections {
+                    payload: &payload,
+                    glyph_offset,
+                    glyph_count,
+                    prefix_offset,
+                    prefix_count,
+                    max_primitive_span_bp: 100.0,
+                };
+                let partitions = [Partition {
+                    first_instance: 0,
+                    min_start_bp: -1000.0,
+                    max_end_bp: 1000.0,
+                    lane_prefix_offset: 0,
+                    lane_prefix_count: prefix_count,
+                }];
+                let cell = Cell {
+                    tile_span_bp: 100.0,
+                    nominal_start_bp: 0.0,
+                    nominal_end_bp_exclusive: 100.0,
+                    first_lane_row,
+                    source_lane_row_count,
+                };
+                let surface = Surface {
+                    tile_physical_width_px: width_px.max(1) as f64,
+                    guard_px: 0.0,
+                    dpr: 1.0,
+                    lane_row_stride_px: 4.0,
+                    lane_row_tail_gutter_px: 0.0,
+                    width_px,
+                    height_px,
+                };
+                let mut pixels = vec![0u8; pixel_buf_len];
+                let mut accumulator = vec![0.0f64; pixel_buf_len];
+                let mut target = if use_roles {
+                    Target::role_weights(&mut pixels, &roles, &mut accumulator)
+                } else {
+                    Target::rgba(&mut pixels)
+                };
+                let _ = rasterize_cell(&sections, &partitions, &cell, &surface, &mut target);
+            }
+        }
+    }
 }
