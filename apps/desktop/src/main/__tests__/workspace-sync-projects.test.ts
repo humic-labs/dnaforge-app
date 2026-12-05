@@ -546,11 +546,7 @@ describe('workspace sync list/open projects', () => {
             legacyFiles.set(relative(sourceRepo, path).split(sep).join('/'), readFileSync(path));
           }
         }
-        const snapshot = await buildWorkspaceSyncSnapshot(sourceDb, {
-          workspaceUuid: 'workspace-a',
-          appVersion: '0.4.0',
-          capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-        });
+        const snapshot = await buildWorkspaceSyncSnapshot(sourceDb, workspaceSnapshotInput());
         incoming = {
           ...snapshot.bundle,
           files: snapshot.bundle.files.filter(
@@ -1066,11 +1062,7 @@ describe('workspace sync list/open projects', () => {
     const excludedLocalPath = join(repoPath, 'sample.fastq');
     const excludedLocalContent = '@read\nACGT\n+\n!!!!\n';
     writeFileSync(excludedLocalPath, excludedLocalContent, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare clean replica pull fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -1089,31 +1081,10 @@ describe('workspace sync list/open projects', () => {
     const newerVersionId = 'f4737ab5-af63-48ec-9db5-fc0f51c56d4b';
 
     await expect(
-      applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: {
-          ...remoteSummary(),
-          latest: {
-            versionId: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        latest: {
-          ...latestResponse(newerBundle),
-          version: {
-            ...latestResponse(newerBundle).version,
-            id: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
-      })
+      applyLatestToExistingManagedRepo(
+        db,
+        replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId)
+      )
     ).resolves.toBeUndefined();
 
     expect(readFileSync(join(repoPath, 'designs', 'pUC19', 'pUC19.gb'), 'utf8')).toContain(marker);
@@ -1142,11 +1113,10 @@ describe('workspace sync list/open projects', () => {
       const assetPath = 'Lab notes/assets/model.bin';
       const originalBytes = Buffer.alloc(2 * 1024 * 1024, 0x81);
       writeFileSync(join(repoPath, assetPath), originalBytes);
-      const snapshot = await buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-a',
-        appVersion: '0.4.0',
-        capturedAt: new Date('2026-10-06T00:00:00.000Z'),
-      });
+      const snapshot = await buildWorkspaceSyncSnapshot(
+        db,
+        workspaceSnapshotInput('2026-10-06T00:00:00.000Z')
+      );
       const previousHead =
         (await commitAllIfDirty(repoPath, 'Prepare cold-cache owner return')) ??
         (await resolveHeadCommit(repoPath));
@@ -1322,11 +1292,10 @@ describe('workspace sync list/open projects', () => {
       downloadLatest.mockResolvedValueOnce(latestResponse(originalBundle));
       await openRemoteProject({ nowMs: () => 1000 });
       const repoPath = join(managedRoot, 'workspace-a', 'repo');
-      const snapshot = await buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-a',
-        appVersion: '0.4.0',
-        capturedAt: new Date('2026-10-06T00:00:00.000Z'),
-      });
+      const snapshot = await buildWorkspaceSyncSnapshot(
+        db,
+        workspaceSnapshotInput('2026-10-06T00:00:00.000Z')
+      );
       const readOriginalFiles = () =>
         snapshot.bundle.files.map((file) => {
           const path = join(repoPath, file.relativePath);
@@ -1352,14 +1321,7 @@ describe('workspace sync list/open projects', () => {
 
       await expect(
         applyLatestToExistingManagedRepo(db, {
-          workspaceId: 1,
-          workspaceUuid: 'workspace-a',
-          repoPath,
-          remote: newerRemote(newerBundle, newerVersionId),
-          latest: newerLatest(newerBundle, newerVersionId),
-          expectedLocalHeadSha: originalHead,
-          expectedRemoteVersionId: REMOTE_VERSION_ID,
-          nowMs: 2000,
+          ...replicaPullInput(repoPath, originalHead, newerBundle, newerVersionId),
           onReplicaPreparing,
           onReplicaAborted,
         })
@@ -1386,11 +1348,10 @@ describe('workspace sync list/open projects', () => {
     const attachmentPath = join(repoPath, 'Lab notes', 'assets', 'model.bin');
     const originalBytes = readFileSync(attachmentPath);
     chmodSync(attachmentPath, 0o400);
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-10-06T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(
+      db,
+      workspaceSnapshotInput('2026-10-06T00:00:00.000Z')
+    );
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare read-only attachment return')) ??
       (await resolveHeadCommit(repoPath));
@@ -1401,16 +1362,10 @@ describe('workspace sync list/open projects', () => {
     const newerBundle = withUpdatedGenBank(snapshot.bundle, marker);
     const newerVersionId = '244e4bfc-8b54-407a-8547-3f50574e61bb';
 
-    await applyLatestToExistingManagedRepo(db, {
-      workspaceId: 1,
-      workspaceUuid: 'workspace-a',
-      repoPath,
-      remote: newerRemote(newerBundle, newerVersionId),
-      latest: newerLatest(newerBundle, newerVersionId),
-      expectedLocalHeadSha: previousHead!,
-      expectedRemoteVersionId: REMOTE_VERSION_ID,
-      nowMs: 2000,
-    });
+    await applyLatestToExistingManagedRepo(
+      db,
+      replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId)
+    );
 
     expect(readFileSync(attachmentPath)).toEqual(originalBytes);
     expect(readFileSync(join(repoPath, 'designs', 'pUC19', 'pUC19.gb'), 'utf8')).toContain(marker);
@@ -1425,11 +1380,10 @@ describe('workspace sync list/open projects', () => {
       const repoPath = join(managedRoot, 'workspace-a', 'repo');
       const attachmentPath = join(repoPath, 'Lab notes', 'assets', 'model.bin');
       const originalBytes = readFileSync(attachmentPath);
-      const snapshot = await buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-a',
-        appVersion: '0.4.0',
-        capturedAt: new Date('2026-10-06T00:00:00.000Z'),
-      });
+      const snapshot = await buildWorkspaceSyncSnapshot(
+        db,
+        workspaceSnapshotInput('2026-10-06T00:00:00.000Z')
+      );
       const previousHead =
         (await commitAllIfDirty(repoPath, 'Prepare failed backup flush')) ??
         (await resolveHeadCommit(repoPath));
@@ -1452,14 +1406,7 @@ describe('workspace sync list/open projects', () => {
 
       await expect(
         applyLatestToExistingManagedRepo(db, {
-          workspaceId: 1,
-          workspaceUuid: 'workspace-a',
-          repoPath,
-          remote: newerRemote(newerBundle, newerVersionId),
-          latest: newerLatest(newerBundle, newerVersionId),
-          expectedLocalHeadSha: previousHead!,
-          expectedRemoteVersionId: REMOTE_VERSION_ID,
-          nowMs: 2000,
+          ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
           durability: {
             flushFile: (path) => failBackupFlush(path, 'file'),
             flushDirectory: (path) => failBackupFlush(path, 'directory'),
@@ -1484,11 +1431,7 @@ describe('workspace sync list/open projects', () => {
   it('advances replica journal phases only after file and Git durability barriers', async () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare durability barrier fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -1499,14 +1442,7 @@ describe('workspace sync list/open projects', () => {
     const newerVersionId = '1ee0b017-242c-41df-a974-7e4f9c4fcf02';
 
     await applyLatestToExistingManagedRepo(db, {
-      workspaceId: 1,
-      workspaceUuid: 'workspace-a',
-      repoPath,
-      remote: newerRemote(newerBundle, newerVersionId),
-      latest: newerLatest(newerBundle, newerVersionId),
-      expectedLocalHeadSha: previousHead!,
-      expectedRemoteVersionId: REMOTE_VERSION_ID,
-      nowMs: 2000,
+      ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
       durability: {
         flushFile: async (path) => {
           journalIoFault.durabilityEvents.push(`file:${path}`);
@@ -1547,11 +1483,7 @@ describe('workspace sync list/open projects', () => {
       const repoPath = join(managedRoot, 'workspace-a', 'repo');
       const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
       const productBefore = readFileSync(productPath, 'utf8');
-      const snapshot = await buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-a',
-        appVersion: '0.4.0',
-        capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-      });
+      const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
       const previousHead = await resolveHeadCommit(repoPath);
       db.prepare(
         `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
@@ -1564,16 +1496,10 @@ describe('workspace sync list/open projects', () => {
       const newerVersionId = 'cb79d0f2-f7f9-44f1-aa98-4909383deec5';
 
       await expect(
-        applyLatestToExistingManagedRepo(db, {
-          workspaceId: 1,
-          workspaceUuid: 'workspace-a',
-          repoPath,
-          remote: newerRemote(newerBundle, newerVersionId),
-          latest: newerLatest(newerBundle, newerVersionId),
-          expectedLocalHeadSha: previousHead!,
-          expectedRemoteVersionId: REMOTE_VERSION_ID,
-          nowMs: 2000,
-        })
+        applyLatestToExistingManagedRepo(
+          db,
+          replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId)
+        )
       ).rejects.toMatchObject({ code: 'SYNC_CONFLICT' });
 
       expect(readFileSync(productPath, 'utf8')).toBe(productBefore);
@@ -1588,11 +1514,7 @@ describe('workspace sync list/open projects', () => {
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const path = 'designs/pUC19/pUC19.gb';
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Save project')) ?? (await resolveHeadCommit(repoPath));
     db.prepare(
@@ -1607,16 +1529,7 @@ describe('workspace sync list/open projects', () => {
     const next = withOnlyReplacementGenBank(snapshot.bundle);
     const version = '056b9d91-b7ee-405f-a0ba-a88e9ed15837';
     await expect(
-      applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(next, version),
-        latest: newerLatest(next, version),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
-      })
+      applyLatestToExistingManagedRepo(db, replicaPullInput(repoPath, previousHead!, next, version))
     ).rejects.toMatchObject({ code: 'SYNC_CONFLICT' });
     expect(readFileSync(join(repoPath, path), 'utf8')).toBe(saved);
     expect(await resolveHeadCommit(repoPath)).toBe(previousHead);
@@ -1632,11 +1545,7 @@ describe('workspace sync list/open projects', () => {
     const excludedLocalPath = join(repoPath, 'sample.fastq');
     const excludedLocalContent = '@read\nACGT\n+\n!!!!\n';
     writeFileSync(excludedLocalPath, excludedLocalContent, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare remote deletion fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -1653,29 +1562,7 @@ describe('workspace sync list/open projects', () => {
 
     await expect(
       applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: {
-          ...remoteSummary(),
-          latest: {
-            versionId: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        latest: {
-          ...latestResponse(newerBundle),
-          version: {
-            ...latestResponse(newerBundle).version,
-            id: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
+        ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
         onReplicaApplied,
       })
     ).resolves.toBeUndefined();
@@ -1705,11 +1592,7 @@ describe('workspace sync list/open projects', () => {
   it('warns after an existing replica pulls a historical bundle with inert LIMS files', async () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare legacy LIMS pull fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -1721,14 +1604,7 @@ describe('workspace sync list/open projects', () => {
     const onReplicaApplied = vi.fn(async () => undefined);
 
     await applyLatestToExistingManagedRepo(db, {
-      workspaceId: 1,
-      workspaceUuid: 'workspace-a',
-      repoPath,
-      remote: newerRemote(newerBundle, newerVersionId),
-      latest: newerLatest(newerBundle, newerVersionId),
-      expectedLocalHeadSha: previousHead!,
-      expectedRemoteVersionId: REMOTE_VERSION_ID,
-      nowMs: 2000,
+      ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
       onReplicaApplied,
     });
 
@@ -1745,11 +1621,7 @@ describe('workspace sync list/open projects', () => {
   it('withholds plain synced while incoming replica files are being installed', async () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     let currentHead =
       (await commitAllIfDirty(repoPath, 'Prepare incoming status fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -1776,14 +1648,7 @@ describe('workspace sync list/open projects', () => {
     let observedReplacement = false;
 
     await applyLatestToExistingManagedRepo(db, {
-      workspaceId: 1,
-      workspaceUuid: 'workspace-a',
-      repoPath,
-      remote: newerRemote(newerBundle, newerVersionId),
-      latest: newerLatest(newerBundle, newerVersionId),
-      expectedLocalHeadSha: currentHead!,
-      expectedRemoteVersionId: REMOTE_VERSION_ID,
-      nowMs: 2000,
+      ...replicaPullInput(repoPath, currentHead!, newerBundle, newerVersionId),
       installFile: async (sourcePath, destinationPath) => {
         if (destinationPath.endsWith(join('designs', 'pUC19', 'pUC19.gb'))) {
           observedReplacement = true;
@@ -1808,11 +1673,7 @@ describe('workspace sync list/open projects', () => {
   it('keeps prepared and applied notebook authority in workspace-scoped projection ids', async () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare scoped notebook authority fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -1824,14 +1685,7 @@ describe('workspace sync list/open projects', () => {
     let preparedNotebookIds: readonly string[] | null = null;
 
     await applyLatestToExistingManagedRepo(db, {
-      workspaceId: 1,
-      workspaceUuid: 'workspace-a',
-      repoPath,
-      remote: newerRemote(newerBundle, newerVersionId),
-      latest: newerLatest(newerBundle, newerVersionId),
-      expectedLocalHeadSha: previousHead!,
-      expectedRemoteVersionId: REMOTE_VERSION_ID,
-      nowMs: 2000,
+      ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
       onReplicaPreparing: async (notice) => {
         preparedNotebookIds = notice.affectedNotebookIds;
         return 'scoped-notebook-authority';
@@ -1848,11 +1702,7 @@ describe('workspace sync list/open projects', () => {
     const onReplicaAborted = vi.fn();
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare renderer refresh failure fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -1879,14 +1729,7 @@ describe('workspace sync list/open projects', () => {
 
     await expect(
       applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
+        ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
         onReplicaPreparing: async () => 'post-commit-refresh',
         onReplicaAborted,
         onReplicaApplied: async () => {
@@ -1922,11 +1765,7 @@ describe('workspace sync list/open projects', () => {
   it('refreshes the prepared renderer before a terminal journal write can fail', async () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare terminal journal failure fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -1943,14 +1782,7 @@ describe('workspace sync list/open projects', () => {
 
     await expect(
       applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
+        ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
         onReplicaPreparing: async () => 'preparation-journal-failure',
         onReplicaApplied,
         onReplicaAborted,
@@ -1983,11 +1815,7 @@ describe('workspace sync list/open projects', () => {
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
     const productBefore = readFileSync(productPath, 'utf8');
     const markerBefore = readFileSync(markerPath, 'utf8');
-    const currentSnapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const currentSnapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare replica rollback fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -2005,22 +1833,8 @@ describe('workspace sync list/open projects', () => {
         workspaceId: 1,
         workspaceUuid: 'workspace-a',
         repoPath,
-        remote: {
-          ...remoteSummary(),
-          latest: {
-            versionId: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        latest: {
-          ...latestResponse(newerBundle),
-          version: {
-            ...latestResponse(newerBundle).version,
-            id: newerVersionId,
-            versionNumber: 4,
-          },
-        },
+        remote: newerRemote(newerBundle, newerVersionId),
+        latest: newerLatest(newerBundle, newerVersionId),
         expectedLocalHeadSha: previousHead!,
         expectedRemoteVersionId: REMOTE_VERSION_ID,
         nowMs: 2000,
@@ -2058,11 +1872,7 @@ describe('workspace sync list/open projects', () => {
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
     const markerBefore = readFileSync(markerPath, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare external-writer conflict fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -2076,14 +1886,7 @@ describe('workspace sync list/open projects', () => {
 
     await expect(
       applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
+        ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
         renameFile: async (sourcePath, destinationPath) => {
           await renameFile(sourcePath, destinationPath);
           if (
@@ -2131,14 +1934,7 @@ describe('workspace sync list/open projects', () => {
 
     await expect(
       applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
+        ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
         renameFile: async (sourcePath, destinationPath) => {
           await renameFile(sourcePath, destinationPath);
           if (
@@ -2163,11 +1959,7 @@ describe('workspace sync list/open projects', () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare installed-byte conflict fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -2181,14 +1973,7 @@ describe('workspace sync list/open projects', () => {
 
     await expect(
       applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
+        ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
         durability: {
           flushFile: async () => undefined,
           flushDirectory: async () => undefined,
@@ -2231,16 +2016,10 @@ describe('workspace sync list/open projects', () => {
     const updated = withUpdatedGenBank(snapshot.bundle, 'INCOMING_WITH_LOCAL_REGISTRY');
     const versionId = 'f4fc7f04-dc89-4d16-8d3b-56a8a4ce798e';
 
-    await applyLatestToExistingManagedRepo(db, {
-      workspaceId: 1,
-      workspaceUuid: 'workspace-a',
-      repoPath,
-      remote: newerRemote(updated, versionId),
-      latest: newerLatest(updated, versionId),
-      expectedLocalHeadSha: previousHead!,
-      expectedRemoteVersionId: REMOTE_VERSION_ID,
-      nowMs: 2000,
-    });
+    await applyLatestToExistingManagedRepo(
+      db,
+      replicaPullInput(repoPath, previousHead!, updated, versionId)
+    );
 
     expect(readFileSync(localPath, 'utf8')).toBe(localBytes);
     expect(readFileSync(join(repoPath, 'designs', 'pUC19', 'pUC19.gb'), 'utf8')).toContain(
@@ -2273,16 +2052,10 @@ describe('workspace sync list/open projects', () => {
     const incoming = withLegacyLimsExport(snapshot.bundle);
     const versionId = '36c3ee02-e7c9-4666-81e4-8abbd1b3fbb5';
     await expect(
-      applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(incoming, versionId),
-        latest: newerLatest(incoming, versionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
-      })
+      applyLatestToExistingManagedRepo(
+        db,
+        replicaPullInput(repoPath, previousHead!, incoming, versionId)
+      )
     ).rejects.toMatchObject({ code: 'SYNC_CONFLICT' });
     expect(readFileSync(localPath, 'utf8')).toBe(localBytes);
     expect(await resolveHeadCommit(repoPath)).toBe(previousHead);
@@ -2415,22 +2188,8 @@ describe('workspace sync list/open projects', () => {
         workspaceId: 1,
         workspaceUuid: 'workspace-a',
         repoPath,
-        remote: {
-          ...remoteSummary(),
-          latest: {
-            versionId: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        latest: {
-          ...latestResponse(newerBundle),
-          version: {
-            ...latestResponse(newerBundle).version,
-            id: newerVersionId,
-            versionNumber: 4,
-          },
-        },
+        remote: newerRemote(newerBundle, newerVersionId),
+        latest: newerLatest(newerBundle, newerVersionId),
         expectedLocalHeadSha: expectedLocalHeadSha!,
         expectedRemoteVersionId: REMOTE_VERSION_ID,
         nowMs: 2000,
@@ -2461,16 +2220,10 @@ describe('workspace sync list/open projects', () => {
 
     try {
       await expect(
-        applyLatestToExistingManagedRepo(db, {
-          workspaceId: 1,
-          workspaceUuid: 'workspace-a',
-          repoPath,
-          remote: newerRemote(newerBundle, newerVersionId),
-          latest: newerLatest(newerBundle, newerVersionId),
-          expectedLocalHeadSha: expectedLocalHeadSha!,
-          expectedRemoteVersionId: REMOTE_VERSION_ID,
-          nowMs: 2000,
-        })
+        applyLatestToExistingManagedRepo(
+          db,
+          replicaPullInput(repoPath, expectedLocalHeadSha!, newerBundle, newerVersionId)
+        )
       ).rejects.toThrow();
 
       expect(readdirSync(outsideRoot)).toEqual([]);
@@ -2513,16 +2266,10 @@ describe('workspace sync list/open projects', () => {
 
     try {
       await expect(
-        applyLatestToExistingManagedRepo(db, {
-          workspaceId: 1,
-          workspaceUuid: 'workspace-a',
-          repoPath,
-          remote: newerRemote(newerBundle, newerVersionId),
-          latest: newerLatest(newerBundle, newerVersionId),
-          expectedLocalHeadSha: expectedLocalHeadSha!,
-          expectedRemoteVersionId: REMOTE_VERSION_ID,
-          nowMs: 2000,
-        })
+        applyLatestToExistingManagedRepo(
+          db,
+          replicaPullInput(repoPath, expectedLocalHeadSha!, newerBundle, newerVersionId)
+        )
       ).rejects.toThrow('directory chain contains');
 
       expect(readdirSync(outsideRoot)).toEqual([]);
@@ -2535,11 +2282,7 @@ describe('workspace sync list/open projects', () => {
   it('revalidates directory ancestors after renderer preparation and before replacement', async () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const expectedLocalHeadSha =
       (await commitAllIfDirty(repoPath, 'Prepare ancestor revalidation fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -2555,14 +2298,7 @@ describe('workspace sync list/open projects', () => {
     try {
       await expect(
         applyLatestToExistingManagedRepo(db, {
-          workspaceId: 1,
-          workspaceUuid: 'workspace-a',
-          repoPath,
-          remote: newerRemote(newerBundle, newerVersionId),
-          latest: newerLatest(newerBundle, newerVersionId),
-          expectedLocalHeadSha: expectedLocalHeadSha!,
-          expectedRemoteVersionId: REMOTE_VERSION_ID,
-          nowMs: 2000,
+          ...replicaPullInput(repoPath, expectedLocalHeadSha!, newerBundle, newerVersionId),
           onReplicaPreparing: async () => {
             renameSync(join(repoPath, 'designs'), displacedDesigns);
             symlinkSync(outsideRoot, join(repoPath, 'designs'), 'dir');
@@ -2583,11 +2319,7 @@ describe('workspace sync list/open projects', () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare concurrent deletion fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -2599,14 +2331,7 @@ describe('workspace sync list/open projects', () => {
 
     await expect(
       applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
+        ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
         onReplicaPreparing: async () => {
           rmSync(productPath);
           return 'preparation-concurrent-delete';
@@ -2631,11 +2356,7 @@ describe('workspace sync list/open projects', () => {
         (await commitAllIfDirty(repoPath, 'Add size-excluded local design')) ??
         (await resolveHeadCommit(repoPath));
       process.env.DNAFORGE_SYNC_MAX_FILE_BYTES = '4096';
-      const currentSnapshot = await buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-a',
-        appVersion: '0.4.0',
-        capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-      });
+      const currentSnapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
       expect(currentSnapshot.bundle.excludedSummary['file-too-large'].count).toBeGreaterThanOrEqual(
         1
       );
@@ -2654,31 +2375,10 @@ describe('workspace sync list/open projects', () => {
       const newerVersionId = '2133c49a-36dc-49f9-ae39-bcc1a154dacf';
 
       await expect(
-        applyLatestToExistingManagedRepo(db, {
-          workspaceId: 1,
-          workspaceUuid: 'workspace-a',
-          repoPath,
-          remote: {
-            ...remoteSummary(),
-            latest: {
-              versionId: newerVersionId,
-              versionNumber: 4,
-              contentSha256: newerBundle.provenance.contentSha256,
-            },
-          },
-          latest: {
-            ...latestResponse(newerBundle),
-            version: {
-              ...latestResponse(newerBundle).version,
-              id: newerVersionId,
-              versionNumber: 4,
-              contentSha256: newerBundle.provenance.contentSha256,
-            },
-          },
-          expectedLocalHeadSha: expectedLocalHeadSha!,
-          expectedRemoteVersionId: REMOTE_VERSION_ID,
-          nowMs: 2000,
-        })
+        applyLatestToExistingManagedRepo(
+          db,
+          replicaPullInput(repoPath, expectedLocalHeadSha!, newerBundle, newerVersionId)
+        )
       ).rejects.toMatchObject({ code: 'SYNC_CONFLICT' });
 
       expect(readFileSync(collisionPath, 'utf8')).toBe(localContent);
@@ -2701,11 +2401,7 @@ describe('workspace sync list/open projects', () => {
     ]);
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const policy: WorkspaceSyncStoragePolicy = {
       schemaVersion: 1,
       policyKey: 'downgraded',
@@ -2760,16 +2456,10 @@ describe('workspace sync list/open projects', () => {
     ).run(expectedLocalHeadSha);
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'HISTORICAL_FILE_STILL_SYNCS');
     const versionId = '2c337b9e-c759-4d4c-a50d-a692560e3db1';
-    await applyLatestToExistingManagedRepo(db, {
-      workspaceId: 1,
-      workspaceUuid: 'workspace-a',
-      repoPath,
-      remote: newerRemote(newerBundle, versionId),
-      latest: newerLatest(newerBundle, versionId),
-      expectedLocalHeadSha: expectedLocalHeadSha!,
-      expectedRemoteVersionId: REMOTE_VERSION_ID,
-      nowMs: 2000,
-    });
+    await applyLatestToExistingManagedRepo(
+      db,
+      replicaPullInput(repoPath, expectedLocalHeadSha!, newerBundle, versionId)
+    );
     expect(readFileSync(join(repoPath, 'designs', 'pUC19', 'pUC19.gb'), 'utf8')).toContain(
       'HISTORICAL_FILE_STILL_SYNCS'
     );
@@ -2779,11 +2469,7 @@ describe('workspace sync list/open projects', () => {
   it('recovers accepted file ownership for an older local profile before applying a remote version', async () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     db.prepare("DELETE FROM settings WHERE key LIKE 'workspace_sync_replica_files:%'").run();
     const readVersionPaths = vi.fn(async () =>
       snapshot.bundle.files.map((file) => file.relativePath)
@@ -2797,14 +2483,7 @@ describe('workspace sync list/open projects', () => {
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'OLDER_PROFILE_SAFE_PULL');
     const versionId = '2c337b9e-c759-4d4c-a50d-a692560e3db2';
     await applyLatestToExistingManagedRepo(db, {
-      workspaceId: 1,
-      workspaceUuid: 'workspace-a',
-      repoPath,
-      remote: newerRemote(newerBundle, versionId),
-      latest: newerLatest(newerBundle, versionId),
-      expectedLocalHeadSha: expectedLocalHeadSha!,
-      expectedRemoteVersionId: REMOTE_VERSION_ID,
-      nowMs: 2000,
+      ...replicaPullInput(repoPath, expectedLocalHeadSha!, newerBundle, versionId),
       client: { ...client, readVersionPaths },
     });
     expect(readVersionPaths).toHaveBeenCalledExactlyOnceWith(
@@ -2846,31 +2525,10 @@ describe('workspace sync list/open projects', () => {
     const newerVersionId = '40000000-0000-4000-8000-000000000004';
 
     await expect(
-      applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: {
-          ...remoteSummary(),
-          latest: {
-            versionId: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        latest: {
-          ...latestResponse(newerBundle),
-          version: {
-            ...latestResponse(newerBundle).version,
-            id: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
-      })
+      applyLatestToExistingManagedRepo(
+        db,
+        replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId)
+      )
     ).rejects.toThrow('already linked');
 
     expect(readFileSync(productPath, 'utf8')).toBe(productBefore);
@@ -2885,11 +2543,7 @@ describe('workspace sync list/open projects', () => {
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
     const productBefore = readFileSync(productPath, 'utf8');
     const markerBefore = readFileSync(markerPath, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare finalization rollback fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -2905,31 +2559,10 @@ describe('workspace sync list/open projects', () => {
     const newerVersionId = '70a2536f-40b8-4a68-811d-c34972f468b5';
 
     await expect(
-      applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: {
-          ...remoteSummary(),
-          latest: {
-            versionId: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        latest: {
-          ...latestResponse(newerBundle),
-          version: {
-            ...latestResponse(newerBundle).version,
-            id: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
-      })
+      applyLatestToExistingManagedRepo(
+        db,
+        replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId)
+      )
     ).rejects.toThrow('injected final acknowledgement failure');
 
     expect(readFileSync(productPath, 'utf8')).toBe(productBefore);
@@ -2948,11 +2581,7 @@ describe('workspace sync list/open projects', () => {
   it('treats staging cleanup failure as an orphan cleanup problem after a successful apply', async () => {
     await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare cleanup-failure success fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -2967,14 +2596,7 @@ describe('workspace sync list/open projects', () => {
 
     await expect(
       applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
+        ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
         cleanupStaging,
       })
     ).resolves.toBeUndefined();
@@ -2993,11 +2615,7 @@ describe('workspace sync list/open projects', () => {
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare cleanup-failure rollback fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -3017,14 +2635,7 @@ describe('workspace sync list/open projects', () => {
 
     await expect(
       applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
+        ...replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId),
         cleanupStaging,
       })
     ).rejects.toThrow('injected acknowledgement failure before cleanup');
@@ -3045,11 +2656,7 @@ describe('workspace sync list/open projects', () => {
     process.env.DNAFORGE_SYNC_MAX_FILE_BYTES = '4096';
     writeFileSync(join(repoPath, 'designs', 'tiny.fa'), '>x\nA\n', 'utf8');
     await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-a',
-        appVersion: '0.4.0',
-        capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-      })
+      buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput())
     ).rejects.toMatchObject({ code: 'QUOTA_EXCEEDED' });
     const preview = await previewWorkspaceSyncUpload(db, {
       workspaceUuid: 'workspace-a',
@@ -3082,16 +2689,10 @@ describe('workspace sync list/open projects', () => {
     const newerVersionId = '1ee7b1a4-d11e-443f-8aee-fdf4c820b325';
 
     await expect(
-      applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
-      })
+      applyLatestToExistingManagedRepo(
+        db,
+        replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId)
+      )
     ).rejects.toThrow('injected excluded-product acknowledgement failure');
 
     expect(readFileSync(productPath, 'utf8')).toBe(productBefore);
@@ -3105,11 +2706,7 @@ describe('workspace sync list/open projects', () => {
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare disable-during-pull fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -3125,22 +2722,8 @@ describe('workspace sync list/open projects', () => {
         workspaceId: 1,
         workspaceUuid: 'workspace-a',
         repoPath,
-        remote: {
-          ...remoteSummary(),
-          latest: {
-            versionId: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        latest: {
-          ...latestResponse(newerBundle),
-          version: {
-            ...latestResponse(newerBundle).version,
-            id: newerVersionId,
-            versionNumber: 4,
-          },
-        },
+        remote: newerRemote(newerBundle, newerVersionId),
+        latest: newerLatest(newerBundle, newerVersionId),
         expectedLocalHeadSha: previousHead!,
         expectedRemoteVersionId: REMOTE_VERSION_ID,
         nowMs: 2000,
@@ -3176,11 +2759,7 @@ describe('workspace sync list/open projects', () => {
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
     const productBefore = readFileSync(productPath, 'utf8');
     const markerBefore = readFileSync(markerPath, 'utf8');
-    await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare malformed-projection fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -3201,22 +2780,8 @@ describe('workspace sync list/open projects', () => {
         workspaceId: 1,
         workspaceUuid: 'workspace-a',
         repoPath,
-        remote: {
-          ...remoteSummary(),
-          latest: {
-            versionId: newerVersionId,
-            versionNumber: 4,
-            contentSha256: newerBundle.provenance.contentSha256,
-          },
-        },
-        latest: {
-          ...latestResponse(newerBundle),
-          version: {
-            ...latestResponse(newerBundle).version,
-            id: newerVersionId,
-            versionNumber: 4,
-          },
-        },
+        remote: newerRemote(newerBundle, newerVersionId),
+        latest: newerLatest(newerBundle, newerVersionId),
         expectedLocalHeadSha: previousHead!,
         expectedRemoteVersionId: REMOTE_VERSION_ID,
         nowMs: 2000,
@@ -3235,11 +2800,7 @@ describe('workspace sync list/open projects', () => {
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
-    await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
-      capturedAt: new Date('2026-07-09T00:00:00.000Z'),
-    });
+    await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const previousHead =
       (await commitAllIfDirty(repoPath, 'Prepare malformed-notebook fixture')) ??
       (await resolveHeadCommit(repoPath));
@@ -3257,16 +2818,10 @@ describe('workspace sync list/open projects', () => {
     const newerVersionId = '39a94787-683c-48c7-b339-57400cae4fd6';
 
     await expect(
-      applyLatestToExistingManagedRepo(db, {
-        workspaceId: 1,
-        workspaceUuid: 'workspace-a',
-        repoPath,
-        remote: newerRemote(newerBundle, newerVersionId),
-        latest: newerLatest(newerBundle, newerVersionId),
-        expectedLocalHeadSha: previousHead!,
-        expectedRemoteVersionId: REMOTE_VERSION_ID,
-        nowMs: 2000,
-      })
+      applyLatestToExistingManagedRepo(
+        db,
+        replicaPullInput(repoPath, previousHead!, newerBundle, newerVersionId)
+      )
     ).rejects.toThrow('notebook metadata is invalid');
 
     expect(readFileSync(productPath, 'utf8')).toBe(productBefore);
@@ -3970,6 +3525,32 @@ function manifestRestoreRequired(): DesktopSyncClientError {
     'This version requires manifest download and restore support.',
     { status: 409, retryable: false, terminal: false }
   );
+}
+
+function workspaceSnapshotInput(capturedAt = '2026-07-09T00:00:00.000Z') {
+  return {
+    workspaceUuid: 'workspace-a',
+    appVersion: '0.4.0',
+    capturedAt: new Date(capturedAt),
+  };
+}
+
+function replicaPullInput(
+  repoPath: string,
+  expectedLocalHeadSha: string,
+  bundle: WorkspaceSyncBundle,
+  versionId: string
+) {
+  return {
+    workspaceId: 1,
+    workspaceUuid: 'workspace-a',
+    repoPath,
+    remote: newerRemote(bundle, versionId),
+    latest: newerLatest(bundle, versionId),
+    expectedLocalHeadSha,
+    expectedRemoteVersionId: REMOTE_VERSION_ID,
+    nowMs: 2000,
+  };
 }
 
 function newerRemote(bundle: WorkspaceSyncBundle, versionId: string) {
