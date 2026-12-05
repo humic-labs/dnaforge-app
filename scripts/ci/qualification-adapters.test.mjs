@@ -246,20 +246,25 @@ test('bind-native refuses a failing candidate journey', (t) => {
   assert.equal(existsSync(result.output), false);
 });
 
-function assessNative(f, mutate) {
-  const reports = [];
-  for (const journey of journeys) {
-    reports.push({ ...f.manifest, kind: 'native', journey, status: 'passed' });
-    reports.push({
-      ...f.manifest,
-      kind: 'baseline-native',
-      journey,
-      sourceSha: f.manifest.baseSha,
-      sourceTree: f.baseTree,
-      candidateSha: f.manifest.sourceSha,
-      status: 'passed',
-    });
-  }
+function baselineReport(f, journey, status) {
+  return {
+    ...f.manifest,
+    kind: 'baseline-native',
+    journey,
+    sourceSha: f.manifest.baseSha,
+    sourceTree: f.baseTree,
+    candidateSha: f.manifest.sourceSha,
+    status,
+  };
+}
+
+function assessNative(f, mutate = () => {}) {
+  const reports = journeys.map((journey) => ({
+    ...f.manifest,
+    kind: 'native',
+    journey,
+    status: 'passed',
+  }));
   mutate(reports);
   const directory = path.join(f.root, 'reports');
   mkdirSync(directory);
@@ -296,31 +301,28 @@ function assessNative(f, mutate) {
   return { ...result, output };
 }
 
-test('native candidate qualification retains failed baseline evidence without requiring the old defect to pass', (t) => {
+test('native candidate qualification needs only the candidate journeys', (t) => {
   const f = fixture(t);
-  const result = assessNative(f, (reports) => {
-    reports.find((report) => report.kind === 'baseline-native').status = 'failed';
-  });
+  const result = assessNative(f);
   assert.equal(result.status, 0, result.stderr);
   const summary = JSON.parse(readFileSync(result.output, 'utf8'));
   assert.equal(summary.status, 'passed');
-  assert.equal(summary.native.baseline.filter((report) => report.status === 'failed').length, 1);
-  assert.equal(summary.native.comparison, 'baseline-failure-needs-classification');
+  assert.deepEqual(summary.native, { journeys: [...journeys].sort() });
 });
 
-test('native candidate qualification rejects an unsettled baseline', (t) => {
+test('baseline results from an older workflow do not change the candidate verdict', (t) => {
   const f = fixture(t);
   const result = assessNative(f, (reports) => {
-    reports.find((report) => report.kind === 'baseline-native').status = 'pending';
+    reports.push(baselineReport(f, 'workspace', 'failed'));
   });
-  assert.notEqual(result.status, 0);
-  assert.equal(existsSync(result.output), false);
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test('a passing baseline never substitutes for a failed candidate journey', (t) => {
   const f = fixture(t);
   const result = assessNative(f, (reports) => {
     reports.find((report) => report.kind === 'native').status = 'failed';
+    reports.push(baselineReport(f, 'workspace', 'passed'));
   });
   assert.notEqual(result.status, 0);
   assert.equal(existsSync(result.output), false);
