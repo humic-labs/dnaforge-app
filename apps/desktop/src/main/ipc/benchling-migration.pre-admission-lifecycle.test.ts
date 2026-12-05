@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 const transport = vi.hoisted(() => ({
   handlers: new Map<string, Function>(),
@@ -39,55 +36,15 @@ vi.mock('@sentry/electron/main', () => ({
   captureMessage: vi.fn(),
   getCurrentScope: () => ({ setTag: vi.fn(), setContext: vi.fn() }),
 }));
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
-import { MigrationStore } from '../benchling-migration/store';
-import { buildSyntheticNativeExportZip } from '../benchling-migration/__fixtures__/native-export-zip-fixture';
 import * as lease from '../workspace-sync-mutation-lease';
-import { LocalBenchlingMigrationCoordinator } from '../benchling-migration/coordinator';
 import { registerBenchlingMigrationHandlers } from './benchling-migration';
 import * as nativeOwner from './shell-readiness';
+import { createAppendFixture } from '../benchling-migration/__fixtures__/existing-workspace-append';
+
 const cleanup: Array<() => void> = [];
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
 });
-function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'dna2393-append-quiescent-'));
-  cleanup.push(() => rmSync(root, { recursive: true, force: true }));
-  const workspace = join(root, 'workspace');
-  mkdirSync(workspace);
-  writeFileSync(join(workspace, 'Keep.txt'), 'Unrelated scientific source α 007');
-  const zip = join(root, 'source.zip');
-  writeFileSync(
-    zip,
-    buildSyntheticNativeExportZip([
-      {
-        path: 'Notebook (etr_contract01)/entry.html',
-        bytes: '<html><body><h1>Test</h1><p>α 007</p></body></html>',
-      },
-    ]).bytes
-  );
-  const db = createTestDb();
-  cleanup.push(() => db.close());
-  ensureSchema(db, ':memory:');
-  db.prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(7,'Existing',?,1)").run(
-    workspace
-  );
-  const migrationDb = createTestDb();
-  cleanup.push(() => migrationDb.close());
-  const store = new MigrationStore(migrationDb);
-  const openStore = vi.fn(() => store);
-  const append = vi.fn(async (run: import('../../shared/benchling-migration').MigrationRun) => run);
-  const coordinator = new LocalBenchlingMigrationCoordinator({
-    globalDb: db,
-    managedRootDir: root,
-    openStore,
-    appendWorkspaceExports: append,
-    renderValidator: async () => [],
-    discardWorkspace: async () => undefined,
-  });
-  return { root, workspace, zip, db, store, openStore, append, coordinator };
-}
 beforeEach(() => {
   transport.handlers.clear();
   transport.owners.clear();
@@ -95,7 +52,7 @@ beforeEach(() => {
   transport.dialog.mockReset();
 });
 async function subject() {
-  const f = fixture();
+  const f = createAppendFixture(cleanup);
   let destroyed = false;
   const url = 'file:///app/renderer/index.html';
   const frame = { url };

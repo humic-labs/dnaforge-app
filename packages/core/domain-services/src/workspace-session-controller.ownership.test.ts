@@ -1,122 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { WorkspaceSessionController } from './workspace-session-controller';
-import type {
-  WorkspaceSessionAdapter,
-  WorkspaceSessionFile,
-  WorkspaceSessionSnapshot,
-  WorkspaceSessionRevision,
-} from './workspace-sessions';
-
-const FIRST: WorkspaceSessionFile = {
-  resourceId: 'resource-first',
-  path: 'sequences/first.gbk',
-  contentRevision: `sha256:${'1'.repeat(64)}`,
-  contentSha256: '1'.repeat(64),
-  sizeBytes: 3,
-  contentType: 'application/genbank',
-};
-const SECOND: WorkspaceSessionFile = {
-  resourceId: 'resource-second',
-  path: 'sequences/second.gbk',
-  contentRevision: `sha256:${'2'.repeat(64)}`,
-  contentSha256: '2'.repeat(64),
-  sizeBytes: 3,
-  contentType: 'application/genbank',
-};
-
-function adapter(): WorkspaceSessionAdapter {
-  const snapshot: WorkspaceSessionSnapshot = {
-    workspaceId: 'workspace-one',
-    revisionId: 'revision-one',
-    revisionNumber: 1,
-    files: [FIRST, SECOND],
-  };
-  return {
-    descriptor: {
-      kind: 'hosted-browser',
-      authority: 'dnaforge-manifest-revisions',
-      identityFidelity: 'stable-resource-id',
-      capabilities: {
-        createWorkspace: true,
-        multiFile: true,
-        write: true,
-        rename: false,
-        move: false,
-        delete: false,
-        watch: false,
-        history: true,
-        restore: true,
-      },
-    },
-    listWorkspaces: vi.fn(async () => ({
-      principal: { id: 'account-one', label: 'Scientist' },
-      workspaces: [
-        {
-          workspaceId: 'workspace-one',
-          displayName: 'One',
-          latestRevisionId: 'revision-one',
-          latestRevisionNumber: 1,
-        },
-        {
-          workspaceId: 'workspace-two',
-          displayName: 'Two',
-          latestRevisionId: null,
-          latestRevisionNumber: 0,
-        },
-      ],
-    })),
-    createWorkspace: vi.fn(async (displayName) => ({
-      workspaceId: 'workspace-two',
-      displayName,
-      latestRevisionId: null,
-      latestRevisionNumber: 0,
-    })),
-    loadWorkspace: vi.fn(async (workspace) =>
-      workspace.workspaceId === 'workspace-one'
-        ? snapshot
-        : { workspaceId: workspace.workspaceId, revisionId: null, revisionNumber: 0, files: [] }
-    ),
-    readFile: vi.fn(async ({ file }) =>
-      file.path === FIRST.path ? new Uint8Array([1, 1, 1]) : new Uint8Array([2, 2, 2])
-    ),
-    commit: vi.fn(async ({ snapshot: base }) => ({
-      ...base,
-      revisionId: 'revision-two',
-      revisionNumber: 2,
-      files: [
-        {
-          ...FIRST,
-          contentRevision: `sha256:${'3'.repeat(64)}`,
-          contentSha256: '3'.repeat(64),
-          sizeBytes: 4,
-        },
-        SECOND,
-      ],
-    })),
-    listHistory: vi.fn(async () => [
-      {
-        revisionId: 'revision-two',
-        revisionNumber: 2,
-        createdAt: '2026-09-18T10:00:00.000Z',
-        fileCount: 2,
-        sizeBytes: 7,
-      },
-      {
-        revisionId: 'revision-one',
-        revisionNumber: 1,
-        createdAt: '2026-09-18T09:00:00.000Z',
-        fileCount: 2,
-        sizeBytes: 6,
-      },
-    ]),
-    restoreRevision: vi.fn(async ({ snapshot: base }) => ({
-      ...base,
-      revisionId: 'revision-three',
-      revisionNumber: 3,
-      files: [FIRST],
-    })),
-  };
-}
+import type { WorkspaceSessionSnapshot, WorkspaceSessionRevision } from './workspace-sessions';
+import { FIRST, SECOND, createWorkspaceSessionAdapter } from './test-support/workspace-session-fixture';
 
 function deferredBytes() {
   let resolve!: (value: Uint8Array) => void;
@@ -129,7 +14,7 @@ function deferredBytes() {
 }
 
 it('publishes files to their workspace without changing the selected workspace', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const controller = new WorkspaceSessionController(runtime);
   await controller.initialize('workspace-two');
   const selected = controller.getState();
@@ -152,7 +37,7 @@ it('publishes files to their workspace without changing the selected workspace',
 });
 
 it('reflects a targeted write when its workspace remains selected', async () => {
-  const controller = new WorkspaceSessionController(adapter());
+  const controller = new WorkspaceSessionController(createWorkspaceSessionAdapter());
   await controller.initialize('workspace-one');
   await controller.openFile(FIRST.path);
   await controller.commitWorkspaceFiles({
@@ -170,7 +55,7 @@ it('reflects a targeted write when its workspace remains selected', async () => 
 });
 
 it('refuses a background write if its account changes while loading the target', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const index = await runtime.listWorkspaces();
   const controller = new WorkspaceSessionController(runtime);
   await controller.initialize('workspace-two');
@@ -216,7 +101,7 @@ it('refuses a background write if its account changes while loading the target',
 });
 
 it('older file completion cannot replace the latest selected file', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const pending = deferredBytes();
   vi.mocked(runtime.readFile).mockImplementation(async ({ file }) =>
     file.path === FIRST.path ? pending.promise : new Uint8Array([2])
@@ -232,7 +117,7 @@ it('older file completion cannot replace the latest selected file', async () => 
 });
 
 it('deactivation retires a pending file activation even before a file is active', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const pending = deferredBytes();
   vi.mocked(runtime.readFile).mockReturnValue(pending.promise);
   const controller = new WorkspaceSessionController(runtime);
@@ -245,7 +130,7 @@ it('deactivation retires a pending file activation even before a file is active'
 });
 
 it('an old failed open cannot replace the newer selected file with an error', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const pending = deferredBytes();
   vi.mocked(runtime.readFile).mockImplementation(async ({ file }) =>
     file.path === FIRST.path ? pending.promise : new Uint8Array([2])
@@ -265,7 +150,7 @@ it('an old failed open cannot replace the newer selected file with an error', as
 });
 
 it('closing a pending file prevents its late completion from reopening it', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const pending = deferredBytes();
   vi.mocked(runtime.readFile).mockReturnValue(pending.promise);
   const controller = new WorkspaceSessionController(runtime);
@@ -278,7 +163,7 @@ it('closing a pending file prevents its late completion from reopening it', asyn
 });
 
 it('workspace refresh preserves a file selection made while loading', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const controller = new WorkspaceSessionController(runtime);
   await controller.initialize('workspace-one');
   await controller.openFile(FIRST.path);
@@ -301,7 +186,7 @@ it('workspace refresh preserves a file selection made while loading', async () =
 });
 
 it('workspace refresh cannot reopen a file closed during its changed-content read', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const controller = new WorkspaceSessionController(runtime);
   await controller.initialize('workspace-one');
   await controller.openFile(FIRST.path);
@@ -322,7 +207,7 @@ it('workspace refresh cannot reopen a file closed during its changed-content rea
 });
 
 it('only the newest history request can publish its revision list', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const controller = new WorkspaceSessionController(runtime);
   await controller.initialize('workspace-one');
   let resolve!: (value: readonly WorkspaceSessionRevision[]) => void;
@@ -341,7 +226,7 @@ it('only the newest history request can publish its revision list', async () => 
 });
 
 it('an older history failure cannot overwrite a newer successful history request', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const controller = new WorkspaceSessionController(runtime);
   await controller.initialize('workspace-one');
   let reject!: (error: Error) => void;
@@ -360,7 +245,7 @@ it('an older history failure cannot overwrite a newer successful history request
 });
 
 it('serializes restoreRevision FIFO with in-flight and queued commits and updates workspace metadata', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   let releaseCommit!: () => void;
   const commitGate = new Promise<void>((resolve) => {
     releaseCommit = resolve;
@@ -454,7 +339,7 @@ it('serializes restoreRevision FIFO with in-flight and queued commits and update
 });
 
 it('keeps orthogonal operation phases synchronized across concurrent file reads, history loads, and snapshot projection', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const readA = deferredBytes();
   const readB = deferredBytes();
   let resolveHistory!: (value: readonly WorkspaceSessionRevision[]) => void;
@@ -500,7 +385,7 @@ it('keeps orthogonal operation phases synchronized across concurrent file reads,
 });
 
 it('does not clobber opening-file phase when a file open starts during accepted snapshot projection', async () => {
-  const runtime = adapter();
+  const runtime = createWorkspaceSessionAdapter();
   const controller = new WorkspaceSessionController(runtime);
   await controller.initialize('workspace-one');
   await controller.openFile(FIRST.path);
