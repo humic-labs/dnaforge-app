@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -13,7 +14,6 @@ vi.mock('electron', () => ({
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
 import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
 import { notebookPackagePaths } from '../../db/notebook-package';
 import type { ImportDecision } from '../../shared/benchling-import-decision';
 import {
@@ -2503,8 +2503,7 @@ describe('additive Benchling workspace append', () => {
       throw new Error('Expected a v2 local ZIP validation report.');
     }
 
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     await unlockMigrationWorkspace({
       workspacePath,
       globalDb,
@@ -2534,8 +2533,7 @@ describe('additive Benchling workspace append', () => {
       openStore: () => nonClosingStore(store),
     });
     expect(store.getSourceSnapshot(run.id)).toBeNull();
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     globalDb
       .prepare(
         `INSERT INTO workspaces

@@ -4,8 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import {
   createRegisteredProjectAuthority,
   withAgentProjectScope,
@@ -39,8 +38,7 @@ function fixture() {
   mkdirSync(observed.userData);
   const managedRoot = join(observed.userData, 'managed-workspaces');
   mkdirSync(managedRoot);
-  const db = createTestDb();
-  ensureSchema(db, ':memory:');
+  const db = createSchemaTestDb();
   const add = (name: string, path = join(observed.home, name)) => {
     mkdirSync(path, { recursive: true });
     db.prepare(

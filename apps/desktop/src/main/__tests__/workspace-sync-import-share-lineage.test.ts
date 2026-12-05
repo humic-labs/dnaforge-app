@@ -30,8 +30,7 @@ vi.mock('../workspace-sync-restore', () => ({
   rehydrateWorkspaceSyncState: restoreMocks.rehydrateWorkspaceSyncState,
 }));
 
-import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   createAuthenticatedDeepShareImportClient,
   importShareIntoManagedWorkspace,
@@ -114,8 +113,7 @@ function deepBundle() {
 
 describe('importShareIntoManagedWorkspace Deep Share lineage', () => {
   it('reviews without writing, then imports the same frozen source without another capability request', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const root = mkdtempSync(join(tmpdir(), 'deep-share-reviewed-'));
     const response = {
       status: 'ok' as const,
@@ -151,8 +149,7 @@ describe('importShareIntoManagedWorkspace Deep Share lineage', () => {
   });
 
   it('refuses a destination created after review and preserves its bytes', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const root = mkdtempSync(join(tmpdir(), 'deep-share-destination-'));
     const input = {
       shortId: 'deep12345',
@@ -185,8 +182,7 @@ describe('importShareIntoManagedWorkspace Deep Share lineage', () => {
     }
   });
   it('creates a new private fork, v2 lineage, and portable local conversations', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const root = mkdtempSync(join(tmpdir(), 'deep-share-import-'));
     const bundle = deepBundle();
     try {
@@ -308,8 +304,7 @@ describe('importShareIntoManagedWorkspace Deep Share lineage', () => {
   });
 
   it('removes staging and final paths when database materialization fails', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const root = mkdtempSync(join(tmpdir(), 'deep-share-import-fail-'));
     const observations: WorkspaceSyncObservation[] = [];
     bindWorkspaceSyncObservationSink((observation) => observations.push(observation));
@@ -358,8 +353,7 @@ describe('importShareIntoManagedWorkspace Deep Share lineage', () => {
   });
 
   it('returns a user-visible warning when a historical share contains inert LIMS data', async () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const root = mkdtempSync(join(tmpdir(), 'share-import-legacy-lims-'));
     restoreMocks.rehydrateWorkspaceSyncState.mockReturnValueOnce({
       notebooksRestored: 0,

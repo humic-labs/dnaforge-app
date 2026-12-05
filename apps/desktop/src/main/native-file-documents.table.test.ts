@@ -5,9 +5,8 @@ import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { backfillSavedFileSources } from './backfill-saved-file-sources';
-import { ensureSchema } from './schema';
 import { restoreSavedFileSource, listSavedFileVersions } from './saved-file-sources';
 import { createNativeFileDocuments } from './native-file-documents';
 import { NativeDocumentDispatcher } from './native-document-dispatcher';
@@ -49,8 +48,7 @@ async function fixture() {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'table-file-admission-')));
   const root = join(directory, 'project');
   await mkdir(root);
-  const db = createTestDb();
-  ensureSchema(db, ':memory:');
+  const db = createSchemaTestDb();
   db.prepare(
     "INSERT INTO workspaces(id,name,path,created_at,access_mode) VALUES(7,?,?,1,'writable')"
   ).run('Project', root);

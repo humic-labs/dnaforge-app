@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -5,7 +6,6 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
 import {
   queryProviderBindingCandidates,
   upsertProviderBinding,
@@ -207,8 +207,7 @@ describe('provider reference resolution matrix', () => {
   });
 
   it('never offers the same-named, byte-identical twin as a candidate', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     seedWorkspace(db, 1);
     seedEntity(db, 'sequence-intended', 1, 'Controlled Corpus Sequence');
     seedEntity(db, 'sequence-twin', 1, 'Controlled Corpus Sequence');
@@ -261,8 +260,7 @@ describe('provider reference resolution matrix', () => {
   });
 
   it('does not offer an entity from a workspace the caller did not allow', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     seedWorkspace(db, 1);
     seedWorkspace(db, 2);
     seedEntity(db, 'sequence-elsewhere', 2, 'Elsewhere');
@@ -292,8 +290,7 @@ describe('provider reference resolution matrix', () => {
   });
 
   it('does not offer an entity of a different object class', () => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     seedWorkspace(db, 1);
     seedEntity(db, 'notebook-entity', 1, 'A notebook', 'notebook');
     upsertProviderBinding(db, {
@@ -416,8 +413,7 @@ describe('Benchling import order does not change the result', () => {
     const workspacePath = join(root, label);
     const archive = new ContentArchive(join(workspacePath, '.dnaforge', 'migration', 'archive'));
     const store = new MigrationStore(createTestDb(), true);
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     try {
       const sourcePath = await writeZip(label, 'original.zip', [
         entryFor(firstKind, 'Selected Root/'),

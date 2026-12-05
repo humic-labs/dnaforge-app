@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,6 @@ import {
   parseNotebookMarkdown,
 } from '../../db/notebook-markdown-codec';
 import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
 import {
   isValidationReportV2,
   type MigrationRun,
@@ -388,8 +388,7 @@ describe('offline linked-item recovery executor', () => {
       },
     });
 
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     const unlocked = await unlockMigrationWorkspace({
       workspacePath,
       globalDb,
@@ -542,8 +541,7 @@ describe('offline linked-item recovery executor', () => {
     ]);
     await recoverLinkedItemsFromLocalExports(original.run, [zipA], recoveryDeps());
 
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     await unlockMigrationWorkspace({
       workspacePath,
       globalDb,
@@ -681,8 +679,7 @@ describe('offline linked-item recovery executor', () => {
     ]);
     await recoverLinkedItemsFromLocalExports(original.run, [zipA], recoveryDeps());
 
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     await unlockMigrationWorkspace({
       workspacePath,
       globalDb,
@@ -709,8 +706,7 @@ describe('offline linked-item recovery executor', () => {
 
   it('revalidates artifacts staged by a failed attempt when the same ZIP is retried', async () => {
     const original = await prepareReadyOriginalZip();
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     await unlockMigrationWorkspace({
       workspacePath,
       globalDb,

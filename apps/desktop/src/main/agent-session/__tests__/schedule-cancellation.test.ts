@@ -7,8 +7,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => tmpdir(), getVersion: () => '1.0.0', isPackaged: false },
 }));
 vi.mock('../../analytics', () => ({ trackEvent: vi.fn() }));
-import { createTestDb } from '../../__tests__/test-db';
-import { ensureSchema } from '../../schema';
+import { createSchemaTestDb } from '../../__tests__/schema-test-db';
 import { AgentSessionManager } from '../manager';
 import { AgentScheduleRegistry } from '../agent-schedule-registry';
 import type { QueryOptions } from '../../agent-sdk/query';
@@ -32,8 +31,7 @@ function fixture(
   const root = mkdtempSync(join(tmpdir(), 'schedule-cancel-'));
   const file = join(root, 'schedules.json');
   const registry = new AgentScheduleRegistry(file, () => 1000);
-  const db = createTestDb();
-  ensureSchema(db, ':memory:');
+  const db = createSchemaTestDb();
   cleanups.push(() => {
     db.close();
     rmSync(root, { recursive: true, force: true });

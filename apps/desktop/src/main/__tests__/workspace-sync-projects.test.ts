@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from './schema-test-db';
 import './workspace-sync-test-environment';
 import { userMessage } from '@waypoint/user-messages';
 import { execFileSync } from 'node:child_process';
@@ -509,8 +510,7 @@ describe('workspace sync list/open projects', () => {
   it.each([false, true])(
     'keeps the restore acknowledgement current after managed-package reconstruction with received Registry exports=%s',
     async (includeLegacyExports) => {
-      const sourceDb = createTestDb();
-      ensureSchema(sourceDb, ':memory:');
+      const sourceDb = createSchemaTestDb();
       const sourceManagedRoot = join(managedRoot, 'source-profile');
       mkdirSync(sourceManagedRoot);
       let incoming: WorkspaceSyncBundle;
