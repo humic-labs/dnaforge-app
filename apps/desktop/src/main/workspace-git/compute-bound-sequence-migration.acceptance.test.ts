@@ -1,3 +1,4 @@
+import '../../test/fixtures/temporary-project-electron';
 import * as fs from 'node:fs';
 import * as git from 'isomorphic-git';
 import { mkdirSync, realpathSync, writeFileSync, readFileSync } from 'node:fs';
@@ -10,10 +11,6 @@ import { bindCatalogEntityFileInDb } from '../catalog-file-binding';
 import { recoverComputeResult } from './compute-result-recovery';
 import { inventoryComputeSource } from './compute-result-retention';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 const cleanups: Array<() => void> = [];
 afterEach(() => {

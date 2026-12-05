@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +16,6 @@ import {
   type MigrationScope,
 } from '../../shared/benchling-migration';
 import { createTestDb, openFileTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
 import { seedLimsBuiltinsInDb } from '../lims-engine-core';
 import { isCoordinatorActiveRunCandidate, LocalBenchlingMigrationCoordinator } from './coordinator';
 import { createMigrationStagingWorkspace } from './staging-workspace';
@@ -37,8 +37,7 @@ import { surveyImportDestinations } from './import-destination-survey';
 import type { RegistryTableMappingDecision } from '../../shared/benchling-registry-table-review';
 
 function createGlobalDb() {
-  const db = createTestDb();
-  ensureSchema(db, ':memory:');
+  const db = createSchemaTestDb();
   return db;
 }
 

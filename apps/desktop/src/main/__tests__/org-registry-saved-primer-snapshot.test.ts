@@ -1,3 +1,4 @@
+import './workspace-sync-test-environment';
 import { parseScientificCloudHistory } from '@waypoint/scientific-objects';
 import { defineBlob } from '@waypoint/workspace-revisions';
 import { workspaceSyncScientificContentSha256 } from '../workspace-sync-scientific-history';
@@ -5,22 +6,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { workspaceSyncManifestHashInput } from '@waypoint/share-bundle';
 
-vi.mock('electron', () => ({
-  app: { getVersion: vi.fn(() => '1.0.0'), isPackaged: false, getPath: vi.fn(() => '/tmp') },
-  dialog: { showErrorBox: vi.fn() },
-  shell: { openExternal: vi.fn() },
-  safeStorage: {
-    isEncryptionAvailable: vi.fn(() => true),
-    encryptString: vi.fn((value: string) => Buffer.from(value)),
-    decryptString: vi.fn((value: Buffer) => value.toString('utf8')),
-  },
-}));
 vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn() }));
-vi.mock('../auth/auth-config', () => ({
-  getWebBaseUrl: vi.fn(() => 'https://web.test'),
-  getAuthChannel: vi.fn(() => 'dev'),
-  getRedirectScheme: vi.fn(() => 'dnaforge-dev'),
-}));
 
 import {
   buildPrimerArtifact,

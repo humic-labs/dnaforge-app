@@ -1,13 +1,9 @@
+import '../test/fixtures/database-electron';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 vi.mock('../features/lims/operations', () => ({
   queryLimsEntities: vi.fn(async () => []),

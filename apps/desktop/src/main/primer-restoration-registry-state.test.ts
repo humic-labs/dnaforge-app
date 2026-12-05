@@ -9,8 +9,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   dialog: { showErrorBox: vi.fn() },
 }));
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
 import { assertPrimerRegistryProjection } from './primer-projection';
 import { buildPrimerArtifact, serializePrimerArtifact } from '../shared/primers/primer-artifact';
@@ -19,8 +18,7 @@ import { primerArtifactRegistryProjection } from '../shared/primers/primer-artif
 it.each(['received', 'ordered', 'archived', null])(
   'restores the authoritative saved Registry state %s into a fresh profile',
   async (domainStatus) => {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const root = mkdtempSync(join(tmpdir(), 'primer-state-restore-'));
     try {
       const workspaceId = ensureWorkspaceOwnerInDb(db, root);

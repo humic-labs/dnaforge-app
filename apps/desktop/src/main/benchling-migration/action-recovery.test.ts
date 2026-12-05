@@ -31,8 +31,7 @@ import {
 } from './action-recovery';
 import { buildProjectionPlan } from './projection';
 import { writeProjectionPlan } from './projection-writer';
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { publishActionLimsExport } from './generated-lims-publication';
 import { fingerprintExistingDestination } from './destination-name-allocator';
 
@@ -323,8 +322,7 @@ describe('Benchling migration action recovery', () => {
     await writeFile(join(workspacePath, 'staged.txt'), 'staged version two\n');
     await git.add({ fs, dir: workspacePath, filepath: 'staged.txt' });
     await writeFile(join(workspacePath, 'unstaged.txt'), 'unstaged version two\n');
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     db.prepare(
       `INSERT INTO workspaces (id,name,path,repo_uuid,created_at,last_opened_at) VALUES (1,'Test',?,NULL,0,0)`
     ).run(workspacePath);

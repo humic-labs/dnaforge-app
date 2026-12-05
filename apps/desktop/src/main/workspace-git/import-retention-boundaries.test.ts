@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-electron';
 import { createHash } from 'node:crypto';
 import {
   chmod,
@@ -87,11 +88,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       seams.rename(args[0], args[1], () => actual.rename(...args)),
   };
 });
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
-
 type ImportOutcome =
   | { kind: 'fulfilled'; value: Awaited<ReturnType<typeof importIntoManagedWorkspaceRepo>> }
   | { kind: 'rejected'; reason: unknown };

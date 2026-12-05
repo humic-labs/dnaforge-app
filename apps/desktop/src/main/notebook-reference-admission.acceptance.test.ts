@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-electron';
 import type { JSONContent } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFileTestDb } from './__tests__/test-db';
@@ -12,10 +13,6 @@ import {
 import { contentFingerprint } from '../shared/content-fingerprint';
 import { canonicalNotebookJson } from '../db/notebook-markdown-codec';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 let fixture: ReturnType<typeof createFileTestDb>;

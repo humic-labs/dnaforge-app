@@ -1,3 +1,4 @@
+import '../test/fixtures/database-electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
@@ -17,11 +18,6 @@ import {
   type WorkspaceSyncEnablementTelemetryEvent,
 } from './workspace-sync-enablement-telemetry';
 import { createFileTestDb, createTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 const REMOTE = '44444444-4444-4444-8444-444444444444';
 const ORIGIN: OptionalTelemetryOrigin = {

@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-electron';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import {
   serializeScientificHistory,
 } from '@waypoint/scientific-objects';
 import { createRevisionGraph, parseRefName, parseWorkspaceId } from '@waypoint/workspace-revisions';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   resolveWorkspaceSyncBundleLimits,
   workspaceSyncBundleHashInput,
@@ -20,11 +21,6 @@ import {
   type WorkspaceSyncBundleV3,
   type WorkspaceSyncManifestV1,
 } from '@waypoint/share-bundle';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 import { ensureSchema } from '../schema';
 import {

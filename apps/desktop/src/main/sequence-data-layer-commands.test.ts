@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-electron';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   mkdir,
@@ -31,10 +32,6 @@ import { createFileTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { listSavedFileVersions, restoreSavedFileSource } from './saved-file-sources';
 import { savedFileWorkspace } from './saved-file-publication';
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 import { relinkWorkspaceRoot } from './workspace-root-recovery';
 import { resolveAdmittedProjectRoot } from './admitted-scientific-project';

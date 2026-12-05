@@ -1,11 +1,8 @@
+import '../../test/fixtures/database-electron';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
 import { createTestDb } from './test-db';
 
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
 import { ensureSchema, CURRENT_SCHEMA_VERSION } from '../schema';

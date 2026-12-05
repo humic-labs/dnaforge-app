@@ -1,3 +1,4 @@
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import {
   existsSync,
   mkdtempSync,
@@ -52,8 +53,7 @@ import {
 } from './staging-workspace';
 
 function createGlobalDb() {
-  const db = createTestDb();
-  ensureSchema(db, ':memory:');
+  const db = createSchemaTestDb();
   return db;
 }
 
@@ -1021,8 +1021,7 @@ describe('migration staging workspace', () => {
   it.each(['head', 'marker', 'commit'] as const)(
     'rolls back global workspace and LIMS state when %s finalization fails',
     async (failurePoint) => {
-      const globalDb = createTestDb();
-      ensureSchema(globalDb, ':memory:');
+      const globalDb = createSchemaTestDb();
       const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
         root,
         globalDb,
@@ -1214,8 +1213,7 @@ describe('migration staging workspace', () => {
     expect(store.getRun()?.state).toBe('unlocked');
     expect(globalUnlockCounts(globalDb)).toMatchObject({ workspaces: 1, entities: 1 });
 
-    const freshDb = createTestDb();
-    ensureSchema(freshDb, ':memory:');
+    const freshDb = createSchemaTestDb();
     const reconciled = await unlockMigrationWorkspace({
       workspacePath: run.workspacePath,
       globalDb: freshDb,
@@ -1304,8 +1302,7 @@ describe('migration staging workspace', () => {
   });
 
   it('keeps unlock locked and retryable when global database registration fails', async () => {
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
@@ -1356,8 +1353,7 @@ describe('migration staging workspace', () => {
   it.each(['manifest entry', 'snapshot part'] as const)(
     'rehashes the immutable source %s before the first unlock mutation',
     async (corruptionTarget) => {
-      const globalDb = createTestDb();
-      ensureSchema(globalDb, ':memory:');
+      const globalDb = createSchemaTestDb();
       const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
         root,
         globalDb,
@@ -1512,8 +1508,7 @@ describe('migration staging workspace', () => {
   );
 
   it('rehashes a shared registry document before unlock and leaves no global state on mismatch', async () => {
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
@@ -1654,8 +1649,7 @@ describe('migration staging workspace', () => {
   });
 
   it('materializes persisted registry projections as native editable LIMS data during unlock', async () => {
-    const globalDb = createTestDb();
-    ensureSchema(globalDb, ':memory:');
+    const globalDb = createSchemaTestDb();
     const initialStore = new MigrationStore(createTestDb());
     let run = await createMigrationStagingWorkspace({
       scope: {

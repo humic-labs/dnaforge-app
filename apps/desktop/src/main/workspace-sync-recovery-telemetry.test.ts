@@ -1,3 +1,4 @@
+import '../test/fixtures/database-electron';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
@@ -28,11 +29,6 @@ import {
   WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX,
   type WorkspaceSyncRecoveryTelemetryEvent,
 } from './workspace-sync-recovery-telemetry';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 const ORIGIN: OptionalTelemetryOrigin = {
   consentScope: '11111111-1111-4111-8111-111111111111',

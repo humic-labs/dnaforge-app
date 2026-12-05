@@ -1,13 +1,9 @@
-import { describe, it, expect, beforeAll, vi } from 'vitest';
+import '../test/fixtures/database-electron';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
 import { is } from 'drizzle-orm';
 import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 import { ensureSchema } from '../main/schema';
 import { createTestDb } from '../main/__tests__/test-db';
