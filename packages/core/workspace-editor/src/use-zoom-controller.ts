@@ -264,29 +264,6 @@ export function zoomAnchorContentY(
   return yForAbsoluteRowIndex(rowIndex, summary) + progress * pitch;
 }
 
-export interface ComputeZoomStepOpts {
-  deltaPx: number;
-  cursor: { clientX: number; clientY: number };
-  currentZoom: number;
-  currentTopBp: number;
-
-  isCircular: boolean;
-  circularOffset: number;
-  baseConfig: BaseConfig;
-  containerWidth: number;
-
-  containerRect: { left: number; top: number };
-
-  container: HTMLElement;
-  layout: SequenceLayout;
-  config: WorkspaceEditorConfig;
-  minZoom: number;
-  maxZoom: number;
-  sensitivity: number;
-
-  maxDeltaPxPerCommit?: number;
-}
-
 export interface ComputeZoomStepWithAnchorOpts {
   targetZoom?: number;
   deltaPx: number;
@@ -348,69 +325,6 @@ function topBpForAnchorColumn(
   const raw = anchorBp - colNew - circularOffset;
   const newBpOffset = ((raw % newCpr) + newCpr) % newCpr;
   return { topBp: circularOffset + newBpOffset, newCpr };
-}
-
-export function computeZoomStep(
-  opts: ComputeZoomStepOpts
-): { zoomLevel: number; topBp: number } | null {
-  const {
-    deltaPx,
-    cursor,
-    currentZoom,
-    currentTopBp,
-    isCircular,
-    circularOffset,
-    baseConfig: base,
-    containerWidth: width,
-    containerRect: rect,
-    container,
-    layout,
-    config,
-    minZoom,
-    maxZoom,
-    sensitivity,
-    maxDeltaPxPerCommit = 120,
-  } = opts;
-
-  if (Math.abs(deltaPx) < 0.5) return null;
-
-  const nextZoom = computeNextZoomFromDelta(
-    currentZoom,
-    deltaPx,
-    sensitivity,
-    minZoom,
-    maxZoom,
-    maxDeltaPxPerCommit
-  );
-  if (nextZoom === currentZoom) return null;
-
-  if (!isCircular) {
-    return { zoomLevel: nextZoom, topBp: currentTopBp };
-  }
-
-  const anchorBp = bpAtCursorForZoom(layout, config, container, cursor.clientX, cursor.clientY);
-  if (anchorBp === null) {
-    return { zoomLevel: nextZoom, topBp: currentTopBp };
-  }
-
-  const result = topBpForAnchorColumn(
-    anchorBp +
-      (captureZoomAnchorRowPlacement(
-        anchorBp,
-        container.scrollTop + cursor.clientY - rect.top,
-        layout,
-        config
-      ).cycle ?? 0) *
-        (layout.summary?.seqLength ?? 0),
-    nextZoom,
-    cursor.clientX,
-    rect.left,
-    width,
-    circularOffset,
-    base
-  );
-  if (result === null) return null;
-  return { zoomLevel: nextZoom, topBp: result.topBp };
 }
 
 export function computeZoomStepWithAnchor(

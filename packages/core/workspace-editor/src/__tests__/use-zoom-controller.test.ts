@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   captureZoomAnchorRowPlacement,
-  computeZoomStep,
+  type ComputeZoomStepWithAnchorOpts,
   computeZoomStepWithAnchor,
   zoomAnchorContentY,
 } from '../use-zoom-controller';
-import { bpAtCursor } from '../use-zoom-gesture';
+import { bpAtCursor, bpAtCursorForZoom } from '../use-zoom-gesture';
 import { bpForAbsoluteRowIndex, yForAbsoluteRowIndex } from '../layout-utils';
 import { computeLineTrackPositions } from '../line-track-layout';
 import { charsPerRowAt, pxPerBpAt } from '../zoom-math';
@@ -17,26 +17,58 @@ import {
   mockContainer,
 } from '../testing/zoom-fixtures';
 
-describe('computeZoomStep — dead zones and clamps', () => {
+const zoomFrameDefaults = {
+  baseConfig: BASE,
+  containerWidth: CONTAINER_WIDTH,
+  containerRect: CONTAINER_RECT,
+  minZoom: 25,
+  maxZoom: 100,
+  sensitivity: 10,
+};
+
+function zoomFromCursor({
+  layout,
+  config,
+  container,
+  ...frame
+}: Pick<ReturnType<typeof buildLayoutAt>, 'layout' | 'config'> &
+  Pick<
+    ComputeZoomStepWithAnchorOpts,
+    'deltaPx' | 'cursor' | 'currentZoom' | 'currentTopBp' | 'isCircular' | 'circularOffset'
+  > & { container: HTMLElement }) {
+  const { clientX, clientY } = frame.cursor;
+  const anchorBp = bpAtCursorForZoom(layout, config, container, clientX, clientY) ?? -1;
+  const cycle =
+    anchorBp < 0
+      ? 0
+      : (captureZoomAnchorRowPlacement(
+          anchorBp,
+          container.scrollTop + clientY - CONTAINER_RECT.top,
+          layout,
+          config
+        ).cycle ?? 0);
+  return computeZoomStepWithAnchor({
+    ...zoomFrameDefaults,
+    ...frame,
+    anchorBp,
+    anchorUnwrappedBp: anchorBp + cycle * (layout.summary?.seqLength ?? 0),
+  });
+}
+
+describe('cursor zoom — dead zones and clamps', () => {
   it('returns null when accumulated delta is below 0.5 px', () => {
     const { layout, config } = buildLayoutAt(100, { circular: true });
     const container = mockContainer(0);
-    const result = computeZoomStep({
+    const result = zoomFromCursor({
       deltaPx: 0.2,
       cursor: { clientX: 300, clientY: 200 },
       currentZoom: 100,
       currentTopBp: 0,
       isCircular: true,
       circularOffset: 0,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
       container,
       layout,
       config,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
     expect(result).toBeNull();
   });
@@ -44,22 +76,16 @@ describe('computeZoomStep — dead zones and clamps', () => {
   it('returns null at MAX_ZOOM when trying to zoom in', () => {
     const { layout, config } = buildLayoutAt(100, { circular: true });
     const container = mockContainer(0);
-    const result = computeZoomStep({
+    const result = zoomFromCursor({
       deltaPx: -500,
       cursor: { clientX: 300, clientY: 200 },
       currentZoom: 100,
       currentTopBp: 0,
       isCircular: true,
       circularOffset: 0,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
       container,
       layout,
       config,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
     expect(result).toBeNull();
   });
@@ -67,47 +93,35 @@ describe('computeZoomStep — dead zones and clamps', () => {
   it('returns null at MIN_ZOOM when trying to zoom out', () => {
     const { layout, config } = buildLayoutAt(25, { circular: true });
     const container = mockContainer(0);
-    const result = computeZoomStep({
+    const result = zoomFromCursor({
       deltaPx: 500,
       cursor: { clientX: 300, clientY: 200 },
       currentZoom: 25,
       currentTopBp: 0,
       isCircular: true,
       circularOffset: 0,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
       container,
       layout,
       config,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
     expect(result).toBeNull();
   });
 });
 
-describe('computeZoomStep — center-preserve fallback', () => {
+describe('cursor zoom — center-preserve fallback', () => {
   it('preserves topBp when the cursor is in the left gutter', () => {
     const { layout, config } = buildLayoutAt(100, { circular: true });
     const container = mockContainer(0);
-    const result = computeZoomStep({
+    const result = zoomFromCursor({
       deltaPx: 300,
       cursor: { clientX: CONTAINER_RECT.left + 2, clientY: CONTAINER_RECT.top + 100 },
       currentZoom: 100,
       currentTopBp: 42,
       isCircular: true,
       circularOffset: 0,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
       container,
       layout,
       config,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
     expect(result).not.toBeNull();
     expect(result!.zoomLevel).toBeLessThan(100);
@@ -115,7 +129,7 @@ describe('computeZoomStep — center-preserve fallback', () => {
   });
 });
 
-describe('computeZoomStep — anchor closed-form invariant', () => {
+describe('cursor zoom — anchor closed-form invariant', () => {
   it('newTopBp mod newCpr matches (anchorBp - colNew) mod newCpr', () => {
     const { layout, config } = buildLayoutAt(100, { seqLen: 2000, circular: true });
     const container = mockContainer(0);
@@ -126,22 +140,16 @@ describe('computeZoomStep — anchor closed-form invariant', () => {
     const anchorBp = bpAtCursor(layout, config, container, clientX, clientY);
     expect(anchorBp).not.toBeNull();
 
-    const result = computeZoomStep({
+    const result = zoomFromCursor({
       deltaPx: 500,
       cursor: { clientX, clientY },
       currentZoom: 100,
       currentTopBp: 0,
       isCircular: true,
       circularOffset: 0,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
       container,
       layout,
       config,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
 
     expect(result).not.toBeNull();
@@ -166,7 +174,7 @@ describe('computeZoomStep — anchor closed-form invariant', () => {
   });
 });
 
-describe('computeZoomStep — circular sequence: anchor physically visible in new layout', () => {
+describe('cursor zoom — circular sequence: anchor physically visible in new layout', () => {
   it('some row in the new layout has startPos + colNew ≡ anchorBp (mod seqLen)', () => {
     const seqLen = 1000;
     const virtualRowCount = 10;
@@ -185,22 +193,16 @@ describe('computeZoomStep — circular sequence: anchor physically visible in ne
     const anchorBp = (row.startPos + 30) % seqLen;
     expect(bpAtCursor(layoutOld, configOld, container, clientX, clientY)).toBe(anchorBp);
 
-    const result = computeZoomStep({
+    const result = zoomFromCursor({
       deltaPx: 400,
       cursor: { clientX, clientY },
       currentZoom: 100,
       currentTopBp: 0,
       isCircular: true,
       circularOffset: 0,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
       container,
       layout: layoutOld,
       config: configOld,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
     expect(result).not.toBeNull();
 
@@ -250,7 +252,7 @@ describe('Canvas zoom row placement', () => {
   });
 });
 
-describe('computeZoomStep — multi-step (within-gesture-like)', () => {
+describe('cursor zoom — multi-step (within-gesture-like)', () => {
   it('each commit produces a consistent closed-form anchor (against its own input layout)', () => {
     const seqLen = 2000;
     let currentZoom = 100;
@@ -273,22 +275,16 @@ describe('computeZoomStep — multi-step (within-gesture-like)', () => {
       const anchorBp = (row.startPos + 40) % seqLen;
       expect(bpAtCursor(layout, config, container, clientX, clientY)).toBe(anchorBp);
 
-      const result = computeZoomStep({
+      const result = zoomFromCursor({
         deltaPx,
         cursor: { clientX, clientY },
         currentZoom,
         currentTopBp,
         isCircular: true,
         circularOffset: 0,
-        baseConfig: BASE,
-        containerWidth: CONTAINER_WIDTH,
-        containerRect: CONTAINER_RECT,
         container,
         layout,
         config,
-        minZoom: 25,
-        maxZoom: 100,
-        sensitivity: 10,
       });
       if (result === null) break;
 
@@ -314,7 +310,7 @@ describe('computeZoomStep — multi-step (within-gesture-like)', () => {
   });
 });
 
-describe('computeZoomStep — circularOffset mechanics', () => {
+describe('cursor zoom — circularOffset mechanics', () => {
   it('new bpOffset component stays in [0, newCpr) regardless of circularOffset', () => {
     const { layout, config } = buildLayoutAt(100, { circular: true });
     const container = mockContainer(0);
@@ -324,22 +320,16 @@ describe('computeZoomStep — circularOffset mechanics', () => {
 
     const circularOffset = 123;
 
-    const result = computeZoomStep({
+    const result = zoomFromCursor({
       deltaPx: 300,
       cursor: { clientX, clientY },
       currentZoom: 100,
       currentTopBp: circularOffset + 5,
       isCircular: true,
       circularOffset,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
       container,
       layout,
       config,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
 
     if (result !== null) {
@@ -362,6 +352,7 @@ describe('computeZoomStepWithAnchor', () => {
     expect(anchorBp).not.toBeNull();
 
     const result = computeZoomStepWithAnchor({
+      ...zoomFrameDefaults,
       deltaPx: 300,
       cursor: { clientX, clientY },
       anchorBp: anchorBp!,
@@ -369,12 +360,6 @@ describe('computeZoomStepWithAnchor', () => {
       currentTopBp: 0,
       isCircular: true,
       circularOffset: 0,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
 
     expect(result).not.toBeNull();
@@ -389,6 +374,7 @@ describe('computeZoomStepWithAnchor', () => {
 
   it('preserves topBp when the frozen anchor is invalid', () => {
     const result = computeZoomStepWithAnchor({
+      ...zoomFrameDefaults,
       deltaPx: 300,
       cursor: { clientX: 300, clientY: 200 },
       anchorBp: -1,
@@ -396,12 +382,6 @@ describe('computeZoomStepWithAnchor', () => {
       currentTopBp: 77,
       isCircular: true,
       circularOffset: 0,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
 
     expect(result).not.toBeNull();
@@ -409,27 +389,21 @@ describe('computeZoomStepWithAnchor', () => {
   });
 });
 
-describe('computeZoomStep — a linear document keeps its topBp', () => {
+describe('cursor zoom — a linear document keeps its topBp', () => {
   it('returns the current topBp instead of a solved column offset', () => {
     const { layout, config } = buildLayoutAt(100, { seqLen: 2000 });
     const container = mockContainer();
 
-    const result = computeZoomStep({
+    const result = zoomFromCursor({
       deltaPx: 120,
       cursor: { clientX: CONTAINER_RECT.left + 400, clientY: CONTAINER_RECT.top + 60 },
       currentZoom: 100,
       currentTopBp: 0,
       isCircular: false,
       circularOffset: 0,
-      baseConfig: BASE,
-      containerWidth: CONTAINER_WIDTH,
-      containerRect: CONTAINER_RECT,
       container,
       layout,
       config,
-      minZoom: 25,
-      maxZoom: 100,
-      sensitivity: 10,
     });
 
     expect(result).not.toBeNull();
