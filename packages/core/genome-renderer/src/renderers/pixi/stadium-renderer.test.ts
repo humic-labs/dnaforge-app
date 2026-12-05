@@ -46,6 +46,15 @@ beforeAll(() => {
   }) as typeof HTMLCanvasElement.prototype.getContext;
 });
 
+function createStadiumTestApp() {
+  const renderer = new PixiStadiumRenderer();
+  const app = {
+    stage: new Container(),
+    canvas: document.createElement('canvas'),
+  } as unknown as Application;
+  return { renderer, app };
+}
+
 function createState(): RenderState {
   return {
     morph: 0,
@@ -1158,11 +1167,7 @@ function cameraBlendProgressForFrame(frame: ReturnType<typeof computeTestFrame>)
 
 describe('PixiStadiumRenderer text selection boundaries', () => {
   it('removes every owned stage child when destroyed', async () => {
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => createState());
     expect(app.stage.children.length).toBeGreaterThan(0);
@@ -1174,11 +1179,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
 
   it('keeps selection wash behind annotation layers and interaction handles above them', async () => {
     const state = createState();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const layers = renderer as unknown as {
@@ -1243,11 +1244,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.zoom = 3;
     state.morph = 0.5;
     state.highlightRange = null;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.setViewCenterBp(420, state);
@@ -1257,11 +1254,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
 
   it('hit-tests the end selection bar at the nucleotide boundary', async () => {
     const state = createState();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
@@ -1284,11 +1277,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     const state = createState();
     state.highlightRange = null;
     state.cursorPosition = 71;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
@@ -1370,11 +1359,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     const state = createState();
     state.highlightRange = null;
     state.hoverPosition = 71;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
@@ -1403,11 +1388,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.zoom = 2;
     state.height = 120;
     state.geometryHeight = 120;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createStackedLaneGenome(), () => state);
     renderer.render(state);
@@ -1485,11 +1466,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     const state = createState();
     state.highlightRange = null;
     state.zoom = 2;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createStackedLaneGenome(), () => state);
     const buildSnapshotSpy = vi.spyOn(
@@ -1520,11 +1497,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.morph = 1;
     state.zoom = 80;
     state.highlightRange = null;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
 
@@ -1561,11 +1534,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.geometryHeight = 300;
     state.morph = 0;
     state.highlightRange = null;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
 
@@ -1596,11 +1565,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
       zoom: 2.6117,
       viewOffset: 0.03239,
     };
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
     await renderer.init(app, genome, () => state);
 
     for (const width of [1800, 877, 720, 1800]) {
@@ -1632,11 +1597,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.morph = 1;
     state.zoom = 1;
     state.highlightRange = null;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
     const rulerGraphics = (renderer as unknown as { rulerGraphics: Graphics }).rulerGraphics;
     const circleSpy = vi.spyOn(rulerGraphics, 'circle');
 
@@ -1659,11 +1620,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.geometryHeight = 300;
     state.morph = 0;
     state.highlightRange = null;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
 
@@ -1734,11 +1691,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     const state = createState();
     state.highlightRange = null;
     state.hoveredCodon = { start: 10, end: 12, strand: 1 };
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
@@ -1900,11 +1853,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
   it('hit-tests visible arc nucleotide rows for text cursor affordance', async () => {
     const state = createState();
     state.highlightRange = null;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
@@ -1923,11 +1872,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.morph = 1;
     state.zoom = 1;
     state.highlightRange = null;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
@@ -1955,11 +1900,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
   it('round-trips a rendered between-base boundary without a one-base drift', async () => {
     const state = createState();
     state.highlightRange = null;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
@@ -1979,11 +1920,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.zoom = 1;
     state.highlightRange = null;
     const genome = createStackedLaneGenome();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
     renderer.render(state);
@@ -2014,11 +1951,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.zoom = 1;
     state.highlightRange = null;
     const genome = createStackedLaneGenome();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
 
@@ -2053,11 +1986,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.geometryHeight = 420;
     state.highlightRange = null;
     const genome = createStackedLaneGenome();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
     const computeFrame = (
@@ -2440,11 +2369,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.morph = 0;
     state.highlightRange = null;
     const genome = createMg1655ConcaveRegressionGenome();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
 
@@ -2469,11 +2394,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.morph = 0;
     state.highlightRange = null;
     const genome = createMg1655ConcaveRegressionGenome();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
     const minZoom = renderer.getMinZoom(state);
@@ -2515,11 +2436,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.morph = 0;
     state.highlightRange = null;
     const genome = createMg1655ConcaveRegressionGenome();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
 
@@ -2560,11 +2477,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.geometryHeight = 260;
     state.highlightRange = null;
     const genome = createStackedLaneGenome();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
 
@@ -2605,11 +2518,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.geometryHeight = 260;
     state.highlightRange = null;
     const genome = createLargeStackedLaneGenome();
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
 
@@ -2772,11 +2681,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.height = 220;
     state.geometryHeight = 180;
     state.highlightRange = null;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, genome, () => state);
     renderer.render(state);
@@ -3105,11 +3010,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     const state = createState();
     state.highlightRange = [50, 70];
     state.cursorPosition = 71;
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const drawCursorSpy = vi.spyOn(
@@ -3127,11 +3028,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.backboneSegments = [
       { start: 900, end: 100, color: 0x22c55e, strokeWidth: 6, alpha: 0.63 },
     ];
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const rulerGraphics = (
@@ -3176,11 +3073,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
         color: 0x22c55e,
       },
     ];
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
@@ -3231,11 +3124,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
         selected: true,
       },
     ];
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
@@ -3298,11 +3187,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
         strokeWidth: 6,
       },
     ];
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
@@ -3373,11 +3258,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
         selected: true,
       },
     ];
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     expect(renderer.setHoveredBackbonePart('part-a')).toBe(true);
@@ -3423,11 +3304,7 @@ describe('PixiStadiumRenderer text selection boundaries', () => {
     state.zoom = 4;
     state.highlightRange = null;
     state.digestFocusRange = [100, 200];
-    const renderer = new PixiStadiumRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createStadiumTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (

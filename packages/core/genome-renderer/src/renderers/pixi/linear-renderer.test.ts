@@ -48,6 +48,16 @@ function codonDebugSnapshot(renderer: PixiLinearRenderer) {
   ).codonTrack;
 }
 
+function createLinearTestApp(overrides: { renderer?: object } = {}) {
+  const renderer = new PixiLinearRenderer();
+  const app = {
+    stage: new Container(),
+    canvas: document.createElement('canvas'),
+    ...overrides,
+  } as unknown as Application;
+  return { renderer, app };
+}
+
 function createState(): RenderState {
   return {
     morph: 0,
@@ -365,11 +375,7 @@ describe('PixiLinearRenderer render-loop guards  frozen-frame)', () => {
 
   it('a genome-unset frame is a clean no-op, not a throw (no frozen/fatal-freeze)', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
 
@@ -382,12 +388,7 @@ describe('PixiLinearRenderer render-loop guards  frozen-frame)', () => {
 describe('PixiLinearRenderer vertical track scrolling', () => {
   it('clamps the complete stack and changes no horizontal camera state', async () => {
     const state = { ...createState(), height: 120, viewOffset: 0.25 };
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const genome: Genome = {
       ...createGenome(),
       annotationLayout: { maxAnnotationLane: 19, maxCdsLane: -1 },
@@ -417,12 +418,7 @@ describe('PixiLinearRenderer vertical track scrolling', () => {
 
   it('keeps an above-legacy cytoband pinned at viewport Y=0 while the stack scrolls', async () => {
     const state = { ...createState(), height: 120 };
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const genome: Genome = {
       ...createGenome(),
       annotationLayout: { maxAnnotationLane: 19, maxCdsLane: -1 },
@@ -507,12 +503,7 @@ describe('IndexedPixiLinearRenderer compiled annotation product routing', () => 
 describe('PixiLinearRenderer track diagnostics', () => {
   it('attaches the owning track bounds to hovered and re-anchored reads', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     let bodyTop = 0;
     const readHit = () => ({
       trackId: 'read-track',
@@ -569,12 +560,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('reuses vertical geometry through broad camera motion and invalidates on semantic changes', async () => {
     const state = { ...createState(), zoom: 1, viewOffset: 0 };
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const genome: Genome = {
       ...createGenome(),
       length: 1_000_000_000,
@@ -612,12 +598,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('retains registered-track geometry across camera-only frames', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const track: Track = {
       id: 'retained-layout-track',
       type: 'retained-layout-track',
@@ -654,12 +635,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('reorders data-track presentation without remounting containers or replacing data', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const mount = vi.fn(() => new Container());
     const unmount = vi.fn();
     const trackRenderer: PixiLinearTrackRenderer = {
@@ -716,12 +692,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('routes track pointer movement and exit through the renderer hover contract', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const mounted = new Container();
     const updateHover = vi.fn();
     const clearHover = vi.fn();
@@ -771,12 +742,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('unmounts every mounted registered track when the renderer is destroyed', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const mountedContainers = [new Container(), new Container()];
     const mount = vi
       .fn<() => Container>()
@@ -822,12 +788,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('releases every registered track before reporting multiple teardown failures', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const mountedContainers = [new Container(), new Container()];
     const firstFailure = new Error('first teardown failed');
     const secondFailure = new Error('second teardown failed');
@@ -883,12 +844,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('sizes fit-content tracks from shared renderer presentation and invalidates on data change', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const trackRenderer: PixiLinearTrackRenderer = {
       type: 'measured-track',
       mount: () => new Container(),
@@ -926,12 +882,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('presents a sparse managed interval at the shared interactive-row minimum', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const trackRenderer: PixiLinearTrackRenderer = {
       type: GENERIC_INTERVAL_TYPE.type,
       mount: () => new Container(),
@@ -962,12 +913,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('removes whole-height alternate guides when their BAM track is hidden', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const track: Track = {
       id: 'pileup-guides',
       type: 'pileup-test',
@@ -1005,12 +951,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('clips mutation guides below the chromosome overview', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const cytoband: Track = {
       id: 'cytoband-mutation-guide-boundary',
       type: CYTOBAND_TYPE.type,
@@ -1064,12 +1005,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('exposes allocation-free lane membership behind a monotonic revision', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const track: Track = {
       id: 'revision-track-1',
       type: 'revision-track',
@@ -1105,12 +1041,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('exposes one mounted track diagnostic without requiring the full renderer snapshot', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const trackRenderer: PixiLinearTrackRenderer & {
       paintCalls: number;
       getDiagnostics: (container: Container) => object | null;
@@ -1152,12 +1083,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
 
   it('keeps the complete cytoband label box above annotations across camera changes', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const genome: Genome = {
       ...createGenome(),
       annotationLayout: { maxAnnotationLane: 0, maxCdsLane: -1 },
@@ -1223,12 +1149,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
   it('does not move below-legacy tracks when a sequence window becomes resident', async () => {
     const state = createState();
     state.zoom = 10;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const trackRenderer: PixiLinearTrackRenderer = {
       type: 'sequence-stability-track',
       mount: () => new Container(),
@@ -1280,12 +1201,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
   it('does not move below-legacy tracks when zoom crosses the sequence reveal boundary', async () => {
     const state = createState();
     state.zoom = 0.05;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const trackRenderer: PixiLinearTrackRenderer = {
       type: 'sequence-zoom-stability-track',
       mount: () => new Container(),
@@ -1372,11 +1288,7 @@ describe('PixiLinearRenderer viewport range', () => {
       annotationLayerTypes: ['mRNA'],
       annotationLayout: { maxAnnotationLane: 0, maxCdsLane: -1 },
     };
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
     await renderer.init(app, genome, () => state);
     const annotationOverlay = (
       renderer as unknown as {
@@ -1477,11 +1389,7 @@ describe('PixiLinearRenderer viewport range', () => {
 
   it('keeps selection wash behind annotation layers and interaction handles above them', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const layers = renderer as unknown as {
@@ -1511,12 +1419,7 @@ describe('PixiLinearRenderer viewport range', () => {
 
   it('keeps the whole-height mutation guide behind scientific tracks and interaction handles', async () => {
     const state = createState();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const mountedTrack = new Container();
     const trackRenderer: PixiLinearTrackRenderer = {
       type: 'guide-order-track',
@@ -1608,11 +1511,7 @@ describe('PixiLinearRenderer viewport range', () => {
     state.viewOffset = 0;
     state.viewportRange = null;
     state.highlightRange = [996, 1];
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const selectionGraphics = (
@@ -1638,11 +1537,7 @@ describe('PixiLinearRenderer viewport range', () => {
     state.zoom = 40;
     state.viewportRange = null;
     state.highlightRange = [10, 14];
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
@@ -1671,11 +1566,7 @@ describe('PixiLinearRenderer viewport range', () => {
       [10, 15],
       [30, 40],
     ];
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const selectionGraphics = (
@@ -1699,11 +1590,7 @@ describe('PixiLinearRenderer viewport range', () => {
     const state = createState();
     state.zoom = 5;
     state.viewportRange = null;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.setViewCenterBp(500, state);
@@ -1753,11 +1640,7 @@ describe('PixiLinearRenderer viewport range', () => {
     state.zoom = 1;
     state.viewOffset = 0;
     state.viewportRange = null;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const lastBp = 999;
@@ -1771,11 +1654,7 @@ describe('PixiLinearRenderer viewport range', () => {
     state.zoom = 0.5;
     state.viewportRange = null;
     const genome = createGenome();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, genome, () => state);
     const rulerGraphics = (
@@ -1798,11 +1677,7 @@ describe('PixiLinearRenderer viewport range', () => {
     state.zoom = 4;
     state.viewOffset = 0.001;
     state.viewportRange = null;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const internals = renderer as unknown as {
@@ -1843,11 +1718,7 @@ describe('PixiLinearRenderer viewport range', () => {
     state.viewOffset = 0.2;
     state.viewportRange = null;
     const genome = createGenome();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, genome, () => state);
     renderer.render(state);
@@ -1863,11 +1734,7 @@ describe('PixiLinearRenderer viewport range', () => {
     state.zoom = 10;
     state.viewportRange = null;
     const genome = createGenomeWithPrimer();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, genome, () => state);
     renderer.render(state);
@@ -1895,11 +1762,7 @@ describe('PixiLinearRenderer viewport range', () => {
     state.viewOffset = -1;
     state.viewportRange = null;
     const genome = createGenome();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, genome, () => state);
     const rulerGraphics = (renderer as unknown as { rulerGraphics: Graphics }).rulerGraphics;
@@ -1918,11 +1781,7 @@ describe('PixiLinearRenderer viewport range', () => {
     state.viewOffset = 1;
     state.viewportRange = null;
     const genome = createGenome();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, genome, () => state);
     const rulerGraphics = (renderer as unknown as { rulerGraphics: Graphics }).rulerGraphics;
@@ -1944,11 +1803,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     const state = createState();
     state.zoom = 40;
     state.highlightRange = [10, 14];
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
@@ -1972,11 +1827,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     state.zoom = 40;
     state.viewportRange = null;
     state.cursorPosition = 15;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
@@ -2002,11 +1853,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     state.zoom = 40;
     state.viewportRange = null;
     state.hoverPosition = 15;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
@@ -2027,11 +1874,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     state.zoom = 40;
     state.viewportRange = null;
     state.hoverPosition = 15;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
@@ -2082,12 +1925,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     state.zoom = 40;
     state.viewportRange = null;
     apply(state);
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const cytoband: Track = {
       id: 'cytoband-guide-boundary',
       type: CYTOBAND_TYPE.type,
@@ -2128,11 +1966,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     state.zoom = 40;
     state.viewportRange = null;
     state.hoveredCodon = { start: 10, end: 12, strand: -1 };
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
@@ -2165,11 +1999,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     const state = createState();
     state.zoom = 40;
     state.viewportRange = null;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     renderer.render(state);
@@ -2189,11 +2019,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     const state = createState();
     state.zoom = 50_000;
     state.viewportRange = null;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const maxZoom = renderer.getMaxZoom(state);
@@ -2217,11 +2043,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
       length: 1_000_000,
       sequence: 'A'.repeat(1_000_000),
     };
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, largeGenome, () => state);
     renderer.render(state);
@@ -2241,11 +2063,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     state.viewportRange = null;
     state.highlightRange = [10, 14];
     state.cursorPosition = 15;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
     const interactionGraphics = (
@@ -2261,11 +2079,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     const state = createState();
     state.zoom = 1;
     state.viewOffset = 0.1;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
 
@@ -2278,11 +2092,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     const state = createState();
     state.zoom = 0.5;
     state.viewOffset = 0;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
 
@@ -2295,11 +2105,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
     const state = createState();
     state.zoom = 2;
     state.viewOffset = 0.75;
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, createGenome(), () => state);
 
@@ -2320,11 +2126,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
       alignedQuery: 'A'.repeat(genome.length),
       nucleotideChanges: [{ start: 100, end: 101, kind: 'deletion', color: 0xef4444 }],
     };
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
     await renderer.init(app, genome, () => state);
     renderer.render(state);
     const internals = renderer as unknown as {
@@ -2347,11 +2149,7 @@ describe('PixiLinearRenderer text selection boundaries', () => {
       { start: 100, end: 200, color: 0x12abcd, strokeWidth: 7, alpha: 0.64 },
     ];
     const genome = createGenome();
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp();
 
     await renderer.init(app, genome, () => state);
     const loadGenomeSpy = vi.spyOn(renderer, 'loadGenome');
@@ -2660,12 +2458,7 @@ describe('ordinary sequence presentation parity', () => {
 describe(' indexed row size and pinned-header isolation', () => {
   async function fixture(heights: number[]) {
     const state = { ...createState(), height: 180 };
-    const renderer = new PixiLinearRenderer();
-    const app = {
-      stage: new Container(),
-      canvas: document.createElement('canvas'),
-      renderer: {},
-    } as unknown as Application;
+    const { renderer, app } = createLinearTestApp({ renderer: {} });
     const mounted: Container[] = [];
     const hitTest = vi.fn(() => ({ kind: 'jump-to-bp' as const, bp: 250 }));
     const updateHover = vi.fn();
