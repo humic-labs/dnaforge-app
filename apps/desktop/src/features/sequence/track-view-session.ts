@@ -4,6 +4,7 @@ import {
 } from '../../shared/saved-track-view-state';
 import type { PortableGenomeViewReference } from '@waypoint/genome-data';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
+import { sha256Hex } from '../../shared/sha256-sync';
 import { contentFingerprint } from '../../db/entity-substrate/adapter';
 import { reportSaveFailure } from '../../lib/report-save-failure';
 import { canonicalJson } from '../../shared/canonical-json';
@@ -18,6 +19,7 @@ import { useToastStore } from '../../stores/toast-store';
 import type { Tab } from '../canvas/types';
 import { useCanvasStore } from '../canvas/store';
 import {
+  initialIndexedLayoutCapture,
   trackViewConfigurationKey,
   trackViewMatchesSavedConfiguration,
 } from './track-view-configuration';
@@ -138,7 +140,25 @@ export class TrackViewSession implements TrackViewControl {
     this.source = { token, value: source };
     this.capturePortableReference = source.capturePortableReference;
     this.ready = source.readyForDirtyCheck;
-    if (this.ready) this.snapshot = source.capture();
+    if (this.ready) {
+      this.snapshot = source.capture();
+      const baseline = this.tab.initialIndexedLayout;
+      if (
+        !this.saved &&
+        baseline &&
+        'captureSession' in baseline &&
+        baseline.captureSession === initialIndexedLayoutCapture.captureSession
+      ) {
+        const store = useCanvasStore.getState();
+        const panel = Object.values(store.panels).find((panel) =>
+          panel.tabs.some((tab) => this.ownsTab(tab))
+        );
+        if (panel)
+          store.updateTab(panel.id, this.tab.id, {
+            initialIndexedLayout: { sha256: sha256Hex(trackViewConfigurationKey(this.snapshot)) },
+          });
+      }
+    }
     this.registration.changed();
   }
   detachSource(token: symbol) {
@@ -213,6 +233,16 @@ export class TrackViewSession implements TrackViewControl {
     if (!this.ready) this.snapshot = this.restoredDraft() ?? this.snapshot;
     if (!this.snapshot) throw new Error('The reference is still opening.');
     return this.snapshot;
+  }
+  hasUnchangedInitialLayout(): boolean {
+    const baseline = this.tab.initialIndexedLayout;
+    return Boolean(
+      !this.saved &&
+      this.ready &&
+      baseline &&
+      'sha256' in baseline &&
+      sha256Hex(trackViewConfigurationKey(this.current())) === baseline.sha256
+    );
   }
   readonly isDirty = (): boolean => {
     if (!this.ready) return Boolean(this.tab.isDirty);
@@ -296,7 +326,13 @@ export class TrackViewSession implements TrackViewControl {
         ok: false as const,
         error: 'Finish or cancel the open view dialog before changing this view.',
       });
-    return this.write(request.name, request.mode, request.destination, request.expectedRevision);
+    return this.write(
+      request.name,
+      request.mode,
+      request.destination,
+      request.expectedRevision,
+      request.presentCopy
+    );
   }
   saveHuman(name: string, destination?: SaveTrackViewRequest['destination']) {
     return this.write(
@@ -309,7 +345,8 @@ export class TrackViewSession implements TrackViewControl {
     name: string,
     mode: Mode,
     destination?: SaveTrackViewRequest['destination'],
-    expectedRevision?: string
+    expectedRevision?: string,
+    presentCopy = true
   ): ReturnType<TrackViewControl['save']> {
     if (this.closed() || this.interaction.kind === 'saving' || !name.trim())
       return { ok: false, error: 'The view is closed, busy or its name is empty.' };
@@ -415,8 +452,10 @@ export class TrackViewSession implements TrackViewControl {
         Boolean(renaming) ||
         trackViewMatchesSavedConfiguration(this.current(), projectSavedTrackView(document));
       if (mode === 'copy') {
-        const { openTrackView } = await import('./open-track-view');
-        if (!this.closed()) await openTrackView(result.saved.path);
+        if (presentCopy) {
+          const { openTrackView } = await import('./open-track-view');
+          if (!this.closed()) await openTrackView(result.saved.path);
+        }
       } else if (!(result.saved.reconciliation === 'merged' && !unchanged)) {
         this.saved = result.saved;
         if (result.saved.reconciliation === 'merged' && unchanged) {

@@ -1110,6 +1110,8 @@ describe('openAssembly  assembly entity open path)', () => {
     expect(a).not.toBe(b);
     expect(tabsOf()).toHaveLength(2);
     expect(tabsOf().every((tab) => tab.isDirty)).toBe(true);
+    for (const tab of tabsOf())
+      expect(tab.initialIndexedLayout).toEqual({ captureSession: expect.any(String) });
     expect(tabsOf()[0]?.indexedGenome?.sourcePath).toContain('/generations/test-generation/');
     expect(tabsOf()[1]?.indexedGenome?.sourcePath).toContain(
       '/generations/replacement-generation/'

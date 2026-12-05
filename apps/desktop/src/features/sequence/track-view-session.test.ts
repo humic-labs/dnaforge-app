@@ -4,6 +4,7 @@ import { documentLifecycle } from '../../shared/document-lifecycle';
 import { trackViewFixture } from '../../shared/track-view-fixture';
 import { validateTrackViewDocument } from '../../shared/track-view';
 import { useCanvasStore } from '../canvas/store';
+import { initialIndexedLayoutCapture } from './track-view-configuration';
 import { getTrackViewSession } from './track-view-control';
 const boundary = vi.hoisted(() => ({ save: vi.fn(), open: vi.fn() }));
 vi.mock('./track-view-library', () => ({ saveTrackView: boundary.save }));
@@ -60,6 +61,55 @@ describe('Track view command settlement', () => {
 
     expect(documentLifecycle.dirty({ kind: 'tab', tabId }, tabId)).toBe(false);
     expect(capture).toHaveBeenCalled();
+  });
+  it('distinguishes a newly opened indexed reference from its edited or unverified layout', () => {
+    const document = validateTrackViewDocument(trackViewFixture());
+    const store = useCanvasStore.getState();
+    const create = (initialIndexedLayout?: { captureSession: string }) => {
+      const id = crypto.randomUUID();
+      const tabId = store.openTab('main', {
+        type: 'sequence',
+        entityId: id,
+        indexedViewInstanceId: id,
+        sequenceDocument: { kind: 'indexed-sequence', documentId: document.reference.assemblyId },
+        label: 'Genome',
+        isDirty: true,
+        initialIndexedLayout,
+      });
+      return getTrackViewSession(tabId)!;
+    };
+    let snapshot = document;
+    const source = { referenceName: 'Genome', readyForDirtyCheck: true, capture: () => snapshot };
+    const fresh = create(initialIndexedLayoutCapture);
+    fresh.attachSource(Symbol(), source);
+    expect(fresh.isDirty()).toBe(true);
+    expect(fresh.hasUnchangedInitialLayout()).toBe(true);
+    snapshot = { ...document, viewport: { start0: 300, end0: 1000 } };
+    expect(fresh.hasUnchangedInitialLayout()).toBe(false);
+    for (const legacy of [undefined, { captureSession: 'past-process' }]) {
+      const restored = create(legacy);
+      restored.attachSource(Symbol(), source);
+      expect(restored.hasUnchangedInitialLayout()).toBe(false);
+    }
+  });
+
+  it('leaves presentation to the sidebar when it saves an indexed copy in place', async () => {
+    const { owner, document, tabId } = open();
+    owner.attachSource(Symbol(), {
+      referenceName: 'Ref',
+      readyForDirtyCheck: true,
+      capture: () => document,
+    });
+    const result = await owner.save({
+      mode: 'copy',
+      name: 'Sidebar copy',
+      expectedRevision: owner.inspect().revision,
+      presentCopy: false,
+    });
+    expect(result.ok).toBe(true);
+    expect(boundary.save).toHaveBeenCalledOnce();
+    expect(boundary.open).not.toHaveBeenCalled();
+    expect(useCanvasStore.getState().panels.main.activeTabId).toBe(tabId);
   });
   it('does not reopen a copy after its source tab closes during native writing', async () => {
     const { owner, document, tabId } = open();

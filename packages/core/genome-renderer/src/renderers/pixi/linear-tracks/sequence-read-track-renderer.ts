@@ -1,4 +1,5 @@
 import { Container, Graphics, RendererType, Text, type Renderer } from 'pixi.js';
+import { updateReadCamera } from './sequence-read-camera';
 import { SangerWaveformMesh } from './sanger-waveform-mesh';
 import { firstBaseAtOrAfter, SangerCallLayer } from './sanger-call-layer';
 import {
@@ -74,6 +75,7 @@ interface MountedState {
   readonly glyphs: Map<string, { texts: Text[]; used: number }>;
   gpu?: {
     renderer: Renderer;
+    camera: Float32Array;
     calls: SangerCallLayer;
     waveform: SangerWaveformMesh;
     frame?: TrackPaintArgs<SequenceReadTrackData>;
@@ -357,14 +359,16 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
 
     if (useGpu && metrics && data.kind === 'sanger') {
       if (!state.gpu) {
-        const calls = new SangerCallLayer(args.renderer);
-        const waveform = new SangerWaveformMesh();
+        const camera = new Float32Array(4);
+        const calls = new SangerCallLayer(args.renderer, camera);
+        const waveform = new SangerWaveformMesh(camera);
         state.container.addChildAt(calls.container, 1);
         state.container.addChildAt(waveform.container, 2);
-        state.gpu = { calls, waveform, renderer: args.renderer };
+        state.gpu = { calls, waveform, camera, renderer: args.renderer };
       }
       const gpu = state.gpu;
       gpu.frame = undefined;
+      updateReadCamera(gpu.camera, args);
       gpu.calls.paint(args, data, { ...metrics, letterOpacity: readLetterOpacity(args) });
       gpu.waveform.update(data, args, metrics.traceTop, metrics.traceHeight);
       state.diagnostics = {

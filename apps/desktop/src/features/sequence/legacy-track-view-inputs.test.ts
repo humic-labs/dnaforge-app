@@ -30,6 +30,7 @@ describe('recorded track view input identity', () => {
           { path: '/other/a.ab1' },
         ])
       ).toEqual([]);
+      expect(mock.select).toHaveBeenCalledTimes(1);
       expect(await resolveRecordedInputIds('/p', [{ path: '/p/a.ab1', hash: 'sha256:X' }])).toEqual(
         ['A']
       );

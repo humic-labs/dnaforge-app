@@ -1,53 +1,43 @@
+import { CheckIcon, ChevronRightIcon, PlusIcon, HistoryIcon } from '@/components/icons';
+import { useCanvasStore } from '../../canvas/store';
+import type { SavedViewsOrigin } from '../../canvas/types';
+import { rememberSavedViewsOrigin } from '../hooks/useDrawerState';
+import { describeSavedView } from './saved-view-description';
 import { AttachAlignmentSignal } from './AttachAlignmentSignal';
 import { RecordedAlignmentDetails } from '../../alignment-manager/public/recorded-alignment-details';
 import { toUserMessage } from '@waypoint/user-messages';
 import { resolveWorkspaceScope } from '../../../db/workspace-catalog';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { selectAlignmentQueryFiles } from '../../alignment-manager/public/select-alignment-query-files';
-import { executeCloneCheck } from '../../alignment-manager/public/check-sanger-clones';
 import { getTrackViewControl } from '../track-view-control';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import {
-  sequenceDocumentKey,
-  type SequenceDocumentRef,
-} from '../../../shared/managed-sequence-document';
+import { sequenceDocumentKey } from '../../../shared/managed-sequence-document';
 import {
   hasRetainedSessionView,
   type SavedTrackView,
   type TrackViewList,
 } from '../../../shared/track-view';
-import { listSavedTrackViews, TRACK_VIEW_LIBRARY_CHANGED } from '../track-view-library';
+import { listSidebarTrackViews, TRACK_VIEW_LIBRARY_CHANGED } from '../track-view-library';
 import { editSavedTrackView, type SavedViewEdit } from '../saved-track-view-actions';
-import { openTrackView } from '../open-track-view';
+import { beginTrackViewNavigation } from '../open-track-view';
 import { saveCurrentSequenceTrackView } from '../sequence-track-view';
 
 import { useVerificationStore } from '../../alignment-manager/store';
 import { openSessionTrackView } from '../../alignment-manager/public/session-track-view';
 
-type Props = {
-  indexedViewer?: 'prepared-assembly' | 'project-file';
-  referencePath: string;
-  readOnly: boolean;
-  reference: SequenceDocumentRef;
-  referenceName: string;
-  length: number;
-  workspaceRoot?: string;
-  tabId: string;
-};
+type Props = SavedViewsOrigin & { tabId: string; readOnly: boolean };
 type Editor = { type: 'create' } | { type: 'rename'; saved: SavedTrackView } | { type: 'link' };
 const actionClass =
   'rounded px-2 py-1 text-xs font-medium text-fg-muted wp-interactive focus-visible:outline-accent disabled:opacity-50';
 
-export function SequenceSavedTrackViews({
-  indexedViewer,
-  referencePath,
-  readOnly,
-  reference,
-  referenceName,
-  length,
-  workspaceRoot,
-  tabId,
-}: Props) {
+export function SequenceSavedTrackViews(current: Props) {
+  const { readOnly, tabId } = current;
+  const tab = useCanvasStore((state) =>
+    Object.values(state.panels)
+      .flatMap((panel) => panel.tabs)
+      .find((t) => t.id === tabId)
+  );
+  const origin = tab?.savedViewsOrigin ?? current;
+  const { indexedViewer, referencePath, reference, referenceName, workspaceRoot, length } = origin;
   const selectId = useId();
   const sequenceId = sequenceDocumentKey(reference);
   const pinnedProject = useWorkspaceStore((store) =>
@@ -81,15 +71,19 @@ export function SequenceSavedTrackViews({
   const [editor, setEditor] = useState<Editor | null>(null);
   const [name, setName] = useState('');
   const [inspectSession, setInspectSession] = useState<string | null>(null);
-  const [menu, setMenu] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [opening, setOpening] = useState<string | null>(null);
+  const selectionRequest = useRef(0);
   const loadId = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++loadId.current;
     try {
-      const result = await listSavedTrackViews();
+      const [result, scope] = await Promise.all([
+        listSidebarTrackViews(workspaceRoot),
+        workspaceRoot ? resolveWorkspaceScope(workspaceRoot) : Promise.resolve('personal'),
+      ]);
       if (request !== loadId.current) return;
       setLibrary(result);
-      const scope = workspaceRoot ? await resolveWorkspaceScope(workspaceRoot) : 'personal';
       if (request === loadId.current) {
         setProjectScope(scope);
         if (!scope)
@@ -161,7 +155,6 @@ export function SequenceSavedTrackViews({
     try {
       await operation();
       setEditor(null);
-      setMenu(null);
       await refresh();
     } catch (cause) {
       setError(toUserMessage(cause, 'tracks.loadFailed'));
@@ -175,72 +168,70 @@ export function SequenceSavedTrackViews({
     if (result.saved.reconciliation === 'saved-copy')
       setError('The view changed elsewhere. Your edits were saved in a recovered copy.');
   };
-  const isRawTrace = /\.(?:ab1|abi)$/i.test(referencePath);
-  const chooseReads = async () => {
-    const folders = useWorkspaceStore.getState().folders;
-    if (isRawTrace) {
-      const selected = await selectAlignmentQueryFiles(referencePath, {
-        multiple: false,
-        title: 'Choose a reference',
-        filters: [
-          { name: 'Nucleotide reference', extensions: ['gb', 'gbk', 'fa', 'fasta', 'dna'] },
-        ],
-      });
-      const target = Array.isArray(selected) ? selected[0] : selected;
-      if (!target) return;
-      const result = await executeCloneCheck({
-        folders,
-        referencePath: target,
-        reads: [{ path: referencePath }],
-      });
-      if (!result.view)
-        setError(result.warnings.join(' ') || 'The alignment did not produce a saved view.');
-      return;
-    }
-    const selected = await selectAlignmentQueryFiles(referencePath, {
-      multiple: true,
-      title: 'Choose Sanger reads',
-      filters: [{ name: 'Sanger reads', extensions: ['ab1', 'abi'] }],
-    });
-    if (!selected) return;
-    const paths = Array.isArray(selected) ? selected : [selected];
-    if (!paths.length) return;
-    const result = await executeCloneCheck({
-      folders,
+  const originForNavigation = () => {
+    rememberSavedViewsOrigin(tabId, {
+      indexedViewer,
       referencePath,
-      reads: paths.map((path) => ({ path })),
+      reference,
+      referenceName,
+      workspaceRoot,
+      length,
     });
-    if (!result.view)
-      setError(result.warnings.join(' ') || 'The alignment did not produce a saved view.');
+    return beginTrackViewNavigation(tabId);
   };
+  const select = async (
+    key: string,
+    show: (openView: ReturnType<typeof beginTrackViewNavigation>) => Promise<unknown>
+  ) => {
+    const request = ++selectionRequest.current;
+    setOpening(key);
+    setError('');
+    setEditor(null);
+    try {
+      await show(originForNavigation());
+    } catch (cause) {
+      if (request === selectionRequest.current) setError(toUserMessage(cause, 'tracks.loadFailed'));
+    } finally {
+      if (request === selectionRequest.current) setOpening(null);
+    }
+  };
+  const selected = matching.find(
+    ({ saved }) =>
+      saved.document.id === tab?.trackView?.document.id &&
+      saved.workspaceRoot === tab.trackView.workspaceRoot
+  );
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!editor || !name.trim()) return;
     if (editor.type === 'rename') void run(() => edit(editor.saved, { type: 'rename', name }));
     if (editor.type === 'create')
       void run(async () => {
-        if (indexedViewer || reference.kind === 'indexed-sequence') {
+        if (current.indexedViewer || current.reference.kind === 'indexed-sequence') {
           const control = getTrackViewControl(tabId);
           if (!control) throw new Error('Wait for the reference to finish loading before saving.');
           const current = control.inspect();
+          const openCopy = current.path ? originForNavigation() : undefined;
           const result = await control.save({
             name: name.trim(),
             mode: current.path ? 'copy' : 'save',
             expectedRevision: current.revision,
+            presentCopy: false,
           });
           if (!result.ok) throw new Error(result.error);
           if (result.warning) setError(result.warning);
+          await openCopy?.(result.saved.path, result.saved.document.id, current.revision);
           return;
         }
+        const openView = originForNavigation();
         const saved = await saveCurrentSequenceTrackView({
           name: name.trim(),
-          reference,
-          referenceName,
-          length,
-          workspaceRoot,
+          reference: current.reference,
+          referenceName: current.referenceName,
+          length: current.length,
+          workspaceRoot: current.workspaceRoot,
           tabId,
         });
-        await openTrackView(saved.path);
+        await openView(saved.path, saved.document.id);
       });
   };
 
@@ -259,31 +250,38 @@ export function SequenceSavedTrackViews({
       className="flex min-h-0 flex-col gap-3 p-3 text-fg"
       data-testid="sequence-saved-track-views"
     >
-      <header className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Saved Track Views</h2>
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold tracking-tight">Saved Track Views</h2>
+          <p title={referenceName} className="mt-0.5 truncate text-xs text-fg-muted">
+            {referenceName}
+          </p>
+        </div>
         <button
           type="button"
           className={actionClass}
+          aria-pressed={archived}
           onClick={() => {
             setArchived(!archived);
-            setMenu(null);
             setEditor(null);
+            setHistoryOpen(false);
           }}
         >
           {archived ? 'Back to views' : 'Archived'}
         </button>
       </header>
       {!archived && (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex items-center gap-1 border-b border-border pb-3">
           <button
             type="button"
             disabled={busy || !canWrite}
-            className={actionClass}
+            className={actionClass + ' inline-flex items-center gap-1 bg-bg-subtle !text-fg'}
             onClick={() => {
               setEditor({ type: 'create' });
-              setName(referenceName);
+              setName(current.referenceName);
             }}
           >
+            <PlusIcon className="h-3 w-3" />
             Save current view
           </button>
           <button
@@ -351,8 +349,8 @@ export function SequenceSavedTrackViews({
           {toUserMessage(issue, 'tracks.loadFailed')}
         </p>
       ))}
-      {!matching.length && !previousSessions.length && (
-        <p className="py-2 text-xs text-fg-muted">
+      {!matching.length && (
+        <p role="status" className="py-2 text-xs text-fg-muted">
           {!library
             ? 'Loading views…'
             : archived
@@ -360,140 +358,194 @@ export function SequenceSavedTrackViews({
               : 'No saved views for this sequence.'}
         </p>
       )}
-      <ul className="divide-y divide-border">
-        {matching.map(({ saved, roles }) => (
-          <li key={saved.path} className="py-1">
-            <div className="flex items-center gap-1">
+      <ul aria-label={archived ? 'Archived views' : 'Saved views'} className="-mx-1 space-y-0.5">
+        {matching.map(({ saved, roles }) => {
+          const active = selected?.saved.path === saved.path;
+          const related = !roles.includes('reference') && saved.document.reference.name;
+          return (
+            <li key={saved.path}>
               <button
+                type="button"
+                aria-current={active ? 'true' : undefined}
                 disabled={busy}
-                type="button"
-                className="min-w-0 flex-1 rounded p-2 text-left wp-interactive"
-                onClick={() => void run(() => openTrackView(saved.path))}
+                className={
+                  'group flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left focus-visible:outline-accent ' +
+                  (active ? 'bg-accent/10' : 'wp-interactive')
+                }
+                onClick={() =>
+                  void select(saved.path, (openView) => openView(saved.path, saved.document.id))
+                }
               >
-                <span className="block truncate text-sm font-medium">{saved.document.name}</span>
-                <span className="text-xs text-fg-muted">
-                  {roles.includes('reference')
-                    ? 'Reference'
-                    : roles.includes('input')
-                      ? 'Input'
-                      : 'Linked sequence'}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-fg">
+                    {saved.document.name}
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-4 text-fg-muted">
+                    {opening === saved.path
+                      ? 'Opening…'
+                      : describeSavedView(
+                          saved,
+                          history?.sessions.find(
+                            (session) =>
+                              session.id === saved.document.sequenceView?.alignment?.sessionId
+                          )?.tracks
+                        )}
+                  </span>
+                  {related && (
+                    <span className="block truncate text-xs text-fg-muted">
+                      {'Reference · ' + related}
+                    </span>
+                  )}
                 </span>
+                {active ? (
+                  <span className="text-accent" title="Current view">
+                    <CheckIcon size={15} />
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="text-fg-muted opacity-50 group-hover:opacity-100"
+                  >
+                    <ChevronRightIcon size={13} />
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {selected && (
+        <details key={selected.saved.path} className="border-t border-border pt-2">
+          <summary className="cursor-pointer rounded px-1 py-1 text-xs font-medium text-fg-muted focus-visible:outline-accent">
+            Manage current view
+          </summary>
+          <div className="mt-1 space-y-2 px-1">
+            <p className="truncate text-xs font-medium" title={selected.saved.document.name}>
+              {selected.saved.document.name}
+            </p>
+            <div className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                disabled={busy || !canWrite}
+                className={actionClass}
+                onClick={() => {
+                  setName(selected.saved.document.name);
+                  setEditor({ type: 'rename', saved: selected.saved });
+                }}
+              >
+                Rename
               </button>
               <button
                 type="button"
-                aria-label={'Actions for ' + saved.document.name}
-                aria-expanded={menu === saved.path}
+                disabled={busy || !canWrite}
                 className={actionClass}
-                onClick={() => setMenu(menu === saved.path ? null : saved.path)}
+                onClick={() =>
+                  void run(() => edit(selected.saved, { type: archived ? 'restore' : 'archive' }))
+                }
               >
-                •••
+                {archived ? 'Restore' : 'Archive'}
               </button>
-            </div>
-            {menu === saved.path && (
-              <div className="flex flex-wrap gap-1">
-                {saved.document.sequenceView?.alignment && roles.includes('reference') && (
-                  <button
-                    type="button"
-                    className={actionClass}
-                    onClick={() =>
-                      setInspectSession(saved.document.sequenceView!.alignment!.sessionId)
-                    }
-                  >
-                    Inspect alignment
-                  </button>
-                )}
-                {saved.document.sequenceView?.alignment &&
-                  roles.includes('reference') &&
-                  saved.workspaceRoot &&
-                  canWrite && (
-                    <AttachAlignmentSignal
-                      saved={saved}
-                      referencePath={referencePath}
-                      disabled={busy}
-                      run={run}
-                    />
-                  )}
-                <button
-                  type="button"
-                  className={actionClass}
-                  disabled={busy || !canWrite}
-                  onClick={() => {
-                    setName(saved.document.name);
-                    setEditor({ type: 'rename', saved });
-                    setMenu(null);
-                  }}
-                >
-                  Rename
-                </button>
-                {roles.includes('explicit') && (
-                  <button
-                    type="button"
-                    disabled={busy || !canWrite}
-                    className={actionClass}
-                    onClick={() => void run(() => edit(saved, { type: 'unlink', sequenceId }))}
-                  >
-                    Unlink
-                  </button>
-                )}
+              {selected.roles.includes('explicit') && (
                 <button
                   type="button"
                   disabled={busy || !canWrite}
                   className={actionClass}
                   onClick={() =>
-                    void run(() => edit(saved, { type: archived ? 'restore' : 'archive' }))
+                    void run(() => edit(selected.saved, { type: 'unlink', sequenceId }))
                   }
                 >
-                  {archived ? 'Restore' : 'Archive'}
+                  Unlink from sequence
                 </button>
-              </div>
-            )}
-          </li>
-        ))}
-        {previousSessions.map((session) => (
-          <li key={session.id} className="py-1">
-            <button
-              disabled={busy || !library}
-              type="button"
-              className="w-full rounded p-2 text-left wp-interactive"
-              onClick={() =>
-                void run(async () => {
-                  if (readOnly || !canWrite || !projectScope || library?.errors.length) {
-                    setInspectSession(session.id);
-                    return;
-                  }
-                  await openSessionTrackView({
-                    reference,
-                    referencePath,
-                    referenceLength: length,
-                    workspaceRoot,
-                    session,
-                  });
-                })
-              }
-            >
-              <span className="block truncate text-sm font-medium">{session.name}</span>
-              <span className="text-xs text-fg-muted">
-                Saved alignment · {session.tracks.length} reads
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {workspaceRoot &&
-        !indexedViewer &&
-        reference.kind !== 'indexed-sequence' &&
-        !archived &&
-        !pinnedProject &&
-        (!readOnly || isRawTrace) && (
+              )}
+            </div>
+            {selected.saved.document.sequenceView?.alignment &&
+              selected.roles.includes('reference') && (
+                <div className="border-t border-border pt-2">
+                  <button
+                    type="button"
+                    className={actionClass}
+                    onClick={() =>
+                      setInspectSession(selected.saved.document.sequenceView!.alignment!.sessionId)
+                    }
+                  >
+                    Alignment details
+                  </button>
+                  {selected.saved.workspaceRoot && canWrite && (
+                    <AttachAlignmentSignal
+                      saved={selected.saved}
+                      referencePath={referencePath}
+                      disabled={busy}
+                      run={run}
+                    />
+                  )}
+                </div>
+              )}
+          </div>
+        </details>
+      )}
+      {!!previousSessions.length && (
+        <div className="border-t border-border pt-2">
           <button
             type="button"
-            className={actionClass + ' self-start'}
-            disabled={busy}
-            onClick={() => void run(chooseReads)}
+            aria-expanded={historyOpen}
+            className={actionClass + ' flex w-full items-center gap-2 text-left'}
+            onClick={() => setHistoryOpen(!historyOpen)}
           >
-            {isRawTrace ? 'Check against reference…' : 'Check Sanger reads…'}
+            <HistoryIcon size={14} />
+            <span className="flex-1">Alignment history</span>
+            <span className="tabular-nums">{previousSessions.length}</span>
           </button>
-        )}
+          {historyOpen && (
+            <ul aria-label="Recorded alignments" className="mt-1">
+              {previousSessions.map((session) => (
+                <li key={session.id}>
+                  <button
+                    type="button"
+                    disabled={busy || !library}
+                    className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left wp-interactive"
+                    onClick={() => {
+                      if (!canWrite || !projectScope || !session.tracks.length) {
+                        setInspectSession(session.id);
+                        return;
+                      }
+                      void select(session.id, (openView) =>
+                        openSessionTrackView({
+                          reference,
+                          referencePath,
+                          referenceLength: length,
+                          workspaceRoot,
+                          session,
+                          openView,
+                        })
+                      );
+                    }}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">{session.name}</span>
+                      <span className="text-xs text-fg-muted">
+                        {opening === session.id
+                          ? 'Opening…'
+                          : session.tracks.length
+                            ? session.tracks.length +
+                              ' aligned ' +
+                              (session.tracks.length === 1 ? 'read' : 'reads')
+                            : 'No aligned reads'}{' '}
+                        ·{' '}
+                        {new Date(session.createdAt).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}
+                      </span>
+                    </span>
+                    <ChevronRightIcon size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 }

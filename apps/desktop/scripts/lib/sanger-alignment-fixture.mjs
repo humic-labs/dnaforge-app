@@ -1,0 +1,131 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { sangerRead } from '../../src/test/sanger-read-fixture.ts';
+
+export async function createSavedSangerFixture(page, workspace) {
+  const directory = join(workspace, 'Sanger pan ' + randomUUID().slice(0, 8));
+  await mkdir(directory);
+  const referencePath = join(directory, 'reference.gb');
+  let state = 47883;
+  const reference = Array.from({ length: 1100 }, () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return 'ACGT'[state >>> 30];
+  }).join('');
+  const text =
+    'LOCUS       PanReference  1100 bp    DNA     linear   SYN\nORIGIN\n        1 ' +
+    reference.toLowerCase() +
+    '\n//\n';
+  await writeFile(referencePath, text);
+  const hash = createHash('sha256').update(text).digest('hex');
+  const alignedReference = reference.slice(0, 190) + '-' + reference.slice(190);
+  const alignedQuery = reference.slice(0, 190) + 'G' + reference.slice(190);
+  const complementary = { A: 'T', C: 'G', G: 'C', T: 'A' };
+  const reverseRead = Array.from(alignedQuery)
+    .reverse()
+    .map((base) => complementary[base])
+    .join('');
+  const forwardPath = join(directory, 'forward.ab1'),
+    reversePath = join(directory, 'reverse.ab1');
+  await Promise.all([
+    writeFile(forwardPath, sangerRead(alignedQuery)),
+    writeFile(reversePath, sangerRead(reverseRead)),
+  ]);
+  return page.evaluate(
+    async ({
+      workspace,
+      referencePath,
+      hash,
+      reference,
+      alignedReference,
+      alignedQuery,
+      forwardPath,
+      reversePath,
+    }) => {
+      const { registerWorkspaceFile } = await import('/src/db/workspace-catalog.ts');
+      const { withRendererWorkspaceMutation } =
+        await import('/src/services/workspace-mutation-transaction.ts');
+      const entity = await withRendererWorkspaceMutation(workspace, (mutationToken) =>
+        registerWorkspaceFile({
+          workspaceRoot: workspace,
+          path: referencePath,
+          name: 'Pan reference',
+          fileKind: 'genbank',
+          entityType: 'sequence',
+          mutationToken,
+        })
+      );
+      const documentId = entity.id;
+      const { useVerificationStore } =
+        await import('/src/features/alignment-manager/store/store.ts');
+      const { stateToSidecar, serializeSidecar } =
+        await import('/src/features/alignment-manager/store/sidecar.ts');
+      const { platform } = await import('/src/platform/index.ts');
+      const { saveCurrentSequenceTrackView } =
+        await import('/src/features/sequence/sequence-track-view.ts');
+      const sessionId = crypto.randomUUID(),
+        time = new Date().toISOString();
+      const tracks = [forwardPath, reversePath].map((path, i) => ({
+        id: crypto.randomUUID(),
+        label: i ? 'Reverse read' : 'Forward read',
+        queryPath: path,
+        sample: { id: 'clone', label: 'Sample consensus' },
+        alignedAt: time,
+        status: 'pass',
+        mutations: [],
+        alignment: {
+          alignedReference,
+          alignedQuery,
+          referenceLength: reference.length,
+          referenceOffset: 0,
+          identity: 100,
+          coverageStart: 1,
+          coverageEnd: reference.length,
+          algorithm: 'Recorded',
+        },
+      }));
+      const session = {
+        id: sessionId,
+        name: 'Gapped Sanger fixture',
+        mode: 'multi-per-clone',
+        createdAt: time,
+        tracks,
+      };
+      const data = { documentId, activeSessionId: sessionId, sessions: [session] };
+      const sidecar = serializeSidecar(stateToSidecar('Pan reference', data, {}, 'sha256:' + hash));
+      await platform().fs.writeTextFile(referencePath + '.waypoint.json', sidecar);
+      const owner = useVerificationStore.getState();
+      owner.registerReferenceSource(documentId, referencePath);
+      if (!(await owner.loadSidecar(documentId)))
+        throw Error('Could not load fixture alignment history');
+      const { useSequenceStore } = await import('/src/features/sequence/store.ts');
+      const { parseVerifiedSequenceBytes } = await import('/src/shared/parse-sequence-file.ts');
+      const product = await parseVerifiedSequenceBytes(
+        await platform().fs.readFile(referencePath),
+        referencePath,
+        hash
+      );
+      useSequenceStore.getState().setSequence(documentId, product.sequence);
+      const saved = await saveCurrentSequenceTrackView({
+        name: 'Gapped Sanger pan',
+        reference: { kind: 'catalog-sequence', entityId: documentId },
+        referenceName: 'Pan reference',
+        length: reference.length,
+        workspaceRoot: workspace,
+        sessionId,
+        inputSequenceIds: [],
+      });
+      return saved.path;
+    },
+    {
+      workspace,
+      referencePath,
+      hash,
+      reference,
+      alignedReference,
+      alignedQuery,
+      forwardPath,
+      reversePath,
+    }
+  );
+}

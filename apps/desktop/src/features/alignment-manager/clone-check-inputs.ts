@@ -1,4 +1,5 @@
 import { decodeSequenceDocument, parseAb1, reverseComplement } from '@waypoint/sequence-utils';
+import { traceFile, referenceFile } from './clone-check-file-types';
 import { platform } from '../../platform';
 import { isPathInsideBoundary } from '../../shared/path-boundary';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
@@ -27,8 +28,7 @@ type Unresolved = {
   status: 'unmatched' | 'ambiguous';
   candidates: CloneCheckMatchEvidence[];
 };
-const traceFile = /\.(ab1|abi)$/i;
-const referenceFile = /\.(gb|gbk|genbank|dna|fa|fna|fasta)$/i;
+
 
 export function measureReadMatch(
   referencePath: string,

@@ -26,8 +26,13 @@ export async function openSessionTrackView(input: {
   cloneCheckKey?: string;
   originalReadPaths?: readonly string[];
   referenceLength?: number;
+  openView?: (path: string, expectedDocumentId: string) => Promise<string>;
 }) {
   const { reference, referencePath, workspaceRoot, session } = input;
+  const open = (saved: { path: string; document: { id: string } }) =>
+    input.openView
+      ? input.openView(saved.path, saved.document.id)
+      : openTrackView(saved.path, { expectedDocumentId: saved.document.id });
   const scope = workspaceRoot ? await resolveWorkspaceScope(workspaceRoot) : 'personal';
   if (!scope)
     throw new Error('The project could not be identified. Reopen it before saving this view.');
@@ -49,7 +54,7 @@ export async function openSessionTrackView(input: {
       view: {
         documentId: recorded.document.id,
         path: recorded.path,
-        tabId: await openTrackView(recorded.path),
+        tabId: await open(recorded),
       },
       warning: recorded.warning,
     };
@@ -98,7 +103,7 @@ export async function openSessionTrackView(input: {
     view: {
       documentId: saved.document.id,
       path: saved.path,
-      tabId: await openTrackView(saved.path),
+      tabId: await open(saved),
     },
     warning: saved.warning,
   };

@@ -1013,7 +1013,7 @@ export interface SaveTrackViewRequest {
 export interface TrackViewsBridge {
   pinFile(request:import('./track-view-reference').PinTrackViewFileRequest):Promise<import('./track-view-reference').PinnedTrackViewFile>;
   locations(): Promise<{ defaultDirectory: string; homeDirectory: string }>;
-  list(): Promise<TrackViewList>;
+  list(scope?: {workspaceRoot: string | null}): Promise<TrackViewList>;
   read(id: string): Promise<SavedTrackView>;
   save(request: SaveTrackViewRequest): Promise<SavedTrackView>;
 }

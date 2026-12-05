@@ -1,7 +1,5 @@
 'use client';
 
-import { TracksIcon } from './SequenceViewerModeToggle';
-
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { useCommandRegistry, COMMAND_IDS } from '../../../commands';
@@ -23,6 +21,7 @@ import type {
 } from '../view-state/sequence-view-state';
 import { SEQUENCE_VIEWER_TOOLS, type SequenceViewerTools } from '../viewer-tools';
 import {
+  SavedTrackViewsIcon,
   PlannotateIcon,
   AnnotationsIcon,
   TranslationIcon,
@@ -849,8 +848,6 @@ function PrimerToggle({ active, onClick }: { active: boolean; onClick: () => voi
 }
 
 function SavedTrackViewsToggle({ active, onClick }: { active: boolean; onClick: () => void }) {
-
-
   return (
     <TooltipWrapper tooltip="Saved Track Views">
       <button
@@ -869,7 +866,7 @@ function SavedTrackViewsToggle({ active, onClick }: { active: boolean; onClick: 
         {active && (
           <div className="absolute -right-1.5 -top-0.5 w-[2px] h-[calc(100%+4px)] bg-accent dark:bg-accent" />
         )}
-        <TracksIcon size={21} />
+        <SavedTrackViewsIcon size={21} />
       </button>
     </TooltipWrapper>
   );

@@ -176,6 +176,7 @@ function retargetTabDocument(tab: Tab, identity: CanvasTabIdentity, updates: Tab
       ? {
           indexedGenome: undefined,
           indexedViewInstanceId: undefined,
+          initialIndexedLayout: undefined,
           indexedReferenceRebind: undefined,
           trackView: undefined,
           openingTrackViewPath: undefined,

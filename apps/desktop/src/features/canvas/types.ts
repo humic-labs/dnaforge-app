@@ -141,8 +141,19 @@ export type TabLoadStatus =
   | 'indexed'
   | 'indexed-error';
 
+export interface SavedViewsOrigin {
+  reference: SequenceDocumentRef;
+  referencePath: string;
+  referenceName: string;
+  length: number;
+  workspaceRoot?: string;
+  indexedViewer?: 'prepared-assembly' | 'project-file';
+}
+
 export interface Tab {
+  savedViewsOrigin?: SavedViewsOrigin;
   indexedViewInstanceId?: string;
+  initialIndexedLayout?: { captureSession: string } | { sha256: string };
   indexedReferenceRebind?: { savedReferenceId: string; admittedReferenceId: string };
   trackView?: SavedTrackView;
 

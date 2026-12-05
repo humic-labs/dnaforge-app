@@ -739,6 +739,7 @@ describe('openSequenceFile  Layer A)', () => {
     expect(tabId).toBeTruthy();
     expect(useOversizedDialogStore.getState().request).toBeNull();
     const tab = findTabByPath('/tmp/chr11.gbff');
+    expect(tab?.initialIndexedLayout).toEqual({ captureSession: expect.any(String) });
     expect(tab?.loadStatus).toBe('indexed-pending');
     expect(tab?.indexedGenome).toMatchObject({
       sourcePath: '/tmp/chr11.gbff',

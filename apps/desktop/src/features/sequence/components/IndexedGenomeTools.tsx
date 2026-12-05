@@ -76,7 +76,7 @@ export function useIndexedGenomeTools({
     direction: PrimerDirection
   ) => void;
 } {
-  const drawer = useDrawerState(INDEXED_DRAWER_WIDTH_KEY);
+  const drawer = useDrawerState(INDEXED_DRAWER_WIDTH_KEY, trackViewTab?.tabId);
   const enzymeDrawerOpen = drawer.activeDrawer === 'restriction-enzymes';
 
   const cut = useIndexedCutSites({

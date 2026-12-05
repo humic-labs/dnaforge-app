@@ -4,6 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { trackViewFixture } from '../../../shared/track-view-fixture';
 import { Tab, getTabIconForTab } from './Tab';
 import { projectTabStripTab } from '../tab-menu-presentation';
 import type { Tab as TabData } from '../types';
@@ -131,6 +132,19 @@ describe('Tab — unsaved-edits indicator ', () => {
 
 describe('Tab — icon per tab type ', () => {
   afterEach(cleanup);
+
+  it('identifies a saved layout even when its reference is an indexed genome', () => {
+    renderTab({
+      type: 'sequence',
+      trackView: {
+        document: trackViewFixture(),
+        path: '/project/views/Locus.dnaforge-track-view.json',
+        revision: '1',
+      },
+      sequenceDocument: { kind: 'indexed-sequence', documentId: 'assembly:grch38' },
+    });
+    expect(document.querySelector('[data-icon="saved-track-views"]')).toBeInTheDocument();
+  });
 
   it('keeps the indexed-sequence icon for a presentation caller', () => {
     const tab = makeTab({

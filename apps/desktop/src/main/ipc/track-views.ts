@@ -80,7 +80,7 @@ export function registerTrackViewIpcHandlers(): void {
       await mkdir(defaultDirectory, { recursive: true });
       return { defaultDirectory, homeDirectory: app.getPath('home') };
     },
-    list: () => library.list(),
+    list: (_event, scope) => library.list(scope),
     read: (_event, id: string) => library.read(id),
     save: (_event, request: SaveTrackViewRequest) => library.save(request),
   });

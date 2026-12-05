@@ -39,6 +39,7 @@ import {
 } from '../../shared/scientific-file-types';
 import { useOversizedDialogStore } from './oversized-dialog-store';
 import { logOversizedDecision } from './oversized-telemetry';
+import { initialIndexedLayoutCapture } from './track-view-configuration';
 import { registerIndexedGenomeOpen } from './indexed-genome-lifecycle-telemetry';
 import { registerSangerDocumentOpen } from './sanger-read-lifecycle-telemetry';
 import { extensionForPath, safeIndexedGenomeName } from './indexed-genome-paths';
@@ -706,6 +707,9 @@ async function openResolvedSequenceFile(
             registerIndexedGenomeOpen(opened.tabId, tabEntityId);
           useCanvasStore.getState().updateTab(opened.panelId, opened.tabId, {
             loadStatus: 'indexed-pending',
+            ...(opened.disposition === 'created' && {
+              initialIndexedLayout: initialIndexedLayoutCapture,
+            }),
             fileSizeBytes: size,
             indexedGenome: {
               sourcePath: pinned?.sourcePath ?? filePath,

@@ -71,7 +71,7 @@ export function projectTabStripTab(tab: Tab): TabStripPresentation {
       ? { isExternalPreview: true }
       : {}),
     iconContext: {
-      kind: tab.entityKind ?? (tab.trackView ? 'track-view' : editor.type),
+      kind: tab.trackView ? 'track-view' : (tab.entityKind ?? editor.type),
       molecule,
       path: sourcePath,
     },

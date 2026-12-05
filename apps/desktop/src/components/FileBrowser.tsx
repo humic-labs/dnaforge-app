@@ -104,6 +104,7 @@ import { fileMenuPathActions } from './file-menu-path-actions';
 import { beginSequenceEntryRename } from './sequence-entry-rename';
 import { openFileBrowserFile } from './open-file-browser-file';
 import { canOpenDocument } from '../shared/document-availability';
+import { manualCloneCheckKind } from '../features/alignment-manager/public/clone-check-file-types';
 import { checkDocumentOpen } from '../features/document-opening/public/availability';
 
 export type { WorkspaceCreationContext } from './fileBrowserTypes';
@@ -216,6 +217,7 @@ function ContextMenuWithGit({
   onClose,
   onOpen,
   onOpenInNewPanel,
+  sangerCheck,
   onRename,
   onDuplicate,
   onMoveTo,
@@ -241,6 +243,7 @@ function ContextMenuWithGit({
   onClose: () => void;
   onOpen?: () => void;
   onOpenInNewPanel?: () => void;
+  sangerCheck?: { label: string; action: () => void };
   onRename?: () => void;
   onDuplicate?: () => void;
   onMoveTo?: () => void;
@@ -294,6 +297,7 @@ function ContextMenuWithGit({
       onClose={onClose}
       onOpen={onOpen}
       onOpenInNewPanel={onOpenInNewPanel}
+      sangerCheck={sangerCheck}
       onRename={onRename}
       onDuplicate={onDuplicate}
       onMoveTo={onMoveTo}
@@ -760,6 +764,8 @@ export function FileBrowser({
   );
   const contextAllowsWrites =
     filesystemContextMenu !== null && projectAllowsWritesForPath(filesystemContextMenu.path);
+  const checkKind =
+    contextAllowsWrites && filesystemContextMenu && manualCloneCheckKind(filesystemContextMenu);
   const isManagedContextRoot =
     !!filesystemContextMenu &&
     filesystemContextMenu.isRootFolder &&
@@ -2016,6 +2022,25 @@ export function FileBrowser({
             )
               ? undefined
               : handleContextMenuOpen
+          }
+          sangerCheck={
+            checkKind
+              ? {
+                  label: checkKind === 'read' ? 'Check against reference…' : 'Check Sanger reads…',
+                  action: () => {
+                    setContextMenu(null);
+                    void import('../features/alignment-manager/public/manual-clone-check')
+                      .then(({ selectAndCheckSangerFiles }) =>
+                        selectAndCheckSangerFiles(filesystemContextMenu, checkKind, folders)
+                      )
+                      .catch((error) =>
+                        useToastStore
+                          .getState()
+                          .addToast(toUserMessage(error, 'tracks.loadFailed'), 'error')
+                      );
+                  },
+                }
+              : undefined
           }
           onOpenInNewPanel={
             onOpenInNewPanel &&

@@ -37,7 +37,7 @@ import {
 export { sequenceAlignmentRevision, sequenceTrackStack } from './sequence-track-membership';
 import { useCanvasStore } from '../canvas/store';
 import { saveTrackView } from './track-view-library';
-import { useAttachedReadsStore } from './tracks/attached-reads-store';
+import { type AttachedRead, useAttachedReadsStore } from './tracks/attached-reads-store';
 
 export async function resolveSavedSequenceTrackDocument(document: TrackViewDocument) {
   const seq = document.sequenceView;
@@ -335,6 +335,7 @@ export async function editSavedTrackInstance(
 }
 
 export interface SequenceReadView {
+  attachments?: AttachedRead[];
   warning?: string;
   axisRevision?: string;
   saved?: SavedTrackView;

@@ -102,7 +102,11 @@ export class TrackViewLibrary {
       ) as RecordedViewFile[];
   }
 
-  private async location(id: string): Promise<{ path: string; workspaceRoot?: string }> {
+  private async location(
+    id: string,
+    knownFiles?: RecordedViewFile[],
+    scope?: { workspaceRoot: string | null }
+  ): Promise<{ path: string; workspaceRoot?: string }> {
     let previous: { path: string; workspaceRoot: string } | undefined;
     try {
       const value: unknown = JSON.parse(await readFile(this.locationPath(id), 'utf8'));
@@ -120,12 +124,21 @@ export class TrackViewLibrary {
         throw new Error('Invalid saved view location.');
       }
       previous = { path: value.path, workspaceRoot: value.workspaceRoot };
+      if (
+        scope &&
+        previous.workspaceRoot !== scope.workspaceRoot &&
+        !this.isLibraryPath(previous.path) &&
+        !knownFiles?.some(
+          (row) => row.workspaceRoot === scope.workspaceRoot || row.workspaceRoot === null
+        )
+      )
+        return previous;
       await lstat(previous.path);
       return previous;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       const unique = new Map<string, string>();
-      const files = this.recordedFiles(id);
+      const files = knownFiles ? [...knownFiles] : this.recordedFiles(id);
       if (
         previous &&
         isPathInsideBoundary(resolve(previous.path), resolve(previous.workspaceRoot))
@@ -192,9 +205,10 @@ export class TrackViewLibrary {
 
   private async movedRevision(
     originalPath: string,
-    current: Awaited<ReturnType<typeof checkedDocument>>
+    current: Awaited<ReturnType<typeof checkedDocument>>,
+    records = this.recordedFiles(current.document.id)
   ): Promise<SavedTrackView | null> {
-    const stages = this.recordedFiles(current.document.id).filter(
+    const stages = records.filter(
       (row) =>
         basename(dirname(row.path)) === convertedDirectory &&
         isPathInsideBoundary(resolve(originalPath), resolve(row.workspaceRoot ?? this.root))
@@ -350,14 +364,23 @@ export class TrackViewLibrary {
     }
   }
 
-  private async readFile(id: string): Promise<SavedTrackView> {
+  private async readFile(
+    id: string,
+    listed?: {
+      location?: { path: string; workspaceRoot?: string };
+      document?: Awaited<ReturnType<typeof checkedDocument>>;
+      records?: RecordedViewFile[];
+    }
+  ): Promise<SavedTrackView> {
     const byPath = isAbsolute(id);
-    let location = byPath ? { path: id, workspaceRoot: dirname(id) } : await this.location(id);
+    let location =
+      listed?.location ??
+      (byPath ? { path: id, workspaceRoot: dirname(id) } : await this.location(id));
     const { path } = location;
     if (!path.endsWith(TRACK_VIEW_SUFFIX)) throw new Error('Invalid Track view file.');
     const inLibrary = this.isLibraryPath(path);
     if (inLibrary) await canonicalWorkspacePath({ workspaceRoot: this.root, path });
-    const original = await checkedDocument(path);
+    const original = listed?.document ?? (await checkedDocument(path));
     const { document } = original;
     if (!byPath && document.id !== id)
       throw new Error('Track view file identity does not match its library entry.');
@@ -365,7 +388,7 @@ export class TrackViewLibrary {
       ? join(dirname(dirname(path)), document.legacyOrigin.filename)
       : path;
     if (byPath) {
-      const known = await this.location(document.id).catch((error) => {
+      const known = await this.location(document.id, listed?.records).catch((error) => {
         if (error instanceof AmbiguousTrackViewIdentityError) throw error;
         return undefined;
       });
@@ -400,7 +423,7 @@ export class TrackViewLibrary {
       await canonicalWorkspacePath({ workspaceRoot: location.workspaceRoot, path });
     const active = await resolveTrackViewFile(path, original);
     if (!active.legacyPath && original.document.schema !== TRACK_VIEW_SCHEMA_V5) {
-      const moved = await this.movedRevision(path, original);
+      const moved = await this.movedRevision(path, original, listed?.records);
       if (moved) {
         if (byPath)
           await this.remember(document.id, {
@@ -483,19 +506,19 @@ export class TrackViewLibrary {
     return receipts;
   }
 
-  async list(): Promise<TrackViewList> {
+  async list(scope?: { workspaceRoot: string | null }): Promise<TrackViewList> {
     await mkdir(this.root, { recursive: true });
     const result: TrackViewList = { views: [], errors: [] };
     const names = (await readdir(this.root)).sort();
     const ids = new Map<string, string>();
+    const personal = new Map<string, Awaited<ReturnType<typeof checkedDocument>>>();
     const duplicate = new Set<string>();
     for (const name of names) {
       if (name.endsWith(TRACK_VIEW_SUFFIX)) {
         try {
-          const stat = await lstat(join(this.root, name));
-          if (!stat.isFile() || stat.size > 4 * 1024 * 1024)
-            throw new Error('Invalid Track view file.');
-          const document = parseTrackViewDocument(await readFile(join(this.root, name), 'utf8'));
+          const checked = await checkedDocument(join(this.root, name));
+          const { document } = checked;
+          personal.set(name, checked);
           const prior = ids.get(document.id);
           if (prior?.endsWith(TRACK_VIEW_SUFFIX)) {
             duplicate.add(document.id);
@@ -516,20 +539,55 @@ export class TrackViewLibrary {
       }
     }
     const files = this.recordedFiles();
+    const byId = new Map<string, RecordedViewFile[]>();
     for (const row of files) {
+      const records = byId.get(row.id);
+      if (records) records.push(row);
+      else byId.set(row.id, [row]);
       if (!ids.has(row.id) && basename(dirname(row.path)) !== convertedDirectory)
         ids.set(row.id, row.id);
     }
     for (const [id, name] of ids) {
+      const records = byId.get(id) ?? [];
       try {
         if (duplicate.has(id))
           throw new AmbiguousTrackViewIdentityError('This Track View has conflicting files.');
-        result.views.push(
-          await this.readFile(name.endsWith(TRACK_VIEW_SUFFIX) ? join(this.root, name) : id)
-        );
+        const captured = personal.get(name);
+        if (
+          scope &&
+          !captured &&
+          !name.endsWith('.location.json') &&
+          records.length &&
+          records.every(
+            (row) => row.workspaceRoot !== null && row.workspaceRoot !== scope.workspaceRoot
+          )
+        )
+          continue;
+        const location = captured ? undefined : await this.location(id, records, scope);
+        if (
+          scope &&
+          location &&
+          !this.isLibraryPath(location.path) &&
+          location.workspaceRoot !== scope.workspaceRoot
+        )
+          continue;
+        const view = await this.readFile(captured ? join(this.root, name) : id, {
+          document: captured,
+          location,
+          records,
+        });
+        if (!scope || !view.workspaceRoot || view.workspaceRoot === scope.workspaceRoot)
+          result.views.push(view);
       } catch (error) {
         try {
-          const receipts = await this.missingSessionReceipts(files, id);
+          const receipts = await this.missingSessionReceipts(
+            scope
+              ? records.filter(
+                  (row) => row.workspaceRoot === scope.workspaceRoot || row.workspaceRoot === null
+                )
+              : records,
+            id
+          );
           if (receipts.length) (result.retainedSessions ??= []).push(...receipts);
         } catch (reason) {
           result.errors.push({

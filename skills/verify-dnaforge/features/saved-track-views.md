@@ -15,3 +15,5 @@ Open a sequence in the desktop app and choose **Saved Track Views** in its right
 8. Save two layouts of the same prepared genome. Open both after a restart, compare their chromosome order and lengths, and verify that changing either layout preserves the other.
 
 Capture the original and new sidebar, record the removal and reopen interaction, and retain normalized view membership and digests with the receipt. Record unavailable inputs and any steps that could not be exercised.
+
+The native track-session journey generates its own forward and reverse AB1 files and checks their movement against a gapped reference and consensus. To repeat the check with the three-read fixture in an isolated desktop preview at base-call zoom, run `node apps/desktop/scripts/check-sanger-alignment-pan.mjs --cdp "$CDP" --view "$SAVED_VIEW_FILE" --out "$EVIDENCE_DIR"`. Use a group with forward and reverse AB1 reads and a consensus. The check pans through real rendered pixels and compares the horizontal displacement of the reference, consensus, peaks and base calls to within one pixel.

@@ -8,6 +8,7 @@ import { SequenceSavedTrackViews } from './SequenceSavedTrackViews';
 const f = vi.hoisted(() => ({
   list: vi.fn(),
   open: vi.fn(),
+  navigate: vi.fn(),
   edit: vi.fn(),
   loadHistory: vi.fn(async () => true),
   register: vi.fn(),
@@ -16,10 +17,10 @@ vi.mock('../../../db/workspace-catalog', () => ({
   resolveWorkspaceScope: async () => 'project-id',
 }));
 vi.mock('../track-view-library', () => ({
-  listSavedTrackViews: f.list,
+  listSidebarTrackViews: f.list,
   TRACK_VIEW_LIBRARY_CHANGED: 'views-changed',
 }));
-vi.mock('../open-track-view', () => ({ openTrackView: f.open }));
+vi.mock('../open-track-view', () => ({ beginTrackViewNavigation: f.navigate }));
 vi.mock('../saved-track-view-actions', () => ({ editSavedTrackView: f.edit }));
 vi.mock('../sequence-track-view', () => ({ saveCurrentSequenceTrackView: vi.fn() }));
 vi.mock('../../alignment-manager/public/recorded-alignment-details', () => ({
@@ -44,7 +45,10 @@ vi.mock('../../alignment-manager/public/select-alignment-query-files', () => ({
   selectAlignmentQueryFiles: vi.fn(),
 }));
 vi.mock('../track-view-control', () => ({ getTrackViewControl: vi.fn() }));
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  f.navigate.mockReturnValue(f.open);
+});
 afterEach(cleanup);
 
 function view(
@@ -103,7 +107,11 @@ it('opens associated views by path, keeps unrelated views out of the list and ma
   await act(async () => {
     fireEvent.click(open);
   });
-  expect(f.open).toHaveBeenCalledWith(active.path);
+  expect(f.navigate).toHaveBeenCalledWith('tab');
+  expect(f.open).toHaveBeenCalledWith(active.path, active.document.id);
+  expect(f.list).toHaveBeenCalledExactlyOnceWith('/p');
+  expect(screen.queryByRole('button', { name: /check.*(reference|sanger)/i })).toBeNull();
+  expect(screen.queryByRole('button', { name: /actions for/i })).toBeNull();
   expect(screen.queryByText('Unrelated')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
   expect(await screen.findByText('Archived comparison')).toBeVisible();
@@ -125,6 +133,7 @@ it('links an existing view to the active sequence without changing its reference
     />
   );
   await screen.findByText('No saved views for this sequence.');
+  expect(screen.queryByRole('button', { name: /Check Sanger reads/i })).toBeNull();
   expect(f.register).toHaveBeenCalledWith('current', '/p/ref.gb');
   expect(f.loadHistory).toHaveBeenCalledWith('current');
   fireEvent.click(screen.getByRole('button', { name: 'Link existing view' }));
@@ -156,6 +165,6 @@ it('opens associations for a directly indexed project file using its catalog ide
   await act(async () => {
     fireEvent.click(associated);
   });
-  expect(f.open).toHaveBeenCalledWith(existing.path);
+  expect(f.open).toHaveBeenCalledWith(existing.path, existing.document.id);
   expect(f.loadHistory).not.toHaveBeenCalled();
 });

@@ -17,18 +17,19 @@ import { buildAlignedChromatogramOptions } from '../tracks/aligned-chromatogram'
 import type { ChromatogramLaneOptions } from '../tracks/chromatogram-lane';
 
 type TraceRows = ReadonlyMap<string, ChromatogramLaneOptions>;
-const empty: TraceRows = new Map();
+type TraceResult = { rows: TraceRows; missing: string[] };
+const empty: TraceResult = { rows: new Map(), missing: [] };
 
 export function useAlignmentTraces(
   referencePath: string | null,
   reference: string,
   tracks: readonly VerificationTrack[]
-): TraceRows {
+): TraceResult {
   const [loaded, setLoaded] = useState<{
     tracks: readonly VerificationTrack[];
     referencePath: string;
     reference: string;
-    rows: TraceRows;
+    result: TraceResult;
   }>();
   useEffect(() => {
     let active = true;
@@ -124,11 +125,15 @@ export function useAlignmentTraces(
     void Promise.allSettled(sources.map(load)).then((results) => {
       if (!active) return;
       const rows = new Map<string, ChromatogramLaneOptions>();
-      for (const result of results) {
+      const missing: string[] = [];
+      results.forEach((result, i) => {
         if (result.status === 'fulfilled') rows.set(...result.value);
-        else console.warn('Could not load the aligned chromatogram.', result.reason);
-      }
-      setLoaded({ tracks, reference, referencePath, rows });
+        else {
+          missing.push(sources[i].label);
+          console.warn('Could not load the aligned chromatogram.', result.reason);
+        }
+      });
+      setLoaded({ tracks, reference, referencePath, result: { rows, missing } });
     });
     return () => {
       active = false;
@@ -137,6 +142,6 @@ export function useAlignmentTraces(
   return loaded?.tracks === tracks &&
     loaded.reference === reference &&
     loaded.referencePath === referencePath
-    ? loaded.rows
+    ? loaded.result
     : empty;
 }

@@ -4,13 +4,10 @@ import {
   useUnsavedSequenceTracks,
 } from '../unsaved-sequence-tracks';
 import { rawReadStack } from '../sequence-track-membership';
-import { attachReadToReference } from '../tracks/attach-read-to-reference';
+import { useSavedReadAttachments } from './use-saved-read-attachments';
 import { useAttachedReadsStore } from '../tracks/attached-reads-store';
 import { sequenceAlignmentRevision, sequenceTrackStack } from '../sequence-track-view';
-import {
-  isAbsoluteFilesystemPath,
-  resolveAlignmentQueryPath,
-} from '../../alignment-manager/utils/alignment-query-path';
+import { isAbsoluteFilesystemPath } from '../../alignment-manager/utils/alignment-query-path';
 import { useAlignmentTraces } from './use-alignment-traces';
 import type { VerificationTrack } from '../../alignment-manager/types';
 import { sequenceMetadataSession } from '../../entity-details/public/session';
@@ -443,7 +440,7 @@ export function SequenceTab({
     editTargetIndex,
     openToAnnotation: openToAnnotationUnchecked,
     clearEditTarget,
-  } = useDrawerState(sequenceDocumentId);
+  } = useDrawerState(sequenceDocumentId, tabId);
   const [metadataDirty, setMetadataDirty] = useState(false);
   const canLeaveMetadata = useCallback((): boolean => {
     if (activeDrawer !== 'metadata' || !managedDocument) return true;
@@ -1145,42 +1142,13 @@ export function SequenceTab({
       active = false;
     };
   }, [documentRef, pinnedReference, needsEvidence]);
-  const [missingAttachments, setMissingAttachments] = useState('');
-  useEffect(() => {
-    if (!sequenceView) return;
-    let active = true;
-    const owner = tabId;
-    const reads = useAttachedReadsStore.getState();
-    const attachments = sequenceView.attachments.filter(
-      (file) => reads.attachedBySequenceId[owner]?.every((read) => read.id !== file.id) ?? true
-    );
-    void Promise.allSettled(
-      attachments.map(async (file) => {
-        if (!isAbsoluteFilesystemPath(file.path) && !evidencePath)
-          throw new Error('The source package for this attached read is unavailable.');
-        const readPath = evidencePath
-          ? resolveAlignmentQueryPath(file.path, evidencePath)
-          : file.path;
-        const result = await attachReadToReference(owner, filePath, readPath, {
-          readIdOverride: file.id,
-          restoreOnly: true,
-        });
-        if (active) useAttachedReadsStore.getState().attach(owner, result.read);
-      })
-    ).then((results) => {
-      if (active)
-        setMissingAttachments(
-          results
-            .flatMap((result, i) =>
-              result.status === 'rejected' ? [attachments[i].path.split(/[\\/]/).pop()] : []
-            )
-            .join(', ')
-        );
-    });
-    return () => {
-      active = false;
-    };
-  }, [tabId, filePath, evidencePath, sequenceView?.attachments]);
+  const savedAttachments = useSavedReadAttachments(
+    tabId,
+    savedView?.document.id,
+    sequenceView?.attachments,
+    filePath,
+    evidencePath
+  );
   const savedSession = useVerificationStore((state) =>
     state.verificationState[sequenceDocumentId]?.sessions.find(
       (session) => session.id === savedAlignment?.sessionId
@@ -1245,11 +1213,12 @@ export function SequenceTab({
       activeSession ? sequenceAlignmentRevision(sequenceDocumentId, activeSession) : undefined,
     [sequenceDocumentId, activeSession]
   );
-  const waveformByRead = useAlignmentTraces(
+  const { rows: waveformByRead, missing: missingTraces } = useAlignmentTraces(
     evidencePath,
     sequence?.sequence ?? '',
     activeSession?.tracks ?? EMPTY_SESSION_READS
   );
+  const unavailableReads = [...savedAttachments.missing, ...missingTraces].join(', ');
   const alignmentProjection = useMemo(() => {
     if (!activeSession || !alignmentPanelOpen || !alignmentVisible) return null;
     const visibleIds = readStack
@@ -2746,8 +2715,9 @@ export function SequenceTab({
                           stack: readStack,
                           tabId,
                           axisRevision,
-                          warning: missingAttachments
-                            ? 'Could not reopen ' + missingAttachments
+                          attachments: savedAttachments.reads,
+                          warning: unavailableReads
+                            ? 'Could not reopen traces for ' + unavailableReads
                             : undefined,
                         }
                       : undefined

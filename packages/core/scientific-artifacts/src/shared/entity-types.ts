@@ -11,6 +11,7 @@ export const ENTITY_TYPE_ICON_KINDS = [
   'record',
   'structure',
   'genome',
+  'track-view',
   'chat',
   'folder',
   'text',
@@ -66,7 +67,7 @@ const registryTypes = {
     registrySeedLabel: 'Notebook entry',
     terms: ['page', 'pages'],
   }),
-  'track-view': entityType('Track view', 'Track views', 'genome'),
+  'track-view': entityType('Track view', 'Track views', 'track-view'),
   'molecular-document': entityType(
     'Molecular document',
     'Molecular documents',

@@ -52,7 +52,7 @@ describe('shared reference presentation', () => {
       expect(chip.textContent).toBe('Whole-genome pileup');
       fireEvent.mouseEnter(chip);
       expect(screen.getByRole('tooltip')).toHaveTextContent('Whole-genome pileup · File');
-      expect(chip.querySelector('[data-icon="genome-assembly"]')).toBeNull();
+      expect(chip.querySelector('[data-icon="saved-track-views"]')).toBeNull();
     }
   );
 
@@ -62,7 +62,7 @@ describe('shared reference presentation', () => {
     );
     const chip = screen.getByRole('link', { name: 'Whole-genome pileup, Track view' });
     expect(chip.textContent).toBe('Whole-genome pileup');
-    expect(chip.querySelector('[data-icon="genome-assembly"]')).not.toBeNull();
+    expect(chip.querySelector('[data-icon="saved-track-views"]')).not.toBeNull();
   });
 
   it.each([
@@ -90,7 +90,7 @@ describe('shared reference presentation', () => {
       render(<EntityReferenceChip entityType={entityType} label={label} detail={detail} />);
       const chip = screen.getByTestId('entity-reference-chip');
       expect(chip).toHaveAttribute('data-entity-type', entityType);
-      expect(chip.querySelector('[data-icon="genome-assembly"]')).toBeNull();
+      expect(chip.querySelector('[data-icon="saved-track-views"]')).toBeNull();
       expect(chip).toHaveAccessibleName(new RegExp(`, ${expected}$`));
     }
   );
@@ -108,7 +108,7 @@ describe('shared reference presentation', () => {
     render(<ReferenceChip reference={reference} onClick={open} inline />);
     const chip = screen.getByRole('link', { name: 'Whole-genome pileup, File' });
     expect(chip).toHaveAttribute('data-entity-type', 'file');
-    expect(chip.querySelector('[data-icon="genome-assembly"]')).toBeNull();
+    expect(chip.querySelector('[data-icon="saved-track-views"]')).toBeNull();
     fireEvent.click(chip);
     expect(open).toHaveBeenCalledWith(reference);
   });

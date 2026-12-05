@@ -210,9 +210,8 @@ export function SharedSequenceReadViewer({
   const colorOwnerId = comparison?.id ?? `${sequence.id}:alignment`;
   const comparisonColors =
     colorState.id === colorOwnerId ? colorState.colors : DEFAULT_COMPARISON_COLORS;
-  const attachedReads = useAttachedReadsStore(
-    (state) =>
-      state.attachedBySequenceId[readView?.saved ? readView.tabId : sequence.id] ?? EMPTY_READS
+  const attachedReads = useAttachedReadsStore((state) =>
+    readView?.saved ? readView.attachments ?? EMPTY_READS : state.attachedBySequenceId[sequence.id] ?? EMPTY_READS
   );
   const {
     scene: loadedScene,

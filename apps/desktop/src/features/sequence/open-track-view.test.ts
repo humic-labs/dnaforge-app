@@ -1,14 +1,19 @@
-import { describe, expect, expectTypeOf, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi, beforeEach } from 'vitest';
 import { validateTrackViewDocument, type SavedTrackView } from '../../shared/track-view';
 import { trackViewFixture } from '../../shared/track-view-fixture';
 import type { IndexedGenomeTabState } from '../../shared/indexed-genome';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
-  panels: {} as Record<string, { id: string; tabs: import('../canvas/types').Tab[] }>,
+  panels: {} as Record<
+    string,
+    { id: string; activeTabId?: string; tabs: import('../canvas/types').Tab[] }
+  >,
   focus: vi.fn(),
   activate: vi.fn(),
   retarget: vi.fn(),
+  inspect: vi.fn(),
+  unchanged: vi.fn(),
   listHosted: vi.fn(),
   installHosted: vi.fn(),
   openAssembly: vi.fn(),
@@ -23,6 +28,7 @@ vi.mock('../../platform', () => ({
 vi.mock('../canvas/store', () => ({
   useCanvasStore: {
     getState: () => ({
+      focusedPanelId: 'main',
       panels: mocks.panels,
       focusPanel: mocks.focus,
       setActiveTab: mocks.activate,
@@ -30,10 +36,19 @@ vi.mock('../canvas/store', () => ({
     }),
   },
 }));
+vi.mock('./track-view-control', () => ({
+  getTrackViewControl: () => ({ inspect: mocks.inspect }),
+  getTrackViewSession: () => ({ hasUnchangedInitialLayout: mocks.unchanged }),
+}));
 vi.mock('./openAssembly', () => ({ openAssembly: mocks.openAssembly }));
 vi.mock('./track-view-library', () => ({ projectSavedTrackView: async () => undefined }));
 vi.mock('./recover-scenario-track-view', () => ({ recoverScenarioTrackView: mocks.recover }));
-import { assertTrackViewReference, openTrackView, openSavedTrackView } from './open-track-view';
+import {
+  assertTrackViewReference,
+  beginTrackViewNavigation,
+  openTrackView,
+  openSavedTrackView,
+} from './open-track-view';
 
 function savedDocument() {
   const fixture = trackViewFixture();
@@ -244,5 +259,141 @@ describe('reopening a mounted saved layout', () => {
     } finally {
       delete mocks.panels.main;
     }
+  });
+});
+
+describe('sidebar Track View navigation', () => {
+  function setup() {
+    const template = savedDocument();
+    const reference = {
+      kind: 'catalog-sequence' as const,
+      entityId: template.reference.assemblyId,
+    };
+    const document = validateTrackViewDocument({
+      ...template,
+      sequenceView: {
+        reference,
+        presentation: {},
+        attachments: [],
+        layout: { version: 1, rows: [], tracks: {} },
+      },
+    });
+    const saved = {
+      document,
+      path: '/project/saved.json',
+      revision: 'b'.repeat(64),
+      resolvedReference: fileSource(reference.entityId),
+    };
+    const origin: import('../canvas/types').Tab = {
+      id: 'origin',
+      type: 'sequence',
+      sequenceDocument: reference,
+      entityId: reference.entityId,
+      label: 'Reference',
+    };
+    const other = { ...origin, id: 'other', entityId: 'another', trackView: saved, isDirty: true };
+    mocks.panels.main = { id: 'main', activeTabId: origin.id, tabs: [origin] };
+    mocks.panels.other = { id: 'other', activeTabId: other.id, tabs: [other] };
+    return { origin, other, saved };
+  }
+  afterEach(() => {
+    delete mocks.panels.main;
+    delete mocks.panels.other;
+  });
+  it('mounts the verified copy in the clicked tab even when another pane has that view with unsaved edits', async () => {
+    const { origin, other, saved } = setup();
+    mocks.read.mockResolvedValueOnce(saved);
+    await expect(beginTrackViewNavigation(origin.id)(saved.path)).resolves.toBe(origin.id);
+    expect(mocks.retarget).toHaveBeenCalledWith(
+      'main',
+      origin.id,
+      expect.anything(),
+      expect.objectContaining({ trackView: saved })
+    );
+    expect(other.isDirty).toBe(true);
+    expect(mocks.focus).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'uses the untouched indexed opening layout when leaving an unsaved reference (%s)',
+    async (unchanged) => {
+      const { origin, saved } = setup();
+      origin.isDirty = true;
+      origin.initialIndexedLayout = { sha256: 'a'.repeat(64) };
+      mocks.unchanged.mockReturnValue(unchanged);
+      mocks.read.mockResolvedValueOnce(saved);
+      const opened = beginTrackViewNavigation(origin.id)(saved.path, saved.document.id);
+      if (unchanged) await expect(opened).resolves.toBe(origin.id);
+      else await expect(opened).rejects.toThrow('Save or discard');
+    }
+  );
+  it.each(['identical', 'later edits', 'different copy'] as const)(
+    'permits replacing dirty indexed edits only when verified in the copy (%s)',
+    async (scenario) => {
+      const { origin } = setup();
+      const document = savedDocument();
+      const saved = {
+        document,
+        path: '/project/Copy.json',
+        revision: 'c'.repeat(64),
+        resolvedReference: preparedSource(),
+      };
+      origin.isDirty = true;
+      mocks.read.mockResolvedValueOnce(saved);
+      mocks.inspect.mockReturnValue({
+        document:
+          scenario === 'different copy'
+            ? {
+                ...document,
+                reference: { ...document.reference, assemblyId: 'different-reference' },
+              }
+            : document,
+        revision: scenario === 'later edits' ? 'edited' : 'copied',
+      });
+      mocks.openAssembly.mockImplementationOnce(async (_, options) =>
+        options.commitGuard() ? origin.id : null
+      );
+      const opening = beginTrackViewNavigation(origin.id)(saved.path, document.id, 'copied');
+      if (scenario === 'identical') await expect(opening).resolves.toBe(origin.id);
+      else {
+        await expect(opening).rejects.toThrow('while its copy was being saved');
+        expect(mocks.openAssembly).not.toHaveBeenCalled();
+      }
+    }
+  );
+  it('rejects a different saved document that replaced the listed file', async () => {
+    const { origin, saved } = setup();
+    mocks.read.mockResolvedValueOnce(saved);
+    await expect(beginTrackViewNavigation(origin.id)(saved.path, 'another-view')).rejects.toThrow(
+      'different saved view'
+    );
+    expect(mocks.retarget).not.toHaveBeenCalled();
+  });
+  it.each(['dirty', 'retargeted', 'inactive', 'closed'] as const)(
+    'preserves the tab if it becomes %s during native verification',
+    async (change) => {
+      const { origin, saved } = setup();
+      const read = Promise.withResolvers<typeof saved>();
+      mocks.read.mockReturnValueOnce(read.promise);
+      const opening = beginTrackViewNavigation(origin.id)(saved.path);
+      if (change === 'dirty') origin.isDirty = true;
+      if (change === 'retargeted') mocks.panels.main.tabs = [{ ...origin, entityId: 'new' }];
+      if (change === 'inactive') mocks.panels.main.activeTabId = 'another';
+      if (change === 'closed') mocks.panels.main.tabs = [];
+      read.resolve(saved);
+      await expect(opening).rejects.toThrow();
+      expect(mocks.retarget).not.toHaveBeenCalled();
+      expect(mocks.focus).not.toHaveBeenCalled();
+    }
+  );
+  it('allows only the latest selection to finish, even when an earlier native read resolves last', async () => {
+    const { origin, saved } = setup();
+    const read = Promise.withResolvers<typeof saved>();
+    mocks.read.mockReturnValueOnce(read.promise).mockResolvedValueOnce(saved);
+    const first = beginTrackViewNavigation(origin.id)(saved.path);
+    await beginTrackViewNavigation(origin.id)(saved.path);
+    read.resolve(saved);
+    await expect(first).rejects.toThrow('cancelled');
+    expect(mocks.retarget).toHaveBeenCalledTimes(1);
   });
 });

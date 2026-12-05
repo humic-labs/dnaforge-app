@@ -18,12 +18,8 @@ export function FileTypeIcon({
   molecule,
   context,
 }: FileTypeIconProps) {
-  const sourcePath = context?.path ?? path;
   const colorContext = {
-    kind:
-      category === 'genome' && sourcePath?.toLowerCase().endsWith('.dnaforge-track-view.json')
-        ? 'track-view'
-        : category,
+    kind: category,
     path,
     molecule,
     ...context,

@@ -1268,12 +1268,16 @@ export class PixiLinearRenderer {
 
   setTrackInstances(tracks: ReadonlyArray<Track>): void {
     const nextTracksById = new Map(tracks.map((track) => [track.id, track]));
-    for (const [id, container] of Array.from(this.trackContainers.entries())) {
-      const nextTrack = nextTracksById.get(id);
-      if (!nextTrack) {
-        this.unmountTrackContainer(id, container, { preserveData: false });
-      } else if (!nextTrack.visible) {
-        this.unmountTrackContainer(id, container, { preserveData: true });
+    for (const previous of this.trackInstances) {
+      const next = nextTracksById.get(previous.id);
+      const sameRenderer = next?.type === previous.type;
+      if (sameRenderer && next.visible) continue;
+      const container = this.trackContainers.get(previous.id);
+      if (container) {
+        this.unmountTrackContainer(previous.id, container, { preserveData: sameRenderer });
+      } else if (!sameRenderer) {
+        this.trackDataStore.delete(previous.id);
+        this.pileupAlternateColumnsByTrack.delete(previous.id);
       }
     }
     this.trackInstances = tracks;

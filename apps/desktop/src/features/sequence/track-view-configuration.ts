@@ -5,6 +5,8 @@ import type {
 } from '../../shared/indexed-genome';
 import { bbiAdmissionContentIdentity } from './bbi-admission-content-identity';
 
+export const initialIndexedLayoutCapture = { captureSession: crypto.randomUUID() };
+
 export type TrackViewConfiguration = Pick<
   TrackViewDocument,
   | 'reference'

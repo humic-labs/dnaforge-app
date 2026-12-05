@@ -30,7 +30,7 @@ vi.mock('../tracks/retained-linear-nucleotide-layer', () => ({
 
 describe('Sanger call geometry', () => {
   it('draws the called sequence and only interior gap hyphens across a circular origin', () => {
-    const layer = new SangerCallLayer({} as Renderer);
+    const layer = new SangerCallLayer({} as Renderer, new Float32Array(4));
     const data: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {
       kind: 'sanger',
       label: 'read',

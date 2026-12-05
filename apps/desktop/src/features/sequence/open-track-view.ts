@@ -9,7 +9,9 @@ import { withUserMessage } from '@waypoint/user-messages';
 import type { IndexedGenomeReferenceState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
 import { presentDocument } from '../canvas/present-document';
+import { isTabDirty } from '../canvas/artifact-document-lifecycle';
 import { useCanvasStore } from '../canvas/store';
+import { trackViewMatchesSavedConfiguration } from './track-view-configuration';
 import { platform } from '../../platform';
 import { openAssembly } from './openAssembly';
 import { projectSavedTrackView } from './track-view-library';
@@ -27,6 +29,8 @@ interface OpenTrackViewOptions {
   placement?: OpenStrategy;
   intoTabId?: string;
   commitGuard?: () => boolean;
+  replacingView?: boolean;
+  expectedDocumentId?: string;
 }
 
 function assertCurrentRequest(options: OpenTrackViewOptions): void {
@@ -94,13 +98,85 @@ export function assertTrackViewReference(
   }
 }
 
+const navigationRequests = new Map<string, symbol>();
+
+async function readSelectedTrackView(path: string, expectedDocumentId?: string) {
+  const saved = requireResolvedTrackView(await platform().trackViews.read(path));
+  if (expectedDocumentId && expectedDocumentId !== saved.document.id)
+    throw new Error('A different saved view now occupies this path. Refresh Saved Track Views.');
+  return saved;
+}
+
+export function beginTrackViewNavigation(tabId: string) {
+  const request = Symbol();
+  const currentTab = () => {
+    const state = useCanvasStore.getState();
+    const panel = state.panels[state.focusedPanelId];
+    return panel?.activeTabId === tabId ? panel.tabs.find((tab) => tab.id === tabId) : undefined;
+  };
+  const origin = currentTab();
+  if (origin?.type !== 'sequence') throw new Error('The sequence tab is no longer active.');
+  navigationRequests.set(tabId, request);
+  let canReplaceDirtyLayout: (() => boolean) | undefined;
+  const guard = () => {
+    const tab = currentTab();
+    if (
+      navigationRequests.get(tabId) !== request ||
+      !tab ||
+      tab.entityId !== origin.entityId ||
+      tab.trackView?.revision !== origin.trackView?.revision ||
+      tab.trackView?.path !== origin.trackView?.path
+    )
+      return false;
+    if ((tab.isDirty || isTabDirty(tab)) && !canReplaceDirtyLayout?.())
+      throw new Error('Save or discard your edits before switching track views.');
+    return true;
+  };
+  return async (path: string, expectedDocumentId?: string, copiedFromRevision?: string) => {
+    try {
+      const saved = await readSelectedTrackView(path, expectedDocumentId);
+      if (!origin.trackView && origin.initialIndexedLayout) {
+        const { getTrackViewSession } = await import('./track-view-control');
+        const session = getTrackViewSession(tabId);
+        canReplaceDirtyLayout = () => session?.hasUnchangedInitialLayout() ?? false;
+      }
+      if (copiedFromRevision) {
+        const { getTrackViewControl } = await import('./track-view-control');
+        const control = getTrackViewControl(tabId);
+        const captured = control?.inspect();
+        if (
+          !captured ||
+          saved.document.sequenceView ||
+          captured.revision !== copiedFromRevision ||
+          !trackViewMatchesSavedConfiguration(
+            captured.document,
+            indexedPresentation(saved.document)
+          )
+        )
+          throw new Error(
+            'The view changed while its copy was being saved. Your edits are still open.'
+          );
+        canReplaceDirtyLayout = () => control?.inspect().revision === copiedFromRevision;
+      }
+      return await openSavedTrackView(saved, {
+        intoTabId: tabId,
+        commitGuard: guard,
+        replacingView: true,
+      });
+    } finally {
+      if (navigationRequests.get(tabId) === request) navigationRequests.delete(tabId);
+    }
+  };
+}
+
 export async function openTrackView(
   id: string,
   options: OpenTrackViewOptions = {}
 ): Promise<string> {
   assertCurrentRequest(options);
-  const saved = requireResolvedTrackView(await platform().trackViews.read(id));
+  const saved = await readSelectedTrackView(id, options.expectedDocumentId);
   assertCurrentRequest(options);
+  if (options.intoTabId) return openSavedTrackView(saved, options);
   const mounted = Object.entries(useCanvasStore.getState().panels)
     .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
     .find(
@@ -284,6 +360,7 @@ async function mountResolvedTrackView(
     intoTabId: options.intoTabId,
     commitGuard: () => !options.signal?.aborted && options.commitGuard?.() !== false,
     savedView: saved,
+    replacingView: options.replacingView,
     viewEntity: { id: savedSequenceViewTabId(saved), name: document.name },
     initialAnnotationMapperPolicy: document.annotation.policy,
     validateReference: (state) => assertTrackViewReference(document, state),
@@ -316,12 +393,6 @@ async function mountResolvedTrackView(
       new Error('The reference could not be opened.'),
       'notice.the-reference-could-not-be-opened'
     );
-  for (const [panelId, panel] of Object.entries(useCanvasStore.getState().panels)) {
-    if (panel.tabs.some((tab) => tab.id === tabId)) {
-      useCanvasStore.getState().updateTab(panelId, tabId, { trackView: saved, isDirty: false });
-      break;
-    }
-  }
   await projectSavedTrackView(saved).catch(() => undefined);
   return tabId;
 }

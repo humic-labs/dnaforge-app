@@ -104,10 +104,7 @@ const FileIcon = ({ entry }: { entry: FileEntry }) => {
     <FileTypeIcon
       category={category}
       className="w-4 h-4 flex-shrink-0"
-      context={{
-        ...context,
-        ...(category === 'genome' ? { kind: 'track-view' } : {}),
-      }}
+      context={context}
     />
   );
 };

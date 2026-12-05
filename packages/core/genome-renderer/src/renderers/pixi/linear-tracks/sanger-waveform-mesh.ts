@@ -13,6 +13,7 @@ import {
   bpCoordinateChunk,
   bpCoordinateDelta,
 } from '../overview/bp-coordinate-packing';
+import { readColumnProjection } from './sequence-read-camera';
 import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
 import type { SequenceReadTrackData } from './sequence-read-track-renderer';
 import type { TrackPaintArgs } from './types';
@@ -31,17 +32,16 @@ attribute float aChannel;
 uniform mat3 uProjectionMatrix;
 uniform mat3 uWorldTransformMatrix;
 uniform mat3 uTransformMatrix;
-uniform vec4 uCamera;
+${readColumnProjection}
 uniform vec4 uSignal;
 uniform float uDark;
 uniform float uPixel;
 varying vec3 vLine;
 varying vec3 vColor;
 void main() {
-  float bp = (aRange.x-uCamera.x)*${BP_COORDINATE_CHUNK_SIZE}.0 + (aRange.y-uCamera.y);
   vec2 y = uSignal.x + uSignal.y * (1.0-clamp(aSignal*uSignal.z,0.0,1.0));
-  vec2 first = vec2(bp*uCamera.z+uCamera.w, y.x);
-  vec2 delta = vec2(aRange.z*uCamera.z, y.y-y.x);
+  vec2 first = vec2(readColumnX(aRange.xy), y.x);
+  vec2 delta = vec2(aRange.z*uCamera.x, y.y-y.x);
   float lengthPx = length(delta);
   vec2 tangent = delta/max(lengthPx,0.000001);
   float extent = uSignal.w+uPixel*0.5;
@@ -210,7 +210,6 @@ export class SangerWaveformMesh {
   private active?: Level;
   private drawnSegments = 0;
   private readonly shader: Shader;
-  private readonly camera = new Float32Array(4);
   private readonly signal = new Float32Array(4);
   private vertices = new Float32Array(0);
   private ranges: { start: number; end: number }[] = [];
@@ -221,12 +220,12 @@ export class SangerWaveformMesh {
   private traceHeight = 0;
   private gain = 1;
 
-  constructor() {
+  constructor(camera: Float32Array) {
     this.shader = new Shader({
       glProgram: GlProgram.from({ name: 'sanger-waveform', vertex, fragment }),
       resources: {
         waveform: {
-          uCamera: { value: this.camera, type: 'vec4<f32>' },
+          uCamera: { value: camera, type: 'vec4<f32>' },
           uSignal: { value: this.signal, type: 'vec4<f32>' },
           uDark: { value: 0, type: 'f32' },
           uPixel: { value: 1, type: 'f32' },
@@ -341,12 +340,7 @@ export class SangerWaveformMesh {
     }
     this.source = data;
     this.present(args);
-    const origin = args.viewportBpRange.start;
     const scale = args.pathMapper.pixelsPerBp;
-    this.camera[0] = bpCoordinateChunk(origin);
-    this.camera[1] = bpCoordinateDelta(origin);
-    this.camera[2] = scale;
-    this.camera[3] = args.pathMapper.bpLeftX(origin);
     this.traceTop = this.signal[0] = traceTop;
     this.traceHeight = this.signal[1] = traceHeight;
     this.gain = this.signal[2] = data.gain ?? 1;

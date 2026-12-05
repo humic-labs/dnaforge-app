@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { executeCloneCheck, cloneCheckResultSchema } from './check-clone-result';
+import { openSessionTrackView } from './session-track-view';
 import type { VerificationSession } from './types';
 
 const f = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const f = vi.hoisted(() => ({
 }));
 vi.mock('../sequence/sequence-document-repository', () => ({}));
 vi.mock('../../db/workspace-catalog', () => ({
+  getCurrentSequenceFileForDocumentId: async () => null,
   resolveWorkspaceScope: async () => 'project',
   getCatalogEntityForWorkspaceRoot: async (id: string) => ({ id }),
   getCatalogEntityForFilePath: async (path: string) => ({
@@ -132,6 +134,27 @@ describe('clone-check results', () => {
     expect(f.align.mock.calls[0].at(-1)).toMatchObject({ preserveSourceFiles: true });
     expect(f.save).toHaveBeenCalledTimes(1);
     expect(f.open).toHaveBeenCalledTimes(2);
+  });
+  it('opens new and existing recorded sessions in the sidebar-selected tab', async () => {
+    const checked = await executeCloneCheck(input);
+    const session = f.sessions.get(checked.sessionId)!;
+    const openView = vi.fn(async () => 'drawer-tab');
+    f.saved.clear();
+    const request = {
+      reference: { kind: 'catalog-sequence' as const, entityId: 'reference' },
+      referencePath: input.referencePath,
+      workspaceRoot: '/p',
+      session,
+      openView,
+    };
+    const created = await openSessionTrackView(request);
+    const reopened = await openSessionTrackView(request);
+    expect(created.view.tabId).toBe('drawer-tab');
+    expect(reopened.view).toEqual(created.view);
+    expect(openView.mock.calls).toEqual([
+      [created.view.path, created.view.documentId],
+      [created.view.path, created.view.documentId],
+    ]);
   });
   it('waits for an already admitted alignment to finish before opening its saved view', async () => {
     const complete = f.align.getMockImplementation()!;

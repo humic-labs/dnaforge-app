@@ -12,9 +12,10 @@ import {
 import { sequenceReadBaseAt } from '@waypoint/sequence-utils';
 import {
   bpCoordinateChunk,
-  bpCoordinateDelta,
   BP_COORDINATE_CHUNK_SIZE,
+  bpCoordinateDelta,
 } from '../overview/bp-coordinate-packing';
+import { readColumnProjection } from './sequence-read-camera';
 import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
 import {
   createLinearNucleotideGlyphAtlas,
@@ -61,7 +62,8 @@ attribute vec4 aGlyph;
 attribute vec4 aUv;
 attribute float aTint;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
-uniform vec4 uCamera, uMetrics;
+${readColumnProjection}
+uniform vec4 uMetrics;
 uniform vec4 uStyle;
 varying vec4 vColor;
 varying vec2 vUv;
@@ -70,8 +72,7 @@ varying vec2 vUvRange;
 varying float vLetter;
 void main() {
   float scale = uCamera.x;
-  float rel = (aCall.x-uCamera.z)*${BP_COORDINATE_CHUNK_SIZE}.0 + (aCall.y-uCamera.w);
-  float x = uCamera.y + rel * scale;
+  float x = readColumnX(aCall.xy);
   float kind = aCall.z;
   float value = aCall.w;
   float fontScale = uStyle.x;
@@ -199,7 +200,6 @@ export class SangerCallLayer {
   private readonly geometry: Geometry;
   private readonly shader: Shader;
   private readonly mesh: Mesh<Geometry, Shader>;
-  private readonly camera = new Float32Array(4);
   private readonly layout = new Float32Array(4);
   private readonly style = new Float32Array(4);
   private last?: Read;
@@ -208,7 +208,7 @@ export class SangerCallLayer {
   private columnsByKind: number[][] = [];
   private offsets: number[] = [];
   private builds = 0;
-  constructor(private readonly renderer: Renderer) {
+  constructor(private readonly renderer: Renderer, camera: Float32Array) {
     let shared = atlases.get(renderer);
     if (!shared) {
       shared = { atlas: createLinearNucleotideGlyphAtlas(renderer, true), refs: 0 };
@@ -244,7 +244,7 @@ export class SangerCallLayer {
       resources: {
         uGlyphAtlas: this.atlas.source,
         callUniforms: {
-          uCamera: { value: this.camera, type: 'vec4<f32>' },
+          uCamera: { value: camera, type: 'vec4<f32>' },
           uMetrics: { value: this.layout, type: 'vec4<f32>' },
           uStyle: { value: this.style, type: 'vec4<f32>' },
         },
@@ -269,13 +269,6 @@ export class SangerCallLayer {
     )
       this.rebuild(data);
     this.last = data;
-    const origin = Math.floor(args.viewportBpRange.start);
-    this.camera.set([
-      args.pathMapper.pixelsPerBp,
-      args.pathMapper.bpLeftX(origin),
-      bpCoordinateChunk(origin),
-      bpCoordinateDelta(origin),
-    ]);
     this.layout.set([metrics.traceTop, metrics.baseline, metrics.lettersTop, metrics.letterHeight]);
     this.style.set([
       args.pathMapper.sequenceFontSize / this.atlas.glyphGeometryFontSizePx,

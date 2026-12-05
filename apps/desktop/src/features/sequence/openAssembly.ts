@@ -41,6 +41,7 @@ import {
 import { INDEXED_ANNOTATION_COLOR_BASIS_THEME } from '@waypoint/genome-renderer/pure';
 
 import { requireResolvedTrackView, type ResolvedSavedTrackView } from '../../shared/track-view';
+import { initialIndexedLayoutCapture } from './track-view-configuration';
 import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 
 export interface OpenAssemblyOptions {
@@ -55,6 +56,7 @@ export interface OpenAssemblyOptions {
   onProgress?: (progress: OpenAssemblyProgress) => void;
   refreshExistingTabOnly?: boolean;
   commitGuard?: () => boolean;
+  replacingView?: boolean;
   restoreView?: OpenAssemblyViewRestore;
 }
 
@@ -359,7 +361,9 @@ function mountOpenAssemblyTab(args: {
   if (args.options.intoTabId && !currentExistingTab) return null;
   const previousIdentity = currentExistingTab?.indexedGenome?.assemblyReferenceIdentity;
   const nextIdentity = args.indexedGenome.assemblyReferenceIdentity;
-  if (previousIdentity && nextIdentity) {
+  const switchingSavedViews =
+    args.options.replacingView && args.options.savedView && args.options.validateReference;
+  if (!switchingSavedViews && previousIdentity && nextIdentity) {
     const compatibility = referenceViewCompatibility(previousIdentity, nextIdentity);
     if (!compatibility.compatible) {
       throw new Error(
@@ -413,9 +417,17 @@ function mountOpenAssemblyTab(args: {
           : args.initialAnnotationMapperPolicy;
       const updates: import('../canvas/types').TabUpdates = {
         indexedViewInstanceId: assemblyEntityId,
+        ...(presentation?.status === 'presented' &&
+          presentation.disposition === 'created' &&
+          !args.options.savedView &&
+          !args.options.restoreView &&
+          !args.options.viewEntity && {
+            initialIndexedLayout: initialIndexedLayoutCapture,
+          }),
         openingTrackViewPath: undefined,
         ...(args.options.savedView && {
           trackView: args.options.savedView,
+          isDirty: false,
           indexedReferenceRebind,
         }),
         loadStatus: 'indexed-pending',

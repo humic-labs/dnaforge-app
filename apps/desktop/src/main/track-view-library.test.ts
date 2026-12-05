@@ -269,6 +269,9 @@ describe('Track view file authority', () => {
     expect(result.views).toHaveLength(0);
     const {id}=retained.db.prepare('SELECT id FROM workspaces WHERE path=?').get(project) as {id:number};
     expect(hasRetainedSessionView(result,'ws'+id,'reference','run')).toBe(true);
+    const scoped = await library.list({workspaceRoot:project});
+    expect(scoped.retainedSessions).toEqual(result.retainedSessions);
+    expect((await library.list({workspaceRoot:null})).retainedSessions).toBeUndefined();
   });
   it('uses the enrolled project identity to reopen after the whole project moves',async()=>{
     const root=await mkdtemp(join(tmpdir(),'track-view-project-move-'));
@@ -353,6 +356,27 @@ describe('Track view file authority', () => {
     expect(partial.errors).toHaveLength(1);
     expect(await readFile(expected[1].path, 'utf8')).toContain('Research view 1');
   });
+  it('lists fresh personal and selected project views without opening broken files in other projects',async()=>{
+    const root = await mkdtemp(join(tmpdir(),'track-view-scoped-list-'));
+    roots.push(root);
+    const library = new TrackViewLibrary(join(root,'library'),store);
+    const project = join(root,'selected'), other = join(root,'unrelated');
+    await Promise.all([mkdir(project),mkdir(other)]);
+    const create = (workspaceRoot:string,id:string) => library.save({
+      document:trackViewFixture(id),expectedRevision:null,destination:{workspaceRoot,path:join(workspaceRoot,'view.dnaforge-track-view.json')},
+    });
+    const selected = await create(project,'track-view-selected');
+    const foreign = await create(other,'track-view-unrelated');
+    const personal = await library.save({document:trackViewFixture('track-view-personal'),expectedRevision:null});
+    await writeFile(foreign.path,'invalid json');
+    await writeFile(selected.path,JSON.stringify({...selected.document,name:'Changed on disk'}));
+    const result = await library.list({workspaceRoot:project});
+    expect(result.errors).toEqual([]);
+    expect(result.views.map(s=>s.document.name).sort()).toEqual(['Changed on disk',personal.document.name].sort());
+    expect((await library.list({workspaceRoot:null})).views.map(s=>s.document.id)).toEqual([personal.document.id]);
+    expect((await library.list()).errors).toHaveLength(1);
+  });
+
   it('lists a named file in the default folder exactly once and opens a file by path', async () => {
     const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
     roots.push(root);

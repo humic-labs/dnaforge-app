@@ -52,6 +52,19 @@ describe('FileContextMenu', () => {
     onRemoveFromWorkspace: vi.fn(),
   };
 
+  it('runs a Sanger check from the selected project file', () => {
+    const action = vi.fn();
+    render(
+      <FileContextMenu
+        {...defaultProps}
+        displayName="read.ab1"
+        sangerCheck={{ label: 'Check against reference…', action }}
+      />
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Check against reference…' }));
+    expect(action).toHaveBeenCalledOnce();
+  });
+
   describe('visibility and positioning', () => {
     it('renders at the specified position', () => {
       const rect = vi

@@ -99,7 +99,7 @@ describe('saved Track View references', () => {
     await waitFor(() => expect(chip).not.toHaveAttribute('aria-busy'));
     expect(resolveProjectResourceReference).toHaveBeenCalledWith(workspaceHref);
     expect(chip).toHaveAttribute('data-entity-type', 'track-view');
-    expect(chip.querySelector('[data-icon="genome-assembly"]')).not.toBeNull();
+    expect(chip.querySelector('[data-icon="saved-track-views"]')).not.toBeNull();
     expect(chip).toHaveAccessibleName('Saved pileup reference, Track view');
     fireEvent.click(chip);
     expect(open).toHaveBeenCalledWith(reference);
@@ -119,7 +119,7 @@ describe('saved Track View references', () => {
     const chip = screen.getByTestId('entity-reference-chip');
     await waitFor(() => expect(chip).toHaveAttribute('data-entity-type', 'track-view'));
     expect(chip).not.toHaveAttribute('aria-busy');
-    expect(chip.querySelector('[data-icon="genome-assembly"]')).not.toBeNull();
+    expect(chip.querySelector('[data-icon="saved-track-views"]')).not.toBeNull();
     expect(chip).toHaveAccessibleName('Whole-genome pileup, Track view');
   });
 
@@ -133,7 +133,7 @@ describe('saved Track View references', () => {
     const chip = screen.getByTestId(`ref-chip-${reference.id}`);
     await waitFor(() => expect(chip).not.toHaveAttribute('aria-busy'));
     expect(chip).toHaveAttribute('data-entity-type', 'file');
-    expect(chip.querySelector('[data-icon="genome-assembly"]')).toBeNull();
+    expect(chip.querySelector('[data-icon="saved-track-views"]')).toBeNull();
     expect(chip).toHaveAccessibleName('Saved pileup reference, File');
   });
 

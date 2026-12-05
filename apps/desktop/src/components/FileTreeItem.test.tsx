@@ -312,12 +312,12 @@ describe('FileTreeItem icon ', () => {
     expect(container.querySelector('svg[data-file-type-icon="code"]')).toBeInTheDocument();
   });
 
-  it('shows a saved genome view with its plain name and reference genome icon', () => {
+  it('shows a saved track view with its plain name and saved-view icon', () => {
     const { container, getByText } = renderItem(
       makeEntry('My locus.dnaforge-track-view.json', 'json')
     );
     expect(getByText('My locus')).toBeInTheDocument();
-    expect(container.querySelector('svg[data-icon="genome-assembly"]')).toBeInTheDocument();
+    expect(container.querySelector('svg[data-icon="saved-track-views"]')).toBeInTheDocument();
   });
 
   it('shows the spreadsheet glyph for .csv', () => {

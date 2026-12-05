@@ -1133,6 +1133,30 @@ function pinchedChromosomePath(cy: number, xc: number): string {
   ].join(' ');
 }
 
+export function SavedTrackViewsIcon({ size, colorFamily, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      data-icon="saved-track-views"
+      data-entity-color-family={colorFamily}
+    >
+      <path d="M3 6h18M3 12h18M3 18h18" />
+      <rect x="5" y="4.3" width="5" height="3.4" rx="1" />
+      <rect x="12" y="10.3" width="7" height="3.4" rx="1" />
+      <rect x="7" y="16.3" width="6" height="3.4" rx="1" />
+    </svg>
+  );
+}
+
 export function GenomeAssemblyIcon({
   colorFamily,
   size,
