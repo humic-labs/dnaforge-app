@@ -1136,7 +1136,10 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     }
   });
 
-  it('dispatches all five required remote HTTP reads on a jump whose pan lead overlaps the current collar', async () => {
+  it.each([
+    { name: 'dispatches all five required remote HTTP reads before pan lookahead', entersLead: false },
+    { name: 'dispatches the queued pan-lead read when the camera enters its tile', entersLead: true },
+  ])('$name', async ({ entersLead }) => {
     const started: Array<{
       level: number;
       index: number;
@@ -1204,6 +1207,18 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       expect(queue?.active.every((entry) => entry.purpose === 'current')).toBe(true);
       expect(queue?.queued.some((entry) => entry.purpose === 'pan-lead')).toBe(true);
       expect(queue?.queued.some((entry) => entry.level > 0)).toBe(true);
+      if (entersLead) {
+        const lead = queue.queued.find(
+          (entry) => entry.kind === 'alignment' && entry.level === 0 && entry.purpose === 'pan-lead'
+        )!;
+        expect(lead).toBeDefined();
+        const start = lead.tileIndex * tileSpanBp(lead.level);
+        driver.presentViewport({ start: start + 1, end: start + tileSpanBp(lead.level) - 1 }, 2204);
+        await flushMicrotasks();
+        expect(started).toHaveLength(6);
+        expect(started.at(-1)).toMatchObject({ level: lead.level, index: lead.tileIndex });
+        return;
+      }
       for (const item of started.filter(({ index }) => index !== 1_904_596))
         item.result.resolve(response(item.level, item.index));
       await flushFeedCycle();
