@@ -54,9 +54,8 @@ async function driveProducer(mode, directory) {
       }),
     },
     runPileupPerformanceJourney: async () => ({}),
-    classifyPileupPerformance: () => ({ status: mode === 'failure' ? 'fail' : 'pass' }),
-    pileupTimingWaivedForTree: () => false,
-    sourceCheckPileupBlockers: () => [],
+    classifyPileupPerformance: () => ({ status: mode === 'success' ? 'pass' : 'fail' }),
+    sourceCheckPileupBlockers: () => (mode === 'failure' ? ['journey'] : []),
   };
   globalThis.fetch = async (url) => {
     if (url === 'http://127.0.0.1:9222/json/list')
@@ -86,7 +85,7 @@ async function driveProducer(mode, directory) {
     './lib/pileup-performance-journey.mjs':
       'export const { runPileupPerformanceJourney } = globalThis.fixtureModules;',
     './lib/pileup-performance.mjs':
-      'export const { classifyPileupPerformance, pileupTimingWaivedForTree, sourceCheckPileupBlockers } = globalThis.fixtureModules;',
+      'export const { classifyPileupPerformance, sourceCheckPileupBlockers } = globalThis.fixtureModules;',
     './lib/pileup-native-trace.mjs': 'export const createPileupNativeTrace = null;',
     './dev-single-instance-guard.cjs': 'export default {};',
   };
@@ -154,7 +153,7 @@ if (fixture === '--producer-fixture') {
   process.exitCode = child.status === 0 ? 0 : 1;
 } else {
   for (const path of ['direct', 'inherited stdio']) {
-    for (const mode of ['success', 'failure']) {
+    for (const mode of ['success', 'failure', 'timing-only']) {
       test(path + ' preserves the producer ' + mode + ' record behind queued output', async (t) => {
         const directory = mkdtempSync(join(tmpdir(), 'run-from-source-output-'));
         t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -180,7 +179,7 @@ if (fixture === '--producer-fixture') {
           window: startup.state,
           title: startup.title,
           sidecarHealthStatus: 200,
-          pileupPerformanceStatus: failed ? 'fail' : 'pass',
+          pileupPerformanceStatus: mode === 'success' ? 'pass' : 'fail',
           evidenceDirectory: join(directory, 'evidence'),
         });
       });

@@ -18,24 +18,38 @@ interface ManagedWorkspaceLifecycleRow {
   path: string;
 }
 
+export interface ManagedWorkspaceLifecycleOptions {
+  withCleanPaths?: <T>(paths: readonly string[], operation: () => Promise<T>) => Promise<T>;
+}
+
 export async function transitionManagedWorkspaceLifecycle(
   db: Database.Database,
   request: ManagedWorkspaceLifecycleRequest,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  options: ManagedWorkspaceLifecycleOptions = {}
 ): Promise<ManagedWorkspaceLifecycleResult> {
   const row = selectManagedWorkspace(db, request);
   if (!row) return { changed: 0 };
 
   const releaseMutation = await acquireWorkspaceSyncMutationLease(row.path);
   try {
-    await assertWorkspaceMigrationActionsSettled(row.path);
-    const trash = request.action === 'trash-by-path';
-    if (trash) await assertProjectTrashAllowed(db, row.id, row.path);
-    const result = db.transaction(() => {
-      if (trash) assertProjectHasNoSavedOwners(db, row.id, row.path);
-      return applyTransition(db, row, request, nowMs);
-    }).immediate();
-    return { changed: result.changes };
+    const run = async (): Promise<ManagedWorkspaceLifecycleResult> => {
+      await assertWorkspaceMigrationActionsSettled(row.path);
+      const trash = request.action === 'trash-by-path';
+      if (trash) await assertProjectTrashAllowed(db, row.id, row.path);
+      const result = db.transaction(() => {
+        if (trash) assertProjectHasNoSavedOwners(db, row.id, row.path);
+        return applyTransition(db, row, request, nowMs);
+      }).immediate();
+      return { changed: result.changes };
+    };
+    if (
+      options.withCleanPaths &&
+      (request.action.startsWith('archive-') || request.action.startsWith('trash-'))
+    ) {
+      return await options.withCleanPaths([row.path], run);
+    }
+    return await run();
   } finally {
     releaseMutation();
   }

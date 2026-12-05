@@ -558,27 +558,18 @@ export function registerWorkspaceGitHandlers(): void {
         .prepare('SELECT path FROM workspaces WHERE repo_uuid = ? AND trashed_at IS NOT NULL')
         .get(request.repoUuid) as { path: string } | undefined;
       if (!row) return { purged: false };
-      return nativeDocuments.fileDocuments.withCleanPaths([row.path], () =>
-        withSafeWritablePath(dirname(row.path), async () => ({
-          purged: await purgeTrashedWorkspaceByUuid(db, managedRootDir(), request.repoUuid),
-        }))
-      );
+      return withSafeWritablePath(dirname(row.path), async () => ({
+        purged: await purgeTrashedWorkspaceByUuid(db, managedRootDir(), request.repoUuid, {
+          withCleanPaths: (paths, operation) =>
+            nativeDocuments.fileDocuments.withCleanPaths(paths, operation),
+        }),
+      }));
     },
-    transitionLifecycle: async (_event, request: ManagedWorkspaceLifecycleRequest) => {
-      const db = getDb();
-      if (request.action.startsWith('archive-') || request.action.startsWith('trash-')) {
-        const row = (
-          'repoPath' in request
-            ? db.prepare('SELECT path FROM workspaces WHERE path=?').get(request.repoPath)
-            : db.prepare('SELECT path FROM workspaces WHERE repo_uuid=?').get(request.repoUuid)
-        ) as { path: string } | undefined;
-        if (row)
-          return nativeDocuments.fileDocuments.withCleanPaths([row.path], () =>
-            transitionManagedWorkspaceLifecycle(db, request)
-          );
-      }
-      return transitionManagedWorkspaceLifecycle(db, request);
-    },
+    transitionLifecycle: async (_event, request: ManagedWorkspaceLifecycleRequest) =>
+      transitionManagedWorkspaceLifecycle(getDb(), request, undefined, {
+        withCleanPaths: (paths, operation) =>
+          nativeDocuments.fileDocuments.withCleanPaths(paths, operation),
+      }),
     rename: async (_event, request: ManagedWorkspaceRenameRequest) =>
       renameManagedWorkspace(getDb(), request),
   });
