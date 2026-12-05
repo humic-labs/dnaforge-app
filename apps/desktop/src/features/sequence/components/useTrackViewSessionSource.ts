@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { Tab } from '../../canvas/types';
 import { getTrackViewSession } from '../track-view-control';
 import type { TrackViewSource } from '../track-view-session';
@@ -10,6 +10,9 @@ export function useTrackViewSessionSource(tab: Tab, source: TrackViewSource) {
   useLaneContractStore((state) => state.lanesByOwnerId[tab.id]);
   useLayoutEffect(() => {
     session?.attachSource(token, source);
+  });
+  useEffect(() => {
+    session?.announceSource(token);
   });
   useLayoutEffect(() => () => session?.detachSource(token), [session, token]);
   return session;

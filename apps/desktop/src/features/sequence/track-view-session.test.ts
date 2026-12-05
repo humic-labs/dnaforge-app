@@ -173,6 +173,31 @@ describe('Track view command settlement', () => {
     expect(owner.inspect().document.viewport).toEqual(edited.viewport);
     expect(owner.inspect().dirty).toBe(true);
   });
+  it('notifies document lifecycle of a new source only when its viewer announces it', () => {
+    const { owner, document, tabId } = open();
+    const edited = { ...document, viewport: { start0: 500, end0: 1000 } };
+    const current = Symbol();
+    const changed = vi.fn();
+    const unsubscribe = documentLifecycle.subscribe(changed);
+    try {
+      owner.attachSource(current, {
+        referenceName: 'Reference',
+        readyForDirtyCheck: true,
+        capture: () => edited,
+      });
+
+      expect(documentLifecycle.dirty({ kind: 'tab', tabId }, tabId)).toBe(true);
+      expect(changed).not.toHaveBeenCalled();
+
+      owner.announceSource(Symbol());
+      expect(changed).not.toHaveBeenCalled();
+
+      owner.announceSource(current);
+      expect(changed).toHaveBeenCalledOnce();
+    } finally {
+      unsubscribe();
+    }
+  });
   it('retires an outstanding save when the same tab is retargeted to another document', async () => {
     const { owner, document, tabId } = open();
     owner.attachSource(Symbol(), {
