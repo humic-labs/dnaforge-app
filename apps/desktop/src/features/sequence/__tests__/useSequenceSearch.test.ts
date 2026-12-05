@@ -23,6 +23,15 @@ const TEST_ANNOTATIONS = [
   },
 ];
 
+function renderSequenceSearch() {
+  return renderHook(() =>
+    useSequenceSearch({
+      sequence: TEST_SEQUENCE,
+      annotations: TEST_ANNOTATIONS,
+    })
+  );
+}
+
 describe('useSequenceSearch', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -34,12 +43,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('starts in closed state with empty results', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     expect(result.current.isOpen).toBe(false);
     expect(result.current.query).toBe('');
@@ -53,12 +57,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('openInMode("nucleotide") opens in nucleotide mode', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -69,12 +68,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('openInMode("aminoAcid") opens in AA mode', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('aminoAcid');
@@ -85,12 +79,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('switches mode when already open in a different mode', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -105,12 +94,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('close() resets all state', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -134,12 +118,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('setQuery triggers debounced search after 150ms', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -157,12 +136,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('empty query clears matches immediately without debounce', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -181,12 +155,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('next() cycles forward with wrap-around', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -219,12 +188,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('prev() cycles backward with wrap-around', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -250,12 +214,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('next/prev are no-op when 0 matches', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -275,12 +234,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('scrollToPosition is match.start + 1 (1-indexed)', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -296,12 +250,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('scrollToPosition is null when no matches', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -311,12 +260,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('scrollToPosition is null after releaseActiveHighlight, even with an active match', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -338,12 +282,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('goToMatch re-engages scrollToPosition after a release', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -366,12 +305,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('next()/prev() always preview-navigate — no separate browsing tier that suppresses scrollToPosition', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -401,12 +335,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('isActiveReverse is true when active match is on reverse strand', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -431,12 +360,7 @@ describe('useSequenceSearch', () => {
   });
 
   it('setMode clears results and re-searches after debounce', () => {
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');
@@ -467,12 +391,7 @@ describe('useSequenceSearch', () => {
       throw new Error('Bad pattern');
     });
 
-    const { result } = renderHook(() =>
-      useSequenceSearch({
-        sequence: TEST_SEQUENCE,
-        annotations: TEST_ANNOTATIONS,
-      })
-    );
+    const { result } = renderSequenceSearch();
 
     act(() => {
       result.current.openInMode('nucleotide');

@@ -100,6 +100,16 @@ function trackDialogProps() {
   };
 }
 
+function renderUcscTrackDialog() {
+  return render(
+    <AddTrackDialog
+      {...trackDialogProps()}
+      onAddUcscTrack={vi.fn(async () => 'added' as const)}
+      onClose={vi.fn()}
+    />
+  );
+}
+
 describe('AddTrackDialog', () => {
   const observers: Array<{
     callback: IntersectionObserverCallback;
@@ -767,13 +777,7 @@ describe('AddTrackDialog', () => {
           finishSearch = resolve;
         })
     );
-    render(
-      <AddTrackDialog
-        {...trackDialogProps()}
-        onAddUcscTrack={vi.fn(async () => 'added' as const)}
-        onClose={vi.fn()}
-      />
-    );
+    renderUcscTrackDialog();
 
     await waitFor(() => expect(searchSignal).toBeDefined());
     expect(searchSignal?.aborted).toBe(false);
@@ -896,13 +900,7 @@ describe('AddTrackDialog', () => {
 
   it('searches as the query is typed, with no button and no frozen field', async () => {
     vi.mocked(searchUcscCatalog).mockResolvedValue(catalogResult([]));
-    render(
-      <AddTrackDialog
-        {...trackDialogProps()}
-        onAddUcscTrack={vi.fn(async () => 'added' as const)}
-        onClose={vi.fn()}
-      />
-    );
+    renderUcscTrackDialog();
 
     expect(screen.getByRole('button', { name: 'Search' })).toHaveClass('sr-only');
 
@@ -1091,13 +1089,7 @@ describe('AddTrackDialog', () => {
       ]) as never
     );
 
-    render(
-      <AddTrackDialog
-        {...trackDialogProps()}
-        onAddUcscTrack={vi.fn(async () => 'added' as const)}
-        onClose={vi.fn()}
-      />
-    );
+    renderUcscTrackDialog();
 
     fireEvent.change(screen.getByLabelText('Search public genomic data'), {
       target: { value: 'POLR2A' },
@@ -1254,13 +1246,7 @@ describe('AddTrackDialog', () => {
   });
 
   it('offers only source and composition choices backed by real product paths', async () => {
-    render(
-      <AddTrackDialog
-        {...trackDialogProps()}
-        onAddUcscTrack={vi.fn(async () => 'added' as const)}
-        onClose={vi.fn()}
-      />
-    );
+    renderUcscTrackDialog();
 
     expect(screen.getByLabelText('Search public genomic data')).toBeVisible();
     expect(screen.getByTestId('add-track-link-toggle')).toBeVisible();

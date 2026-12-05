@@ -145,6 +145,18 @@ function assemblySearchHit(
   };
 }
 
+function renderAssemblyAnnotationSearch() {
+  return renderHook(() =>
+    useGenomeSearch({
+      manifest: null,
+      chrom: null,
+      annotationIndex: null,
+      assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
+      onJumpToMatch: vi.fn(),
+    })
+  );
+}
+
 describe('useGenomeSearch annotation index replacement', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -500,15 +512,7 @@ describe('useGenomeSearch annotation index replacement', () => {
       status: 'miss',
       fingerprint: 'protein-a',
     });
-    const { result } = renderHook(() =>
-      useGenomeSearch({
-        manifest: null,
-        chrom: null,
-        annotationIndex: null,
-        assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
-        onJumpToMatch: vi.fn(),
-      })
-    );
+    const { result } = renderAssemblyAnnotationSearch();
 
     act(() => result.current.openInMode('aminoAcid'));
     await act(async () => {
@@ -565,15 +569,7 @@ describe('useGenomeSearch annotation index replacement', () => {
       truncated: false,
       limit: 500,
     });
-    const { result } = renderHook(() =>
-      useGenomeSearch({
-        manifest: null,
-        chrom: null,
-        annotationIndex: null,
-        assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
-        onJumpToMatch: vi.fn(),
-      })
-    );
+    const { result } = renderAssemblyAnnotationSearch();
 
     act(() => result.current.openInMode('aminoAcid'));
     await act(async () => {
@@ -600,15 +596,7 @@ describe('useGenomeSearch annotation index replacement', () => {
       featureCount: 0,
       matches: [],
     });
-    const { result } = renderHook(() =>
-      useGenomeSearch({
-        manifest: null,
-        chrom: null,
-        annotationIndex: null,
-        assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
-        onJumpToMatch: vi.fn(),
-      })
-    );
+    const { result } = renderAssemblyAnnotationSearch();
 
     act(() => result.current.openInMode('aminoAcid'));
     await act(async () => {
@@ -794,15 +782,7 @@ describe('useGenomeSearch annotation index replacement', () => {
   });
 
   it('rejects an oversized disk annotation query before issuing IPC', async () => {
-    const { result } = renderHook(() =>
-      useGenomeSearch({
-        manifest: null,
-        chrom: null,
-        annotationIndex: null,
-        assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
-        onJumpToMatch: vi.fn(),
-      })
-    );
+    const { result } = renderAssemblyAnnotationSearch();
 
     act(() => result.current.openInMode('aminoAcid'));
     await act(async () => {
@@ -831,15 +811,7 @@ describe('useGenomeSearch annotation index replacement', () => {
       truncated: false,
       limit: 500,
     });
-    const { result } = renderHook(() =>
-      useGenomeSearch({
-        manifest: null,
-        chrom: null,
-        annotationIndex: null,
-        assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
-        onJumpToMatch: vi.fn(),
-      })
-    );
+    const { result } = renderAssemblyAnnotationSearch();
 
     act(() => result.current.openInMode('aminoAcid'));
     await act(async () => {
@@ -863,15 +835,7 @@ describe('useGenomeSearch annotation index replacement', () => {
       status: 'miss',
       fingerprint: 'source-a',
     });
-    const { result } = renderHook(() =>
-      useGenomeSearch({
-        manifest: null,
-        chrom: null,
-        annotationIndex: null,
-        assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
-        onJumpToMatch: vi.fn(),
-      })
-    );
+    const { result } = renderAssemblyAnnotationSearch();
 
     act(() => result.current.openInMode('aminoAcid'));
     await act(async () => {
@@ -891,15 +855,7 @@ describe('useGenomeSearch annotation index replacement', () => {
   it('stays pending through a delayed disk probe and clears only on current completion', async () => {
     const delayedProbe = deferred<AssemblyAnnotationSearchQueryResultV1>();
     queryAssemblyAnnotationSearch.mockReturnValue(delayedProbe.promise);
-    const { result } = renderHook(() =>
-      useGenomeSearch({
-        manifest: null,
-        chrom: null,
-        annotationIndex: null,
-        assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
-        onJumpToMatch: vi.fn(),
-      })
-    );
+    const { result } = renderAssemblyAnnotationSearch();
 
     act(() => result.current.openInMode('aminoAcid'));
     act(() => {
@@ -1138,15 +1094,7 @@ describe('useGenomeSearch annotation index replacement', () => {
   it('does not publish an unavailable result after Find closes while a probe is pending', async () => {
     const delayedProbe = deferred<AssemblyAnnotationSearchQueryResultV1>();
     queryAssemblyAnnotationSearch.mockReturnValue(delayedProbe.promise);
-    const { result } = renderHook(() =>
-      useGenomeSearch({
-        manifest: null,
-        chrom: null,
-        annotationIndex: null,
-        assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
-        onJumpToMatch: vi.fn(),
-      })
-    );
+    const { result } = renderAssemblyAnnotationSearch();
 
     act(() => result.current.openInMode('aminoAcid'));
     act(() => {
@@ -1171,15 +1119,7 @@ describe('useGenomeSearch annotation index replacement', () => {
   it('does not publish an unavailable result after unmount while a probe is pending', async () => {
     const delayedProbe = deferred<AssemblyAnnotationSearchQueryResultV1>();
     queryAssemblyAnnotationSearch.mockReturnValue(delayedProbe.promise);
-    const { result, unmount } = renderHook(() =>
-      useGenomeSearch({
-        manifest: null,
-        chrom: null,
-        annotationIndex: null,
-        assemblyAnnotationSearchSource: assemblySearchSource('source-a'),
-        onJumpToMatch: vi.fn(),
-      })
-    );
+    const { result, unmount } = renderAssemblyAnnotationSearch();
 
     act(() => result.current.openInMode('aminoAcid'));
     act(() => {

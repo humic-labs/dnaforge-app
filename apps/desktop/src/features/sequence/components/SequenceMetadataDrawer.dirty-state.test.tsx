@@ -77,22 +77,26 @@ afterEach(async () => {
   await Promise.resolve();
 });
 
+function renderSequencePackageDrawer() {
+  return render(
+    <SequenceMetadataDrawer
+      documentRef={ref}
+      sequenceDocumentId={ref.packageId}
+      filePath="/workspace/sequence-package/physical-file.gb"
+      presentation={sequencePresentation('Sequence name')}
+      sequenceLength={42}
+      sequenceTopology="circular"
+      sequence={{ ...sequence, annotations: [] }}
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+    />
+  );
+}
+
 describe('SequenceMetadataDrawer save state', () => {
   const mutation = { workspaceRoot: '/workspace', affectedEntityIds: [ref.packageId] };
   it('blocks Undo for a local metadata draft and an unmounted pending save', async () => {
-    const view = render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        sequenceDocumentId={ref.packageId}
-        filePath="/workspace/sequence-package/physical-file.gb"
-        presentation={sequencePresentation('Sequence name')}
-        sequenceLength={42}
-        sequenceTopology="circular"
-        sequence={{ ...sequence, annotations: [] }}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    const view = renderSequencePackageDrawer();
     await screen.findByTestId('sequence-metadata-name');
     expect(() => assertWorkspaceEditorsSettled(mutation)).not.toThrow();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Description' }));
@@ -117,19 +121,7 @@ describe('SequenceMetadataDrawer save state', () => {
     expect(() => assertWorkspaceEditorsSettled(mutation)).not.toThrow();
   });
   it('refuses metadata persistence while the package workspace is frozen', async () => {
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        sequenceDocumentId={ref.packageId}
-        filePath="/workspace/sequence-package/physical-file.gb"
-        presentation={sequencePresentation('Sequence name')}
-        sequenceLength={42}
-        sequenceTopology="circular"
-        sequence={{ ...sequence, annotations: [] }}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderSequencePackageDrawer();
     await screen.findByTestId('sequence-metadata-name');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Description' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), {
@@ -188,19 +180,7 @@ describe('SequenceMetadataDrawer save state', () => {
     const document = packageDocument();
     document.entity.fields.description = 'Saved description';
     mocks.resolve.mockResolvedValue({ ref, document, productPath: 'hidden.gb' });
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        sequenceDocumentId={ref.packageId}
-        filePath="/workspace/sequence-package/physical-file.gb"
-        presentation={sequencePresentation('Sequence name')}
-        sequenceLength={42}
-        sequenceTopology="circular"
-        sequence={{ ...sequence, annotations: [] }}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderSequencePackageDrawer();
 
     await screen.findByTestId('sequence-metadata-name');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Description' }));
@@ -228,19 +208,7 @@ describe('SequenceMetadataDrawer save state', () => {
   });
 
   it('keeps an invalid name pending until the field is discarded without losing staged metadata', async () => {
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        sequenceDocumentId={ref.packageId}
-        filePath="/workspace/sequence-package/physical-file.gb"
-        presentation={sequencePresentation('Sequence name')}
-        sequenceLength={42}
-        sequenceTopology="circular"
-        sequence={{ ...sequence, annotations: [] }}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderSequencePackageDrawer();
     await screen.findByTestId('sequence-metadata-name');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Description' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), {

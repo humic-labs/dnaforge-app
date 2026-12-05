@@ -126,6 +126,17 @@ function genomeFeature(
   };
 }
 
+function renderAssemblySegmentRouter() {
+  return renderHook(() =>
+    useAssemblySegmentRouter({
+      rendererAssembly: assembly,
+      sessionConfigs,
+      containerWidth: 1000,
+      enabled: true,
+    })
+  );
+}
+
 describe('useAssemblySegmentRouter', () => {
   it('keys sessions by the exact source generation, paths, and manifest coordinates', () => {
     const annotated = config('chr11');
@@ -358,14 +369,7 @@ describe('useAssemblySegmentRouter', () => {
       async (_sessionId: string, request: SequenceWindowRequest) =>
         sequenceWindowResponse(request, request.chrom === 'chr1' ? 'A' : 'C')
     );
-    const { result, unmount } = renderHook(() =>
-      useAssemblySegmentRouter({
-        rendererAssembly: assembly,
-        sessionConfigs,
-        containerWidth: 1000,
-        enabled: true,
-      })
-    );
+    const { result, unmount } = renderAssemblySegmentRouter();
 
     act(() => {
       result.current.onCamera({ start: 100_000, end: 110_000 }, { immediate: false });
@@ -400,14 +404,7 @@ describe('useAssemblySegmentRouter', () => {
           ? distant.promise
           : Promise.resolve(sequenceWindowResponse(request, 'A'))
     );
-    const { result, unmount } = renderHook(() =>
-      useAssemblySegmentRouter({
-        rendererAssembly: assembly,
-        sessionConfigs,
-        containerWidth: 1000,
-        enabled: true,
-      })
-    );
+    const { result, unmount } = renderAssemblySegmentRouter();
 
     act(() => {
       result.current.onCamera({ start: 100_000, end: 110_000 }, { immediate: false });
@@ -443,14 +440,7 @@ describe('useAssemblySegmentRouter', () => {
         return Promise.resolve(sequenceWindowResponse(request, 'C'));
       }
     );
-    const { result, unmount } = renderHook(() =>
-      useAssemblySegmentRouter({
-        rendererAssembly: assembly,
-        sessionConfigs,
-        containerWidth: 1000,
-        enabled: true,
-      })
-    );
+    const { result, unmount } = renderAssemblySegmentRouter();
 
     act(() => {
       result.current.onCamera({ start: 100_000, end: 110_000 }, { immediate: false });
@@ -494,14 +484,7 @@ describe('useAssemblySegmentRouter', () => {
   });
 
   it('guards immediate annotation prefetch with pending coverage', async () => {
-    const { result, unmount } = renderHook(() =>
-      useAssemblySegmentRouter({
-        rendererAssembly: assembly,
-        sessionConfigs,
-        containerWidth: 1000,
-        enabled: true,
-      })
-    );
+    const { result, unmount } = renderAssemblySegmentRouter();
 
     act(() => {
       result.current.onCamera({ start: 1_050_000, end: 1_060_000 }, { immediate: true });
@@ -1683,14 +1666,7 @@ describe('useAssemblySegmentRouter', () => {
 
   it('updates immediate camera diagnostics in place without republishing the same coordinate repository', async () => {
     mockGetAnnotationTile.mockImplementation(() => new Promise(() => undefined));
-    const { result, unmount } = renderHook(() =>
-      useAssemblySegmentRouter({
-        rendererAssembly: assembly,
-        sessionConfigs,
-        containerWidth: 1000,
-        enabled: true,
-      })
-    );
+    const { result, unmount } = renderAssemblySegmentRouter();
 
     act(() => {
       result.current.onCamera({ start: 1_050_000, end: 1_060_000 }, { immediate: true });
@@ -1721,14 +1697,7 @@ describe('useAssemblySegmentRouter', () => {
   });
 
   it('fetches annotation detail for every chromosome touched by a seam viewport', async () => {
-    const { result, unmount } = renderHook(() =>
-      useAssemblySegmentRouter({
-        rendererAssembly: assembly,
-        sessionConfigs,
-        containerWidth: 1000,
-        enabled: true,
-      })
-    );
+    const { result, unmount } = renderAssemblySegmentRouter();
 
     act(() => {
       result.current.onCamera({ start: 999_500, end: 1_001_500 }, { immediate: true });
@@ -1836,14 +1805,7 @@ describe('useAssemblySegmentRouter', () => {
       featureModel: 'raw-gff3',
       layerTypes: ['mRNA'],
     });
-    const { result, unmount } = renderHook(() =>
-      useAssemblySegmentRouter({
-        rendererAssembly: assembly,
-        sessionConfigs,
-        containerWidth: 1000,
-        enabled: true,
-      })
-    );
+    const { result, unmount } = renderAssemblySegmentRouter();
 
     act(() => result.current.onCamera({ start: 1_050_000, end: 1_060_000 }));
     await waitFor(() => expect(mockGetAnnotationTile).toHaveBeenCalledTimes(4));

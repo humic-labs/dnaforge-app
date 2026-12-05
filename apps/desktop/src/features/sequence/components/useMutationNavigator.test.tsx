@@ -259,6 +259,17 @@ const HTSGET_DURABLE = {
   attachedAt: 1,
 };
 
+function renderPreparedMutationNavigator() {
+  return renderHook(() =>
+    useMutationNavigator({
+      references: REFERENCES,
+      annotationManifests: ANNOTATION_MANIFESTS,
+      persistedSource: { ...PREPARED, attachedAt: 1 },
+      onSourcePrepared: vi.fn(),
+    })
+  );
+}
+
 describe('useMutationNavigator', () => {
   beforeEach(() => {
     mockDialogOpen.mockReset();
@@ -371,14 +382,7 @@ describe('useMutationNavigator', () => {
 
   it('revalidates an attached source without reopening the chooser', async () => {
     vi.mocked(readVariantPage).mockResolvedValue({ variants: [FIRST_VARIANT], nextCursor: null });
-    const { result } = renderHook(() =>
-      useMutationNavigator({
-        references: REFERENCES,
-        annotationManifests: ANNOTATION_MANIFESTS,
-        persistedSource: { ...PREPARED, attachedAt: 1 },
-        onSourcePrepared: vi.fn(),
-      })
-    );
+    const { result } = renderPreparedMutationNavigator();
 
     await act(async () => result.current.openNavigator());
 
@@ -392,14 +396,7 @@ describe('useMutationNavigator', () => {
 
   it('reopens an already loaded source without repeating preparation or page I/O', async () => {
     vi.mocked(readVariantPage).mockResolvedValue({ variants: [FIRST_VARIANT], nextCursor: null });
-    const { result } = renderHook(() =>
-      useMutationNavigator({
-        references: REFERENCES,
-        annotationManifests: ANNOTATION_MANIFESTS,
-        persistedSource: { ...PREPARED, attachedAt: 1 },
-        onSourcePrepared: vi.fn(),
-      })
-    );
+    const { result } = renderPreparedMutationNavigator();
 
     await act(async () => result.current.openNavigator());
     act(() => result.current.closeNavigator());
@@ -450,14 +447,7 @@ describe('useMutationNavigator', () => {
         ],
         nextCursor: null,
       });
-    const { result } = renderHook(() =>
-      useMutationNavigator({
-        references: REFERENCES,
-        annotationManifests: ANNOTATION_MANIFESTS,
-        persistedSource: { ...PREPARED, attachedAt: 1 },
-        onSourcePrepared: vi.fn(),
-      })
-    );
+    const { result } = renderPreparedMutationNavigator();
 
     await act(async () => result.current.openNavigator());
     await act(async () => result.current.loadMore());
@@ -482,14 +472,7 @@ describe('useMutationNavigator', () => {
         raw: '',
       },
     ]);
-    const { result } = renderHook(() =>
-      useMutationNavigator({
-        references: REFERENCES,
-        annotationManifests: ANNOTATION_MANIFESTS,
-        persistedSource: { ...PREPARED, attachedAt: 1 },
-        onSourcePrepared: vi.fn(),
-      })
-    );
+    const { result } = renderPreparedMutationNavigator();
 
     await act(async () => result.current.openNavigator());
     await waitFor(() =>
@@ -527,14 +510,7 @@ describe('useMutationNavigator', () => {
       .mockResolvedValueOnce({ variants: [FIRST_VARIANT], nextCursor: 'next' })
       .mockResolvedValueOnce({ variants: [secondVariant], nextCursor: null });
     mockGetFeatures.mockImplementationOnce(() => firstFeatures.promise).mockResolvedValueOnce([]);
-    const { result } = renderHook(() =>
-      useMutationNavigator({
-        references: REFERENCES,
-        annotationManifests: ANNOTATION_MANIFESTS,
-        persistedSource: { ...PREPARED, attachedAt: 1 },
-        onSourcePrepared: vi.fn(),
-      })
-    );
+    const { result } = renderPreparedMutationNavigator();
 
     await act(async () => result.current.openNavigator());
     await waitFor(() => expect(mockGetFeatures).toHaveBeenCalledTimes(1));

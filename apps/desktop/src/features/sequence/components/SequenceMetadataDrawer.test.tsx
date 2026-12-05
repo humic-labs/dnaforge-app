@@ -134,6 +134,17 @@ const sequenceFacts = {
   } satisfies AnnotatedSequence,
 };
 
+function renderMetadataDrawer() {
+  return render(
+    <SequenceMetadataDrawer
+      documentRef={ref}
+      {...sequenceFacts}
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+    />
+  );
+}
+
 describe('SequenceMetadataDrawer', () => {
   it('includes version history in the same metadata panel used by Registry', async () => {
     render(
@@ -242,14 +253,7 @@ describe('SequenceMetadataDrawer', () => {
     useWorkspaceStore.setState({
       folders: [{ path: '/workspace', name: 'Dev Assets', addedAt: 0, pinned: true }],
     });
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     expect(screen.queryByTestId('sequence-metadata-rename-button')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit Topology' })).not.toBeInTheDocument();
@@ -290,14 +294,7 @@ describe('SequenceMetadataDrawer', () => {
 
   it('keeps a package readable when its owning project is unavailable', async () => {
     useWorkspaceStore.setState({ folders: [] });
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     expect(screen.queryByTestId('sequence-metadata-rename-button')).not.toBeInTheDocument();
     expect(screen.getByTestId('sequence-metadata-read-only')).toHaveTextContent(
@@ -311,14 +308,7 @@ describe('SequenceMetadataDrawer', () => {
     vi.mocked(listProjectEditFolders).mockResolvedValue([
       { path: '/workspace', name: 'My project', lifecycle: 'active' },
     ]);
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     await waitFor(() =>
       expect(screen.getByTestId('sequence-metadata-rename-button')).toBeEnabled()
@@ -332,14 +322,7 @@ describe('SequenceMetadataDrawer', () => {
   });
 
   it('shows the complete schema record with intrinsic sequence values', async () => {
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
 
     expect(await screen.findByTestId('sequence-metadata-name')).toHaveTextContent('Sequence name');
     expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument();
@@ -389,14 +372,7 @@ describe('SequenceMetadataDrawer', () => {
   });
 
   it('uses the same instant edit affordance for name, schema, topology, and schema fields', async () => {
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     const triggers = [
       screen.getByTestId('sequence-metadata-rename-button'),
@@ -413,14 +389,7 @@ describe('SequenceMetadataDrawer', () => {
   });
 
   it('marks the entire record as editing and discards a selected genetic code without writing', async () => {
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     expect(screen.queryByRole('button', { name: 'Update entity' })).not.toBeInTheDocument();
     chooseGeneticCode('genetic-code-option-4');
@@ -441,14 +410,7 @@ describe('SequenceMetadataDrawer', () => {
   it.each(['Topology', 'Schema', 'Genetic code'])(
     'releases the %s editor when another metadata field is clicked',
     async (label) => {
-      render(
-        <SequenceMetadataDrawer
-          documentRef={ref}
-          {...sequenceFacts}
-          onClose={vi.fn()}
-          onSaved={vi.fn()}
-        />
-      );
+      renderMetadataDrawer();
       await screen.findByTestId('sequence-metadata-name');
       fireEvent.click(screen.getByRole('button', { name: `Edit ${label}` }));
       fireEvent.click(screen.getByRole('button', { name: 'Edit Description' }));
@@ -487,14 +449,7 @@ describe('SequenceMetadataDrawer', () => {
   );
 
   it('releases an intrinsic editor when clicking a non-focusable metadata label', async () => {
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Topology' }));
     fireEvent.pointerDown(screen.getByText('ID', { exact: true }));
@@ -508,14 +463,7 @@ describe('SequenceMetadataDrawer', () => {
       rejectLookup = reject;
     });
     mocks.getLimsSchemas.mockReturnValue(pending);
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Schema' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit Description' }));
@@ -527,14 +475,7 @@ describe('SequenceMetadataDrawer', () => {
   it('saves a rename immediately without committing or discarding pending metadata', async () => {
     let durable = packageDocument();
     mocks.updateMetadata.mockImplementation(async (_ref, update) => (durable = update(durable)));
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     chooseGeneticCode('genetic-code-option-4');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Description' }));
@@ -657,14 +598,7 @@ describe('SequenceMetadataDrawer', () => {
       },
     };
     mocks.resolve.mockResolvedValue({ ref, document });
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     const metadata = await screen.findByTestId('sequence-metadata-drawer');
     expect(await within(metadata).findByText('19 bp overlap')).toBeVisible();
     expect(within(metadata).getByText('AGTTTTCGCTTTGTGATGC')).toBeVisible();
@@ -757,14 +691,7 @@ describe('SequenceMetadataDrawer', () => {
         fields: [{ key: 'source', label: 'Source', type: 'text' }],
       },
     ]);
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Schema' }));
     fireEvent.click(
@@ -834,14 +761,7 @@ describe('SequenceMetadataDrawer', () => {
     mocks.resolve.mockResolvedValue({ ref, document, productPath: 'hidden.gb' });
     mocks.updateMetadata.mockImplementation(async (_ref, update) => update(document));
 
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Markers' }));
     const markers = screen.getByRole('textbox', { name: 'Markers' });
@@ -866,14 +786,7 @@ describe('SequenceMetadataDrawer', () => {
     latest.entity.fields.notes = 'Changed in Registry';
     mocks.updateMetadata.mockImplementation(async (_ref, update) => update(latest));
 
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Description' }));
     const description = screen.getByRole('textbox', { name: 'Description' });
@@ -979,14 +892,7 @@ describe('SequenceMetadataDrawer', () => {
   });
 
   it('enables Save for a genetic-code change alone, and Cancel restores it', async () => {
-    render(
-      <SequenceMetadataDrawer
-        documentRef={ref}
-        {...sequenceFacts}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
-    );
+    renderMetadataDrawer();
     await screen.findByTestId('sequence-metadata-name');
     expect(screen.queryByText('Update entity')).not.toBeInTheDocument();
 

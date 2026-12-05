@@ -225,6 +225,17 @@ const mountSources = (laneOwnerId: string, initial: SavedSourceProjection) =>
     return { bam, data, bamTracks, dataTracks };
   });
 
+function renderSignalOnlyBamImport() {
+  return renderHook(() =>
+    useBamTrackImport({
+      laneOwnerId: 'signal-only',
+      assemblyId: 'grch38',
+      displayName: 'GRCh38',
+      references,
+    })
+  );
+}
+
 describe('durable standalone SSH signal Save/Reopen', () => {
   beforeEach(() => {
     useLaneContractStore.getState().clear();
@@ -571,14 +582,7 @@ describe('durable standalone SSH signal Save/Reopen', () => {
     mocks.connectSignal.mockResolvedValueOnce(first).mockResolvedValueOnce(fresh);
     const saved = { ...savedSignal(), color: 0x123456, trackPx: 220, visible: false };
     const data = mountSignalOnly(saved);
-    const controller = renderHook(() =>
-      useBamTrackImport({
-        laneOwnerId: 'signal-only',
-        assemblyId: 'grch38',
-        displayName: 'GRCh38',
-        references,
-      })
-    );
+    const controller = renderSignalOnlyBamImport();
     try {
       await waitFor(() => expect(data.result.current.data.status).toBe('ready'));
       await act(async () => controller.result.current.repairTrack(saved.trackId));
@@ -616,14 +620,7 @@ describe('durable standalone SSH signal Save/Reopen', () => {
     mocks.connectSignal.mockResolvedValueOnce(initial).mockResolvedValueOnce(replacement);
     const saved = savedSignal();
     const data = mountSignalOnly(saved);
-    const controller = renderHook(() =>
-      useBamTrackImport({
-        laneOwnerId: 'signal-only',
-        assemblyId: 'grch38',
-        displayName: 'GRCh38',
-        references,
-      })
-    );
+    const controller = renderSignalOnlyBamImport();
     try {
       await waitFor(() => expect(data.result.current.data.status).toBe('ready'));
       await act(async () => controller.result.current.repairTrack(saved.trackId));
@@ -747,14 +744,7 @@ describe('durable standalone SSH signal Save/Reopen', () => {
         finishConnect = resolve;
       })
     );
-    const controller = renderHook(() =>
-      useBamTrackImport({
-        laneOwnerId: 'signal-only',
-        assemblyId: 'grch38',
-        displayName: 'GRCh38',
-        references,
-      })
-    );
+    const controller = renderSignalOnlyBamImport();
     let outcome!: Promise<unknown>;
     act(() => {
       outcome = controller.result.current
@@ -824,14 +814,7 @@ describe('durable standalone SSH signal Save/Reopen', () => {
       .mockResolvedValueOnce(signalMaterialization('rejected-lease', 'rejected-source'));
     const saved = savedSignal();
     const data = mountSignalOnly(saved);
-    const controller = renderHook(() =>
-      useBamTrackImport({
-        laneOwnerId: 'signal-only',
-        assemblyId: 'grch38',
-        displayName: 'GRCh38',
-        references,
-      })
-    );
+    const controller = renderSignalOnlyBamImport();
     try {
       await waitFor(() => expect(data.result.current.data.status).toBe('ready'));
       const before = useLaneContractStore.getState().lanesForOwner('signal-only')[0]!;
@@ -880,14 +863,7 @@ describe('durable standalone SSH signal Save/Reopen', () => {
       });
     const saved = { ...savedSignal(), trackPx: 210, color: 0x123456 };
     const data = mountSignalOnly(saved);
-    const controller = renderHook(() =>
-      useBamTrackImport({
-        laneOwnerId: 'signal-only',
-        assemblyId: 'grch38',
-        displayName: 'GRCh38',
-        references,
-      })
-    );
+    const controller = renderSignalOnlyBamImport();
     let reopened: ReturnType<typeof mountSignalOnly> | undefined;
     let dialog: ReturnType<typeof render> | undefined;
     try {

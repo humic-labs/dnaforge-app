@@ -36,6 +36,22 @@ beforeEach(() => {
   resetAssemblyPrepackedAnnotationSceneCacheTasksForTest();
 });
 
+function renderSingleChromosomeSceneCache() {
+  return renderHook(() =>
+    useAssemblyPrepackedAnnotationSceneCache({
+      prepareOnMiss: true,
+      request: {
+        assemblyId: 'grch38',
+        workspaceRoot: '/workspace',
+        scope: ONE_CHROM_VIEWPORT_SCOPE,
+        chromosomes: [{ chrom: 'chr1', sourcePath: '/workspace/chr1.gff3', length: 100 }],
+      },
+      themeMode: 'light',
+      policy: { trackType: 'mRNA', isoformMode: 'expanded', laneLimit: 12 },
+    })
+  );
+}
+
 describe('assembly prepacked annotation scene descriptor', () => {
   it('derives one deterministic source, dataset, and policy-neutral artifact identity', async () => {
     const input = {
@@ -621,19 +637,7 @@ describe('assembly prepacked annotation scene descriptor', () => {
       sourceBuildFingerprint: 'source-build-a',
     });
 
-    const { result } = renderHook(() =>
-      useAssemblyPrepackedAnnotationSceneCache({
-        prepareOnMiss: true,
-        request: {
-          assemblyId: 'grch38',
-          workspaceRoot: '/workspace',
-          scope: ONE_CHROM_VIEWPORT_SCOPE,
-          chromosomes: [{ chrom: 'chr1', sourcePath: '/workspace/chr1.gff3', length: 100 }],
-        },
-        themeMode: 'light',
-        policy: { trackType: 'mRNA', isoformMode: 'expanded', laneLimit: 12 },
-      })
-    );
+    const { result } = renderSingleChromosomeSceneCache();
 
     await waitFor(() => expect(result.current.status).toBe('error'));
     expect(readAssemblyAnnotationScene).toHaveBeenCalledTimes(4);
@@ -679,19 +683,7 @@ describe('assembly prepacked annotation scene descriptor', () => {
         sourceBuildFingerprint: 'source-build-a',
       });
 
-    const { result } = renderHook(() =>
-      useAssemblyPrepackedAnnotationSceneCache({
-        prepareOnMiss: true,
-        request: {
-          assemblyId: 'grch38',
-          workspaceRoot: '/workspace',
-          scope: ONE_CHROM_VIEWPORT_SCOPE,
-          chromosomes: [{ chrom: 'chr1', sourcePath: '/workspace/chr1.gff3', length: 100 }],
-        },
-        themeMode: 'light',
-        policy: { trackType: 'mRNA', isoformMode: 'expanded', laneLimit: 12 },
-      })
-    );
+    const { result } = renderSingleChromosomeSceneCache();
 
     await waitFor(() => expect(result.current.status).toBe('hit'));
     expect(prepareAssemblyAnnotationScene).toHaveBeenCalledTimes(2);
@@ -728,19 +720,7 @@ describe('assembly prepacked annotation scene descriptor', () => {
         sourceBuildFingerprint: 'source-build-a',
       });
 
-    const { result } = renderHook(() =>
-      useAssemblyPrepackedAnnotationSceneCache({
-        prepareOnMiss: true,
-        request: {
-          assemblyId: 'grch38',
-          workspaceRoot: '/workspace',
-          scope: ONE_CHROM_VIEWPORT_SCOPE,
-          chromosomes: [{ chrom: 'chr1', sourcePath: '/workspace/chr1.gff3', length: 100 }],
-        },
-        themeMode: 'light',
-        policy: { trackType: 'mRNA', isoformMode: 'expanded', laneLimit: 12 },
-      })
-    );
+    const { result } = renderSingleChromosomeSceneCache();
 
     await waitFor(() => expect(result.current.status).toBe('hit'));
     expect(prepareAssemblyAnnotationScene).toHaveBeenCalledTimes(2);
