@@ -1,3 +1,4 @@
+import { cliRouteFixture, providerRouteFixture } from '../../test/fixtures/assistant-routes';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
 
@@ -696,11 +697,7 @@ describe('AI Settings Store', () => {
 
   it('selects a CLI assistant route through the unified route action', async () => {
     await act(async () => {
-      await useAISettingsStore.getState().setAssistantRoute({
-        kind: 'cli',
-        transport: 'codex-sdk',
-        permissionMode: 'native-cli',
-      });
+      await useAISettingsStore.getState().setAssistantRoute(cliRouteFixture('codex-sdk'));
     });
 
     expect(setSetting).toHaveBeenCalledWith(
@@ -734,11 +731,7 @@ describe('AI Settings Store', () => {
     });
 
     await act(async () => {
-      await useAISettingsStore.getState().setAssistantRoute({
-        kind: 'provider',
-        provider: 'openai',
-        model: 'gpt-4o-mini',
-      });
+      await useAISettingsStore.getState().setAssistantRoute(providerRouteFixture('openai', 'gpt-4o-mini'));
     });
 
     expect(setSetting).toHaveBeenCalledWith(
@@ -845,20 +838,12 @@ describe('AI Settings Store', () => {
         ...DEFAULT_STATUSES,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
-      assistantRoute: {
-        kind: 'provider',
-        provider: 'anthropic',
-        model: 'claude-sonnet-4-6',
-      },
+      assistantRoute: providerRouteFixture('anthropic', 'claude-sonnet-4-6'),
       provider: 'anthropic',
       model: 'claude-sonnet-4-6',
     });
 
-    const switchPromise = useAISettingsStore.getState().setAssistantRoute({
-      kind: 'provider',
-      provider: 'openai',
-      model: 'gpt-4o-mini',
-    });
+    const switchPromise = useAISettingsStore.getState().setAssistantRoute(providerRouteFixture('openai', 'gpt-4o-mini'));
 
     expect(useAISettingsStore.getState()).toMatchObject({
       assistantRoute: { kind: 'provider', provider: 'openai', model: 'gpt-4o-mini' },
@@ -1508,11 +1493,7 @@ describe('AI Settings Store', () => {
       provider: customId,
       model: 'lab-v1',
     });
-    await useAISettingsStore.getState().setAssistantRoute({
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    });
+    await useAISettingsStore.getState().setAssistantRoute(cliRouteFixture('codex-sdk'));
 
     await useAISettingsStore.getState().updateCustomProvider(customId, {
       label: 'Lab Gateway Updated',

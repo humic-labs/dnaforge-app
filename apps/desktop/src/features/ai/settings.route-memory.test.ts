@@ -1,3 +1,4 @@
+import { cliRouteFixture } from '../../test/fixtures/assistant-routes';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
 
@@ -332,11 +333,7 @@ describe('assistant route persistence ', () => {
   it('remembers a Hosted tier chosen before sign-in and restores it next launch', async () => {
     useAISettingsStore.setState({
       hostedRouteReadiness: 'needs-login',
-      assistantRoute: {
-        kind: 'cli',
-        transport: 'codex-sdk',
-        permissionMode: 'native-cli',
-      },
+      assistantRoute: cliRouteFixture('codex-sdk'),
       agentTransport: 'codex-sdk',
       isConfigured: true,
     });

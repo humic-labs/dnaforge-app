@@ -1,3 +1,4 @@
+import { cliRouteFixture, providerRouteFixture } from '../../../test/fixtures/assistant-routes';
 import { userMessage } from '@waypoint/user-messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useChatStore } from '../hooks/useChat';
@@ -118,11 +119,7 @@ describe('provider-neutral chat queue coordination', () => {
   beforeEach(() => {
     resetDeletedChatConversationsForTests();
     mockAISettingsState.agentDetection = detectionWithCodex(null);
-    mockAISettingsState.assistantRoute = {
-      kind: 'provider',
-      provider: 'anthropic',
-      model: 'claude-sonnet-4-6',
-    };
+    mockAISettingsState.assistantRoute = providerRouteFixture('anthropic', 'claude-sonnet-4-6');
     mockAISettingsState.provider = 'anthropic';
     mockAISettingsState.model = 'claude-sonnet-4-6';
     mockAISettingsState.agentTransport = null;
@@ -258,11 +255,7 @@ describe('provider-neutral chat queue coordination', () => {
         workspacePath: null,
         referenceIds: [],
         createdAt: Date.now(),
-        routeSelection: {
-          kind: 'cli',
-          transport: 'codex-sdk',
-          permissionMode: 'native-cli',
-        },
+        routeSelection: cliRouteFixture('codex-sdk'),
         routeSnapshot: {
           routeKind: 'cli',
           hostId: 'codex-cli',
@@ -275,17 +268,9 @@ describe('provider-neutral chat queue coordination', () => {
         },
         routeFallback: {
           status: 'fallback',
-          preferred: {
-            kind: 'cli',
-            transport: 'claude-agent-sdk',
-            permissionMode: 'native-cli',
-          },
+          preferred: cliRouteFixture('claude-agent-sdk'),
           preferredReadiness: 'needs-login',
-          route: {
-            kind: 'cli',
-            transport: 'codex-sdk',
-            permissionMode: 'native-cli',
-          },
+          route: cliRouteFixture('codex-sdk'),
         },
       },
     ];
@@ -321,11 +306,7 @@ describe('provider-neutral chat queue coordination', () => {
   it('captures a Hosted route for browser dispatch even when desktop route memory is stale', async () => {
     const previousRuntime = document.documentElement.dataset.dnaforgeRuntime;
     document.documentElement.dataset.dnaforgeRuntime = 'hosted-browser';
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.hostedRouteReadiness = 'ready';
 
     try {
@@ -355,11 +336,7 @@ describe('provider-neutral chat queue coordination', () => {
 
   it('promotes a queued submission through the route captured at its user gesture', async () => {
     const { get, set } = createHarness('conv-1');
-    mockAISettingsState.assistantRoute = {
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-    };
+    mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
     mockAISettingsState.agentDetection = detectionWithCodex('authenticated');
     let releaseFirst: () => void = () => undefined;
     const firstGate = new Promise<void>((resolve) => {
@@ -397,11 +374,7 @@ describe('provider-neutral chat queue coordination', () => {
     expect(get()._convStates.get('conv-1')?.queuedMessages[1]?.displayInThreadWhilePending).toBe(
       false
     );
-    mockAISettingsState.assistantRoute = {
-      kind: 'provider',
-      provider: 'openai',
-      model: 'gpt-4o',
-    };
+    mockAISettingsState.assistantRoute = providerRouteFixture('openai', 'gpt-4o');
     mockAISettingsState.provider = 'openai';
     mockAISettingsState.model = 'gpt-4o';
 
@@ -461,11 +434,7 @@ describe('provider-neutral chat queue coordination', () => {
     const first = submitChatMessage(set, get, 'active turn', '/workspace');
     await vi.waitFor(() => expect(mockRunChatTurn).toHaveBeenCalledTimes(1));
 
-    mockAISettingsState.assistantRoute = {
-      kind: 'provider',
-      provider: 'openai',
-      model: 'gpt-4o',
-    };
+    mockAISettingsState.assistantRoute = providerRouteFixture('openai', 'gpt-4o');
     mockAISettingsState.providerStatuses.openai.isConfigured = false;
     mockAISettingsState.providerStatuses.anthropic.isConfigured = false;
     const onNotStarted = vi.fn();

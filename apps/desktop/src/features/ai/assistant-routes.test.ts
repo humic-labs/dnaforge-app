@@ -1,3 +1,4 @@
+import { cliRouteFixture, providerRouteFixture } from '../../test/fixtures/assistant-routes';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildAssistantRouteOptions,
@@ -268,11 +269,7 @@ describe('assistant routes', () => {
   });
 
   it('builds an immutable Direct API turn snapshot with queryable scalars and raw route JSON', () => {
-    const snapshot = buildAssistantTurnRouteSnapshot({
-      kind: 'provider',
-      provider: 'openai',
-      model: 'gpt-4o-mini',
-    });
+    const snapshot = buildAssistantTurnRouteSnapshot(providerRouteFixture('openai', 'gpt-4o-mini'));
 
     expect(snapshot).toEqual({
       routeKind: 'provider',
@@ -291,11 +288,7 @@ describe('assistant routes', () => {
   });
 
   it('builds an immutable CLI turn snapshot with host and authority attribution', () => {
-    const snapshot = buildAssistantTurnRouteSnapshot({
-      kind: 'cli',
-      transport: 'claude-agent-sdk',
-      permissionMode: 'native-cli',
-    });
+    const snapshot = buildAssistantTurnRouteSnapshot(cliRouteFixture('claude-agent-sdk'));
 
     expect(snapshot).toEqual({
       routeKind: 'cli',
@@ -445,11 +438,7 @@ describe('assistant routes', () => {
   it('keeps native CLI permission mode distinct from app-supervised routes', () => {
     const state: AssistantRouteState = {
       ...baseState,
-      assistantRoute: {
-        kind: 'cli',
-        transport: 'claude-agent-sdk',
-        permissionMode: 'native-cli',
-      },
+      assistantRoute: cliRouteFixture('claude-agent-sdk'),
       agentTransport: 'claude-agent-sdk',
     };
 
@@ -574,11 +563,7 @@ describe('assistant routes', () => {
     };
     const cliNeedsLogin: AssistantRouteState = {
       ...baseState,
-      assistantRoute: {
-        kind: 'cli',
-        transport: 'codex-sdk',
-        permissionMode: 'native-cli',
-      },
+      assistantRoute: cliRouteFixture('codex-sdk'),
       agentDetection: {
         ...baseState.agentDetection!,
         codex: {
@@ -598,11 +583,7 @@ describe('assistant routes', () => {
     };
     const explicitCliChecking: AssistantRouteState = {
       ...baseState,
-      assistantRoute: {
-        kind: 'cli',
-        transport: 'codex-sdk',
-        permissionMode: 'native-cli',
-      },
+      assistantRoute: cliRouteFixture('codex-sdk'),
       agentDetection: null,
       agentDetectError: null,
     };
@@ -624,11 +605,7 @@ describe('assistant routes', () => {
   it('uses per-CLI model settings as the selected host detail without changing the route kind', () => {
     const options = buildAssistantRouteOptions({
       ...baseState,
-      assistantRoute: {
-        kind: 'cli',
-        transport: 'codex-sdk',
-        permissionMode: 'native-cli',
-      },
+      assistantRoute: cliRouteFixture('codex-sdk'),
       cliModelSettings: {
         'codex-sdk': { model: 'gpt-5-codex', reasoningEffort: 'high' },
         'claude-agent-sdk': { model: null, reasoningEffort: null },
