@@ -1291,12 +1291,12 @@ export function createHostedMemoryDb(
       return runSerialized(async () => {
         if (!input.workspaceRoot)
           throw new Error('Hosted catalog file requires its hydrated workspace owner.');
-        parseCatalogFileBindingRequest({ ...input, entityId: 'discovery' });
         requireHostedCatalogPath(
           input.workspaceRoot,
           input.path,
           input.fileKind === 'folder' && (input.entityType ?? 'folder') === 'folder'
         );
+        parseCatalogFileBindingRequest({ ...input, entityId: 'discovery' });
         const workspaceId = ensureHostedWorkspaceOwner(input.workspaceRoot);
         const current = table('catalog_entity_files').find((file) => file.path === input.path);
         const existing = current

@@ -184,6 +184,14 @@ export function workspaceRelativeProjectMemoryPath(input: {
       })
     : path;
   if (relative === null || (!windowsRoot && path.includes('\\'))) {
+    if (
+      relative === null &&
+      path.split(windowsRoot ? /[\\/]/ : '/').some((part) => part === '..')
+    ) {
+      throw new Error(
+        `project memory path must not contain empty, current, or parent segments: ${path}`
+      );
+    }
     throw new Error(`project memory path must be a POSIX workspace-relative path: ${path}`);
   }
   assertProjectMemoryPath(relative, 'project memory path');
