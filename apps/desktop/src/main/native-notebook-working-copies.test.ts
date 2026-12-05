@@ -146,6 +146,39 @@ describe('native notebook legacy package boundary', () => {
     }
   });
 
+  it('returns the table identity when an agent inserts a table', async () => {
+    const native = owner();
+    try {
+      const state = await native.create({
+        title: 'Table insertion',
+        workspaceRoot: root,
+        requestId: 'table-insertion',
+      });
+
+      const inserted = await native.executePublic({
+        pageId: state.documentId,
+        expectedRevision: state.revision,
+        operation: {
+          kind: 'insert',
+          index: state.blockCount,
+          source: { kind: 'table', rows: 3, columns: 2 },
+        },
+      });
+
+      const after = await native.execute({
+        documentId: state.documentId,
+        operation: { kind: 'inspect', limit: 50 },
+      });
+      const table = after
+        .blocks!.map(({ block }) => block)
+        .find((block) => block.attrs?.type === 'table');
+      expect(inserted.tableId).toEqual(expect.any(String));
+      expect(table?.attrs?.refId).toBe(inserted.tableId);
+    } finally {
+      await native.close();
+    }
+  });
+
   it('returns only the advertised entity target fields from notebook search', async () => {
     const native = owner();
     try {
