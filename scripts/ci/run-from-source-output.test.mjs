@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -106,7 +106,10 @@ async function driveProducer(mode, directory) {
 async function readSlowly(path, mode, directory) {
   const command = path === 'direct' ? '--producer-fixture' : '--inherited-fixture';
   const child = spawn(process.execPath, [fixtureFile, command, mode, directory], {
-    env: { PILEUP_PERFORMANCE_OUTPUT: join(directory, 'evidence') },
+    env: {
+      PILEUP_PERFORMANCE_OUTPUT: join(directory, 'evidence'),
+      GITHUB_ENV: join(directory, 'github-env'),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 6000,
     killSignal: 'SIGKILL',
@@ -182,6 +185,12 @@ if (fixture === '--producer-fixture') {
           pileupPerformanceStatus: mode === 'success' ? 'pass' : 'fail',
           evidenceDirectory: join(directory, 'evidence'),
         });
+        const githubEnv = join(directory, 'github-env');
+        if (mode === 'success') {
+          assert.equal(existsSync(githubEnv), false);
+        } else {
+          assert.equal(readFileSync(githubEnv, 'utf8'), 'PILEUP_PERFORMANCE_FAILED=1\n');
+        }
       });
     }
   }

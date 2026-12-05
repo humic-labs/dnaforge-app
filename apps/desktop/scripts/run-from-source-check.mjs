@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -390,6 +390,11 @@ try {
         JSON.stringify(pileupPerformance, null, 2)
       );
       console.log(`PILEUP_PERFORMANCE ${JSON.stringify(pileupPerformance)}`);
+      if (pileupPerformance.status === 'fail' && process.env.GITHUB_ENV) {
+        await appendFile(process.env.GITHUB_ENV, 'PILEUP_PERFORMANCE_FAILED=1\n').catch((error) => {
+          console.warn(`PILEUP_EVIDENCE_FLAG_FAILED ${String(error)}`);
+        });
+      }
       if (sourceCheckPileupBlockers(pileupPerformance).length)
         failure = 'The dense saved-pileup performance journey did not pass.';
     } finally {
