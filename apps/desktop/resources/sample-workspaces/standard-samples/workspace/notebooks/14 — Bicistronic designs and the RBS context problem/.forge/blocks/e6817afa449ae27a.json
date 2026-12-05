@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "e6817afa449ae27a",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Test whether the entry-04 ladder transfers to a different CDS, and fix it if it does not."
+          }
+        ]
+      }
+    ]
+  }
+}

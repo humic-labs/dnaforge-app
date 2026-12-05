@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "71f5dec776b70b96",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The loss is asymmetric: the OFF state rises while the ON state is roughly flat, consistent with reduced repressor turnover rather than with reporter accumulation."
+      }
+    ]
+  }
+}

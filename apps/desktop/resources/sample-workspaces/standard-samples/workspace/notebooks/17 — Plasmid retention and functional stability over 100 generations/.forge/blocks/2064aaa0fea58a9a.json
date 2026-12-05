@@ -1,0 +1,117 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "2064aaa0fea58a9a",
+  "node": {
+    "type": "bulletList",
+    "attrs": {
+      "indent": null
+    },
+    "content": [
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-16-growth-phase-robustness",
+                  "label": "16 — Gate behaviour across the full growth curve",
+                  "entityType": "page",
+                  "entityId": "corpus-16-growth-phase-robustness",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-15-biosensor-coupling",
+                  "label": "15 — Coupling a metabolite input to the gate",
+                  "entityType": "page",
+                  "entityId": "corpus-15-biosensor-coupling",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-18-synthesis",
+                  "label": "18 — Synthesis, open problems, and the next design cycle",
+                  "entityType": "page",
+                  "entityId": "corpus-18-synthesis",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

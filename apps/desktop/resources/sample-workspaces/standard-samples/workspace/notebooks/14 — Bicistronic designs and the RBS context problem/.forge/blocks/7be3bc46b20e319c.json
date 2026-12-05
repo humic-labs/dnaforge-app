@@ -1,0 +1,117 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "7be3bc46b20e319c",
+  "node": {
+    "type": "bulletList",
+    "attrs": {
+      "indent": null
+    },
+    "content": [
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-04-rbs-ladder",
+                  "label": "04 — RBS ladder",
+                  "entityType": "page",
+                  "entityId": "corpus-04-rbs-ladder",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-02-part-inventory",
+                  "label": "02 — Part inventory and incoming QC",
+                  "entityType": "page",
+                  "entityId": "corpus-02-part-inventory",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "listItem",
+        "attrs": {
+          "checked": null
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "indent": 0
+            },
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "occurrenceId": null,
+                  "representationId": null,
+                  "versionId": null,
+                  "resourceReference": null,
+                  "referenceUri": null,
+                  "id": "corpus-18-synthesis",
+                  "label": "18 — Synthesis, open problems, and the next design cycle",
+                  "entityType": "page",
+                  "entityId": "corpus-18-synthesis",
+                  "path": null,
+                  "contentHash": null,
+                  "objectUuid": null,
+                  "registryKind": null,
+                  "projectId": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

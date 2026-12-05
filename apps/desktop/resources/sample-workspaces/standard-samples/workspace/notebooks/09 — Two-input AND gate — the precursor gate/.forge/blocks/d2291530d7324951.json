@@ -1,0 +1,154 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "d2291530d7324951",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Regulators "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-ff80508d",
+          "label": "C0012m (LacI)",
+          "entityType": "sequence",
+          "entityId": "sample-ff80508d",
+          "path": "sequences/kits/moclo-cidar/C0012m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-a8dc997d",
+          "label": "C0040 (TetR)",
+          "entityType": "sequence",
+          "entityId": "sample-a8dc997d",
+          "path": "sequences/kits/moclo-cidar/C0040_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": "; output "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-694681f1",
+          "label": "E1010m (mRFP)",
+          "entityType": "sequence",
+          "entityId": "sample-694681f1",
+          "path": "sequences/kits/moclo-cidar/E1010m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " through "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-7981ffa1",
+          "label": "B0034m",
+          "entityType": "sequence",
+          "entityId": "sample-7981ffa1",
+          "path": "sequences/kits/moclo-cidar/B0034m_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", terminated by "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-5427ea3f",
+          "label": "B0015",
+          "entityType": "sequence",
+          "entityId": "sample-5427ea3f",
+          "path": "sequences/kits/moclo-cidar/B0015_DE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", assembled into "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-825ea421",
+          "label": "DVK_EF",
+          "entityType": "sequence",
+          "entityId": "sample-825ea421",
+          "path": "sequences/kits/moclo-cidar/DVK_EF",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": "."
+      }
+    ]
+  }
+}

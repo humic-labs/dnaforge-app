@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "0763a215340c1fc6",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Each Level-0 part is pre-domesticated (internal BsaI sites removed) and flanked by BsaI sites that release a 4-bp fusion overhang. The overhangs run A-B-C-D-E, so parts can only assemble in one order:"
+      }
+    ]
+  }
+}

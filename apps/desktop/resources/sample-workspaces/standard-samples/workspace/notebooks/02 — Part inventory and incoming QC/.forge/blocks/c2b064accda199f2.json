@@ -1,0 +1,62 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "c2b064accda199f2",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Bicistronic designs "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-2d29c535",
+          "label": "BCD2",
+          "entityType": "sequence",
+          "entityId": "sample-2d29c535",
+          "path": "sequences/kits/moclo-cidar/BCD2_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-bfb0490f",
+          "label": "BCD12",
+          "entityType": "sequence",
+          "entityId": "sample-bfb0490f",
+          "path": "sequences/kits/moclo-cidar/BCD12_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " are held in reserve for entry 14, where context-independence matters more than absolute strength."
+      }
+    ]
+  }
+}

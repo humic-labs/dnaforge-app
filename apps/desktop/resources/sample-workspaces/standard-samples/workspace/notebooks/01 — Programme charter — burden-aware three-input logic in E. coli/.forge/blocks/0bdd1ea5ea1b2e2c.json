@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "0bdd1ea5ea1b2e2c",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Two-input gates are routine. The failure mode we care about appears at three inputs, where the summed expression load competes with growth and the gate output becomes a function of physiology rather than of its inputs."
+      }
+    ]
+  }
+}

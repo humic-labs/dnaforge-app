@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "ee4a2f01e19fe349",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Can a three-input transcriptional AND gate be operated in E. coli MG1655 across a full batch growth curve without the host burden collapsing its dynamic range?"
+      }
+    ]
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "a34c307fbe9d48d3",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-525cf33d",
+          "label": "J23106",
+          "entityType": "sequence",
+          "entityId": "sample-525cf33d",
+          "path": "sequences/kits/moclo-cidar/J23106_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " is selected as the reference promoter for all downstream logic. "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-e1d41a3d",
+          "label": "J23116",
+          "entityType": "sequence",
+          "entityId": "sample-e1d41a3d",
+          "path": "sequences/kits/moclo-cidar/J23116_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " is retired from the input set — see entry 04 for the RBS-based tuning that replaces it."
+      }
+    ]
+  }
+}

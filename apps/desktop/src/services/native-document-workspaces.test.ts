@@ -3,6 +3,12 @@ import {
   deferNativeDocumentWorkspaceStartup,
   installNativeDocumentWorkspacePublisher,
 } from './native-document-workspaces';
+import {
+  nextWorkspaceReconcileMark,
+  recordCompletedMigratingReconcile,
+  runTrackedWorkspaceReconcile,
+  waitForWorkspaceReconcileIdle,
+} from './workspace-reconcile-lifecycle';
 
 const mocks = vi.hoisted(() => ({
   folders: [] as Array<{ path: string; name: string; pinned?: boolean }>,
@@ -17,6 +23,10 @@ const mocks = vi.hoisted(() => ({
   migrateSequence: vi.fn().mockResolvedValue(undefined),
   migrateNotebook: vi.fn().mockResolvedValue(undefined),
   refreshSequences: vi.fn(),
+  reconcile: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('./workspace-operations', () => ({
+  reconcileWorkspaceAfterFilesChanged: mocks.reconcile,
 }));
 vi.mock('../features/workspace/file-document-client', () => ({
   installFileDocumentClientSync: mocks.installSync,
@@ -65,6 +75,7 @@ beforeEach(() => {
   mocks.migrateSequence.mockReset().mockResolvedValue(undefined);
   mocks.migrateNotebook.mockReset().mockResolvedValue(undefined);
   mocks.refreshSequences.mockReset();
+  mocks.reconcile.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -187,5 +198,63 @@ it('defers native startup without requiring Promise.withResolvers', async () => 
   } finally {
     if (descriptor) Object.defineProperty(Promise, 'withResolvers', descriptor);
     else Reflect.deleteProperty(Promise, 'withResolvers');
+  }
+});
+
+async function settle(): Promise<void> {
+  for (let index = 0; index < 20; index += 1) await Promise.resolve();
+}
+
+it('reconciles a writable project after enrollment when no later project reconcile covered it', async () => {
+  let finish!: () => void;
+  mocks.send.mockImplementationOnce(
+    () =>
+      new Promise<boolean>((resolve) => {
+        finish = () => resolve(true);
+      })
+  );
+  mocks.folders = [{ path: '/stale', name: 'Stale' }];
+  const stop = installNativeDocumentWorkspacePublisher('load-stale');
+  try {
+    recordCompletedMigratingReconcile('/stale', nextWorkspaceReconcileMark());
+    finish();
+    await settle();
+    await waitForWorkspaceReconcileIdle('/stale');
+    await settle();
+    expect(mocks.reconcile).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ workspaceRoot: '/stale' })
+    );
+  } finally {
+    stop();
+  }
+});
+
+it('lets a project reconcile that started after enrollment satisfy the enrollment reconcile', async () => {
+  let finish!: () => void;
+  mocks.send.mockImplementationOnce(
+    () =>
+      new Promise<boolean>((resolve) => {
+        finish = () => resolve(true);
+      })
+  );
+  let enrolled!: () => void;
+  const enrollment = new Promise<void>((resolve) => {
+    enrolled = resolve;
+  });
+  mocks.folders = [{ path: '/mounted', name: 'Mounted' }];
+  const stop = installNativeDocumentWorkspacePublisher('load-mounted');
+  try {
+    const mount = runTrackedWorkspaceReconcile('/mounted', async () => {
+      await enrollment;
+      recordCompletedMigratingReconcile('/mounted', nextWorkspaceReconcileMark());
+    });
+    finish();
+    await settle();
+    enrolled();
+    await mount;
+    await settle();
+    expect(mocks.reconcile).not.toHaveBeenCalled();
+  } finally {
+    stop();
   }
 });

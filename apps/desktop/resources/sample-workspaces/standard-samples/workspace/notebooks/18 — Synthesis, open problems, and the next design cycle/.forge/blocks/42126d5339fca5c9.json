@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "42126d5339fca5c9",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Selection-free stability (entry 17), which selects for degraded gates rather than simply losing them."
+      }
+    ]
+  }
+}

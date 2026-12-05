@@ -23,7 +23,7 @@ import type { OpenDocumentRequest, OpenFileDocumentRequest } from './types';
 import { registerPendingReadableContent } from '../../lib/readable-content-telemetry';
 import { beginPdfRead } from '../pdf/public/telemetry';
 import { TRACK_VIEW_SUFFIX } from '../../shared/track-view';
-import { isLiteralDocumentKind, opensWithSequenceNotice } from '../../shared/document-availability';
+import { isLiteralDocumentKind, opensWithReaderNotice } from '../../shared/document-availability';
 import {
   documentReadError,
   documentReadReason,
@@ -257,6 +257,36 @@ export async function resolveFileDocumentKindFromSource(
 
 let navigationRequestId = 0;
 
+type FocusedTab = { panelId: string; tabId: string };
+
+function focusedTab(state = useCanvasStore.getState()): FocusedTab | null {
+  const panelId = state.focusedPanelId;
+  const tabId = panelId ? state.panels[panelId]?.activeTabId : null;
+  return panelId && tabId ? { panelId, tabId } : null;
+}
+
+function sameTab(a: FocusedTab | null | undefined, b: FocusedTab | null | undefined) {
+  return a?.panelId === b?.panelId && a?.tabId === b?.tabId;
+}
+
+function trackFocusHandoffs() {
+  const handoffs: Array<{ from: FocusedTab | null; to: FocusedTab | null }> = [];
+  const stop = useCanvasStore.subscribe((state, previous) => {
+    const from = focusedTab(previous);
+    const to = focusedTab(state);
+    if (!sameTab(from, to)) handoffs.push({ from, to });
+  });
+  const returnFocusFrom = (presented: FocusedTab) => {
+    let taken = handoffs.length - 1;
+    while (taken >= 0 && !sameTab(handoffs[taken].to, presented)) taken -= 1;
+    const newer = handoffs[taken]?.from;
+    if (!newer || !sameTab(focusedTab(), presented)) return;
+    if (!handoffs.slice(0, taken).some(({ to }) => sameTab(to, newer))) return;
+    useCanvasStore.getState().setActiveTab(newer.panelId, newer.tabId);
+  };
+  return { stop, returnFocusFrom };
+}
+
 export async function openDocument(request: OpenDocumentRequest): Promise<DocumentOpenResult> {
   if (request.signal?.aborted) return cancelledDocumentOpen();
   const imageRequest =
@@ -274,6 +304,7 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
           request.signal
         )
       : null;
+  const focus = request.superseded ? trackFocusHandoffs() : null;
   try {
     const previewLargeFastq =
       request.source === 'file_tree' &&
@@ -331,7 +362,7 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
         if (request.signal?.aborted) return cancelledDocumentOpen();
         if (
           availability.state === 'blocked' &&
-          !(target.kind === 'file' && !packageRoot && opensWithSequenceNotice(availability, kind))
+          !(target.kind === 'file' && !packageRoot && opensWithReaderNotice(availability, kind))
         ) {
           const result = { status: 'blocked', message: availability.reason } as const;
           admitImageOpen(imageRequest, result);
@@ -348,13 +379,10 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
         initialLiteral = snapshot;
       }
     }
-    if (request.superseded?.()) {
-      const result = cancelledDocumentOpen();
-      admitImageOpen(imageRequest, result);
-      return result;
-    }
     const result = await dispatchDocument(resolvedRequest, initialLiteral);
     admitImageOpen(imageRequest, result);
+    if (focus && result.status === 'presented' && request.superseded?.())
+      focus.returnFocusFrom(result);
     if (result.status === 'presented' && request.navigation && !request.signal?.aborted) {
       useCanvasStore.getState().setTabViewState(result.panelId, result.tabId, {
         ...request.navigation,
@@ -375,6 +403,8 @@ export async function openDocument(request: OpenDocumentRequest): Promise<Docume
           : { status: 'failed', message };
     admitImageOpen(imageRequest, result);
     return result;
+  } finally {
+    focus?.stop();
   }
 }
 

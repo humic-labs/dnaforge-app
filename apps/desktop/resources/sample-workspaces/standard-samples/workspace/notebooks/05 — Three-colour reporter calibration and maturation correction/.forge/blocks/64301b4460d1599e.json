@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "64301b4460d1599e",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The apparent \"slow arm\" seen in early three-colour pilots is a maturation artefact and not a circuit property. Reported here so it is not rediscovered."
+      }
+    ]
+  }
+}

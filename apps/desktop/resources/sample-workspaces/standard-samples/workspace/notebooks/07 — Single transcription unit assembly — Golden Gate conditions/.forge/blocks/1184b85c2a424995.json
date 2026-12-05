@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "1184b85c2a424995",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Without it, uncut "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-84ad4efb",
+          "label": "DVA_AE",
+          "entityType": "sequence",
+          "entityId": "sample-84ad4efb",
+          "path": "sequences/kits/moclo-cidar/DVA_AE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " carries its own selectable marker and transforms efficiently, producing a background of white colonies that look like failed assemblies. The digest is the difference between a 4 percent and a 92 percent correct rate."
+      }
+    ]
+  }
+}
