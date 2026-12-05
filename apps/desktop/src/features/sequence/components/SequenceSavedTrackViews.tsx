@@ -9,7 +9,7 @@ import { toUserMessage } from '@waypoint/user-messages';
 import { resolveWorkspaceScope } from '../../../db/workspace-catalog';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { getTrackViewControl } from '../track-view-control';
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { sequenceDocumentKey } from '../../../shared/managed-sequence-document';
 import {
   hasRetainedSessionView,
@@ -25,7 +25,7 @@ import { useVerificationStore } from '../../alignment-manager/store';
 import { openSessionTrackView } from '../../alignment-manager/public/session-track-view';
 
 type Props = SavedViewsOrigin & { tabId: string; readOnly: boolean };
-type Editor = { type: 'create' } | { type: 'rename'; saved: SavedTrackView } | { type: 'link' };
+type Editor = { type: 'create' } | { type: 'rename'; saved: SavedTrackView };
 const savedDate = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -44,7 +44,6 @@ export function SequenceSavedTrackViews(current: Props) {
   );
   const origin = tab?.savedViewsOrigin ?? current;
   const { indexedViewer, referencePath, reference, referenceName, workspaceRoot, length } = origin;
-  const selectId = useId();
   const sequenceId = sequenceDocumentKey(reference);
   const pinnedProject = useWorkspaceStore((store) =>
     store.folders.some((folder) => folder.path === workspaceRoot && folder.pinned)
@@ -151,12 +150,6 @@ export function SequenceSavedTrackViews(current: Props) {
       Boolean(session.archived) === archived
   );
   const canWrite = !pinnedProject && !!library;
-  const linkable = entries.filter(
-    (item) =>
-      !item.roles.length &&
-      !item.state.archived &&
-      (!item.saved.workspaceRoot || item.saved.workspaceRoot === workspaceRoot)
-  );
   const run = async (operation: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
@@ -293,43 +286,9 @@ export function SequenceSavedTrackViews(current: Props) {
             <PlusIcon className="h-3 w-3" />
             Save current view
           </button>
-          <button
-            type="button"
-            disabled={busy || !canWrite}
-            className={actionClass}
-            onClick={() => setEditor({ type: 'link' })}
-          >
-            Link existing view
-          </button>
         </div>
       )}
-      {editor?.type === 'link' && (
-        <div className="grid gap-1 rounded bg-bg-subtle p-2">
-          <label className="text-xs font-medium" htmlFor={selectId}>
-            Choose a saved view
-          </label>
-          <select
-            id={selectId}
-            value=""
-            disabled={busy || !canWrite}
-            onChange={(event) => {
-              const target = linkable.find((item) => item.saved.path === event.target.value);
-              if (target) void run(() => edit(target.saved, { type: 'link', sequenceId }));
-            }}
-          >
-            <option value="">{linkable.length ? 'Select a view…' : 'No other saved views'}</option>
-            {linkable.map(({ saved }) => (
-              <option value={saved.path} key={saved.path}>
-                {saved.document.name}
-              </option>
-            ))}
-          </select>
-          <button type="button" className={actionClass} onClick={() => setEditor(null)}>
-            Cancel
-          </button>
-        </div>
-      )}
-      {editor && editor.type !== 'link' && (
+      {editor && (
         <form onSubmit={submit} className="flex flex-wrap gap-1">
           <input
             aria-label="View name"

@@ -130,10 +130,9 @@ it('opens associated views by path, keeps unrelated views out of the list and ma
   expect(await screen.findByText('Archived comparison')).toBeVisible();
 });
 
-it('links an existing view to the active sequence without changing its reference', async () => {
+it('shows the empty sequence library without a link picker', async () => {
   const existing = view('Other view', 'other', 'reference');
   f.list.mockResolvedValue({ views: [existing], errors: [] });
-  f.edit.mockResolvedValue({ saved: existing as unknown as SavedTrackView });
   render(
     <SequenceSavedTrackViews
       reference={{ kind: 'catalog-sequence', entityId: 'current' }}
@@ -149,13 +148,9 @@ it('links an existing view to the active sequence without changing its reference
   expect(screen.queryByRole('button', { name: /Check Sanger reads/i })).toBeNull();
   expect(f.register).toHaveBeenCalledWith('current', '/p/ref.gb');
   expect(f.loadHistory).toHaveBeenCalledWith('current');
-  fireEvent.click(screen.getByRole('button', { name: 'Link existing view' }));
-  const chooser = screen.getByRole('combobox', { name: 'Choose a saved view' });
-  expect(within(chooser).getByRole('option', { name: 'Other view' })).toBeVisible();
-  await act(async () => {
-    fireEvent.change(chooser, { target: { value: existing.path } });
-  });
-  expect(f.edit).toHaveBeenCalledWith(existing, { type: 'link', sequenceId: 'current' });
+  expect(screen.queryByRole('button', { name: 'Link existing view' })).toBeNull();
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Save current view' })).toBeEnabled();
 });
 
 it('opens associations for a directly indexed project file using its catalog identity', async () => {
@@ -174,7 +169,7 @@ it('opens associations for a directly indexed project file using its catalog ide
     />
   );
   const associated = await screen.findByRole('button', { name: /^Coverage/ });
-  expect(screen.getByRole('button', { name: 'Link existing view' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Link existing view' })).toBeNull();
   await act(async () => {
     fireEvent.click(associated);
   });
