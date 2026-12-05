@@ -265,17 +265,15 @@ describe('cut-site-calculator properties', () => {
             );
             for (const pos of siteCovered) coveredUnion.add(pos);
 
-            if (!(site.recognitionStart > 0 && site.recognitionStart === site.recognitionEnd)) {
-              const sel = cutSiteRecognitionSelection(site, seq.length);
-              const selCovered = new Set<number>();
-              if (sel.wraps) {
-                for (let p = sel.start; p < seq.length; p += 1) selCovered.add(p);
-                for (let p = 0; p <= sel.end; p += 1) selCovered.add(p);
-              } else {
-                for (let p = sel.start; p <= sel.end; p += 1) selCovered.add(p);
-              }
-              expect(selCovered).toEqual(siteCovered);
+            const sel = cutSiteRecognitionSelection(site, seq.length);
+            const selCovered = new Set<number>();
+            if (sel.wraps) {
+              for (let p = sel.start; p < seq.length; p += 1) selCovered.add(p);
+              for (let p = 0; p <= sel.end; p += 1) selCovered.add(p);
+            } else {
+              for (let p = sel.start; p <= sel.end; p += 1) selCovered.add(p);
             }
+            expect(selCovered).toEqual(siteCovered);
           }
 
           for (let pos = 0; pos < seq.length; pos += 1) {
