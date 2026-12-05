@@ -941,9 +941,33 @@ export class TileEngineDriver {
     const view = this.updatePresentationViewport(range, viewportPx, presentationViewportPx);
     if (!view) return false;
     const presented = this.recomputeFeed();
-    if (!presented || !this.exactReadPreparationIsEligible(view)) return presented;
-    return this.composeReads(view, this.readLevelForView(view, this.coordinator.level ?? 0))
-      .coversViewport;
+    if (!this.exactReadDetailEligible) return presented;
+    const readLevel = this.readLevelForView(view, this.coordinator.level ?? 0);
+    const coversViewport = presented && this.composeReads(view, readLevel).coversViewport;
+    if (!coversViewport && this.opts.transport == null && this.coordinator.inFlight > 0) {
+      this.promoteVisiblePanLeadReads(view, readLevel);
+    }
+    return coversViewport;
+  }
+
+  private promoteVisiblePanLeadReads(view: Viewport, level: number): void {
+    const tileSpan = tileSpanBp(level);
+    let promoted = false;
+    for (const segment of globalRangeToSegments(this.assembly, view.globalStart, view.globalEnd)) {
+      const sourceId = this.chromSources.get(segment.chrom)?.alignment.id;
+      if (!sourceId) continue;
+      const first = Math.floor((segment.globalStart + segment.localStart) / tileSpan);
+      const end = Math.ceil((segment.globalStart + segment.localEnd) / tileSpan);
+      for (let index = first; index < end; index++) {
+        const entry = this.cache.peek({ sourceId, level, index });
+        if (entry?.state !== 'pending' || entry.priority?.purpose !== 'pan-lead') continue;
+        entry.priority.purpose = 'current';
+        entry.priority.core = true;
+        entry.priority.marginDistanceTiles = 0;
+        promoted = true;
+      }
+    }
+    if (promoted) this.transport.recheckQueue();
   }
 
   canPresentViewportFromTargetGrid(
