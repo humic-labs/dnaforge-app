@@ -1156,3 +1156,213 @@ describe('finalized design working copy retirement', () => {
     expect(shell.trashItem).not.toHaveBeenCalled();
   });
 });
+
+describe('migrated legacy design draft retirement', () => {
+  const originalDesignId = '20000000-0000-4000-8000-000000000061';
+  const constructId = '20000000-0000-4000-8000-000000000062';
+  const copyId = '20000000-0000-4000-8000-000000000063';
+  const catalogedLegacyId = 'draft-111111111111';
+  const uncatalogedLegacyId = 'draft-222222222222';
+  let root: string;
+  let packageRoot: string;
+  let copyPath: string;
+  let catalogedLegacyPath: string;
+  let uncatalogedLegacyPath: string;
+  let db: Database.Database;
+
+  function designFile(id: string, parentAcceptedAssemblyVersionId: string) {
+    return `${JSON.stringify({
+      schema: 'waypoint.design.v1',
+      kind: 'assembly-design',
+      id,
+      name: 'Construct',
+      design: { id, constructId, parentAcceptedAssemblyVersionId },
+    })}\n`;
+  }
+
+  function publishConstruct(options: { workingCopy: boolean }) {
+    const paths = sequencePackagePaths(packageRoot);
+    mkdirSync(dirname(paths.metaPath), { recursive: true });
+    mkdirSync(dirname(copyPath), { recursive: true });
+    writeFileSync(paths.productPath, 'LOCUS       Construct');
+    writeFileSync(copyPath, designFile(copyId, 'accepted-1'));
+    writeFileSync(
+      paths.metaPath,
+      serializeSequencePackageDocument(
+        buildSequencePackageDocument({
+          id: constructId,
+          name: 'Construct',
+          product: { file: basename(paths.productPath) },
+          assembly: { accepted: { designId: originalDesignId, constructId } },
+          members: options.workingCopy
+            ? [
+                {
+                  id: copyId,
+                  role: 'assembly-working-copy',
+                  path: 'contents/assembly-working-copy.wpdesign.json',
+                  replaceable: false,
+                  createdAt: '2026-12-03T00:00:00.000Z',
+                },
+              ]
+            : [],
+        })
+      )
+    );
+  }
+
+  function catalogDesign(id: string, path: string) {
+    db.prepare(
+      `INSERT INTO catalog_entities
+      (id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at)
+      VALUES(?,'design','Construct',?,'localStorage','active',7,1,1)`
+    ).run(id, `entity://design/${id}`);
+    db.prepare(
+      `INSERT INTO catalog_entity_files
+      (id,entity_id,workspace_id,path,relative_path,file_kind,status,created_at,updated_at)
+      VALUES(?,?,7,?,?,'waypoint-design','current',1,1)`
+    ).run(randomUUID(), id, path, basename(path));
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    ipcHandlers.clear();
+    root = mkdtempSync(join(TEST_ALLOWED_ROOT, 'legacy-reopen-'));
+    mkdirSync(join(root, '.git'));
+    packageRoot = join(root, 'Construct');
+    copyPath = join(packageRoot, 'contents', 'assembly-working-copy.wpdesign.json');
+    catalogedLegacyPath = join(root, 'Construct-reopened-111111111111.wpdesign.json');
+    uncatalogedLegacyPath = join(root, 'Construct-reopened-222222222222.wpdesign.json');
+    writeFileSync(catalogedLegacyPath, designFile(catalogedLegacyId, 'accepted-1'));
+    writeFileSync(uncatalogedLegacyPath, designFile(uncatalogedLegacyId, 'accepted-1'));
+    db = createTestDb();
+    ensureSchema(db, ':memory:');
+    databaseHost.db = db;
+    db.prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(7,'Design home',?,1)").run(
+      root
+    );
+    await openTestProject(root, db);
+    db.prepare(
+      `INSERT INTO catalog_entities
+      (id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at)
+      VALUES(?,'sequence','Construct',?,'file','active',7,1,1)`
+    ).run(constructId, `entity://sequence/${constructId}`);
+    db.prepare(
+      `INSERT INTO catalog_entity_files
+      (id,entity_id,workspace_id,path,relative_path,file_kind,status,created_at,updated_at)
+      VALUES(?,?,7,?,'Construct','sequence-package','current',1,1)`
+    ).run(randomUUID(), constructId, packageRoot);
+    catalogDesign(catalogedLegacyId, catalogedLegacyPath);
+    catalogDesign(copyId, copyPath);
+  });
+  afterEach(() => {
+    databaseHost.db = null;
+    db.close();
+    rmSync(root, { recursive: true, force: true });
+    vi.resetModules();
+  });
+
+  async function retireHandler(event: ReturnType<typeof gitReadEvent>) {
+    const handler = await getShellHandler('shell:retireDesignWorkingCopy');
+    return (request: DesignWorkingCopyRetirementRequest, mutationToken?: string) =>
+      handler(event, request, mutationToken) as Promise<void>;
+  }
+
+  it('retires legacy reopen drafts that ordinary Trash refuses once the package carries their working copy', async () => {
+    publishConstruct({ workingCopy: true });
+    const event = gitReadEvent(911);
+    const retire = await retireHandler(event);
+    const osTrash = await getShellHandler('shell:trashItem');
+    await expect(osTrash(event, catalogedLegacyPath)).rejects.toThrow('SAVED_ENTITY_CONTENT');
+    await expect(osTrash(event, uncatalogedLegacyPath)).rejects.toThrow('SAVED_ENTITY_CONTENT');
+    expect(shell.trashItem).not.toHaveBeenCalled();
+
+    await retire({
+      designId: catalogedLegacyId,
+      constructId,
+      draftPath: catalogedLegacyPath,
+      packageRoot,
+    });
+    await retire({
+      designId: uncatalogedLegacyId,
+      constructId,
+      draftPath: uncatalogedLegacyPath,
+      packageRoot,
+    });
+
+    expect(vi.mocked(shell.trashItem).mock.calls).toEqual([
+      [catalogedLegacyPath],
+      [uncatalogedLegacyPath],
+    ]);
+  });
+
+  it('keeps a legacy draft when the package has no working copy to carry it', async () => {
+    publishConstruct({ workingCopy: false });
+    const retire = await retireHandler(gitReadEvent(912));
+    await expect(
+      retire({
+        designId: catalogedLegacyId,
+        constructId,
+        draftPath: catalogedLegacyPath,
+        packageRoot,
+      })
+    ).rejects.toThrow('DESIGN_WORKING_COPY_RETAINED');
+    expect(shell.trashItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps a legacy draft from another accepted version', async () => {
+    publishConstruct({ workingCopy: true });
+    writeFileSync(catalogedLegacyPath, designFile(catalogedLegacyId, 'accepted-0'));
+    const retire = await retireHandler(gitReadEvent(913));
+    await expect(
+      retire({
+        designId: catalogedLegacyId,
+        constructId,
+        draftPath: catalogedLegacyPath,
+        packageRoot,
+      })
+    ).rejects.toThrow('DESIGN_WORKING_COPY_RETAINED');
+    expect(shell.trashItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps a legacy draft whose file names a different design', async () => {
+    publishConstruct({ workingCopy: true });
+    const retire = await retireHandler(gitReadEvent(914));
+    await expect(
+      retire({
+        designId: uncatalogedLegacyId,
+        constructId,
+        draftPath: catalogedLegacyPath,
+        packageRoot,
+      })
+    ).rejects.toThrow('DESIGN_WORKING_COPY_RETAINED');
+    expect(shell.trashItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps a legacy draft that another saved entity also owns', async () => {
+    publishConstruct({ workingCopy: true });
+    db.prepare(
+      `INSERT INTO catalog_entities
+      (id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at)
+      VALUES(?,'file','Other owner',?,'file','active',7,1,1)`
+    ).run(randomUUID(), `file://${catalogedLegacyPath}`);
+    const retire = await retireHandler(gitReadEvent(915));
+    await expect(
+      retire({
+        designId: catalogedLegacyId,
+        constructId,
+        draftPath: catalogedLegacyPath,
+        packageRoot,
+      })
+    ).rejects.toThrow('SAVED_ENTITY_CONTENT');
+    expect(shell.trashItem).not.toHaveBeenCalled();
+  });
+
+  it('never retires the package working copy itself as a legacy draft', async () => {
+    publishConstruct({ workingCopy: true });
+    const retire = await retireHandler(gitReadEvent(916));
+    await expect(
+      retire({ designId: copyId, constructId, draftPath: copyPath, packageRoot })
+    ).rejects.toThrow('DESIGN_WORKING_COPY_RETAINED');
+    expect(shell.trashItem).not.toHaveBeenCalled();
+  });
+});
