@@ -1,125 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { WorkspaceSessionController } from './workspace-session-controller';
-import type {
-  WorkspaceSessionAdapter,
-  WorkspaceSessionFile,
-  WorkspaceSessionSnapshot,
-} from './workspace-sessions';
-
-const FIRST: WorkspaceSessionFile = {
-  resourceId: 'resource-first',
-  path: 'sequences/first.gbk',
-  contentRevision: `sha256:${'1'.repeat(64)}`,
-  contentSha256: '1'.repeat(64),
-  sizeBytes: 3,
-  contentType: 'application/genbank',
-};
-const SECOND: WorkspaceSessionFile = {
-  resourceId: 'resource-second',
-  path: 'sequences/second.gbk',
-  contentRevision: `sha256:${'2'.repeat(64)}`,
-  contentSha256: '2'.repeat(64),
-  sizeBytes: 3,
-  contentType: 'application/genbank',
-};
-
-function adapter(): WorkspaceSessionAdapter {
-  const snapshot: WorkspaceSessionSnapshot = {
-    workspaceId: 'workspace-one',
-    revisionId: 'revision-one',
-    revisionNumber: 1,
-    files: [FIRST, SECOND],
-  };
-  return {
-    descriptor: {
-      kind: 'hosted-browser',
-      authority: 'dnaforge-manifest-revisions',
-      identityFidelity: 'stable-resource-id',
-      capabilities: {
-        createWorkspace: true,
-        multiFile: true,
-        write: true,
-        rename: false,
-        move: false,
-        delete: false,
-        watch: false,
-        history: true,
-        restore: true,
-      },
-    },
-    listWorkspaces: vi.fn(async () => ({
-      principal: { id: 'account-one', label: 'Scientist' },
-      workspaces: [
-        {
-          workspaceId: 'workspace-one',
-          displayName: 'One',
-          latestRevisionId: 'revision-one',
-          latestRevisionNumber: 1,
-        },
-        {
-          workspaceId: 'workspace-two',
-          displayName: 'Two',
-          latestRevisionId: null,
-          latestRevisionNumber: 0,
-        },
-      ],
-    })),
-    createWorkspace: vi.fn(async (displayName) => ({
-      workspaceId: 'workspace-two',
-      displayName,
-      latestRevisionId: null,
-      latestRevisionNumber: 0,
-    })),
-    loadWorkspace: vi.fn(async (workspace) =>
-      workspace.workspaceId === 'workspace-one'
-        ? snapshot
-        : { workspaceId: workspace.workspaceId, revisionId: null, revisionNumber: 0, files: [] }
-    ),
-    readFile: vi.fn(async ({ file }) =>
-      file.path === FIRST.path ? new Uint8Array([1, 1, 1]) : new Uint8Array([2, 2, 2])
-    ),
-    commit: vi.fn(async ({ snapshot: base }) => ({
-      ...base,
-      revisionId: 'revision-two',
-      revisionNumber: 2,
-      files: [
-        {
-          ...FIRST,
-          contentRevision: `sha256:${'3'.repeat(64)}`,
-          contentSha256: '3'.repeat(64),
-          sizeBytes: 4,
-        },
-        SECOND,
-      ],
-    })),
-    listHistory: vi.fn(async () => [
-      {
-        revisionId: 'revision-two',
-        revisionNumber: 2,
-        createdAt: '2026-09-18T10:00:00.000Z',
-        fileCount: 2,
-        sizeBytes: 7,
-      },
-      {
-        revisionId: 'revision-one',
-        revisionNumber: 1,
-        createdAt: '2026-09-18T09:00:00.000Z',
-        fileCount: 2,
-        sizeBytes: 6,
-      },
-    ]),
-    restoreRevision: vi.fn(async ({ snapshot: base }) => ({
-      ...base,
-      revisionId: 'revision-three',
-      revisionNumber: 3,
-      files: [FIRST],
-    })),
-  };
-}
+import type { WorkspaceSessionSnapshot } from './workspace-sessions';
+import { FIRST, SECOND, createWorkspaceSessionAdapter } from './test-support/workspace-session-fixture';
 
 describe('WorkspaceSessionController', () => {
   it('resumes an adapter selection when no current or explicit project exists', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     const index = await runtime.listWorkspaces();
     vi.mocked(runtime.listWorkspaces).mockResolvedValue({
       ...index,
@@ -134,7 +20,7 @@ describe('WorkspaceSessionController', () => {
   });
 
   it('keeps explicit selection and accessible project admission ahead of an adapter hint', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     const index = await runtime.listWorkspaces();
     vi.mocked(runtime.listWorkspaces).mockResolvedValue({
       ...index,
@@ -153,7 +39,7 @@ describe('WorkspaceSessionController', () => {
   });
 
   it('owns workspace selection, open-file caching, and active-tab state', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     const controller = new WorkspaceSessionController(runtime);
 
     await controller.initialize('workspace-one');
@@ -183,7 +69,7 @@ describe('WorkspaceSessionController', () => {
   });
 
   it('does not resolve workspace creation before a superseding initialization loads its snapshot', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     const controller = new WorkspaceSessionController(runtime);
     let superseded = false;
     vi.mocked(runtime.loadWorkspace).mockImplementation(async (workspace) => {
@@ -212,7 +98,7 @@ describe('WorkspaceSessionController', () => {
   });
 
   it('reads changed files back from the accepted snapshot and retains unchanged cached bytes', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     const controller = new WorkspaceSessionController(runtime);
     await controller.initialize();
     await controller.openFile(FIRST.path);
@@ -239,7 +125,7 @@ describe('WorkspaceSessionController', () => {
   });
 
   it('serializes concurrent commits so each one uses the last accepted revision', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     let releaseFirst!: () => void;
     const firstMayFinish = new Promise<void>((resolve) => {
       releaseFirst = resolve;
@@ -290,7 +176,7 @@ describe('WorkspaceSessionController', () => {
   });
 
   it('refuses a prepared aggregate edit if an earlier queued save advances its snapshot', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -322,7 +208,7 @@ describe('WorkspaceSessionController', () => {
   });
 
   it('invalidates the prior snapshot and open cache when switching workspaces', async () => {
-    const controller = new WorkspaceSessionController(adapter());
+    const controller = new WorkspaceSessionController(createWorkspaceSessionAdapter());
     await controller.initialize();
     await controller.openFile(FIRST.path);
 
@@ -338,7 +224,7 @@ describe('WorkspaceSessionController', () => {
   });
 
   it('refreshes a runtime-native commit while retaining unchanged open bytes', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     const controller = new WorkspaceSessionController(runtime);
     await controller.initialize();
     await controller.openFile(FIRST.path);
@@ -376,7 +262,7 @@ describe('WorkspaceSessionController', () => {
   it.each(['refresh', 'restore'] as const)(
     'reads the new snapshot rather than a same-path stale cache during %s',
     async (operation) => {
-      const runtime = adapter();
+      const runtime = createWorkspaceSessionAdapter();
       const controller = new WorkspaceSessionController(runtime);
       await controller.initialize();
       await controller.openFile(FIRST.path);
@@ -422,7 +308,7 @@ describe('WorkspaceSessionController', () => {
   );
 
   it('retains the accepted revision when changed-file read-back fails after publication', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     const controller = new WorkspaceSessionController(runtime);
     await controller.initialize();
     await controller.openFile(FIRST.path);
@@ -447,7 +333,7 @@ describe('WorkspaceSessionController', () => {
   });
 
   it('loads immutable history and restores it as a new accepted revision', async () => {
-    const runtime = adapter();
+    const runtime = createWorkspaceSessionAdapter();
     const controller = new WorkspaceSessionController(runtime);
     await controller.initialize();
     await controller.openFile(FIRST.path);

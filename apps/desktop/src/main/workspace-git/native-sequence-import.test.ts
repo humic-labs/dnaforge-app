@@ -34,6 +34,18 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   let workspaceRoot: string;
   let managedRoot: string;
 
+  function importIncomingSequence() {
+    return importSequenceContentIntoWorkspaceRoot(
+      {
+        targetRoot: workspaceRoot,
+        relativePath: 'imports/incoming.gb',
+        content: VALID_SEQUENCE,
+        collisionPolicy: 'refuse',
+      },
+      { db, managedRootDir: managedRoot }
+    );
+  }
+
   beforeEach(() => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
@@ -54,15 +66,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('recovers the first import from its saved identity after the project folder is lost', async () => {
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence();
     expect(result.kind).toBe('imported');
     if (result.kind !== 'imported') throw new Error(JSON.stringify(result));
     const packageRoot = result.packageRoots[0];
@@ -129,15 +133,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     mkdirSync(join(workspaceRoot, 'imports'), { recursive: true });
     writeFileSync(looseTarget, externalBytes);
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence();
 
     expect(result.kind).toBe('refused');
     expect(await readFile(looseTarget, 'utf8')).toBe(externalBytes);
@@ -178,15 +174,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses an existing package and preserves its product and marker', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected a managed package.');
@@ -216,15 +204,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses replace when both a package and loose representation exist', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected a managed package.');
@@ -251,15 +231,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('publishes the requested package when the exact destination stays absent', async () => {
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence();
 
     expect(result).toMatchObject({
       kind: 'imported',
@@ -789,15 +761,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses replacement when the package product is missing', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const productPath = created.packageProductPaths[0];
     if (!productPath) throw new Error('Expected a managed product.');
@@ -821,15 +785,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses replacement when the package marker names another product', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected a managed package.');
@@ -858,15 +814,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses a package swapped after replacement validation and preserves the swap', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected a managed package.');
@@ -917,15 +865,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses a product replaced after package validation and preserves its bytes', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected a managed package.');
@@ -961,15 +901,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses an in-place product edit after package validation and preserves its bytes', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected a managed package.');
@@ -1007,15 +939,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses a product replaced while package staging is running', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected a managed package.');
@@ -1053,15 +977,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses an in-place marker edit while package staging is running', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected a managed package.');
@@ -1110,15 +1026,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses an in-place generated-member edit after package validation', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected a managed package.');
@@ -1192,15 +1100,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('replaces a valid package without changing its stable package identity', async () => {
-    const created = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importIncomingSequence();
     if (created.kind !== 'imported') throw new Error(created.error);
     const packageRoot = created.packageRoots[0];
     if (!packageRoot) throw new Error('Expected the native import to return its package root.');
