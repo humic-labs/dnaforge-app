@@ -64,15 +64,19 @@ function structuredWorkerError(error: { name: string; message: string }): Error 
   return reconstructed;
 }
 
-export function runRetainedSourceAnnotationAliasesWorkerV1(
-  job: ExpandedAnnotationSceneWorkerJob,
-  expectedPayloadSha256: string,
-  options: ExpandedAnnotationSceneWorkerClientOptions
-): Promise<readonly SourceAnnotationAliasesV1[]> {
+function runWorker<T>(
+  options: ExpandedAnnotationSceneWorkerClientOptions,
+  request: ExpandedAnnotationSceneWorkerRequest,
+  isResult: (
+    message: ExpandedAnnotationSceneWorkerResponse
+  ) => message is ExpandedAnnotationSceneWorkerResponse & { result: T },
+  name: string,
+  exitTiming: 'early' | 'before completion'
+): Promise<T> {
   const worker = options.createWorker();
   return new Promise((resolve, reject) => {
     let settled = false;
-    const finish = (result: { value: readonly SourceAnnotationAliasesV1[] } | { error: Error }) => {
+    const finish = (settle: () => void) => {
       if (settled) return;
       settled = true;
       worker.removeListener('message', onMessage);
@@ -82,408 +86,124 @@ export function runRetainedSourceAnnotationAliasesWorkerV1(
       void worker
         .terminate()
         .catch(() => undefined)
-        .then(() => {
-          if ('error' in result) reject(result.error);
-          else resolve(result.value);
-        });
+        .then(settle);
     };
-    const onMessage = (message: ExpandedAnnotationSceneWorkerResponse) => {
-      if (message?.type === 'source-aliases-result') finish({ value: message.result });
-      else if (message?.type === 'error') finish({ error: structuredWorkerError(message.error) });
-      else
-        finish({ error: new Error('Retained annotation source worker sent an invalid response.') });
-    };
-    const onError = (error: Error) => finish({ error });
+    const onError = (error: Error) => finish(() => reject(error));
     const onExit = (code: number) =>
-      finish({
-        error: new Error(
-          `Retained annotation source worker exited before completion (code ${code}).`
-        ),
-      });
-    const onAbort = () => finish({ error: abortError() });
+      onError(new Error(`${name} worker exited ${exitTiming} (code ${code}).`));
+    const onAbort = () => onError(abortError());
+    const onMessage = (message: ExpandedAnnotationSceneWorkerResponse) => {
+      if (isResult(message)) {
+        const value = message.result;
+        finish(() => resolve(value));
+      } else if (message?.type === 'error') {
+        onError(structuredWorkerError(message.error));
+      } else if (
+        message?.type === 'search-progress' &&
+        (request.type === 'compile-search' || request.type === 'compile-searches')
+      ) {
+        options.onAnnotationSearchProgress?.(message.progress);
+      } else {
+        onError(new Error(`${name} worker sent an invalid response.`));
+      }
+    };
     worker.on('message', onMessage);
     worker.on('error', onError);
     worker.on('exit', onExit);
     options.signal?.addEventListener('abort', onAbort, { once: true });
     if (options.signal?.aborted) onAbort();
-    else
-      worker.postMessage({
-        type: 'source-aliases',
-        job,
-        expectedPayloadSha256,
-      } satisfies ExpandedAnnotationSceneWorkerRequest);
+    else worker.postMessage(request);
   });
+}
+
+export function runRetainedSourceAnnotationAliasesWorkerV1(
+  job: ExpandedAnnotationSceneWorkerJob,
+  expectedPayloadSha256: string,
+  options: ExpandedAnnotationSceneWorkerClientOptions
+): Promise<readonly SourceAnnotationAliasesV1[]> {
+  return runWorker(
+    options,
+    { type: 'source-aliases', job, expectedPayloadSha256 },
+    (message) => message?.type === 'source-aliases-result',
+    'Retained annotation source',
+    'before completion'
+  );
 }
 
 export function runExpandedAnnotationSceneWorker(
   job: ExpandedAnnotationSceneWorkerJob,
   options: ExpandedAnnotationSceneWorkerClientOptions
 ): Promise<ExpandedAnnotationSceneWorkerResult> {
-  const worker = options.createWorker();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-
-    const cleanup = (): void => {
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      options.signal?.removeEventListener('abort', onAbort);
-    };
-
-    const finish = (
-      outcome:
-        | { kind: 'resolve'; value: ExpandedAnnotationSceneWorkerResult }
-        | { kind: 'reject'; error: Error }
-    ): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(() => {
-          if (outcome.kind === 'resolve') resolve(outcome.value);
-          else reject(outcome.error);
-        });
-    };
-
-    const onMessage = (message: ExpandedAnnotationSceneWorkerResponse): void => {
-      if (message?.type === 'result') {
-        finish({ kind: 'resolve', value: message.result });
-        return;
-      }
-      if (message?.type === 'error') {
-        finish({ kind: 'reject', error: structuredWorkerError(message.error) });
-        return;
-      }
-      finish({
-        kind: 'reject',
-        error: new Error('Expanded annotation scene worker sent an invalid response.'),
-      });
-    };
-    const onError = (error: Error): void => finish({ kind: 'reject', error });
-    const onExit = (code: number): void => {
-      finish({
-        kind: 'reject',
-        error: new Error(
-          `Expanded annotation scene worker exited before completion (code ${code}).`
-        ),
-      });
-    };
-    const onAbort = (): void => finish({ kind: 'reject', error: abortError() });
-
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
-    options.signal?.addEventListener('abort', onAbort, { once: true });
-    if (options.signal?.aborted) {
-      onAbort();
-      return;
-    }
-    const request: ExpandedAnnotationSceneWorkerRequest = { type: 'compile', job };
-    worker.postMessage(request);
-  });
+  return runWorker(
+    options,
+    { type: 'compile', job },
+    (message) => message?.type === 'result',
+    'Expanded annotation scene',
+    'before completion'
+  );
 }
 
 export function runExpandedAnnotationSceneSetWorker(
   job: ExpandedAnnotationSceneWorkerSetJob,
   options: ExpandedAnnotationSceneWorkerClientOptions
 ): Promise<ExpandedAnnotationSceneWorkerSetResult> {
-  const worker = options.createWorker();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const cleanup = (): void => {
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      options.signal?.removeEventListener('abort', onAbort);
-    };
-    const finish = (
-      outcome:
-        | { kind: 'resolve'; value: ExpandedAnnotationSceneWorkerSetResult }
-        | { kind: 'reject'; error: Error }
-    ): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(() => {
-          if (outcome.kind === 'resolve') resolve(outcome.value);
-          else reject(outcome.error);
-        });
-    };
-    const onMessage = (message: ExpandedAnnotationSceneWorkerResponse): void => {
-      if (message?.type === 'set-result') {
-        finish({ kind: 'resolve', value: message.result });
-      } else if (message?.type === 'error') {
-        finish({ kind: 'reject', error: structuredWorkerError(message.error) });
-      } else {
-        finish({
-          kind: 'reject',
-          error: new Error('Expanded annotation scene-set worker sent an invalid response.'),
-        });
-      }
-    };
-    const onError = (error: Error): void => finish({ kind: 'reject', error });
-    const onExit = (code: number): void =>
-      finish({
-        kind: 'reject',
-        error: new Error(
-          `Expanded annotation scene-set worker exited before completion (code ${code}).`
-        ),
-      });
-    const onAbort = (): void => finish({ kind: 'reject', error: abortError() });
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
-    options.signal?.addEventListener('abort', onAbort, { once: true });
-    if (options.signal?.aborted) {
-      onAbort();
-      return;
-    }
-    worker.postMessage({ type: 'compile-set', job } satisfies ExpandedAnnotationSceneWorkerRequest);
-  });
+  return runWorker(
+    options,
+    { type: 'compile-set', job },
+    (message) => message?.type === 'set-result',
+    'Expanded annotation scene-set',
+    'before completion'
+  );
 }
 
 export function runExpandedAnnotationSceneInventoryWorker(
   job: ExpandedAnnotationSceneWorkerJob,
   options: ExpandedAnnotationSceneWorkerClientOptions
 ): Promise<ExpandedAnnotationSceneInventoryWorkerResult> {
-  const worker = options.createWorker();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const cleanup = (): void => {
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      options.signal?.removeEventListener('abort', onAbort);
-    };
-    const finish = (
-      outcome:
-        | { kind: 'resolve'; value: ExpandedAnnotationSceneInventoryWorkerResult }
-        | { kind: 'reject'; error: Error }
-    ): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(() => {
-          if (outcome.kind === 'resolve') resolve(outcome.value);
-          else reject(outcome.error);
-        });
-    };
-    const onMessage = (message: ExpandedAnnotationSceneWorkerResponse): void => {
-      if (message?.type === 'inventory-result') {
-        finish({ kind: 'resolve', value: message.result });
-      } else if (message?.type === 'error') {
-        finish({ kind: 'reject', error: structuredWorkerError(message.error) });
-      } else {
-        finish({
-          kind: 'reject',
-          error: new Error('Expanded annotation inventory worker sent an invalid response.'),
-        });
-      }
-    };
-    const onError = (error: Error): void => finish({ kind: 'reject', error });
-    const onExit = (code: number): void =>
-      finish({
-        kind: 'reject',
-        error: new Error(`Expanded annotation inventory worker exited early (code ${code}).`),
-      });
-    const onAbort = (): void => finish({ kind: 'reject', error: abortError() });
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
-    options.signal?.addEventListener('abort', onAbort, { once: true });
-    if (options.signal?.aborted) return onAbort();
-    worker.postMessage({ type: 'inventory', job } satisfies ExpandedAnnotationSceneWorkerRequest);
-  });
+  return runWorker(
+    options,
+    { type: 'inventory', job },
+    (message) => message?.type === 'inventory-result',
+    'Expanded annotation inventory',
+    'early'
+  );
 }
 
 export function runAssemblyAnnotationSearchWorker(
   job: AssemblyAnnotationSearchWorkerJob,
   options: ExpandedAnnotationSceneWorkerClientOptions
 ): Promise<AssemblyAnnotationSearchWorkerResult> {
-  const worker = options.createWorker();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const cleanup = (): void => {
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      options.signal?.removeEventListener('abort', onAbort);
-    };
-    const finish = (
-      outcome:
-        | { kind: 'resolve'; value: AssemblyAnnotationSearchWorkerResult }
-        | { kind: 'reject'; error: Error }
-    ): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(() => {
-          if (outcome.kind === 'resolve') resolve(outcome.value);
-          else reject(outcome.error);
-        });
-    };
-    const onMessage = (message: ExpandedAnnotationSceneWorkerResponse): void => {
-      if (message?.type === 'search-progress') {
-        options.onAnnotationSearchProgress?.(message.progress);
-      } else if (message?.type === 'search-result') {
-        finish({ kind: 'resolve', value: message.result });
-      } else if (message?.type === 'error') {
-        finish({ kind: 'reject', error: structuredWorkerError(message.error) });
-      } else {
-        finish({
-          kind: 'reject',
-          error: new Error('Assembly annotation search worker sent an invalid response.'),
-        });
-      }
-    };
-    const onError = (error: Error): void => finish({ kind: 'reject', error });
-    const onExit = (code: number): void =>
-      finish({
-        kind: 'reject',
-        error: new Error(`Assembly annotation search worker exited early (code ${code}).`),
-      });
-    const onAbort = (): void => finish({ kind: 'reject', error: abortError() });
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
-    options.signal?.addEventListener('abort', onAbort, { once: true });
-    if (options.signal?.aborted) return onAbort();
-    worker.postMessage({
-      type: 'compile-search',
-      job,
-    } satisfies ExpandedAnnotationSceneWorkerRequest);
-  });
+  return runWorker(
+    options,
+    { type: 'compile-search', job },
+    (message) => message?.type === 'search-result',
+    'Assembly annotation search',
+    'early'
+  );
 }
 
 export function runAssemblyProteinSearchWorker(
   job: AssemblyProteinSearchWorkerJob,
   options: ExpandedAnnotationSceneWorkerClientOptions
 ): Promise<AssemblyProteinSearchWorkerResult> {
-  const worker = options.createWorker();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const cleanup = (): void => {
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      options.signal?.removeEventListener('abort', onAbort);
-    };
-    const finish = (
-      outcome:
-        | { kind: 'resolve'; value: AssemblyProteinSearchWorkerResult }
-        | { kind: 'reject'; error: Error }
-    ): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(() => {
-          if (outcome.kind === 'resolve') resolve(outcome.value);
-          else reject(outcome.error);
-        });
-    };
-    const onMessage = (message: ExpandedAnnotationSceneWorkerResponse): void => {
-      if (message?.type === 'protein-search-result') {
-        finish({ kind: 'resolve', value: message.result });
-      } else if (message?.type === 'error') {
-        finish({ kind: 'reject', error: structuredWorkerError(message.error) });
-      } else {
-        finish({
-          kind: 'reject',
-          error: new Error('Assembly protein search worker sent an invalid response.'),
-        });
-      }
-    };
-    const onError = (error: Error): void => finish({ kind: 'reject', error });
-    const onExit = (code: number): void =>
-      finish({
-        kind: 'reject',
-        error: new Error(`Assembly protein search worker exited early (code ${code}).`),
-      });
-    const onAbort = (): void => finish({ kind: 'reject', error: abortError() });
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
-    options.signal?.addEventListener('abort', onAbort, { once: true });
-    if (options.signal?.aborted) return onAbort();
-    worker.postMessage({
-      type: 'compile-protein-search',
-      job,
-    } satisfies ExpandedAnnotationSceneWorkerRequest);
-  });
+  return runWorker(
+    options,
+    { type: 'compile-protein-search', job },
+    (message) => message?.type === 'protein-search-result',
+    'Assembly protein search',
+    'early'
+  );
 }
 
 export function runAssemblySearchesWorker(
   job: SearchJobPairV1,
   options: ExpandedAnnotationSceneWorkerClientOptions
 ): Promise<PairedSearchWorkerResultV1> {
-  const worker = options.createWorker();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const cleanup = (): void => {
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      options.signal?.removeEventListener('abort', onAbort);
-    };
-    const finish = (
-      outcome:
-        | { kind: 'resolve'; value: PairedSearchWorkerResultV1 }
-        | { kind: 'reject'; error: Error }
-    ): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(() => {
-          if (outcome.kind === 'resolve') resolve(outcome.value);
-          else reject(outcome.error);
-        });
-    };
-    const onMessage = (message: ExpandedAnnotationSceneWorkerResponse): void => {
-      if (message?.type === 'search-progress') {
-        options.onAnnotationSearchProgress?.(message.progress);
-      } else if (message?.type === 'searches-result') {
-        finish({ kind: 'resolve', value: message.result });
-      } else if (message?.type === 'error') {
-        finish({ kind: 'reject', error: structuredWorkerError(message.error) });
-      } else {
-        finish({
-          kind: 'reject',
-          error: new Error('Assembly search worker sent an invalid response.'),
-        });
-      }
-    };
-    const onError = (error: Error): void => finish({ kind: 'reject', error });
-    const onExit = (code: number): void =>
-      finish({
-        kind: 'reject',
-        error: new Error(`Assembly search worker exited early (code ${code}).`),
-      });
-    const onAbort = (): void => finish({ kind: 'reject', error: abortError() });
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
-    options.signal?.addEventListener('abort', onAbort, { once: true });
-    if (options.signal?.aborted) return onAbort();
-    worker.postMessage({
-      type: 'compile-searches',
-      job,
-    } satisfies ExpandedAnnotationSceneWorkerRequest);
-  });
+  return runWorker(
+    options,
+    { type: 'compile-searches', job },
+    (message) => message?.type === 'searches-result',
+    'Assembly search',
+    'early'
+  );
 }
