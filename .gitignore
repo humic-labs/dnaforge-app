@@ -318,3 +318,5 @@ apps/desktop/resources/helpers/dna-indexer-*
 apps/desktop/resources/helpers/dna-coverage-*
 apps/desktop/resources/helpers/dna-process-guardian-*
 apps/desktop/resources/helpers/coverage-build-provenance.json
+
+.stryker-tmp/
