@@ -112,6 +112,9 @@ export class TrackViewSession implements TrackViewControl {
     this.capturePortableReference = source.capturePortableReference;
     this.ready = source.readyForDirtyCheck;
     if (this.ready) this.snapshot = source.capture();
+  }
+  announceSource(token: symbol) {
+    if (this.closed() || this.source?.token !== token) return;
     this.registration.changed();
   }
   detachSource(token: symbol) {
