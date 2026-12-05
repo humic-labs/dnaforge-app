@@ -283,7 +283,7 @@ jobs:
         run: uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python"
       - name: Run the sidecar tests
         working-directory: apps/api
-        run: uv run --frozen pytest -q
+        run: uv run --frozen pytest -n auto --dist loadscope -q
   run-from-source:
     name: Run the app from source on macOS
     env:
