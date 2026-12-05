@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import { performRefresh, type DesktopAuthRefreshOutcome } from './auth/controller';
 import { getWebBaseUrl } from './auth/auth-config';
 import { canonicalizeWebApiOrigin } from './auth/web-api-origin';
@@ -442,8 +443,4 @@ function bodyMessage(body: unknown): string | null {
 function bodyDetails(body: unknown): Record<string, unknown> | undefined {
   if (!isRecord(body) || !isRecord(body.details)) return undefined;
   return body.details;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

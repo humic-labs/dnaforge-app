@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import type Database from 'better-sqlite3';
 import { assertScientificCloudTransferSupported } from './scientific-cloud-admission';
 
@@ -329,8 +330,4 @@ function actionError(message: string): WorkspaceSyncActionError {
     code: 'INVALID_REQUEST',
     message,
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
@@ -1075,10 +1076,6 @@ function blobUploadError(
 
 function errorMessage(value: unknown): string {
   return value instanceof Error ? value.message : String(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function isStoredUpload(value: unknown): value is WorkspaceSyncTusStoredUpload {

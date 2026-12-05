@@ -1,3 +1,4 @@
+import { isUnknownRecord as record } from './unknown-record';
 import { canonicalJson } from './canonical-json';
 import { sha256Hex } from './sha256-sync';
 import { TABLE_NOTEBOOK_BLOCK } from './table-notebook-contract';
@@ -66,10 +67,6 @@ const encoder = new TextEncoder();
 
 function invalid(message: string): never {
   throw new TablePackageError('TABLE_PACKAGE_INVALID', message);
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function jsonValue(value: unknown, ancestors = new Set<object>()): boolean {

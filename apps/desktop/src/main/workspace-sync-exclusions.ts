@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import type { WorkspaceSyncExcludedSummary as BundleExcludedSummary } from '@waypoint/share-bundle';
 
 import type { WorkspaceSyncExcludedSummary as StatusExcludedSummary } from '../shared/cloud-sync-status';
@@ -71,8 +72,4 @@ function normalizeWorkspaceSyncExcludedSummary(
 
 function validCount(value: number | undefined): number {
   return Number.isSafeInteger(value) && (value ?? 0) >= 0 ? (value ?? 0) : 0;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../../shared/unknown-record';
 import { WorkPanel } from '../work/public/work';
 import { toUserMessage } from '@waypoint/user-messages';
 import {
@@ -387,8 +388,4 @@ function sourceMetadataEntries(value: unknown): ImportedSourceField[] {
         ]
       : []
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

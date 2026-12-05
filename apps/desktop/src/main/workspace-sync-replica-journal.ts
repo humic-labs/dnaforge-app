@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -596,10 +597,6 @@ function isSafeRelativePath(value: unknown): value is string {
 
 function isGitOid(value: string): boolean {
   return /^[0-9a-f]{40}$/i.test(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function removeStagingBestEffort(stagingRoot: string): void {
