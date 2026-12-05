@@ -66,6 +66,7 @@ export function limitConcurrency(
   };
   const pump = (): void => {
     while (active < limit && queue.length > 0) {
+      const currentReadLevel = options.currentReadAlignmentLevel?.();
       const next = takeNextQueuedTile(
         queue,
         (item) =>
@@ -76,13 +77,9 @@ export function limitConcurrency(
             newerEpochSpeculativeLimit
           ) &&
           !currentCoreWaitsForPeerSurface(item.req, activeRequests, queue, limit) &&
-          !alignmentWaitsForRequiredReads(
-            item.req,
-            options.currentReadAlignmentLevel?.(),
-            activeRequests,
-            queue
-          ),
-        limit > 1 && options.preferCurrentCoverage?.() === true
+          !alignmentWaitsForRequiredReads(item.req, currentReadLevel, activeRequests, queue),
+        limit > 1 && options.preferCurrentCoverage?.() === true,
+        currentReadLevel
       );
       if (!next) break;
       next.signal.removeEventListener('abort', next.onAbort);
@@ -235,6 +232,20 @@ function currentCoreWaitsForPeerSurface(
   );
 }
 
+function isRequiredCurrentRead(
+  req: Parameters<TileTransport>[0],
+  currentLevel: number | null | undefined
+): boolean {
+  return (
+    currentLevel != null &&
+    currentLevel <= maxReadAlignmentLevel() &&
+    req.kind === 'alignment' &&
+    req.level === currentLevel &&
+    req.priority?.purpose === 'current' &&
+    (req.priority.core || req.priority.marginDistanceTiles === 1)
+  );
+}
+
 function alignmentWaitsForRequiredReads(
   req: Parameters<TileTransport>[0],
   currentLevel: number | null | undefined,
@@ -244,17 +255,12 @@ function alignmentWaitsForRequiredReads(
   if (req.kind !== 'alignment' || currentLevel == null || currentLevel > maxReadAlignmentLevel()) {
     return false;
   }
-  const required = (candidate: Parameters<TileTransport>[0]): boolean =>
-    candidate.kind === 'alignment' &&
-    candidate.level === currentLevel &&
-    candidate.priority?.purpose === 'current' &&
-    (candidate.priority.core || candidate.priority.marginDistanceTiles === 1);
-  if (required(req)) return false;
+  if (isRequiredCurrentRead(req, currentLevel)) return false;
   const bamPath = req.body.bamPath;
   const epoch = req.priority?.epoch;
   if (typeof bamPath !== 'string' || epoch == null) return false;
   const blocks = (candidate: Parameters<TileTransport>[0]): boolean =>
-    required(candidate) &&
+    isRequiredCurrentRead(candidate, currentLevel) &&
     candidate.body.bamPath === bamPath &&
     candidate.priority?.epoch === epoch;
   return activeRequests.some(blocks) || queue.some(({ req: candidate }) => blocks(candidate));
@@ -263,14 +269,20 @@ function alignmentWaitsForRequiredReads(
 function takeNextQueuedTile<T extends QueuedTileTransportRequest>(
   queue: T[],
   canStart: (item: T) => boolean,
-  preferCurrentCoverage: boolean
+  preferCurrentCoverage: boolean,
+  currentReadLevel: number | null | undefined
 ): T | undefined {
   let bestIndex = -1;
   for (let i = 0; i < queue.length; i++) {
     if (!canStart(queue[i]!)) continue;
     if (
       bestIndex < 0 ||
-      compareQueuedTileRequest(queue[i]!, queue[bestIndex]!, preferCurrentCoverage) < 0
+      compareQueuedTileRequest(
+        queue[i]!,
+        queue[bestIndex]!,
+        preferCurrentCoverage,
+        currentReadLevel
+      ) < 0
     ) {
       bestIndex = i;
     }
@@ -321,12 +333,14 @@ function newerEpochSpeculativeActiveLimit(limit: number): number {
 function compareQueuedTileRequest(
   a: QueuedTileTransportRequest,
   b: QueuedTileTransportRequest,
-  preferCurrentCoverage: boolean
+  preferCurrentCoverage: boolean,
+  currentReadLevel: number | null | undefined
 ): number {
-  const aPriority = tileTransportPriority(a.req, preferCurrentCoverage);
-  const bPriority = tileTransportPriority(b.req, preferCurrentCoverage);
+  const aPriority = tileTransportPriority(a.req, preferCurrentCoverage, currentReadLevel);
+  const bPriority = tileTransportPriority(b.req, preferCurrentCoverage, currentReadLevel);
   return (
     bPriority.epoch - aPriority.epoch ||
+    aPriority.currentRank - bPriority.currentRank ||
     aPriority.coreRank - bPriority.coreRank ||
     aPriority.purposeRank - bPriority.purposeRank ||
     aPriority.marginDistanceTiles - bPriority.marginDistanceTiles ||
@@ -337,18 +351,24 @@ function compareQueuedTileRequest(
 
 function tileTransportPriority(
   req: Parameters<TileTransport>[0],
-  preferCurrentCoverage: boolean
+  preferCurrentCoverage: boolean,
+  currentReadLevel: number | null | undefined
 ): {
   routeRank: number;
   purposeRank: number;
   epoch: number;
+  currentRank: number;
   coreRank: number;
   marginDistanceTiles: number;
 } {
   const priority = req.priority;
+  const requiredForCurrentView =
+    priority?.purpose === 'current' &&
+    (priority.core || isRequiredCurrentRead(req, currentReadLevel));
   const common = {
     purposeRank: priority ? tilePurposePriority(priority.purpose) : 1_000,
     epoch: priority?.epoch ?? 0,
+    currentRank: requiredForCurrentView ? 0 : 1,
     coreRank: priority?.core === true ? 0 : 1,
     marginDistanceTiles: priority?.marginDistanceTiles ?? 0,
   };
