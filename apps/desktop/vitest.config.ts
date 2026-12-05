@@ -56,8 +56,8 @@ export default defineConfig({
     testTimeout: process.env.CI ? 20000 : 5000,
     retry: 0,
     pool: 'forks',
-    maxWorkers: 3,
+    maxWorkers: 2,
     minWorkers: 1,
-    poolOptions: { forks: { maxForks: 3, minForks: 1 } },
+    poolOptions: { forks: { maxForks: 2, minForks: 1 } },
   },
 });
