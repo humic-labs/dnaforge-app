@@ -674,25 +674,6 @@ function buildingSummaryTile() {
   });
 }
 
-function sequenceWindowResponse(
-  sessionId: string,
-  request: { chrom: string; start: number; end: number; generation: number },
-  requestId = 'sequence-window-test'
-) {
-  const byteCount = Math.max(0, request.end - request.start);
-  return {
-    sessionId,
-    requestId,
-    chrom: request.chrom,
-    start: request.start,
-    end: request.end,
-    generation: request.generation,
-    validationState: 'metadata_match',
-    byteCount,
-    bases: 'A'.repeat(byteCount),
-  };
-}
-
 function mockEmptySequenceWindow() {
   mockGetSequenceWindow.mockResolvedValue(
     sequenceWindowResponse('session-chr11', {
@@ -732,6 +713,25 @@ function mockSummaryTileResponses() {
   mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
     sequenceWindowResponse(sessionId, request, requestId)
   );
+}
+
+function sequenceWindowResponse(
+  sessionId: string,
+  request: { chrom: string; start: number; end: number; generation: number },
+  requestId = 'sequence-window-test'
+) {
+  const byteCount = Math.max(0, request.end - request.start);
+  return {
+    sessionId,
+    requestId,
+    chrom: request.chrom,
+    start: request.start,
+    end: request.end,
+    generation: request.generation,
+    validationState: 'metadata_match',
+    byteCount,
+    bases: 'A'.repeat(byteCount),
+  };
 }
 
 function createDeferred<T>() {
