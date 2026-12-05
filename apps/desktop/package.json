@@ -202,6 +202,7 @@
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "fake-indexeddb": "^6.2.5",
+    "fast-check": "3.23.2",
     "fflate": "0.8.2",
     "jsdom": "^24.0.0",
     "magic-string": "0.30.21",
