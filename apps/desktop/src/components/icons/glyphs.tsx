@@ -1,11 +1,14 @@
-import { sizedOutline } from './svg-attributes';
 import type { IconProps, PinIconProps } from './types';
 import { entityColorFamily } from '../../shared/entity-color-family';
+
+const outlineAttributes = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor' };
 
 export function SparklesIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="1.7"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -21,7 +24,9 @@ export function SparklesIcon({ size = 14, className }: IconProps) {
 export function SendIcon({ size = 16, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -33,7 +38,9 @@ export function SendIcon({ size = 16, className }: IconProps) {
 export function SettingsIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -49,7 +56,9 @@ export function SettingsIcon({ size = 14, className }: IconProps) {
 export function SlidersIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -71,7 +80,9 @@ export function SlidersIcon({ size = 14, className }: IconProps) {
 export function SunIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -86,7 +97,9 @@ export function SunIcon({ size = 14, className }: IconProps) {
 export function MoonIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -100,7 +113,9 @@ export function MoonIcon({ size = 14, className }: IconProps) {
 export function HistoryIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -117,7 +132,9 @@ export function SearchIcon({
 }: IconProps & { strokeWidth?: number }) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -132,7 +149,9 @@ export function SearchIcon({
 export function SidebarIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -175,7 +194,9 @@ export function EyeIcon({ size = 14, className }: IconProps) {
       data-icon="eye"
       aria-hidden="true"
       className={className}
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -189,7 +210,9 @@ export function EyeIcon({ size = 14, className }: IconProps) {
 export function CloseIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -201,7 +224,9 @@ export function CloseIcon({ size = 14, className }: IconProps) {
 export function TrashIcon({ size = 12, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -231,7 +256,9 @@ export function PinIcon({ size = 12, filled, className }: PinIconProps) {
 export function PaperclipIcon({ size = 16, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -243,7 +270,9 @@ export function PaperclipIcon({ size = 16, className }: IconProps) {
 export function XIcon({ size = 12, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -255,7 +284,9 @@ export function XIcon({ size = 12, className }: IconProps) {
 export function CopyIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -268,7 +299,9 @@ export function CopyIcon({ size = 14, className }: IconProps) {
 export function CheckIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -280,7 +313,9 @@ export function CheckIcon({ size = 14, className }: IconProps) {
 export function RefreshIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -300,7 +335,9 @@ export function StopIcon({ size = 14, className }: IconProps) {
 export function EditIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
@@ -313,7 +350,9 @@ export function EditIcon({ size = 14, className }: IconProps) {
 export function OpenExternalIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -329,7 +368,9 @@ export function OpenExternalIcon({ size = 14, className }: IconProps) {
 export function MoveToTabIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -345,7 +386,9 @@ export function MoveToTabIcon({ size = 14, className }: IconProps) {
 export function TargetIcon({ size = 14, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -364,7 +407,9 @@ export function TargetIcon({ size = 14, className }: IconProps) {
 export function ChevronRightIcon({ size = 12, className }: IconProps) {
   return (
     <svg
-      {...sizedOutline(size)}
+      width={size}
+      height={size}
+      {...outlineAttributes}
       strokeWidth="2"
       className={className}
     >
