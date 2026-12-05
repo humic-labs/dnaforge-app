@@ -1441,12 +1441,25 @@ describe('analytics main process', () => {
 
   it('shuts down within the two-second quit budget', async () => {
     const analytics = await initialize();
-    mockPostHog.shutdown.mockImplementation(
-      () => new Promise((resolve) => setTimeout(resolve, 5_000))
-    );
-    const startedAt = Date.now();
-    await analytics.shutdownAnalytics();
-    expect(Date.now() - startedAt).toBeLessThan(3_000);
+    vi.useFakeTimers();
+    try {
+      let posthogSettled = false;
+      mockPostHog.shutdown.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(() => {
+              posthogSettled = true;
+              resolve();
+            }, 5_000);
+          })
+      );
+      const pending = analytics.shutdownAnalytics();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await pending;
+      expect(posthogSettled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('discards the PostHog queue before shutdown and drops all later events', async () => {

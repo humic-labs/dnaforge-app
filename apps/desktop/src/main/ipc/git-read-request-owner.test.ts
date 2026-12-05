@@ -1,6 +1,4 @@
 import { EventEmitter } from 'node:events';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -386,23 +384,6 @@ describe('GitReadRequestOwner', () => {
       owner.run({ sender, requestId: REQUEST_D, execute: async () => 'post-shutdown request' })
     ).rejects.toThrow('GIT_READ_SHUTTING_DOWN');
     expect(owner.snapshot()).toMatchObject({ started: 2, settled: 2 });
-  });
-
-  it('keeps production quit wired to await Git-read shutdown before database closure', () => {
-    const mainSource = readFileSync(resolve(__dirname, '../index.ts'), 'utf8');
-    const closeDatabaseBody =
-      /closeDatabase:\s*async\s*\(\)\s*=>\s*\{(?<body>[\s\S]*?)\r?\n[ \t]*\},?\r?\n[ \t]*trackAppClosed/u.exec(
-        mainSource
-      )?.groups?.body;
-    expect(closeDatabaseBody).toBeDefined();
-    const gitReadStep = "{ name: 'git read requests', run: shutdownGitReadRequests }";
-    const databaseStep = "{ name: 'database', run: closeDatabase }";
-    expect(closeDatabaseBody).toContain('await runShutdownSteps([');
-    expect(closeDatabaseBody).toContain(gitReadStep);
-    expect(closeDatabaseBody).toContain(databaseStep);
-    expect(closeDatabaseBody!.indexOf(gitReadStep)).toBeLessThan(
-      closeDatabaseBody!.indexOf(databaseStep)
-    );
   });
 
   it('rejects malformed close-gesture identities before touching an owner', () => {

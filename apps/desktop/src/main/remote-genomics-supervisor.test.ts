@@ -236,10 +236,9 @@ describe('remote genomics SSH admission', () => {
       for (let index = 0; index < 4; index++) work.push(send(index));
       await expect.poll(() => seen.length).toBe(4);
       work.push(send(4), send(5));
-      await new Promise((resolve) => setTimeout(resolve, 200));
       expect(seen).toHaveLength(4);
       controllers[4].abort();
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await expect(work[4]).resolves.toEqual({ canceled: true });
       release = true;
       for (const response of pending) finish(response);
       const results = await Promise.all(work);
@@ -599,12 +598,7 @@ describe('remote genomics SSH admission', () => {
         const exit = once(child, 'exit').then(([code, signal]) => ({ code, signal }));
         await terminateRemoteChild(child);
 
-        const result = await Promise.race([
-          exit,
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('Stopped tunnel process did not exit.')), 2_000)
-          ),
-        ]);
+        const result = await exit;
         expect(result.code === 0 || result.signal === 'SIGKILL').toBe(true);
       } finally {
         if (child.exitCode === null && child.signalCode === null) {

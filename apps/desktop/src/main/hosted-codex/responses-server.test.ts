@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import net from 'node:net';
 import os from 'node:os';
 import {
@@ -306,9 +307,14 @@ describe('startResponsesServer', () => {
     });
 
     it('closes connections that are still open when it shuts down', async () => {
+      let entered!: () => void;
+      const stepEntered = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
       const started = await start({
         step: () =>
           (async function* () {
+            entered();
             await new Promise(() => {});
             yield undefined as never;
           })(),
@@ -323,12 +329,7 @@ describe('startResponsesServer', () => {
               `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
           );
         });
-        const giveUp = setTimeout(() => {
-          socket.destroy();
-          resolve(false);
-        }, 8_000);
         const settle = (value: boolean) => {
-          clearTimeout(giveUp);
           socket.destroy();
           resolve(value);
         };
@@ -336,7 +337,7 @@ describe('startResponsesServer', () => {
         socket.on('end', () => settle(true));
         socket.on('error', () => settle(true));
       });
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await stepEntered;
       await started.close();
       server = undefined;
       expect(await socketEnded).toBe(true);
@@ -672,13 +673,9 @@ describe('startResponsesServer', () => {
         );
       });
       await stepEntered;
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await once(socket, 'readable');
       socket.destroy();
-      const didUnwind = await Promise.race([
-        stepUnwound.then(() => true),
-        new Promise<false>((resolve) => setTimeout(() => resolve(false), 2_000)),
-      ]);
-      expect(didUnwind).toBe(true);
+      await expect(stepUnwound).resolves.toBeUndefined();
     }, 10_000);
 
     it('defaults its cap to the wire contract limit', async () => {
@@ -687,7 +684,7 @@ describe('startResponsesServer', () => {
     });
 
     it('does not let an idle connection pin the process', async () => {
-      const started = await start({ requestTimeoutMs: 500 });
+      const started = await start({ requestTimeoutMs: 50 });
       const closedOnItsOwn = await new Promise<boolean>((resolve) => {
         const socket = net.connect(started.port, '127.0.0.1', () => {
           socket.write(
@@ -843,10 +840,10 @@ describe('startResponsesServer', () => {
 
     it('does not cut a turn whose first token takes longer than the request bound', async () => {
       const started = await start({
-        requestTimeoutMs: 400,
+        requestTimeoutMs: 100,
         step: () =>
           (async function* (): AsyncGenerator<HostedStreamEvent> {
-            await new Promise((resolve) => setTimeout(resolve, 1_500));
+            await new Promise((resolve) => setTimeout(resolve, 180));
             yield {
               v: 2,
               seq: 1,
@@ -860,7 +857,7 @@ describe('startResponsesServer', () => {
               catalogVersion: '1.0.0',
               rateCardVersion: '1.0.0',
             };
-            await new Promise((resolve) => setTimeout(resolve, 1_500));
+            await new Promise((resolve) => setTimeout(resolve, 180));
             yield {
               v: 2,
               seq: 2,

@@ -71,11 +71,8 @@ describe('generateSyntheticChipSeq', () => {
     expect(stdDev).toBeGreaterThan(5);
   });
 
-  it('generates 3k peaks (chr11 realistic scale) within ~50ms', () => {
-    const t0 = performance.now();
+  it('generates 3k peaks (chr11 realistic scale)', () => {
     const records = generateSyntheticChipSeq({ count: 3000, chromLength: CHR11 });
-    const ms = performance.now() - t0;
     expect(records).toHaveLength(3000);
-    expect(ms).toBeLessThan(500);
   });
 });

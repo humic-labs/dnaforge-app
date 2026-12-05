@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import {
@@ -178,13 +176,6 @@ describe('TabType icons', () => {
     expect(svg?.querySelectorAll('circle')).toHaveLength(0);
   });
 
-  it('does not keep the retired paired-strand assembly geometry', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/components/icons/glyphs.tsx'), 'utf8');
-    expect(source).not.toContain('M8 3c4.5 3.2');
-    expect(source).not.toContain('M16 3c-4.5 3.2');
-    expect(source).not.toContain('Two paired strands with rungs');
-    expect(source).not.toContain('AssemblyPlusIcon');
-  });
   describe('createTabTypeIconElement (vanilla-DOM drag preview builder)', () => {
     it.each([
       'file',

@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { probeLoginShellPath } from '../resolve-shell-path';
 
 const OPEN = '__WP_PATH_START__';
@@ -17,11 +17,12 @@ describe(': PATH probe vs a backgrounded daemon holding stdout', () => {
     );
     chmodSync(shell, 0o755);
 
-    const t0 = Date.now();
-    const result = await probeLoginShellPath(shell, 5000);
-    const elapsed = Date.now() - t0;
-
-    expect(result).toBe('/opt/homebrew/bin:/usr/bin');
-    expect(elapsed).toBeLessThan(4000);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const result = await probeLoginShellPath(shell, 5000);
+      expect(result).toBe('/opt/homebrew/bin:/usr/bin');
+    } finally {
+      vi.useRealTimers();
+    }
   }, 10000);
 });

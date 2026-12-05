@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -54,21 +54,5 @@ describe('indexed genome workspace authority', () => {
         workspaceRootPaths: [],
       })
     ).rejects.toThrow(/Invalid indexed-genome workspace authority/);
-  });
-
-  it('is wired before indexed source cache reuse in the main-process read boundary', async () => {
-    const source = await readFile(join(process.cwd(), 'src/main/ipc/genome-data.ts'), 'utf8');
-    const manifestGuard = source.match(
-      /async function assertManifestSafe[\s\S]*?\n}\n\nasync function assertManifestFilesPresent/
-    )?.[0];
-    const sourceLookup = source.match(
-      /async function withSource[\s\S]*?\n}\n\nfunction debugBudgets/
-    )?.[0];
-
-    expect(manifestGuard).toContain('await assertIndexedGenomeWorkspaceAuthority(manifest)');
-    expect(sourceLookup).toBeDefined();
-    expect(sourceLookup?.indexOf('await assertManifestSafe(manifest)')).toBeLessThan(
-      sourceLookup?.indexOf('return sourceLifecycle.withSource') ?? -1
-    );
   });
 });

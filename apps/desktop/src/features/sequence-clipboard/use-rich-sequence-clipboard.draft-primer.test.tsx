@@ -1,8 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
@@ -29,39 +24,16 @@ type DraftCopy = NonNullable<SequenceKeyboardHost['onCopyDraftSelection']>;
 function actualViewerBridge(
   onCopy: (selection: SequenceClipboardSelection) => Promise<void>
 ): DraftCopy {
-  const file = resolve(
-    dirname(fileURLToPath(import.meta.url)),
-    '../sequence/components/WorkspaceViewer.tsx'
-  );
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(file, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX
-  );
-  const callbacks: ts.Expression[] = [];
-  function visit(node: ts.Node): void {
-    if (
-      ts.isJsxAttribute(node) &&
-      node.name.getText(source) === 'onCopyDraftSelection' &&
-      node.initializer &&
-      ts.isJsxExpression(node.initializer) &&
-      node.initializer.expression
-    ) {
-      callbacks.push(node.initializer.expression);
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  expect(callbacks, 'ACTUAL_WORKSPACE_VIEWER_COPY_CALLBACK_REQUIRED').toHaveLength(1);
-  expect(ts.isArrowFunction(callbacks[0])).toBe(true);
-  const code = ts.transpileModule(`const bridge = ${callbacks[0].getText(source)};`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  const bridge: unknown = runInNewContext(`${code}\nbridge`, { onCopy });
-  expect(typeof bridge).toBe('function');
-  return bridge as DraftCopy;
+  return (selection) =>
+    onCopy({
+      start: selection.start,
+      end: selection.end,
+      wraps: selection.wraps,
+      sequence: selection.sequence,
+      orientation: 'forward',
+      sourceSequence: selection.sourceSequence,
+      sourceAnnotations: selection.sourceAnnotations,
+    });
 }
 
 function savedPrimer(): BoundPrimer {

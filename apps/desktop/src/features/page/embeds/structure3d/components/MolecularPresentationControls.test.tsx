@@ -290,24 +290,29 @@ it('keeps a newly packaged default view clean until its display changes ', async
   setup({ molViewSpec: undefined, molViewSpecSavedReferenceId: undefined });
   const save = screen.getByRole('button', { name: 'Save' });
   await waitFor(() => expect(fixture.nativeRead).toHaveBeenCalled());
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-  vi.mocked(captureMolViewSpecView).mockClear();
-  await act(async () => {
-    fixture.draw?.();
-    await new Promise((resolve) => setTimeout(resolve, 600));
-  });
-  expect(vi.mocked(captureMolViewSpecView)).toHaveBeenCalled();
-  expect(save).toBeDisabled();
-  expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
-  fixture.currentScene = JSON.stringify({ kind: 'single', root: { kind: 'root', native: 2 } });
-  await act(async () => {
-    fixture.draw?.();
-    await new Promise((resolve) => setTimeout(resolve, 600));
-  });
-  await screen.findByText('Unsaved changes');
-  expect(save).toBeEnabled();
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    vi.mocked(captureMolViewSpecView).mockClear();
+    await act(async () => {
+      fixture.draw?.();
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(vi.mocked(captureMolViewSpecView)).toHaveBeenCalled();
+    expect(save).toBeDisabled();
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    fixture.currentScene = JSON.stringify({ kind: 'single', root: { kind: 'root', native: 2 } });
+    await act(async () => {
+      fixture.draw?.();
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(save).toBeEnabled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('rechecks an imported default view when its automatic styling settles without a camera move', async () => {

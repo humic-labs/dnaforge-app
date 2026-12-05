@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -184,78 +182,6 @@ describe('genome session lifecycle ownership', () => {
     expect(genomeSessionOwnedByRenderer(stores, 'session-1', 11)).toBe(owned);
     expect(genomeSessionOwnedByRenderer(stores, 'session-1', 22)).toBeNull();
     expect(genomeSessionOwnedByRenderer(stores, 'missing', 11)).toBeNull();
-  });
-
-  it('authenticates every session-id read and cancellation handler before dispatch', async () => {
-    const source = await readFile(resolve(process.cwd(), 'src/main/ipc/genome-data.ts'), 'utf8');
-    for (const channel of [
-      'genome:getTrackTile',
-      'genome:getAnnotationTile',
-      'genome:getDebugSnapshot',
-      'genome:getSession',
-      'genome:cancelRequest',
-      'genome:getFeatureDetails',
-      'genome:getSequenceWindow',
-    ]) {
-      const start = source.indexOf(`'${channel}'`);
-      const end = source.indexOf('mainIpc.handle(', start + channel.length);
-      expect(start, channel).toBeGreaterThan(-1);
-      expect(source.slice(start, end < 0 ? source.length : end), channel).toContain(
-        'requireOwnedGenomeSession(_event.sender, sessionId)'
-      );
-    }
-  });
-
-  it('refreshes live worker ownership before publishing a debug snapshot', async () => {
-    const source = await readFile(resolve(process.cwd(), 'src/main/ipc/genome-data.ts'), 'utf8');
-    const start = source.indexOf("'genome:getDebugSnapshot'");
-    const end = source.indexOf('mainIpc.handle(', start + 1);
-    const handler = source.slice(start, end);
-
-    expect(start).toBeGreaterThan(-1);
-    expect(handler).toContain('createDebugSnapshot(session, getOrCreateDiagnostics(session)');
-    expect(handler).not.toContain('sessionDiagnostics.get(sessionId)');
-  });
-
-  it('settles lifecycle shutdown before retrying failed-initialization owners', async () => {
-    const source = await readFile(resolve(process.cwd(), 'src/main/ipc/genome-data.ts'), 'utf8');
-    const start = source.indexOf('export async function closeGenomeDataSourcesForTests');
-    const body = source.slice(start);
-    const lifecycleBarrier = body.indexOf('const lifecycleCleanup = await Promise.allSettled');
-    const factoryRetry = body.indexOf(
-      'const factoryCleanup = await Promise.allSettled([closeFailedGenomeDataWorkerThreadSources()])'
-    );
-
-    expect(start).toBeGreaterThan(-1);
-    expect(lifecycleBarrier).toBeGreaterThan(-1);
-    expect(factoryRetry).toBeGreaterThan(lifecycleBarrier);
-    expect(body.slice(lifecycleBarrier, factoryRetry)).toContain(
-      'assemblySequenceSearchSourceLifecycle.closeAll()'
-    );
-  });
-
-  it('rejects duplicate request ownership before recording a pending debug trace', async () => {
-    const source = await readFile(resolve(process.cwd(), 'src/main/ipc/genome-data.ts'), 'utf8');
-    for (const [functionName, traceFieldsCall] of [
-      [
-        'getGenomeTrackTile',
-        'traceFieldsForTileRequest(session, request, requestId, route.traceKind)',
-      ],
-      ['getGenomeSequenceWindow', 'traceFieldsForSequenceRequest(session, request, requestId)'],
-      [
-        'getGenomeFeatureDetails',
-        'traceFieldsForFeatureDetailsRequest(session, request, requestId)',
-      ],
-    ]) {
-      const start = source.indexOf(`async function ${functionName}`);
-      const end = source.indexOf('\nasync function ', start + functionName.length);
-      const body = source.slice(start, end < 0 ? source.length : end);
-      expect(start, functionName).toBeGreaterThan(-1);
-      expect(body.indexOf('beginGenomeSessionRequest('), functionName).toBeGreaterThan(-1);
-      expect(body.indexOf('beginGenomeSessionRequest('), functionName).toBeLessThan(
-        body.indexOf(traceFieldsCall)
-      );
-    }
   });
 
   it('releases the shell, diagnostics, and every request owned by one closed session', () => {

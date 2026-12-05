@@ -41,7 +41,6 @@ async function helperReady(child: ChildProcessWithoutNullStreams): Promise<{
   return new Promise((resolve, reject) => {
     let output = '';
     let diagnostic = '';
-    const timer = setTimeout(() => reject(new Error('Signal helper did not become ready')), 2_000);
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (chunk: string) => {
       diagnostic += chunk;
@@ -51,12 +50,10 @@ async function helperReady(child: ChildProcessWithoutNullStreams): Promise<{
       output += chunk;
       const ready = /^DNAFORGE_REMOTE_READY (.+)$/mu.exec(output);
       if (ready) {
-        clearTimeout(timer);
         resolve(JSON.parse(ready[1]));
       }
     });
     child.once('exit', () => {
-      clearTimeout(timer);
       reject(new Error(output || diagnostic || 'Signal helper exited before readiness'));
     });
   });

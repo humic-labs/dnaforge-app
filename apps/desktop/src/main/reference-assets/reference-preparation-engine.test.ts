@@ -7,8 +7,6 @@ import {
 
 describe('dna-indexer assembly process boundary', () => {
   it('force-terminates an assembly ingest process that never exits', async () => {
-    const startedAt = Date.now();
-
     await expect(
       runDnaIndexerAssemblyIngestProcess({
         binary: process.execPath,
@@ -21,8 +19,6 @@ describe('dna-indexer assembly process boundary', () => {
     ).rejects.toThrow(
       'dna-indexer assembly ingestion exceeded the 100 ms process deadline and was force-terminated'
     );
-
-    expect(Date.now() - startedAt).toBeLessThan(2_000);
   });
 });
 

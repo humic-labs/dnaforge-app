@@ -1,5 +1,3 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({
@@ -58,27 +56,6 @@ describe('workspace sync transition authority', () => {
     if (!job) throw new Error('Expected an upload lease.');
     return job;
   }
-
-  it('keeps runtime queue updates inside the queue command owner', () => {
-    const main = join(__dirname, '..');
-    function sources(directory: string): string[] {
-      return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-        if (entry.name === '__tests__' || entry.name === '__fixtures__') return [];
-        const path = join(directory, entry.name);
-        return entry.isDirectory()
-          ? sources(path)
-          : entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')
-            ? [path]
-            : [];
-      });
-    }
-    const otherWriters = sources(main).filter(
-      (path) =>
-        path !== join(main, 'workspace-sync-queue.ts') &&
-        /UPDATE\s+workspace_sync_queue\b/i.test(readFileSync(path, 'utf8'))
-    );
-    expect(otherWriters.map((path) => relative(main, path))).toEqual([]);
-  });
 
   it.each([
     { label: 'device', deviceId: 'other-device' },

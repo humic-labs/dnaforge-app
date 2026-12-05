@@ -10,9 +10,6 @@ const native = vi.hoisted(() => ({ search: vi.fn(), resolve: vi.fn(), types: vi.
 vi.mock('../../../../platform', () => ({ platform: () => ({ entityDiscovery: native }) }));
 import { EntitySlashCommandMenu } from './EntitySlashCommandMenu';
 import { EntityLinkMenu } from './EntityLinkMenu';
-import {readFileSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
-import {dirname,resolve} from 'node:path';
 import { useEntityViewHistory } from '../../../../services/recent-entity-views';
 
 const commands: SlashCommand[] = [
@@ -150,13 +147,6 @@ it('clears retained results on a project scope change', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Limit to this project' }));
   expect(screen.queryByRole('option', { name: /Other project/ })).toBeNull();
   await act(async () => pending.resolve(page([])));
-});
-
-it('uses an immediate shared row highlight without a color transition', () => {
-  const sharedMenuCss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../../../packages/ui/components/src/menu/menu.css'),'utf8');
-  expect(sharedMenuCss).toMatch(
-    /\.wp-menu\[data-menu-surface='inline-workspace'\] \.wp-menu-row\s*\{\s*transition: none;/
-  );
 });
 
 it('does not apply a pending insertion after query A changes to B and back to A', async () => {

@@ -485,13 +485,18 @@ ORIGIN
     await waitFor(() => expect(result.current.status).toBe('done'), { timeout: 2000 });
     expect(mockGitReadHeadForDiff).toHaveBeenCalledTimes(1);
 
-    rerender({ seq: 'atcgCCatcg' });
+    vi.useFakeTimers();
+    try {
+      rerender({ seq: 'atcgCCatcg' });
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 500));
-    });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
 
-    expect(mockGitReadHeadForDiff).toHaveBeenCalledTimes(1);
+      expect(mockGitReadHeadForDiff).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refreshHeadContent re-fetches HEAD', async () => {
@@ -563,17 +568,22 @@ ORIGIN
 
     await waitFor(() => expect(mockComputeSequenceDiff).toHaveBeenCalledOnce());
 
-    rerender({ seq: 'atcgCCatcg' });
+    vi.useFakeTimers();
+    try {
+      rerender({ seq: 'atcgCCatcg' });
 
-    act(() => {
-      result.current.recomputeNow();
-    });
+      act(() => {
+        result.current.recomputeNow();
+      });
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 500));
-    });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
 
-    expect(mockComputeSequenceDiff).toHaveBeenCalledTimes(2);
+      expect(mockComputeSequenceDiff).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not publish a HEAD response that settles after unmount', async () => {

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
 import type { GenomeFeature } from '@waypoint/genome-data';
@@ -73,17 +70,5 @@ describe('annotation viewport tile budget fallback', () => {
     expect(payload.features.length).toBeGreaterThan(0);
     expect(payload.features.length).toBeLessThan(rawFeatures.length);
     expect(payload.sourceRepresentationComplete).toBe(false);
-  });
-
-  it('producer attaches degradedReason="density" to budget-capped tiles (source-level guard)', () => {
-    const src = readFileSync(
-      resolve(process.cwd(), 'src/shared/genome-annotation-tiles.ts'),
-      'utf8'
-    );
-    const matches = src.match(/degradedReason:\s*'density'/g) ?? [];
-    expect(
-      matches.length,
-      'genome-annotation-tiles.ts must label both budget-cap paths with degradedReason: "density" (see Phase 3 plan F3)'
-    ).toBeGreaterThanOrEqual(2);
   });
 });

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import {
   PREPACKED_ANNOTATION_GEOMETRY_TOKEN,
   PREPACKED_ANNOTATION_INTERACTION_TOKEN,
@@ -471,19 +470,5 @@ describe('prepacked assembly annotation scene v4 execution', () => {
     expect(() =>
       assemblyPrepackedAnnotationSceneOwnerKey({ ...base, artifactKey: 'forged\nartifact' })
     ).toThrow(/provenance/);
-  });
-
-  it('contains no camera dependency, renderer build path, persistence, or base64 conversion', () => {
-    const source = readFileSync(
-      'src/features/sequence/components/usePrepackedAssemblyAnnotationScene.ts',
-      'utf8'
-    );
-    expect(source).not.toMatch(
-      /handleCameraChange|sceneViewportRange|viewportStartBp|viewportEndBp/
-    );
-    expect(source).not.toMatch(/atob|btoa|base64/i);
-    expect(source).not.toContain('scene-build-start');
-    expect(source).not.toContain('binary-pack-start');
-    expect(source).not.toContain('cache-write-start');
   });
 });

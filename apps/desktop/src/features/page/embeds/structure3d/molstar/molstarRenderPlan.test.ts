@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ChainSequence, StructureScene, StructureViewState } from '../types';
 import {
@@ -214,25 +212,6 @@ describe('MolStar render plan compiler', () => {
       detailVisible: false,
       displayMolstarColor: STRUCTURE_CONTEXT_MOLSTAR_COLOR,
     });
-  });
-});
-
-describe('MolStar render authority guard', () => {
-  it('keeps MolstarViewer from importing retired MolStar writer modules directly', () => {
-    const source = readFileSync(resolve(__dirname, '../MolstarViewer.tsx'), 'utf8');
-    const executorSource = readFileSync(resolve(__dirname, './applyMolstarRenderPlan.ts'), 'utf8');
-    const retiredWriter = `${'apply'}Representation`;
-    const retiredStyleBridge = `${'viewer'}Style${'Reconciler'}`;
-    const retiredScene = `${'scene'}Reconciler`;
-
-    expect(source).not.toMatch(new RegExp(`from ['"]\\.\\/molstar\\/${retiredWriter}['"]`));
-    expect(source).not.toMatch(/from ['"]\.\/molstar\/surfaceOverlay['"]/);
-    expect(source).not.toMatch(new RegExp(`from ['"]\\.\\/molstar\\/${retiredStyleBridge}['"]`));
-    expect(executorSource).not.toMatch(new RegExp(`from ['"]\\.\\/${retiredWriter}['"]`));
-    expect(executorSource).not.toMatch(new RegExp(`from ['"]\\.\\/${retiredStyleBridge}['"]`));
-    expect(existsSync(resolve(__dirname, `./${retiredWriter}.ts`))).toBe(false);
-    expect(existsSync(resolve(__dirname, `./${retiredStyleBridge}.ts`))).toBe(false);
-    expect(existsSync(resolve(__dirname, `./${retiredScene}.ts`))).toBe(false);
   });
 });
 

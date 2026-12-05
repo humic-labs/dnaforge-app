@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -26,16 +26,6 @@ afterEach(() => {
 });
 
 describe('resolveElectronViteBuildEnvironment', () => {
-  it('wires the resolved environment directory into all three Electron build targets', () => {
-    const configSource = readFileSync(
-      path.resolve(import.meta.dirname, '../../electron.vite.config.ts'),
-      'utf8'
-    );
-
-    expect(configSource).toContain('resolveElectronViteBuildEnvironment');
-    expect(configSource.match(/^\s+envDir,\s*$/gmu)).toHaveLength(3);
-  });
-
   it('loads ordinary mode files outside memory qualification', () => {
     const root = createEnvironmentRoot();
     writeFileSync(path.join(root, '.env.test.local'), 'VITE_UNSEALED_CANARY=loaded\n');

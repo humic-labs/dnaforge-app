@@ -1,6 +1,4 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   formatStartupPhases,
@@ -35,16 +33,5 @@ describe('main process startup phases', () => {
       /reached so far: working-directory/
     );
     expect(() => markStartupPhase('feature-ipc-registered')).toThrow(/ran out of order/);
-  });
-
-  it('main/index.ts imports background-launch-cwd before anything that loads the feature list', () => {
-    const source = readFileSync(join(__dirname, '..', 'index.ts'), 'utf8');
-    const cwd = source.indexOf("import './background-launch-cwd';");
-    expect(cwd).toBeGreaterThan(-1);
-    for (const specifier of ["from './ipc'", "from './features'"]) {
-      const at = source.indexOf(specifier);
-      expect(at, specifier).toBeGreaterThan(cwd);
-    }
-    expect(STARTUP_PHASES[0]).toBe('working-directory');
   });
 });

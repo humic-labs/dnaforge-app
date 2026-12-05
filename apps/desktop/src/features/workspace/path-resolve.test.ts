@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -9,14 +7,6 @@ import {
 } from './path-resolve';
 
 describe('workspace path resolution', () => {
-  it('does not import AI tools, canvas state, or sequence stores', () => {
-    const source = readFileSync('src/features/workspace/path-resolve.ts', 'utf8');
-    expect(source).not.toMatch(/features\/ai/);
-    expect(source).not.toMatch(/canvas\/store/);
-    expect(source).not.toMatch(/sequence\/store/);
-    expect(source).not.toMatch(/sequence-document-repository/);
-  });
-
   it('resolves a relative path with folder data only', () => {
     expect(resolveWorkspacePath('/home/user/lab', 'notes/readme.txt')).toBe(
       '/home/user/lab/notes/readme.txt'

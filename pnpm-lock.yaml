@@ -653,6 +653,9 @@ importers:
       fake-indexeddb:
         specifier: ^6.2.5
         version: 6.2.5
+      fast-check:
+        specifier: 3.23.2
+        version: 3.23.2
       fflate:
         specifier: 0.8.3
         version: 0.8.3
@@ -887,6 +890,9 @@ importers:
         specifier: workspace:*
         version: link:../workspace-revisions
     devDependencies:
+      fast-check:
+        specifier: 3.23.2
+        version: 3.23.2
       typescript:
         specifier: ~5.8.3
         version: 5.8.3

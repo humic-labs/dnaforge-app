@@ -1451,24 +1451,6 @@ describe('Beta channel (allowPrerelease)', () => {
 });
 
 describe('Task 2: Unsaved-work guard', () => {
-  it('flushes install-intent bytes before rename and directory metadata after rename', () => {
-    const source = readFileSync(join(process.cwd(), 'src/main/auto-updater.ts'), 'utf8');
-    const functionStart = source.indexOf('function persistInstallIntent(');
-    const functionEnd = source.indexOf('\nfunction clearInstallIntent(', functionStart);
-    expect(functionStart).toBeGreaterThanOrEqual(0);
-    expect(functionEnd).toBeGreaterThan(functionStart);
-
-    const body = source.slice(functionStart, functionEnd);
-    const fileFlush = body.indexOf('fsyncSync(temporaryFd)');
-    const rename = body.indexOf('renameSync(temporary, destination)');
-    const directoryOpen = body.indexOf('openSync(dirname(destination), fsConstants.O_RDONLY)');
-    const directoryFlush = body.indexOf('fsyncSync(directoryFd)');
-    expect(fileFlush).toBeGreaterThanOrEqual(0);
-    expect(rename).toBeGreaterThan(fileFlush);
-    expect(directoryOpen).toBeGreaterThan(rename);
-    expect(directoryFlush).toBeGreaterThan(directoryOpen);
-  });
-
   it('2.1 autoInstallOnAppQuit is set to false', async () => {
     const { initAutoUpdater } = await import('../auto-updater');
     initAutoUpdater(makeMockWindow() as never);

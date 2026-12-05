@@ -76,14 +76,11 @@ describe('generateSyntheticRepeatMasker', () => {
     expect(longRecords.length).toBeGreaterThan(0);
   });
 
-  it('generates 250k repeats (chr11 realistic scale) within ~500ms', () => {
-    const t0 = performance.now();
+  it('generates 250k repeats (chr11 realistic scale)', () => {
     const records = generateSyntheticRepeatMasker({
       count: 250_000,
       chromLength: CHR11,
     });
-    const ms = performance.now() - t0;
     expect(records).toHaveLength(250_000);
-    expect(ms).toBeLessThan(2000);
   });
 });

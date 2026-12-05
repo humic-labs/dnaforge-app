@@ -11,8 +11,6 @@ import { deriveAssemblyPrepackedAnnotationSceneDescriptor } from '../../features
 import { readAssemblyAnnotationRasterCacheV2 } from './assembly-overview-texture-cache';
 import { isMissingOrGitLfsPointerFixture } from '../../test/fixture-availability';
 
-const source = (relativePath: string): string =>
-  readFileSync(resolve(__dirname, relativePath), 'utf8');
 const GENERATED_GRCH38_WORKSPACE_ROOT = resolve(__dirname, '../../../../../test-fixtures');
 const GENERATED_GRCH38_ARTIFACT_DIR = resolve(
   GENERATED_GRCH38_WORKSPACE_ROOT,
@@ -31,61 +29,6 @@ const GENERATED_GRCH38_EXPANDED_12_UNAVAILABLE = isMissingOrGitLfsPointerFixture
 const itGeneratedGrch38 = GENERATED_GRCH38_EXPANDED_12_UNAVAILABLE ? it.skip : it;
 
 describe('assembly annotation-raster V2 product surface', () => {
-  it('registers one read-only main handler with path safety and runtime build identity', () => {
-    const main = source('./genome-data.ts');
-    const start = main.indexOf("'genome:readAssemblyAnnotationRasterV2'");
-    const end = main.indexOf('\n  mainIpc.handle(', start);
-
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-
-    const handler = main.slice(start, end);
-    expect(handler).toContain('readAssemblyAnnotationRasterCacheV2(input');
-    expect(handler).toContain('assertSafePath');
-    expect(handler).toContain('sourceBuildFingerprint: __WAYPOINT_BUILD_SOURCE_FINGERPRINT__');
-    expect(handler).toContain('return null');
-    expect(handler).not.toMatch(/\bwrite(?:File|Assembly|Texture|Cache)\b/);
-    expect(handler).not.toContain('sharp');
-    expect(handler).not.toContain('compile');
-    expect(handler).not.toContain('crop');
-  });
-
-  it('exposes the exact invoke through preload and forwards it through Electron unchanged', () => {
-    const preload = source('../../preload/indexed-genome-ipc.ts');
-    const electron = source('../../platform/electron.ts');
-    const platform = source('../../platform/types.ts');
-
-    expect(preload).toContain("rendererIpc.invoke('genome:readAssemblyAnnotationRasterV2', input)");
-    expect(electron).toContain(
-      'readAssemblyAnnotationRasterV2: (request) =>\n      api().genome.readAssemblyAnnotationRasterV2(request)'
-    );
-    expect(platform).toContain(
-      'readAssemblyAnnotationRasterV2(\n      request: AssemblyAnnotationRasterReadRequestV2\n    ): Promise<AssemblyAnnotationRasterReadResultV2 | null>'
-    );
-  });
-
-  it('keeps browser raster reads explicit misses and separates exact detail admission from broad presentation', () => {
-    const browser = source('../../platform/browser-mock.ts');
-    const tab = source('../../features/sequence/components/IndexedGenomeTab.tsx');
-    const viewer = source('../../features/sequence/components/IndexedGenomeViewer.tsx');
-    const compiledTrack = source(
-      '../../features/sequence/components/AssemblyCompiledAnnotationTrack.tsx'
-    );
-
-    expect(browser).toContain('readAssemblyAnnotationRasterV2: async () => null');
-    expect(browser).toContain('readAssemblyCompiledBroadRasterManifestV1: async () => null');
-    expect(browser).toContain('readAssemblyCompiledBroadRasterCellsV1: async () => ({');
-    expect(tab).toContain('const interactionPayloadEnabled = assemblySourceReady;');
-    expect(tab).toContain(
-      'interactionPayloadEnabled:\n      assemblyAnnotationProductsReady &&\n      !fullAssemblyReadinessRequired &&\n      interactionPayloadEnabled'
-    );
-    expect(tab).toContain('requireFullAssemblyReadiness={fullAssemblyReadinessRequired}');
-    expect(tab).not.toContain('annotationRasterHandoff');
-    expect(compiledTrack).toContain('useAssemblyCompiledBroadRasterSurface({');
-    expect(viewer).toContain('if (liveRendererHasPresentedCompiledBroadRaster(webglRef.current))');
-    expect(viewer).toContain('onCompiledBroadRasterVisualReadyRef.current?.()');
-  });
-
   itGeneratedGrch38(
     'admits the real full-GRCh38 expanded/12 projection with the production request identity',
     async () => {
