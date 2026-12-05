@@ -5,6 +5,7 @@ import test from 'node:test';
 import { chromium } from 'playwright';
 import {
   observePileupWheelReplies,
+  openStockWheelConnection,
   pileupWheelProtocolSession,
 } from './pileup-wheel-reply-trace.mjs';
 
@@ -116,4 +117,60 @@ test('pairs overlapping wheel replies with their own calls on the Playwright soc
 
 test('degrades to an unavailable record for a connection without a CDP socket', () => {
   assert.equal(observePileupWheelReplies({}), null);
+});
+
+test('stock wheel commands use an uncompressed page connection and pair out-of-order replies', async () => {
+  const server = new wsServer({ host: '127.0.0.1', port: 0, perMessageDeflate: true });
+  await once(server, 'listening');
+  const requests = [];
+  let extension;
+  server.on('connection', (socket, request) => {
+    extension = request.headers['sec-websocket-extensions'];
+    socket.on('message', (data) => {
+      requests.push(JSON.parse(data));
+      if (requests.length === 2) {
+        for (const { id } of requests.toReversed()) socket.send(JSON.stringify({ id, result: {} }));
+      }
+      if (requests.length === 3) {
+        socket.send(JSON.stringify({ id: requests[2].id, error: { message: 'Input rejected' } }));
+      }
+    });
+  });
+  let connection;
+  try {
+    connection = await openStockWheelConnection(
+      `ws://127.0.0.1:${server.address().port}/devtools/page/stock-wheel-test`
+    );
+    const params = { type: 'mouseWheel', x: 500, y: 300, deltaX: 0, deltaY: 25, modifiers: 2 };
+    const records = [{}, {}];
+    const completed = [];
+    await Promise.all(
+      records.map((record, index) =>
+        connection.dispatch(params, record).then(() => completed.push(index))
+      )
+    );
+
+    assert.equal(extension, undefined);
+    assert.deepEqual(completed, [1, 0]);
+    assert.deepEqual(
+      requests,
+      records.map(({ protocol }) => ({
+        id: protocol.id,
+        method: 'Input.dispatchMouseEvent',
+        params,
+      }))
+    );
+    assert.equal(connection.socketBytesAttached, true);
+    for (const { protocol } of records) {
+      assert.equal(protocol.transport, 'direct-cdp');
+      assert.ok(protocol.socketSendMs <= protocol.socketDataMs);
+      assert.ok(protocol.socketDataMs <= protocol.socketReceiveMs);
+    }
+
+    await assert.rejects(connection.dispatch(params, {}), /Input rejected/);
+  } finally {
+    connection?.close();
+    for (const socket of server.clients) socket.terminate();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

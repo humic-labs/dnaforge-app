@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { once } from 'node:events';
+import { createRequire } from 'node:module';
 
 export function pileupWheelProtocolSession(session) {
   const protocol = session._connection?.toImpl?.(session);
@@ -133,6 +135,78 @@ export function observePileupWheelReplies(browser) {
       if (transport.onmessage === receive) transport.onmessage = originalReceive;
       socketBytes?.close();
       pending.clear();
+    },
+  };
+}
+
+export async function openStockWheelConnection(endpoint) {
+  const url = new URL(endpoint);
+  if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1') {
+    throw new Error('The wheel connection requires the local renderer debug endpoint.');
+  }
+  const require = createRequire(import.meta.url);
+  const requirePlaywright = createRequire(require.resolve('playwright/package.json'));
+  const { ws: WebSocket } = requirePlaywright('playwright-core/lib/utilsBundle');
+  const socket = new WebSocket(url, { perMessageDeflate: false, handshakeTimeout: 5000 });
+  const pending = new Map();
+  let nextId = 0;
+  let socketBytes = null;
+
+  function rejectPending(error) {
+    for (const { reject } of pending.values()) reject(error);
+    pending.clear();
+  }
+
+  socket.on('error', rejectPending);
+  socket.on('close', () => rejectPending(new Error('The renderer closed the wheel connection.')));
+  socket.on('message', (data) => {
+    const receivedMs = performance.now();
+    let response;
+    try {
+      response = JSON.parse(data.toString());
+    } catch (error) {
+      rejectPending(error);
+      socket.close();
+      return;
+    }
+    const request = pending.get(response?.id);
+    if (!request) return;
+    pending.delete(response.id);
+    request.protocol.socketDataMs = socketBytes?.receivedMs() ?? null;
+    request.protocol.socketReceiveMs = receivedMs;
+    if (response.error) request.reject(new Error(response.error.message));
+    else request.resolve(response.result);
+  });
+
+  await once(socket, 'open');
+  return {
+    get socketBytesAttached() {
+      return socketBytes !== null;
+    },
+    dispatch(params, receipt) {
+      if (socket.readyState !== WebSocket.OPEN) {
+        return Promise.reject(new Error('The wheel connection is closed.'));
+      }
+      socketBytes ??= observeSocketBytes(socket);
+      const id = ++nextId;
+      const protocol = {
+        id,
+        transport: 'direct-cdp',
+        socketSendMs: performance.now(),
+        socketDataMs: null,
+        socketReceiveMs: null,
+      };
+      receipt.protocol = protocol;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { protocol, resolve, reject });
+        socket.send(JSON.stringify({ id, method: 'Input.dispatchMouseEvent', params }), (error) => {
+          if (error && pending.delete(id)) reject(error);
+        });
+      });
+    },
+    close() {
+      socketBytes?.close();
+      socket.close();
     },
   };
 }

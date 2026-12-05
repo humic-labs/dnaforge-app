@@ -203,7 +203,11 @@ function openFixture(visible: boolean, failed?: 'isVisible' | 'click' | 'hidden'
   return { run: subject('open', bindings), calls, phases, openings };
 }
 
-function wheelFixture(failed?: 'acknowledgment' | 'cadenceStop', error?: unknown) {
+function wheelFixture(
+  failed?: 'acknowledgment' | 'cadenceStop',
+  error?: unknown,
+  useStockConnection = false
+) {
   const time = clock();
   const calls: string[] = [];
   const sends: Array<{ method: unknown; args: unknown }> = [];
@@ -273,9 +277,23 @@ function wheelFixture(failed?: 'acknowledgment' | 'cadenceStop', error?: unknown
       return cadence;
     },
   };
+  const unavailableCdp = {
+    send: () => {
+      throw new Error('The stock wheel path reached the Playwright connection.');
+    },
+  };
+  const stockWheelConnection = useStockConnection
+    ? { dispatch: (args: unknown) => cdp.send('Input.dispatchMouseEvent', args) }
+    : undefined;
   const receipt: RecordValue = {};
   return {
-    run: () => subject('wheelGesture', bindings)(page, cdp, { deltaY: 25, modifiers: 2 }, receipt),
+    run: () =>
+      subject('wheelGesture', bindings)(
+        page,
+        useStockConnection ? unavailableCdp : cdp,
+        { deltaY: 25, modifiers: 2, stockWheelConnection },
+        receipt
+      ),
     receipt,
     calls,
     sends,
@@ -715,6 +733,17 @@ describe('existing pileup journey diagnostic retention', () => {
       acknowledgment: { startMs: 1190, endMs: 1390, outcome: 'fulfilled' },
       cadenceStop: { startMs: 1390, endMs: 1490, outcome: 'fulfilled' },
     });
+  });
+
+  it('uses the same commands and timing origin on the stock wheel connection', async () => {
+    const base = wheelFixture();
+    const stock = wheelFixture(undefined, undefined, true);
+    const original = record(await base.run());
+    const direct = record(await stock.run());
+    expect(stock.sends).toEqual(base.sends);
+    expect(direct.finalInput).toBe(original.finalInput);
+    expect(direct.requestedWheel).toEqual(original.requestedWheel);
+    expect(stock.receipt.dispatches).toHaveLength(120);
   });
 
   it.each(['acknowledgment', 'cadenceStop'] as const)(

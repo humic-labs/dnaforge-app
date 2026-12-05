@@ -1131,7 +1131,14 @@ export async function stopCadence(page, expectedDeltaY) {
 async function wheelGesture(
   page,
   cdp,
-  { deltaY, modifiers = 0, captureInputReplies = false, capturePlaywrightActions, wheelReplyTrace },
+  {
+    deltaY,
+    modifiers = 0,
+    captureInputReplies = false,
+    capturePlaywrightActions,
+    wheelReplyTrace,
+    stockWheelConnection,
+  },
   collector = {}
 ) {
   Object.assign(collector, {
@@ -1149,7 +1156,7 @@ async function wheelGesture(
   const wheelSession = capturePlaywrightActions ? cdp : pileupWheelProtocolSession(cdp);
   const started = performance.now();
   const requests = [];
-  const dispatches = captureInputReplies ? [] : null;
+  const dispatches = captureInputReplies || stockWheelConnection ? [] : null;
   if (dispatches) {
     collector.nodeTimeOriginEpochMs = performance.timeOrigin;
     collector.dispatches = dispatches;
@@ -1173,14 +1180,16 @@ async function wheelGesture(
     }
     const dispatch = { sentMs: finalInput, repliedMs: null };
     dispatches.push(dispatch);
-    const reply = wheelReplyTrace
-      ? wheelReplyTrace.dispatch(wheelSession, params, dispatch)
-      : wheelSession.send('Input.dispatchMouseEvent', params);
-    requests.push(
-      reply.finally(() => {
-        dispatch.repliedMs = performance.now();
-      })
-    );
+    const reply = stockWheelConnection
+      ? stockWheelConnection.dispatch(params, dispatch)
+      : wheelReplyTrace
+        ? wheelReplyTrace.dispatch(wheelSession, params, dispatch)
+        : wheelSession.send('Input.dispatchMouseEvent', params);
+    const recorded = reply.finally(() => {
+      dispatch.repliedMs = performance.now();
+    });
+    void recorded.catch(() => {});
+    requests.push(recorded);
   }
   collector.lastDispatchMs = finalInput;
   collector.acknowledgment = { startMs: performance.now(), endMs: null, outcome: null };
@@ -1225,6 +1234,7 @@ export async function runPileupPerformanceJourney({
   fixture,
   nativeTrace,
   wheelReplyTrace,
+  stockWheelConnection,
 }) {
   assert.ok(path.isAbsolute(output), 'Performance evidence needs an absolute output directory.');
   assert.ok(
@@ -1253,7 +1263,8 @@ export async function runPileupPerformanceJourney({
     },
   };
   if (wheelReplyTrace !== undefined) {
-    report.diagnostics.wheelReplyTrace = wheelReplyTrace ? 'attached' : 'unavailable';
+    report.diagnostics.wheelReplyTrace =
+      wheelReplyTrace || stockWheelConnection ? 'attached' : 'unavailable';
   }
   const errors = [];
   let preparing = !fixture?.savedViewPath;
@@ -1386,12 +1397,13 @@ export async function runPileupPerformanceJourney({
       const inputRetention = { label };
       report.diagnostics.inputs.push(inputRetention);
       const capturePlaywrightActions = activeTrace?.token?.captureInputReplies;
-      if (wheelReplyTrace || capturePlaywrightActions) {
+      if (stockWheelConnection || wheelReplyTrace || capturePlaywrightActions) {
         options = {
           ...options,
           captureInputReplies: true,
           capturePlaywrightActions,
           wheelReplyTrace,
+          stockWheelConnection,
         };
       }
       return wheelGesture(page, cdp, options, inputRetention);
