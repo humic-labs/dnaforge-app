@@ -41,7 +41,8 @@ identity.
 ## Ongoing maintenance
 
 - Triage public issues and reproduce reported failures with shareable data.
-- Add regression coverage for behavior fixes and keep local setup instructions
+- Add regression coverage for behavior fixes by the
+  [test rules](CONTRIBUTING.md#tests), and keep local setup instructions
   executable from a clean checkout.
 - Process dependency-update proposals through the ordinary landing process.
 - Handle vulnerability reports through the private reporting route in

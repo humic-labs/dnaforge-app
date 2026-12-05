@@ -27,8 +27,8 @@ can develop locally and open a pull request without running our hosted CI.
    git switch -c my-change upstream/dev
    ```
 
-2. Follow the README's setup instructions. Make the change and add or update
-   tests when behavior changes.
+2. Follow the README's setup instructions. Make the change. When behavior
+   changes, add or update tests by the [test rules](#tests).
 3. Run focused checks for the code you changed when possible:
    - desktop: `pnpm --dir apps/desktop test -- <path to test file>`;
    - packages: `pnpm --filter <package name> test`;
@@ -40,6 +40,31 @@ can develop locally and open a pull request without running our hosted CI.
 
 For editable desktop documents, follow the
 [document editing contract](docs/document-editing.md).
+
+## Tests
+
+Check a change by using it the way a person or caller would, for example in the
+running app, and describe that check in the pull request. The check does not
+need to become a committed test.
+
+A test that stays in the repository follows these rules:
+
+1. Put it at the lowest layer that fails without the fix: a unit test, a
+   property-based test (`fast-check`), or a test that calls the feature's
+   command directly.
+2. Assert only outcomes a user can see or a command returns. Check that
+   something was saved by reading it back through the product, reopening it or
+   reading the saved file.
+3. Never write the app database or reach into internals from a test: no store
+   reads or writes, no `window.__test`, no main-process `evaluate` that reads or
+   sets app state, no SQL and no test-only endpoints. Set up state with fixture
+   files, the import path or the feature's commands.
+4. No fixed waits. Wait for a condition the app or command exposes.
+5. No timing assertions outside dedicated benchmarks.
+6. Delete or merge before adding. Extend the test that already covers the
+   behavior, and remove tests the new one makes redundant.
+7. A new full-app (Electron end-to-end) test needs a reason, in the pull request
+   description, that no lower layer can catch the bug.
 
 ## CI on pull requests
 
