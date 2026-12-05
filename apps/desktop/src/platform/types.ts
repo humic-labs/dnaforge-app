@@ -20,12 +20,6 @@ import type {
   LegacyFileDraft,
   LegacyFileDraftRetention,
 } from '../shared/file-document-legacy-recovery';
-import type {
-  ImportReviewChanged,
-  ImportReviewDocument,
-  ImportReviewInspection,
-  ImportReviewRequest,
-} from '../shared/import-review';
 import type { FileDocumentRequest, FileDocumentSnapshot } from '../shared/file-document';
 import type {
   IndexedFastaSourcePositionRequest,
@@ -40,46 +34,30 @@ import type {
   LegacySequenceDraft,
   LegacySequenceDraftRetention,
 } from '../shared/sequence-document';
-import type {
-  AdministrationEvent,
-  AdministrationRequest,
-  AdministrationResult,
-} from '../shared/administration';
 import type { EntityNavigationTarget } from '../shared/entity-navigation';
-import type { ClientOf } from '../shared/ipc/contract';
+import type { administrationContract } from '../shared/ipc/administration.contract';
+import type { agentAttachmentsContract } from '../shared/ipc/agent-attachments.contract';
+import type { agentCapabilitiesContract } from '../shared/ipc/agent-capabilities.contract';
+import type { agentSessionContract } from '../shared/ipc/agent-session.contract';
+import type { clipboardContract } from '../shared/ipc/clipboard.contract';
+import type { computeContract } from '../shared/ipc/compute.contract';
+import type { configContract } from '../shared/ipc/config.contract';
+import type { conversationLedgerContract } from '../shared/ipc/conversation-ledger.contract';
+import type { dialogContract } from '../shared/ipc/dialog.contract';
+import type { genomeCredentialsContract } from '../shared/ipc/genome-credentials.contract';
+import type { importReviewContract } from '../shared/ipc/import-review.contract';
+import type { internalFixturesContract } from '../shared/ipc/internal-fixtures.contract';
+import type { keyringContract } from '../shared/ipc/keyring.contract';
+import type { pathContract } from '../shared/ipc/path.contract';
+import type { pdfContract } from '../shared/ipc/pdf.contract';
+import type { scientificDocumentsContract } from '../shared/ipc/scientific-documents.contract';
+import type { windowContract } from '../shared/ipc/window.contract';
+import type { AnyContractGroup, ClientOf } from '../shared/ipc/contract';
 import type { entityNavigationContract } from '../shared/ipc/entity-navigation.contract';
 import type { ScientificRecoveryPort } from '../shared/ipc/scientific-recovery.contract';
 import type { AgentFeedbackInput, AgentFeedbackResult } from '../shared/agent-feedback';
 import type { RemoteHostsPort } from '../shared/remote-hosts';
 import type { OriginalProjectPort } from '../shared/ipc/original-project.contract';
-import type {
-  InternalAssemblyFixtureMaterializeRequest,
-  InternalAssemblyFixtureMaterializeResult,
-  InternalAssemblyFixtureStatusRequest,
-  InternalAssemblyFixtureStatusResult,
-} from '../shared/internal-fixtures';
-import type {
-  ComputeImportDetails,
-  ComputeJobIntentInput,
-  ComputeJobIntentReceipt,
-  ComputeJobRecord,
-  ComputeJobsListOptions,
-  ComputeJobsSnapshot,
-  ComputeJobsSnapshotOptions,
-} from '../shared/compute-jobs-ipc';
-import type {
-  ComputeConnectResult,
-  ComputeDisconnectResult,
-  ComputeManifestInstallResult,
-  ComputeManifestRemoveResult,
-  ComputeProviderSummary,
-} from '../shared/compute-ipc';
-import type {
-  GenomeSourceCredentialInput,
-  GenomeSourceCredentialRemovalResult,
-  GenomeSourceCredentialStatus,
-  GenomeSourceCredentialSummary,
-} from '../shared/genome-source-credentials';
 import type { ShellReadinessBridge } from '../shared/shell-readiness';
 import type {
   RemoteAlignmentConnectRequestV1,
@@ -135,43 +113,6 @@ import type {
 import type { AgentHelperLifecycleSnapshot } from '../shared/agent-helper-lifecycle';
 import type { ExternalMcpRegistrationSnapshot } from '../shared/external-mcp-registration';
 import type { McpHttpSettings, McpHttpStatus } from '../shared/mcp-http';
-import type {
-  AgentCapabilityDiscoveryRequest,
-  AgentCapabilityMutationResult,
-  AgentCapabilityRecordRemovalRequest,
-  AgentCapabilitySelection,
-  AgentCapabilitySelectionResult,
-  AgentCapabilitySnapshot,
-  AgentConversationForkRequest,
-  AgentConversationForkResult,
-  AgentManagedCommandSaveRequest,
-  AgentManagedExtensionsListRequest,
-  AgentManagedExtensionsSnapshot,
-  AgentManagedMemorySaveRequest,
-  AgentManagedSkillEnabledRequest,
-  AgentManagedSkillImportRequest,
-  AgentManagedSkillSaveRequest,
-  AgentProviderSkillEnabledRequest,
-  AgentProviderMemoryResetRequest,
-  AgentProviderPluginInspectionResult,
-  AgentProviderPluginManagementRequest,
-  AgentProviderPluginRemovalRequest,
-  AgentSkillCatalogBrowseRequest,
-  AgentSkillCatalogBrowseResult,
-  AgentSkillCatalogInstallRequest,
-  AgentSkillCatalogInstallResult,
-  AgentSkillCatalogReviewRequest,
-  AgentSkillCatalogReviewResult,
-  AgentSkillInspectionRequest,
-  AgentSkillInspectionResult,
-  AgentSkillPackSummary,
-} from '../shared/agent-capability-controls';
-import type {
-  AgentAttachmentCaptureRequest,
-  AgentAttachmentCaptureResult,
-  AgentAttachmentReadRequest,
-  AgentAttachmentReadResult,
-} from '../shared/agent-attachments';
 import type { AdmittedTextFileReadRequest } from '../shared/admitted-file-read';
 import type { UpdateInstallResult, UpdateSimulationArguments } from '../shared/update-ipc';
 import type { PrepackedAnnotationSceneLoadInput } from '@waypoint/genome-renderer';
@@ -514,13 +455,6 @@ import type {
   AgentQueryOptionsShape,
   AgentQueryResultShape,
   AgentSdkDetectionShape,
-  AgentSessionEventEnvelopeShape,
-  AgentSessionRecordShape,
-  AgentSessionRunResultShape,
-  AgentSessionStartRequestShape,
-  AgentScheduleCancelResultShape,
-  AgentSessionCancelResultShape,
-  AgentScheduleRecordShape,
   AgentTraceEnvelopeShape,
   AgentTransport,
 } from '../shared/agent-runtime-ipc';
@@ -529,19 +463,17 @@ import type {
   RendererAgentBridgePayload,
   RendererToolCallResponseShape,
 } from '../shared/agent-tools-ipc';
-import type {
-  ConversationLedgerAppendInputShape,
-  ConversationLedgerAppendResultShape,
-  ConversationLedgerUnlinkResultShape,
-} from '../shared/conversation-ledger-ipc';
-import type {
-  DesktopScientificDocumentCancelRequest,
-  DesktopScientificDocumentReadRequest,
-  DesktopScientificDocumentReadResult,
-} from '../shared/scientific-document-ipc';
 
 export type * from '../shared/agent-runtime-ipc';
 export type * from '../shared/agent-capability-controls';
+
+type PlatformMethod<Method> = Method extends (...args: infer Args) => infer Result
+  ? { call(...args: Args): Result }['call']
+  : Method;
+
+type PlatformPort<Group extends AnyContractGroup> = {
+  -readonly [Name in keyof ClientOf<Group>]: PlatformMethod<ClientOf<Group>[Name]>;
+};
 
 export interface PlatformBridge {
   entityDiscovery: import('../shared/ipc/contract').ClientOf<
@@ -577,10 +509,7 @@ export interface PlatformBridge {
     execute(request: NativeNotebookRequest): Promise<NotebookDocumentSnapshot>;
     onChanged(listener: (snapshot: NotebookDocumentSnapshot) => void): () => void;
   };
-  administration: {
-    execute(request: AdministrationRequest): Promise<AdministrationResult>;
-    onChanged(listener: (event: AdministrationEvent) => void): () => void;
-  };
+  administration: PlatformPort<typeof administrationContract>;
   hostedAi: import('../shared/ipc/hosted-allowance.contract').HostedAllowancePort;
   terminal?: import('../shared/terminal-port').TerminalPort;
   startup: ShellReadinessBridge;
@@ -595,12 +524,7 @@ export interface PlatformBridge {
   };
   molecularCatalog: import('../shared/molecular-catalog').MolecularCatalogAPI;
   molecularData: import('../shared/molecular-data-ipc').MolecularDataAPI;
-  scientificDocuments: {
-    read(
-      request: DesktopScientificDocumentReadRequest
-    ): Promise<DesktopScientificDocumentReadResult>;
-    cancelRead(request: DesktopScientificDocumentCancelRequest): Promise<void>;
-  };
+  scientificDocuments: PlatformPort<typeof scientificDocumentsContract>;
   entityNavigation: ClientOf<typeof entityNavigationContract> & {
     onOpen(callback: (targets: EntityNavigationTarget[]) => void): () => void;
   };
@@ -632,11 +556,7 @@ export interface PlatformBridge {
         mutationToken?: string
       ): Promise<string>;
     };
-  importReview: {
-    call(request: ImportReviewRequest): Promise<ImportReviewInspection>;
-    snapshot(id: string): Promise<ImportReviewDocument>;
-    onChanged(listener: (event: ImportReviewChanged) => void): () => void;
-  };
+  importReview: PlatformPort<typeof importReviewContract>;
   lims: ArtifactRegistryIO & {
     readCommittedPrimerSource(
       request: import('../shared/primer-artifact-revision').PrimerArtifactRevisionStateRequest
@@ -860,28 +780,8 @@ export interface PlatformBridge {
     watchFile(path: string): Promise<void>;
     unwatchFile(path: string): Promise<void>;
   };
-  pdf?: {
-    extractStructured(
-      request: import('../shared/pdf-extraction').StructuredPdfExtractionRequest
-    ): Promise<import('../shared/pdf-extraction').StructuredPdfExtractionResult>;
-  };
-  dialog: {
-    open(options: {
-      directory?: boolean;
-      fileOrDirectory?: boolean;
-      multiple?: boolean;
-      title?: string;
-      filters?: Array<{ name: string; extensions: string[] }>;
-    }): Promise<string | string[] | null>;
-    authorizeLocalIndexedTrack(
-      request: import('../shared/local-indexed-track-authority').LocalIndexedTrackAuthorityRequest
-    ): Promise<import('../shared/local-indexed-track-authority').LocalIndexedTrackAuthorityReceipt>;
-    save(options: {
-      purpose?: 'edited-sequence-package';
-      defaultPath?: string;
-      filters?: Array<{ name: string; extensions: string[] }>;
-    }): Promise<string | null>;
-  };
+  pdf?: PlatformPort<typeof pdfContract>;
+  dialog: PlatformPort<typeof dialogContract>;
   remoteHosts?: RemoteHostsPort;
   looseSequenceFiles?: import('../shared/ipc/loose-sequence-files.contract').LooseSequenceFilesPort;
   thirdPartyNotices?: import('../shared/ipc/third-party-notices.contract').ThirdPartyNoticesPort;
@@ -911,12 +811,7 @@ export interface PlatformBridge {
     retryEndpoint(endpointIdOrTarget: string): Promise<boolean>;
     subscribeStatus(callback: (event: RemoteGenomicsRuntimeStatusEventV1) => void): () => void;
   };
-  path: {
-    appDataDir(): Promise<string>;
-    referenceAssetCacheRoot(): Promise<string>;
-    referenceAssetPublicationRoot(): Promise<string>;
-    projectRoot(): Promise<string | null>;
-  };
+  path: PlatformPort<typeof pathContract>;
   trackViewCommands: ClientOf<
     typeof import('../shared/ipc/track-view-commands.contract').trackViewCommandsContract
   >;
@@ -1042,9 +937,7 @@ export interface PlatformBridge {
     cancelGitRead(requestId: string, closeGestureToken?: string): Promise<boolean>;
   };
   googleSheets: import('../shared/ipc/google-sheets.contract').GoogleSheetsPort;
-  clipboard: {
-    writeText(text: string): Promise<void>;
-  };
+  clipboard: PlatformPort<typeof clipboardContract>;
   genome: {
     open(source: GenomeOpenSource): Promise<GenomeSessionShell>;
     closeSession(sessionId: string): Promise<GenomeSessionReleaseResult>;
@@ -1168,26 +1061,7 @@ export interface PlatformBridge {
     ): Promise<AssemblySequenceSearchResultV1>;
     cancelSequenceSearch(request: GenomeSearchRequestIdentityV1): Promise<boolean>;
   };
-  window: {
-    showMenu(
-      menuId: import('../shared/window-menu').WindowsMenuId,
-      position: import('../shared/window-menu').WindowMenuPosition
-    ): Promise<void>;
-    setTitleBarTheme(dark: boolean): Promise<void>;
-    minimize(): Promise<void>;
-    maximize(): Promise<void>;
-    unmaximize(): Promise<void>;
-    close(): Promise<void>;
-    isMaximized(): Promise<boolean>;
-    setSize(width: number, height: number): Promise<void>;
-    setPosition(x: number, y: number): Promise<void>;
-    getSize(): Promise<{ width: number; height: number }>;
-    getPosition(): Promise<{ x: number; y: number }>;
-    getDisplayColorSpace(): Promise<
-      import('../shared/ipc/window.contract').WindowDisplayColorSpace | null
-    >;
-    setZoomLevel(level: number): Promise<import('../shared/window-zoom').WindowZoomResult>;
-  };
+  window: PlatformPort<typeof windowContract>;
   on<C extends GenericMainSendChannel>(
     channel: C,
     callback: (...args: MainSendArguments<C>) => void
@@ -1220,43 +1094,10 @@ export interface PlatformBridge {
     checkManual(): Promise<void>;
     simulate?(...args: UpdateSimulationArguments): Promise<void>;
   };
-  keyring: {
-    hasPassword(service: string, name: string): Promise<boolean>;
-    getPassword(service: string, name: string): Promise<string | null>;
-    setPassword(service: string, name: string, password: string): Promise<void>;
-    deletePassword(service: string, name: string): Promise<void>;
-  };
-  genomeCredentials: {
-    save(input: GenomeSourceCredentialInput): Promise<GenomeSourceCredentialSummary>;
-    status(authRef: string): Promise<GenomeSourceCredentialStatus>;
-    prepare(authRef: string): Promise<GenomeSourceCredentialSummary>;
-    remove(authRef: string): Promise<GenomeSourceCredentialRemovalResult>;
-  };
+  keyring: PlatformPort<typeof keyringContract>;
+  genomeCredentials: PlatformPort<typeof genomeCredentialsContract>;
   workspaceMutations: WorkspaceRendererMutationEvents;
-  compute: {
-    recoverLegacyResult(
-      id: string
-    ): Promise<import('../shared/compute-jobs-ipc').ComputeRecoveryResult>;
-    listProviders(): Promise<ComputeProviderSummary[]>;
-    installManifest(manifestJson: string): Promise<ComputeManifestInstallResult>;
-    removeCustomProvider(providerId: string): Promise<ComputeManifestRemoveResult>;
-    connect(providerId: string, secret: string): Promise<ComputeConnectResult>;
-    test(providerId: string): Promise<ComputeConnectResult>;
-    disconnect(providerId: string): Promise<ComputeDisconnectResult>;
-    recordJobIntent(input: ComputeJobIntentInput): Promise<ComputeJobIntentReceipt>;
-    markJobSubmitted(id: string, remoteId: string): Promise<ComputeJobRecord | null>;
-    markJobFailed(id: string, error: string): Promise<ComputeJobRecord | null>;
-    markJobSubmissionUnknown(id: string, error: string): Promise<ComputeJobRecord | null>;
-    markJobCanceled(id: string, providerState: string): Promise<ComputeJobRecord | null>;
-    markJobImported(
-      id: string,
-      paths: string[],
-      details?: ComputeImportDetails | null
-    ): Promise<ComputeJobRecord | null>;
-    listJobs(options?: ComputeJobsListOptions): Promise<ComputeJobRecord[]>;
-    listJobsSnapshot(options?: ComputeJobsSnapshotOptions): Promise<ComputeJobsSnapshot>;
-    findJob(providerId: string, remoteId: string): Promise<ComputeJobRecord | null>;
-  };
+  compute: PlatformPort<typeof computeContract>;
   cloudSync: ScientificRecoveryPort & {
     backupWorkspace(request: CloudSyncWorkspaceRequest): Promise<CloudSyncBackupResult>;
     shareWorkspace(request: CloudSyncWorkspaceRequest): Promise<CloudSyncShareResult>;
@@ -1452,61 +1293,9 @@ export interface PlatformBridge {
     ): () => void;
     respondRenderValidation(requestId: string, response: MigrationRenderValidationResponse): void;
   };
-  agentCapabilities: {
-    discover(request: AgentCapabilityDiscoveryRequest): Promise<AgentCapabilitySnapshot>;
-    resolve(selection: AgentCapabilitySelection): Promise<AgentCapabilitySelectionResult>;
-    inspectSkill(request: AgentSkillInspectionRequest): Promise<AgentSkillInspectionResult>;
-    forkConversation(request: AgentConversationForkRequest): Promise<AgentConversationForkResult>;
-    listManaged(
-      request: AgentManagedExtensionsListRequest
-    ): Promise<AgentManagedExtensionsSnapshot>;
-    saveCommand(request: AgentManagedCommandSaveRequest): Promise<AgentCapabilityMutationResult>;
-    saveSkill(request: AgentManagedSkillSaveRequest): Promise<AgentCapabilityMutationResult>;
-    importSkill(request: AgentManagedSkillImportRequest): Promise<AgentCapabilityMutationResult>;
-    setSkillEnabled(
-      request: AgentManagedSkillEnabledRequest
-    ): Promise<AgentCapabilityMutationResult>;
-    setProviderSkillEnabled(
-      request: AgentProviderSkillEnabledRequest
-    ): Promise<AgentCapabilityMutationResult>;
-    listSkillPacks(): Promise<AgentSkillPackSummary[]>;
-    browseSkillPack(
-      request: AgentSkillCatalogBrowseRequest
-    ): Promise<AgentSkillCatalogBrowseResult>;
-    reviewCatalogSkill(
-      request: AgentSkillCatalogReviewRequest
-    ): Promise<AgentSkillCatalogReviewResult>;
-    installCatalogSkill(
-      request: AgentSkillCatalogInstallRequest
-    ): Promise<AgentSkillCatalogInstallResult>;
-    removeSkill(
-      request: AgentCapabilityRecordRemovalRequest
-    ): Promise<AgentCapabilityMutationResult>;
-    removeCommand(
-      request: AgentCapabilityRecordRemovalRequest
-    ): Promise<AgentCapabilityMutationResult>;
-    saveMemory(request: AgentManagedMemorySaveRequest): Promise<AgentCapabilityMutationResult>;
-    removeMemory(
-      request: AgentCapabilityRecordRemovalRequest
-    ): Promise<AgentCapabilityMutationResult>;
-    resetProviderMemory(
-      request: AgentProviderMemoryResetRequest
-    ): Promise<AgentCapabilityMutationResult>;
-    inspectProviderPlugin(
-      request: AgentProviderPluginManagementRequest
-    ): Promise<AgentProviderPluginInspectionResult>;
-    installProviderPlugin(
-      request: AgentProviderPluginManagementRequest
-    ): Promise<AgentCapabilityMutationResult>;
-    removeProviderPlugin(
-      request: AgentProviderPluginRemovalRequest
-    ): Promise<AgentCapabilityMutationResult>;
-  };
+  agentCapabilities: PlatformPort<typeof agentCapabilitiesContract>;
 
-  agentAttachments: {
-    capture(request: AgentAttachmentCaptureRequest): Promise<AgentAttachmentCaptureResult>;
-    read(request: AgentAttachmentReadRequest): Promise<AgentAttachmentReadResult>;
-  };
+  agentAttachments: PlatformPort<typeof agentAttachmentsContract>;
 
   agentSdk: {
     detect(pathOverrides?: AgentCliPathOverridesShape): Promise<AgentSdkDetectionShape>;
@@ -1529,55 +1318,13 @@ export interface PlatformBridge {
       options?: AgentQueryOptionsShape
     ): Promise<AgentQueryResultShape>;
   };
-  agentSession: {
-    onEvent(callback: (payload: AgentSessionEventEnvelopeShape) => void): () => void;
-    start(request: AgentSessionStartRequestShape): Promise<AgentSessionRunResultShape>;
-    cancel(sessionId: string): Promise<AgentSessionCancelResultShape>;
-    get(sessionId: string): Promise<AgentSessionRecordShape | null>;
-    listSchedules(): Promise<AgentScheduleRecordShape[]>;
-    cancelSchedule(scheduleId: string): Promise<AgentScheduleCancelResultShape>;
-    listAlwaysAllowRules(): Promise<
-      import('../shared/agent-runtime-ipc').AgentAlwaysAllowRuleShape[]
-    >;
-    setAlwaysAllowRuleEnabled(
-      key: string,
-      enabled: boolean
-    ): Promise<import('../shared/agent-runtime-ipc').AgentAlwaysAllowRuleShape[]>;
-    removeAlwaysAllowRule(
-      key: string
-    ): Promise<import('../shared/agent-runtime-ipc').AgentAlwaysAllowRuleShape[]>;
-    permissionCatalog(): Promise<import('../shared/agent-permissions').AgentPermissionCatalog>;
-  };
-  conversationLedger: {
-    appendEvent(
-      input: ConversationLedgerAppendInputShape
-    ): Promise<ConversationLedgerAppendResultShape>;
-    unlinkConversation(conversationId: string): Promise<ConversationLedgerUnlinkResultShape>;
-  };
-  config: {
-    getApiUrl(): Promise<string>;
-    getSidecarStatus(): Promise<string>;
-    restartSidecar(): Promise<string>;
-  };
+  agentSession: PlatformPort<typeof agentSessionContract>;
+  conversationLedger: PlatformPort<typeof conversationLedgerContract>;
+  config: PlatformPort<typeof configContract>;
   feedback: import('../shared/ipc/feedback.contract').FeedbackPort & {
     report(input: AgentFeedbackInput): Promise<AgentFeedbackResult>;
   };
-  internalFixtures: {
-    retainTrack(request: { relativePath: string }): Promise<{ path: string }>;
-    recoverTrack(request: {
-      relativePath: string;
-      previousPath: string;
-    }): Promise<{ path: string | null }>;
-    materialize(
-      request: InternalAssemblyFixtureMaterializeRequest
-    ): Promise<InternalAssemblyFixtureMaterializeResult>;
-    status(
-      request: InternalAssemblyFixtureStatusRequest
-    ): Promise<InternalAssemblyFixtureStatusResult>;
-    registerScenarioFiles(
-      request: import('../shared/internal-fixtures').RegisterScenarioFixtureFilesRequest
-    ): Promise<{ manifestPath: string }>;
-  };
+  internalFixtures: PlatformPort<typeof internalFixturesContract>;
   analytics: {
     getRuntimeConfig(): Promise<AnalyticsRuntimeConfig | null>;
     getOptIn(): Promise<boolean>;
