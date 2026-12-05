@@ -43,6 +43,25 @@ import { contentFingerprint } from './entity-substrate/adapter';
 import { serializeNotebookMarkdown } from './notebook-markdown-codec';
 
 describe('workspace artifacts', () => {
+  async function seedDesignArtifact(id: string, name: string) {
+    await registerCatalogEntity({
+      id,
+      type: 'design',
+      name,
+      locator: `entity://design/${id}`,
+      storageType: 'localStorage',
+      workspaceRoot: '/lab',
+    });
+    await createDesignArtifactFile({
+      entityId: id,
+      designId: id,
+      name,
+      design: null,
+      workspaceRoot: '/lab',
+      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
+    });
+  }
+
   beforeEach(async () => {
     vi.clearAllMocks();
     clearMockData();
@@ -936,22 +955,7 @@ describe('workspace artifacts', () => {
   });
 
   it('repairs a moved native artifact without leaving duplicate current catalog bindings', async () => {
-    await registerCatalogEntity({
-      id: 'design-moved',
-      type: 'design',
-      name: 'Moved Design',
-      locator: 'entity://design/design-moved',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
-    await createDesignArtifactFile({
-      entityId: 'design-moved',
-      designId: 'design-moved',
-      name: 'Moved Design',
-      design: null,
-      workspaceRoot: '/lab',
-      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
-    });
+    await seedDesignArtifact('design-moved', 'Moved Design');
 
     await platform().fs.rename(
       '/lab/Moved Design.wpdesign.json',
@@ -999,22 +1003,7 @@ describe('workspace artifacts', () => {
   });
 
   it('plans native artifact binding repairs without mutating catalog or Project Memory', async () => {
-    await registerCatalogEntity({
-      id: 'design-plan-repair',
-      type: 'design',
-      name: 'Plan Repair',
-      locator: 'entity://design/design-plan-repair',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
-    await createDesignArtifactFile({
-      entityId: 'design-plan-repair',
-      designId: 'design-plan-repair',
-      name: 'Plan Repair',
-      design: null,
-      workspaceRoot: '/lab',
-      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
-    });
+    await seedDesignArtifact('design-plan-repair', 'Plan Repair');
 
     await platform().fs.rename(
       '/lab/Plan Repair.wpdesign.json',
@@ -1051,22 +1040,7 @@ describe('workspace artifacts', () => {
   });
 
   it('applies accepted native artifact binding repairs and records Project Memory history', async () => {
-    await registerCatalogEntity({
-      id: 'design-apply-repair',
-      type: 'design',
-      name: 'Apply Repair',
-      locator: 'entity://design/design-apply-repair',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
-    await createDesignArtifactFile({
-      entityId: 'design-apply-repair',
-      designId: 'design-apply-repair',
-      name: 'Apply Repair',
-      design: null,
-      workspaceRoot: '/lab',
-      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
-    });
+    await seedDesignArtifact('design-apply-repair', 'Apply Repair');
     await platform().fs.rename(
       '/lab/Apply Repair.wpdesign.json',
       '/lab/subdir/Apply Repair.wpdesign.json'
@@ -1225,22 +1199,7 @@ describe('workspace artifacts', () => {
     });
     expect(getMockFileContent('/lab/Snapshot/Snapshot.md')).toBeTruthy();
 
-    await registerCatalogEntity({
-      id: 'design-snapshot',
-      type: 'design',
-      name: 'Design Snapshot',
-      locator: 'entity://design/design-snapshot',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
-    await createDesignArtifactFile({
-      entityId: 'design-snapshot',
-      designId: 'design-snapshot',
-      name: 'Design Snapshot',
-      design: null,
-      workspaceRoot: '/lab',
-      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
-    });
+    await seedDesignArtifact('design-snapshot', 'Design Snapshot');
 
     const beginMutation = vi.spyOn(platform().fs, 'beginWorkspaceMutation');
     const endMutation = vi.spyOn(platform().fs, 'endWorkspaceMutation');
@@ -1546,22 +1505,7 @@ describe('workspace artifacts', () => {
   });
 
   it('renames a file-backed design artifact and preserves the design identity', async () => {
-    await registerCatalogEntity({
-      id: 'design-rename',
-      type: 'design',
-      name: 'Old Design',
-      locator: 'entity://design/design-rename',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
-    await createDesignArtifactFile({
-      entityId: 'design-rename',
-      designId: 'design-rename',
-      name: 'Old Design',
-      design: null,
-      workspaceRoot: '/lab',
-      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
-    });
+    await seedDesignArtifact('design-rename', 'Old Design');
 
     const renamed = await renameDesignArtifactFile({
       designId: 'design-rename',
@@ -1610,22 +1554,7 @@ describe('workspace artifacts', () => {
   });
 
   it('holds one logical workspace mutation token through the complete artifact rename', async () => {
-    await registerCatalogEntity({
-      id: 'design-rename-token',
-      type: 'design',
-      name: 'Token Before',
-      locator: 'entity://design/design-rename-token',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
-    await createDesignArtifactFile({
-      entityId: 'design-rename-token',
-      designId: 'design-rename-token',
-      name: 'Token Before',
-      design: null,
-      workspaceRoot: '/lab',
-      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
-    });
+    await seedDesignArtifact('design-rename-token', 'Token Before');
 
     const begin = vi
       .spyOn(platform().fs, 'beginWorkspaceMutation')
@@ -1896,22 +1825,7 @@ describe('workspace artifacts', () => {
   });
 
   it('retries an acknowledged rename event without an idempotency conflict or duplicate', async () => {
-    await registerCatalogEntity({
-      id: 'rename-recovery',
-      type: 'design',
-      name: 'Recovery',
-      locator: 'entity://design/rename-recovery',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
-    await createDesignArtifactFile({
-      entityId: 'rename-recovery',
-      designId: 'rename-recovery',
-      name: 'Recovery',
-      design: null,
-      workspaceRoot: '/lab',
-      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
-    });
+    await seedDesignArtifact('rename-recovery', 'Recovery');
     const oldPath = '/lab/Recovery.wpdesign.json';
     const newPath = '/lab/Moved.wpdesign.json';
     await platform().fs.rename(oldPath, newPath);
@@ -1960,22 +1874,7 @@ describe('workspace artifacts', () => {
 
   it('records Project Memory path history when a native artifact is renamed from the file tree', async () => {
     const mkdir = vi.spyOn(platform().fs, 'mkdir');
-    await registerCatalogEntity({
-      id: 'design-tree-rename',
-      type: 'design',
-      name: 'Tree Rename',
-      locator: 'entity://design/design-tree-rename',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
-    await createDesignArtifactFile({
-      entityId: 'design-tree-rename',
-      designId: 'design-tree-rename',
-      name: 'Tree Rename',
-      design: null,
-      workspaceRoot: '/lab',
-      context: { targetPath: '/lab', targetKind: 'folder', parentPath: '/lab' },
-    });
+    await seedDesignArtifact('design-tree-rename', 'Tree Rename');
 
     await platform().fs.rename(
       '/lab/Tree Rename.wpdesign.json',
