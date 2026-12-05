@@ -64,6 +64,8 @@ function view(
     document: {
       id: name,
       name,
+      createdAt: '2024-02-15T12:00:00.000Z',
+      updatedAt: '2026-11-08T03:42:00.000Z',
       reference: { assemblyId: 'ref' },
       state: {
         stack: [
@@ -105,6 +107,16 @@ it('opens associated views by path, keeps unrelated views out of the list and ma
     />
   );
   const open = await screen.findByRole('button', { name: /^A shared alignment/ });
+  const savedAt = new Date(active.document.updatedAt);
+  const date = within(open).getByTitle(/^Last saved /);
+  expect(date).toHaveAttribute('datetime', active.document.updatedAt);
+  expect(date).toHaveTextContent(
+    savedAt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  );
+  const label =
+    'Last saved ' + savedAt.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'long' });
+  expect(date).toHaveAttribute('title', label);
+  expect(open).toHaveAccessibleName(expect.stringContaining(label));
   await act(async () => {
     fireEvent.click(open);
   });
