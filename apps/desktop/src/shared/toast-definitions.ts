@@ -4,6 +4,7 @@ import {
   userMessageValue,
   toUserMessage,
   type UserMessage,
+  type UserMessageKey,
 } from '@waypoint/user-messages';
 import {
   DESKTOP_ANALYTICS_OPT_IN_MESSAGE,
@@ -144,6 +145,25 @@ const toastOwners = {
   },
 } as const;
 
+function messagesFor(owner: Pick<ToastDefinition, 'category' | 'source'>) {
+  const withType = (type: ToastType) => (key: UserMessageKey) =>
+    defineToast({ ...owner, type, message: userMessage(key) });
+  return {
+    info: withType('info'),
+    success: withType('success'),
+    warning: withType('warning'),
+    error: withType('error'),
+  };
+}
+
+const appToast = messagesFor(toastOwners.app);
+const cloudWorkspaceToast = messagesFor(toastOwners.cloudWorkspace);
+const fileBrowserToast = messagesFor(toastOwners.fileBrowser);
+const fullChatViewToast = messagesFor(toastOwners.fullChatView);
+const indexedGenomeTabToast = messagesFor(toastOwners.indexedGenomeTab);
+const organizationSettingsToast = messagesFor(toastOwners.organizationSettings);
+const sequenceTabToast = messagesFor(toastOwners.sequenceTab);
+
 export const TOAST_DEFINITIONS = {
   'markdown-notebook-adoption-failed': defineToast({
     category: 'Notebook',
@@ -268,51 +288,31 @@ export const TOAST_DEFINITIONS = {
     actionLabels: ["What's new"],
   }),
   'file-browser-you-can-t-remove-your-only-project-dnaforge-always-keeps-at-least-one-open':
-    defineToast({
-      ...toastOwners.fileBrowser,
-      type: 'warning',
-      message: userMessage(
-        'notice.you-can-t-remove-your-only-project-dnaforge-always-keeps-at-least-one-'
-      ),
-    }),
+    fileBrowserToast.warning(
+      'notice.you-can-t-remove-your-only-project-dnaforge-always-keeps-at-least-one-'
+    ),
   'file-browser-you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-keep':
-    defineToast({
-      ...toastOwners.fileBrowser,
-      type: 'warning',
-      message: userMessage(
-        'notice.you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-k'
-      ),
-    }),
-  'file-browser-couldn-t-archive-example': defineToast({
-    ...toastOwners.fileBrowser,
-    type: 'error',
-    message: userMessage('notice.couldn-t-archive-example'),
-  }),
-  'file-browser-couldn-t-archive-example-it-isn-t-a-managed-project-yet': defineToast({
-    ...toastOwners.fileBrowser,
-    type: 'warning',
-    message: userMessage('notice.couldn-t-archive-example-it-isn-t-a-managed-project-yet'),
-  }),
-  'file-browser-this-record-has-no-exact-original-source-binding': defineToast({
-    ...toastOwners.fileBrowser,
-    type: 'warning',
-    message: userMessage('notice.this-record-has-no-exact-original-source-binding'),
-  }),
-  'file-browser-reference-projects-are-read-only': defineToast({
-    ...toastOwners.fileBrowser,
-    type: 'warning',
-    message: userMessage('notice.reference-projects-are-read-only'),
-  }),
-  'file-browser-couldn-t-duplicate-example-file': defineToast({
-    ...toastOwners.fileBrowser,
-    type: 'error',
-    message: userMessage('notice.couldn-t-duplicate-example-file'),
-  }),
-  'file-browser-could-not-open-sequence-for-renaming': defineToast({
-    ...toastOwners.fileBrowser,
-    type: 'error',
-    message: userMessage('notice.could-not-open-this-sequence-for-renaming'),
-  }),
+    fileBrowserToast.warning(
+      'notice.you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-k'
+    ),
+  'file-browser-couldn-t-archive-example': fileBrowserToast.error(
+    'notice.couldn-t-archive-example'
+  ),
+  'file-browser-couldn-t-archive-example-it-isn-t-a-managed-project-yet': fileBrowserToast.warning(
+    'notice.couldn-t-archive-example-it-isn-t-a-managed-project-yet'
+  ),
+  'file-browser-this-record-has-no-exact-original-source-binding': fileBrowserToast.warning(
+    'notice.this-record-has-no-exact-original-source-binding'
+  ),
+  'file-browser-reference-projects-are-read-only': fileBrowserToast.warning(
+    'notice.reference-projects-are-read-only'
+  ),
+  'file-browser-couldn-t-duplicate-example-file': fileBrowserToast.error(
+    'notice.couldn-t-duplicate-example-file'
+  ),
+  'file-browser-could-not-open-sequence-for-renaming': fileBrowserToast.error(
+    'notice.could-not-open-this-sequence-for-renaming'
+  ),
   'file-browser-move-item-into-dir': defineToast({
     requiresVariant: true,
     ...toastOwners.fileBrowser,
@@ -329,11 +329,9 @@ export const TOAST_DEFINITIONS = {
       },
     },
   }),
-  'file-browser-choose-a-writable-project-before-creating': defineToast({
-    ...toastOwners.fileBrowser,
-    type: 'warning',
-    message: userMessage('notice.choose-a-writable-project-before-creating'),
-  }),
+  'file-browser-choose-a-writable-project-before-creating': fileBrowserToast.warning(
+    'notice.choose-a-writable-project-before-creating'
+  ),
   'file-operation-failed': defineToast({
     ...toastOwners.fileBrowser,
     type: 'error',
@@ -567,59 +565,38 @@ export const TOAST_DEFINITIONS = {
     timing: 'persistent',
     actionLabels: ['Undo'],
   }),
-  'chat-document-notice': defineToast({
-    ...toastOwners.fullChatView,
-    type: 'info',
-    message: userMessage('notice.the-document-could-not-be-opened-in-this-chat'),
-  }),
-  'full-chat-view-the-alignment-viewer-is-not-available-yet': defineToast({
-    ...toastOwners.fullChatView,
-    type: 'info',
-    message: userMessage('notice.the-alignment-viewer-is-not-available-yet'),
-  }),
-  'full-chat-view-could-not-open-this-reference': defineToast({
-    ...toastOwners.fullChatView,
-    type: 'error',
-    message: userMessage('failure.could-not-open-this-reference'),
-  }),
-  'full-chat-view-could-not-target-reference': defineToast({
-    ...toastOwners.fullChatView,
-    type: 'error',
-    message: userMessage('failure.could-not-target-this-reference'),
-  }),
+  'chat-document-notice': fullChatViewToast.info(
+    'notice.the-document-could-not-be-opened-in-this-chat'
+  ),
+  'full-chat-view-the-alignment-viewer-is-not-available-yet': fullChatViewToast.info(
+    'notice.the-alignment-viewer-is-not-available-yet'
+  ),
+  'full-chat-view-could-not-open-this-reference': fullChatViewToast.error(
+    'failure.could-not-open-this-reference'
+  ),
+  'full-chat-view-could-not-target-reference': fullChatViewToast.error(
+    'failure.could-not-target-this-reference'
+  ),
   'structure-reference-target-failed': defineToast({
     category: 'Structure',
     source: 'features/page/embeds/structure3d/hooks/useStructureReferenceTarget.ts',
     type: 'error',
     message: userMessage('failure.could-not-target-this-reference'),
   }),
-  'full-chat-view-handle-reference-reveal': defineToast({
-    ...toastOwners.fullChatView,
-    type: 'error',
-    message: userMessage('notice.the-reference-could-not-be-opened'),
-  }),
-  'full-chat-view-open-failed': defineToast({
-    ...toastOwners.fullChatView,
-    type: 'error',
-    message: userMessage('notice.the-reference-could-not-be-opened'),
-  }),
-  'full-chat-view-handle-inline-reference-action': defineToast({
-    ...toastOwners.fullChatView,
-    type: 'error',
-    message: userMessage('notice.the-reference-could-not-be-opened'),
-  }),
-  'full-chat-view-origin-unrecoverable': defineToast({
-    ...toastOwners.fullChatView,
-    type: 'error',
-    message: userMessage('notice.the-original-source-for-this-reference-could-not-be-recovered'),
-  }),
-  'full-chat-view-example-isn-t-inside-an-open-project-so-dnaforge-didn-t-attach-it': defineToast({
-    ...toastOwners.fullChatView,
-    type: 'error',
-    message: userMessage(
+  'full-chat-view-handle-reference-reveal': fullChatViewToast.error(
+    'notice.the-reference-could-not-be-opened'
+  ),
+  'full-chat-view-open-failed': fullChatViewToast.error('notice.the-reference-could-not-be-opened'),
+  'full-chat-view-handle-inline-reference-action': fullChatViewToast.error(
+    'notice.the-reference-could-not-be-opened'
+  ),
+  'full-chat-view-origin-unrecoverable': fullChatViewToast.error(
+    'notice.the-original-source-for-this-reference-could-not-be-recovered'
+  ),
+  'full-chat-view-example-isn-t-inside-an-open-project-so-dnaforge-didn-t-attach-it':
+    fullChatViewToast.error(
       'notice.example-isn-t-inside-an-open-project-so-dnaforge-didn-t-attach-it'
     ),
-  }),
   'quick-look-import-host-imported-all-3-records-from-example-to-edit': defineToast({
     category: 'Quick Look Import Host',
     source: 'components/QuickLookImportHost.tsx',
@@ -641,31 +618,15 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
     message: userMessage('notice.the-quick-look-import-could-not-be-completed'),
   }),
-  'app-hosted-compute-job-stopped': defineToast({
-    ...toastOwners.app,
-    type: 'success',
-    message: userMessage('notice.hosted-compute-job-stopped'),
-  }),
-  'app-could-not-stop-the-job': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.could-not-stop-the-job'),
-  }),
-  'app-could-not-import-the-hosted-job-result': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.could-not-import-the-hosted-job-result'),
-  }),
-  'app-could-not-open-the-hosted-job-result': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.could-not-open-the-hosted-job-result'),
-  }),
-  'app-could-not-open-the-job-result': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.could-not-open-the-job-result'),
-  }),
+  'app-hosted-compute-job-stopped': appToast.success('notice.hosted-compute-job-stopped'),
+  'app-could-not-stop-the-job': appToast.error('failure.could-not-stop-the-job'),
+  'app-could-not-import-the-hosted-job-result': appToast.error(
+    'failure.could-not-import-the-hosted-job-result'
+  ),
+  'app-could-not-open-the-hosted-job-result': appToast.error(
+    'failure.could-not-open-the-hosted-job-result'
+  ),
+  'app-could-not-open-the-job-result': appToast.error('failure.could-not-open-the-job-result'),
   'job-release-result': defineToast({
     requiresVariant: true,
     ...toastOwners.app,
@@ -682,99 +643,48 @@ export const TOAST_DEFINITIONS = {
       },
     },
   }),
-  'app-could-not-release-the-job-result': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.could-not-release-the-job-result'),
-  }),
-  'app-could-not-reconnect-jobs': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.could-not-reconnect-jobs'),
-  }),
-  'app-completed-run-recorded-in-jobs': defineToast({
-    ...toastOwners.app,
-    type: 'success',
-    message: userMessage('notice.completed-run-recorded-in-jobs'),
-  }),
-  'app-could-not-record-the-completed-run': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.could-not-record-the-completed-run'),
-  }),
-  'app-failed-to-open-project': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.failed-to-open-project'),
-  }),
+  'app-could-not-release-the-job-result': appToast.error(
+    'failure.could-not-release-the-job-result'
+  ),
+  'app-could-not-reconnect-jobs': appToast.error('failure.could-not-reconnect-jobs'),
+  'app-completed-run-recorded-in-jobs': appToast.success('notice.completed-run-recorded-in-jobs'),
+  'app-could-not-record-the-completed-run': appToast.error(
+    'failure.could-not-record-the-completed-run'
+  ),
+  'app-failed-to-open-project': appToast.error('failure.failed-to-open-project'),
   'sheet-sync-project-start-failed': defineToast({
     category: 'Registry',
     source: 'features/lims/use-sheet-sync-projects.ts',
     type: 'error',
     message: userMessage('notice.spreadsheet-sync-could-not-start-reopen-the-project-to-retry'),
   }),
-  'app-couldn-t-start-a-new-chat-try-again': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.couldn-t-start-a-new-chat-try-again'),
-  }),
-  'app-choose-a-folder-inside-an-open-project-before-creating-an-oligo': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.choose-a-folder-inside-an-open-project-before-creating-an-oligo'),
-  }),
-  'app-choose-a-folder-inside-an-open-project-before-creating-a-protein': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.choose-a-folder-inside-an-open-project-before-creating-a-protein'),
-  }),
-  'app-failed-to-create-dna-sequence': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.failed-to-create-dna-sequence'),
-  }),
-  'app-the-project-file-could-not-be-verified': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.the-project-file-could-not-be-verified'),
-  }),
-  'project-verification-failed': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.the-project-file-could-not-be-verified'),
-  }),
-  'document-open-refused': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.this-document-could-not-be-opened-safely'),
-  }),
-  'app-project-opened-but-its-landing-document-could-not-be-opened': defineToast({
-    ...toastOwners.app,
-    type: 'warning',
-    message: userMessage('notice.project-opened-but-its-landing-document-could-not-be-opened'),
-  }),
-  'app-replay-migration-complete': defineToast({
-    ...toastOwners.app,
-    type: 'success',
-    message: userMessage('notice.replay-migration-complete'),
-  }),
-  'app-migration-unlocked-but-its-project-could-not-be-opened': defineToast({
-    ...toastOwners.app,
-    type: 'warning',
-    message: userMessage('notice.migration-unlocked-but-its-project-could-not-be-opened'),
-  }),
-  'app-migration-validated-and-project-opened': defineToast({
-    ...toastOwners.app,
-    type: 'success',
-    message: userMessage('notice.migration-validated-and-project-opened'),
-  }),
-  'app-the-current-samples-project-is-available-but-dnaforge-could-not-retire-an-old': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage(
-      'notice.the-current-samples-project-is-available-but-dnaforge-could-not-retire'
-    ),
-  }),
+  'app-couldn-t-start-a-new-chat-try-again': appToast.error(
+    'notice.couldn-t-start-a-new-chat-try-again'
+  ),
+  'app-choose-a-folder-inside-an-open-project-before-creating-an-oligo': appToast.error(
+    'notice.choose-a-folder-inside-an-open-project-before-creating-an-oligo'
+  ),
+  'app-choose-a-folder-inside-an-open-project-before-creating-a-protein': appToast.error(
+    'notice.choose-a-folder-inside-an-open-project-before-creating-a-protein'
+  ),
+  'app-failed-to-create-dna-sequence': appToast.error('failure.failed-to-create-dna-sequence'),
+  'app-the-project-file-could-not-be-verified': appToast.error(
+    'notice.the-project-file-could-not-be-verified'
+  ),
+  'project-verification-failed': appToast.error('notice.the-project-file-could-not-be-verified'),
+  'document-open-refused': appToast.error('notice.this-document-could-not-be-opened-safely'),
+  'app-project-opened-but-its-landing-document-could-not-be-opened': appToast.warning(
+    'notice.project-opened-but-its-landing-document-could-not-be-opened'
+  ),
+  'app-replay-migration-complete': appToast.success('notice.replay-migration-complete'),
+  'app-migration-unlocked-but-its-project-could-not-be-opened': appToast.warning(
+    'notice.migration-unlocked-but-its-project-could-not-be-opened'
+  ),
+  'app-migration-validated-and-project-opened': appToast.success(
+    'notice.migration-validated-and-project-opened'
+  ),
+  'app-the-current-samples-project-is-available-but-dnaforge-could-not-retire-an-old':
+    appToast.error('notice.the-current-samples-project-is-available-but-dnaforge-could-not-retire'),
   'app-dnaforge-couldn-t-create-your-first-project-create-one-from-the-projects-menu': defineToast({
     category: 'App',
     source: 'hooks/useFirstProjectBootstrap.ts',
@@ -783,90 +693,38 @@ export const TOAST_DEFINITIONS = {
       'notice.dnaforge-couldn-t-create-your-first-project-create-one-from-the-projec'
     ),
   }),
-  'app-could-not-create-the-project': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.could-not-create-the-project'),
-  }),
-  'app-couldn-t-read-example': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.couldn-t-read-example'),
-  }),
-  'app-failed-to-import-file': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('failure.failed-to-import-file'),
-  }),
-  'app-imported-example-but-couldn-t-open-it-it-remains-in-the-project': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.imported-example-but-couldn-t-open-it-it-remains-in-the-project'),
-  }),
-  'file-open-failed': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.the-file-open-request-failed'),
-  }),
-  'app-dnaforge-could-not-receive-the-file-open-request': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.dnaforge-could-not-receive-the-file-open-request'),
-  }),
-  'app-open-or-create-a-project-first-then-import-files-into-it': defineToast({
-    ...toastOwners.app,
-    type: 'info',
-    message: userMessage('notice.open-or-create-a-project-first-then-import-files-into-it'),
-  }),
-  'app-file-import-is-only-available-in-the-desktop-app': defineToast({
-    ...toastOwners.app,
-    type: 'info',
-    message: userMessage('notice.file-import-is-only-available-in-the-desktop-app'),
-  }),
-  'file-import-failed': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.the-file-could-not-be-imported'),
-  }),
-  'app-you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-keep': defineToast({
-    ...toastOwners.app,
-    type: 'warning',
-    message: userMessage(
-      'notice.you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-k'
-    ),
-  }),
-  'app-couldn-t-archive-example': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.couldn-t-archive-example'),
-  }),
-  'app-couldn-t-archive-example-it-isn-t-a-managed-project-yet': defineToast({
-    ...toastOwners.app,
-    type: 'warning',
-    message: userMessage('notice.couldn-t-archive-example-it-isn-t-a-managed-project-yet'),
-  }),
-  'app-you-can-t-move-example-to-trash-it-s-your-only-project-and-dnaforge-alway': defineToast({
-    ...toastOwners.app,
-    type: 'warning',
-    message: userMessage(
-      'notice.you-can-t-move-example-to-trash-it-s-your-only-project-and-dnaforge-al'
-    ),
-  }),
-  'app-couldn-t-move-example-to-trash': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.couldn-t-move-example-to-trash'),
-  }),
-  'app-couldn-t-trash-example-it-isn-t-a-managed-project-yet': defineToast({
-    ...toastOwners.app,
-    type: 'warning',
-    message: userMessage('notice.couldn-t-trash-example-it-isn-t-a-managed-project-yet'),
-  }),
-  'app-moved-example-to-trash': defineToast({
-    ...toastOwners.app,
-    type: 'info',
-    message: userMessage('notice.moved-example-to-trash'),
-  }),
+  'app-could-not-create-the-project': appToast.error('failure.could-not-create-the-project'),
+  'app-couldn-t-read-example': appToast.error('notice.couldn-t-read-example'),
+  'app-failed-to-import-file': appToast.error('failure.failed-to-import-file'),
+  'app-imported-example-but-couldn-t-open-it-it-remains-in-the-project': appToast.error(
+    'notice.imported-example-but-couldn-t-open-it-it-remains-in-the-project'
+  ),
+  'file-open-failed': appToast.error('notice.the-file-open-request-failed'),
+  'app-dnaforge-could-not-receive-the-file-open-request': appToast.error(
+    'notice.dnaforge-could-not-receive-the-file-open-request'
+  ),
+  'app-open-or-create-a-project-first-then-import-files-into-it': appToast.info(
+    'notice.open-or-create-a-project-first-then-import-files-into-it'
+  ),
+  'app-file-import-is-only-available-in-the-desktop-app': appToast.info(
+    'notice.file-import-is-only-available-in-the-desktop-app'
+  ),
+  'file-import-failed': appToast.error('notice.the-file-could-not-be-imported'),
+  'app-you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-keep': appToast.warning(
+    'notice.you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-k'
+  ),
+  'app-couldn-t-archive-example': appToast.error('notice.couldn-t-archive-example'),
+  'app-couldn-t-archive-example-it-isn-t-a-managed-project-yet': appToast.warning(
+    'notice.couldn-t-archive-example-it-isn-t-a-managed-project-yet'
+  ),
+  'app-you-can-t-move-example-to-trash-it-s-your-only-project-and-dnaforge-alway': appToast.warning(
+    'notice.you-can-t-move-example-to-trash-it-s-your-only-project-and-dnaforge-al'
+  ),
+  'app-couldn-t-move-example-to-trash': appToast.error('notice.couldn-t-move-example-to-trash'),
+  'app-couldn-t-trash-example-it-isn-t-a-managed-project-yet': appToast.warning(
+    'notice.couldn-t-trash-example-it-isn-t-a-managed-project-yet'
+  ),
+  'app-moved-example-to-trash': appToast.info('notice.moved-example-to-trash'),
   'entity-creation-result': defineToast({
     requiresVariant: true,
     ...toastOwners.app,
@@ -891,26 +749,18 @@ export const TOAST_DEFINITIONS = {
       },
     },
   }),
-  'app-the-notebook-could-not-be-created-try-again': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.the-notebook-could-not-be-created-try-again'),
-  }),
-  'app-the-assembly-could-not-be-created-try-again': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.the-assembly-could-not-be-created-try-again'),
-  }),
-  'app-choose-a-folder-inside-an-open-project-before-creating': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.choose-a-folder-inside-an-open-project-before-creating'),
-  }),
-  'app-open-a-writable-project-before-creating-an-assembly': defineToast({
-    ...toastOwners.app,
-    type: 'warning',
-    message: userMessage('notice.open-a-writable-project-before-creating-an-assembly'),
-  }),
+  'app-the-notebook-could-not-be-created-try-again': appToast.error(
+    'notice.the-notebook-could-not-be-created-try-again'
+  ),
+  'app-the-assembly-could-not-be-created-try-again': appToast.error(
+    'notice.the-assembly-could-not-be-created-try-again'
+  ),
+  'app-choose-a-folder-inside-an-open-project-before-creating': appToast.error(
+    'notice.choose-a-folder-inside-an-open-project-before-creating'
+  ),
+  'app-open-a-writable-project-before-creating-an-assembly': appToast.warning(
+    'notice.open-a-writable-project-before-creating-an-assembly'
+  ),
   'data-privacy': defineToast({
     ...toastOwners.app,
     type: 'info',
@@ -936,16 +786,12 @@ export const TOAST_DEFINITIONS = {
     timing: 'persistent',
     actionLabels: ['Share', "Don't share", 'Privacy details'],
   }),
-  'app-couldn-t-show-example-because-its-project-is-unavailable': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.couldn-t-show-example-because-its-project-is-unavailable'),
-  }),
-  'app-could-not-show-that-item-in-its-project': defineToast({
-    ...toastOwners.app,
-    type: 'error',
-    message: userMessage('notice.could-not-show-that-item-in-its-project'),
-  }),
+  'app-couldn-t-show-example-because-its-project-is-unavailable': appToast.error(
+    'notice.couldn-t-show-example-because-its-project-is-unavailable'
+  ),
+  'app-could-not-show-that-item-in-its-project': appToast.error(
+    'notice.could-not-show-that-item-in-its-project'
+  ),
   'text-viewer-tab-save-failed': defineToast({
     category: 'Text editor',
     source: 'components/TextViewerTab.tsx',
@@ -1342,16 +1188,11 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
     message: userMessage('notice.the-protein-could-not-be-created'),
   }),
-  'use-organization-settings-created-example': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.created-example'),
-  }),
-  'use-organization-settings-invited-example-example-com': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.invited-example-example-com'),
-  }),
+  'use-organization-settings-created-example':
+    organizationSettingsToast.success('notice.created-example'),
+  'use-organization-settings-invited-example-example-com': organizationSettingsToast.success(
+    'notice.invited-example-example-com'
+  ),
   'use-organization-settings-invited-example-example-com-email-was-not-sent': defineToast({
     requiresVariant: true,
     ...toastOwners.organizationSettings,
@@ -1368,145 +1209,76 @@ export const TOAST_DEFINITIONS = {
       },
     },
   }),
-  'use-organization-settings-handle-role-change': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.revoked-2-pending-invites'),
-  }),
-  'use-organization-settings-handle-remove': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.revoked-2-pending-invites'),
-  }),
-  'use-organization-settings-you-left-the-organization': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.you-left-the-organization'),
-  }),
-  'use-organization-settings-ownership-transferred-you-are-now-an-admin': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.ownership-transferred-you-are-now-an-admin'),
-  }),
-  'use-organization-settings-invite-link-copied': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.invite-link-copied'),
-  }),
-  'use-organization-settings-saved-organization-settings': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.saved-organization-settings'),
-  }),
-  'use-organization-settings-deleted-example': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.deleted-example'),
-  }),
-  'use-organization-settings-directory-setup-opened-in-your-browser': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.directory-setup-opened-in-your-browser'),
-  }),
-  'use-organization-settings-directory-group-role-saved': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.directory-group-role-saved'),
-  }),
-  'use-organization-settings-organization-registry-configured': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.organization-registry-configured'),
-  }),
-  'use-organization-settings-registry-change-synchronized': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.registry-change-synchronized'),
-  }),
-  'use-organization-settings-registry-change-queued-for-retry': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'warning',
-    message: userMessage('notice.registry-change-queued-for-retry'),
-  }),
-  'use-organization-settings-queued-the-revised-local-change': defineToast({
-    ...toastOwners.organizationSettings,
-    type: 'success',
-    message: userMessage('notice.queued-the-revised-local-change'),
-  }),
-  'use-cloud-workspace-controller-opened-example': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'success',
-    message: userMessage('notice.opened-example'),
-  }),
-  'cloud-project-warning': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'warning',
-    message: userMessage('notice.the-cloud-project-is-open-but-an-item-needs-attention'),
-  }),
-  'use-cloud-workspace-controller-could-not-load-sync-status': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'error',
-    message: userMessage('notice.could-not-load-sync-status'),
-  }),
-  'cloud-action-completed': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'success',
-    message: userMessage('notice.the-project-was-synchronized'),
-  }),
-  'cloud-action-failed': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'error',
-    message: userMessage('notice.the-cloud-operation-failed'),
-  }),
-  'use-cloud-workspace-controller-some-items-need-your-decision-before-they-can-sync': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'warning',
-    message: userMessage('notice.some-items-need-your-decision-before-they-can-sync'),
-  }),
+  'use-organization-settings-handle-role-change': organizationSettingsToast.success(
+    'notice.revoked-2-pending-invites'
+  ),
+  'use-organization-settings-handle-remove': organizationSettingsToast.success(
+    'notice.revoked-2-pending-invites'
+  ),
+  'use-organization-settings-you-left-the-organization': organizationSettingsToast.success(
+    'notice.you-left-the-organization'
+  ),
+  'use-organization-settings-ownership-transferred-you-are-now-an-admin':
+    organizationSettingsToast.success('notice.ownership-transferred-you-are-now-an-admin'),
+  'use-organization-settings-invite-link-copied': organizationSettingsToast.success(
+    'notice.invite-link-copied'
+  ),
+  'use-organization-settings-saved-organization-settings': organizationSettingsToast.success(
+    'notice.saved-organization-settings'
+  ),
+  'use-organization-settings-deleted-example':
+    organizationSettingsToast.success('notice.deleted-example'),
+  'use-organization-settings-directory-setup-opened-in-your-browser':
+    organizationSettingsToast.success('notice.directory-setup-opened-in-your-browser'),
+  'use-organization-settings-directory-group-role-saved': organizationSettingsToast.success(
+    'notice.directory-group-role-saved'
+  ),
+  'use-organization-settings-organization-registry-configured': organizationSettingsToast.success(
+    'notice.organization-registry-configured'
+  ),
+  'use-organization-settings-registry-change-synchronized': organizationSettingsToast.success(
+    'notice.registry-change-synchronized'
+  ),
+  'use-organization-settings-registry-change-queued-for-retry': organizationSettingsToast.warning(
+    'notice.registry-change-queued-for-retry'
+  ),
+  'use-organization-settings-queued-the-revised-local-change': organizationSettingsToast.success(
+    'notice.queued-the-revised-local-change'
+  ),
+  'use-cloud-workspace-controller-opened-example':
+    cloudWorkspaceToast.success('notice.opened-example'),
+  'cloud-project-warning': cloudWorkspaceToast.warning(
+    'notice.the-cloud-project-is-open-but-an-item-needs-attention'
+  ),
+  'use-cloud-workspace-controller-could-not-load-sync-status': cloudWorkspaceToast.error(
+    'notice.could-not-load-sync-status'
+  ),
+  'cloud-action-completed': cloudWorkspaceToast.success('notice.the-project-was-synchronized'),
+  'cloud-action-failed': cloudWorkspaceToast.error('notice.the-cloud-operation-failed'),
+  'use-cloud-workspace-controller-some-items-need-your-decision-before-they-can-sync':
+    cloudWorkspaceToast.warning('notice.some-items-need-your-decision-before-they-can-sync'),
   'use-cloud-workspace-controller-combined-changes-from-example-with-yours-syncing-now':
-    defineToast({
-      ...toastOwners.cloudWorkspace,
-      type: 'success',
-      message: userMessage('notice.combined-changes-from-example-with-yours-syncing-now'),
-    }),
-  'use-cloud-workspace-controller-nothing-new-to-combine-syncing-now': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'success',
-    message: userMessage('notice.nothing-new-to-combine-syncing-now'),
-  }),
-  'use-cloud-workspace-controller-could-not-combine-changes': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'error',
-    message: userMessage('notice.could-not-combine-changes'),
-  }),
+    cloudWorkspaceToast.success('notice.combined-changes-from-example-with-yours-syncing-now'),
+  'use-cloud-workspace-controller-nothing-new-to-combine-syncing-now': cloudWorkspaceToast.success(
+    'notice.nothing-new-to-combine-syncing-now'
+  ),
+  'use-cloud-workspace-controller-could-not-combine-changes': cloudWorkspaceToast.error(
+    'notice.could-not-combine-changes'
+  ),
   'use-cloud-workspace-controller-a-newer-shared-version-arrived-while-you-were-choosing-a-few-items-still-need':
-    defineToast({
-      ...toastOwners.cloudWorkspace,
-      type: 'warning',
-      message: userMessage(
-        'notice.a-newer-shared-version-arrived-while-you-were-choosing-a-few-items-sti'
-      ),
-    }),
-  'use-cloud-workspace-controller-your-choices-were-applied-syncing-now': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'success',
-    message: userMessage('notice.your-choices-were-applied-syncing-now'),
-  }),
-  'use-cloud-workspace-controller-could-not-apply-your-choices': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'error',
-    message: userMessage('notice.could-not-apply-your-choices'),
-  }),
-  'use-cloud-workspace-controller-cloud-copy-removed-this-project-is-now-local-only': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'success',
-    message: userMessage('notice.cloud-copy-removed-this-project-is-now-local-only'),
-  }),
-  'share-snapshot-edit-blocked': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'info',
-    message: userMessage('notice.finish-or-discard-your-edits-before-sharing-a-snapshot'),
-  }),
+    cloudWorkspaceToast.warning(
+      'notice.a-newer-shared-version-arrived-while-you-were-choosing-a-few-items-sti'
+    ),
+  'use-cloud-workspace-controller-your-choices-were-applied-syncing-now':
+    cloudWorkspaceToast.success('notice.your-choices-were-applied-syncing-now'),
+  'use-cloud-workspace-controller-could-not-apply-your-choices': cloudWorkspaceToast.error(
+    'notice.could-not-apply-your-choices'
+  ),
+  'use-cloud-workspace-controller-cloud-copy-removed-this-project-is-now-local-only':
+    cloudWorkspaceToast.success('notice.cloud-copy-removed-this-project-is-now-local-only'),
+  'share-snapshot-edit-blocked': cloudWorkspaceToast.info(
+    'notice.finish-or-discard-your-edits-before-sharing-a-snapshot'
+  ),
   'cloud-share-result': defineToast({
     requiresVariant: true,
     ...toastOwners.cloudWorkspace,
@@ -1525,31 +1297,20 @@ export const TOAST_DEFINITIONS = {
       },
     },
   }),
-  'use-cloud-workspace-controller-sync-requested': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'success',
-    message: userMessage('notice.sync-requested'),
-  }),
-  'use-cloud-workspace-controller-sync-action-failed': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'error',
-    message: userMessage('notice.sync-action-failed'),
-  }),
-  'use-cloud-workspace-controller-local-changes-queued-for-backup': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'success',
-    message: userMessage('notice.local-changes-queued-for-backup'),
-  }),
-  'use-cloud-workspace-controller-conflict-resolution-failed': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'error',
-    message: userMessage('notice.conflict-resolution-failed'),
-  }),
-  'use-cloud-workspace-controller-could-not-open-cloud-project': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'error',
-    message: userMessage('notice.could-not-open-cloud-project'),
-  }),
+  'use-cloud-workspace-controller-sync-requested':
+    cloudWorkspaceToast.success('notice.sync-requested'),
+  'use-cloud-workspace-controller-sync-action-failed': cloudWorkspaceToast.error(
+    'notice.sync-action-failed'
+  ),
+  'use-cloud-workspace-controller-local-changes-queued-for-backup': cloudWorkspaceToast.success(
+    'notice.local-changes-queued-for-backup'
+  ),
+  'use-cloud-workspace-controller-conflict-resolution-failed': cloudWorkspaceToast.error(
+    'notice.conflict-resolution-failed'
+  ),
+  'use-cloud-workspace-controller-could-not-open-cloud-project': cloudWorkspaceToast.error(
+    'notice.could-not-open-cloud-project'
+  ),
   'scientific-cloud-recovery-complete': defineToast({
     ...toastOwners.cloudWorkspace,
     type: 'success',
@@ -1558,11 +1319,9 @@ export const TOAST_DEFINITIONS = {
       'notice.recovered-accepted-scientific-history-in-a-separate-profile-opening-in'
     ),
   }),
-  'scientific-cloud-recovery-failed': defineToast({
-    ...toastOwners.cloudWorkspace,
-    type: 'error',
-    message: userMessage('notice.could-not-recover-scientific-history'),
-  }),
+  'scientific-cloud-recovery-failed': cloudWorkspaceToast.error(
+    'notice.could-not-recover-scientific-history'
+  ),
   'cloud-backup-result': defineToast({
     requiresVariant: true,
     ...toastOwners.cloudWorkspace,
@@ -1645,23 +1404,15 @@ export const TOAST_DEFINITIONS = {
     type: 'success',
     message: userMessage('notice.saved-example'),
   }),
-  'sequence-tab-could-not-open-that-quick-look-record': defineToast({
-    ...toastOwners.sequenceTab,
-    type: 'error',
-    message: userMessage('notice.could-not-open-that-quick-look-record'),
-  }),
-  'sequence-tab-could-not-copy-the-primer': defineToast({
-    ...toastOwners.sequenceTab,
-    type: 'error',
-    message: userMessage('failure.could-not-copy-the-primer'),
-  }),
-  'sequence-metadata-finish-edits-before-switching-views': defineToast({
-    ...toastOwners.sequenceTab,
-    type: 'warning',
-    message: userMessage(
-      'notice.save-or-cancel-the-unfinished-metadata-edits-before-switching-views'
-    ),
-  }),
+  'sequence-tab-could-not-open-that-quick-look-record': sequenceTabToast.error(
+    'notice.could-not-open-that-quick-look-record'
+  ),
+  'sequence-tab-could-not-copy-the-primer': sequenceTabToast.error(
+    'failure.could-not-copy-the-primer'
+  ),
+  'sequence-metadata-finish-edits-before-switching-views': sequenceTabToast.warning(
+    'notice.save-or-cancel-the-unfinished-metadata-edits-before-switching-views'
+  ),
   'assembly-working-copy-save-failed': defineToast({
     category: 'Assembly Working Copy',
     source: 'features/design/components/useEmbeddedAssemblyWorkingCopyOwner.ts',
@@ -1678,21 +1429,15 @@ export const TOAST_DEFINITIONS = {
     ),
     timing: 'persistent',
   }),
-  'sequence-tab-open-this-file-inside-a-project-to-create-a-protein': defineToast({
-    ...toastOwners.sequenceTab,
-    type: 'error',
-    message: userMessage('notice.open-this-file-inside-a-project-to-create-a-protein'),
-  }),
-  'sequence-tab-registered-protein-example-example-at-example-file': defineToast({
-    ...toastOwners.sequenceTab,
-    type: 'success',
-    message: userMessage('notice.registered-protein-example-example-at-example-file'),
-  }),
-  'sequence-tab-failed-to-create-amino-acid-sequence': defineToast({
-    ...toastOwners.sequenceTab,
-    type: 'error',
-    message: userMessage('failure.failed-to-create-amino-acid-sequence'),
-  }),
+  'sequence-tab-open-this-file-inside-a-project-to-create-a-protein': sequenceTabToast.error(
+    'notice.open-this-file-inside-a-project-to-create-a-protein'
+  ),
+  'sequence-tab-registered-protein-example-example-at-example-file': sequenceTabToast.success(
+    'notice.registered-protein-example-example-at-example-file'
+  ),
+  'sequence-tab-failed-to-create-amino-acid-sequence': sequenceTabToast.error(
+    'failure.failed-to-create-amino-acid-sequence'
+  ),
   'sequence-tab-the-annotation-file-could-not-be-imported': defineToast({
     ...toastOwners.sequenceTab,
     type: 'error',
@@ -1813,22 +1558,15 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
     message: userMessage('notice.failed-to-copy-translation'),
   }),
-  'indexed-genome-tab-saved-example': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'success',
-    message: userMessage('notice.saved-example'),
-  }),
+  'indexed-genome-tab-saved-example': indexedGenomeTabToast.success('notice.saved-example'),
   'indexed-genome-tab-could-not-save-this-genome-view': defineToast({
     ...toastOwners.indexedGenomeTab,
     type: 'error',
     message: userMessage('failure.could-not-save-this-genome-view'),
     timing: 'persistent',
   }),
-  'indexed-genome-tab-enter-one-assembly-coordinate-using-numbers-only': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.enter-one-assembly-coordinate-using-numbers-only'),
-  }),
+  'indexed-genome-tab-enter-one-assembly-coordinate-using-numbers-only':
+    indexedGenomeTabToast.error('notice.enter-one-assembly-coordinate-using-numbers-only'),
   'track-view-result': defineToast({
     requiresVariant: true,
     category: 'Track View Actions',
@@ -2034,103 +1772,63 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
     message: userMessage('failure.the-notebook-table-view-could-not-update'),
   }),
-  'indexed-genome-tab-source-unavailable': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.the-indexed-source-for-chriv-is-not-available'),
-  }),
-  'indexed-genome-tab-reference-action-failed': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.the-indexed-reference-action-failed'),
-  }),
-  'indexed-genome-tab-select-one-chromosome': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.select-bases-within-one-chromosome-before-using-sequence-actions'),
-  }),
-  'indexed-genome-tab-interval-no-bases': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.the-indexed-interval-returned-no-bases'),
-  }),
-  'indexed-genome-tab-copy-sequence-failed': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.failed-to-write-the-sequence-to-the-clipboard'),
-  }),
-  'indexed-genome-tab-transcript-no-exon-bases': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.the-transcript-returned-no-exon-bases'),
-  }),
-  'indexed-genome-tab-copied-transcript': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'success',
-    message: userMessage('notice.copied-1-234-bp-dna-nm-000001'),
-  }),
-  'indexed-genome-tab-copy-transcript-failed': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.failed-to-write-the-transcript-dna-to-the-clipboard'),
-  }),
-  'indexed-genome-tab-copied-translation': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'success',
-    message: userMessage('notice.copied-412-amino-acids'),
-  }),
-  'indexed-genome-tab-copy-translation-failed': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.failed-to-write-the-translation-to-the-clipboard'),
-  }),
-  'indexed-genome-tab-protein-needs-project': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.open-this-reference-inside-a-project-to-create-a-protein'),
-  }),
-  'indexed-genome-tab-cds-incomplete-codon': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage(
-      'notice.this-cds-cannot-create-a-protein-because-it-has-an-incomplete-codon-or'
-    ),
-  }),
-  'indexed-genome-tab-protein-registered': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'success',
-    message: userMessage('notice.registered-protein-jun-prt-0001-at-proteins-jun-json'),
-  }),
-  'indexed-genome-tab-protein-create-failed': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('failure.failed-to-create-amino-acid-sequence'),
-  }),
-  'indexed-genome-tab-annotation-deleted': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'success',
-    message: userMessage('notice.deleted-annotation-promoter'),
-  }),
-  'indexed-genome-tab-annotation-added': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'success',
-    message: userMessage('notice.added-annotation-promoter'),
-  }),
-  'indexed-genome-tab-annotation-updated': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'success',
-    message: userMessage('notice.updated-annotation-promoter'),
-  }),
-  'indexed-genome-tab-tool-error': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('failure.could-not-read-the-reference'),
-  }),
-  'indexed-genome-tab-cds-not-complete-protein': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('notice.this-cds-does-not-translate-to-a-complete-protein'),
-  }),
+  'indexed-genome-tab-source-unavailable': indexedGenomeTabToast.error(
+    'notice.the-indexed-source-for-chriv-is-not-available'
+  ),
+  'indexed-genome-tab-reference-action-failed': indexedGenomeTabToast.error(
+    'notice.the-indexed-reference-action-failed'
+  ),
+  'indexed-genome-tab-select-one-chromosome': indexedGenomeTabToast.error(
+    'notice.select-bases-within-one-chromosome-before-using-sequence-actions'
+  ),
+  'indexed-genome-tab-interval-no-bases': indexedGenomeTabToast.error(
+    'notice.the-indexed-interval-returned-no-bases'
+  ),
+  'indexed-genome-tab-copy-sequence-failed': indexedGenomeTabToast.error(
+    'notice.failed-to-write-the-sequence-to-the-clipboard'
+  ),
+  'indexed-genome-tab-transcript-no-exon-bases': indexedGenomeTabToast.error(
+    'notice.the-transcript-returned-no-exon-bases'
+  ),
+  'indexed-genome-tab-copied-transcript': indexedGenomeTabToast.success(
+    'notice.copied-1-234-bp-dna-nm-000001'
+  ),
+  'indexed-genome-tab-copy-transcript-failed': indexedGenomeTabToast.error(
+    'notice.failed-to-write-the-transcript-dna-to-the-clipboard'
+  ),
+  'indexed-genome-tab-copied-translation': indexedGenomeTabToast.success(
+    'notice.copied-412-amino-acids'
+  ),
+  'indexed-genome-tab-copy-translation-failed': indexedGenomeTabToast.error(
+    'notice.failed-to-write-the-translation-to-the-clipboard'
+  ),
+  'indexed-genome-tab-protein-needs-project': indexedGenomeTabToast.error(
+    'notice.open-this-reference-inside-a-project-to-create-a-protein'
+  ),
+  'indexed-genome-tab-cds-incomplete-codon': indexedGenomeTabToast.error(
+    'notice.this-cds-cannot-create-a-protein-because-it-has-an-incomplete-codon-or'
+  ),
+  'indexed-genome-tab-protein-registered': indexedGenomeTabToast.success(
+    'notice.registered-protein-jun-prt-0001-at-proteins-jun-json'
+  ),
+  'indexed-genome-tab-protein-create-failed': indexedGenomeTabToast.error(
+    'failure.failed-to-create-amino-acid-sequence'
+  ),
+  'indexed-genome-tab-annotation-deleted': indexedGenomeTabToast.success(
+    'notice.deleted-annotation-promoter'
+  ),
+  'indexed-genome-tab-annotation-added': indexedGenomeTabToast.success(
+    'notice.added-annotation-promoter'
+  ),
+  'indexed-genome-tab-annotation-updated': indexedGenomeTabToast.success(
+    'notice.updated-annotation-promoter'
+  ),
+  'indexed-genome-tab-tool-error': indexedGenomeTabToast.error(
+    'failure.could-not-read-the-reference'
+  ),
+  'indexed-genome-tab-cds-not-complete-protein': indexedGenomeTabToast.error(
+    'notice.this-cds-does-not-translate-to-a-complete-protein'
+  ),
 } as const;
 
 export type ToastDefinitionId = keyof typeof TOAST_DEFINITIONS;
