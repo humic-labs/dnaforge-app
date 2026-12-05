@@ -1,3 +1,4 @@
+import { isUnknownRecord as record } from '../shared/unknown-record';
 import { createHash } from 'node:crypto';
 import {
   parseWorkspaceSyncManifest,
@@ -426,7 +427,4 @@ function badReceipt(message: string) {
 }
 function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
-}
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

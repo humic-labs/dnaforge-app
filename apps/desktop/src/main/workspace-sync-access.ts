@@ -1,3 +1,4 @@
+import { requireRecord } from '../shared/unknown-record';
 import type Database from 'better-sqlite3';
 
 export {
@@ -804,13 +805,6 @@ function messageFromError(error: unknown, fallback: string): string {
     return error.message || fallback;
   }
   return error instanceof Error ? error.message : fallback;
-}
-
-function requireRecord(value: unknown, message: string): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(message);
-  }
-  return value as Record<string, unknown>;
 }
 
 function parseCreatedOrganization(

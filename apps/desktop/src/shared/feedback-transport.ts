@@ -1,3 +1,4 @@
+import { isUnknownRecord as record } from './unknown-record';
 import type { FeedbackError, FeedbackPayload } from './feedback';
 
 export const FEEDBACK_TIMEOUT_MS = 10_000;
@@ -8,10 +9,6 @@ export interface FeedbackTransportPayload extends FeedbackPayload {
   install_id?: string;
   user_agent?: string;
   timestamp?: string;
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export async function sendFeedbackTransport(

@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, relative } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -409,10 +410,6 @@ function assertReplicaAppliedNotice(
   ) {
     throw new Error('Pending renderer refresh notice has an unsafe path.');
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isNonEmptyString(value: unknown): value is string {

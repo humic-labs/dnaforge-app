@@ -1,3 +1,4 @@
+import { isUnknownRecord as record } from '../shared/unknown-record';
 import type Database from 'better-sqlite3';
 import type { ExternalProviderSourceRequest } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import {
@@ -61,9 +62,7 @@ export function readCatalogProviderSource(
   return matches.length === 1 ? matches[0] : null;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
+
 function jsonRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value !== 'string') return null;
   try {

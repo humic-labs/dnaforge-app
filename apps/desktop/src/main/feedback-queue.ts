@@ -1,3 +1,4 @@
+import { isUnknownRecord as record } from '../shared/unknown-record';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
@@ -260,10 +261,6 @@ function queuePath(profile: string): string {
 function key(profile: string, id: string): string {
   return `${queuePath(profile)}:${id}`;
 }
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function writeQueue(profile: string, items: QueuedFeedback[]): void {
   const destination = queuePath(profile);
   const temporary = `${destination}.${process.pid}.${randomUUID()}.tmp`;

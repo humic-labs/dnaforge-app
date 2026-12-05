@@ -1,3 +1,7 @@
+import { isUnknownRecord } from './unknown-record';
+
+export { isUnknownRecord } from './unknown-record';
+
 export type NotebookContentExtensionErrorCode =
   | 'NOTEBOOK_CONTENT_EXTENSION_INVALID'
   | 'NOTEBOOK_CONTENT_DATA_INVALID'
@@ -11,10 +15,6 @@ export class NotebookContentExtensionError extends Error {
     super(message);
     this.name = 'NotebookContentExtensionError';
   }
-}
-
-export function isUnknownRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 export type NotebookContentDataParseResult =

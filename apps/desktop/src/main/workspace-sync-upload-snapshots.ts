@@ -1,3 +1,4 @@
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import { parseWorkspaceSyncSelectionMetadata } from './workspace-sync-membership';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -1155,8 +1156,4 @@ function removeSnapshotDirectory(root: string | undefined, jobId: string): void 
 
 function sha256Bytes(value: Uint8Array): string {
   return createHash('sha256').update(value).digest('hex');
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

@@ -1,3 +1,4 @@
+import { isUnknownRecord as record } from '../shared/unknown-record';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -125,8 +126,4 @@ export async function queryNativeRecordRelationshipTargets(
   }
   const offset = input.offset ?? 0;
   return { targets: matches.slice(offset, offset + 50), hasMore: matches.length > offset + 50 };
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
