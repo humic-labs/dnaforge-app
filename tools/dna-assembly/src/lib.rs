@@ -56,7 +56,6 @@ struct PrimerIndex {
     plans: Vec<PrimerPlan>,
     fallback_indices: Vec<usize>,
     segment_lookup: HashMap<[u8; SEGMENT_LENGTH], Vec<SegmentPlan>>,
-    max_primer_len: usize,
 }
 
 fn seed_segments(seed: &[u8]) -> impl Iterator<Item = (usize, [u8; SEGMENT_LENGTH])> + '_ {
@@ -99,7 +98,6 @@ fn build_segment_lookup(plans: &[PrimerPlan]) -> HashMap<[u8; SEGMENT_LENGTH], V
 fn prepare_primer_index(primers: &[Primer]) -> PrimerIndex {
     let mut plans: Vec<PrimerPlan> = Vec::new();
     let mut fallback_indices: Vec<usize> = Vec::new();
-    let mut max_primer_len = 0usize;
 
     for (primer_index, primer) in primers.iter().enumerate() {
         let primer_seq = primer.sequence.to_ascii_uppercase().into_bytes();
@@ -113,7 +111,6 @@ fn prepare_primer_index(primers: &[Primer]) -> PrimerIndex {
         }
         let seed = primer_seq[primer_seq.len() - seed_len..].to_vec();
         let rc_seed = reverse_complement(&seed);
-        max_primer_len = max_primer_len.max(primer_seq.len());
         plans.push(PrimerPlan {
             primer_index,
             tail_len: primer_seq.len() - seed_len,
@@ -129,7 +126,6 @@ fn prepare_primer_index(primers: &[Primer]) -> PrimerIndex {
         plans,
         fallback_indices,
         segment_lookup,
-        max_primer_len,
     }
 }
 
@@ -151,18 +147,26 @@ fn hamming_at_most(left: &[u8], right: &[u8], max_distance: usize) -> Option<usi
 
 fn extend_5prime(
     primer: &[u8],
-    search: &[u8],
+    target: &[u8],
     seed_start: i64,
     seed_len: usize,
-    max_binding_len: usize,
+    circular: bool,
 ) -> usize {
+    let target_len = target.len();
     let primer_len = primer.len();
-    let tail_len = (primer_len - seed_len).min(max_binding_len.saturating_sub(seed_len));
+    let tail_len = (primer_len - seed_len).min(target_len.saturating_sub(seed_len));
     let mut ext: usize = 0;
-    while ext < tail_len && seed_start - 1 - ext as i64 >= 0 {
+    while ext < tail_len {
+        let raw_t = seed_start - 1 - ext as i64;
+        let t_idx = if raw_t >= 0 {
+            raw_t as usize
+        } else if circular {
+            raw_t.rem_euclid(target_len as i64) as usize
+        } else {
+            break;
+        };
         let p_idx = primer_len - seed_len - 1 - ext;
-        let t_idx = (seed_start - 1 - ext as i64) as usize;
-        if primer[p_idx] != search[t_idx] {
+        if primer[p_idx] != target[t_idx] {
             break;
         }
         ext += 1;
@@ -172,19 +176,24 @@ fn extend_5prime(
 
 fn extend_reverse_5prime(
     plan: &PrimerPlan,
-    search: &[u8],
+    target: &[u8],
     seed_start: i64,
-    max_binding_len: usize,
+    circular: bool,
 ) -> usize {
-    let max_ext = plan.tail_len.min(max_binding_len.saturating_sub(plan.seed_len));
+    let target_len = target.len();
+    let max_ext = plan.tail_len.min(target_len.saturating_sub(plan.seed_len));
     let mut ext: usize = 0;
     while ext < max_ext {
         let primer_idx = plan.primer_sequence.len() - plan.seed_len - 1 - ext;
-        let target_idx = seed_start as usize + plan.seed_len + ext;
-        if target_idx >= search.len() {
+        let raw_t = seed_start as usize + plan.seed_len + ext;
+        let t_idx = if raw_t < target_len {
+            raw_t
+        } else if circular {
+            raw_t % target_len
+        } else {
             break;
-        }
-        if plan.primer_sequence[primer_idx] != complement(search[target_idx]) {
+        };
+        if plan.primer_sequence[primer_idx] != complement(target[t_idx]) {
             break;
         }
         ext += 1;
@@ -240,26 +249,25 @@ fn make_binding(
 fn forward_hit(
     plan: &PrimerPlan,
     primer_name: &str,
+    target: &[u8],
     search: &[u8],
-    target_len: i64,
     seed_start: i64,
+    circular: bool,
 ) -> Option<Binding> {
+    let target_len = target.len() as i64;
     let observed = &search[seed_start as usize..seed_start as usize + plan.seed_len];
     let seed_ed = hamming_at_most(&plan.seed, observed, SEED_MAX_EDIT)?;
     let ext = extend_5prime(
         &plan.primer_sequence,
-        search,
+        target,
         seed_start,
         plan.seed_len,
-        target_len as usize,
+        circular,
     );
     let binding_length = plan.seed_len + ext;
     let match_start = seed_start - ext as i64;
     let match_end = seed_start + plan.seed_len as i64;
-    if match_start < 0 {
-        return None;
-    }
-    let target_start = match_start % target_len;
+    let target_start = match_start.rem_euclid(target_len);
     let target_end = normalize_end(match_end, target_len);
     Some(make_binding(
         plan,
@@ -269,24 +277,26 @@ fn forward_hit(
         1,
         seed_ed,
         binding_length,
-        seed_start % target_len,
+        seed_start,
     ))
 }
 
 fn reverse_hit(
     plan: &PrimerPlan,
     primer_name: &str,
+    target: &[u8],
     search: &[u8],
-    target_len: i64,
     seed_start: i64,
+    circular: bool,
 ) -> Option<Binding> {
+    let target_len = target.len() as i64;
     let observed = &search[seed_start as usize..seed_start as usize + plan.seed_len];
     let seed_ed = hamming_at_most(&plan.rc_seed, observed, SEED_MAX_EDIT)?;
-    let ext = extend_reverse_5prime(plan, search, seed_start, target_len as usize);
+    let ext = extend_reverse_5prime(plan, target, seed_start, circular);
     let binding_length = plan.seed_len + ext;
     let match_start = seed_start;
     let match_end = seed_start + plan.seed_len as i64 + ext as i64;
-    let target_start = match_start % target_len;
+    let target_start = match_start;
     let target_end = normalize_end(match_end, target_len);
     Some(make_binding(
         plan,
@@ -296,7 +306,7 @@ fn reverse_hit(
         -1,
         seed_ed,
         binding_length,
-        seed_start % target_len,
+        seed_start,
     ))
 }
 
@@ -340,13 +350,13 @@ pub fn bind_one_target_with_topology(
         return (Vec::new(), Vec::new());
     }
     let index = prepare_primer_index(primers);
-    if index.plans.is_empty() {
+    if index.plans.is_empty() || target_len < DEFAULT_MIN_BIND_LENGTH {
         return (Vec::new(), index.fallback_indices);
     }
 
     let mut search = target_upper.clone();
     if circular {
-        let overlap = index.max_primer_len.min(target_len);
+        let overlap = DEFAULT_MIN_BIND_LENGTH - 1;
         search.extend_from_slice(&target_upper[..overlap]);
     }
     let target_len_i = target_len as i64;
@@ -365,7 +375,10 @@ pub fn bind_one_target_with_topology(
             for sp in segment_plans {
                 let plan = &index.plans[sp.primer_index];
                 let seed_start = pos as i64 - sp.seed_offset;
-                if seed_start < 0 || seed_start + plan.seed_len as i64 > search.len() as i64 {
+                if seed_start < 0
+                    || seed_start >= target_len_i
+                    || seed_start + plan.seed_len as i64 > search.len() as i64
+                {
                     continue;
                 }
                 let checked_key = (sp.primer_index, sp.strand, seed_start);
@@ -374,9 +387,23 @@ pub fn bind_one_target_with_topology(
                 }
                 let primer_name = &primers[plan.primer_index].name;
                 let maybe = if sp.strand == 1 {
-                    forward_hit(plan, primer_name, &search, target_len_i, seed_start)
+                    forward_hit(
+                        plan,
+                        primer_name,
+                        &target_upper,
+                        &search,
+                        seed_start,
+                        circular,
+                    )
                 } else {
-                    reverse_hit(plan, primer_name, &search, target_len_i, seed_start)
+                    reverse_hit(
+                        plan,
+                        primer_name,
+                        &target_upper,
+                        &search,
+                        seed_start,
+                        circular,
+                    )
                 };
                 let Some(hit) = maybe else { continue };
                 if hit.edit_distance > max_edit as usize {
@@ -686,7 +713,11 @@ mod tests {
         assert_eq!(target.len(), 100);
         let (hits, _) = bind_one_target(&target, &[primer("rev_near_ori", &primer_seq)], 2);
         let rev: Vec<_> = hits.iter().filter(|h| h.strand == -1).collect();
-        assert_eq!(rev.len(), 1, "expected single full reverse hit, got {rev:?}");
+        assert_eq!(
+            rev.len(),
+            1,
+            "expected single full reverse hit, got {rev:?}"
+        );
         assert_eq!(rev[0].target_start, 2);
         assert_eq!(rev[0].target_end, 24);
         assert_eq!(rev[0].binding_length, 22);
@@ -706,6 +737,60 @@ mod tests {
         assert!(
             linear_hits.is_empty(),
             "linear target must not emit wrap-around hits, got {linear_hits:?}"
+        );
+    }
+
+    #[test]
+    fn reverse_at_seed_start_one_on_50bp_circular_target_has_single_full_hit() {
+        let seed = "ACGTCAGTCAGATCGTAC";
+        let primer_seq = format!("TTGGCCAATTGG{seed}");
+        let rc_full = String::from_utf8(reverse_complement(primer_seq.as_bytes())).unwrap();
+        let target = format!("C{rc_full}{}", "A".repeat(19));
+        assert_eq!(target.len(), 50);
+        let (hits, deferred) = bind_one_target(&target, &[primer("rev_s1", &primer_seq)], 2);
+        assert!(deferred.is_empty());
+        let rev: Vec<_> = hits.iter().filter(|h| h.strand == -1).collect();
+        assert_eq!(
+            rev.len(),
+            1,
+            "expected single full reverse hit, got {rev:?}"
+        );
+        assert_eq!(rev[0].target_start, 1);
+        assert_eq!(rev[0].target_end, 31);
+        assert_eq!(rev[0].binding_length, 30);
+        assert_eq!(rev[0].tail, "");
+    }
+
+    #[test]
+    fn forward_at_seed_start_zero_on_50bp_circular_target_extends_full_tail_across_origin() {
+        let seed = "ACGTCAGTCAGATCGTAC";
+        let tail = "TTGGCCAATTGG";
+        let primer_seq = format!("{tail}{seed}");
+        let target = format!("{seed}{}{tail}", "A".repeat(20));
+        assert_eq!(target.len(), 50);
+        let (hits, deferred) = bind_one_target(&target, &[primer("fwd_s0", &primer_seq)], 2);
+        assert!(deferred.is_empty());
+        let fwd: Vec<_> = hits.iter().filter(|h| h.strand == 1).collect();
+        assert_eq!(
+            fwd.len(),
+            1,
+            "expected single full forward hit, got {fwd:?}"
+        );
+        assert_eq!(fwd[0].target_start, 38);
+        assert_eq!(fwd[0].target_end, 18);
+        assert_eq!(fwd[0].binding_length, 30);
+        assert_eq!(fwd[0].tail, "");
+    }
+
+    #[test]
+    fn circular_target_shorter_than_seed_cannot_wrap_over_itself() {
+        let target = "ACGTACGTACGT";
+        let primer_seq = "ACGTACGTACGTACGTAC";
+        let (hits, deferred) = bind_one_target(target, &[primer("too_long", primer_seq)], 2);
+        assert!(deferred.is_empty());
+        assert!(
+            hits.is_empty(),
+            "circular target shorter than seed must not emit self-wrapping hits, got {hits:?}"
         );
     }
 }

@@ -1,16 +1,22 @@
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils';
 import { describe, expect, it } from 'vitest';
 
+import { canonicalize } from './canonical-json';
 import type { Result } from './identity';
 import {
   decodeRadixNode,
   deleteRadixValue,
   emptyMerkleRadixMap,
   getRadixValue,
+  importMerkleRadixMap,
   inspectRadixWrites,
   listRadixEntries,
   setRadixValue,
   type RadixDecodeError,
   type RadixDomain,
+  type RadixNodeId,
+  type RadixNodeWrite,
 } from './radix-map';
 
 interface TestValue {
@@ -142,5 +148,86 @@ describe('Merkle radix map', () => {
       ok: false,
       error: { kind: 'record-too-large' },
     });
+  });
+
+  it('rejects non-canonical empty or unary root nodes during import', () => {
+    const makeRecord = (body: Record<string, unknown>): RadixNodeWrite => {
+      const encoded = canonicalize(body);
+      if (!encoded.ok) throw new Error('failed canonicalization');
+      const digest = bytesToHex(
+        sha256(concatBytes(utf8ToBytes(DOMAIN.hashDomain), utf8ToBytes(encoded.value)))
+      );
+      return {
+        id: `${DOMAIN.idPrefix}_${digest}` as RadixNodeId,
+        canonicalJson: encoded.value,
+      };
+    };
+
+    const emptyRoot = makeRecord({
+      formatVersion: 1,
+      prefixHex: '',
+      value: null,
+      children: [],
+    });
+    expect(
+      importMerkleRadixMap({
+        rootId: emptyRoot.id,
+        size: 0,
+        records: [emptyRoot],
+        domain: DOMAIN,
+      })
+    ).toEqual({
+      ok: false,
+      error: { kind: 'noncanonical-node-structure' },
+    });
+
+    const leaf = makeRecord({
+      formatVersion: 1,
+      prefixHex: '62',
+      value: { value: 'A' },
+      children: [],
+    });
+    const unaryRoot = makeRecord({
+      formatVersion: 1,
+      prefixHex: '',
+      value: null,
+      children: [{ edgeByte: 0x61, nodeId: leaf.id }],
+    });
+    expect(
+      importMerkleRadixMap({
+        rootId: unaryRoot.id,
+        size: 1,
+        records: [leaf, unaryRoot],
+        domain: DOMAIN,
+      })
+    ).toEqual({
+      ok: false,
+      error: { kind: 'noncanonical-node-structure' },
+    });
+
+    const canonicalSingle = setRadixValue(
+      emptyMerkleRadixMap<TestValue>(),
+      'ab',
+      item('A'),
+      DOMAIN
+    );
+    expect(
+      importMerkleRadixMap({
+        rootId: canonicalSingle.map.rootId,
+        size: 1,
+        records: inspectRadixWrites(canonicalSingle.map),
+        domain: DOMAIN,
+      }).ok
+    ).toBe(true);
+
+    const canonicalPrefix = setRadixValue(canonicalSingle.map, 'a', item('P'), DOMAIN);
+    expect(
+      importMerkleRadixMap({
+        rootId: canonicalPrefix.map.rootId,
+        size: 2,
+        records: inspectRadixWrites(canonicalPrefix.map),
+        domain: DOMAIN,
+      }).ok
+    ).toBe(true);
   });
 });

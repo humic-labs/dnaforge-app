@@ -188,19 +188,19 @@ function importDecodedRadixRoot<Value>(
 ): Result<MerkleRadixMap<Value>, RadixDecodeError> {
   const built = new Map<RadixNodeId, RadixNode<Value>>();
   const active = new Set<RadixNodeId>();
-  const build = (id: RadixNodeId, isRoot: boolean): Result<RadixNode<Value>, RadixDecodeError> => {
+  const build = (id: RadixNodeId): Result<RadixNode<Value>, RadixDecodeError> => {
     const existing = built.get(id);
     if (existing) return { ok: true, value: existing };
     if (active.has(id)) return { ok: false, error: { kind: 'node-cycle' } };
     const decoded = bodies.get(id);
     if (!decoded) return { ok: false, error: { kind: 'missing-node' } };
-    if (!isRoot && decoded.body.value === null && decoded.body.children.length < 2) {
+    if (decoded.body.value === null && decoded.body.children.length < 2) {
       return { ok: false, error: { kind: 'noncanonical-node-structure' } };
     }
     active.add(id);
     const children: RadixChild<Value>[] = [];
     for (const entry of decoded.body.children) {
-      const descendant = build(entry.nodeId, false);
+      const descendant = build(entry.nodeId);
       if (!descendant.ok) return descendant;
       children.push(child(entry.edgeByte, descendant.value));
     }
@@ -216,7 +216,7 @@ function importDecodedRadixRoot<Value>(
     return { ok: true, value: node };
   };
   const parsedRoot = brandValidated<string, 'RadixNodeId'>(input.rootId) as RadixNodeId;
-  const root = build(parsedRoot, true);
+  const root = build(parsedRoot);
   if (!root.ok) return root;
   const map = makeRadixMap(root.value, input.size);
   if (listRadixEntries(map).length !== input.size) {

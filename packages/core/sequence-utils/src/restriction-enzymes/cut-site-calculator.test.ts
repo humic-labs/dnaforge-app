@@ -11,6 +11,7 @@ import {
   countCutSites,
   cutSiteRecognitionSelection,
   filterCutSitesByCutterType,
+  isInRecognitionSite,
 } from './cut-site-calculator';
 import type { CutSite, RestrictionEnzyme } from './types';
 
@@ -428,5 +429,60 @@ describe('findCutSites — circular origin-straddling sites  C2)', () => {
   it('propagates circular option in findAllCutSites and countCutSites', () => {
     expect(findAllCutSites(straddling, [BSA_I], { circular: true })).toHaveLength(1);
     expect(countCutSites(straddling, BSA_I, { circular: true })).toBe(1);
+  });
+});
+
+describe('isInRecognitionSite', () => {
+  it('matches linear recognition sites and rejects negative positions', () => {
+    const sites = findCutSites('AAAGAATTCTTT', EcoRI);
+    expect(sites).toHaveLength(1);
+    expect(isInRecognitionSite(-1, sites)).toBeNull();
+    expect(isInRecognitionSite(2, sites)).toBeNull();
+    for (let pos = 3; pos < 9; pos += 1) {
+      expect(isInRecognitionSite(pos, sites)).toBe(sites[0]);
+    }
+    expect(isInRecognitionSite(9, sites)).toBeNull();
+  });
+
+  it('matches circular recognition sites straddling the origin', () => {
+    const seq = 'TTC' + 'A'.repeat(94) + 'GAA';
+    const sites = findCutSites(seq, EcoRI, { circular: true });
+    expect(sites).toHaveLength(1);
+    expect(sites[0].recognitionStart).toBe(97);
+    expect(sites[0].recognitionEnd).toBe(3);
+
+    for (const inside of [97, 98, 99, 0, 1, 2]) {
+      expect(isInRecognitionSite(inside, sites)).toBe(sites[0]);
+    }
+    for (const outside of [-1, 3, 50, 96]) {
+      expect(isInRecognitionSite(outside, sites)).toBeNull();
+    }
+  });
+
+  it('matches circular recognition sites ending flush at origin (recognitionEnd === 0)', () => {
+    const seq = 'A'.repeat(94) + 'GAATTC';
+    const sites = findCutSites(seq, EcoRI, { circular: true });
+    expect(sites).toHaveLength(1);
+    expect(sites[0].recognitionStart).toBe(94);
+    expect(sites[0].recognitionEnd).toBe(0);
+
+    for (const inside of [94, 95, 96, 97, 98, 99]) {
+      expect(isInRecognitionSite(inside, sites)).toBe(sites[0]);
+    }
+    for (const outside of [-1, 0, 1, 93]) {
+      expect(isInRecognitionSite(outside, sites)).toBeNull();
+    }
+  });
+
+  it('matches circular recognition sites spanning the full sequence (recognitionStart === recognitionEnd)', () => {
+    const sites = findCutSites('GAATTC', EcoRI, { circular: true });
+    expect(sites).toHaveLength(1);
+    expect(sites[0].recognitionStart).toBe(0);
+    expect(sites[0].recognitionEnd).toBe(0);
+
+    for (let pos = 0; pos < 6; pos += 1) {
+      expect(isInRecognitionSite(pos, sites)).toBe(sites[0]);
+    }
+    expect(isInRecognitionSite(-1, sites)).toBeNull();
   });
 });

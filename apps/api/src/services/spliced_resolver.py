@@ -157,9 +157,9 @@ def _collapse_overlapping_cds(cds: list[BpInterval]) -> list[BpInterval]:
     out: list[BpInterval] = []
     for interval in cds:
         last = out[-1] if out else None
-        if last is not None and interval.start < last.end:
-            last_len = last.end - last.start
-            this_len = interval.end - interval.start
+        if last is not None and interval.start <= last.end:
+            last_len = last.end - last.start + 1
+            this_len = interval.end - interval.start + 1
             if this_len > last_len:
                 out[-1] = interval
         else:
@@ -204,7 +204,7 @@ def synthesize_transcript(
     )
     translation = None if not cds else _aggregate_translation(cds_translations)
     bbox_start = exons[0].start - 1
-    bbox_end = exons[-1].end
+    bbox_end = max(e.end for e in exons)
     attrs = dict(attributes or {})
     attrs["ID"] = [transcript_id]
     if gene_id:
@@ -322,7 +322,7 @@ def _merge_intervals(intervals: list[BpInterval]) -> list[BpInterval]:
 
 
 def _interval_length(intervals: list[BpInterval]) -> int:
-    return sum(max(0, p.end - p.start) for p in _merge_intervals(intervals))
+    return sum(p.end - p.start + 1 for p in _merge_intervals(intervals))
 
 
 def _interval_span(intervals: list[BpInterval]) -> float:
@@ -330,7 +330,7 @@ def _interval_span(intervals: list[BpInterval]) -> float:
         return float("inf")
     lo = min(p.start for p in intervals)
     hi = max(p.end for p in intervals)
-    return hi - lo
+    return hi - lo + 1
 
 
 def _interval_coverage_ratio(
@@ -344,11 +344,14 @@ def _interval_coverage_ratio(
     covered = 0
     j = 0
     for part in q:
-        while j < len(c) and c[j].end <= part.start:
+        while j < len(c) and c[j].end < part.start:
             j += 1
         k = j
-        while k < len(c) and c[k].start < part.end:
-            covered += max(0, min(part.end, c[k].end) - max(part.start, c[k].start))
+        while k < len(c) and c[k].start <= part.end:
+            overlap_start = max(part.start, c[k].start)
+            overlap_end = min(part.end, c[k].end)
+            if overlap_start <= overlap_end:
+                covered += overlap_end - overlap_start + 1
             k += 1
     return covered / total
 
