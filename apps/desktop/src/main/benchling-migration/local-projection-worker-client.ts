@@ -1,3 +1,4 @@
+import { runWorkerRequest } from '../worker-request';
 import type { Worker } from 'node:worker_threads';
 
 import {
@@ -39,55 +40,21 @@ function runWorker(
   job: LocalProjectionWorkerJob,
   worker: Worker
 ): Promise<LocalProjectionWorkerResult> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const cleanup = (): void => {
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-    };
-    const finish = (
-      outcome:
-        | { kind: 'resolve'; value: LocalProjectionWorkerResult }
-        | { kind: 'reject'; error: Error }
-    ): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(() => {
-          if (outcome.kind === 'resolve') resolve(outcome.value);
-          else reject(outcome.error);
-        });
-    };
-    const onMessage = (message: WorkerResponse): void => {
+  return runWorkerRequest<WorkerResponse, LocalProjectionWorkerResult>(worker, job, {
+    exitError: (code) => new Error(`Local projection worker exited early (code ${code}).`),
+    reply(message) {
       if (
         message?.type === 'result' &&
         message.result.schema === LOCAL_PROJECTION_WORKER_RESULT_SCHEMA
       ) {
-        finish({ kind: 'resolve', value: message.result });
+        return { value: message.result };
       } else if (message?.type === 'error') {
         const error = new Error(message.error.message);
         error.name = message.error.name;
-        finish({ kind: 'reject', error });
+        return { error };
       } else {
-        finish({
-          kind: 'reject',
-          error: new Error('Local projection worker sent an invalid response.'),
-        });
+        return { error: new Error('Local projection worker sent an invalid response.') };
       }
-    };
-    const onError = (error: Error): void => finish({ kind: 'reject', error });
-    const onExit = (code: number): void =>
-      finish({
-        kind: 'reject',
-        error: new Error(`Local projection worker exited early (code ${code}).`),
-      });
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
-    worker.postMessage(job);
+    },
   });
 }
