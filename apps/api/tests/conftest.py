@@ -21,8 +21,12 @@ chance to run.
 
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
+import tempfile
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
@@ -43,6 +47,20 @@ os.environ.setdefault(
 )
 os.environ.setdefault("DNAFORGE_MCP_GRANT_CAPABILITIES", "*")
 os.environ.setdefault("DNAFORGE_ALLOWED_RENDERER_ORIGIN", "null")
+
+_XDIST_WORKER = os.environ.get("PYTEST_XDIST_WORKER")
+if _XDIST_WORKER:
+    _worker_root = Path(tempfile.mkdtemp(prefix=f"dnaforge-pytest-{_XDIST_WORKER}-"))
+    atexit.register(shutil.rmtree, _worker_root, True)
+    os.environ.setdefault("WAYPOINT_DATA_DIR", str(_worker_root / "data"))
+    os.environ.setdefault("XDG_DATA_HOME", str(_worker_root / "xdg-data"))
+    os.environ.setdefault("DNAFORGE_DATA_ROOT", str(_worker_root / "dnaforge-data"))
+    os.environ.setdefault(
+        "DNAFORGE_ALIGNMENT_CACHE_DIR", str(_worker_root / "alignment-cache")
+    )
+    os.environ.setdefault(
+        "DNAFORGE_SIDECAR_DB_PATH", str(_worker_root / "sidecar-control-plane.sqlite3")
+    )
 
 
 _ORIGINAL_TEST_CLIENT_INIT = TestClient.__init__

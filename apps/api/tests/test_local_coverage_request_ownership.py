@@ -7,6 +7,10 @@ from starlette.requests import Request
 
 from src.concurrency.pools import PoolConfig, PoolManager
 from src.routes import tiles
+from src.services import alignment_tiles as _alignment_tiles  # noqa: F401
+from src.services import (
+    coverage_corridor_floor as _coverage_corridor_floor,  # noqa: F401
+)
 from src.services import coverage_pyramid as cp
 from src.services import pileup
 
