@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-electron';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readdir, rename, unlink } from 'node:fs/promises';
@@ -14,11 +15,6 @@ import { join, relative, dirname } from 'node:path';
 vi.mock('../molecular-catalog/inventory-worker', async () => ({
   inventoryCoordinatesInWorker: (await import('../molecular-catalog/coordinate-inventory'))
     .parseCoordinateInventory,
-}));
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
 }));
 
 import type Database from 'better-sqlite3';

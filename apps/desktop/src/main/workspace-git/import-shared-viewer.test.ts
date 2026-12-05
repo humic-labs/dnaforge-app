@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../test/fixtures/database-electron';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   existsSync,
   mkdirSync,
@@ -11,11 +12,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 import { createTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';

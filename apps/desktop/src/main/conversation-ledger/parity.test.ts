@@ -1,8 +1,9 @@
+import '../../test/fixtures/database-electron';
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
@@ -11,11 +12,6 @@ import {
   runConversationLedgerSQLiteProjectionParity,
 } from './parity';
 import { ConversationLedgerWriter } from './writer';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 const roots: string[] = [];
 

@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-electron';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
@@ -9,10 +10,6 @@ import {
   entityDiscoveryResolutionSchema,
 } from '../shared/entity-discovery-schema';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 let fixture: ReturnType<typeof createFileTestDb>;

@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-electron';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -29,10 +30,6 @@ import type { SavedEntityRowSource } from '../shared/saved-entity-row-version';
 import { mutateLegacyNotebookPageInDb } from './notebook-projection-authority';
 import { notebookProjectionFingerprint } from '../shared/notebook-projection';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 let fixture: ReturnType<typeof createFileTestDb>;

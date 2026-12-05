@@ -1,12 +1,9 @@
+import '../../test/fixtures/database-electron';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFileTestDb, openFileTestDb } from '../../main/__tests__/test-db';
 import { settleProjectionSourceForTest } from '../../main/__tests__/projection-receipt-for-db';
 
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 vi.mock('../../main/analytics', () => ({ trackEvent: vi.fn() }));
 let db: Database.Database;
 vi.mock('../../platform', () => ({

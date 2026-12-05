@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-electron';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -15,11 +16,6 @@ import {
   previewWorkspaceSyncUpload,
 } from '../workspace-sync-snapshotter';
 import { createTestDb } from './test-db';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 const workspaceUuid = 'membership-project';
 const storagePolicy = {

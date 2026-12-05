@@ -1,20 +1,16 @@
 // @vitest-environment node
+import '../test/fixtures/temporary-project-electron';
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { createNativeWorkspaceCommands } from './native-workspace-commands';
 import { createMountedCatalogSearch } from '../shared/workspace-search-catalog';
 import { searchWorkspaceOutputSchema } from '../features/ai/tools/native-workflow-output-schemas';
-
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 
 type JsonSchema = Parameters<AjvJsonSchemaValidator['getValidator']>[0];
 

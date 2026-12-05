@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-electron';
 import type Database from 'better-sqlite3';
 import type { JSONContent } from '@tiptap/core';
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
@@ -22,10 +23,6 @@ import { notebookPackagePaths } from '../db/notebook-package';
 import { notebookProjectionFingerprint } from '../shared/notebook-projection';
 import { withRendererEntitySql } from './renderer-entity-sql';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 let fixture: ReturnType<typeof createFileTestDb>;

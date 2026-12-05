@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-electron';
 import {
   access,
   cp,
@@ -28,11 +29,6 @@ import {
   workspaceSyncBundleHashInput,
   workspaceSyncManifestHashInput,
 } from '@waypoint/share-bundle';
-
-vi.mock('electron', () => ({
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
-}));
 
 const TEST_STORAGE_POLICY = {
   schemaVersion: 1 as const,
