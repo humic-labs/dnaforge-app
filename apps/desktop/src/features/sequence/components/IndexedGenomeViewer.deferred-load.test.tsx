@@ -674,6 +674,47 @@ function buildingSummaryTile() {
   });
 }
 
+function mockEmptySequenceWindow() {
+  mockGetSequenceWindow.mockResolvedValue(
+    sequenceWindowResponse('session-chr11', {
+      chrom: 'chr11',
+      start: 0,
+      end: 0,
+      generation: 0,
+    })
+  );
+}
+
+function resetViewerDataMocks() {
+  mockGetFeatures.mockReset();
+  mockGetSequence.mockReset();
+  mockGetSequenceWindow.mockReset();
+  mockGetTrackTile.mockReset();
+  mockGetAnnotationTile.mockReset();
+}
+
+function mockViewportAnnotationResponses() {
+  mockGetFeatures.mockResolvedValue([]);
+  mockGetTrackTile.mockResolvedValue(summaryTile());
+  mockGetAnnotationTile.mockImplementation(async (sessionId, request, requestId) =>
+    request.start === 0
+      ? summaryTile()
+      : viewportAnnotationTileResponse(sessionId, request, requestId)
+  );
+  mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
+    sequenceWindowResponse(sessionId, request, requestId)
+  );
+}
+
+function mockSummaryTileResponses() {
+  mockGetFeatures.mockResolvedValue([]);
+  mockGetTrackTile.mockResolvedValue(summaryTile());
+  mockGetAnnotationTile.mockResolvedValue(summaryTile());
+  mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
+    sequenceWindowResponse(sessionId, request, requestId)
+  );
+}
+
 function sequenceWindowResponse(
   sessionId: string,
   request: { chrom: string; start: number; end: number; generation: number },
@@ -970,14 +1011,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const { unmount } = render(
       <IndexedGenomeViewer
         manifest={freshManifest()}
@@ -1075,14 +1109,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       });
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     try {
       render(
@@ -1120,14 +1147,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetSequence.mockReset();
     mockGetSequence.mockResolvedValue('');
     mockGetSequenceWindow.mockReset();
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const onLoadPhase = vi.fn();
     const onTrackError = vi.fn();
 
@@ -1178,14 +1198,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     });
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(tile);
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const loadGenome = vi.fn();
     webglState.linearRenderer = {
       loadGenome,
@@ -1349,14 +1362,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetSequence.mockReset();
     mockGetSequence.mockResolvedValue('');
     mockGetSequenceWindow.mockReset();
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const onLoadPhase = vi.fn();
     const sequenceOnly = {
       ...freshManifest(),
@@ -1392,14 +1398,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const { rerender } = render(
       <IndexedGenomeViewer
         manifest={freshManifest()}
@@ -1443,14 +1442,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockReset();
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const manifest = freshManifest();
 
     const { rerender } = render(
@@ -1495,14 +1487,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockReset();
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     render(
       <IndexedGenomeViewer
         manifest={freshManifest()}
@@ -1524,14 +1509,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockReset();
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const onAnnotationMapperPolicyChange = vi.fn();
 
     render(
@@ -1563,11 +1541,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('does not eager-load whole sequence bytes for small indexed sources', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(smallSummaryTile());
     mockGetAnnotationTile.mockResolvedValue(smallSummaryTile());
@@ -1613,14 +1587,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockReset();
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     render(
       <IndexedGenomeViewer
         manifest={freshManifest()}
@@ -1650,14 +1617,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockReset();
     mockGetAnnotationTile.mockResolvedValue(summaryTile({ byteCount: 256 }));
     mockGetSequence.mockResolvedValue('');
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const debugWindow = window as unknown as {
       __webglExposeForTests?: boolean;
       __indexedGenomeViewerDebug?: {
@@ -1875,17 +1835,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('requests visible sequence through the session-scoped genome API on camera changes', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    resetViewerDataMocks();
+    mockSummaryTileResponses();
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
@@ -1932,12 +1883,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('prepares every pending annotation fine view after presentation and redraws once', async () => {
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    mockSummaryTileResponses();
     const prepareFineViews = vi
       .fn()
       .mockReturnValueOnce({
@@ -1993,21 +1939,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('keeps the tile-native scene viewport in sync during covered zooms', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockImplementation(async (sessionId, request, requestId) =>
-      request.start === 0
-        ? summaryTile()
-        : viewportAnnotationTileResponse(sessionId, request, requestId)
-    );
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    resetViewerDataMocks();
+    mockViewportAnnotationResponses();
     const debugWindow = window as unknown as {
       __webglExposeForTests?: boolean;
       __indexedGenomeViewerDebug?: {
@@ -2064,11 +1997,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('reports visible sequence request failures to the host shell', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
@@ -2115,21 +2044,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     };
     debugWindow.__webglExposeForTests = true;
     debugWindow.__indexedGenomeViewerEvents = [];
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockImplementation(async (sessionId, request, requestId) =>
-      request.start === 0
-        ? summaryTile()
-        : viewportAnnotationTileResponse(sessionId, request, requestId)
-    );
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    resetViewerDataMocks();
+    mockViewportAnnotationResponses();
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
@@ -2212,21 +2128,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('does not request anchor-session annotation or sequence tiles for an assembly view', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockImplementation(async (sessionId, request, requestId) =>
-      request.start === 0
-        ? summaryTile()
-        : viewportAnnotationTileResponse(sessionId, request, requestId)
-    );
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    resetViewerDataMocks();
+    mockViewportAnnotationResponses();
     const debugWindow = window as unknown as {
       __webglExposeForTests?: boolean;
       __indexedGenomeVerboseEvents?: boolean;
@@ -2319,11 +2222,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('publishes the real initial assembly camera when the renderer becomes ready', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());
     webglState.viewportRange = null;
@@ -2503,14 +2402,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.linearRenderer = physicallyReadyLinearRenderer();
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const onLoadPhase = vi.fn();
 
     render(
@@ -2583,14 +2475,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.suppressAnnotationPublications = true;
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     render(
       <IndexedGenomeViewer
@@ -2620,14 +2505,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('advances the viewer renderer generation when remounted children both report epoch one', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     render(
       <IndexedGenomeViewer
@@ -2675,14 +2553,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     });
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     render(
       <IndexedGenomeViewer
@@ -2740,14 +2611,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.linearRenderer = physicallyReadyLinearRenderer();
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const onLoadPhase = vi.fn();
     const cacheError = new Error('annotation scene probe returned no source revision');
 
@@ -2799,14 +2663,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('overlays the admitted product generation on a stale session source before deriving the broad raster address', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const admittedProductGeneration = {
       contract: 'assembly-reference-asset-generation.v1' as const,
       sourceFingerprint: 'a'.repeat(24),
@@ -2886,14 +2743,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('loads one exact assembly shell before the optional interaction descriptor publishes', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const sourceSha256 = '7'.repeat(64);
     const sourceIdentity = `assembly-annotation-source-sha256.v1:${sourceSha256}`;
     const admittedRequest = {
@@ -3005,14 +2855,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('does not remint the compiled-raster assembly shell when a mismatched V4 interaction hit arrives late', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const descriptor = {
       sourceIdentity: 'compiled-raster-source',
       placementFingerprint: 'ap1:0123456789abcdef01234567',
@@ -3190,14 +3033,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('keeps the last-good owner interactive and reports track-local progress when policy outruns it', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const canonicalCache = {
       status: 'hit' as const,
       descriptor: {
@@ -3317,14 +3153,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockImplementation(async (_sessionId, request) =>
       request.fidelity === 'summary' ? summaryTile() : await new Promise<never>(() => {})
     );
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
@@ -3374,14 +3203,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     testBridge.__test = {};
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const artifact = {
       artifactKey: 'assembly-annotation-artifact.v3:test-policy-neutral-mrna',
       trackType: 'mRNA',
@@ -3720,14 +3542,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('opens the coordinate assembly before reporting physical compiled-raster readiness', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     mockUseCompiledBroadRasterSurface.mockReturnValue({
       notifyCameraChanged: vi.fn(),
       refreshPolicy: vi.fn(),
@@ -3816,14 +3631,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('does not let stale readiness authorize a replacement data product on the same detail renderer', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     webglState.linearRenderer = {
       getColdGestureSnapshot: () => ({
@@ -3962,14 +3770,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('keeps compiled annotation readiness authoritative across a display-theme toggle', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     const request = {
       assemblyId: 'grch38',
@@ -4059,14 +3860,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('reschedules fine-view preparation when ready annotation authority changes theme', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     webglState.linearRenderer = {
       ...physicallyReadyLinearRenderer(),
       preparePrepackedAnnotationFineViews: vi.fn(() => ({
@@ -4118,14 +3912,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('does not lock policy controls while compiled broad rasters warm in the background', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     mockUseCompiledBroadRasterSurface.mockReturnValue({
       notifyCameraChanged: vi.fn(),
       refreshPolicy: vi.fn(),
@@ -4162,14 +3949,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('keeps the assembly open when a selected compiled annotation product is unavailable', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     mockUseCompiledBroadRasterSurface.mockReturnValue({
       notifyCameraChanged: vi.fn(),
       refreshPolicy: vi.fn(),
@@ -4220,14 +4000,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetAnnotationTile.mockClear();
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     const descriptor = {
       sourceIdentity: 'optional-v4-source',
@@ -4386,14 +4159,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('holds the presented policy until the exact compiled-broad raster commits atomically', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const artifact = {
       artifactKey: 'assembly-annotation-artifact.v3:atomic-raster-policy',
       trackType: 'mRNA',
@@ -4707,14 +4473,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('retries a failed compiled-broad policy and accepts only the exact retry receipt', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     const genomeLength = 270_000_000;
     const sourceRequest = {
@@ -5065,14 +4824,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('keeps selected compiled tracks on the generic sidecar path without reviving the flat plane', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const artifact = {
       artifactKey: 'assembly-annotation-artifact.v3:eligibility-incarnation',
       trackType: 'mRNA',
@@ -5319,14 +5071,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     testBridge.__test = {};
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const descriptor = {
       sourceIdentity: 'mixed-layer-source',
       runtimeCacheKey: 'mixed-layer-runtime',
@@ -5527,14 +5272,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     testBridge.__test = {};
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const descriptor = {
       sourceIdentity: 'enhancer-only-source',
       runtimeCacheKey: 'enhancer-only-runtime',
@@ -5686,14 +5424,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     testBridge.__test = {};
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const descriptor = {
       sourceIdentity: 'track-local-unavailable-source',
       runtimeCacheKey: 'track-local-unavailable-runtime',
@@ -5964,14 +5695,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('clears a visible annotation failure only after the exact renderer owner presents', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const descriptor = {
       sourceIdentity: 'recovered-source',
       runtimeCacheKey: 'recovered-runtime',
@@ -6090,14 +5814,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('publishes recovery from the compiled-track owner when the legacy scene projection stays stale', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const descriptor = {
       sourceIdentity: 'compiled-recovered-source',
       runtimeCacheKey: 'compiled-recovered-runtime',
@@ -6180,14 +5897,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('retains current annotation authority across readiness metadata but not a source revision', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const canonicalCache = {
       status: 'hit' as const,
       descriptor: {
@@ -6308,14 +6018,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('never revives the flat compatibility plane when compiled broad is required', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const emptyByChrom = new Map([
       ['chr11', []],
       ['chr12', []],
@@ -6441,14 +6144,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('keeps one strict-equal compiled assembly shell while 62→40→28 flat sources publish nothing', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const loadGenome = vi.fn();
     const setAnnotationPresentationSnapshot = vi.fn((snapshot: { generation: number }) => ({
       status: 'applied' as const,
@@ -6524,14 +6220,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   it('does not republish full-assembly annotations when camera motion crosses the legacy fetch boundary without content changes', async () => {
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
     const loadGenome = vi.fn();
     const setAnnotationPresentationSnapshot = vi.fn((snapshot: { generation: number }) => ({
       status: 'applied' as const,
@@ -6655,14 +6344,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     let prebuiltLoaded = false;
     let laneContractRevision = 0;
@@ -6752,14 +6434,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockGetSequence.mockResolvedValue('');
-    mockGetSequenceWindow.mockResolvedValue(
-      sequenceWindowResponse('session-chr11', {
-        chrom: 'chr11',
-        start: 0,
-        end: 0,
-        generation: 0,
-      })
-    );
+    mockEmptySequenceWindow();
 
     let prebuiltLoaded = false;
     let laneContractRevision = 0;
@@ -6891,11 +6566,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockOpen.mockReset();
     mockGetSession.mockReset();
     mockClose.mockReset();
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());
     mockOpen.mockImplementation(async (source) =>
@@ -7338,22 +7009,9 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('coalesces rapid annotation viewport moves before sending tile IPC', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockCancelRequest.mockReset();
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockImplementation(async (sessionId, request, requestId) =>
-      request.start === 0
-        ? summaryTile()
-        : viewportAnnotationTileResponse(sessionId, request, requestId)
-    );
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    mockViewportAnnotationResponses();
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
@@ -7420,22 +7078,9 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       };
     };
     debugWindow.__webglExposeForTests = true;
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockCancelRequest.mockReset();
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockImplementation(async (sessionId, request, requestId) =>
-      request.start === 0
-        ? summaryTile()
-        : viewportAnnotationTileResponse(sessionId, request, requestId)
-    );
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    mockViewportAnnotationResponses();
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
 
@@ -7512,11 +7157,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('cancels superseded sequence window requests during rapid navigation', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockCancelRequest.mockReset();
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());
@@ -7567,11 +7208,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('keeps the previous sequence window when a zoomed-out cancellation resolves', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockCancelRequest.mockReset();
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());
@@ -7654,11 +7291,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
   it('loads lazy feature details when an annotation is selected', async () => {
     const onFeatureDetailsStateChange = vi.fn();
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockGetFeatureDetails.mockReset();
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());
@@ -7766,21 +7399,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('commits parent viewport commands into the WebGL camera and streaming APIs', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockImplementation(async (sessionId, request, requestId) =>
-      request.start === 0
-        ? summaryTile()
-        : viewportAnnotationTileResponse(sessionId, request, requestId)
-    );
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    resetViewerDataMocks();
+    mockViewportAnnotationResponses();
     webglState.viewportRange = { start: 1_000_000, end: 1_001_000 };
     webglState.centerBp = 1_000_500;
     const manifest = freshManifest();
@@ -7906,12 +7526,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const length = assemblyTotalLengthBp(assembly);
     expect(length).toBe(3_088_269_832);
     webglState.linearRenderer = physicallyReadyLinearRenderer();
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    mockSummaryTileResponses();
     const onTargetViewportCommitted = vi.fn();
     const testWindow = window as Window & {
       __test?: {
@@ -7974,17 +7589,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('retries a pending viewport command after the renderer commits its genome', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    resetViewerDataMocks();
+    mockSummaryTileResponses();
     webglState.viewportRange = { start: 0, end: 135_000_000 };
     webglState.centerBp = 67_500_000;
     const onTargetViewportCommitted = vi.fn();
@@ -8016,12 +7622,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('acknowledges a saved viewport using the native committed readback', async () => {
-    mockGetFeatures.mockResolvedValue([]);
-    mockGetTrackTile.mockResolvedValue(summaryTile());
-    mockGetAnnotationTile.mockResolvedValue(summaryTile());
-    mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
-      sequenceWindowResponse(sessionId, request, requestId)
-    );
+    mockSummaryTileResponses();
     webglState.cameraReadbackOffset = 0.0000002384185791015625;
     const onTargetViewportCommitted = vi.fn();
     render(
@@ -8047,11 +7648,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
   });
 
   it('does not apply stale annotation viewport tiles after zooming back out', async () => {
-    mockGetFeatures.mockReset();
-    mockGetSequence.mockReset();
-    mockGetSequenceWindow.mockReset();
-    mockGetTrackTile.mockReset();
-    mockGetAnnotationTile.mockReset();
+    resetViewerDataMocks();
     mockCancelRequest.mockReset();
     mockGetFeatures.mockResolvedValue([]);
     mockGetTrackTile.mockResolvedValue(summaryTile());

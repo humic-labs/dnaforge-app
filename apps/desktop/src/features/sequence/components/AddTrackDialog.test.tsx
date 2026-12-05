@@ -82,6 +82,24 @@ function catalogResult(tracks: ReadonlyArray<unknown>): UcscCatalogSearchResult 
 const noopNetworkSource = vi.fn(async () => undefined);
 const noopSaveCredential = vi.fn(async () => undefined);
 
+function trackDialogProps() {
+  return {
+    open: true,
+    assemblyDisplayName: 'GRCh38',
+    ucscTarget: { genomeId: 'hg38' },
+    busy: null,
+    progress: null,
+    notice: null,
+    dataFileNotice: null,
+    indexedBusy: null,
+    indexedNotice: null,
+    onChooseDataFiles: vi.fn(),
+    onAddNetworkSource: noopNetworkSource,
+    onSaveCredential: noopSaveCredential,
+    remoteVariantsAvailable: true,
+  };
+}
+
 describe('AddTrackDialog', () => {
   const observers: Array<{
     callback: IntersectionObserverCallback;
@@ -169,19 +187,8 @@ describe('AddTrackDialog', () => {
     const onAddUcscTrack = vi.fn(async () => 'added' as const);
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
+        {...trackDialogProps()}
         ucscTarget={ucscTarget}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={onAddUcscTrack}
         presentCatalogIds={presentCatalogIds}
         onClose={vi.fn()}
@@ -590,19 +597,7 @@ describe('AddTrackDialog', () => {
     const onAdd = vi.fn(async () => 'added' as const);
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         onAddUcscTrack={onAdd}
         onClose={vi.fn()}
       />
@@ -655,19 +650,7 @@ describe('AddTrackDialog', () => {
   it('shows tracks already in the view when the dialog opens', async () => {
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         presentCatalogIds={new Set(['hg38:gc5BaseBw'])}
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
@@ -727,19 +710,9 @@ describe('AddTrackDialog', () => {
     vi.mocked(searchUcscCatalog).mockResolvedValueOnce(catalogResult([]));
     render(
       <AddTrackDialog
-        open
+        {...trackDialogProps()}
         assemblyDisplayName="GRCz12tu"
         ucscTarget={{ genomeId: 'GCF_049306965.2' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -761,19 +734,9 @@ describe('AddTrackDialog', () => {
     vi.mocked(searchUcscCatalog).mockResolvedValueOnce(catalogResult([]));
     render(
       <AddTrackDialog
-        open
+        {...trackDialogProps()}
         assemblyDisplayName="Hub assembly"
         ucscTarget={{ genomeId: 'hubAssembly', hubUrl: 'https://example.org/hub.txt' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -806,19 +769,7 @@ describe('AddTrackDialog', () => {
     );
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -854,19 +805,7 @@ describe('AddTrackDialog', () => {
     const onAdd = vi.fn(() => new Promise<'added'>(() => {}));
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         onAddUcscTrack={onAdd}
         onClose={onClose}
       />
@@ -935,20 +874,8 @@ describe('AddTrackDialog', () => {
     vi.mocked(searchUcscCatalog).mockResolvedValue(catalogResult([]));
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
+        {...trackDialogProps()}
         onImportDataFilePaths={onImportDataFilePaths}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -971,19 +898,7 @@ describe('AddTrackDialog', () => {
     vi.mocked(searchUcscCatalog).mockResolvedValue(catalogResult([]));
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -1075,19 +990,7 @@ describe('AddTrackDialog', () => {
       .mockResolvedValueOnce('added');
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         onAddUcscTrack={onAdd}
         onClose={vi.fn()}
       />
@@ -1190,19 +1093,7 @@ describe('AddTrackDialog', () => {
 
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -1261,19 +1152,7 @@ describe('AddTrackDialog', () => {
     const onAdd = vi.fn(async () => 'added' as const);
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         onAddUcscTrack={onAdd}
         onClose={vi.fn()}
       />
@@ -1305,19 +1184,7 @@ describe('AddTrackDialog', () => {
     const onClose = vi.fn();
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         onAddUcscTrack={onAdd}
         onClose={onClose}
       />
@@ -1389,19 +1256,7 @@ describe('AddTrackDialog', () => {
   it('offers only source and composition choices backed by real product paths', async () => {
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
+        {...trackDialogProps()}
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -1423,19 +1278,9 @@ describe('AddTrackDialog', () => {
   it('offers no UCSC actions or requests for an unmapped assembly', () => {
     render(
       <AddTrackDialog
-        open
+        {...trackDialogProps()}
         assemblyDisplayName="Custom reference called GRCh38.p14"
         ucscTarget={null}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
-        onAddNetworkSource={noopNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -1453,19 +1298,9 @@ describe('AddTrackDialog', () => {
     const onAddNetworkSource = vi.fn(async () => undefined);
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
+        {...trackDialogProps()}
         indexedNotice={{ kind: 'success', text: 'sample.bigWig added.' }}
-        onChooseDataFiles={vi.fn()}
         onAddNetworkSource={onAddNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -1493,19 +1328,8 @@ describe('AddTrackDialog', () => {
     const onAddNetworkSource = vi.fn(async () => undefined);
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
+        {...trackDialogProps()}
         onAddNetworkSource={onAddNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -1536,19 +1360,8 @@ describe('AddTrackDialog', () => {
     const onAddNetworkSource = vi.fn(async () => undefined);
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
+        {...trackDialogProps()}
         onAddNetworkSource={onAddNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -1590,19 +1403,8 @@ describe('AddTrackDialog', () => {
       const onAddNetworkSource = vi.fn(async () => undefined);
       render(
         <AddTrackDialog
-          open
-          assemblyDisplayName="GRCh38"
-          ucscTarget={{ genomeId: 'hg38' }}
-          busy={null}
-          progress={null}
-          notice={null}
-          dataFileNotice={null}
-          indexedBusy={null}
-          indexedNotice={null}
-          onChooseDataFiles={vi.fn()}
+          {...trackDialogProps()}
           onAddNetworkSource={onAddNetworkSource}
-          onSaveCredential={noopSaveCredential}
-          remoteVariantsAvailable
           onAddUcscTrack={vi.fn(async () => 'added' as const)}
           onClose={vi.fn()}
         />
@@ -1636,19 +1438,8 @@ describe('AddTrackDialog', () => {
     const onAddNetworkSource = vi.fn(async () => undefined);
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
+        {...trackDialogProps()}
         onAddNetworkSource={onAddNetworkSource}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
@@ -1690,21 +1481,10 @@ describe('AddTrackDialog', () => {
   it('shows an approved message when remote variant admission fails', async () => {
     render(
       <AddTrackDialog
-        open
-        assemblyDisplayName="GRCh38"
-        ucscTarget={{ genomeId: 'hg38' }}
-        busy={null}
-        progress={null}
-        notice={null}
-        dataFileNotice={null}
-        indexedBusy={null}
-        indexedNotice={null}
-        onChooseDataFiles={vi.fn()}
+        {...trackDialogProps()}
         onAddNetworkSource={vi.fn(async () => {
           throw new Error('The VCF index does not match this source.');
         })}
-        onSaveCredential={noopSaveCredential}
-        remoteVariantsAvailable
         onAddUcscTrack={vi.fn(async () => 'added' as const)}
         onClose={vi.fn()}
       />
