@@ -3,8 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useGitDiff } from './useGitDiff';
-import type { GitHeadParseResponse } from '../diff/git-head-parser.protocol';
-import type { GitHeadBaseline, GitHeadParserResponse } from './git-head-parser.worker';
+import type { GitHeadParseResponse, GitHeadParseResult } from '../diff/git-head-parser.protocol';
 
 interface ControlledHeadWorker {
   onmessage: ((event: MessageEvent<GitHeadParseResponse>) => void) | null;
@@ -12,12 +11,12 @@ interface ControlledHeadWorker {
   onmessageerror: (() => void) | null;
   postMessage: ReturnType<typeof vi.fn>;
   terminate: ReturnType<typeof vi.fn>;
-  reply(response: GitHeadParserResponse): void;
+  reply(data: GitHeadParseResponse): void;
 }
 
 const workerControl = vi.hoisted(() => ({
   autoReply: true,
-  result: { sequence: '', annotations: [] } as GitHeadBaseline,
+  result: { sequence: '', annotations: [] } as GitHeadParseResult,
   workers: [] as ControlledHeadWorker[],
 }));
 
@@ -30,7 +29,7 @@ vi.mock('../diff/git-head-parser.worker.ts?worker&inline', () => ({
     postMessage = vi.fn((_content: string) => {
       if (workerControl.autoReply) {
         const result = workerControl.result;
-        queueMicrotask(() => this.reply({ result }));
+        queueMicrotask(() => this.reply({ type: 'result', result }));
       }
     });
     addEventListener(type: string, listener: unknown) {
@@ -47,11 +46,7 @@ vi.mock('../diff/git-head-parser.worker.ts?worker&inline', () => ({
     constructor() {
       workerControl.workers.push(this);
     }
-    reply(response: GitHeadParserResponse) {
-      const data: GitHeadParseResponse =
-        'error' in response
-          ? { type: 'error', message: response.error.message }
-          : { type: 'result', result: response.result };
+    reply(data: GitHeadParseResponse) {
       this.onmessage?.(new MessageEvent<GitHeadParseResponse>('message', { data }));
     }
   },
@@ -223,7 +218,9 @@ describe('useGitDiff', () => {
       content: 'LOCUS test\nORIGIN\n        1 atcgatcg\n//',
     });
 
-    await act(async () => workerControl.workers[0].reply({ result: workerControl.result }));
+    await act(async () =>
+      workerControl.workers[0].reply({ type: 'result', result: workerControl.result })
+    );
 
     expect(view.result.current.status).toBe('done');
     expect(view.result.current.headSequence).toBe('atcgatcg');
@@ -243,7 +240,8 @@ describe('useGitDiff', () => {
       await waitFor(() => expect(workerControl.workers).toHaveLength(1));
       const retired = workerControl.workers[0];
       const deliverRetired = retired.onmessage!;
-      const retiredResponse: GitHeadParserResponse = {
+      const retiredResponse: GitHeadParseResponse = {
+        type: 'result',
         result: { sequence: 'retired', annotations: [] },
       };
 
@@ -257,12 +255,15 @@ describe('useGitDiff', () => {
       expect(view.result.current.headSequence).toBeNull();
 
       await act(async () => {
-        workerControl.workers[1].reply({ result: { sequence: 'current', annotations: [] } });
+        workerControl.workers[1].reply({
+          type: 'result',
+          result: { sequence: 'current', annotations: [] },
+        });
       });
       await act(async () => {
         deliverRetired(
           new MessageEvent<GitHeadParseResponse>('message', {
-            data: { type: 'result', result: retiredResponse.result },
+            data: retiredResponse,
           })
         );
       });
@@ -288,7 +289,10 @@ describe('useGitDiff', () => {
     expect(mockComputeSequenceDiff).not.toHaveBeenCalled();
 
     await act(async () => {
-      workerControl.workers[1].reply({ result: { sequence: 'refreshed', annotations: [] } });
+      workerControl.workers[1].reply({
+        type: 'result',
+        result: { sequence: 'refreshed', annotations: [] },
+      });
     });
     await waitFor(() =>
       expect(mockComputeSequenceDiff).toHaveBeenCalledWith('refreshed', 'edited')
@@ -336,8 +340,7 @@ describe('useGitDiff', () => {
       await waitFor(() => expect(workerControl.workers).toHaveLength(1));
       const worker = workerControl.workers[0];
       await act(async () => {
-        if (failure === 'parse error')
-          worker.reply({ error: { name: 'Error', message: 'Invalid GenBank' } });
+        if (failure === 'parse error') worker.reply({ type: 'error', message: 'Invalid GenBank' });
         else if (failure === 'worker crash')
           worker.onerror!(new ErrorEvent('error', { message: 'Worker failed' }));
         else worker.onmessageerror!();
@@ -425,7 +428,10 @@ ORIGIN
     expect(view.result.current.diffResult).toBeNull();
 
     await act(async () => {
-      workerControl.workers[1].reply({ result: { sequence: 'new-head', annotations: [] } });
+      workerControl.workers[1].reply({
+        type: 'result',
+        result: { sequence: 'new-head', annotations: [] },
+      });
     });
     await waitFor(() =>
       expect(mockComputeSequenceDiff).toHaveBeenLastCalledWith('new-head', 'edited')
