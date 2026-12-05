@@ -1351,10 +1351,8 @@ export function sameAssemblyReferenceAssetGenerationV1(
   );
 }
 
-export interface IndexedGenomeTabState {
-  sequenceDataLayers?: SavedSequenceDataLayers;
-  contactProjection?: ContactProjectionViewState;
-  comparisonProjection?: ComparisonProjectionViewState;
+export interface IndexedGenomeReferenceState {
+  fileReference?: {binding:import('./track-view-reference').FileTrackViewReference;reference:Exclude<import('./managed-sequence-document').SequenceDocumentRef,{kind:'indexed-sequence'}>;project?:string};
   sourcePath: string;
   workspaceRoot?: string;
   sourceSizeBytes?: number;
@@ -1366,7 +1364,6 @@ export interface IndexedGenomeTabState {
   manifest?: IndexedGenomeManifest;
   metadata?: IndexedGenomeMetadata;
   indexedAt?: number;
-  error?: string;
   assembly?: GenomeAssembly;
   assemblySearchSource?: AssemblyAnnotationSceneReadRequest;
   assemblyAssetGeneration?: AssemblyReferenceAssetGenerationV1;
@@ -1374,11 +1371,17 @@ export interface IndexedGenomeTabState {
   assemblyPortableBundleFingerprint?: string;
   assemblyReferenceIdentity?: ReferenceContentIdentity;
   assemblyReferenceVersionHistory?: readonly ReferenceVersionIdentity[];
-  referenceAnnotationUpdateNotice?: string;
   assemblyAnnotationTrackTypes?: readonly string[];
   assemblySourceReadiness?: GenomeAssemblySourceReadiness;
   assemblyAnnotationProductsReadiness?: GenomeAssemblyCapabilityReadiness;
   assemblySearchReadiness?: GenomeAssemblyCapabilityReadiness;
+}
+
+export interface IndexedGenomeViewState {
+  sequenceDataLayers?: SavedSequenceDataLayers;
+  contactProjection?: ContactProjectionViewState;
+  comparisonProjection?: ComparisonProjectionViewState;
+  referenceAnnotationUpdateNotice?: string;
   scope?: IndexedGenomeScope;
   bamTracks?: IndexedGenomeBamTrackState[];
   dataTracks?: IndexedGenomeDataTrackState[];
@@ -1387,6 +1390,10 @@ export interface IndexedGenomeTabState {
   variantSource?: IndexedGenomeVariantSourceState;
   userAnnotations?: IndexedGenomeUserAnnotation[];
   primerBindings?: IndexedGenomePrimerBinding[];
+}
+
+export interface IndexedGenomeTabState extends IndexedGenomeReferenceState, IndexedGenomeViewState {
+  error?: string;
 }
 
 export interface IndexedGenomePrimerBinding {

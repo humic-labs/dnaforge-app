@@ -1802,6 +1802,8 @@ export function IndexedGenomeViewer({
     reconnectRemoteTrack: bamImport.reconnectRemoteTrack,
   });
   useIndexedLaneContractTracks({
+    laneOwnerId,
+    referenceId:laneAssemblyId,
     supplementalTracks: dataLayerTracks,
     onTrackSelection: onSelectionChange,
     webglRef,

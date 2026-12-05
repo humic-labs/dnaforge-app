@@ -14,9 +14,11 @@ import type {
   VariantRecord,
 } from '@waypoint/genome-data';
 import {
-  assertQuantitativeTransformCompatible,
-  normalizeQuantitativeTrackPresentation,
+  applyTrackInstanceCommand,
+  reorderTrackStack,
+  type TrackInstancePresentationPatch,
 } from '@waypoint/genome-data';
+import { applyIndexedTrackPresentation, indexedTrackStack } from './indexed-track-instance';
 import type { PileupSource } from './pileup-source';
 import type { RemotePileupConnectionState } from './pileup-source';
 import type { RemoteSignalLocatorV1 } from '../../shared/remote-genomics-ipc';
@@ -62,15 +64,7 @@ export interface ActiveStressDataset {
   };
 }
 
-export interface TrackPresentationPatch {
-  readonly label?: string;
-  readonly color?: number;
-  readonly heightPx?: number;
-  readonly rowHeightPx?: number;
-  readonly maxRows?: number;
-  readonly coverageCutoffDepth?: number;
-  readonly quantitative?: QuantitativeTrackPresentationV1;
-}
+export type TrackPresentationPatch = TrackInstancePresentationPatch;
 
 export type UpdateLanePresentationResult =
   | { readonly status: 'updated'; readonly dataset: ActiveStressDataset }
@@ -150,61 +144,10 @@ function normalizeTrackColor(value: number): number {
 }
 
 export function applyTrackPresentationPatch(
-  dataset: ActiveStressDataset,
+  lane: Lane,
   patch: TrackPresentationPatch
 ): ActiveStressDataset {
-  const next: ActiveStressDataset = { ...dataset };
-  if (patch.label !== undefined) {
-    const label = patch.label.trim();
-    if (!label || label.length > 200) {
-      throw new Error('Track label must contain between 1 and 200 characters.');
-    }
-    next.label = label;
-  }
-  if (patch.color !== undefined) {
-    if (!Number.isInteger(patch.color) || patch.color < 0 || patch.color > 0xff_ffff) {
-      throw new Error('Track color must be an integer between 0x000000 and 0xffffff.');
-    }
-    next.color = patch.color;
-  }
-  if (patch.heightPx !== undefined) {
-    requireFiniteRange(patch.heightPx, 32, 2_048, 'Track height', 'pixels');
-    next.trackPx = Math.round(patch.heightPx);
-  }
-  if (patch.rowHeightPx !== undefined) {
-    requireFiniteRange(patch.rowHeightPx, 1, 128, 'Row height', 'pixels');
-    next.laneHeightPx = Math.round(patch.rowHeightPx);
-  }
-  if (patch.maxRows !== undefined) {
-    requireFiniteRange(patch.maxRows, 1, 1_000, 'Maximum rows', 'rows');
-    next.maxLanes = Math.round(patch.maxRows);
-  }
-  if (patch.coverageCutoffDepth !== undefined) {
-    if (dataset.kind !== 'pileup') {
-      throw new Error('Coverage cutoff is only valid for BAM/CRAM pileup tracks.');
-    }
-    if (
-      !Number.isFinite(patch.coverageCutoffDepth) ||
-      patch.coverageCutoffDepth < 0 ||
-      patch.coverageCutoffDepth > 1_000_000_000
-    ) {
-      throw new Error('Coverage cutoff must be zero (automatic) or a finite positive depth.');
-    }
-    next.coverageCutoffDepth = Math.round(patch.coverageCutoffDepth);
-  }
-  if (patch.quantitative !== undefined) {
-    if (dataset.kind === 'pileup' || !isQuantitativeTrack(dataset)) {
-      throw new Error('Quantitative scale settings require a quantitative or peak track.');
-    }
-    const presentation = normalizeQuantitativeTrackPresentation(patch.quantitative);
-    assertQuantitativeTransformCompatible(
-      presentation,
-      dataset.quantitativeSourceSummary,
-      quantitativeValues(dataset)
-    );
-    next.quantitativePresentation = presentation;
-  }
-  return next;
+  return applyIndexedTrackPresentation(lane.dataset, lane.assemblyId, patch);
 }
 
 function normalizeLaneOrder(lanes: ReadonlyArray<Lane>): ReadonlyArray<Lane> {
@@ -412,30 +355,36 @@ export const useLaneContractStore = create<LaneContractState>((set, get) => ({
       const remaining = current.filter((lane) => lane.dataset.trackId !== trackId);
       const targetIndex = remaining.findIndex((lane) => lane.dataset.trackId === targetTrackId);
       if (targetIndex < 0) return state;
-      const next = [...remaining];
-      next.splice(placement === 'before' ? targetIndex : targetIndex + 1, 0, source);
+      const beforeId =
+        remaining[placement === 'before' ? targetIndex : targetIndex + 1]?.dataset.trackId;
+      const moved = applyTrackInstanceCommand(indexedTrackStack(current), {
+        type: 'move',
+        id: trackId,
+        beforeId,
+      });
+      const lanesById = new Map(current.map((lane) => [lane.dataset.trackId, lane]));
+      const next = moved.map((instance) => lanesById.get(instance.id)!);
       return commitOwnerLaneChange(state, ownerId, normalizeLaneOrder(next), historyMode);
     });
   },
 
   setLaneOrder: (ownerId, orderedTrackIds) => {
     const current = get().lanesByOwnerId[ownerId] ?? [];
-    if (orderedTrackIds.length !== current.length) return false;
-    const requestedIds = new Set(orderedTrackIds);
     if (
-      requestedIds.size !== orderedTrackIds.length ||
-      current.some((lane) => !requestedIds.has(lane.dataset.trackId))
-    ) {
+      current.length === orderedTrackIds.length &&
+      current.every((lane, i) => lane.dataset.trackId === orderedTrackIds[i])
+    )
       return false;
-    }
-    const currentIds = current.map((lane) => lane.dataset.trackId);
-    if (currentIds.every((trackId, index) => trackId === orderedTrackIds[index])) return false;
-    const lanesByTrackId = new Map(current.map((lane) => [lane.dataset.trackId, lane]));
-    const next: Lane[] = [];
-    for (let order = 0; order < orderedTrackIds.length; order += 1) {
-      const lane = lanesByTrackId.get(orderedTrackIds[order]);
-      if (!lane) return false;
-      next.push({ ...lane, order });
+    const lanesById = new Map(current.map((lane) => [lane.dataset.trackId, lane]));
+    let next: readonly Lane[];
+    try {
+      next = normalizeLaneOrder(
+        reorderTrackStack(indexedTrackStack(current), orderedTrackIds).map(
+          (instance) => lanesById.get(instance.id)!
+        )
+      );
+    } catch {
+      return false;
     }
     set((state) => commitOwnerLaneChange(state, ownerId, next));
     return true;
@@ -446,15 +395,21 @@ export const useLaneContractStore = create<LaneContractState>((set, get) => ({
       (candidate) => candidate.dataset.trackId === trackId
     );
     if (!lane || lane.visible === visible) return;
-    set((state) =>
-      commitOwnerLaneChange(
+    set((state) => {
+      const current = state.lanesByOwnerId[ownerId] ?? [];
+      const updated = applyTrackInstanceCommand(indexedTrackStack(current), {
+        type: 'visibility',
+        id: trackId,
+        visible,
+      });
+      return commitOwnerLaneChange(
         state,
         ownerId,
-        (state.lanesByOwnerId[ownerId] ?? []).map((candidate) =>
-          candidate.dataset.trackId === trackId ? { ...candidate, visible } : candidate
+        current.map((lane, i) =>
+          lane.visible === updated[i].visible ? lane : { ...lane, visible: updated[i].visible }
         )
-      )
-    );
+      );
+    });
   },
 
   updateLanePresentation: (ownerId, trackId, patch, historyMode = 'record') => {
@@ -466,7 +421,7 @@ export const useLaneContractStore = create<LaneContractState>((set, get) => ({
     }
     let dataset: ActiveStressDataset;
     try {
-      dataset = applyTrackPresentationPatch(lane.dataset, patch);
+      dataset = applyTrackPresentationPatch(lane, patch);
     } catch (error) {
       return {
         status: 'invalid',
@@ -496,10 +451,10 @@ export const useLaneContractStore = create<LaneContractState>((set, get) => ({
     let baselineDataset: ActiveStressDataset;
     let dataset: ActiveStressDataset;
     try {
-      baselineDataset = applyTrackPresentationPatch(lane.dataset, {
+      baselineDataset = applyTrackPresentationPatch(lane, {
         heightPx: startingHeightPx,
       });
-      dataset = applyTrackPresentationPatch(lane.dataset, { heightPx });
+      dataset = applyTrackPresentationPatch(lane, { heightPx });
     } catch (error) {
       return {
         status: 'invalid',
@@ -647,33 +602,6 @@ export const useLaneContractStore = create<LaneContractState>((set, get) => ({
 
   clear: () => set(() => ({ ...commit({}), laneHistoryByOwnerId: {} })),
 }));
-
-function requireFiniteRange(
-  value: number,
-  min: number,
-  max: number,
-  label: string,
-  unit: string
-): void {
-  if (!Number.isFinite(value) || value < min || value > max) {
-    throw new Error(`${label} must be between ${min} and ${max} ${unit}.`);
-  }
-}
-
-function isQuantitativeTrack(dataset: ActiveStressDataset): boolean {
-  return dataset.trackType === 'quantitative' || dataset.trackType === 'peak';
-}
-
-function quantitativeValues(dataset: ActiveStressDataset): number[] {
-  const values: number[] = [];
-  for (const record of dataset.records) {
-    if ('value' in record && typeof record.value === 'number') values.push(record.value);
-    else if ('signalValue' in record && typeof record.signalValue === 'number') {
-      values.push(record.signalValue);
-    }
-  }
-  return values;
-}
 
 if ((import.meta.env.DEV || import.meta.env.MODE === 'test') && typeof window !== 'undefined') {
   (window as Window & { __laneContractStore?: typeof useLaneContractStore }).__laneContractStore =

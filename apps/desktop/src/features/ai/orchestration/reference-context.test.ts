@@ -228,6 +228,31 @@ describe('expandReferences', () => {
     });
   });
 
+  it.each([
+    ['folder', 'data/reads'],
+    ['sequence', 'data/clone-F.ab1'],
+  ])('preserves the owning project for dropped %s input %s', async (entityType, relativePath) => {
+    vi.mocked(getEntityReferencesByIds).mockResolvedValue([
+      {
+        id: ID.git,
+        entity_type: entityType,
+        display_label: relativePath,
+        locator: 'git://Other Project/' + relativePath,
+        workspace_root_path: '/workspace/other',
+        deep_link_params: null,
+        data: null,
+        source: 'user',
+        status: 'created',
+        created_at: 0,
+        updated_at: 0,
+      },
+    ]);
+    const result = await expandReferences(`[[ref:${ID.git}]]`, '/workspace/first');
+    expect(selectionFenceRecords(result)[0]).toMatchObject({
+      reference: { path: 'Other Project/' + relativePath },
+    });
+  });
+
   it('handles git:// locator with custom hostname', async () => {
     vi.mocked(getEntityReferencesByIds).mockResolvedValue([
       {

@@ -1,3 +1,4 @@
+import { savedSequenceViewTabId } from '../../../shared/sequence-track-view-identity';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentLifecycle } from '../../../shared/document-lifecycle';
@@ -15,10 +16,10 @@ vi.mock('../../../components/WorkspaceFolderPicker', () => ({ WorkspaceFolderPic
 
 function open(saved = true, dirty = false) {
   const document = trackViewFixture();
-  const entityId = saved ? document.id : 'assembly:session-reference';
+  const entityId = saved ? savedSequenceViewTabId({document,workspaceRoot:'/project'}) : 'assembly:session-reference';
   const tabId = useCanvasStore.getState().openTab('main', {
     type: 'sequence', entityId, label: document.name, isDirty: dirty,
-    sequenceDocument: { kind: 'indexed-sequence', documentId: entityId },
+    sequenceDocument: { kind: 'indexed-sequence', documentId: saved ? document.reference.assemblyId : entityId },
     ...(saved ? { trackView: { document, revision: 'a'.repeat(64), path: '/project/session.dnaforge-track-view.json', workspaceRoot: '/project' } } : {}),
   });
   const tab = () => useCanvasStore.getState().panels.main.tabs.find(t => t.id === tabId)!;

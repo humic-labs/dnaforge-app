@@ -1,3 +1,4 @@
+import { useIndexedTrackPresentation } from '../use-indexed-track-presentation';
 import { MenuNativeSelect, MenuSearchInput, MenuTrigger } from '@waypoint/ui-components';
 import {
   SCIENTIFIC_COLOR_PALETTES,
@@ -271,8 +272,7 @@ export function IndexedViewerTrackGutter({
   const collapsed = useTrackGutterLayoutStore(
     (state) => state.collapsedByTabId[laneOwnerId] ?? false
   );
-  const cytobandVisible = useTrackGutterLayoutStore((state) => state.cytobandVisible);
-  const setCytobandVisible = useTrackGutterLayoutStore((state) => state.setCytobandVisible);
+  const { cytobandVisible, cytoband, setCytobandVisible } = useIndexedTrackPresentation(laneOwnerId);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [rememberedCatalogLanes, setRememberedCatalogLanes] = useState<ReadonlyMap<string, string>>(
     () => new Map()
@@ -491,6 +491,7 @@ export function IndexedViewerTrackGutter({
         bands,
         referenceLabel: assemblyDisplayName,
         cytobandVisible,
+        cytobandTrack: cytoband,
         annotationVisibleCount: visibleTypes.size,
         dataLanes: [
           ...dataLanes.map((lane) => ({
@@ -500,7 +501,7 @@ export function IndexedViewerTrackGutter({
             reorderable: lane.bucket === laneOwnerId,
           })),
           ...(dataLayerControls?.rows.map((layer) => ({
-            dataset: { trackId: `sequence-data-${layer.id}`, label: layer.label },
+            dataset: { trackId: layer.trackId ?? `sequence-data-${layer.id}`, label: layer.label },
             visible: layer.visible,
             bucket: DATA_LAYER_BUCKET,
             removable: false,
@@ -512,6 +513,7 @@ export function IndexedViewerTrackGutter({
       assemblyDisplayName,
       bands,
       cytobandVisible,
+      cytoband,
       dataLanes,
       dataLayerControls,
       laneOwnerId,
@@ -543,7 +545,7 @@ export function IndexedViewerTrackGutter({
     (row: GutterRow) => {
       if (row.bucket === DATA_LAYER_BUCKET) {
         const layer = dataLayerControls?.rows.find(
-          (entry) => row.trackId === `sequence-data-${entry.id}`
+          (entry) => row.trackId === (entry.trackId ?? `sequence-data-${entry.id}`)
         );
         if (layer) dataLayerControls?.onVisibilityChange(layer.id, !layer.visible);
       } else if (row.kind === 'reference') {
@@ -686,7 +688,7 @@ export function IndexedViewerTrackGutter({
     (row: GutterRow, settingsExpanded: boolean) => {
       if (row.bucket === DATA_LAYER_BUCKET) {
         const layer = dataLayerControls?.rows.find(
-          (entry) => row.trackId === `sequence-data-${entry.id}`
+          (entry) => row.trackId === (entry.trackId ?? `sequence-data-${entry.id}`)
         );
         if (!layer || !dataLayerControls) return null;
         return (
@@ -1336,7 +1338,7 @@ function TrackSettingsPanel({
       ?.colorOverride === true;
   const isQuantitative = isQuantitativeDataset(dataset);
   const defaults = defaultTrackPresentationPatch(lane, canSetColor);
-  const resetDisabled = presentationPatchMatchesDataset(dataset, defaults);
+  const resetDisabled = presentationPatchMatchesDataset(lane, defaults);
 
   return (
     <div
@@ -2176,10 +2178,11 @@ function defaultTrackPresentationPatch(lane: Lane, canSetColor: boolean): TrackP
 }
 
 function presentationPatchMatchesDataset(
-  dataset: Lane['dataset'],
+  lane: Lane,
   patch: TrackPresentationPatch
 ): boolean {
-  const next = applyTrackPresentationPatch(dataset, patch);
+  const { dataset } = lane;
+  const next = applyTrackPresentationPatch(lane, patch);
   const currentQuantitative = isQuantitativeDataset(dataset)
     ? normalizeQuantitativeTrackPresentation(dataset.quantitativePresentation)
     : undefined;

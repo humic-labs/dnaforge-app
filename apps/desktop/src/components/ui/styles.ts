@@ -129,3 +129,7 @@ export function selectableCardClass(
   const previewClass = !selected && previewed ? 'ring-1 ring-border' : '';
   return `relative h-20 w-full overflow-hidden rounded-md border focus:bg-bg-muted focus:outline-none focus:ring-1 focus:ring-accent ${toneClass} ${previewClass}`;
 }
+
+export const UI_TRACK_GUTTER_BACKGROUND_CLASS =
+  'bg-[var(--indexed-viewer-track-background,hsl(var(--color-bg)))]';
+export const UI_READ_TRACK_GUTTER_CLASS = 'max-w-[40%]';

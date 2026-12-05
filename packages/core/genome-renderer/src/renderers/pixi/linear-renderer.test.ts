@@ -2852,6 +2852,32 @@ describe(' indexed row size and pinned-header isolation', () => {
     }
   });
 
+  it.each([true, false])('replaces a %s-visible row with its new renderer and clears the previous payload', async (visible) => {
+    const f = await fixture([120]);
+    try {
+      const old = f.rows[0];
+      const pendingRead = { marker: 'alignment text' };
+      f.renderer.setTrackData(old.id, pendingRead);
+      f.renderer.render(f.state);
+      const oldContainer = f.mounted[0];
+      if (!visible) f.renderer.setTrackInstances([f.cytoband, { ...old, visible: false }]);
+      const next = { ...old, type: 'chromatogram' };
+      const mount = vi.fn(() => new Container());
+      const paint = vi.fn();
+      f.renderer.registerTrack({ type: next.type, mount, paint, unmount: () => {} });
+      f.renderer.setTrackInstances([f.cytoband, next]);
+      expect(oldContainer.destroyed).toBe(true);
+      expect(f.renderer.hasTrackData(old.id)).toBe(false);
+      const trace = { marker: 'loaded AB1' };
+      f.renderer.setTrackData(next.id, trace);
+      f.renderer.render(f.state);
+      expect(mount).toHaveBeenCalledTimes(1);
+      expect(paint.mock.calls[0]?.[0]).toMatchObject({ container: mount.mock.results[0].value, data: trace });
+    } finally {
+      f.renderer.destroy();
+    }
+  });
+
   it('unmounts hidden registered tracks without losing track data and remounts when shown again', async () => {
     const f = await fixture([120]);
     try {

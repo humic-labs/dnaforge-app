@@ -8,13 +8,18 @@ import { trackViewFixture } from '../../shared/track-view-fixture';
 
 const mocks = vi.hoisted(() => ({
   writeProjection: vi.fn(),
+  list: vi.fn(),
+  legacyInputs: vi.fn(),
 }));
 
 vi.mock('../../db/entity-substrate/track-view-adapter', () => ({
   trackViewAdapter: { writeProjection: mocks.writeProjection },
 }));
 
-import { projectSavedTrackView } from './track-view-library';
+vi.mock('../../platform', () => ({ platform: () => ({ trackViews: { list: mocks.list } }) }));
+vi.mock('./legacy-track-view-inputs', () => ({ legacyTrackViewInputIds: mocks.legacyInputs }));
+
+import { listSidebarTrackViews, projectSavedTrackView } from './track-view-library';
 
 function savedView(overrides: Partial<SavedTrackView> = {}): SavedTrackView {
   return {
@@ -29,6 +34,23 @@ function savedView(overrides: Partial<SavedTrackView> = {}): SavedTrackView {
 beforeEach(() => vi.resetAllMocks());
 
 describe('Track view Registry projection scheduling', () => {
+  it('reads sidebar metadata without repairing Registry rows and sees external edits on the next read', async () => {
+    const view = savedView();
+    mocks.list.mockResolvedValueOnce({ views: [view], errors: [] });
+    mocks.list.mockResolvedValueOnce({
+      views: [{ ...view, document: { ...view.document, name: 'Edited outside the app' } }],
+      errors: [],
+    });
+    expect((await listSidebarTrackViews('/project')).views[0].document.name).toBe(
+      view.document.name
+    );
+    expect((await listSidebarTrackViews('/project')).views[0].document.name).toBe(
+      'Edited outside the app'
+    );
+    expect(mocks.list).toHaveBeenCalledWith({ workspaceRoot: '/project' });
+    expect(mocks.writeProjection).not.toHaveBeenCalled();
+    expect(mocks.legacyInputs).not.toHaveBeenCalled();
+  });
   it('coalesces simultaneous projection requests for the same saved file', async () => {
     let finishProjection: (() => void) | undefined;
     mocks.writeProjection.mockImplementationOnce(

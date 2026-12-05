@@ -168,6 +168,7 @@ export async function portableReferenceFromIndexedGenome(
   ]);
   return {
     kind: 'workspace-reference',
+    ...(indexedGenome.assemblyReferenceIdentity && {sequenceIdentity:'sha256:'+indexedGenome.assemblyReferenceIdentity.sequenceIdentity}),
     entityId: assemblyId,
     assemblyId,
     contentFingerprint,

@@ -486,3 +486,7 @@ export type {
 export * from './genomic-layer-operation';
 export * from './sequence-data-layer';
 export * from './genome-comparison';
+
+export * from './track-instance';
+export * from './track-source-binding';
+export * from './measurement-presentation';

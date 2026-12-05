@@ -2,6 +2,16 @@ import { contentFingerprint } from './content-fingerprint';
 import { serializeTrackViewDocument, type TrackViewDocument } from './track-view';
 
 export function trackViewTrackCount(document: TrackViewDocument): number {
+  if (document.state)
+    return document.state.stack.filter(
+      (track) => track.kind !== 'reference' && track.kind !== 'group'
+    ).length;
+  if (document.sequenceView)
+    return (
+      document.sequenceView.attachments.length +
+      (document.sequenceView.alignment?.trackIds?.length ?? 0) +
+      Number(document.sequenceView.referenceHasTrace === true)
+    );
   return document.dataTracks.length + document.bamTracks.length + (document.variantSource ? 1 : 0);
 }
 

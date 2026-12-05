@@ -31,6 +31,7 @@ export interface TrackViewControl {
     mode: 'save' | 'rename' | 'copy';
     expectedRevision: string;
     destination?: SaveTrackViewRequest['destination'];
+    presentCopy?: boolean;
   }): Promise<
     | { ok: true; saved: SavedTrackView; dirty: boolean; warning?: string }
     | { ok: false; error: string }

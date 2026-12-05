@@ -1,3 +1,7 @@
+import type {
+  QuantitativeSourceSummaryV1,
+  QuantitativeTrackPresentationV1,
+} from './quantitative-track-presentation';
 export interface AnnotationRecord {
   chrom: string;
   start: number;
@@ -177,6 +181,13 @@ export interface PileupTrackData {
     presentationOwnerKey?: string;
   };
   referenceIntervals?: ReadonlyArray<PileupReferenceInterval>;
+  quantitativeSignal?: {
+    readonly sourceId: string;
+    readonly revision: string;
+    readonly records: readonly QuantitativeBin[];
+    readonly presentation?: QuantitativeTrackPresentationV1;
+    readonly summary?: QuantitativeSourceSummaryV1;
+  };
   experimentalReadHandoff?: {
     readonly kind: 'bigwig-height-morph-to-reads';
     readonly morphDurationMs: number;

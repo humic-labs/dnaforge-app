@@ -1,3 +1,4 @@
+import { resolveTrackViewFile } from './track-view-file';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, readdir, readFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -64,10 +65,9 @@ import {
 import { molecularDocumentProjectionFields } from '../shared/molecular-document-projection';
 import { notebookProjectionFingerprint } from '../shared/notebook-projection';
 import {
-  TRACK_VIEW_SCHEMA,
   TRACK_VIEW_SUFFIX,
-  parseTrackViewDocument,
   serializeTrackViewDocument,
+  hasNewerTrackViewProjection,
 } from '../shared/track-view';
 import {
   trackViewProjectionFields,
@@ -804,8 +804,11 @@ async function reconcileTrackViewFile(
   result: WorkspaceEntityReconcileResponse,
   runDatabase: <T>(work: () => T) => T
 ): Promise<void> {
-  const [bytes, fileStat] = await Promise.all([readFile(path, 'utf8'), stat(path)]);
-  const document = parseTrackViewDocument(bytes);
+  const active = await resolveTrackViewFile(path);
+  const document = active.document;
+  path = active.path;
+  const fileStat = await stat(path);
+  const archived = document.state?.archived === true;
   const id = document.id;
   const fileFingerprint = contentFingerprint(serializeTrackViewDocument(document));
   const sourceKey = buildSourceKey('track-view', id, path, workspaceRoot, owner, 1);
@@ -829,10 +832,11 @@ async function reconcileTrackViewFile(
       if (catalogEntity?.type === 'track-view' && registryEntity?.kind === TRACK_VIEW_REGISTRY_KIND) {
         const ownership = trackViewProjectionOwnership(owner.id, registryEntity.workspaceId);
         const metadata = catalogEntity.metadata ? (JSON.parse(catalogEntity.metadata) as Record<string, unknown>) : null;
+        if (hasNewerTrackViewProjection(document,metadata?.schema)) return {outcome:'in-sync' as const};
         if (
           metadata &&
           typeof metadata.fingerprint === 'string' &&
-          !registryEntity.tombstone &&
+          Boolean(registryEntity.tombstone) === archived &&
           registryEntity.name === catalogEntity.name &&
           registryEntity.fields.artifactFingerprint === metadata.fingerprint &&
           registryEntity.fields.referenceAssemblyId === metadata.referenceId &&
@@ -865,7 +869,8 @@ async function reconcileTrackViewFile(
         storageType: 'file',
         workspaceRoot: owner.id != null ? workspaceRoot : null,
         metadata: {
-          schema: TRACK_VIEW_SCHEMA,
+          schema: document.schema, archived,
+          ...(document.sequenceView?.alignment && {sessionId:document.sequenceView.alignment.sessionId}),
           referenceId: document.reference.assemblyId,
           referenceName: document.reference.name,
           trackCount: trackViewTrackCount(document),
@@ -895,6 +900,7 @@ async function reconcileTrackViewFile(
           actor: 'track-view-file',
           createdAt: Math.round(fileStat.mtimeMs),
         });
+        if (archived) archiveLimsEntityInDb(db, {id,actor:'track-view-file'});
       } else {
         if (registryEntity.kind !== TRACK_VIEW_REGISTRY_KIND) {
           throw new Error(`Registry entity ${id} is not a Track view.`);
@@ -910,8 +916,8 @@ async function reconcileTrackViewFile(
           workspaceId: ownership.registryWorkspaceId,
           actor: 'track-view-file',
         });
-        if (registryEntity.tombstone) {
-          restoreLimsEntityInDb(db, { id, actor: 'track-view-file' });
+        if (Boolean(registryEntity.tombstone) !== archived) {
+          (archived ? archiveLimsEntityInDb : restoreLimsEntityInDb)(db,{id,actor:'track-view-file'});
         }
       }
       writeEntityProjectionReceiptInDb(db, sourceKey, fileFingerprint);

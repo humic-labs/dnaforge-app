@@ -347,6 +347,7 @@ const hostedImplemented: Partial<PlatformBridge> = {
     run: async () => unavailable('platform.sequenceDataLayers.run'),
   },
   trackViews: {
+    pinFile: async () => {throw Error('Pinning a local reference file requires the desktop app.');},
     locations: async () => unavailable('platform.trackViews.locations'),
     list: async () => unavailable('platform.trackViews.list'),
     read: async () => unavailable('platform.trackViews.read'),

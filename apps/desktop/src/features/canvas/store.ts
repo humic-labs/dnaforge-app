@@ -1,3 +1,4 @@
+import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isKnownTabType, TAB_TYPES } from './types';
@@ -66,8 +67,43 @@ function assertKnownTabType(tab: Pick<Tab, 'type'>): void {
   );
 }
 
+function sequenceTabEntityId(
+  document: SequenceDocumentRef,
+  view?: Tab['trackView'],
+  indexedViewInstanceId?: string,
+  rebind?: Tab['indexedReferenceRebind']
+): string {
+  const sourceId = sequenceDocumentKey(document);
+  if (!view)
+    return document.kind === 'indexed-sequence' ? (indexedViewInstanceId ?? sourceId) : sourceId;
+  const expected = view.document.sequenceView
+    ? sequenceDocumentKey(view.document.sequenceView.reference)
+    : view.document.reference.assemblyId;
+  const rebound =
+    document.kind === 'indexed-sequence' &&
+    !view.document.sequenceView &&
+    rebind?.savedReferenceId === expected &&
+    rebind.admittedReferenceId === sourceId;
+  if (
+    (sourceId !== expected && !rebound) ||
+    (!view.document.sequenceView && !view.document.fileIndexedView && document.kind !== 'indexed-sequence')
+  ) {
+    throw new Error('The Track View and sequence reference do not match.');
+  }
+  return savedSequenceViewTabId(view);
+}
+
 function assertLogicalSequenceTab(
-  tab: Pick<Tab, 'type' | 'entityId' | 'sequenceDocument' | 'assemblyEditDesignId'>
+  tab: Pick<
+    Tab,
+    | 'type'
+    | 'entityId'
+    | 'sequenceDocument'
+    | 'assemblyEditDesignId'
+    | 'trackView'
+    | 'indexedViewInstanceId'
+    | 'indexedReferenceRebind'
+  >
 ): void {
   if (tab.type !== 'sequence') {
     if (tab.sequenceDocument || tab.assemblyEditDesignId)
@@ -82,7 +118,14 @@ function assertLogicalSequenceTab(
   if (!tab.sequenceDocument) {
     throw new Error('Sequence tabs require a stable document reference.');
   }
-  if (sequenceDocumentKey(tab.sequenceDocument) !== tab.entityId) {
+  if (
+    sequenceTabEntityId(
+      tab.sequenceDocument,
+      tab.trackView,
+      tab.indexedViewInstanceId,
+      tab.indexedReferenceRebind
+    ) !== tab.entityId
+  ) {
     throw new Error('Sequence tab identity does not match its document reference.');
   }
 }
@@ -96,9 +139,21 @@ function assertPresentationUpdates(updates: TabUpdates): void {
 
 function retargetTabDocument(tab: Tab, identity: CanvasTabIdentity, updates: TabUpdates): Tab {
   assertPresentationUpdates(updates);
+  const sourceChanged =
+    identity.type === 'sequence' &&
+    tab.sequenceDocument &&
+    (tab.sequenceDocument.kind !== identity.sequenceDocument.kind ||
+      sequenceDocumentKey(identity.sequenceDocument) !== sequenceDocumentKey(tab.sequenceDocument));
+  const retainedView = sourceChanged ? undefined : tab.trackView;
+  const trackView = 'trackView' in updates ? updates.trackView : retainedView;
   const entityId =
     identity.type === 'sequence'
-      ? sequenceDocumentKey(identity.sequenceDocument)
+      ? sequenceTabEntityId(
+          identity.sequenceDocument,
+          trackView,
+          updates.indexedViewInstanceId ?? (sourceChanged ? undefined : tab.indexedViewInstanceId),
+          updates.indexedReferenceRebind ?? (sourceChanged ? undefined : tab.indexedReferenceRebind)
+        )
       : identity.entityId;
   const next: Tab = {
     ...tab,
@@ -117,9 +172,12 @@ function retargetTabDocument(tab: Tab, identity: CanvasTabIdentity, updates: Tab
           tableDocument: undefined,
         }
       : {}),
-    ...(identity.type !== 'sequence'
+    ...(identity.type !== 'sequence' || sourceChanged
       ? {
           indexedGenome: undefined,
+          indexedViewInstanceId: undefined,
+          initialIndexedLayout: undefined,
+          indexedReferenceRebind: undefined,
           trackView: undefined,
           openingTrackViewPath: undefined,
           initialAnnotationMapperPolicy: undefined,
@@ -128,6 +186,9 @@ function retargetTabDocument(tab: Tab, identity: CanvasTabIdentity, updates: Tab
           quickLookSource: undefined,
           previewReceipt: undefined,
         }
+      : {}),
+    ...(sourceChanged
+      ? { trackView: undefined, viewState: undefined, pendingViewState: undefined }
       : {}),
     type: identity.type,
     entityId,
@@ -441,6 +502,10 @@ export function partializeCanvasState(
         ...panel,
         tabs: panel.tabs.map(({ assemblyEditDesignId: _editMode, ...entry }) => {
           const { structureRenderError: _renderError, ...tab } = entry;
+          if (tab.trackView) {
+            const {resolvedReference:_reference,referenceProblem:_problem,...stored} = tab.trackView;
+            return {...tab,trackView:stored};
+          }
           if (tab.type !== 'structure') return tab;
           const attrs = tab.initialStructureAttrs;
           if (attrs?.molecularDocumentPath)
@@ -504,30 +569,64 @@ function dropUnrenderableTabs(state: CanvasState): CanvasState {
   return dropped > 0 ? { ...state, panels } : state;
 }
 
+function repairPersistedTab(tab: Tab): Tab[] {
+  if (tab.type !== 'sequence') return [tab];
+  if (looksLikeWorkspacePath(tab.entityId)) return [];
+  if (tab.sequenceDocument?.kind === 'indexed-sequence' && !tab.trackView?.document.sequenceView) {
+    const sourceId =
+      tab.indexedGenome?.assembly?.assemblyId ?? tab.trackView?.document.reference.assemblyId;
+    const savedId = tab.trackView?.document.reference.assemblyId;
+    if (sourceId)
+      return [
+        normalizeSequenceTab({
+          ...tab,
+          indexedReferenceRebind:
+            savedId && savedId !== sourceId
+              ? { savedReferenceId: savedId, admittedReferenceId: sourceId }
+              : undefined,
+          entityId: tab.trackView ? savedSequenceViewTabId(tab.trackView) : tab.entityId,
+          indexedViewInstanceId: tab.trackView ? undefined : tab.entityId,
+          sequenceDocument: { kind: 'indexed-sequence' as const, documentId: sourceId },
+        }),
+      ];
+  }
+  if (tab.sequenceDocument) {
+    const fileView = tab.trackView?.document.sequenceView ?? tab.trackView?.document.fileIndexedView;
+    return (
+      fileView && tab.trackView
+        ? (savedSequenceViewTabId(tab.trackView) === tab.entityId ||
+            tab.trackView.document.id === tab.entityId) &&
+          sequenceDocumentKey(fileView.reference) ===
+            sequenceDocumentKey(tab.sequenceDocument)
+        : sequenceDocumentKey(tab.sequenceDocument) === tab.entityId
+    )
+      ? [
+          normalizeSequenceTab(
+            fileView && tab.trackView
+              ? { ...tab, entityId: savedSequenceViewTabId(tab.trackView) }
+              : tab
+          ),
+        ]
+      : [];
+  }
+  if (tab.entityId.startsWith('assembly:')) {
+    return [
+      {
+        ...normalizeSequenceTab(tab),
+        sequenceDocument: {
+          kind: 'indexed-sequence',
+          documentId: tab.entityId,
+        },
+      },
+    ];
+  }
+  return [];
+}
+
 function repairLegacySequenceTabs(state: CanvasState): CanvasState {
   const panels: Record<string, PanelState> = {};
   for (const [panelId, panel] of Object.entries(state.panels)) {
-    const tabs = panel.tabs.flatMap((tab): Tab[] => {
-      if (tab.type !== 'sequence') return [tab];
-      if (looksLikeWorkspacePath(tab.entityId)) return [];
-      if (tab.sequenceDocument) {
-        return sequenceDocumentKey(tab.sequenceDocument) === tab.entityId
-          ? [normalizeSequenceTab(tab)]
-          : [];
-      }
-      if (tab.entityId.startsWith('assembly:')) {
-        return [
-          {
-            ...normalizeSequenceTab(tab),
-            sequenceDocument: {
-              kind: 'indexed-sequence',
-              documentId: tab.entityId,
-            },
-          },
-        ];
-      }
-      return [];
-    });
+    const tabs = panel.tabs.flatMap(repairPersistedTab);
     panels[panelId] = {
       ...panel,
       tabs,
@@ -537,7 +636,10 @@ function repairLegacySequenceTabs(state: CanvasState): CanvasState {
           : (tabs[0]?.id ?? null),
     };
   }
-  return repairLayoutForPanels({ ...state, panels });
+  const recentlyClosed = (state.recentlyClosed ?? []).flatMap((entry) =>
+    repairPersistedTab(entry.tab).map((tab) => ({ ...entry, tab }))
+  );
+  return repairLayoutForPanels({ ...state, panels, recentlyClosed });
 }
 
 export function migratePersistedCanvasState(persistedState: unknown, version: number): CanvasState {
@@ -2372,7 +2474,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
     }),
     {
       name: 'waypoint-desktop-canvas',
-      version: 8,
+      version: 9,
       partialize: partializeCanvasState,
       migrate: migratePersistedCanvasState,
 
@@ -2434,8 +2536,7 @@ export async function runCanvasOversizeScan(): Promise<void> {
         });
 
     const scannedByPanel: Record<string, Tab[]> = {};
-    const { resolveSequenceDocument } =
-      await import('../sequence/sequence-document-repository');
+    const { resolveSequenceDocument } = await import('../sequence/sequence-document-repository');
     const resolveSequenceSource = async (
       ref: NonNullable<Tab['sequenceDocument']>
     ): Promise<string> => (await resolveSequenceDocument(ref)).sourcePath;

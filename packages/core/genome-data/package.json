@@ -40,7 +40,8 @@
     "@gmod/indexedfasta": "^5.0.5",
     "@gmod/tabix": "^3.3.3",
     "@waypoint/sequence-utils": "workspace:*",
-    "generic-filehandle2": "^2.1.7"
+    "generic-filehandle2": "^2.1.7",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

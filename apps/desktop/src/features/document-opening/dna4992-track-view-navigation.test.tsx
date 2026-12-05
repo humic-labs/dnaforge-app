@@ -1,3 +1,4 @@
+import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { useCanvasStore } from '../canvas/store';
@@ -113,9 +114,9 @@ async function openLatest(kind: 'page' | 'file' | 'page-file-page') {
 function mountExistingView(saved: SavedTrackView) {
   const result = presentDocument({
     type: 'sequence',
-    entityId: saved.document.id,
+    entityId: savedSequenceViewTabId(saved),
     label: saved.document.name,
-    sequenceDocument: { kind: 'indexed-sequence', documentId: saved.document.id },
+    sequenceDocument: { kind: 'indexed-sequence', documentId: saved.document.reference.assemblyId },
     trackView: saved,
   });
   if (result.status !== 'presented') throw new Error('The original view was not presented.');

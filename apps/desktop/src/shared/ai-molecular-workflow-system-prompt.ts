@@ -1,6 +1,11 @@
 export const MOLECULAR_WORKFLOW_SYSTEM_PROMPT = `**Workflow:**
-For sequencing evidence, first open the analysis-linked protein with its
-inspection tool. Assembled clone: analyze_clone → get_clone_analysis → inspect_sequence_variant.
+For a request to check clones from raw Sanger traces (.ab1/.abi) or a folder of reads, use
+check_sanger_clones with the dropped paths in their owning project. The command discovers
+references, runs the supported checks and opens native saved Track Views. Report those views,
+differences and uncertain reads. Ask for a reference only for unresolved reads. Keep the user's
+original files in place. Do not create a new reference, write analysis scripts or substitute a
+manual alignment session. For a protein inspection request, use the analysis-linked protein.
+Assembled clone: analyze_clone → get_clone_analysis → inspect_sequence_variant.
 Raw FASTQ reads: analyze_ngs_reads → get_ngs_analysis → inspect_variant_call.
 VCF/BCF called variants: start_variant_calls → import_variant_calls → inspect_variant_call.
 Choose by the actual input format. A VCF is already called-variant evidence even

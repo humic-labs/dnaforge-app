@@ -1,7 +1,7 @@
 import { realpath as lookupPath } from 'fs/promises';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -112,6 +112,23 @@ describe('writable IPC path canonicalization', () => {
     }
   });
 
+  it('permits reading a pinned track reference while protecting it from renderer writes', async () => {
+    const revision = join(
+      electronPaths.userData,
+      'track-view-reference-files',
+      'abc',
+      'reference.gb'
+    );
+    await mkdir(dirname(revision), { recursive: true });
+    await writeFile(revision, 'retained bytes');
+    await expect(assertSafePath(revision, { requireAbsolute: true })).resolves.toBe(
+      await realpath(revision)
+    );
+    await expect(assertSafeWritablePath(revision, { requireAbsolute: true })).rejects.toThrow(
+      /read-only/
+    );
+  });
+
   it('rejects renderer writes inside or above the main-owned Quick Look store', async () => {
     const quickLookStore = join(electronPaths.userData, 'quick-look-packages');
     await mkdir(join(quickLookStore, '.promotions'), { recursive: true });
@@ -171,7 +188,10 @@ describe('writable IPC path canonicalization', () => {
     await mkdir(sharedCreds, { recursive: true });
     await mkdir(join(homeRoot, '.ssh'), { recursive: true });
     await mkdir(join(homeRoot, '.aws'), { recursive: true });
-    await writeFile(join(electronPaths.userData, 'credentials', 'dnaforge-tamarind_compute_key.enc'), 'enc');
+    await writeFile(
+      join(electronPaths.userData, 'credentials', 'dnaforge-tamarind_compute_key.enc'),
+      'enc'
+    );
     await writeFile(join(sharedCreds, 'dnaforge-genome-source-source-1.enc'), 'enc');
     await writeFile(join(electronPaths.userData, 'dnaforge.db'), 'sqlite');
     await writeFile(join(homeRoot, '.ssh', 'id_rsa'), 'private');

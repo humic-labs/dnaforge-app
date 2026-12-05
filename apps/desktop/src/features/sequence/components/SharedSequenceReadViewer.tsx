@@ -1,3 +1,19 @@
+import { useAlignmentSignals } from '../use-alignment-signals';
+import { editUnsavedSequenceTrack } from '../unsaved-sequence-tracks';
+import { sha256Hex } from '../../../shared/sha256-sync';
+import { SequenceReadTrackGutter } from './SequenceReadTrackGutter';
+import { groupHeader } from './sequence-group-header';
+import {
+  applyTrackInstanceCommand,
+  alignmentFrame,
+  bindTrackSource,
+  readFrame,
+  referenceFrame,
+  equalTrackFrames,
+  type TrackInstance,
+  type TrackInstanceCommand,
+} from '@waypoint/genome-data';
+import type { SequenceReadView } from '../sequence-track-view';
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { toUserMessage } from '@waypoint/user-messages';
 import type { SharedSequenceColumnNavigation } from './alignment-mutation-navigation';
@@ -37,8 +53,10 @@ import type { ParsedPlasmid } from '@waypoint/plasmid-viewer';
 import { convertPlasmid } from '@waypoint/plasmid-viewer';
 import {
   PixiSequenceReadTrackRenderer,
+  PixiQuantitativeTrackRenderer,
   SEQUENCE_READ_TRACK_TYPE,
-  type Track,
+  publishTrackInstanceData,
+  renderTrackInstance,
   type AnnotationChangeDecoration,
   type LinearSequencePresentation,
 } from '@waypoint/genome-renderer';
@@ -84,6 +102,7 @@ interface SharedSequenceReadViewerProps {
   readonly sequence: AnnotatedSequence;
   readonly plasmid: ParsedPlasmid;
   readonly coordinateSpace?: CoordinateSpace;
+  readonly readView?: SequenceReadView;
   readonly alignmentLanes?: ReadonlyArray<SharedAlignmentLane>;
   readonly comparison?: SequenceComparisonInput;
   readonly comparisonDataColors?: readonly ResolvedDataColor<SequenceComparisonColorTarget>[];
@@ -155,6 +174,7 @@ export function SharedSequenceReadViewer({
   sequence,
   plasmid,
   coordinateSpace,
+  readView,
   alignmentLanes,
   comparison,
   comparisonDataColors,
@@ -190,11 +210,11 @@ export function SharedSequenceReadViewer({
   const colorOwnerId = comparison?.id ?? `${sequence.id}:alignment`;
   const comparisonColors =
     colorState.id === colorOwnerId ? colorState.colors : DEFAULT_COMPARISON_COLORS;
-  const attachedReads = useAttachedReadsStore(
-    (state) => state.attachedBySequenceId[sequence.id] ?? EMPTY_READS
+  const attachedReads = useAttachedReadsStore((state) =>
+    readView?.saved ? readView.attachments ?? EMPTY_READS : state.attachedBySequenceId[sequence.id] ?? EMPTY_READS
   );
   const {
-    scene: sourceScene,
+    scene: loadedScene,
     error,
     nativeComparison: baseComparison,
   } = useMemo(() => {
@@ -229,6 +249,50 @@ export function SharedSequenceReadViewer({
       };
     }
   }, [sequence, plasmid, coordinateSpace, alignmentLanes, attachedReads, comparison]);
+  const [preview, setPreview] = useState<TrackInstanceCommand | null>(null);
+  const presentedStack = useMemo(() => {
+    const stack = readView?.stack;
+    if (!preview || !stack) return stack;
+    try { return applyTrackInstanceCommand(stack, preview); }
+    catch { return stack; }
+  }, [readView?.stack,preview]);
+  const sourceScene = useMemo(() => {
+    if (!readView || !loadedScene || comparison) return loadedScene;
+    const byId = new Map(loadedScene.lanes.map((lane) => [lane.id, lane]));
+    return {
+      ...loadedScene,
+      lanes: readView.stack.flatMap((instance) => {
+        if (
+          !instance.visible ||
+          (instance.kind !== 'sanger' &&
+            instance.kind !== 'alignment-row' &&
+            instance.kind !== 'consensus')
+        )
+          return [];
+        const lane =
+          byId.get(instance.id) ??
+          (instance.kind === 'sanger'
+            ? byId.get(
+                instance.projection === 'read-bases'
+                  ? 'sanger-direct-' + sequence.id
+                  : 'sanger-attached-' + instance.sourceId
+              )
+            : undefined);
+        return lane
+          ? [
+              {
+                ...lane,
+                id: instance.id,
+                label: instance.label,
+                ...(lane.kind === 'sanger' && instance.kind === 'sanger'
+                  ? { gain: instance.gain, nativeReadId: lane.id }
+                  : {}),
+              },
+            ]
+          : [];
+      }),
+    };
+  }, [loadedScene, readView?.stack, comparison, sequence.id]);
   const nativeComparison = useMemo(() => {
     if (!baseComparison) return null;
     const defaults = remapNativeSequenceComparisonColors(baseComparison, comparisonColors);
@@ -243,6 +307,7 @@ export function SharedSequenceReadViewer({
     if (
       !sourceScene ||
       comparison ||
+      readView ||
       coordinateSpace?.mode !== 'gapped' ||
       (alignmentLanes?.length ?? 1) > 1
     )
@@ -254,7 +319,7 @@ export function SharedSequenceReadViewer({
       ...annotationDnaData(feature, reference, query),
     }));
     return { scene: sourceScene, records, changes: alignmentColumnChanges(reference, query) };
-  }, [sourceScene, comparison, coordinateSpace, alignmentLanes]);
+  }, [sourceScene, comparison, coordinateSpace, alignmentLanes, readView]);
   const fileAlignment = useMemo(() => {
     if (!fileAlignmentData) return null;
     const appearance = {
@@ -332,7 +397,7 @@ export function SharedSequenceReadViewer({
     if (!scene || !codingProjection) return undefined;
     const alignedQuery =
       comparison?.oldGapped ??
-      (coordinateSpace?.mode === 'gapped' && (alignmentLanes?.length ?? 1) <= 1
+      (!readView && coordinateSpace?.mode === 'gapped' && (alignmentLanes?.length ?? 1) <= 1
         ? coordinateSpace.alignedQuery
         : undefined);
     return {
@@ -356,7 +421,8 @@ export function SharedSequenceReadViewer({
               columnToBio: scene.axis.columnToBio,
             }
           : undefined,
-      showReverseComplement: !hideReverseComplement && !coordinateSpace && !comparison,
+      showReverseComplement:
+        !hideReverseComplement && (!coordinateSpace || !!readView) && !comparison,
       alignedQuery,
       referenceRow: fileAlignment ? 'forward' : 'secondary',
       nucleotideChanges: (nativeComparison ?? fileAlignment)?.nucleotideChanges,
@@ -385,6 +451,7 @@ export function SharedSequenceReadViewer({
     cdsLayout,
     cdsModel,
     hideReverseComplement,
+    readView,
     comparisonColors,
   ]);
   const annotationChangeDecorations = useMemo(() => {
@@ -693,6 +760,16 @@ export function SharedSequenceReadViewer({
     return () => observer.disconnect();
   }, []);
 
+  const currentReferenceId = readView?.referenceId ?? sequence.id;
+  const projectedFrame = useMemo(
+    () =>
+      alignmentFrame(
+        currentReferenceId,
+        readView?.axisRevision ?? sha256Hex(coordinateSpace?.gappedSequence ?? sequence.sequence)
+      ),
+    [currentReferenceId, readView?.axisRevision, coordinateSpace?.gappedSequence, sequence.sequence]
+  );
+  const signals = useAlignmentSignals(readView?.saved?.document, presentedStack, sequence.sequence, scene?.axis, projectedFrame.axisRevision, size.width);
   useLayoutEffect(() => {
     if (!scene) return;
     const map = mapRef.current;
@@ -704,10 +781,13 @@ export function SharedSequenceReadViewer({
       length: scene.axis.length,
       cytobands: [],
     });
-    try {
-      renderer.registerTrack(new PixiSequenceReadTrackRenderer());
-    } catch (error) {
-      if (!String(error).includes('already registered')) throw error;
+    const renderers = [new PixiSequenceReadTrackRenderer(SEQUENCE_READ_TRACK_TYPE, readView ? 'gutter' : undefined), new PixiSequenceReadTrackRenderer('chromatogram', readView ? 'gutter' : undefined), groupHeader, new PixiQuantitativeTrackRenderer({type:'quantitative'})];
+    for (const provider of renderers) {
+      try {
+        renderer.registerTrack(provider);
+      } catch (error) {
+        if (!String(error).includes('already registered')) throw error;
+      }
     }
     renderer.setTrackHitHandler((hit) => {
       if (hit.kind !== 'select-bp-range') return;
@@ -717,20 +797,83 @@ export function SharedSequenceReadViewer({
     const lanes = scene.lanes.filter(
       (lane) => !(lane.kind === 'alignment' && sequencePresentation?.alignedQuery)
     );
-    const instances: Track[] = lanes.map((lane, order) => ({
-      id: lane.id,
-      type: SEQUENCE_READ_TRACK_TYPE,
-      order,
-      visible: true,
-      assemblyId: sequence.id,
-      label: lane.label,
-      zone: 'below-legacy',
-      sizing: { kind: 'fixed', pixels: lane.kind === 'sanger' ? 138 : 42 },
+    const orderById=new Map(presentedStack?.map((t,i)=>[t.id,i]));
+    const savedById=new Map(presentedStack?.map(t=>[t.id,t]));
+    const rows = lanes.flatMap((lane, order) => {
+      const saved = savedById.get(lane.id);
+      const sourceId = saved && 'sourceId' in saved ? saved.sourceId : lane.id;
+      const common = { id: lane.id, label: lane.label, sourceId, visible: true };
+      let instance: TrackInstance;
+      if (saved?.kind === 'sanger' && lane.kind === 'sanger') instance = saved;
+      else if (lane.kind === 'sanger') {
+        instance = lane.gapped
+          ? {
+              ...common,
+              kind: 'sanger',
+              projection: 'alignment-columns',
+              binding: bindTrackSource('sanger-trace', projectedFrame),
+            }
+          : lane.id === 'sanger-direct-' + sequence.id
+            ? {
+                ...common,
+                kind: 'sanger',
+                projection: 'read-bases',
+                binding: bindTrackSource('sanger-trace', readFrame(currentReferenceId, sourceId)),
+              }
+            : {
+                ...common,
+                kind: 'sanger',
+                projection: 'reference-bases',
+                binding: bindTrackSource('sanger-trace', referenceFrame(currentReferenceId)),
+              };
+      } else if (saved?.kind === 'consensus' || saved?.kind === 'alignment-row') instance = saved;
+      else
+        instance = {
+          ...common,
+          kind: 'alignment-row',
+          binding: bindTrackSource('aligned-read', projectedFrame),
+        };
+      const frame =
+        lane.kind === 'alignment' || lane.gapped
+          ? projectedFrame
+          : (lane.nativeReadId ?? lane.id) === 'sanger-direct-' + sequence.id
+            ? readFrame(currentReferenceId, sourceId)
+            : referenceFrame(currentReferenceId);
+      if (!equalTrackFrames(instance.binding.frame, frame)) return [];
+      const track = renderTrackInstance(instance, {
+        assemblyId: sequence.id,
+        referenceId: currentReferenceId,
+        order: orderById.get(lane.id) ?? order,
+        zone: 'below-legacy',
+        sizing: { kind: 'fixed', pixels: saved?.heightPx ?? (lane.kind === 'sanger' ? 138 : 42) },
+      });
+      return [{ track, instance, lane, frame }];
+    });
+    const renderedIds=new Set(rows.map(({track})=>track.id));
+    const headers=presentedStack?.flatMap((instance,order)=>{
+      if(instance.kind!=='group' || (instance.groupType==='sample' && renderedIds.has(instance.consensusTrackId))) return [];
+      return [renderTrackInstance(instance,{assemblyId:sequence.id,order,sizing:{kind:'fixed',pixels:28}})];
+    }) ?? [];
+    const signalRows = signals.binding.lanes.map(({entry,instance})=>renderTrackInstance(instance,{
+      assemblyId:sequence.id, referenceId:currentReferenceId,order:orderById.get(instance.id)??0,
+      sizing:{kind:'fixed',pixels:instance.heightPx??entry.trackPx},quantitativeSourceSummary:entry.source.quantitativeSummary
     }));
-    renderer.setTrackInstances(instances);
-    for (const lane of lanes) renderer.setTrackData(lane.id, lane);
+    renderer.setTrackInstances([...headers,...signalRows,...rows.map((row) => row.track)].sort((a,b)=>a.order-b.order));
+    for (const {instance} of signals.binding.lanes)
+      publishTrackInstanceData(renderer, instance,{records:signals.data?.get(instance.id)??[]},projectedFrame);
+    for (const { instance, lane, frame } of rows) {
+      if (instance.kind === 'sanger' && lane.kind === 'sanger')
+        publishTrackInstanceData(renderer, instance, lane, frame);
+      else if (
+        (instance.kind === 'alignment-row' || instance.kind === 'consensus') &&
+        lane.kind === 'alignment' &&
+        frame.kind === 'alignment-columns'
+      )
+        publishTrackInstanceData(renderer, instance, lane, frame);
+    }
     const direct = lanes.find(
-      (lane) => lane.kind === 'sanger' && lane.id === `sanger-direct-${sequence.id}`
+      (lane) =>
+        lane.kind === 'sanger' && (lane.nativeReadId ?? lane.id) === `sanger-direct-${sequence.id}`
     );
     const paint =
       direct?.kind === 'sanger'
@@ -761,6 +904,11 @@ export function SharedSequenceReadViewer({
     sequencePresentation,
     sequence,
     sangerReadBinding,
+    presentedStack,
+    !!readView,
+    currentReferenceId,
+    projectedFrame,
+    signals.binding, signals.data,
   ]);
 
   useLayoutEffect(() => {
@@ -774,7 +922,13 @@ export function SharedSequenceReadViewer({
     );
     applyingZoomRef.current = true;
     try {
-      map.setViewport({ start: 0, end });
+      const savedCenter =
+        readView?.saved?.document.sequenceView?.presentation?.sequenceViewportCenterBp;
+      const start =
+        savedCenter == null
+          ? (readView?.saved?.document.viewport.start0 ?? 0)
+          : Math.max(0, savedCenter - end / 2);
+      map.setViewport({ start, end: start + end });
     } finally {
       applyingZoomRef.current = false;
     }
@@ -785,7 +939,7 @@ export function SharedSequenceReadViewer({
       width: size.width,
       genomeEpoch,
     };
-  }, [scene, sequence.id, genomeEpoch, size.width, size.height, zoomPercent]);
+  }, [scene, sequence.id, genomeEpoch, size.width, size.height, zoomPercent, readView?.saved]);
 
   useLayoutEffect(() => {
     if (!scene || genomeEpoch === 0 || initialViewportDocumentRef.current !== sequence.id) return;
@@ -981,6 +1135,7 @@ export function SharedSequenceReadViewer({
       viewportRange: Readonly<{ start: number; end: number }>
     ) => {
       if (!scene) return;
+      signals.setViewport(viewportRange.start, viewportRange.end);
       if (!applyingZoomRef.current && !positioningViewRef.current)
         observeViewport(reason === 'scroll' ? 'pan' : 'zoom');
       if (
@@ -1016,7 +1171,7 @@ export function SharedSequenceReadViewer({
       scene,
       sequence.id,
       genomeEpoch,
-      onViewportChange,
+      signals.setViewport, onViewportChange,
       onZoomChange,
       size.width,
       zoomPercent,
@@ -1024,6 +1179,24 @@ export function SharedSequenceReadViewer({
     ]
   );
 
+  const [editError, setEditError] = useState('');
+  const edit = (command: TrackInstanceCommand) => {
+    if (!readView) return;
+    setPreview(null);
+    setEditError('');
+    if (!readView.saved) {
+      try {
+        editUnsavedSequenceTrack(readView.tabId, readView.referenceId, readView.stack, command);
+      } catch (e) {
+        setEditError(e instanceof Error ? e.message : String(e));
+      }
+      return;
+    }
+    const saved=readView.saved;
+    void import('../sequence-track-view').then(({editSequenceTrackView})=>editSequenceTrackView(readView.tabId, saved, readView.stack, command)).catch((e) =>
+      setEditError(e instanceof Error ? e.message : String(e))
+    );
+  };
   return (
     <div
       data-testid="shared-sequence-read-viewer"
@@ -1097,57 +1270,67 @@ export function SharedSequenceReadViewer({
           </span>
         </div>
       )}
-      <div
-        ref={wrapperRef}
-        onPointerDownCapture={(event) => {
-          dismissColumnSelection();
-          if (!comparison) return;
-          const source = sourceForPointer(event);
-          const changedSource = source !== selectionSourceRef.current;
-          const columns = mapRef.current?.getSelection();
-          selectionSourceRef.current = source;
-          onSelectionSourceChange?.(source);
-          if (changedSource && event.button === 0) {
-            mapRef.current?.setSelection(null, null);
-            clearNativeSelection();
-          } else if (changedSource && columns) {
-            commitColumns({ start: columns[0], end: columns[1] });
-          }
-        }}
-        className="relative min-h-0 w-full flex-1 overflow-hidden"
-      >
-        {scene ? (
-          <IndexedGenomeTileNativeMap
-            ref={mapRef}
-            genome={scene.genome}
-            annotationChangeDecorations={annotationChangeDecorations}
-            sequencePresentation={sequencePresentation}
-            showResidueNumbers={showResidueNumbers}
-            hoveredCodon={externalHoveredCodon}
-            selectedCodons={externalSelectedCodons}
-            onCodonHover={handleCodonHover}
-            themeMode={darkMode ? 'dark' : 'light'}
-            width={size.width}
-            height={size.height}
-            selectedAnnotation={nativeSelectedAnnotation}
-            onSelectedAnnotationChange={commitNativeAnnotation}
-            onSelectionClear={clearNativeSelection}
-            onContextMenu={handleNativeContextMenu}
-            onSelectionChange={(start, end) => commitColumns({ start, end })}
-            onCameraChange={handleCameraChange}
-            onRendererReady={setRendererEpoch}
-            onRendererGenomeCommit={setGenomeEpoch}
-            style={{ width: '100%', height: '100%' }}
-          />
-        ) : (
-          <div
-            role="alert"
-            data-testid="shared-sequence-read-error"
-            className="p-3 text-sm text-danger"
-          >
-            {toUserMessage(error, 'sequence.failed')}
-          </div>
+      {(editError || signals.error || readView?.warning) && (
+        <div role="alert" className="text-danger">
+          {editError || signals.error || readView?.warning}
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1">
+        {readView && presentedStack && (
+          <SequenceReadTrackGutter stack={presentedStack} originalStack={readView.stack} mapRef={mapRef} rendererEpoch={rendererEpoch} onCommand={edit} onPreview={setPreview}/>
         )}
+        <div
+          ref={wrapperRef}
+          onPointerDownCapture={(event) => {
+            dismissColumnSelection();
+            if (!comparison) return;
+            const source = sourceForPointer(event);
+            const changedSource = source !== selectionSourceRef.current;
+            const columns = mapRef.current?.getSelection();
+            selectionSourceRef.current = source;
+            onSelectionSourceChange?.(source);
+            if (changedSource && event.button === 0) {
+              mapRef.current?.setSelection(null, null);
+              clearNativeSelection();
+            } else if (changedSource && columns) {
+              commitColumns({ start: columns[0], end: columns[1] });
+            }
+          }}
+          className="relative min-h-0 w-full flex-1 overflow-hidden"
+        >
+          {scene ? (
+            <IndexedGenomeTileNativeMap
+              ref={mapRef}
+              genome={scene.genome}
+              annotationChangeDecorations={annotationChangeDecorations}
+              sequencePresentation={sequencePresentation}
+              showResidueNumbers={showResidueNumbers}
+              hoveredCodon={externalHoveredCodon}
+              selectedCodons={externalSelectedCodons}
+              onCodonHover={handleCodonHover}
+              themeMode={darkMode ? 'dark' : 'light'}
+              width={size.width}
+              height={size.height}
+              selectedAnnotation={nativeSelectedAnnotation}
+              onSelectedAnnotationChange={commitNativeAnnotation}
+              onSelectionClear={clearNativeSelection}
+              onContextMenu={handleNativeContextMenu}
+              onSelectionChange={(start, end) => commitColumns({ start, end })}
+              onCameraChange={handleCameraChange}
+              onRendererReady={setRendererEpoch}
+              onRendererGenomeCommit={setGenomeEpoch}
+              style={{ width: '100%', height: '100%' }}
+            />
+          ) : (
+            <div
+              role="alert"
+              data-testid="shared-sequence-read-error"
+              className="p-3 text-sm text-danger"
+            >
+              {toUserMessage(error, 'sequence.failed')}
+            </div>
+          )}
+        </div>
       </div>
       {comparison && nativeComparison && (
         <SequenceComparisonKey

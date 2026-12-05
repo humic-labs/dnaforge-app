@@ -104,10 +104,7 @@ const FileIcon = ({ entry }: { entry: FileEntry }) => {
     <FileTypeIcon
       category={category}
       className="w-4 h-4 flex-shrink-0"
-      context={{
-        ...context,
-        ...(category === 'genome' ? { kind: 'track-view' } : {}),
-      }}
+      context={context}
     />
   );
 };
@@ -506,7 +503,7 @@ function FilesystemTreeItem({
           if (!dragToMoveEnabled) return;
           if (isRenaming || entry.isPending) return;
           if (e.button !== 0) return;
-          startFileDrag(entry.path, entry.name, e);
+          startFileDrag(entry.path, entry.name, e, entry.isDirectory);
         }}
         title={
           blockedReason ??

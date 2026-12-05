@@ -306,7 +306,7 @@ describe('getTabTypeForFile', () => {
 
 describe('getFileIconCategory  — file-tree icon resolver)', () => {
   it('uses the reference genome icon for a saved genome view', () => {
-    expect(getFileIconCategory('My locus.dnaforge-track-view.json')).toBe('genome');
+    expect(getFileIconCategory('My locus.dnaforge-track-view.json')).toBe('track-view');
   });
 
   it('classifies every supported coordinate format as a structure', () => {

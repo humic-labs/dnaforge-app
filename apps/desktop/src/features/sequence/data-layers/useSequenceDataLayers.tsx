@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { resolveGenomicMarkup } from '@waypoint/genome-data';
+import {
+  resolveGenomicMarkup,
+  bindTrackSource,
+  referenceFrame,
+  type TrackStack,
+  type TrackInstance,
+  type TrackInstanceCommand,
+} from '@waypoint/genome-data';
 import {
   PixiGenomicSignalTrackRenderer,
+  renderTrackInstance,
   type SupplementalLinearTrack,
 } from '@waypoint/genome-renderer';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
@@ -41,6 +49,7 @@ type Resource =
   | { kind: 'error'; key: string; message: string };
 
 export interface SequenceDataLayerTrackRow {
+  readonly trackId?: string;
   readonly id: string;
   readonly label: string;
   readonly visible: boolean;
@@ -211,6 +220,7 @@ export function useSavedSequenceDataLayers({
   project,
   fingerprints: targetFingerprints,
   pinnedRevisions,
+  trackView,
   selection,
   onSelectionChange,
   signalsSupported = true,
@@ -219,6 +229,11 @@ export function useSavedSequenceDataLayers({
   documentId?: string;
   project: string;
   fingerprints: SequenceDataLayerTargetFingerprints | null;
+  trackView?: {
+    stack: TrackStack;
+    referenceId: string;
+    edit: (command: TrackInstanceCommand) => void;
+  };
   pinnedRevisions?: Readonly<Record<string, string>>;
   selection?: SequenceDataLayerViewSelection;
   onSelectionChange: (selection: SequenceDataLayerViewSelection | null) => void;
@@ -297,14 +312,52 @@ export function useSavedSequenceDataLayers({
       ),
     [layers, presentations]
   );
-  const presentationFor = (layer: PublishedSequenceDataLayer) =>
-    validatedPresentations.get(layer.document.id) ?? layer.document.presentation;
+  const displayRows = useMemo(() => {
+    const bySource = new Map(layers.map((layer) => [layer.document.id, layer]));
+    const visible = new Map(visibleLayerIds.map((id, index) => [id, index]));
+    if (trackView)
+      return trackView.stack.flatMap((track, order) => {
+        if (track.kind !== 'measurement') return [];
+        const layer = bySource.get(track.sourceId);
+        return layer
+          ? [
+              {
+                layer,
+                track,
+                order,
+                presentation:
+                  track.measurement ??
+                  validatedPresentations.get(track.sourceId) ??
+                  layer.document.presentation,
+              },
+            ]
+          : [];
+      });
+    return layers.map((layer, index) => {
+      const id = layer.document.id;
+      const frame = referenceFrame(layer.document.dataset.reference.id);
+      const track: Extract<TrackInstance, { kind: 'measurement' }> = {
+        kind: 'measurement',
+        id: `sequence-data-${id}`,
+        sourceId: id,
+        label: layer.document.label,
+        visible: visible.has(id),
+        binding: bindTrackSource('base-measurements', frame),
+      };
+      return {
+        layer,
+        track,
+        order: 999 + (visible.get(id) ?? index),
+        presentation: validatedPresentations.get(id) ?? layer.document.presentation,
+      };
+    });
+  }, [layers, trackView?.stack, validatedPresentations, visibleLayerIds]);
   const resolvedLayers = useMemo(() => {
     if (!enabled || !documentId) return [];
-    return visibleLayerIds.flatMap((id) => {
-      const layer = layers.find((candidate) => candidate.document.id === id);
+    return displayRows.flatMap(({ layer, track, order, presentation }) => {
       if (
-        !layer ||
+        !track.visible ||
+        !layer.document.dataset.samples.some((sample) => sample.id === presentation.sampleId) ||
         sequenceDataLayerRenderAvailability(
           layer,
           documentId,
@@ -314,10 +367,11 @@ export function useSavedSequenceDataLayers({
       )
         return [];
       const document = layer.document;
-      const presentation = validatedPresentations.get(id) ?? document.presentation;
       return [
         {
           layer,
+          track,
+          order,
           presentation,
           resolved: resolveGenomicMarkup({
             dataset: document.dataset,
@@ -335,35 +389,27 @@ export function useSavedSequenceDataLayers({
         },
       ];
     });
-  }, [
-    visibleLayerIds,
-    layers,
-    validatedPresentations,
-    fingerprints,
-    pinnedRevisions,
-    documentId,
-    enabled,
-  ]);
+  }, [displayRows, fingerprints, pinnedRevisions, documentId, enabled]);
   const tracks = useMemo<readonly SupplementalLinearTrack[]>(
     () =>
       signalsSupported && resolvedLayers.length > 0
-        ? resolvedLayers.flatMap(({ layer, presentation, resolved }, index) =>
+        ? resolvedLayers.flatMap(({ track, order, presentation, resolved }) =>
             presentation.signalVisible
               ? [
                   {
-                    track: {
-                      id: `sequence-data-${layer.document.id}`,
-                      type: renderer.type,
-                      order: 999 + index,
-                      visible: true,
+                    kind: 'measurement' as const,
+                    instance: track,
+                    frame: referenceFrame(trackView?.referenceId ?? resolved.reference.id),
+                    track: renderTrackInstance(track, {
                       assemblyId: resolved.reference.id,
-                      label: layer.document.label,
-                      zone: 'below-legacy' as const,
+                      referenceId: trackView?.referenceId ?? resolved.reference.id,
+                      order,
+                      zone: 'below-legacy',
                       sizing: {
-                        kind: 'fixed' as const,
-                        pixels: renderer.getTrackHeight(resolved),
+                        kind: 'fixed',
+                        pixels: track.heightPx ?? renderer.getTrackHeight(resolved),
                       },
-                    },
+                    }),
                     renderer,
                     data: resolved,
                   },
@@ -371,7 +417,7 @@ export function useSavedSequenceDataLayers({
               : []
           )
         : EMPTY_TRACKS,
-    [resolvedLayers, signalsSupported, renderer]
+    [resolvedLayers, signalsSupported, renderer, trackView?.referenceId]
   );
   const annotationBindings = useMemo(() => {
     let colors: Map<string, string> | undefined;
@@ -420,21 +466,26 @@ export function useSavedSequenceDataLayers({
     [currentSelection, visibleLayerIds, layers, onSelectionChange, presentations, project]
   );
   const trackControls: SequenceDataLayerTrackControls = {
-    rows: layers.map((layer) => ({
-      id: layer.document.id,
-      label: layer.document.label,
-      visible: visibleLayerIds.includes(layer.document.id),
+    rows: displayRows.map(({ layer, track, presentation }) => ({
+      id: trackView ? track.id : layer.document.id,
+      trackId: track.id,
+      label: track.label,
+      visible: track.visible,
       samples: layer.document.dataset.samples.map(({ id, label }) => ({ id, label })),
-      presentation: presentationFor(layer),
+      presentation,
       annotationColorsSupported: layer.document.mapping.kind === 'annotation',
-      unavailable: documentId
-        ? sequenceDataLayerRenderAvailability(
-            layer,
-            documentId,
-            fingerprints,
-            pinnedRevisions?.[layer.document.id]
-          )
-        : null,
+      unavailable: !layer.document.dataset.samples.some(
+        (sample) => sample.id === presentation.sampleId
+      )
+        ? 'The saved sample is unavailable in this measurement source.'
+        : documentId
+          ? sequenceDataLayerRenderAvailability(
+              layer,
+              documentId,
+              fingerprints,
+              pinnedRevisions?.[layer.document.id]
+            )
+          : null,
     })),
     errors: [
       ...(enabled && resource.kind === 'error' && resource.key === resourceKey
@@ -442,8 +493,18 @@ export function useSavedSequenceDataLayers({
         : []),
       ...(loaded?.errors.map((error) => error.message) ?? []),
     ],
-    onVisibilityChange,
-    onPresentationChange,
+    onVisibilityChange: trackView
+      ? (id, visible) => trackView.edit({ type: 'visibility', id, visible })
+      : onVisibilityChange,
+    onPresentationChange: trackView
+      ? (id, measurement) => {
+          const row = displayRows.find((row) => row.track.id === id);
+          if (
+            row?.layer.document.dataset.samples.some((sample) => sample.id === measurement.sampleId)
+          )
+            trackView.edit({ type: 'presentation', id, patch: { measurement } });
+        }
+      : onPresentationChange,
   };
   return {
     loadedLayers: loaded?.layers ?? null,

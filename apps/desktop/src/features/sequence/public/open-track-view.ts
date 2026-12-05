@@ -1,1 +1,1 @@
-export { openTrackView } from '../open-track-view';
+export { beginTrackViewNavigation, openTrackView } from '../open-track-view';

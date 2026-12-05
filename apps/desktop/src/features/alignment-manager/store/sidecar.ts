@@ -1,3 +1,4 @@
+import { readAlignmentSample } from '../../../shared/alignment-sample';
 import type {
   ReferenceVerificationState,
   VerificationSession,
@@ -10,6 +11,7 @@ import type {
   SessionMode,
   SessionAlignmentOperation,
 } from '../types';
+import { resolveSessionViewPreferences } from '../utils/helpers';
 import { getAlignmentEvidence } from '../utils/mutation-computation';
 
 export const SIDECAR_VERSION = '3.0' as const;
@@ -43,6 +45,7 @@ interface SidecarSession {
 }
 
 interface SidecarTrack {
+  sample?: VerificationTrack['sample'];
   id: string;
   queryPath: string;
   queryFingerprint?: string;
@@ -66,15 +69,17 @@ export function getAlignmentSidecarPath(referencePath: string): string {
 export function stateToSidecar(
   referenceName: string,
   refState: ReferenceVerificationState,
-  viewPreferences: Record<string, SessionViewPreferences>,
+  viewPreferences: Record<string, Partial<SessionViewPreferences>>,
   referenceChecksum: string
 ): AlignmentSidecar {
   const prefix = `${refState.documentId}::`;
 
+  const sessions = new Map(refState.sessions.map((session) => [session.id, session]));
   const relevantPrefs: Record<string, SessionViewPreferences> = {};
   for (const [key, prefs] of Object.entries(viewPreferences)) {
     if (key.startsWith(prefix)) {
-      relevantPrefs[key.slice(prefix.length)] = prefs;
+      const sessionId = key.slice(prefix.length);
+      relevantPrefs[sessionId] = resolveSessionViewPreferences(sessions.get(sessionId), prefs);
     }
   }
 
@@ -114,6 +119,7 @@ function trackToSidecar(track: VerificationTrack): SidecarTrack {
     queryPath: track.queryPath,
     queryFingerprint: track.queryFingerprint,
     label: track.label,
+    ...(track.sample ? { sample: track.sample } : {}),
     alignment: track.alignment,
     mutations: track.mutations,
     structuralAnalysis: track.structuralAnalysis,
@@ -143,10 +149,15 @@ export function sidecarToState(
     queryPath: t.queryPath,
     queryFingerprint: t.queryFingerprint,
     label: t.label,
+    ...(t.sample ? { sample: readAlignmentSample(t.sample) } : {}),
     alignment: t.alignment,
     mutations: t.mutations,
     structuralAnalysis: t.structuralAnalysis,
-    status: getAlignmentEvidence(t.alignment.alignedReference, t.alignment.alignedQuery).complete
+    status: getAlignmentEvidence(
+      t.alignment.alignedReference,
+      t.alignment.alignedQuery,
+      t.alignment.referenceLength
+    ).complete
       ? t.status
       : 'incomplete',
     userStatus: t.userStatus,

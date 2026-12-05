@@ -12,6 +12,8 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
+import { TrackViewLibrary } from './track-view-library';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineScientificFile } from '@waypoint/scientific-objects';
@@ -24,13 +26,17 @@ import {
 } from '@waypoint/workspace-revisions';
 import { serializeSequencePackageDocument } from '../db/sequence-package';
 import { serializeTableSnapshot } from '../shared/table-package';
-import { trackViewFixture } from '../shared/track-view-fixture';
+import {
+  preparedTrackViewFixture as trackViewFixture,
+  bindFixtureReference,
+} from '../test/fixtures/prepared-track-view';
+import { getSavedTrackViewState } from '../shared/track-view';
+
 import {
   flatDocuments,
   genbank,
   primer,
   recordFixture,
-  referenceId,
   writeJson,
   writeNotebookDocumentFixture,
   writeSequenceDocumentFixture,
@@ -38,7 +44,7 @@ import {
 } from './__tests__/portable-document-fixtures';
 import { createTestDb } from './__tests__/test-db';
 import { createDocumentOpenSource } from './document-open-source';
-import { listTrackViewReferences } from './features/reference-assets';
+import { bindPreparedTrackViewReference } from './features/reference-assets';
 import { registerLimsEntityInDb, repairLimsEntityProjectionFromAuditInDb } from './lims';
 import { inspectPortableDocument, type PortableDocumentKind } from './portable-document-open-check';
 import { ensureSchema } from './schema';
@@ -48,7 +54,7 @@ import { newScientificSequencePackagePublication } from './scientific-sequence-p
 import { legacySequenceMetadataTransactionPath } from './sequence-package-legacy-metadata-journal';
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir(), getVersion: () => 'test' } }));
-vi.mock('./features/reference-assets', () => ({ listTrackViewReferences: vi.fn() }));
+vi.mock('./features/reference-assets', () => ({ bindPreparedTrackViewReference: vi.fn() }));
 
 let db: ReturnType<typeof createTestDb>;
 let root: string;
@@ -63,16 +69,13 @@ beforeEach(async () => {
       .prepare('INSERT INTO workspaces (name,path,created_at,last_opened_at) VALUES (?, ?, 1, 1)')
       .run('Fixture', root).lastInsertRowid
   );
-  vi.mocked(listTrackViewReferences).mockResolvedValue([
-    {
-      id: referenceId,
-      assetCacheKey: referenceId,
-      name: 'Synthetic reference',
-      organism: '',
-      description: '',
-      members: [{ chrom: 'pUC19', lengthBp: 2686 }],
-    },
-  ]);
+  vi.mocked(bindPreparedTrackViewReference).mockImplementation(async (reference) => {
+    const { binding, entry } = bindFixtureReference(reference);
+    return {
+      binding,
+      entry: { ...entry, assetCacheKey: 'test', name: 'Fixture', organism: '', description: '' },
+    };
+  });
 });
 
 afterEach(async () => {
@@ -522,12 +525,16 @@ it('rejects legacy draft recovery when the exact file is catalogued under a diff
 
 it('distinguishes an unavailable required reference from a failed reference service', async () => {
   const path = await writeJson(join(root, 'Example.dnaforge-track-view.json'), trackViewFixture());
-  vi.mocked(listTrackViewReferences).mockResolvedValue([]);
+  vi.mocked(bindPreparedTrackViewReference).mockRejectedValue(
+    new Error('Missing installed revision.')
+  );
   await expect(inspect('track-view', path)).rejects.toMatchObject({
     code: 'missing-asset',
     recognized: true,
   });
-  vi.mocked(listTrackViewReferences).mockRejectedValue(new Error('fixture runtime failure'));
+  vi.mocked(bindPreparedTrackViewReference).mockRejectedValue(
+    Object.assign(new Error('fixture runtime failure'), { code: 'REFERENCE_SERVICE_UNAVAILABLE' })
+  );
   await expect(inspect('track-view', path)).rejects.toMatchObject({
     code: 'runtime',
     recognized: true,
@@ -536,20 +543,110 @@ it('distinguishes an unavailable required reference from a failed reference serv
 
 it('requires the saved reference rather than a replacement with the same identifier', async () => {
   const path = await writeJson(join(root, 'Example.dnaforge-track-view.json'), trackViewFixture());
-  vi.mocked(listTrackViewReferences).mockResolvedValue([
-    {
-      id: referenceId,
-      assetCacheKey: referenceId,
+  const fixture = trackViewFixture();
+  const { binding, entry } = bindFixtureReference(fixture.reference);
+  vi.mocked(bindPreparedTrackViewReference).mockResolvedValue({
+    binding,
+    entry: {
+      ...entry,
+      assetCacheKey: 'test',
       name: 'Changed reference',
       organism: '',
       description: '',
       members: [{ chrom: 'pUC19', lengthBp: 12 }],
     },
-  ]);
+  });
   await expect(inspect('track-view', path)).rejects.toMatchObject({
     code: 'missing-asset',
     recognized: true,
   });
+});
+
+it('inspects a v5 prepared view with its exact binding and no publication', async () => {
+  const fixture = trackViewFixture();
+  const binding = bindFixtureReference(fixture.reference).binding;
+  const document = {
+    ...fixture,
+    schema: 'dnaforge.track-view.v5',
+    referenceBinding: binding,
+    state: getSavedTrackViewState(fixture),
+  };
+  const path = await writeJson(join(root, 'saved.dnaforge-track-view.json'), document);
+  const before = await readFile(path);
+  await inspect('track-view', path);
+  expect(bindPreparedTrackViewReference).toHaveBeenCalledWith(fixture.reference, binding, {
+    inspectOnly: true,
+  });
+  expect(await readFile(path)).toEqual(before);
+  expect(await readdir(root)).toEqual(['saved.dnaforge-track-view.json']);
+});
+
+it('checks a transported reference without creating a working file or a retained source revision', async () => {
+  const name = 'snapshot.fa';
+  const path = join(root, 'snapshot.dnaforge-track-view.json');
+  const sourcePath = join(root, name);
+  const bytes = '>snapshot\nGACTGAATCT\n';
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  await writeFile(sourcePath, bytes);
+  const profile = new TrackViewLibrary(join(root, 'author', 'Track views'), { db: () => db });
+  const base = trackViewFixture();
+  const id = 'sequence-fixture';
+  db.prepare(
+    "INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES(?,'sequence',?,?,'file','active',?,1,1)"
+  ).run(id, name, sourcePath, workspaceId);
+  db.prepare(
+    "INSERT INTO catalog_entity_files(id,entity_id,workspace_id,path,relative_path,file_kind,created_at,updated_at) VALUES(?,?,?,?,?,'sequence',1,1)"
+  ).run('reference-file', id, workspaceId, sourcePath, name);
+  const document = {
+    ...base,
+    viewport: { start0: 0, end0: 10 },
+    reference: {
+      assemblyId: id,
+      name,
+      chromosomes: [{ chrom: 'snapshot', length: 10 }],
+      sourceFingerprint: null,
+      bundleFingerprint: null,
+      inventoryFingerprint: null,
+    },
+    sequenceView: {
+      reference: { kind: 'catalog-sequence', entityId: id },
+      attachments: [],
+      layout: { version: 1, tracks: {}, rows: [] },
+    },
+  };
+  const original = await profile.save({
+    document,
+    referenceProof: { sourcePath, sha256 },
+    expectedRevision: null,
+    destination: { path, workspaceRoot: root },
+  });
+  expect(original.document.referenceBinding?.kind).toBe('project-file');
+  await rm(sourcePath);
+  await rm(join(root, 'author'), { recursive: true });
+  const fresh = createTestDb();
+  try {
+    ensureSchema(fresh, ':memory:');
+    fresh
+      .prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(6,'Imported',?,1)")
+      .run(root);
+    const before = fresh.prepare('SELECT total_changes()').pluck().get();
+    const capture = createDocumentOpenSource(fresh, root, path, root, root);
+    await inspectPortableDocument('track-view', capture.forPath(path));
+    await capture.verifyCurrent();
+    const asset = capture.paths().find((candidate) => candidate.endsWith('/reference.fa'));
+    expect(asset).toBeDefined();
+    expect(await readFile(asset!, 'utf8')).toBe(bytes);
+    expect(fresh.prepare('SELECT total_changes()').pluck().get()).toBe(before);
+    await expect(readFile(sourcePath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    await rm(asset!);
+    await expect(capture.verifyCurrent()).rejects.toMatchObject({ code: 'changed' });
+    const reopened = createDocumentOpenSource(fresh, root, path, root, root);
+    await expect(
+      inspectPortableDocument('track-view', reopened.forPath(path))
+    ).rejects.toMatchObject({ code: 'missing-asset' });
+  } finally {
+    fresh.close();
+  }
 });
 
 it('follows the normal track view reader policy for a symlink inside the project', async () => {

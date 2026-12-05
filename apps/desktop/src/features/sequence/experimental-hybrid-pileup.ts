@@ -1,7 +1,6 @@
 import {
   createIndexedBbiTrackId,
   requireGenomicViewBinding,
-  type CoverageSignal,
   type PileupHistogramLoadingAnimation,
   type PileupReferenceInterval,
   type PileupTrackData,
@@ -16,7 +15,6 @@ import {
   type IndexedGenomeSignalReadPileupViewState,
 } from '../../shared/indexed-genome';
 
-const MAX_HYBRID_COVERAGE_BINS = 32_768;
 export const EXPERIMENTAL_HYBRID_MORPH_DURATION_MS = 160;
 const EXPERIMENTAL_HYBRID_LOADING_ANIMATION_STORAGE_KEY =
   'dna1342.experimentalHybridLoadingAnimation.v1';
@@ -63,6 +61,8 @@ export interface ExperimentalHybridPileupDefinition {
   readonly alignmentTrackId: string;
   readonly quantitativeTrackId: string;
   readonly coverageCutoffDepth: number;
+  readonly signalPresentation?: ActiveStressDataset['quantitativePresentation'];
+  readonly signalSummary?: ActiveStressDataset['quantitativeSourceSummary'];
   readonly loadingAnimation: PileupHistogramLoadingAnimation;
 }
 
@@ -398,79 +398,13 @@ export function deriveExperimentalHybridPileupLanes(
   return derived;
 }
 
-export function buildHybridPileupCoverage(
-  sourceRecords: ReadonlyArray<QuantitativeBin>,
-  sourceRevision: string
-): CoverageSignal | undefined {
-  const records = sourceRecords
-    .filter(
-      (record) =>
-        Number.isFinite(record.start) &&
-        Number.isFinite(record.end) &&
-        Number.isFinite(record.value) &&
-        record.end > record.start
-    )
-    .sort((left, right) => left.start - right.start || left.end - right.end);
-  if (records.length === 0) return undefined;
-  const sourceStart = records[0]!.start;
-  const sourceEnd = records.reduce((end, record) => Math.max(end, record.end), sourceStart);
-  const sourceSpan = sourceEnd - sourceStart;
-  if (!(sourceSpan > 0)) return undefined;
-  const smallestRecordSpan = records.reduce(
-    (smallest, record) => Math.min(smallest, record.end - record.start),
-    Number.POSITIVE_INFINITY
-  );
-  const binSize = Math.max(
-    1,
-    Math.ceil(smallestRecordSpan),
-    Math.ceil(sourceSpan / MAX_HYBRID_COVERAGE_BINS)
-  );
-  const startBp = Math.floor(sourceStart / binSize) * binSize;
-  const endBp = Math.ceil(sourceEnd / binSize) * binSize;
-  const binCount = Math.max(1, Math.ceil((endBp - startBp) / binSize));
-  const weightedValues = new Float64Array(binCount);
-  const weights = new Float64Array(binCount);
-  for (const record of records) {
-    const first = Math.max(0, Math.floor((record.start - startBp) / binSize));
-    const last = Math.min(binCount, Math.ceil((record.end - startBp) / binSize));
-    for (let index = first; index < last; index += 1) {
-      const binStart = startBp + index * binSize;
-      const overlap = Math.max(
-        0,
-        Math.min(record.end, binStart + binSize) - Math.max(record.start, binStart)
-      );
-      if (overlap <= 0) continue;
-      weightedValues[index] += record.value * overlap;
-      weights[index] += overlap;
-    }
-  }
-  const bins = new Array<number>(binCount);
-  let maxDepth = 0;
-  for (let index = 0; index < binCount; index += 1) {
-    const value = weights[index]! > 0 ? weightedValues[index]! / weights[index]! : 0;
-    bins[index] = value;
-    if (value > maxDepth) maxDepth = value;
-  }
-  const sourceTrackId = sourceRevision.split(':', 1)[0] ?? sourceRevision;
-  return {
-    coverageRevision: `hybrid-bigwig:${sourceRevision}`,
-    startBp,
-    bins,
-    binSize,
-    maxDepth,
-    provenance: {
-      exact: true,
-      method: 'bigwig-pileup-height-map',
-      source: sourceTrackId,
-      sourceBinSize: binSize,
-    },
-  };
-}
-
 export class ExperimentalHybridPileupPublisher {
   private definitions: ReadonlyArray<ExperimentalHybridPileupDefinition>;
   private readonly target: ExperimentalHybridPileupTarget;
-  private readonly quantitativeByTrackId = new Map<string, CoverageSignal | undefined>();
+  private readonly quantitativeByTrackId = new Map<
+    string,
+    NonNullable<PileupTrackData['quantitativeSignal']>
+  >();
   private readonly histogramPendingByTrackId = new Map<
     string,
     ReadonlyArray<PileupReferenceInterval>
@@ -496,10 +430,7 @@ export class ExperimentalHybridPileupPublisher {
     revision: string
   ): void {
     this.histogramPendingByTrackId.set(trackId, []);
-    this.quantitativeByTrackId.set(
-      trackId,
-      buildHybridPileupCoverage(records, `${trackId}:${revision}`)
-    );
+    this.quantitativeByTrackId.set(trackId, { sourceId: trackId, revision, records });
     this.publishForQuantitativeTrack(trackId);
   }
 
@@ -547,14 +478,22 @@ export class ExperimentalHybridPileupPublisher {
     const renderer = this.target.getRenderer();
     if (!renderer?.hasTrackInstance(definition.trackId)) return;
     const alignment = this.alignmentByTrackId.get(definition.alignmentTrackId);
-    const coverage = this.quantitativeByTrackId.get(definition.quantitativeTrackId);
+    const signal = this.quantitativeByTrackId.get(definition.quantitativeTrackId);
     const readsLoading =
       alignment == null ||
       alignment.referenceIntervals?.some((interval) => interval.state === 'pending') === true;
     renderer.setTrackData(definition.trackId, {
       dataAuthority: 'static',
       records: alignment?.records ?? [],
-      ...(coverage ? { coverage } : {}),
+      ...(signal
+        ? {
+            quantitativeSignal: {
+              ...signal,
+              presentation: definition.signalPresentation,
+              summary: definition.signalSummary,
+            },
+          }
+        : {}),
       ...(alignment?.alternateColumns ? { alternateColumns: alignment.alternateColumns } : {}),
       ...(alignment?.readSource ? { readSource: alignment.readSource } : {}),
       ...(alignment?.referenceIntervals

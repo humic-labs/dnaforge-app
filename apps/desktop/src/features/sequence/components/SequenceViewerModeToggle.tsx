@@ -33,11 +33,11 @@ function WrapIcon() {
   );
 }
 
-function TracksIcon() {
+export function TracksIcon({ size = 11 }: { size?: number }) {
   return (
     <svg
-      width="11"
-      height="11"
+      width={size}
+      height={size}
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"

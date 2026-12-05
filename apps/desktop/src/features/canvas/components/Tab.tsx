@@ -113,7 +113,7 @@ export function getTabIconForTab(
       ...tab.iconContext,
       kind: 'molecular-document',
     });
-  if (tab.type === 'sequence' && tab.isIndexedSequence) {
+  if (tab.type === 'sequence' && tab.isIndexedSequence && tab.iconContext?.kind !== 'track-view') {
     return iconForEntityKind('genome', className, tab.iconContext);
   }
   return getTabIcon(tab.type, className, tab.iconContext);

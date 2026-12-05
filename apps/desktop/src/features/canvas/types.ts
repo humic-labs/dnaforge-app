@@ -44,6 +44,7 @@ export {
 export type { SequenceDataLayerViewSelection } from '../../shared/sequence-data-layer';
 
 export interface TabViewState {
+  hiddenAnnotationKeys?: string[];
   metadataEditRequestId?: string;
   entityDetailsOpen?: boolean;
   entityDetailsEntityId?: string;
@@ -99,6 +100,7 @@ export interface TabViewState {
 
   sequenceAnnotationColorMode?: string;
 
+  indexedCytobandVisible?: boolean;
   sequenceDataLayerSelection?: SequenceDataLayerViewSelection | null;
 
   scrollPosition?: number | null;
@@ -139,7 +141,20 @@ export type TabLoadStatus =
   | 'indexed'
   | 'indexed-error';
 
+export interface SavedViewsOrigin {
+  reference: SequenceDocumentRef;
+  referencePath: string;
+  referenceName: string;
+  length: number;
+  workspaceRoot?: string;
+  indexedViewer?: 'prepared-assembly' | 'project-file';
+}
+
 export interface Tab {
+  savedViewsOrigin?: SavedViewsOrigin;
+  indexedViewInstanceId?: string;
+  initialIndexedLayout?: { captureSession: string } | { sha256: string };
+  indexedReferenceRebind?: { savedReferenceId: string; admittedReferenceId: string };
   trackView?: SavedTrackView;
 
   openingTrackViewPath?: string;

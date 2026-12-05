@@ -1,3 +1,5 @@
+import { readCompressedGenBank } from './compressed-genbank-reader';
+import { sha256Hex } from './sha256-sync';
 import {
   decodeSequenceDocument,
   type AnnotatedSequence,
@@ -13,10 +15,18 @@ export function isBinarySequencePath(filePath: string): boolean {
 
 export function parseSequenceFileAsDocument(
   content: string | ArrayBuffer | Uint8Array,
-  filePath: string
+  filePath: string,
+  contentHash?: string
 ): SequenceDocument {
   return decodeSequenceDocument(content, {
     path: filePath,
+    contentHash:
+      contentHash ??
+      sha256Hex(
+        typeof content === 'string' || content instanceof Uint8Array
+          ? content
+          : new Uint8Array(content)
+      ),
     filename: filePath.split(/[\\/]/).pop() || filePath,
     ...(isCompressedGenBankPath(filePath) ? { format: 'genbank' as const } : {}),
   });
@@ -36,12 +46,29 @@ export function parseBinarySequenceFileAsAnnotated(
 
 export function parseTextSequenceFileAsAnnotated(
   content: string,
-  filePath: string
+  filePath: string,
+  contentHash?: string
 ): { sequence: AnnotatedSequence; format: SequenceFormat; document: SequenceDocument } {
-  const document = parseSequenceFileAsDocument(content, filePath);
+  const document = parseSequenceFileAsDocument(content, filePath, contentHash);
   return {
     sequence: document.sequence,
     format: document.format,
     document,
   };
+}
+
+export async function parseVerifiedSequenceBytes(
+  bytes: Uint8Array,
+  filePath: string,
+  expectedHash: string
+) {
+  const hash = sha256Hex(bytes);
+  if (hash !== expectedHash) throw new Error('Reference contents changed before parsing.');
+  const rawContent = isBinarySequencePath(filePath)
+    ? null
+    : isCompressedGenBankPath(filePath)
+      ? await readCompressedGenBank(bytes)
+      : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  const document = parseSequenceFileAsDocument(rawContent ?? bytes, filePath, hash);
+  return { sequence: document.sequence, format: document.format, rawContent };
 }

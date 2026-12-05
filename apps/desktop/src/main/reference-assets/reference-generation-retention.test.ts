@@ -1,7 +1,8 @@
 import { mkdtemp, mkdir, writeFile, stat, rm, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ReferenceAssetWriterBusyError } from './reference-asset-writer-lock';
 import { ReferenceGenerationRetention } from './reference-generation-retention';
 import { createReferenceGenerationId } from './reference-generation-ownership';
 import { parseReferenceAssetPublicationV1 } from '../../features/sequence/reference-asset-publication';
@@ -45,6 +46,89 @@ describe('superseded reference generations', () => {
     } finally {
       await retention.stop();
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps a saved generation after a cold restart and collects an unpinned sibling', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'saved-view-retention-'));
+    const family = join(root, 'grch38');
+    const options = {
+      cacheRoot: root,
+      publicationRoots: [root],
+      catalogIds: ['grch38'],
+      sessionPaths: () => [],
+    };
+    const first = new ReferenceGenerationRetention(options);
+    const second = new ReferenceGenerationRetention(options);
+    const retained = 'a'.repeat(64);
+    const expired = 'c'.repeat(64);
+    const generation = (id: string) => join(family, 'generations', id);
+    try {
+      await writeCurrent(root);
+      await mkdir(join(family, '.reference-version-history'), { recursive: true });
+      for (const id of [retained, expired]) {
+        await mkdir(generation(id), { recursive: true });
+        await writeFile(
+          join(family, '.reference-version-history', id + '.json'),
+          versionHistory(id)
+        );
+      }
+      await first.pinSavedView(generation(retained));
+      await first.stop();
+      await second.setRendererVersions(1, []);
+      await second.collect();
+      expect((await stat(generation(retained))).isDirectory()).toBe(true);
+      await expect(stat(generation(expired))).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(second.pinSavedView(generation(expired))).rejects.toThrow(/unavailable/);
+    } finally {
+      await first.stop();
+      await second.stop();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('waits for one new pin during a refresh and reopens the durable generation while the next refresh owns the lock', async () => {
+    const cacheRoot = await mkdtemp(join(tmpdir(), 'reference-retention-concurrent-'));
+    const root = join(cacheRoot, 'yeast', 'generations', 'prepared');
+    const release = vi.fn(async () => {});
+    const lease = {
+      assertOwned: async () => {},
+      commitPointer: async () => {},
+      acceptReconciledCommit: async () => {},
+      release,
+    };
+    const acquireWriterLease = vi.fn(async () => lease);
+    const options = {
+      cacheRoot,
+      publicationRoots: [cacheRoot],
+      catalogIds: ['yeast'],
+      sessionPaths: () => [],
+      acquireWriterLease,
+    };
+    try {
+      await mkdir(root, { recursive: true });
+      const first = new ReferenceGenerationRetention(options);
+      acquireWriterLease.mockRejectedValueOnce(new ReferenceAssetWriterBusyError());
+      const expected = { catalogId: 'yeast', generationId: 'prepared' };
+      expect(await Promise.all([first.pinSavedView(root), first.pinSavedView(root)])).toEqual([
+        expected,
+        expected,
+      ]);
+      expect(acquireWriterLease).toHaveBeenCalledTimes(2);
+      expect(release).toHaveBeenCalledTimes(1);
+      acquireWriterLease.mockRejectedValue(new ReferenceAssetWriterBusyError());
+      const reopened = new ReferenceGenerationRetention(options);
+      expect(await reopened.pinSavedView(root)).toEqual(expected);
+      expect(acquireWriterLease).toHaveBeenCalledTimes(2);
+      const newRoot = join(cacheRoot, 'yeast', 'generations', 'later');
+      await mkdir(newRoot);
+      const lost = new Error('Native helper unavailable');
+      acquireWriterLease.mockRejectedValueOnce(lost);
+      await expect(reopened.pinSavedView(newRoot)).rejects.toBe(lost);
+      acquireWriterLease.mockResolvedValueOnce(lease);
+      expect(await reopened.pinSavedView(newRoot)).toEqual({ ...expected, generationId: 'later' });
+    } finally {
+      await rm(cacheRoot, { recursive: true, force: true });
     }
   });
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  measurementPresentationSchema as sequenceDataLayerPresentationSchema,
   prepareSequenceDataLayer,
   resolveGenomicMarkup,
   type GenomicMarkupDataset,
@@ -11,7 +12,7 @@ import {
   type SequenceDataLayerTarget,
 } from '@waypoint/genome-data';
 import { canonicalJson } from './canonical-json';
-import { HEX_COLOR_PATTERN } from './published-schema-patterns';
+export { sequenceDataLayerPresentationSchema };
 
 export const SEQUENCE_DATA_LAYER_SCHEMA = 'dnaforge.sequence-data-layer.v1' as const;
 export const SEQUENCE_DATA_LAYERS_CHANGED = 'dnaforge:sequence-data-layers-changed' as const;
@@ -26,43 +27,6 @@ const annotationDigest = z
   .string()
   .regex(/^annotation-(?:mapping|document)-v1:sha256:[a-f0-9]{64}$/u);
 export const sequenceDataLayerIdSchema = z.string().regex(/^layer-[a-f0-9]{64}$/u);
-const hex = z.string().regex(HEX_COLOR_PATTERN);
-const finite = z.number().finite();
-const scaleSchema = z
-  .object({
-    kind: z.literal('continuous'),
-    domain: z.tuple([finite, finite]),
-    colors: z.array(hex).min(2).max(32),
-    missingColor: hex,
-    transform: z.enum(['linear', 'log10']),
-    quantization: z.number().int().min(1).max(256).optional(),
-  })
-  .strict()
-  .superRefine((scale, context) => {
-    if (
-      scale.domain[0] >= scale.domain[1] ||
-      (scale.transform === 'log10' && scale.domain[0] <= 0)
-    ) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Choose an increasing valid color domain.',
-      });
-    }
-  });
-const styleSchema = z
-  .object({
-    geometry: z.enum(['bars', 'band', 'points', 'arcs', 'matrix']),
-    colorScale: scaleSchema,
-  })
-  .strict();
-export const sequenceDataLayerPresentationSchema = z
-  .object({
-    sampleId: text,
-    style: styleSchema,
-    annotationColors: z.boolean(),
-    signalVisible: z.boolean(),
-  })
-  .strict();
 const mappingSchema = z.discriminatedUnion('kind', [
   z
     .object({

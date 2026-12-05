@@ -23,7 +23,7 @@ export type ScientificDocumentRouteSupport =
     };
 
 export type ScientificDocumentRevision =
-  | { readonly kind: 'local-file'; readonly contentSha256: string }
+  | { readonly kind: 'local-file'; readonly contentSha256: string; readonly sourceSha256?: string }
   | ScientificAcceptedDocumentRevision
   | {
       readonly kind: 'published-bundle';
@@ -123,6 +123,12 @@ export function validateScientificDocumentSnapshot(
   if (!SHA256.test(value.revision.contentSha256)) {
     throw new TypeError('Scientific document revision requires a lowercase SHA-256 digest.');
   }
+  if (
+    value.revision.kind === 'local-file' &&
+    value.revision.sourceSha256 !== undefined &&
+    !SHA256.test(value.revision.sourceSha256)
+  )
+    throw new TypeError('Scientific file source requires a lowercase SHA-256 digest.');
   if (value.revision.kind === 'accepted-object') {
     const revision = value.revision;
     if (

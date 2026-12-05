@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyTrackInstanceCommand as edit,
+  parseTrackStack,
+  type TrackStack,
+} from './track-instance';
+
+import { alignmentFrame, bindTrackSource, readFrame, referenceFrame } from './track-source-binding';
+const ref = referenceFrame('sequence:1');
+const axis = alignmentFrame(ref.referenceId, 'axis:1');
+const stack: TrackStack = [
+  {
+    kind: 'reference',
+    binding: bindTrackSource('reference-sequence', ref),
+    id: 'ref',
+    sourceId: 'sequence:1',
+    label: 'Reference',
+    visible: true,
+  },
+  {
+    kind: 'group',
+    id: 'sample',
+    groupType: 'sample',
+    consensusTrackId: 'head',
+    label: 'Clone',
+    visible: true,
+  },
+  {
+    kind: 'sanger',
+    id: 'f',
+    sourceId: 'read:1',
+    projection: 'alignment-columns',
+    binding: bindTrackSource('sanger-trace', axis),
+    groupId: 'sample',
+    label: 'Forward',
+    visible: true,
+  },
+  {
+    kind: 'consensus',
+    binding: bindTrackSource('sample-consensus', axis),
+    id: 'head',
+    sourceId: 'consensus:1',
+    groupId: 'sample',
+    label: 'Clone',
+    visible: true,
+  },
+  {
+    kind: 'sanger',
+    id: 'copy',
+    sourceId: 'read:1',
+    projection: 'read-bases',
+    binding: bindTrackSource('sanger-trace', readFrame(ref.referenceId, 'read:1')),
+    label: 'Raw',
+    visible: true,
+  },
+];
+const indexed: TrackStack = [
+  {
+    kind: 'quantitative',
+    binding: bindTrackSource('quantitative-signal', ref),
+    id: 'bw',
+    sourceId: 'data:1',
+    label: 'Signal',
+    visible: true,
+  },
+  {
+    kind: 'pileup',
+    binding: bindTrackSource('aligned-reads', ref),
+    id: 'bam',
+    sourceId: 'data:2',
+    label: 'Reads',
+    visible: true,
+  },
+  {
+    kind: 'signal-read-pileup',
+    binding: bindTrackSource('signal-and-reads', ref),
+    id: 'combined',
+    signalTrackId: 'bw',
+    readsTrackId: 'bam',
+    label: 'Combined',
+    visible: true,
+  },
+];
+
+describe('track instances', () => {
+  it('uses instance identity and an explicit group header when two views share one read', () => {
+    const parsed = parseTrackStack(JSON.parse(JSON.stringify(stack)));
+    const result = edit(parsed, { type: 'gain', id: 'f', gain: 4 });
+    expect(result[2]).toMatchObject({ id: 'f', gain: 4 });
+    expect(result[4]).not.toHaveProperty('gain');
+    expect(edit(result, { type: 'move', id: 'sample' }).map((t) => t.id)).toEqual([
+      'ref',
+      'copy',
+      'sample',
+      'f',
+      'head',
+    ]);
+    expect(() => edit(stack, { type: 'remove', id: 'head' })).toThrow();
+    expect(() => edit(stack, { type: 'move', id: 'f' })).toThrow();
+  });
+
+  it('rejects mixed payload and presentation kinds and orphaned source roles', () => {
+    expect(() => parseTrackStack([{ ...stack[2], quantitative: {} }])).toThrow();
+    expect(() => edit(indexed, { type: 'gain', id: 'bw', gain: 4 })).toThrow();
+    expect(() => edit(indexed, { type: 'remove', id: 'bw' })).toThrow();
+    expect(() => parseTrackStack([indexed[1], { ...indexed[2], signalTrackId: 'bam' }])).toThrow();
+    expect(
+      parseTrackStack([
+        indexed[1],
+        {
+          kind: 'signal-read-pileup',
+          binding: bindTrackSource('signal-and-reads', ref),
+          id: 'combined',
+          signalSourceId: 'ssh:bigwig',
+          readsTrackId: 'bam',
+          label: 'Combined',
+          visible: true,
+        },
+      ])
+    ).toHaveLength(2);
+  });
+
+  it('rejects incompatible coordinates, source roles, reference identities and stale alignment revisions', () => {
+    const [reference, group, read, consensus] = stack;
+    expect(() => parseTrackStack([...stack, indexed[0]])).toThrow(/projection/);
+    expect(() => edit(stack, { type: 'presentation', id: 'f', patch: { maxRows: 2 } })).toThrow();
+    for (const binding of [
+      bindTrackSource('aligned-read', axis),
+      bindTrackSource('sanger-trace', ref),
+      bindTrackSource('sanger-trace', alignmentFrame(ref.referenceId, 'axis:old')),
+      bindTrackSource('sanger-trace', alignmentFrame('other', axis.axisRevision)),
+    ])
+      expect(() => parseTrackStack([reference, group, { ...read, binding }, consensus])).toThrow();
+    expect(() =>
+      parseTrackStack([
+        {
+          ...stack[4],
+          binding: bindTrackSource('sanger-trace', readFrame(ref.referenceId, 'other-read')),
+        },
+      ])
+    ).toThrow();
+    // @ts-expect-error Quantitative bins can only use reference intervals.
+    const invalid = bindTrackSource('quantitative-signal', axis);
+    expect(() => parseTrackStack([{ ...indexed[0], binding: invalid }])).toThrow();
+  });
+
+  it('moves contiguous groups and forbids an unresolved or nested destination', () => {
+    const grouped = edit(stack, {
+      type: 'create-group',
+      id: 'g',
+      label: 'Chosen',
+      trackIds: ['copy'],
+    });
+    expect(grouped[grouped.length - 1]).toMatchObject({ id: 'copy', groupId: 'g' });
+    expect(() => edit(grouped, { type: 'move', id: 'sample', groupId: 'g' })).toThrow();
+    expect(edit(grouped, { type: 'ungroup', id: 'g' })).toEqual(stack);
+    expect(() => parseTrackStack([stack[1], stack[2], stack[4], stack[3]])).toThrow();
+  });
+});

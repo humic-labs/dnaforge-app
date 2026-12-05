@@ -17,6 +17,7 @@ import {
   type Chromosome,
   type PixiLinearRenderer,
   type SupplementalLinearTrack,
+  publishSupplementalTrackData,
   type Track,
 } from '@waypoint/genome-renderer';
 
@@ -221,7 +222,7 @@ export function useSequenceMapAnnotationCatalog(options: {
       if (instances.length > 0) wiredRenderers.add(renderer);
       else wiredRenderers.delete(renderer);
       for (const [trackId, data] of payloads) renderer.setTrackData(trackId, data);
-      for (const { track, data } of supplementalTracks) renderer.setTrackData(track.id, data);
+      for (const binding of supplementalTracks) publishSupplementalTrackData(renderer, binding);
       mapRef.current?.requestRender?.();
     };
 

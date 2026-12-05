@@ -32,14 +32,23 @@ export function useExperimentalHybridPileupStreaming(input: {
   readonly webglRef: { readonly current: IndexedGenomeTileNativeMapHandle | null };
   readonly activeStressDatasets: ReadonlyArray<ActiveStressDataset>;
 }): IndexedExperimentalHybridPileupController {
-  const definitions = useMemo(
-    () =>
-      input.activeStressDatasets.flatMap((dataset) => {
-        const definition = experimentalHybridDefinition(dataset);
-        return definition ? [definition] : [];
-      }),
-    [input.activeStressDatasets]
-  );
+  const definitions = useMemo(() => {
+    const sources = new Map(
+      input.activeStressDatasets.map((dataset) => [dataset.trackId, dataset])
+    );
+    return input.activeStressDatasets.flatMap((dataset) => {
+      const definition = experimentalHybridDefinition(dataset);
+      if (!definition) return [];
+      const signal = sources.get(definition.quantitativeTrackId);
+      return [
+        {
+          ...definition,
+          signalPresentation: signal?.quantitativePresentation,
+          signalSummary: signal?.quantitativeSourceSummary,
+        },
+      ];
+    });
+  }, [input.activeStressDatasets]);
   const publisherRef = useRef<ExperimentalHybridPileupPublisher | null>(null);
   if (!publisherRef.current) {
     publisherRef.current = new ExperimentalHybridPileupPublisher({

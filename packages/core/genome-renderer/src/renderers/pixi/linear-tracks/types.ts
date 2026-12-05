@@ -1,3 +1,4 @@
+import type { TrackInstance, ReferenceFrame, ResolvedGenomicMarkup } from '@waypoint/genome-data';
 import type { Container, Renderer } from 'pixi.js';
 
 import type { Assembly } from '../../../assembly';
@@ -29,6 +30,8 @@ export interface TrackPaintArgs<TData = unknown> {
   viewportBpRange: BpRange;
   viewportWidthPx: number;
   viewportHeightPx: number;
+  selectionPreview?: boolean;
+  selectionSegments?: ReadonlyArray<readonly [number, number]>;
   contentClipTopPx?: number;
   layoutEntry: TrackLayoutEntry;
   containerTopPx: number;
@@ -80,6 +83,7 @@ export type TrackHitResult =
     }
   | {
       kind: 'select-bp-range';
+      trackId?: string;
       startBp: number;
       endBp: number;
       chromosomeId: string;
@@ -121,8 +125,15 @@ export interface PixiLinearTrackRenderer<TData = unknown> {
   unmount(container: Container): void;
 }
 
-export interface SupplementalLinearTrack {
+export type SupplementalLinearTrack = {
   readonly track: Track;
   readonly renderer: PixiLinearTrackRenderer;
-  readonly data: unknown;
-}
+} & (
+  | { readonly kind?: undefined; readonly data: unknown }
+  | {
+      readonly kind: 'measurement';
+      readonly instance: Extract<TrackInstance, { kind: 'measurement' }>;
+      readonly frame: ReferenceFrame;
+      readonly data: ResolvedGenomicMarkup;
+    }
+);

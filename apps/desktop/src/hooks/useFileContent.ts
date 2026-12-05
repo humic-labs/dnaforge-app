@@ -9,6 +9,7 @@ import {
 import { isBinarySequenceFilePath } from '@waypoint/sequence-utils/sequence-file-types';
 import {
   parseBinarySequenceFileAsAnnotated,
+  parseVerifiedSequenceBytes,
   parseTextSequenceFileAsAnnotated,
 } from '../shared/parse-sequence-file';
 import { findWorkspaceRootForPath } from '../db/workspace-catalog';
@@ -70,7 +71,8 @@ type FileReadOrigin = Extract<SangerReadOrigin, 'initial_read' | 'local_reload'>
 
 export function useFileContent(
   filePath: string | null,
-  readOwner?: SangerReadOwner
+  readOwner?: SangerReadOwner,
+  pinnedSha256?: string
 ): UseFileContentReturn {
   const documentKey = readOwner?.documentKey;
   const sourcePath = readOwner?.sourcePath;
@@ -117,19 +119,22 @@ export function useFileContent(
         );
         const fs = await getFileSystem();
         if (!isCurrent()) return;
-        if (isBinarySequenceFilePath(filePath)) {
+        if (isBinarySequenceFilePath(filePath) || pinnedSha256) {
           const bytes = await readStableWorkspaceGeneration(workspaceRoot, () =>
             fs.readFile(resolvedPath)
           );
           if (!isCurrent()) return;
           failureClass = 'parse_failed';
           request.sanger?.parseStarted();
-          const parsed = parseBinarySequenceFileAsAnnotated(bytes, filePath);
+          const parsed = pinnedSha256
+            ? await parseVerifiedSequenceBytes(new Uint8Array(bytes), filePath, pinnedSha256)
+            : { ...parseBinarySequenceFileAsAnnotated(bytes, filePath), rawContent: null };
+          if (!isCurrent()) return;
           setState({
             phase: 'ready',
             path: filePath,
             data: {
-              rawContent: `[Binary file: ${bytes.byteLength} bytes]`,
+              rawContent: parsed.rawContent ?? `[Binary file: ${bytes.byteLength} bytes]`,
               sequence: parsed.sequence,
               format: parsed.format,
               acceptedRevision: null,
@@ -142,7 +147,11 @@ export function useFileContent(
           );
           if (!isCurrent()) return;
           try {
-            const parsed = parseTextSequenceFileAsAnnotated(loaded.content, filePath);
+            const parsed = parseTextSequenceFileAsAnnotated(
+              loaded.content,
+              filePath,
+              loaded.sourceSha256
+            );
             setState({
               phase: 'ready',
               path: filePath,
@@ -187,7 +196,7 @@ export function useFileContent(
         });
       }
     },
-    [filePath, documentKey, sourcePath]
+    [filePath, documentKey, sourcePath, pinnedSha256]
   );
 
   useEffect(() => {

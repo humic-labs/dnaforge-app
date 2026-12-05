@@ -9,6 +9,7 @@ import {
   stat as statFile,
   writeFile,
 } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -44,6 +45,8 @@ import {
 } from '../reference-assets/bgzf-fasta-migration';
 import { isBgzfFile } from '../reference-assets/reference-preparation-file-integrity';
 import {
+  retainedIndexSource,
+  readPinnedIndexedCoordinates,
   clearIndexedGenomeSessionPrepInflightForTests,
   prepareIndexedGenomeSession,
   type PrepareIndexedGenomeSessionInput,
@@ -72,6 +75,174 @@ describe('prepareIndexedGenomeSession', () => {
     vi.clearAllMocks();
   });
 
+  it.each(['faiPath', 'gziPath', 'metadata'] as const)(
+    'rebuilds a pinned reference after a same-size %s replacement',
+    async (field) => {
+      const bytes = Buffer.from('>reference\nACGT\n');
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      const store = join(workspaceRoot, 'track-view-reference-files');
+      const directory = join(store, sha256);
+      await mkdir(directory, { recursive: true });
+      const sourcePath = join(directory, 'reference.fa');
+      await writeFile(sourcePath, bytes);
+      expect(retainedIndexSource(store, sourcePath)).toEqual({ root: directory, sha256 });
+      expect(retainedIndexSource(store, join(workspaceRoot, 'reference.fa'))).toBeUndefined();
+      const sourceStat = await statFile(sourcePath);
+      const generated: string[] = [];
+      globalThis.fetch = vi.fn(async (_url, _init) => {
+        const { outputDir, name } = JSON.parse(String(_init!.body));
+        generated.push(outputDir);
+        await mkdir(outputDir, { recursive: true });
+        const fastaPath = join(outputDir, name + '.fa.gz'),
+          faiPath = fastaPath + '.fai';
+        await writeFile(fastaPath, 'generated');
+        await writeFile(faiPath, 'reference\t4\t11\t4\t5\n');
+        await writeFile(fastaPath + '.gzi', Buffer.alloc(8));
+        return Response.json({
+          fastaPath,
+          faiPath,
+          gffPath: null,
+          tbiPath: null,
+          metadata: {
+            length: 4,
+            circular: false,
+            featureCount: 0,
+            annotationTypes: [],
+            annotationRasterReady: false,
+          },
+        });
+      }) as typeof fetch;
+      const open = () =>
+        prepareIndexedGenomeSession({
+          source: {
+            sourcePath,
+            workspaceRoot: directory,
+            sourceExt: 'fa',
+            intent: { kind: 'reference-single' },
+            manifest: {
+              chrom: 'intruder',
+              fastaPath: sourcePath,
+              faiPath: sourcePath,
+              gffPath: null,
+              tbiPath: null,
+            },
+          },
+          stat: sourceStat,
+          workspaceRoot: directory,
+          pinnedSha256: sha256,
+          loadChromosomeLength: async () => 4,
+        });
+      const published = await open();
+      expect(published.reusedExistingIndex).toBe(false);
+      expect(published.tabState.manifest?.chrom).toBe('reference');
+      const cold = await open();
+      expect(cold.reusedExistingIndex).toBe(true);
+      const paths = buildIndexedGenomePaths({
+        sourcePath,
+        workspaceRoot: directory,
+        sizeBytes: sourceStat.size,
+        sourceMtimeMs: sourceStat.mtimeMs,
+        sourceCtimeMs: sourceStat.ctimeMs,
+      });
+      if (field === 'metadata') {
+        const text = await readFile(paths.metadataPath, 'utf8');
+        await writeFile(paths.metadataPath, text.replace('"length": 4', '"length": 8'));
+      } else {
+        const file = cold.tabState.manifest![field]!;
+        const damaged = await readFile(file);
+        damaged[0] ^= 1;
+        await writeFile(file, damaged);
+      }
+      const source = {
+        sourcePath,
+        binding: {
+          kind: 'project-file' as const,
+          scope: 'project',
+          sourceId: 'raw',
+          extension: '.fa',
+          sha256,
+        },
+      };
+      expect(await readPinnedIndexedCoordinates(source)).toBeNull();
+      const repaired = await open();
+      expect(repaired.reusedExistingIndex).toBe(false);
+      expect(new Set(generated).size).toBe(2);
+      expect(repaired.tabState.metadata?.length).toBe(4);
+      expect(await readPinnedIndexedCoordinates(source)).toEqual({ chrom: 'reference', length: 4 });
+      expect((await open()).reusedExistingIndex).toBe(true);
+      await writeFile(sourcePath, Buffer.from('>reference\nTGCA\n'));
+      await expect(open()).rejects.toThrow(/verification/);
+      expect(generated.length).toBe(2);
+    }
+  );
+
+  it('reopens a GFF3 with its original FASTA, verifies its CSI and rejects companion substitution', async () => {
+    const gff = '##gff-version 3\nchr1\tfixture\tgene\t1\t4\t.\t+\t.\tID=g\n';
+    const fasta = '>chr1\nACGT\n';
+    const digest = (s: string) => createHash('sha256').update(s).digest('hex');
+    const sha256 = digest(gff),
+      companionSha256 = digest(fasta),
+      store = join(workspaceRoot, 'track-view-reference-files');
+    const root = join(store, companionSha256, sha256);
+    const sourcePath = join(root, 'reference.gff3');
+    await mkdir(root, { recursive: true });
+    await writeFile(sourcePath, gff);
+    await writeFile(join(root, 'reference.fna'), fasta);
+    const pin = retainedIndexSource(store, sourcePath);
+    expect(pin).toEqual({ root, sha256, companionSha256 });
+    expect(() => retainedIndexSource(store, join(store, sha256, 'reference.gff3'))).toThrow(
+      /companion/
+    );
+    const index = vi.fn(async (_url, _init) => {
+      const { outputDir, input, workspaceRoot: allowed } = JSON.parse(String(_init!.body));
+      expect(input).toBe(sourcePath);
+      expect(allowed).toBe(root);
+      await mkdir(outputDir, { recursive: true });
+      const fastaPath = join(outputDir, 'reference.fa.gz'),
+        faiPath = fastaPath + '.fai',
+        gffPath = join(outputDir, 'reference.gff3.gz'),
+        tbiPath = gffPath + '.csi';
+      await writeFile(fastaPath, 'data');
+      await writeFile(faiPath, 'reference\t4\t11\t4\t5\n');
+      await writeFile(fastaPath + '.gzi', Buffer.alloc(8));
+      await writeFile(gffPath, 'gff');
+      await writeFile(tbiPath, 'csi');
+      return Response.json({
+        fastaPath,
+        faiPath,
+        gffPath,
+        tbiPath,
+        metadata: {
+          length: 4,
+          circular: false,
+          featureCount: 1,
+          annotationTypes: ['gene'],
+          annotationRasterReady: false,
+        },
+      });
+    });
+    globalThis.fetch = index as typeof fetch;
+    const source = {
+      sourcePath,
+      binding: {
+        kind: 'project-file' as const,
+        sourceId: 'gff',
+        scope: 'project',
+        extension: '.gff3',
+        sha256,
+        companion: { sha256: companionSha256, extension: '.fna' as const },
+      },
+    };
+    const coords = () => readPinnedIndexedCoordinates(source, { prepareIfMissing: true });
+    expect(await coords()).toEqual({ chrom: 'reference', length: 4 });
+    expect(await coords()).toEqual({ chrom: 'reference', length: 4 });
+    expect(index).toHaveBeenCalledTimes(1);
+    await writeFile(join(root, 'reference.fna'), '>chr1\nTGCA\n');
+    await expect(coords()).rejects.toThrow(/companion FASTA failed/);
+    await rm(join(root, 'reference.fna'));
+    await expect(coords()).rejects.toThrow(/missing its companion/);
+    expect(index).toHaveBeenCalledTimes(1);
+  });
   it('reuses an existing bundle only when persisted source identity matches current stat', async () => {
     const sourcePath = join(workspaceRoot, 'chr11.gbff');
     const stat = { size: 1234, mtimeMs: 10_000, ctimeMs: 20_000 };

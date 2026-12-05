@@ -1,7 +1,8 @@
 import type { Genome } from '@waypoint/genome-renderer';
 import type { TraceData } from '@waypoint/sequence-utils';
 import type { CoordinateSpace } from '@waypoint/workspace-editor';
-import { validateTraceQuality } from '../../trace/public';
+import type { AlignmentSample } from '../../../shared/alignment-sample';
+import { detectMixedCall, validateTraceQuality } from '../../trace/public';
 import type { ChromatogramLaneOptions } from '../tracks/chromatogram-lane';
 
 export interface SharedSequenceAxis {
@@ -12,16 +13,24 @@ export interface SharedSequenceAxis {
 }
 
 export interface SharedAlignmentLane {
+  readonly sample?: AlignmentSample;
+  readonly isConsensus?: true;
+  readonly coveredColumns?: ReadonlyArray<{ readonly start: number; readonly end: number }>;
   readonly id: string;
   readonly kind: 'alignment';
   readonly label: string;
   readonly alignedReference: string;
   readonly alignedQuery: string;
+  readonly sanger?: ChromatogramLaneOptions;
 }
 
 export interface SharedSangerLane {
+  readonly nativeReadId?: string;
+  readonly gain?: number;
+  readonly sample?: AlignmentSample;
   readonly id: string;
   readonly kind: 'sanger';
+  readonly gapped?: boolean;
   readonly label: string;
   readonly trace: TraceData;
   readonly sequence: string;
@@ -30,6 +39,9 @@ export interface SharedSangerLane {
   readonly mutationColumns: ReadonlyArray<number>;
   readonly deletionColumns: ReadonlyArray<number>;
   readonly cycleLength?: number;
+  readonly sourcePeakPositions?: ReadonlyArray<number>;
+  readonly sourceBaseIndices?: ReadonlyArray<number>;
+  readonly mixedCalls?: ReadonlyMap<number, string>;
 }
 
 export type SharedSequenceReadLane = SharedAlignmentLane | SharedSangerLane;
@@ -142,7 +154,8 @@ function sangerLane(
   id: string,
   label: string,
   options: ChromatogramLaneOptions,
-  axis: SharedSequenceAxis
+  axis: SharedSequenceAxis,
+  gapped = false
 ): SharedSangerLane {
   const peakCount = options.trace.peakPositions.length;
   const sequence = options.sequence ?? '';
@@ -151,14 +164,39 @@ function sangerLane(
     throw new Error(`Sanger read ${label} has inconsistent called-base and peak counts`);
   }
   validateTraceQuality(options.quality, peakCount);
+  const mixedCalls = new Map<number, string>();
+  options.trace.peakPositions.forEach((sample, index) => {
+    const call = detectMixedCall(options.trace.channels, sample, options.iupacThreshold);
+    if (call.iupacCode !== call.dominant) mixedCalls.set(index, call.iupacCode);
+    else if (/^[NRYSWKMBDHV]$/i.test(sequence[index] ?? '')) mixedCalls.set(index, sequence[index]);
+  });
+  const projectedColumns = sourceColumns.map((column) => remapVirtualColumn(column, axis));
+  const insertions = options.insertionPeaks ?? [];
+  const leadingWidth = insertions.filter(({ boundary }) => boundary === 0).length;
+  for (const { peak, boundary, index } of insertions) {
+    if (boundary === 0) {
+      projectedColumns[peak] = axis.bioToColumn(0)! - leadingWidth + index;
+      continue;
+    }
+    const length = axis.biologicalLength;
+    const turn = options.cycleLength ? Math.floor(boundary / length) : 0;
+    const canonical = boundary - turn * length;
+    const previous = canonical === 0 ? -1 : axis.bioToColumn(canonical - 1);
+    if (previous === null) throw new Error('Inserted peak has no reference boundary.');
+    projectedColumns[peak] = turn * axis.length + previous + 1 + index;
+  }
   return {
     id,
     kind: 'sanger',
+    gapped,
     label,
     trace: options.trace,
     sequence,
     quality: options.quality,
-    baseToColumn: sourceColumns.map((column) => remapVirtualColumn(column, axis)),
+    baseToColumn: projectedColumns,
+    mixedCalls,
+    sourceBaseIndices: options.sourceBaseIndices,
+    sourcePeakPositions: options.sourcePeakPositions ?? options.trace.peakPositions,
     mutationColumns: (options.mutationColumns ?? []).map((column) =>
       remapVirtualColumn(column, axis)
     ),
@@ -230,7 +268,10 @@ export function buildSharedSequenceReadScene(
         throw new Error(`Alignment row ${lane.label} does not match the shared reference columns`);
       }
     }
-    lanes.push(...visibleAlignmentLanes);
+    for (const lane of visibleAlignmentLanes) {
+      if (lane.sanger) lanes.push(sangerLane(lane.id, lane.label, lane.sanger, axis, true));
+      else lanes.push(lane);
+    }
   }
   if (directRead) {
     lanes.push(

@@ -5,9 +5,12 @@ import type {
 } from '../../shared/indexed-genome';
 import { bbiAdmissionContentIdentity } from './bbi-admission-content-identity';
 
+export const initialIndexedLayoutCapture = { captureSession: crypto.randomUUID() };
+
 export type TrackViewConfiguration = Pick<
   TrackViewDocument,
   | 'reference'
+  | 'cytoband'
   | 'sequenceDataLayers'
   | 'contactProjection'
   | 'comparisonProjection'
@@ -55,6 +58,7 @@ export function trackViewConfigurationKey(view: TrackViewConfiguration): string 
         sequenceIdentity: reference.sequenceIdentity,
       },
       viewport,
+      cytobandVisible: view.cytoband?.visible ?? true,
       sequenceDataLayers: view.sequenceDataLayers,
       contactProjection: view.contactProjection,
       comparisonProjection: view.comparisonProjection,

@@ -1,3 +1,9 @@
+import {
+  CHECK_SANGER_CLONES_DESCRIPTION,
+  createCheckSangerClonesTool,
+  checkSangerClonesSchema,
+  checkSangerClonesOutputSchema,
+} from '../../ai/public/tools/check-sanger-clones';
 import { SEQ_LIST_ANNOTATIONS_DESCRIPTION } from '../sequence-tools';
 import {
   createSequenceDocumentTool,
@@ -158,6 +164,33 @@ export const sequencesTools = defineRendererToolCatalog({
     }),
     outputSchema: sequenceDocumentOutputSchema,
     execution: resultSdkRendererTool((context) => createSequenceDocumentTool(context.folders)),
+  },
+  check_sanger_clones: {
+    name: 'check_sanger_clones',
+    description: CHECK_SANGER_CLONES_DESCRIPTION,
+    shape: 'app-action',
+    required_capabilities: ['read-workspace', 'read-sequences'],
+    conditional_required_capabilities: [
+      'operations.start',
+      'write-workspace',
+      'create-entity',
+      'modify-tabs',
+    ],
+    resolveInputAuthorization: (args) => ({
+      additionalRequiredCapabilities:
+        (args as { mode?: string }).mode === 'inspect-matches'
+          ? []
+          : ['operations.start', 'write-workspace', 'create-entity', 'modify-tabs'],
+    }),
+    audit_required: true,
+    effects: ['read-only', 'mutating', 'ui-bound'],
+    requiresWorkspace: true,
+    conditionallyRequiresWorkspace: false,
+    workspaceGrounding: 'always',
+    exposure: { kind: 'shared' },
+    inputSchema: checkSangerClonesSchema,
+    outputSchema: checkSangerClonesOutputSchema,
+    execution: resultSdkRendererTool((context) => createCheckSangerClonesTool(context.folders)),
   },
   alignment_session: {
     name: 'alignment_session',

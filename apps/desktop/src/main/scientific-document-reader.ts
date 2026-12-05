@@ -242,6 +242,7 @@ export async function readScientificDocumentInMain(
         byteLength: Buffer.byteLength(content, 'utf8'),
         revision: {
           kind: 'local-file',
+          ...(compressed && { sourceSha256: createHash('sha256').update(bytes).digest('hex') }),
           contentSha256: createHash('sha256')
             .update(compressed ? content : bytes)
             .digest('hex'),

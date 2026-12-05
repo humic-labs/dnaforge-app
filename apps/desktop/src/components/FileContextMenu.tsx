@@ -22,6 +22,7 @@ interface FileContextMenuProps {
   onClose: () => void;
   onOpen?: () => void;
   onOpenInNewPanel?: () => void;
+  sangerCheck?: { label: string; action: () => void };
   onRename?: () => void;
 
   onDuplicate?: () => void;
@@ -99,6 +100,7 @@ export function FileContextMenu({
   onClose,
   onOpen,
   onOpenInNewPanel,
+  sangerCheck,
   onRename,
   onDuplicate,
   onMoveTo,
@@ -140,6 +142,8 @@ export function FileContextMenu({
         action: onOpenInNewPanel,
       });
     }
+
+    if (sangerCheck) items.push({ id: 'check-sanger', ...sangerCheck });
 
     if (items.length > 0) items.push('separator');
 
@@ -355,6 +359,7 @@ export function FileContextMenu({
     isRootFolder,
     onOpen,
     onOpenInNewPanel,
+    sangerCheck,
     onCopyPath,
     onCopyRelativePath,
     onRevealInFinder,

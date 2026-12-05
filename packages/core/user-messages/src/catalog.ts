@@ -479,6 +479,7 @@ export const USER_MESSAGES = {
   'assistant.needsLogin': 'Needs login',
   'assistant.installCli': 'Install CLI',
   'assistant.editorHost': 'Editor agent host',
+  'reference.savedRevisionUnavailable': 'The saved reference revision could not be verified. Restore the original reference to open this view.',
   'reference.sequenceChanged': 'The reference sequence has changed since this view was saved.',
   'reference.preparedOpenFailed': 'The reference was prepared but could not be opened.',
   'reference.assemblyInput': 'Paste an assembly link or a reference assembly accession.',

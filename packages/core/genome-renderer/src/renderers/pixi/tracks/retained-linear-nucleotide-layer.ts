@@ -278,7 +278,10 @@ function colorInto(target: Float32Array, color: number): void {
   target[2] = (color & 0xff) / 255;
 }
 
-function createGlyphAtlas(renderer: Renderer): LinearNucleotideGlyphAtlas {
+export function createLinearNucleotideGlyphAtlas(
+  renderer: Renderer,
+  preserveCase = false
+): LinearNucleotideGlyphAtlas {
   const font = new DynamicBitmapFont({
     style: new TextStyle({
       fontFamily: SEQUENCE_FONT_FAMILY,
@@ -291,12 +294,20 @@ function createGlyphAtlas(renderer: Renderer): LinearNucleotideGlyphAtlas {
     skipKerning: true,
     overrideFill: true,
     overrideSize: false,
-    textureSize: 256,
+    textureSize: preserveCase ? 512 : 256,
     textureStyle: { scaleMode: 'linear' },
   });
+  const characters = preserveCase
+    ? [
+        ...new Set([
+          ...DRAWABLE_SEQUENCE_CHARACTERS,
+          ...DRAWABLE_SEQUENCE_CHARACTERS.map((c) => c.toUpperCase()),
+          '-',
+        ]),
+      ]
+    : DRAWABLE_SEQUENCE_CHARACTERS;
   try {
-    const characters = DRAWABLE_SEQUENCE_CHARACTERS.join('');
-    font.ensureCharacters(characters);
+    font.ensureCharacters(characters.join(''));
     const page = font.pages[0];
     if (font.pages.length !== 1 || !page) {
       throw new Error('Retained nucleotide atlas exceeded its single-page contract');
@@ -631,7 +642,7 @@ export class RetainedLinearNucleotideLayer {
   constructor(
     private readonly renderer: Renderer,
     theme: WebGLRenderTheme,
-    atlas: LinearNucleotideGlyphAtlas = createGlyphAtlas(renderer)
+    atlas: LinearNucleotideGlyphAtlas = createLinearNucleotideGlyphAtlas(renderer)
   ) {
     if (!RetainedLinearNucleotideLayer.isSupported(renderer)) {
       atlas.dispose();

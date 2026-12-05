@@ -1,8 +1,10 @@
+import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentLifecycle } from '../../shared/document-lifecycle';
 import { trackViewFixture } from '../../shared/track-view-fixture';
 import { validateTrackViewDocument } from '../../shared/track-view';
 import { useCanvasStore } from '../canvas/store';
+import { initialIndexedLayoutCapture } from './track-view-configuration';
 import { getTrackViewSession } from './track-view-control';
 const boundary = vi.hoisted(() => ({ save: vi.fn(), open: vi.fn() }));
 vi.mock('./track-view-library', () => ({ saveTrackView: boundary.save }));
@@ -12,12 +14,13 @@ vi.mock('../../stores/toast-store', () => ({
 }));
 function open() {
   const document = validateTrackViewDocument(trackViewFixture());
+  const trackView = { document, revision: 'a'.repeat(64), path: '/project/view.json' };
   const tabId = useCanvasStore.getState().openTab('main', {
     type: 'sequence',
-    entityId: document.id,
+    entityId: savedSequenceViewTabId(trackView),
     label: document.name,
-    sequenceDocument: { kind: 'indexed-sequence', documentId: document.id },
-    trackView: { document, revision: 'a'.repeat(64), path: '/project/view.json' },
+    sequenceDocument: { kind: 'indexed-sequence', documentId: document.reference.assemblyId },
+    trackView,
   });
   const owner = getTrackViewSession(tabId)!;
   return { owner, document, tabId };
@@ -58,6 +61,55 @@ describe('Track view command settlement', () => {
 
     expect(documentLifecycle.dirty({ kind: 'tab', tabId }, tabId)).toBe(false);
     expect(capture).toHaveBeenCalled();
+  });
+  it('distinguishes a newly opened indexed reference from its edited or unverified layout', () => {
+    const document = validateTrackViewDocument(trackViewFixture());
+    const store = useCanvasStore.getState();
+    const create = (initialIndexedLayout?: { captureSession: string }) => {
+      const id = crypto.randomUUID();
+      const tabId = store.openTab('main', {
+        type: 'sequence',
+        entityId: id,
+        indexedViewInstanceId: id,
+        sequenceDocument: { kind: 'indexed-sequence', documentId: document.reference.assemblyId },
+        label: 'Genome',
+        isDirty: true,
+        initialIndexedLayout,
+      });
+      return getTrackViewSession(tabId)!;
+    };
+    let snapshot = document;
+    const source = { referenceName: 'Genome', readyForDirtyCheck: true, capture: () => snapshot };
+    const fresh = create(initialIndexedLayoutCapture);
+    fresh.attachSource(Symbol(), source);
+    expect(fresh.isDirty()).toBe(true);
+    expect(fresh.hasUnchangedInitialLayout()).toBe(true);
+    snapshot = { ...document, viewport: { start0: 300, end0: 1000 } };
+    expect(fresh.hasUnchangedInitialLayout()).toBe(false);
+    for (const legacy of [undefined, { captureSession: 'past-process' }]) {
+      const restored = create(legacy);
+      restored.attachSource(Symbol(), source);
+      expect(restored.hasUnchangedInitialLayout()).toBe(false);
+    }
+  });
+
+  it('leaves presentation to the sidebar when it saves an indexed copy in place', async () => {
+    const { owner, document, tabId } = open();
+    owner.attachSource(Symbol(), {
+      referenceName: 'Ref',
+      readyForDirtyCheck: true,
+      capture: () => document,
+    });
+    const result = await owner.save({
+      mode: 'copy',
+      name: 'Sidebar copy',
+      expectedRevision: owner.inspect().revision,
+      presentCopy: false,
+    });
+    expect(result.ok).toBe(true);
+    expect(boundary.save).toHaveBeenCalledOnce();
+    expect(boundary.open).not.toHaveBeenCalled();
+    expect(useCanvasStore.getState().panels.main.activeTabId).toBe(tabId);
   });
   it('does not reopen a copy after its source tab closes during native writing', async () => {
     const { owner, document, tabId } = open();
@@ -189,28 +241,89 @@ describe('Track view command settlement', () => {
     });
     await vi.waitFor(() => expect(boundary.save).toHaveBeenCalledOnce());
     const replacement = { ...document, id: 'track-view-22222222', name: 'Replacement' };
-    useCanvasStore
-      .getState()
-      .retargetTab(
-        'main',
-        tabId,
-        {
-          type: 'sequence',
-          sequenceDocument: { kind: 'indexed-sequence', documentId: replacement.id },
+    useCanvasStore.getState().retargetTab(
+      'main',
+      tabId,
+      {
+        type: 'sequence',
+        sequenceDocument: {
+          kind: 'indexed-sequence',
+          documentId: replacement.reference.assemblyId,
         },
-        {
-          trackView: {
-            document: replacement,
-            revision: 'c'.repeat(64),
-            path: '/project/replacement.json',
-          },
-        }
-      );
+      },
+      {
+        trackView: {
+          document: replacement,
+          revision: 'c'.repeat(64),
+          path: '/project/replacement.json',
+        },
+      }
+    );
     pending.resolve({ saved: { document, revision: 'b'.repeat(64), path: '/project/view.json' } });
     expect((await write).ok).toBe(false);
     expect(
       useCanvasStore.getState().panels.main.tabs.find((tab) => tab.id === tabId)?.entityId
-    ).toBe(replacement.id);
+    ).toBe(savedSequenceViewTabId({ document: replacement }));
     expect(getTrackViewSession(tabId)?.inspect().document.name).toBe('Replacement');
   });
+});
+
+it('releases an unsaved view owner when its tab is retargeted to another indexed reference', () => {
+  const tabId = useCanvasStore.getState().openTab('main', {
+    type: 'sequence',
+    entityId: 'draft-a',
+    indexedViewInstanceId: 'draft-a',
+    label: 'A',
+    sequenceDocument: { kind: 'indexed-sequence', documentId: 'ref-a' },
+  });
+  const owner = getTrackViewSession(tabId)!;
+  const tab = useCanvasStore.getState().panels.main.tabs.find((item) => item.id === tabId)!;
+  expect(
+    owner.ownsTab({
+      ...tab,
+      entityId: 'draft-a',
+      sequenceDocument: { kind: 'indexed-sequence', documentId: 'ref-b' },
+    })
+  ).toBe(false);
+});
+
+it('keeps a raw indexed draft across canvas updates and releases it when the companion changes', () => {
+  const reference = { kind: 'catalog-sequence', entityId: 'local-gff' } as const;
+  const binding = {
+    kind: 'project-file',
+    sourceId: 'local-gff',
+    scope: 'project',
+    sha256: 'a'.repeat(64),
+    extension: '.gff3',
+    companion: { extension: '.fna', sha256: 'b'.repeat(64) },
+  } as const;
+  const indexedGenome = {
+    sourcePath: '/retained/reference.gff3',
+    sourceExt: 'gff3',
+    chrom: 'reference',
+    fileReference: { reference, binding },
+  };
+  const store = useCanvasStore.getState();
+  const tabId = store.openTab('main', {
+    type: 'sequence',
+    label: 'Features',
+    entityId: reference.entityId,
+    sequenceDocument: reference,
+    indexedGenome,
+    loadStatus: 'indexed-pending',
+  });
+  const original = getTrackViewSession(tabId);
+  expect(original).toBeTruthy();
+  store.updateTab('main', tabId, { loadStatus: 'indexed' });
+  expect(getTrackViewSession(tabId) === original).toBe(true);
+  store.updateTab('main', tabId, {
+    indexedGenome: {
+      ...indexedGenome,
+      fileReference: {
+        reference,
+        binding: { ...binding, companion: { ...binding.companion, sha256: 'c'.repeat(64) } },
+      },
+    },
+  });
+  expect(getTrackViewSession(tabId) === original).toBe(false);
 });

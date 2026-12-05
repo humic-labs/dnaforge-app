@@ -1,3 +1,4 @@
+import { legacyTrackViewInputIds } from './legacy-track-view-inputs';
 import { platform } from '../../platform';
 import { trackViewAdapter } from '../../db/entity-substrate/track-view-adapter';
 import type { SavedTrackView, SaveTrackViewRequest, TrackViewList } from '../../shared/track-view';
@@ -40,11 +41,35 @@ export async function projectSavedTrackView(saved: SavedTrackView): Promise<void
   }
 }
 
+export async function listSidebarTrackViews(workspaceRoot?: string): Promise<TrackViewList> {
+  const result = await platform().trackViews.list({ workspaceRoot: workspaceRoot ?? null });
+  for (const saved of result.views) {
+    if (!saved.workspaceRoot || !saved.document.sequenceView || saved.document.state) continue;
+    try {
+      saved.legacyInputSequenceIds = await legacyTrackViewInputIds(
+        saved.document,
+        saved.workspaceRoot
+      );
+    } catch (error) {
+      result.errors.push({
+        name: saved.document.name,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return result;
+}
+
 export async function listSavedTrackViews(): Promise<TrackViewList> {
   const result = await platform().trackViews.list();
   let projectedAny = false;
   for (const saved of result.views) {
     try {
+      if (saved.workspaceRoot && saved.document.sequenceView && !saved.document.state)
+        saved.legacyInputSequenceIds = await legacyTrackViewInputIds(
+          saved.document,
+          saved.workspaceRoot
+        );
       await projectSavedTrackView(saved);
       projectedAny = true;
     } catch (error) {

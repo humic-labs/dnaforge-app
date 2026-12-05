@@ -4,6 +4,7 @@ import type { ChromatogramLaneOptions } from './chromatogram-lane';
 export interface AttachedRead {
   id: string;
   label: string;
+  sourcePath?: string;
   laneOptions: ChromatogramLaneOptions;
   identity: number;
   coverageStart: number;

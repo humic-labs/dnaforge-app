@@ -1,3 +1,5 @@
+import { openSessionTrackView } from '../session-track-view';
+import type { SequenceDocumentRef } from '../../../shared/managed-sequence-document';
 import {
   userEntityLabel,
   userMessage,
@@ -37,6 +39,8 @@ import {
 
 interface AlignmentDrawerContentProps {
   documentId: string;
+  viewReference?: SequenceDocumentRef;
+  workspaceRoot?: string;
   sourcePath: string;
   referenceName: string;
   pendingFiles?: PendingFile[];
@@ -51,6 +55,8 @@ interface AlignmentDrawerContentProps {
 
 export function AlignmentDrawerContent({
   documentId,
+  viewReference,
+  workspaceRoot,
   sourcePath,
   referenceName,
   pendingFiles,
@@ -305,7 +311,11 @@ export function AlignmentDrawerContent({
 
       try {
         setAlignmentError(null);
-        await runSessionAlignments(documentId, sessionId, queryPaths);
+        await runSessionAlignments(documentId, sessionId, queryPaths, undefined, { preserveSourceFiles: true });
+        const session = useVerificationStore.getState().getVerificationState(documentId)?.sessions.find(item => item.id === sessionId);
+        if (viewReference && session?.alignmentOperation?.status === 'succeeded' && session.tracks.length) {
+          await openSessionTrackView({ reference: viewReference, referencePath: sourcePath, workspaceRoot, session });
+        }
       } catch (err) {
         if (!(err instanceof PairwiseSessionOperationError && err.operationState === 'canceled')) {
           console.error('[AlignmentDrawerContent] Failed to run alignments:', err);
@@ -315,7 +325,7 @@ export function AlignmentDrawerContent({
         setTimeout(() => setAlignmentError(null), 10000);
       }
     },
-    [documentId, pendingFiles, createSession, runSessionAlignments, onClearPendingFiles]
+    [documentId, pendingFiles, createSession, runSessionAlignments, onClearPendingFiles, viewReference, sourcePath, workspaceRoot]
   );
 
   const hasPendingFiles = pendingFiles && pendingFiles.length > 0;

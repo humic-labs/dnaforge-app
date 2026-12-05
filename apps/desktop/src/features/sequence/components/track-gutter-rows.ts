@@ -2,7 +2,8 @@ import type { LaneBand, LaneScreenBands } from './lane-screen-bands';
 
 export interface GutterRow {
   id: string;
-  kind: 'cytoband' | 'reference' | 'data';
+  kind: 'cytoband' | 'reference' | 'data' | 'group';
+  groupId?: string;
   label: string;
   visible: boolean;
   removable: boolean;
@@ -10,6 +11,7 @@ export interface GutterRow {
   trackId?: string;
   bucket?: string;
   reorderable?: boolean;
+  reorderScope?: string;
   requestedHeightPx?: number;
   band?: LaneBand;
   color?: string;
@@ -19,6 +21,7 @@ interface BuildLaneGutterRowsInput {
   bands: LaneScreenBands;
   referenceLabel?: string;
   cytobandVisible?: boolean;
+  cytobandTrack?: { id: string; label: string };
   annotationVisibleCount: number;
   dataLanes: ReadonlyArray<{
     dataset: { trackId: string; label: string; kind?: string; trackPx?: number; color?: number };
@@ -44,13 +47,15 @@ export function unionReferenceBand(bands: LaneScreenBands): LaneBand {
 export function buildLaneGutterRows(input: BuildLaneGutterRowsInput): GutterRow[] {
   const rows: GutterRow[] = [];
   if (input.cytobandVisible !== undefined) {
-    const bandId = Object.keys(input.bands.dataBounds).find((id) => id.startsWith('cytoband-'));
+    const bandId =
+      input.cytobandTrack?.id ??
+      Object.keys(input.bands.dataBounds).find((id) => id.startsWith('cytoband-'));
     const band = bandId ? input.bands.dataBounds[bandId] : undefined;
     if (band || !input.cytobandVisible) {
       rows.push({
         id: 'lane:cytoband',
         kind: 'cytoband',
-        label: 'Chromosomes',
+        label: input.cytobandTrack?.label ?? 'Chromosomes',
         visible: input.cytobandVisible,
         removable: false,
         togglable: true,

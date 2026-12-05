@@ -1,9 +1,12 @@
+import { indexedTrackInstance } from '../indexed-track-instance';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import type { PileupRecord } from '@waypoint/genome-data';
 import { alignedReadSourceGenerationKey } from '@waypoint/genome-data';
 import {
   BUILTIN_TRACK_TYPES,
+  renderTrackInstance,
+  publishSupplementalTrackData,
   CYTOBAND_TYPE,
   PENDING_INTERVAL_BAND_HEIGHT_PX,
   PixiAnnotationTrackRenderer,
@@ -24,7 +27,8 @@ import type { IndexedPileupStreamingController } from './useIndexedPileupStreami
 import type { IndexedUcscStreamingController } from './useIndexedUcscTrackStreaming';
 import type { IndexedExperimentalHybridPileupController } from './useExperimentalHybridPileupStreaming';
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
-import { useTrackGutterLayoutStore } from './track-gutter-layout-store';
+import { useIndexedTrackPresentation } from '../use-indexed-track-presentation';
+import { bindTrackSource, referenceFrame } from '@waypoint/genome-data';
 
 interface UseIndexedLaneContractTracksOptions {
   supplementalTracks?: readonly SupplementalLinearTrack[];
@@ -34,6 +38,8 @@ interface UseIndexedLaneContractTracksOptions {
   isActive?: boolean;
   rendererAssembly: Assembly | null;
   manifestChrom: string;
+  laneOwnerId?: string;
+  referenceId?: string;
   manifestChromLength?: number;
   activeStressDatasets: ReadonlyArray<ActiveStressDataset>;
   pileupStreaming: Pick<IndexedPileupStreamingController, 'streamPileupViaTileEngine'> &
@@ -79,6 +85,8 @@ export function useIndexedLaneContractTracks({
   isActive = true,
   rendererAssembly,
   manifestChrom,
+  laneOwnerId = '__standalone-indexed-genome-viewer__',
+  referenceId = rendererAssembly?.id ?? manifestChrom,
   manifestChromLength,
   activeStressDatasets,
   pileupStreaming,
@@ -108,7 +116,7 @@ export function useIndexedLaneContractTracks({
   }
   const mountDatasets = mountDatasetsRef.current;
 
-  const cytobandVisible = useTrackGutterLayoutStore((state) => state.cytobandVisible);
+  const { stack: savedStack, cytoband, cytobandVisible } = useIndexedTrackPresentation(laneOwnerId);
   const currentRenderer = isActive ? (webglRef.current?.getLinearRenderer?.() ?? null) : null;
 
   useLayoutEffect(() => {
@@ -141,16 +149,25 @@ export function useIndexedLaneContractTracks({
     const hasIdeogram = rendererAssembly != null || chromosomeForChrom(manifestChrom) != null;
     const cytobandTrack: Track | null =
       hasIdeogram && cytobandVisible
-        ? {
-            id: `cytoband-${ideogramId}`,
-            type: BUILTIN_TRACK_TYPES.cytoband,
-            order: 0,
-            visible: true,
-            assemblyId: ideogramId,
-            sizing: CYTOBAND_TYPE.defaultSizing,
-            label: 'Cytoband',
-            zone: 'above-legacy',
-          }
+        ? renderTrackInstance(
+            cytoband ?? {
+              kind: 'cytoband',
+              id: `cytoband-${ideogramId}`,
+              label: 'Cytoband',
+              visible: true,
+              sourceId: referenceId,
+              binding: bindTrackSource('cytobands', referenceFrame(referenceId)),
+            },
+            {
+              assemblyId: ideogramId,
+              referenceId,
+              order: 0,
+              sizing: cytoband?.heightPx
+                ? { kind: 'fixed', pixels: cytoband.heightPx }
+                : CYTOBAND_TYPE.defaultSizing,
+              zone: 'above-legacy',
+            }
+          )
         : null;
     const expectedTrackIds = [
       ...(cytobandTrack ? [cytobandTrack.id] : []),
@@ -238,33 +255,31 @@ export function useIndexedLaneContractTracks({
             })
           );
         }
-        instances.push({
-          id: dataset.trackId,
-          type: dataset.trackType,
-          order: 1 + i,
-          visible: true,
-          assemblyId: manifestChrom,
-          sizing: {
-            kind: 'fixed',
-            pixels: pileupGeometry?.trackHeightPx ?? dataset.trackPx,
-          },
-          label: dataset.label,
-          color: colorToCss(dataset.color),
-          rowHeightPx: pileupGeometry?.rowPitchPx ?? dataset.laneHeightPx,
-          maxRows: dataset.maxLanes,
-          quantitative: dataset.quantitativePresentation,
-          quantitativeSourceSummary: dataset.quantitativeSourceSummary,
-          zone: 'below-legacy',
-        });
+        const instance = indexedTrackInstance(dataset, true, referenceId);
+        instances.push(
+          renderTrackInstance(instance, {
+            assemblyId: manifestChrom,
+            referenceId,
+            order: 1 + i,
+            sizing: { kind: 'fixed', pixels: pileupGeometry?.trackHeightPx ?? dataset.trackPx },
+            rowHeightPx: pileupGeometry?.rowPitchPx,
+            pileupType: dataset.kind === 'pileup' ? dataset.trackType : undefined,
+            quantitativeSourceSummary: dataset.quantitativeSourceSummary,
+          })
+        );
       }
 
       for (const binding of supplementalTracks) {
         registerTrackIdempotently(renderer, binding.renderer);
         instances.push({ ...binding.track, assemblyId: manifestChrom });
       }
+      if (savedStack) {
+        const positions = new Map(savedStack.map((row, index) => [row.id, index]));
+        for (const track of instances)
+          track.order = positions.get(track.id) ?? savedStack.length + track.order;
+      }
       renderer.setTrackInstances(instances);
-      for (const binding of supplementalTracks)
-        renderer.setTrackData(binding.track.id, binding.data);
+      for (const binding of supplementalTracks) publishSupplementalTrackData(renderer, binding);
       syncTrackColors(renderer, liveDatasetsRef.current);
       const previousWiring = lastWiredDatasetsRef.current;
       const previousDatasets =
@@ -449,9 +464,12 @@ export function useIndexedLaneContractTracks({
   }, [
     currentRenderer,
     cytobandVisible,
+    cytoband,
+    savedStack,
     isActive,
     manifestChrom,
     manifestChromLength,
+    referenceId,
     mountDatasets,
     recordEvent,
     rendererAssembly,

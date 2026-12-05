@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { DocumentTarget } from '../document-opening/types';
 
 const {
+  mockPinFile,
   mockStat,
   mockReveal,
   mockRegisterWorkspaceFile,
@@ -21,6 +22,7 @@ const {
   mockOpenPackage,
   mockReconcileAfterFilesChanged,
 } = vi.hoisted(() => ({
+  mockPinFile: vi.fn(),
   mockStat: vi.fn(),
   mockReveal: vi.fn(),
   mockRegisterWorkspaceFile: vi.fn(),
@@ -44,6 +46,7 @@ vi.mock('../workspace-loader/project-edit-folders', async (importOriginal) => ({
 
 vi.mock('../../platform', () => ({
   platform: () => ({
+    trackViews: { pinFile: mockPinFile },
     fs: {
       stat: mockStat,
       canonicalPath: mockCanonicalPath,
@@ -259,8 +262,9 @@ describe('openSequenceFile  Layer A)', () => {
       ]);
       useWorkspaceStore.setState({ folders: [{ path: root, name: 'Reference', addedAt: 1 }] });
 
-      await expect(openSequenceFileResult({ filePath: path, label: 'Reference' })).resolves
-        .toMatchObject({ status: 'presented' });
+      await expect(
+        openSequenceFileResult({ filePath: path, label: 'Reference' })
+      ).resolves.toMatchObject({ status: 'presented' });
 
       expect(mockInspectLoose).not.toHaveBeenCalled();
       expect(mockConvertLoose).not.toHaveBeenCalled();
@@ -677,6 +681,51 @@ describe('openSequenceFile  Layer A)', () => {
     expect(totalTabCount()).toBe(0);
   });
 
+  it('indexes a personal catalog file from its retained generation and uses that generation’s timestamps', async () => {
+    vi.stubGlobal('electronAPI', {});
+    const original = '/tmp/chr11.gbff',
+      retained = '/evidence/revision/reference.gbff';
+    const binding = {
+      kind: 'project-file',
+      sourceId: 'source-11',
+      scope: 'personal',
+      extension: '.gbff',
+      sha256: '7'.repeat(64),
+    };
+    mockGetCatalogEntityForFilePath.mockResolvedValue({ id: binding.sourceId });
+    mockPinFile.mockResolvedValue({ binding, sourcePath: retained });
+    mockStat.mockImplementation(async (path: string) => ({
+      size: HARD_CAP_BYTES + 1,
+      isFile: true,
+      isDirectory: false,
+      mtime: path === retained ? 98 : 11,
+      ctime: path === retained ? 76 : 22,
+    }));
+    try {
+      const id = await openSequenceFile({
+        filePath: original,
+        label: 'chr11',
+        strategy: { kind: 'focused' },
+      });
+      expect(mockPinFile).toHaveBeenCalledWith({
+        workspaceRoot: undefined,
+        reference: { kind: 'catalog-sequence', entityId: 'source-11' },
+      });
+      const tab = Object.values(useCanvasStore.getState().panels)
+        .flatMap((p) => p.tabs)
+        .find((t) => t.id === id);
+      expect(tab?.indexedGenome).toMatchObject({
+        sourcePath: retained,
+        chrom: 'reference',
+        sourceMtimeMs: 98,
+        sourceCtimeMs: 76,
+        fileReference: { binding },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('chromosome-scale GenBank opens as indexed without warn/block dialog', async () => {
     setMockSize(HARD_CAP_BYTES + 1);
     const operationId = '123e4567-e89b-42d3-a456-426614174000';
@@ -690,6 +739,7 @@ describe('openSequenceFile  Layer A)', () => {
     expect(tabId).toBeTruthy();
     expect(useOversizedDialogStore.getState().request).toBeNull();
     const tab = findTabByPath('/tmp/chr11.gbff');
+    expect(tab?.initialIndexedLayout).toEqual({ captureSession: expect.any(String) });
     expect(tab?.loadStatus).toBe('indexed-pending');
     expect(tab?.indexedGenome).toMatchObject({
       sourcePath: '/tmp/chr11.gbff',

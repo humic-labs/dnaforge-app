@@ -80,6 +80,7 @@ export type PortableGenomeViewReference =
       entityId: string;
       assemblyId: string;
       contentFingerprint: string;
+      sequenceIdentity?: string;
       referenceSignature: string;
       relativePathHint?: string;
     }>;
@@ -367,13 +368,20 @@ function parseReference(value: unknown): PortableGenomeViewReference {
         'entityId',
         'assemblyId',
         'contentFingerprint',
+        'sequenceIdentity',
         'referenceSignature',
         'relativePathHint',
       ],
-      'Portable workspace reference'
+      'Portable workspace reference',
+      ['sequenceIdentity']
     );
     return {
       kind: 'workspace-reference',
+      ...(input.sequenceIdentity === undefined
+        ? {}
+        : {
+            sequenceIdentity: prefixedSha256(input.sequenceIdentity, 'Reference sequence identity'),
+          }),
       entityId: identifier(input.entityId, 'Portable workspace reference entity ID'),
       assemblyId: identifier(input.assemblyId, 'Portable workspace reference assembly ID'),
       contentFingerprint: prefixedSha256(

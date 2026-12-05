@@ -307,6 +307,7 @@ export type FileIconCategory =
   | 'molecular-document'
   | 'structure'
   | 'genome'
+  | 'track-view'
   | 'biology'
   | 'web'
   | 'image'
@@ -324,7 +325,7 @@ export function getFileIconCategory(path: string): FileIconCategory {
   const filename = getFilename(path);
 
   const lowerFilename = filename.toLowerCase();
-  if (lowerFilename.endsWith(TRACK_VIEW_FILE_SUFFIX)) return 'genome';
+  if (lowerFilename.endsWith(TRACK_VIEW_FILE_SUFFIX)) return 'track-view';
   if (lowerFilename.endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX)) return 'molecular-document';
   if (lowerFilename.endsWith('.wpnote.json')) {
     return 'generic';

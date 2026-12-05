@@ -7,6 +7,12 @@ const REFERENCE_ASSET_WRITER_LOCK_FILE = '.reference-assets.ensure.lock';
 const MAX_HELPER_STDERR_BYTES = 64 * 1024;
 export const REFERENCE_ASSET_LOCK_RESPONSE_SLO_MS = 5_000;
 
+export class ReferenceAssetWriterBusyError extends Error {
+  constructor() {
+    super('Reference asset refresh is already running in another process.');
+  }
+}
+
 export interface ReferenceAssetLockHelper {
   readonly executable: string;
   readonly argsPrefix?: readonly string[];
@@ -68,7 +74,7 @@ export async function acquireReferenceAssetWriterLock(
   try {
     const admission = await protocol.nextEvent('startup');
     if (admission.event === 'busy') {
-      throw new Error('Reference asset refresh is already running in another process.');
+      throw new ReferenceAssetWriterBusyError();
     }
     if (admission.event !== 'locked') {
       throw new Error(`Reference asset lock helper returned ${admission.event} before admission.`);

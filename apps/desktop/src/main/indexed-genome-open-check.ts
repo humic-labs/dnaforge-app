@@ -17,7 +17,7 @@ import { resolveDnaIndexerHelperPath } from './reference-assets/local-reference-
 import { sidecarSessionAuthority } from './sidecar-session-runtime';
 
 const HEADER_BYTES = 8192;
-const fastaCompanionSuffixes = ['.fa', '.fa.gz', '.fasta', '.fasta.gz', '.fna', '.fna.gz'];
+import { fastaCompanionSuffixes } from '../shared/track-view-reference';
 
 export async function inspectIndexedGenomeDocument(
   source: DocumentOpenSource,

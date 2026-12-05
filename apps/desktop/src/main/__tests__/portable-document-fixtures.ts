@@ -26,7 +26,7 @@ import {
   type TablePackageHead,
   type TableSnapshot,
 } from '../../shared/table-package';
-import { trackViewFixture } from '../../shared/track-view-fixture';
+import { preparedTrackViewFixture } from '../../test/fixtures/prepared-track-view';
 import type { PortableDocumentKind } from '../portable-document-open-check';
 
 const timestamp = '2026-01-01T00:00:00Z';
@@ -235,9 +235,9 @@ export const flatDocuments: {
   {
     kind: 'track-view',
     path: 'Example.dnaforge-track-view.json',
-    fixture: () => trackViewFixture(),
+    fixture: () => preparedTrackViewFixture(),
     broken: { viewport: { start0: -1, end0: 100 } },
-    newer: { schema: 'dnaforge.track-view.v4' },
+    newer: { schema: 'dnaforge.track-view.v6' },
   },
 ];
 

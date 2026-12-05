@@ -1,5 +1,14 @@
-import { access, readFile, stat, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { access, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  isGffReference,
+  fastaCompanionSuffixes,
+  type PinnedTrackViewFile,
+} from '../../shared/track-view-reference';
+import { readPreparedFaiLength } from '../reference-assets/reference-preparation-file-integrity';
+import { stableFileDigest } from '../stable-file-digest';
+import { canonicalWorkspacePath } from '../primer-artifact-files';
+import { basename, dirname, join, relative, sep } from 'node:path';
 
 import type {
   IndexedGenomeManifest,
@@ -32,6 +41,133 @@ export interface PreparedIndexedGenome {
   reusedExistingIndex: boolean;
 }
 
+export function retainedIndexSource(cacheRoot: string, sourcePath: string) {
+  const parts = relative(cacheRoot, sourcePath).split(sep);
+  const file = parts.at(-1) ?? '';
+  const sha256 = parts.at(-2) ?? '';
+  const gff = isGffReference(file);
+  if (!/^reference\.[a-z0-9]+(?:\.gz)?$/.test(file) || !/^[0-9a-f]{64}$/.test(sha256))
+    return undefined;
+  if (gff) {
+    if (parts.length !== 3 || !/^[0-9a-f]{64}$/.test(parts[0]))
+      throw Error('A retained GFF requires its original companion FASTA.');
+    return { sha256, companionSha256: parts[0], root: dirname(sourcePath) };
+  }
+  return parts.length === 2 ? { sha256, root: dirname(sourcePath) } : undefined;
+}
+
+async function verifyIndexedSource(path: string, sha256: string, companionSha256?: string) {
+  if ((await stableFileDigest(path)) !== sha256)
+    throw Error('The retained reference failed content verification.');
+  if (!companionSha256) {
+    if (isGffReference(path)) throw Error('A retained GFF requires its companion FASTA.');
+    return;
+  }
+  const root = dirname(path);
+  const names = new Set(await readdir(root));
+  const companions = fastaCompanionSuffixes
+    .map((ext) => 'reference' + ext)
+    .filter((name) => names.has(name));
+  if (!companions.length) throw Error('The retained reference is missing its companion FASTA.');
+  for (const companion of companions) {
+    const member = join(root, companion);
+    await canonicalWorkspacePath({
+      workspaceRoot: root,
+      path: member,
+      artifactNoun: 'retained FASTA',
+    });
+    if ((await stableFileDigest(member)) !== companionSha256)
+      throw Error('The companion FASTA failed content verification.');
+  }
+}
+
+export async function readPinnedIndexedCoordinates(
+  source: PinnedTrackViewFile,
+  options: { prepareIfMissing?: boolean } = {}
+) {
+  const workspaceRoot = dirname(source.sourcePath);
+  const pinnedSha256 = source.binding.sha256;
+  const companionSha256 = source.binding.companion?.sha256;
+  if (companionSha256 && basename(dirname(workspaceRoot)) !== companionSha256)
+    throw Error('The retained GFF does not belong to its companion FASTA.');
+  await verifyIndexedSource(source.sourcePath, pinnedSha256, companionSha256);
+  const input: PrepareIndexedGenomeSessionInput = {
+    workspaceRoot,
+    pinnedSha256,
+    companionSha256,
+    stat: await stat(source.sourcePath),
+    source: { sourcePath: source.sourcePath, intent: { kind: 'reference-single' } },
+    loadChromosomeLength: (manifest) => readPreparedFaiLength(manifest.faiPath, manifest.chrom),
+  };
+  if (options.prepareIfMissing) {
+    const result = await prepareIndexedGenomeSession(input);
+    const manifest = result.tabState.manifest;
+    if (!manifest?.length) throw Error('The retained index has no verified coordinates.');
+    return { chrom: manifest.chrom, length: manifest.length };
+  }
+  const cached = await readCurrentIndexedGenomeCache(input);
+  if (!cached) return null;
+  const length = await readPreparedFaiLength(cached.manifest.faiPath, cached.manifest.chrom);
+  if (length !== cached.persisted.length)
+    throw Error('The retained index does not match its coordinates.');
+  return { chrom: cached.manifest.chrom, length };
+}
+
+function generationManifest(template: IndexedGenomeManifest, directory: string) {
+  const path = (value: string) => join(directory, basename(value));
+  return {
+    ...template,
+    fastaPath: path(template.fastaPath),
+    faiPath: path(template.faiPath),
+    gziPath: template.gziPath ? path(template.gziPath) : null,
+    gffPath: template.gffPath ? path(template.gffPath) : null,
+    tbiPath: template.tbiPath ? path(template.tbiPath) : null,
+  };
+}
+
+async function indexedProductDigest(
+  root: string,
+  manifest: IndexedGenomeManifest,
+  metadata: PersistedIndexMetadata,
+  sha256: string,
+  companionSha256?: string
+) {
+  const files = [
+    manifest.fastaPath,
+    manifest.faiPath,
+    manifest.gziPath,
+    manifest.gffPath,
+    manifest.tbiPath,
+  ].filter((path): path is string => Boolean(path));
+  const digests = await Promise.all(
+    files.map(async (path) => {
+      await canonicalWorkspacePath({
+        workspaceRoot: root,
+        path,
+        artifactNoun: 'indexed reference',
+      });
+      return stableFileDigest(path);
+    })
+  );
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        sha256,
+        companionSha256,
+        metadata.chrom,
+        metadata.length,
+        metadata.circular,
+        metadata.featureCount,
+        metadata.annotationTypes,
+        metadata.annotationRasterReady,
+        metadata.generation,
+        metadata.annotationIndex,
+        digests,
+      ])
+    )
+    .digest('hex');
+}
+
 interface PersistedIndexMetadata extends IndexedGenomeMetadata {
   chrom: string;
   sourcePath: string;
@@ -41,11 +177,19 @@ interface PersistedIndexMetadata extends IndexedGenomeMetadata {
   sourceExt: string;
   indexedAt: number;
   schemaVersion?: number;
+  generation?: string;
+  productsSha256?: string;
+  annotationIndex?: 'csi';
 }
 
 type IndexedGenomeCacheInput = Pick<
   PrepareIndexedGenomeSessionInput,
-  'stat' | 'workspaceRoot' | 'migrateUncompressedFasta' | 'indexerBinary'
+  | 'stat'
+  | 'workspaceRoot'
+  | 'migrateUncompressedFasta'
+  | 'indexerBinary'
+  | 'pinnedSha256'
+  | 'companionSha256'
 > & { source: Pick<GenomeOpenSource, 'sourcePath' | 'sourceExt'> };
 
 /** Use the same source identity as normal Open. An observer requests a read-only cache lookup. */
@@ -67,26 +211,52 @@ export async function readCurrentIndexedGenomeCache(
   ) {
     return null;
   }
+  let template = paths.manifest;
+  if (input.pinnedSha256) {
+    if (
+      !persisted.generation ||
+      !/^products-[a-f0-9-]{36}$/.test(persisted.generation) ||
+      !persisted.productsSha256
+    )
+      return null;
+    template = generationManifest(paths.manifest, join(paths.outputDir, persisted.generation));
+    if (persisted.annotationIndex === 'csi' && template.gffPath)
+      template.tbiPath = template.gffPath + '.csi';
+  }
   if (observer) {
-    const { fastaPath, faiPath, gziPath, gffPath, tbiPath } = paths.manifest;
+    const { fastaPath, faiPath, gziPath, gffPath, tbiPath } = template;
     await Promise.all(
       [fastaPath, faiPath, gziPath, ...(persisted.featureCount === 0 ? [] : [gffPath, tbiPath])]
         .filter((path): path is string => Boolean(path))
         .map((path) => observer.observe(path))
     );
   }
-  const manifest = await completeIndexedGenomeManifest(paths.manifest, {
+  const manifest = await completeIndexedGenomeManifest(template, {
     sourceExt: persisted.sourceExt,
     featureCount: persisted.featureCount,
     migrateUncompressedFasta: input.migrateUncompressedFasta,
     indexerBinary: input.indexerBinary,
-    requireExistingBgzf: Boolean(observer),
+    requireExistingBgzf: Boolean(observer || input.pinnedSha256),
   });
+  if (
+    input.pinnedSha256 &&
+    manifest &&
+    (await indexedProductDigest(
+      paths.outputDir,
+      manifest,
+      persisted,
+      input.pinnedSha256,
+      input.companionSha256
+    )) !== persisted.productsSha256
+  )
+    return null;
   return manifest ? { manifest, persisted } : null;
 }
 
 export interface PrepareIndexedGenomeSessionInput {
   source: GenomeOpenSource;
+  pinnedSha256?: string;
+  companionSha256?: string;
   stat: GenomeSourceStat;
   workspaceRoot: string;
   signal?: AbortSignal;
@@ -279,13 +449,16 @@ async function prepareIndexedGenomeSessionUncached(
   throwIfAborted(input.signal);
   const sourceExt = input.source.sourceExt ?? extensionForPath(input.source.sourcePath);
   const paths = buildIndexedGenomePaths(pathInput);
-  const providedManifest = input.source.manifest
-    ? await completeIndexedGenomeManifest(input.source.manifest, {
-        sourceExt,
-        migrateUncompressedFasta: input.migrateUncompressedFasta,
-        indexerBinary: input.indexerBinary,
-      })
-    : null;
+  if (input.pinnedSha256)
+    await verifyIndexedSource(input.source.sourcePath, input.pinnedSha256, input.companionSha256);
+  const providedManifest =
+    !input.pinnedSha256 && input.source.manifest
+      ? await completeIndexedGenomeManifest(input.source.manifest, {
+          sourceExt,
+          migrateUncompressedFasta: input.migrateUncompressedFasta,
+          indexerBinary: input.indexerBinary,
+        })
+      : null;
 
   if (input.source.manifest) {
     if (!providedManifest) {
@@ -358,10 +531,12 @@ async function prepareIndexedGenomeSessionUncached(
   }
 
   throwIfAborted(input.signal);
+  const generation = input.pinnedSha256 ? 'products-' + randomUUID() : undefined;
+  const outputDir = generation ? join(paths.outputDir, generation) : paths.outputDir;
   const response = await runManagedGenomeIndex(
     {
       input: input.source.sourcePath,
-      outputDir: paths.outputDir,
+      outputDir,
       name: paths.chrom,
       workspaceRoot: input.workspaceRoot,
     },
@@ -376,7 +551,7 @@ async function prepareIndexedGenomeSessionUncached(
     annotationTypes: response.metadata.annotationTypes,
     annotationRasterReady: response.metadata.annotationRasterReady,
   };
-  const manifest: IndexedGenomeManifest = {
+  let manifest: IndexedGenomeManifest = {
     chrom: paths.chrom,
     fastaPath: response.fastaPath,
     faiPath: response.faiPath,
@@ -386,7 +561,7 @@ async function prepareIndexedGenomeSessionUncached(
     circular: metadata.circular,
   };
 
-  await writePersistedMetadata(paths.metadataPath, {
+  const persisted: PersistedIndexMetadata = {
     ...metadata,
     chrom: paths.chrom,
     sourcePath: input.source.sourcePath,
@@ -396,9 +571,40 @@ async function prepareIndexedGenomeSessionUncached(
     sourceExt,
     indexedAt: Date.now(),
     schemaVersion: CURRENT_INDEXED_GENOME_SCHEMA,
-  });
+    generation,
+  };
+  if (input.pinnedSha256) {
+    const expected = generationManifest(paths.manifest, outputDir);
+    if (expected.gffPath && manifest.tbiPath === expected.gffPath + '.csi') {
+      expected.tbiPath = manifest.tbiPath;
+      persisted.annotationIndex = 'csi';
+    }
+    if (
+      manifest.fastaPath !== expected.fastaPath ||
+      manifest.faiPath !== expected.faiPath ||
+      (metadata.featureCount &&
+        (manifest.gffPath !== expected.gffPath || manifest.tbiPath !== expected.tbiPath))
+    )
+      throw Error('The indexer returned files outside the retained reference generation.');
+    manifest = {
+      ...manifest,
+      gziPath: expected.gziPath,
+      ...(metadata.featureCount === 0 && { gffPath: null, tbiPath: null }),
+    };
+    persisted.productsSha256 = await indexedProductDigest(
+      outputDir,
+      manifest,
+      persisted,
+      input.pinnedSha256,
+      input.companionSha256
+    );
+    await verifyIndexedSource(input.source.sourcePath, input.pinnedSha256, input.companionSha256);
+  }
   throwIfAborted(input.signal);
-  await input.loadChromosomeLength(manifest, input.signal);
+  const length = await input.loadChromosomeLength(manifest, input.signal);
+  if (input.pinnedSha256 && length !== metadata.length)
+    throw Error('The generated index does not match its reference coordinates.');
+  await writePersistedMetadata(paths.metadataPath, persisted);
   throwIfAborted(input.signal);
 
   return {
@@ -601,6 +807,9 @@ async function readPersistedMetadata(
       ...(typeof parsed.sourceCtimeMs === 'number' ? { sourceCtimeMs: parsed.sourceCtimeMs } : {}),
       sourceExt: parsed.sourceExt,
       indexedAt: parsed.indexedAt,
+      annotationIndex: parsed.annotationIndex === 'csi' ? 'csi' : undefined,
+      generation: typeof parsed.generation === 'string' ? parsed.generation : undefined,
+      productsSha256: typeof parsed.productsSha256 === 'string' ? parsed.productsSha256 : undefined,
       ...(typeof parsed.schemaVersion === 'number' ? { schemaVersion: parsed.schemaVersion } : {}),
     };
   } catch (error) {
@@ -616,6 +825,19 @@ async function writePersistedMetadata(
   path: string,
   metadata: PersistedIndexMetadata
 ): Promise<void> {
+  if (metadata.productsSha256) {
+    const temporary = path + '.' + randomUUID();
+    try {
+      await writeFile(temporary, JSON.stringify(metadata, null, 2), {
+        flag: 'wx',
+        mode: 0o600,
+      });
+      await rename(temporary, path);
+    } finally {
+      await rm(temporary, { force: true });
+    }
+    return;
+  }
   try {
     await writeFile(path, JSON.stringify(metadata, null, 2), 'utf8');
   } catch {}

@@ -1,5 +1,11 @@
+import type { TrackViewDocument } from '../../shared/track-view';
+import { savedReferenceContentIdentity } from '../../shared/reference-content-identity';
+import { readReferenceVersionHistory } from '../reference-assets/installed-hosted-reference';
+import type { TrackViewReferenceBinding } from '../../shared/track-view-reference';
 import { isAbsolute, join } from 'path';
-import { readFile } from 'node:fs/promises';
+import { canonicalWorkspacePath } from '../primer-artifact-files';
+import { readSavedViewGeneration } from '../reference-assets/saved-view-generation';
+import { lstat, readFile } from 'node:fs/promises';
 import { app, BrowserWindow } from 'electron';
 import { sendRendererIpc } from '../../shared/ipc-contract';
 import {
@@ -66,8 +72,14 @@ let reconciler: HostedReferenceCacheReconciler | null = null;
 let downloadGate: OfficeResourcesDownloadGate | null = null;
 let uninstallDownloadGate: (() => void) | null = null;
 
+function referenceServiceUnavailable() {
+  return Object.assign(new Error('Reference assets are unavailable.'), {
+    code: 'REFERENCE_SERVICE_UNAVAILABLE',
+  });
+}
+
 export async function listTrackViewReferences() {
-  if (!prepared) throw new Error('Reference assets are unavailable.');
+  if (!prepared) throw referenceServiceUnavailable();
   const local = await prepared.ipc.listLocal();
   const ids = new Set(local.map((entry) => entry.id));
   return [
@@ -90,12 +102,13 @@ export async function listTrackViewReferences() {
 
 export async function withLocalTrackViewReference<T>(
   id: string,
-  use: (entry: PreparedReferenceAssemblyEntryV1) => Promise<T>
+  use: (entry: PreparedReferenceAssemblyEntryV1) => Promise<T>,
+  options: { inspectOnly?: boolean } = {}
 ): Promise<T> {
   const owner = prepared;
-  if (!owner) throw new Error('Reference assets are unavailable.');
+  if (!owner) throw referenceServiceUnavailable();
   const local = (await owner.ipc.listLocal()).filter((entry) => entry.id === id);
-  if (prepared !== owner) throw new Error('Reference assets are unavailable.');
+  if (prepared !== owner) throw referenceServiceUnavailable();
   if (local.length !== 1) throw new Error('REFERENCE_NOT_PREPARED');
   const entry = local[0];
   const memberPaths = entry.members.flatMap((member) =>
@@ -125,12 +138,12 @@ export async function withLocalTrackViewReference<T>(
         : (current?.sourceGenerationRoot ?? portable?.generationRoot);
   }
   if (!root || !isAbsolute(root)) throw new Error('REFERENCE_NOT_PREPARED');
-  const release = await owner.retention.retainPreparation(root);
+  const release = options.inspectOnly ? undefined : await owner.retention.retainPreparation(root);
   try {
-    if (prepared !== owner) throw new Error('Reference assets are unavailable.');
+    if (prepared !== owner) throw referenceServiceUnavailable();
     if (!hasRelativePaths) {
       const result = await use(entry);
-      if (prepared !== owner) throw new Error('Reference assets are unavailable.');
+      if (prepared !== owner) throw referenceServiceUnavailable();
       return result;
     }
     const definition = parsePreparedReferenceDefinition(
@@ -165,15 +178,123 @@ export async function withLocalTrackViewReference<T>(
         };
       }),
     });
-    if (prepared !== owner) throw new Error('Reference assets are unavailable.');
+    if (prepared !== owner) throw referenceServiceUnavailable();
     return result;
   } finally {
-    release();
+    release?.();
   }
 }
 
+export async function bindPreparedTrackViewReference(
+  reference: TrackViewDocument['reference'],
+  saved?: Extract<TrackViewReferenceBinding, { kind: 'prepared-assembly' }>,
+  options: { inspectOnly?: boolean } = {}
+) {
+  const owner = prepared;
+  if (!owner) throw referenceServiceUnavailable();
+  const id = reference.assemblyId;
+  const local = (await owner.ipc.listLocal()).find((candidate) => candidate.id === id);
+  const catalog = saved?.catalog ?? local?.assetCacheKey ?? id;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(catalog))
+    throw Error('Invalid reference catalog.');
+  const generation = saved?.generation ?? reference.bundleFingerprint;
+  const hosted = owner.runtimeHostedCatalog.find((candidate) => candidate.id === catalog);
+  const exactBundle =
+    generation &&
+    [hosted?.preparedBundle?.firstViewPack, hosted?.preparedBundle?.fullTierShards].some(
+      (tier) => tier?.bundleFingerprint === generation
+    );
+  const requestedRoot = generation
+    ? join(owner.cacheRoot, catalog, 'generations', generation)
+    : undefined;
+  const installed =
+    requestedRoot &&
+    (await lstat(requestedRoot).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    }));
+  const installedEntry =
+    !installed && exactBundle && !options.inspectOnly
+      ? await owner.ipc.installHosted({
+          catalogId: catalog,
+          themeMode: 'light',
+          onProgress: () => undefined,
+        })
+      : local;
+  const history = !reference.sequenceIdentity
+    ? await readReferenceVersionHistory(join(owner.cacheRoot, catalog))
+    : [];
+  const identity = savedReferenceContentIdentity(reference, history);
+  const expectedIdentity =
+    saved?.sequenceIdentity ?? reference.sequenceIdentity ?? identity?.sequenceIdentity;
+  if (!expectedIdentity) throw Error('The saved view has no verified reference sequence identity.');
+  const fromGeneration = async (
+    root: string,
+    catalog: string,
+    local?: PreparedReferenceAssemblyEntryV1
+  ) => {
+    const release = options.inspectOnly ? undefined : await owner.retention.retainPreparation(root);
+    try {
+      await canonicalWorkspacePath({
+        workspaceRoot: owner.cacheRoot,
+        path: root,
+        artifactNoun: 'reference generation',
+      });
+      const result = await readSavedViewGeneration(root, catalog, id, expectedIdentity);
+      if (
+        !saved &&
+        identity &&
+        result.entry.referenceIdentity?.annotationIdentity !== identity.annotationIdentity
+      )
+        throw Error('The original prepared annotation revision is unavailable.');
+      if (saved && result.artifactsSha256 !== saved.artifactsSha256)
+        throw Error('The prepared files do not match the original saved generation.');
+      if (owner !== prepared) throw referenceServiceUnavailable();
+      const version = options.inspectOnly
+        ? owner.retention.versionForPath(root)
+        : await owner.retention.pinSavedView(root);
+      if (!version) throw Error('The prepared reference has no admitted generation.');
+      const portableView =
+        local?.portableView?.generationRoot === root ? local.portableView : undefined;
+      return {
+        binding: saved ?? {
+          kind: 'prepared-assembly' as const,
+          sourceId: id,
+          sequenceIdentity: expectedIdentity,
+          catalog: version.catalogId,
+          generation: version.generationId,
+          artifactsSha256: result.artifactsSha256,
+        },
+        entry: {
+          ...result.entry,
+          ...(portableView && { portableView }),
+          ...(history.length && { referenceVersionHistory: history }),
+        },
+      };
+    } finally {
+      release?.();
+    }
+  };
+  if (requestedRoot && (installed || (exactBundle && !options.inspectOnly)))
+    return fromGeneration(requestedRoot, catalog, installedEntry);
+  return withLocalTrackViewReference(
+    id,
+    async (entry) => {
+      const path = entry.members[0]?.manifest?.fastaPath;
+      const version = path && owner.retention.versionForPath(path);
+      if (!version) throw Error('The prepared reference has no admitted generation.');
+      return fromGeneration(
+        join(owner.cacheRoot, version.catalogId, 'generations', version.generationId),
+        entry.assetCacheKey,
+        entry
+      );
+    },
+    options
+  );
+}
+
 export async function resolveTrackViewReference(id: string) {
-  if (!prepared) throw new Error('Reference assets are unavailable.');
+  if (!prepared) throw referenceServiceUnavailable();
   const local = (await prepared.ipc.listLocal()).find((entry) => entry.id === id);
   if (local) return local;
   if (!prepared.runtimeHostedCatalog.some((entry) => entry.id === id))

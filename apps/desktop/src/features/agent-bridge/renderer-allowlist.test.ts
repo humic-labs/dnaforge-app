@@ -30,6 +30,27 @@ describe('closed renderer authorization contracts', () => {
     }
   );
 
+  it('requires job and write access to check clones while allowing read-only match inspection', () => {
+    const args = { inputPaths: ['Project/reads'] };
+    expect(
+      resolveRendererToolAuthorization('check_sanger_clones', { ...args, mode: 'inspect-matches' })
+        .requiredCapabilities
+    ).toEqual(['read-workspace', 'read-sequences']);
+    for (const mode of [undefined, 'check']) {
+      expect(
+        resolveRendererToolAuthorization('check_sanger_clones', { ...args, mode })
+          .requiredCapabilities
+      ).toEqual(
+        expect.arrayContaining([
+          'operations.start',
+          'write-workspace',
+          'create-entity',
+          'modify-tabs',
+        ])
+      );
+    }
+  });
+
   it('refuses a conditional capability absent from its published descriptor', () => {
     const tool = getAllowedRendererTool('sequence_document');
     if (!tool) throw new Error('Expected registered sequence tool');
@@ -146,6 +167,7 @@ const validRendererArgs: Record<string, unknown> = {
   search_workspace: { query: 'Sequence' },
   registry_records: { operation: { kind: 'schemas' } },
   work_tasks: { project: 'Project', operation: { kind: 'query' } },
+  check_sanger_clones: { inputPaths: ['reads'] },
   alignment_session: { documentId: 'sequence-test', operation: { kind: 'inspect' } },
   notebook_document: { operation: { kind: 'list' } },
   app_views: { operation: { kind: 'inspect' } },

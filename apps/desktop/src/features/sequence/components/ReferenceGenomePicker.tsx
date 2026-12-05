@@ -1,10 +1,11 @@
+import { savedSequenceViewTabId } from '../../../shared/sequence-track-view-identity';
 import {
   usePresentationOverlay,
   usePresentationScope,
   PresentationScopeContext,
   usePresentationListener,
 } from '../../../presentation/PresentationSurface';
-import { toUserMessage, userMessage } from '@waypoint/user-messages';
+import { toUserMessage, userMessage, withUserMessage } from '@waypoint/user-messages';
 import {
   reconcileReferenceAnnotationTracks,
   restoredReferenceAnnotationVisibility,
@@ -14,7 +15,7 @@ import { Button, TextField, UI_MODAL_LAYER_CLASS } from '../../../components/ui'
 import { INTERACTION_CLASS, MenuSearchInput } from '@waypoint/ui-components';
 import { ReferenceSavedViewMenu } from './ReferenceSavedViewMenu';
 import { projectSavedTrackView } from '../track-view-library';
-import { assertTrackViewReference, openSavedTrackView } from '../open-track-view';
+import { openSavedTrackView } from '../open-track-view';
 import { recoverScenarioTrackView } from '../recover-scenario-track-view';
 import { validateTrackViewDocument, type SavedTrackView } from '../../../shared/track-view';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -323,6 +324,22 @@ interface PortableReferenceRecoverySession {
   readonly candidates: ReadonlyArray<PreparedReferenceAssemblyEntryV1>;
   readonly busy: boolean;
   readonly error: string | null;
+}
+
+function assertPortableWorkspaceRevision(
+  reference: PortableWorkspaceReference,
+  entry: PreparedReferenceAssemblyEntryV1
+) {
+  if (!reference.sequenceIdentity)
+    throw withUserMessage(
+      new Error('This portable view has no recorded reference sequence revision.'),
+      'reference.savedRevisionUnavailable'
+    );
+  if (reference.sequenceIdentity !== 'sha256:' + entry.referenceIdentity?.sequenceIdentity)
+    throw withUserMessage(
+      new Error('The reference sequence has changed since this view was saved.'),
+      'reference.sequenceChanged'
+    );
 }
 
 async function preparedReferenceNote(
@@ -989,6 +1006,11 @@ export function ReferenceGenomePicker({
       reference: RestoredPortableGenomeViewState['reference'],
       managedView?: SavedTrackView
     ): Promise<PreparedReferenceAssemblyEntryV1> => {
+      if (managedView) {
+        if (managedView.resolvedReference?.kind !== 'prepared-assembly')
+          throw new Error(managedView.referenceProblem ?? 'The saved assembly is unavailable.');
+        return managedView.resolvedReference.entry;
+      }
       if (reference.kind === 'hosted-reference') {
         const hosted = (await platform().referenceAssets.listHosted()).find(
           (entry) => entry.id === reference.catalogId
@@ -1002,9 +1024,7 @@ export function ReferenceGenomePicker({
               `Saved view reference ${reference.catalogId} is not available in this library.`
             );
           }
-          if (!managedView || local.portableView) {
-            assertPreparedReferenceMatchesPortableView(local, reference);
-          }
+          assertPreparedReferenceMatchesPortableView(local, reference);
           return local;
         }
         let installed = await platform().referenceAssets.installHosted({
@@ -1022,6 +1042,11 @@ export function ReferenceGenomePicker({
         assertPreparedReferenceMatchesPortableView(installed.entry, reference);
         return installed.entry;
       }
+      if (!reference.sequenceIdentity)
+        throw withUserMessage(
+          new Error('This portable view has no recorded reference sequence revision.'),
+          'reference.savedRevisionUnavailable'
+        );
       const library = await platform().referenceAssets.listLocal();
       const local = library.find(
         (entry) => entry.id === reference.entityId || entry.id === reference.assemblyId
@@ -1029,6 +1054,8 @@ export function ReferenceGenomePicker({
       if (!local) {
         const candidates: PreparedReferenceAssemblyEntryV1[] = [];
         for (const entry of library.filter(isSelectableWholeAssembly)) {
+          if (reference.sequenceIdentity !== 'sha256:' + entry.referenceIdentity?.sequenceIdentity)
+            continue;
           const chromosomes = buildGenomeAssembly(
             entry,
             (relativePath) => relativePath
@@ -1064,23 +1091,9 @@ export function ReferenceGenomePicker({
   const openRestoredPortableView = useCallback(
     async (session: PortableRecoverySession) => {
       const { operationId, restored, prepared, managedView } = session;
-      const useManagedReferenceAdmission =
-        managedView && restored.reference.kind === 'hosted-reference' && !prepared.portableView;
+      if (!managedView && restored.reference.kind === 'workspace-reference')
+        assertPortableWorkspaceRevision(restored.reference, prepared);
       const assembly = buildGenomeAssembly(prepared, (relativePath) => relativePath);
-      const reboundReference =
-        managedView &&
-        restored.reference.kind === 'workspace-reference' &&
-        managedView.document.reference.assemblyId !== assembly.assemblyId;
-      const validationDocument =
-        reboundReference && managedView
-          ? {
-              ...managedView.document,
-              reference: {
-                ...managedView.document.reference,
-                assemblyId: assembly.assemblyId,
-              },
-            }
-          : managedView?.document;
       const restoredViewport = resolvePortableGenomeViewViewport(
         restored.indexedGenomeView.viewport,
         assembly
@@ -1090,7 +1103,7 @@ export function ReferenceGenomePicker({
         length: chromosome.length,
       }));
       const compatibility =
-        restored.reference.kind === 'hosted-reference' && !useManagedReferenceAdmission
+        restored.reference.kind === 'hosted-reference' && (!managedView || prepared.portableView)
           ? assertPreparedReferenceMatchesPortableView(prepared, restored.reference)
           : { annotationsUpdated: false };
       const annotation =
@@ -1148,16 +1161,34 @@ export function ReferenceGenomePicker({
         visibleAnnotationTrackIds,
         orderedAnnotationTrackIds: [...annotation.orderedTrackIds],
       };
+      const mountedView =
+        managedView &&
+        Object.values(useCanvasStore.getState().panels)
+          .flatMap((panel) => panel.tabs)
+          .find((tab) => tab.entityId === savedSequenceViewTabId(managedView));
+      if (mountedView?.isDirty)
+        throw new Error('Save or discard the open edits before reloading the changed view.');
+      const destinationId =
+        mountedView?.id ?? (backgroundFileOpen ? pendingGenomeViewFileOpen()?.tabId : undefined);
       const placementOptions = {
-        ...(backgroundFileOpen && pendingGenomeViewFileOpen()?.tabId
-          ? { intoTabId: pendingGenomeViewFileOpen()!.tabId }
-          : {}),
+        ...(destinationId ? { intoTabId: destinationId } : {}),
         ...(pendingGenomeViewFileOpen()?.placement
           ? { placement: pendingGenomeViewFileOpen()!.placement }
           : {}),
-        commitGuard: () => isCurrentPortableViewOperation(operationId),
+        commitGuard: () =>
+          isCurrentPortableViewOperation(operationId) &&
+          (!mountedView ||
+            Object.values(useCanvasStore.getState().panels).some((panel) =>
+              panel.tabs.some(
+                (tab) =>
+                  tab.id === mountedView.id &&
+                  !tab.isDirty &&
+                  tab.entityId === mountedView.entityId &&
+                  tab.trackView?.revision === mountedView.trackView?.revision
+              )
+            )),
       };
-      const tabId = useManagedReferenceAdmission
+      const tabId = managedView
         ? await openSavedTrackView(
             {
               ...managedView,
@@ -1172,36 +1203,15 @@ export function ReferenceGenomePicker({
           )
         : await openAssembly(prepared, {
             ...placementOptions,
-            ...(managedView
-              ? {
-                  viewEntity: {
-                    id: managedView.document.id,
-                    name: managedView.document.name,
-                  },
-                  validateReference: (state: Parameters<typeof assertTrackViewReference>[1]) =>
-                    assertTrackViewReference(validationDocument!, state),
-                }
-              : {}),
             initialAnnotationMapperPolicy: { ...restored.annotation.policy },
             annotationThemeMode: INDEXED_ANNOTATION_COLOR_BASIS_THEME,
             restoreView: {
-              scope: managedView?.document.scope ?? restoredViewport.scope,
+              scope: restoredViewport.scope,
               dataTracks: restoredTracks.dataTracks,
               bamTracks: [...restoredTracks.bamTracks],
-              ...(managedTracks
-                ? {
-                    sequenceDataLayers: managedTracks.sequenceDataLayers,
-                    contactProjection: managedTracks.contactProjection,
-                    comparisonProjection: managedTracks.comparisonProjection,
-                    signalReadPileupViews: managedTracks.signalReadPileupViews,
-                    primerBindings: managedTracks.primerBindings,
-                    userAnnotations: managedTracks.userAnnotations,
-                  }
-                : {}),
               ...(restoredTracks.variantSource
                 ? { variantSource: restoredTracks.variantSource }
                 : {}),
-              annotationTrackTypes,
               indexedViewport: {
                 start0: restoredViewport.globalStart0,
                 end0: restoredViewport.globalEnd0,
@@ -1214,8 +1224,7 @@ export function ReferenceGenomePicker({
         throw new Error(`Reference ${prepared.name} was admitted but could not be opened.`);
       }
       if (managedView) {
-        const changedSource =
-          reboundReference || admitted.outcomes.some((outcome) => outcome.status !== 'restored');
+        const changedSource = admitted.outcomes.some((outcome) => outcome.status !== 'restored');
         for (const [panelId, panel] of Object.entries(useCanvasStore.getState().panels)) {
           if (panel.tabs.some((tab) => tab.id === tabId)) {
             useCanvasStore.getState().updateTab(panelId, tabId, {
@@ -1321,16 +1330,49 @@ export function ReferenceGenomePicker({
         if (!selected) return;
         let managedView = selected.kind === 'track-view' ? selected.saved : undefined;
         if (managedView) {
-          const managedViewId = managedView.document.id;
+          if (!managedView.resolvedReference)
+            throw withUserMessage(
+              new Error(managedView.referenceProblem),
+              'reference.savedRevisionUnavailable'
+            );
+          const managedViewId = savedSequenceViewTabId(managedView);
           const existing = Object.entries(useCanvasStore.getState().panels)
             .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
-            .find(({ tab }) => tab.entityId === managedViewId);
-          if (existing) {
+            .find(
+              ({ tab }) =>
+                tab.entityId === managedViewId && tab.trackView?.path === managedView?.path
+            );
+          if (
+            existing &&
+            existing.tab.trackView?.revision !== managedView.revision &&
+            existing.tab.isDirty
+          )
+            throw new Error(
+              'This saved view changed on disk. Save or discard the open edits before reloading.'
+            );
+          if (existing && existing.tab.trackView?.revision === managedView.revision) {
             if (activation.isCurrent()) {
               useCanvasStore.getState().setActiveTab(existing.panelId, existing.tab.id);
               useCanvasStore.getState().focusPanel(existing.panelId);
             }
             finishBackgroundFileOpen(existing.tab.id);
+            completePortableViewOpen();
+            return;
+          }
+          if (existing && !managedView.document.portableReference) {
+            const tabId = await openSavedTrackView(managedView, {
+              intoTabId: existing.tab.id,
+              commitGuard: () =>
+                isCurrentPortableViewOperation(operationId) &&
+                !!useCanvasStore
+                  .getState()
+                  .panels[
+                    existing.panelId
+                  ]?.tabs.some((t) => t.id === existing.tab.id && !t.isDirty && t.trackView?.revision === existing.tab.trackView?.revision),
+            });
+            if (activation.isCurrent())
+              useCanvasStore.getState().setActiveTab(existing.panelId, tabId);
+            finishBackgroundFileOpen(tabId);
             completePortableViewOpen();
             return;
           }
@@ -1428,6 +1470,7 @@ export function ReferenceGenomePicker({
         })),
         session.reference
       );
+      assertPortableWorkspaceRevision(session.reference, entry);
       if (portableReferenceRecoveryRef.current?.operationId !== session.operationId) return;
       setLocalReferences((current) => [entry, ...current.filter((item) => item.id !== entry.id)]);
       setPortableReferenceRecovery(null);

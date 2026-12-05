@@ -24,11 +24,15 @@ import { ComparisonSourceCommands } from './comparison-source-commands';
 import { createFileTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { TrackViewLibrary } from './track-view-library';
-import { trackViewFixture } from '../shared/track-view-fixture';
-import { parseTrackViewDocument } from '../shared/track-view';
+import { preparedTrackViewFixture } from '../test/fixtures/prepared-track-view';
+
 import { comparisonSourceProjectionId } from '../shared/comparison-source';
 import { savedFileWorkspace } from './saved-file-publication';
 import { listSavedFileVersions, restoreSavedFileSource } from './saved-file-sources';
+
+vi.mock('./features/reference-assets', async () => ({
+  bindPreparedTrackViewReference: (await import('../test/fixtures/prepared-track-view')).bindFixtureReference,
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
   dialog: { showErrorBox: vi.fn() },
@@ -95,14 +99,9 @@ it('saves a Track view and its admitted alignment bytes, keeps the view editable
       db: () => db.db,
       comparisons: f.commands,
     });
-    const original = parseTrackViewDocument(JSON.stringify(trackViewFixture()));
     const axis = f.request.source.targetReference;
     const document = {
-      ...original,
-      reference: {
-        ...original.reference,
-        chromosomes: [{ chrom: axis.chrom, length: axis.length }],
-      },
+      ...preparedTrackViewFixture(undefined, axis.id),
       comparisonProjection: {
         kind: 'aligned-genomes' as const,
         project: f.root,
@@ -128,7 +127,7 @@ it('saves a Track view and its admitted alignment bytes, keeps the view editable
     const bytes = await readFile(f.path);
     await rm(f.path);
     const edited = await lib.save({
-      document: { ...document, name: 'Renamed view' },
+      document: { ...saved.document, name: 'Renamed view' },
       expectedRevision: saved.revision,
     });
     expect(edited.document.comparisonProjection?.source).toEqual(f.request.source);

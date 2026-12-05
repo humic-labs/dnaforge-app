@@ -1,9 +1,15 @@
 // @vitest-environment node
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createIndexedBbiTrackId } from '@waypoint/genome-data';
 import {
+  type BoundTrackViewDocument,
+  type ResolvedSavedTrackView,
+  type SavedTrackView,
+  type TrackViewDocument,
+  requireResolvedTrackView,
   parseTrackViewDocument,
+  getSavedTrackViewState,
   serializeTrackViewDocument,
   TRACK_VIEW_SCHEMA,
   TRACK_VIEW_SCHEMA_V2,
@@ -13,6 +19,12 @@ import {
 import { trackViewFixture } from './track-view-fixture';
 
 describe('native saved Track view document', () => {
+  it('requires a bound revision for publication and native verification before rendering', () => {
+    expectTypeOf<TrackViewDocument>().not.toMatchTypeOf<BoundTrackViewDocument>();
+    expectTypeOf<SavedTrackView>().not.toMatchTypeOf<ResolvedSavedTrackView>();
+    const file: SavedTrackView = {document: parseTrackViewDocument(JSON.stringify(trackViewFixture())),revision:'0'.repeat(64),path:'view.dnaforge-track-view.json'};
+    expect(() => requireResolvedTrackView(file)).toThrow(/could not be verified/);
+  });
   it('roundtrips a cluster receipt path while refusing live server authority', () => {
     const base = trackViewFixture();
     const remote = {
@@ -95,6 +107,20 @@ describe('native saved Track view document', () => {
       bundleFingerprint: 'c'.repeat(64),
     };
     const view = { ...base, reference, portableReference };
+    const indexed = parseTrackViewDocument(JSON.stringify(view));
+    const duplicatedOwner = {
+      ...view,
+      schema: 'dnaforge.track-view.v4',
+      state: getSavedTrackViewState(indexed),
+      sequenceView: {
+        reference: { kind: 'catalog-sequence', entityId: reference.assemblyId },
+        attachments: [],
+        layout: { version: 1, rows: [], tracks: {} },
+      },
+    };
+    expect(() => parseTrackViewDocument(JSON.stringify(duplicatedOwner))).toThrow(
+      'cannot both own the view reference'
+    );
     expect(parseTrackViewDocument(serializeTrackViewDocument(view)).portableReference).toEqual(
       portableReference
     );

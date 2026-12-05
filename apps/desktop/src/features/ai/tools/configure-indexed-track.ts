@@ -164,7 +164,7 @@ export function createConfigureIndexedTrackTool() {
       try {
         patch = presentationPatchFromAgentSettings(lane, input.settings);
                                                                                      
-        applyTrackPresentationPatch(lane.dataset, patch);
+        applyTrackPresentationPatch(lane, patch);
       } catch (error) {
         return configureFailure(
           'INVALID_SETTINGS',
