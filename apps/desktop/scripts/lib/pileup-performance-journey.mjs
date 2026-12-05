@@ -217,7 +217,14 @@ async function activeLane(page, bamPath) {
   }, bamPath);
 }
 
-async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix, wheelReplyTrace) {
+async function observation(
+  page,
+  lane,
+  readLengthBp,
+  receipt = {},
+  tracePrefix,
+  viewportConnection
+) {
   const traceMarker = tracePrefix ? `${tracePrefix}-readiness-${receipt.index}` : undefined;
   receipt.evaluation = {
     startMs: performance.now(),
@@ -226,10 +233,10 @@ async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix, 
     rendererTiming: null,
     ...(traceMarker && { rendererMarker: traceMarker }),
   };
-  const evaluate = wheelReplyTrace
-    ? (read, input) =>
-        wheelReplyTrace.readViewport(receipt.evaluation, () => page.evaluate(read, input))
-    : page.evaluate.bind(page);
+  const evaluate = (read, input) =>
+    viewportConnection
+      ? viewportConnection.evaluate(receipt.evaluation, read, input, page)
+      : page.evaluate(read, input);
   let result;
   try {
     const evaluation = await evaluate(
@@ -652,7 +659,7 @@ async function complete(
   target = {},
   collector = {},
   traceToken,
-  wheelReplyTrace
+  viewportConnection
 ) {
   let latest = null;
   let previous = null;
@@ -684,7 +691,7 @@ async function complete(
     collector.polls.push(poll);
     collector.attempts += 1;
     try {
-      latest = await observation(page, lane, readLengthBp, poll, tracePrefix, wheelReplyTrace);
+      latest = await observation(page, lane, readLengthBp, poll, tracePrefix, viewportConnection);
       poll.outcome = latest ? 'observed' : 'absent';
     } catch (error) {
       poll.outcome = 'rejected';
@@ -1093,8 +1100,10 @@ export async function startCadence(page) {
   });
 }
 
-export async function stopCadence(page, expectedDeltaY) {
-  return page.evaluate(async (expectedDeltaY) => {
+export async function stopCadence(page, expectedDeltaY, connection, receipt = {}) {
+  const evaluate = (read, input) =>
+    connection ? connection.evaluate(receipt, read, input, page) : page.evaluate(read, input);
+  return evaluate(async (expectedDeltaY) => {
     const capture = window.__pileupPerformanceCapture;
     if (!capture) throw new Error('The gesture cadence recorder is absent.');
     const deliveryStarted = performance.now();
@@ -1205,7 +1214,7 @@ async function wheelGesture(
   collector.cadenceStop = { startMs: performance.now(), endMs: null, outcome: null };
   let cadence;
   try {
-    cadence = await stopCadence(page, deltaY * 120);
+    cadence = await stopCadence(page, deltaY * 120, stockWheelConnection, collector.cadenceStop);
     collector.cadenceStop.outcome = 'fulfilled';
   } catch (error) {
     collector.cadenceStop.outcome = 'rejected';
@@ -1568,7 +1577,7 @@ export async function runPileupPerformanceJourney({
         },
         observationRetention,
         activeTrace?.token,
-        wheelReplyTrace
+        stockWheelConnection ?? wheelReplyTrace
       );
       input = await finishInput(input);
       const movement = Math.abs(state.viewport.startBp - before.viewport.startBp);
@@ -1614,7 +1623,7 @@ export async function runPileupPerformanceJourney({
         },
         observationRetention,
         activeTrace?.token,
-        wheelReplyTrace
+        stockWheelConnection ?? wheelReplyTrace
       );
       input = await finishInput(input);
       if (Math.abs(state.viewport.endBp - state.viewport.startBp - span) > 2) {

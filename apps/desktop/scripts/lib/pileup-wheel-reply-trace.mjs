@@ -125,9 +125,11 @@ export function observePileupWheelReplies(browser) {
         session.send('Input.dispatchMouseEvent', params)
       );
     },
-    readViewport(evaluation, read) {
+    evaluate(evaluation, read, input, page) {
       evaluation.protocolCalls = [];
-      return activeDispatch.run({ viewport: evaluation.protocolCalls }, read);
+      return activeDispatch.run({ viewport: evaluation.protocolCalls }, () =>
+        page.evaluate(read, input)
+      );
     },
     close() {
       socket.off('message', socketMessage);
@@ -178,31 +180,56 @@ export async function openStockWheelConnection(endpoint) {
     else request.resolve(response.result);
   });
 
+  function send(method, params, protocol) {
+    if (socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error('The stock renderer connection is closed.'));
+    }
+    socketBytes ??= observeSocketBytes(socket);
+    const id = ++nextId;
+    Object.assign(protocol, {
+      id,
+      transport: 'direct-cdp',
+      socketSendMs: performance.now(),
+      socketDataMs: null,
+      socketReceiveMs: null,
+    });
+    return new Promise((resolve, reject) => {
+      pending.set(id, { protocol, resolve, reject });
+      socket.send(JSON.stringify({ id, method, params }), (error) => {
+        if (error && pending.delete(id)) reject(error);
+      });
+    });
+  }
+
   await once(socket, 'open');
   return {
     get socketBytesAttached() {
       return socketBytes !== null;
     },
     dispatch(params, receipt) {
-      if (socket.readyState !== WebSocket.OPEN) {
-        return Promise.reject(new Error('The wheel connection is closed.'));
-      }
-      socketBytes ??= observeSocketBytes(socket);
-      const id = ++nextId;
-      const protocol = {
-        id,
-        transport: 'direct-cdp',
-        socketSendMs: performance.now(),
-        socketDataMs: null,
-        socketReceiveMs: null,
-      };
+      const protocol = {};
       receipt.protocol = protocol;
-      return new Promise((resolve, reject) => {
-        pending.set(id, { protocol, resolve, reject });
-        socket.send(JSON.stringify({ id, method: 'Input.dispatchMouseEvent', params }), (error) => {
-          if (error && pending.delete(id)) reject(error);
-        });
-      });
+      return send('Input.dispatchMouseEvent', params, protocol);
+    },
+    async evaluate(receipt, read, input) {
+      const method = 'Runtime.evaluate';
+      const protocol = { method };
+      receipt.protocolCalls = [protocol];
+      const response = await send(
+        method,
+        {
+          expression: `(${read})(${JSON.stringify(input)})`,
+          returnByValue: true,
+          awaitPromise: true,
+        },
+        protocol
+      );
+      if (response.exceptionDetails) {
+        throw new Error(
+          response.exceptionDetails.exception?.description ?? response.exceptionDetails.text
+        );
+      }
+      return response.result.value;
     },
     close() {
       socketBytes?.close();
