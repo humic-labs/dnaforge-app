@@ -5,6 +5,7 @@ import {
   adjustAnnotationsForInsert,
   mapAnnotationThroughSequenceEditTransition,
 } from './annotation-coordinate-edit';
+import { isSplicedCDS } from './coding-sequence';
 import {
   deriveSequenceEditTransition,
   type SequenceEditMarkerRange,
@@ -321,6 +322,7 @@ describe('annotation coordinates through single edits on circular sequences', ()
         }
         expect(mapped).toHaveLength(1);
         expect(coveredPositions(mapped[0], length - (end - start))).toEqual(expected);
+        expect(adjustAnnotationsForDelete([annotation], 0, length, length)).toEqual([]);
       })
     );
   });
@@ -343,6 +345,280 @@ describe('annotation coordinates through single edits on circular sequences', ()
         expect(adjustAnnotationsForInsert(annotations, at, 0, length)).toBe(annotations);
         expect(adjustAnnotationsForDelete(annotations, at, at, length)).toBe(annotations);
       })
+    );
+  });
+
+  const joinedLinearScenario = fc.integer({ min: 8, max: 60 }).chain((length) =>
+    fc
+      .uniqueArray(fc.integer({ min: 1, max: length }), { minLength: 4, maxLength: 8 })
+      .filter((points) => points.length % 2 === 0)
+      .map((points) => points.sort((a, b) => a - b))
+      .chain((points) => {
+        const segments: Array<{ start: number; end: number }> = [];
+        for (let i = 0; i < points.length; i += 2) {
+          segments.push({ start: points[i], end: points[i + 1] });
+        }
+        return fc.record({
+          length: fc.constant(length),
+          segments: fc.constant(segments),
+          direction: fc.constantFrom(1 as const, -1 as const),
+          at: fc.integer({ min: 0, max: length }),
+          insert: fc.integer({ min: 1, max: 6 }),
+          remove: fc.integer({ min: 1, max: length }),
+        });
+      })
+  );
+
+  it('remaps joined linear segments, strips stale _locationString, and preserves other qualifiers', () => {
+    fc.assert(
+      fc.property(joinedLinearScenario, ({ length, segments, direction, at, insert, remove }) => {
+        const start = segments[0].start;
+        const end = segments[segments.length - 1].end;
+        const joined: Annotation = {
+          name: 'joined',
+          type: 'CDS',
+          start,
+          end,
+          direction,
+          segments,
+          qualifiers: {
+            note: ['preserved'],
+            _locationString: [
+              `join(${segments.map((s) => `${s.start}..${s.end}`).join(',')})`,
+            ],
+          },
+        };
+
+        const before = new Set(coveredPositions(joined, length));
+        const delStart = Math.min(at, length - 1);
+        const delEnd = Math.min(length, delStart + remove);
+        const delLabels = editLabels(length, { at: delStart, insert: 0, delete: delEnd - delStart });
+        const expectedDel = delLabels.flatMap((label, pos) => (before.has(label) ? [pos] : []));
+        const deleted = adjustAnnotationsForDelete([joined], delStart, delEnd, length);
+
+        if (expectedDel.length === 0) {
+          expect(deleted).toEqual([]);
+        } else {
+          expect(deleted).toHaveLength(1);
+          const mapped = deleted[0];
+          expect(coveredPositions(mapped, length - (delEnd - delStart))).toEqual(expectedDel);
+          expect(mapped.segments?.length).toBeGreaterThan(0);
+          expect(mapped.start).toBe(Math.min(...mapped.segments!.map((s) => s.start)));
+          expect(mapped.end).toBe(Math.max(...mapped.segments!.map((s) => s.end)));
+          for (let i = 0; i < mapped.segments!.length; i++) {
+            expect(mapped.segments![i].start).toBeLessThanOrEqual(mapped.segments![i].end);
+            if (i > 0) {
+              expect(mapped.segments![i].start).toBeGreaterThan(mapped.segments![i - 1].end);
+            }
+          }
+          expect(mapped.qualifiers?.note).toEqual(['preserved']);
+          if (delStart < end) {
+            expect(mapped.qualifiers?._locationString).toBeUndefined();
+          }
+        }
+
+        const [inserted] = adjustAnnotationsForInsert([joined], at, insert, length);
+        expect(inserted.segments).toHaveLength(segments.length);
+        expect(inserted.start).toBe(Math.min(...inserted.segments!.map((s) => s.start)));
+        expect(inserted.end).toBe(Math.max(...inserted.segments!.map((s) => s.end)));
+        expect(inserted.qualifiers?.note).toEqual(['preserved']);
+        if (at < end) {
+          expect(inserted.qualifiers?._locationString).toBeUndefined();
+        } else {
+          expect(inserted).toBe(joined);
+        }
+        expect(adjustAnnotationsForDelete([joined], 0, length, length)).toEqual([]);
+      })
+    );
+  });
+
+  it('preserves empty-segment legacy ranges through deletes and inserts', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 4, max: 40 }).chain((length) =>
+          fc.record({
+            length: fc.constant(length),
+            ann: linearAnnotation(length),
+            at: fc.integer({ min: 0, max: length - 1 }),
+            remove: fc.integer({ min: 1, max: length }),
+          })
+        ),
+        ({ length, ann, at, remove }) => {
+          const legacy: Annotation = { ...ann, segments: [] };
+          const end = Math.min(length, at + remove);
+          const mapped = adjustAnnotationsForDelete([legacy], at, end, length);
+          const plain = adjustAnnotationsForDelete([ann], at, end, length);
+          expect(mapped).toHaveLength(plain.length);
+          if (mapped.length === 1) {
+            expect(mapped[0].start).toBe(plain[0].start);
+            expect(mapped[0].end).toBe(plain[0].end);
+            expect(mapped[0].segments).toEqual([]);
+          }
+        }
+      )
+    );
+  });
+
+  it('refuses origin-spanning annotations and inconsistent length deltas in transition mapping', () => {
+    fc.assert(
+      fc.property(
+        editScript
+          .filter((script) => script.baseline.length >= 3)
+          .chain((script) =>
+            fc.record({
+              script: fc.constant(script),
+              wrapping: originSpanningAnnotation(script.baseline.length),
+              linear: linearAnnotation(script.baseline.length),
+              deltaOffset: fc.integer({ min: 1, max: 5 }),
+            })
+          ),
+        ({ script, wrapping, linear, deltaOffset }) => {
+          const edit = deriveEdit(script);
+          const transition = deriveSequenceEditTransition({
+            baselineSequence: edit.baseline,
+            draftSequence: edit.draft,
+            cleanSequence: edit.clean,
+            insertedRanges: edit.insertedRanges,
+            deletedRanges: edit.deletedRanges,
+            substitutedRanges: edit.substitutedRanges,
+          });
+          expect(() => mapAnnotationThroughSequenceEditTransition(wrapping, transition)).toThrow(
+            /Origin-spanning/
+          );
+          expect(() =>
+            mapAnnotationThroughSequenceEditTransition(linear, {
+              ...transition,
+              afterLength: transition.afterLength + deltaOffset,
+            })
+          ).toThrow(/length delta/);
+          expect(() => adjustAnnotationsForDelete([wrapping], 0, 1)).toThrow(/Origin-spanning/);
+        }
+      )
+    );
+  });
+
+  const originInsertScenario = fc.integer({ min: 5, max: 48 }).chain((length) =>
+    fc
+      .tuple(fc.integer({ min: 3, max: length }), fc.integer({ min: 1, max: length - 2 }))
+      .filter(([start, end]) => start > end + 1)
+      .chain(([start, end]) =>
+        fc.record({
+          length: fc.constant(length),
+          start: fc.constant(start),
+          end: fc.constant(end),
+          direction: fc.constantFrom(1 as const, -1 as const),
+          insertPos: fc.oneof(
+            { weight: 3, arbitrary: fc.constant(0) },
+            { weight: 3, arbitrary: fc.constant(length) },
+            { weight: 4, arbitrary: fc.integer({ min: 0, max: length }) }
+          ),
+          insertLen: fc.integer({ min: 1, max: 8 }),
+        })
+      )
+  );
+
+  it('keeps contiguous origin-spanning segmented annotations equivalent to plain bounds and unspliced across all insert positions', () => {
+    fc.assert(
+      fc.property(
+        originInsertScenario,
+        ({ length, start, end, direction, insertPos, insertLen }) => {
+          const newLen = length + insertLen;
+          const plain: Annotation = {
+            name: 'origin',
+            type: 'CDS',
+            start,
+            end,
+            direction,
+          };
+          const segmented: Annotation = {
+            ...plain,
+            segments: [
+              { start, end: length },
+              { start: 1, end },
+            ],
+          };
+          const [editedPlain] = adjustAnnotationsForInsert([plain], insertPos, insertLen, length);
+          const [editedSegmented] = adjustAnnotationsForInsert(
+            [segmented],
+            insertPos,
+            insertLen,
+            length
+          );
+          expect(coveredPositions(editedSegmented, newLen)).toEqual(
+            coveredPositions(editedPlain, newLen)
+          );
+          expect(isSplicedCDS(editedSegmented, newLen)).toBe(false);
+          if (insertPos === 0) {
+            expect(editedSegmented.segments).toEqual([
+              { start: start + insertLen, end: newLen },
+              { start: 1, end: end + insertLen },
+            ]);
+          } else if (insertPos === length) {
+            expect(editedSegmented.segments).toEqual([
+              { start, end: newLen },
+              { start: 1, end },
+            ]);
+          }
+        }
+      )
+    );
+  });
+
+  const originIntronScenario = fc.integer({ min: 7, max: 48 }).chain((length) =>
+    fc.record({
+      length: fc.constant(length),
+      intronSide: fc.constantFrom('before-origin' as const, 'after-origin' as const),
+      direction: fc.constantFrom(1 as const, -1 as const),
+      insertPos: fc.oneof(
+        { weight: 3, arbitrary: fc.constant(0) },
+        { weight: 3, arbitrary: fc.constant(length) },
+        { weight: 4, arbitrary: fc.integer({ min: 0, max: length }) }
+      ),
+      insertLen: fc.integer({ min: 1, max: 6 }),
+      tailGap: fc.integer({ min: 1, max: 2 }),
+      headGap: fc.integer({ min: 1, max: 2 }),
+    })
+  );
+
+  it('preserves genuine origin-boundary introns and keeps isSplicedCDS true across inserts', () => {
+    fc.assert(
+      fc.property(
+        originIntronScenario,
+        ({ length, intronSide, direction, insertPos, insertLen, tailGap, headGap }) => {
+          const seg1End = intronSide === 'before-origin' ? length - tailGap : length;
+          const seg1Start = Math.max(Math.floor(length / 2) + 2, seg1End - 2);
+          const seg2Start = intronSide === 'after-origin' ? 1 + headGap : 1;
+          const seg2End = Math.min(Math.floor(length / 2), seg2Start + 2);
+          fc.pre(seg1Start <= seg1End && seg2Start <= seg2End && seg1Start > seg2End + 1);
+
+          const spliced: Annotation = {
+            name: 'origin-intron',
+            type: 'CDS',
+            start: seg1Start,
+            end: seg2End,
+            direction,
+            segments: [
+              { start: seg1Start, end: seg1End },
+              { start: seg2Start, end: seg2End },
+            ],
+          };
+          expect(isSplicedCDS(spliced, length)).toBe(true);
+          const [edited] = adjustAnnotationsForInsert([spliced], insertPos, insertLen, length);
+          const newLen = length + insertLen;
+          expect(isSplicedCDS(edited, newLen)).toBe(true);
+          if (insertPos === 0) {
+            expect(edited.segments).toEqual([
+              { start: seg1Start + insertLen, end: seg1End + insertLen },
+              { start: seg2Start + insertLen, end: seg2End + insertLen },
+            ]);
+          } else if (insertPos === length) {
+            expect(edited.segments).toEqual([
+              { start: seg1Start, end: seg1End },
+              { start: seg2Start, end: seg2End },
+            ]);
+          }
+        }
+      )
     );
   });
 });

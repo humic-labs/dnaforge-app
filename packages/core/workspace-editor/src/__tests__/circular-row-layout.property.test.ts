@@ -9,12 +9,17 @@ import {
 import {
   absoluteRowIndexForBp,
   absoluteRowIndexForY,
+  approximateAbsoluteRowIndexForY,
+  approximateYForAbsoluteRowIndex,
   bpForAbsoluteRowIndex,
   bpForY,
+  calculateVisibleRange,
   continuousCircularScrollY,
+  findLineByAbsoluteIndex,
   getScrollYForSequencePosition,
   getSequencePositionAtScrollY,
   hasCircularScrollBuffers,
+  rowPitchPx,
   yForAbsoluteRowIndex,
   yForBp,
 } from '../layout-utils';
@@ -294,7 +299,7 @@ describe('circular padding size properties', () => {
     fc.assert(
       fc.property(
         displayConfig,
-        fc.double({ min: 0, max: 5000, noNaN: true }),
+        fc.double({ min: 0, max: 12000, noNaN: true }),
         (config, height) => {
           const rows = computeCircularVirtualRowCount(config, height);
           if (config.overviewLod || config.lodLevel === 'density') {
@@ -316,14 +321,289 @@ describe('circular padding size properties', () => {
   it('never shrinks the padding when the viewport grows', () => {
     fc.assert(
       fc.property(
-        fc.double({ min: 0, max: 80, noNaN: true }),
-        fc.double({ min: 0, max: 5000, noNaN: true }),
-        fc.double({ min: 0, max: 5000, noNaN: true }),
+        fc.double({ min: -20, max: 80, noNaN: true }),
+        fc.double({ min: -100, max: 5000, noNaN: true }),
+        fc.double({ min: -100, max: 5000, noNaN: true }),
         (rowHeight, a, b) => {
           const config = { ...DEFAULT_EDITOR_CONFIG, rowHeight };
           const [low, high] = a <= b ? [a, b] : [b, a];
           expect(computeCircularVirtualRowCount(config, high)).toBeGreaterThanOrEqual(
             computeCircularVirtualRowCount(config, low)
+          );
+          if (low <= 0) {
+            expect(computeCircularVirtualRowCount(config, low)).toBe(30);
+          }
+        }
+      )
+    );
+  });
+});
+
+describe('linear, zero-buffer circular, and sparse viewport row layout properties', () => {
+  const linearScenario = fc
+    .record({
+      length: fc.integer({ min: 24, max: 2000 }),
+      cpr: fc.integer({ min: 12, max: 120 }),
+    })
+    .chain(({ length, cpr }) =>
+      fc.record({
+        length: fc.constant(length),
+        cpr: fc.constant(cpr),
+        annotations: fc.array(
+          fc
+            .record({
+              start: fc.integer({ min: 1, max: length }),
+              span: fc.integer({ min: 0, max: Math.max(0, Math.floor(length / 3)) }),
+              type: fc.constantFrom('gene', 'CDS', 'misc_feature'),
+              direction: fc.constantFrom(1 as const, -1 as const),
+            })
+            .map(({ start, span, type, direction }, index) => ({
+              id: `lin-${index}`,
+              name: `lin-${index}`,
+              type,
+              start,
+              end: Math.min(length, start + span),
+              direction,
+            })),
+          { maxLength: 4 }
+        ),
+      })
+    );
+
+  function linearSequenceFor(scenario: {
+    length: number;
+    annotations: Annotation[];
+  }): AnnotatedSequence {
+    return {
+      id: 'linear-property',
+      name: 'linear-property',
+      sequence: 'ACGTTGCA'.repeat(Math.ceil(scenario.length / 8)).slice(0, scenario.length),
+      length: scenario.length,
+      circular: false,
+      annotations: scenario.annotations,
+    };
+  }
+
+  it('keeps linear layout summary, bounds rejection, and approximate Y helpers consistent', () => {
+    fc.assert(
+      fc.property(linearScenario, (scenario) => {
+        const layout = computeSequenceLayoutImpl(linearSequenceFor(scenario), {
+          ...DEFAULT_EDITOR_CONFIG,
+          charsPerLine: scenario.cpr,
+        });
+        const summary = layout.summary!;
+        expect(summary.isCircular).toBe(false);
+        expect(summary.topBufferCount).toBe(0);
+        expect(summary.bottomBufferCount).toBe(0);
+        expect(summary.realRowCount).toBe(Math.ceil(scenario.length / scenario.cpr));
+        expect(summary.totalRows).toBe(summary.realRowCount);
+        expect(layout.lines).toHaveLength(summary.totalRows);
+        expect(hasCircularScrollBuffers(layout)).toBe(false);
+        expect(hasCircularScrollBuffers(null)).toBe(false);
+        expect(continuousCircularScrollY(0, layout)).toBeNull();
+
+        for (let row = 0; row < summary.totalRows; row++) {
+          const line = layout.lines[row];
+          expect(bpForAbsoluteRowIndex(row, summary)).toBe(line.startPos);
+          expect(absoluteRowIndexForBp(line.startPos, summary)).toBe(row);
+          expect(yForBp(line.startPos, summary)).toBe(yForAbsoluteRowIndex(row, summary));
+          expect(findLineByAbsoluteIndex(layout.lines, row)).toBe(line);
+        }
+
+        expect(absoluteRowIndexForBp(-1, summary)).toBe(-1);
+        expect(absoluteRowIndexForBp(scenario.length, summary)).toBe(-1);
+        expect(absoluteRowIndexForBp(scenario.length + 50, summary)).toBe(-1);
+        expect(yForBp(-1, summary)).toBeNull();
+        expect(yForBp(scenario.length, summary)).toBeNull();
+        expect(bpForAbsoluteRowIndex(-1, summary)).toBe(-1);
+        expect(bpForAbsoluteRowIndex(summary.totalRows, summary)).toBe(-1);
+
+        let prevApproxY = approximateYForAbsoluteRowIndex(0, summary);
+        const perRow = summary.avgRowHeight + summary.rowGapPx;
+        expect(prevApproxY).toBe(summary.topPaddingPx);
+        expect(approximateYForAbsoluteRowIndex(-1, summary)).toBe(summary.topPaddingPx);
+        expect(approximateAbsoluteRowIndexForY(summary.topPaddingPx - 10, summary)).toBe(0);
+        expect(approximateAbsoluteRowIndexForY(summary.topPaddingPx, summary)).toBe(0);
+        expect(
+          approximateAbsoluteRowIndexForY(summary.topPaddingPx + 50, {
+            ...summary,
+            avgRowHeight: 0,
+            rowGapPx: 0,
+          })
+        ).toBe(0);
+        for (let row = 0; row < summary.totalRows; row++) {
+          const approxY = approximateYForAbsoluteRowIndex(row, summary);
+          expect(approxY).toBeCloseTo(summary.topPaddingPx + row * perRow, 6);
+          if (row > 0) expect(approxY).toBeGreaterThan(prevApproxY);
+          prevApproxY = approxY;
+          expect(approximateAbsoluteRowIndexForY(approxY + perRow * 0.5, summary)).toBe(row);
+        }
+        expect(
+          approximateAbsoluteRowIndexForY(
+            approximateYForAbsoluteRowIndex(summary.totalRows + 5, summary),
+            summary
+          )
+        ).toBe(summary.totalRows - 1);
+        expect(getSequencePositionAtScrollY(0, null)).toBeNull();
+        expect(getScrollYForSequencePosition(0, null)).toBeNull();
+        expect(calculateVisibleRange(0, 200, [], scenario.length, false, summary)).toBeNull();
+      })
+    );
+  });
+
+  it('disables circular scroll buffers when virtualRowCount is zero while preserving real rows', () => {
+    fc.assert(
+      fc.property(circularScenario, (scenario) => {
+        const layout = layoutFor(scenario, 0);
+        const summary = layout.summary!;
+        expect(summary.isCircular).toBe(true);
+        expect(summary.topBufferCount).toBe(0);
+        expect(summary.bottomBufferCount).toBe(0);
+        expect(summary.totalRows).toBe(summary.realRowCount);
+        expect(layout.firstRealRowIndex).toBe(0);
+        expect(layout.firstBottomBufferIndex).toBe(layout.lines.length);
+        expect(hasCircularScrollBuffers(layout)).toBe(false);
+        expect(continuousCircularScrollY(scenario.origin, layout)).toBeNull();
+        for (let row = 0; row < summary.totalRows; row++) {
+          expect(bpForAbsoluteRowIndex(row, summary)).toBe(layout.lines[row].startPos);
+          expect(absoluteRowIndexForBp(layout.lines[row].startPos, summary)).toBe(row);
+        }
+      })
+    );
+  });
+
+  it('resolves visible range, scroll position, and bp scroll targets from summary geometry when emitOnlyViewportLines is true', () => {
+    const sparseScenario = fc
+      .record({
+        length: fc.integer({ min: 400, max: 2400 }),
+        cpr: fc.integer({ min: 20, max: 100 }),
+        circular: fc.boolean(),
+        viewportHeight: fc.integer({ min: 100, max: 600 }),
+      })
+      .filter(({ length, cpr }) => Math.ceil(length / cpr) >= 6)
+      .chain(({ length, cpr, circular, viewportHeight }) => {
+        const virtualRowCount = circular ? 10 : 0;
+        const totalRows = Math.ceil(length / cpr) + 2 * virtualRowCount;
+        return fc.record({
+          length: fc.constant(length),
+          cpr: fc.constant(cpr),
+          circular: fc.constant(circular),
+          virtualRowCount: fc.constant(virtualRowCount),
+          viewportHeight: fc.constant(viewportHeight),
+          origin: circular ? fc.integer({ min: 0, max: length - 1 }) : fc.constant(0),
+          firstRow: fc.integer({ min: 1, max: Math.max(1, totalRows - 4) }),
+          windowSpan: fc.integer({ min: 1, max: 3 }),
+          probeFraction: fc.double({ min: 0, max: 0.99, noNaN: true }),
+        });
+      });
+
+    fc.assert(
+      fc.property(
+        sparseScenario,
+        ({
+          length,
+          cpr,
+          circular,
+          virtualRowCount,
+          viewportHeight,
+          origin,
+          firstRow,
+          windowSpan,
+          probeFraction,
+        }) => {
+          const seq: AnnotatedSequence = {
+            id: 'sparse-property',
+            name: 'sparse-property',
+            sequence: 'ACGTTGCA'.repeat(Math.ceil(length / 8)).slice(0, length),
+            length,
+            circular,
+            annotations: [],
+          };
+          const config = { ...DEFAULT_EDITOR_CONFIG, charsPerLine: cpr };
+          const full = computeSequenceLayoutImpl(
+            seq,
+            config,
+            0,
+            virtualRowCount,
+            [],
+            false,
+            [],
+            origin
+          );
+          const totalRows = full.summary!.totalRows;
+          const lastRow = Math.min(totalRows - 2, firstRow + windowSpan);
+          fc.pre(lastRow >= firstRow && lastRow < totalRows - 1);
+
+          const scoped = computeSequenceLayoutImpl(
+            seq,
+            config,
+            0,
+            virtualRowCount,
+            [],
+            false,
+            [],
+            origin,
+            { firstRowIndex: firstRow, lastRowIndex: lastRow, emitOnlyViewportLines: true }
+          );
+          const summary = scoped.summary!;
+          expect(scoped.lines.map((line) => line.lineIndex)).toEqual(
+            Array.from({ length: lastRow - firstRow + 1 }, (_, i) => firstRow + i)
+          );
+          expect(findLineByAbsoluteIndex(scoped.lines, firstRow)?.lineIndex).toBe(firstRow);
+          expect(findLineByAbsoluteIndex(scoped.lines, lastRow + 1)).toBeUndefined();
+
+          const probeRows = [0, firstRow, lastRow, lastRow + 1, totalRows - 1];
+          for (const row of probeRows) {
+            const topY = yForAbsoluteRowIndex(row, summary);
+            const midY = topY + probeFraction * rowPitchPx(row, summary);
+            expect(getSequencePositionAtScrollY(topY, scoped)).toBe(
+              getSequencePositionAtScrollY(topY, full)
+            );
+            expect(getSequencePositionAtScrollY(midY, scoped)).toBe(
+              getSequencePositionAtScrollY(midY, full)
+            );
+            const scopedRange = calculateVisibleRange(
+              topY,
+              viewportHeight,
+              scoped.lines,
+              length,
+              circular,
+              summary
+            );
+            const fullRange = calculateVisibleRange(
+              topY,
+              viewportHeight,
+              full.lines,
+              length,
+              circular,
+              full.summary
+            );
+            expect(scopedRange).toEqual(fullRange);
+            expect(scopedRange?.startPos).toBe(bpForAbsoluteRowIndex(row, summary));
+            const midRange = calculateVisibleRange(
+              midY,
+              viewportHeight,
+              scoped.lines,
+              length,
+              circular,
+              summary
+            );
+            const expectedRowStart = bpForAbsoluteRowIndex(row, summary);
+            const expectedChars = circular ? cpr : Math.max(1, Math.min(cpr, length - expectedRowStart));
+            expect(midRange?.startPos).toBe(
+              (expectedRowStart + Math.floor(probeFraction * expectedChars)) % length
+            );
+          }
+
+          const omittedRow = totalRows - 1;
+          const bpInOmitted = bpForAbsoluteRowIndex(omittedRow, summary);
+          const targetRow = absoluteRowIndexForBp(bpInOmitted, summary);
+          const scrollY = getScrollYForSequencePosition(bpInOmitted, scoped, true)!;
+          expect(scrollY).toBeGreaterThanOrEqual(yForAbsoluteRowIndex(targetRow, summary));
+          expect(scrollY).toBeLessThan(yForAbsoluteRowIndex(targetRow + 1, summary));
+          const realRowStartBp = bpForAbsoluteRowIndex(targetRow, summary);
+          expect(getScrollYForSequencePosition(realRowStartBp, scoped, true)).toBe(
+            yForAbsoluteRowIndex(targetRow, summary)
           );
         }
       )
