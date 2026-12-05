@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { realAssemblyGibsonPcrPcr } from '../../test/scenarios/assembly-real-pipeline';
 import { designRecordedInArtifact } from './design-artifact-create';

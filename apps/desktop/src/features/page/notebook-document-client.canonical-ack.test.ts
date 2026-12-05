@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Editor, type JSONContent } from '@tiptap/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NativeNotebookDocumentClient } from './notebook-document-client';

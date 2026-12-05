@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_RECORDING_CONFIG } from '@waypoint/analytics-policy';
 import {

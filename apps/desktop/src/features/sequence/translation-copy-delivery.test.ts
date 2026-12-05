@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeSdkEvent } from '@waypoint/analytics-policy';
 import * as correlation from '../../lib/telemetry-correlation';

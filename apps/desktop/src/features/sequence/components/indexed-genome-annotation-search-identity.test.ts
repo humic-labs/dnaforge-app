@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { IndexedGenomeManifest, ResolvedTranscript } from '@waypoint/genome-data';
 import {
   annotationCanonicalIdentityV2,

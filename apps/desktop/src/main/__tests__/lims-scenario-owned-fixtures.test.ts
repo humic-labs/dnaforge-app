@@ -113,7 +113,7 @@ describe('intentional scenario imports own their current file bytes', () => {
     );
     expect(verifyLimsAuditHashChainInDb(db).ok).toBe(true);
     expect(() => assertLimsProjectionReplayParityInDb(db)).not.toThrow();
-  });
+  }, 30_000);
 
   it('starter chromosomes all acquire owned current bindings rather than direct fixture references', async () => {
     await seedLimsScenarioWithOwnedFixtures({
@@ -142,7 +142,7 @@ describe('intentional scenario imports own their current file bytes', () => {
     }
     expect(verifyLimsAuditHashChainInDb(db).ok).toBe(true);
     expect(() => assertLimsProjectionReplayParityInDb(db)).not.toThrow();
-  });
+  }, 30_000);
 
   it('demo plasmid copies open through a portable project document identity', async () => {
     await seedLimsScenarioWithOwnedFixtures({

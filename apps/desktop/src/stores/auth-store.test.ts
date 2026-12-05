@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { userMessage } from '@waypoint/user-messages';
 import { expectToastCall } from '../test/toast-assertions';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

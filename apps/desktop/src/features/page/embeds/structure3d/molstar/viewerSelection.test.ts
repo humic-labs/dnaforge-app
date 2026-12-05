@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { Subject } from 'rxjs';
 import { EmptyLoci, type Loci } from 'molstar/lib/mol-model/loci';

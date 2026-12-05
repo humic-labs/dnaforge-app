@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';

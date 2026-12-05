@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { sourceId, trackBindingId } from '@waypoint/genome-data/annotation-catalog';

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import { createProtocolFromPdfOutputSchema, readPdfOutputSchema } from './paper-output-schemas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

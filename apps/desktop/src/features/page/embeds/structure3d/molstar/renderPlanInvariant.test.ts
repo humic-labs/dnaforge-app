@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import type { StructureRenderTransaction } from '../utils/structureRenderTransaction';
 import { viewerCache, type StructureRepresentationDiagnostic } from './cache';

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { molstarPluginFixture, type ServiceFixture } from '@/test/fixtures/molstar-plugin';
 import { describe, expect, it } from 'vitest';
 import { StateObject, StateTransformer } from 'molstar/lib/mol-state';

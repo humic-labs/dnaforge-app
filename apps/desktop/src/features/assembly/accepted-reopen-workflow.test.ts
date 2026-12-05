@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { execDesignContract } from '../../test-utils/design-output-test-helper';
 import { reopenAcceptedAssemblyOutputSchema } from '../ai/tools/design-output-schemas';
 import { createReopenAcceptedAssemblyTool } from '../ai/tools/accepted-assembly-lifecycle';

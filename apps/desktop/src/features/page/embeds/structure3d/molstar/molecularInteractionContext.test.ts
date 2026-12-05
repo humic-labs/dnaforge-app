@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { atomicUnitFixture } from '@/test/fixtures/molstar-unit';
 import { molstarPluginFixture } from '@/test/fixtures/molstar-plugin';
 import { describe, expect, it } from 'vitest';

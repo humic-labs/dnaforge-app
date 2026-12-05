@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hostedBrowserAiBridge, hostedBrowserCodexBridge } from './ai-bridge';
 import { hostedPolicy } from '../test/hosted-contribution-fixtures';

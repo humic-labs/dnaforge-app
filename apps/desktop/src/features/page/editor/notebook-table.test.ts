@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { generateJSON, getSchema } from '@tiptap/core';
 import { getBaseExtensions, MentionExtension } from './extensions';

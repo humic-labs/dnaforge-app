@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ITheme } from '@xterm/xterm';
 import { syncTerminalTheme } from './terminal-theme';

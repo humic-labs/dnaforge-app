@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useToastStore } from '../stores/toast-store';
 import { saveLegacyPrimerLibraryAsFiles } from './primer-library-file-recovery';

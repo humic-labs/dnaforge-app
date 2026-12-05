@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { initPlatform, platform } from '../platform';
 import { useDesignStore } from '../features/design/store';

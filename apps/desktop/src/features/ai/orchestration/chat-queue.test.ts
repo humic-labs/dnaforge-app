@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { cliRouteFixture, providerRouteFixture } from '../../../test/fixtures/assistant-routes';
 import { userMessage } from '@waypoint/user-messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

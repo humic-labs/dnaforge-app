@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hostedPolicy } from '../test/hosted-contribution-fixtures';
 import { useHostedContributionStore as store } from './hosted-contribution-store';

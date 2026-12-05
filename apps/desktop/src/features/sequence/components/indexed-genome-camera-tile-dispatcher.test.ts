@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IndexedGenomeManifest } from '@waypoint/genome-data';
 import type { GenomeTrackTile } from '../../../shared/indexed-genome';

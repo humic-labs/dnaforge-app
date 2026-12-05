@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { ContributionPolicy } from '@waypoint/hosted-ai-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getHostedRouteReadiness, getHostedContributionSettings } from './hosted-gateway';

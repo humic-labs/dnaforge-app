@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userMessage } from '@waypoint/user-messages';
 import { createHostedMemoryDb } from './memory-db';

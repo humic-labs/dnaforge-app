@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { migratePersistedCanvasState, partializeCanvasState, useCanvasStore } from './store';
 import type { LayoutNode, Tab, TabType, RecentlyClosedTab } from './types';

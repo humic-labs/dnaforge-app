@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { molstarPluginFixture } from '@/test/fixtures/molstar-plugin';
 import { describe, expect, it } from 'vitest';
 import { parsePDB } from 'molstar/lib/mol-io/reader/pdb/parser';

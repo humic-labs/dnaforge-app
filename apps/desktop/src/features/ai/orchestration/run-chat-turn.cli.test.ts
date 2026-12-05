@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { userMessage } from '@waypoint/user-messages';
 import { act } from '@testing-library/react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';

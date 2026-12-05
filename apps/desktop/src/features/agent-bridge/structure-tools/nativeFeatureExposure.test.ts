@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { atomicUnitFixture } from '@/test/fixtures/molstar-unit';
 import { Mat4 } from 'molstar/lib/mol-math/linear-algebra';
 import { molstarPluginFixture } from '@/test/fixtures/molstar-plugin';

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { useDesignStore, refineDraftedPrimerTm, scheduleDraftedPrimerTmRefinement } from './store';
 import { getTmProviderRegistry, setTmProviderRegistry } from './algorithms/design-tm-refinement';

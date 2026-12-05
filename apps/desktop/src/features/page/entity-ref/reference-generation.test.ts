@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WORKSPACE_FILE_RELOCATED_EVENT } from '../../../shared/workspace-relocate-types';
