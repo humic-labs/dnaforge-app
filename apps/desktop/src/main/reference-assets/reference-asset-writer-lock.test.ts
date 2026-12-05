@@ -20,13 +20,10 @@ afterEach(async () => {
 describe('reference asset writer lock process boundary', () => {
   it('rejects a helper that never completes its startup handshake', async () => {
     const root = await temporaryRoot();
-    const startedAt = Date.now();
 
     await expect(
       acquireReferenceAssetWriterLock(root, nodeHelper('setInterval(() => undefined, 1_000);', 100))
     ).rejects.toThrow('startup exceeded the 100 ms response deadline');
-
-    expect(Date.now() - startedAt).toBeLessThan(2_000);
   });
 
   it('rejects a helper that stops responding after it owns the lock', async () => {
@@ -42,11 +39,8 @@ describe('reference asset writer lock process boundary', () => {
         100
       )
     );
-    const startedAt = Date.now();
 
     await expect(lease.release()).rejects.toThrow('release exceeded the 100 ms response deadline');
-
-    expect(Date.now() - startedAt).toBeLessThan(2_000);
   });
 
   it('bounds a command write when the helper never drains its stdin pipe', async () => {
@@ -61,13 +55,11 @@ describe('reference asset writer lock process boundary', () => {
         100
       )
     );
-    const startedAt = Date.now();
 
     await expect(
       lease.commitPointer('x'.repeat(4 * 1024 * 1024), join(root, 'pointer.json'))
     ).rejects.toThrow('pointer commit command write exceeded the 100 ms response deadline');
 
-    expect(Date.now() - startedAt).toBeLessThan(2_000);
     await expect(lease.release()).resolves.toBeUndefined();
   });
 

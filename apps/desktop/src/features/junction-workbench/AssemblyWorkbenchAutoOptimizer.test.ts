@@ -118,7 +118,7 @@ describe('AssemblyWorkbenchAutoOptimizer', () => {
     }
   });
 
-  it('solves a real-scale 4-junction Golden Gate search EXACTLY and fast via branch-and-bound', () => {
+  it('solves a real-scale 4-junction Golden Gate search EXACTLY via pruned branch-and-bound', () => {
     const productSequence = deBruijnDna4();
     const input = optimizationInput({
       productSequence,
@@ -131,14 +131,13 @@ describe('AssemblyWorkbenchAutoOptimizer', () => {
       ],
     });
 
-    const start = performance.now();
     const plan = planGoldenGateAutoOptimization(input, { topCombinationCount: 8 });
-    const elapsedMs = performance.now() - start;
 
     expect(plan.status).toBe('planned');
     if (plan.status !== 'planned') throw new Error('Expected Golden Gate optimizer plan.');
     expect(plan.exhaustive).toBe(true);
-    expect(elapsedMs).toBeLessThan(1500);
+    expect(plan.evaluatedNodes).toBeGreaterThan(0);
+    expect(plan.evaluatedNodes).toBeLessThan(13 ** 4);
   });
 
   it('includes the circular-closure (product-end) junction in every optimized combination ', () => {

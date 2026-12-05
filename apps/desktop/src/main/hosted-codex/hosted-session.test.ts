@@ -482,13 +482,14 @@ describe('startHostedSession', () => {
       const { session, state } = await start();
       const { port } = session.endpoint;
       state.exitChild();
-      await new Promise((resolve) => setTimeout(resolve, 100));
 
       const net = await import('node:net');
-      await new Promise<void>((resolve, reject) => {
-        const probe = net.createServer();
-        probe.once('error', reject);
-        probe.listen(port, '127.0.0.1', () => probe.close(() => resolve()));
+      await vi.waitFor(async () => {
+        await new Promise<void>((resolve, reject) => {
+          const probe = net.createServer();
+          probe.once('error', reject);
+          probe.listen(port, '127.0.0.1', () => probe.close(() => resolve()));
+        });
       });
     });
 
@@ -694,12 +695,7 @@ describe('startHostedSession', () => {
     expect(reader).toBeDefined();
     await reader!.read();
     await reader!.cancel();
-    await expect(
-      Promise.race([
-        unwound.then(() => true),
-        new Promise<false>((resolve) => setTimeout(() => resolve(false), 2_000)),
-      ])
-    ).resolves.toBe(true);
+    await expect(unwound).resolves.toBeUndefined();
     expect(() => session.turn.beginProviderStep()).toThrow(/gateway's to retry/);
   });
 

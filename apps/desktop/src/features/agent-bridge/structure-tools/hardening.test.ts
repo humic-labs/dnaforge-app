@@ -151,41 +151,47 @@ describe('structure-tools hardening and lifecycle cleanup', () => {
 
   describe('abortable store-subscribed waits', () => {
     it('aborts waitForStructureCondition immediately on AbortSignal without waiting for timeout', async () => {
-      const controller = new AbortController();
-      const started = Date.now();
-      const waitPromise = waitForStructureCondition({
-        timeoutMs: 30_000,
-        pollIntervalMs: 5_000,
-        signal: controller.signal,
-        check: () => undefined,
-      });
+      vi.useFakeTimers();
+      try {
+        const controller = new AbortController();
+        const waitPromise = waitForStructureCondition({
+          timeoutMs: 30_000,
+          pollIntervalMs: 5_000,
+          signal: controller.signal,
+          check: () => undefined,
+        });
 
-      controller.abort();
-      await expect(waitPromise).rejects.toMatchObject({ name: 'AbortError' });
-      expect(Date.now() - started).toBeLessThan(1_000);
+        controller.abort();
+        await expect(waitPromise).rejects.toMatchObject({ name: 'AbortError' });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('wakes immediately on useCanvasStore update instead of waiting for poll interval', async () => {
-      const started = Date.now();
-      let ready = false;
-      const check = vi.fn(() => (ready ? 'done' : undefined));
+      vi.useFakeTimers();
+      try {
+        let ready = false;
+        const check = vi.fn(() => (ready ? 'done' : undefined));
 
-      const waitPromise = waitForStructureCondition({
-        timeoutMs: 30_000,
-        pollIntervalMs: 10_000,
-        check,
-      });
+        const waitPromise = waitForStructureCondition({
+          timeoutMs: 30_000,
+          pollIntervalMs: 10_000,
+          check,
+        });
 
-      await Promise.resolve();
-      ready = true;
-      useCanvasStore.getState().openTab('main', {
-        type: 'structure',
-        entityId: 'wake-struct',
-        label: 'Wake',
-      });
+        await Promise.resolve();
+        ready = true;
+        useCanvasStore.getState().openTab('main', {
+          type: 'structure',
+          entityId: 'wake-struct',
+          label: 'Wake',
+        });
 
-      await expect(waitPromise).resolves.toBe('done');
-      expect(Date.now() - started).toBeLessThan(1_000);
+        await expect(waitPromise).resolves.toBe('done');
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('cancels waitForSavedDocumentViewer immediately when AbortSignal fires', async () => {

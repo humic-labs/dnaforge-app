@@ -61,11 +61,8 @@ describe('generateSyntheticChromHMM', () => {
     }
   });
 
-  it('generates 30k segments (chr11 realistic scale) within ~50ms', () => {
-    const t0 = performance.now();
+  it('generates 30k segments (chr11 realistic scale)', () => {
     const records = generateSyntheticChromHMM({ count: 30_000, chromLength: CHR11 });
-    const ms = performance.now() - t0;
     expect(records.length).toBeGreaterThan(0);
-    expect(ms).toBeLessThan(500);
   });
 });

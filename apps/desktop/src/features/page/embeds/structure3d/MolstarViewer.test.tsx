@@ -2767,24 +2767,29 @@ describe('MolstarViewer — Electron E2E stub', () => {
     updates.splice(0, updates.length);
     vi.mocked(cached.plugin?.canvas3d?.setProps).mockClear();
 
-    rerender(
-      <MolstarViewer
-        pdbId="1ABC"
-        viewerInstanceId="spin-only-style-change"
-        height={240}
-        view={recipeView(createSurfaceRecipe(), { spin: true })}
-      />
-    );
+    vi.useFakeTimers();
+    try {
+      rerender(
+        <MolstarViewer
+          pdbId="1ABC"
+          viewerInstanceId="spin-only-style-change"
+          height={240}
+          view={recipeView(createSurfaceRecipe(), { spin: true })}
+        />
+      );
 
-    await waitFor(() => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
       expect(cached.plugin?.canvas3d?.setProps).toHaveBeenCalledWith({
         trackball: expect.objectContaining({
           animate: expect.objectContaining({ name: 'spin' }),
         }),
       });
-    });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(updates).toEqual([]);
+      expect(updates).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('repairs representation state without publishing errors from a superseded apply', async () => {
@@ -2904,32 +2909,42 @@ describe('MolstarViewer — Electron E2E stub', () => {
     );
     await waitFor(() => expect(camera.subscribe).toHaveBeenCalled());
 
-    act(() => {
-      for (let i = 0; i < 8; i += 1) camera.emit();
-    });
-    await new Promise((resolve) => setTimeout(resolve, 650));
-    expect(onCameraChange).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        for (let i = 0; i < 8; i += 1) camera.emit();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(650);
+      });
+      expect(onCameraChange).not.toHaveBeenCalled();
 
-    rerender(
-      <MolstarViewer
-        pdbId="1ABC"
-        viewerInstanceId="spin-camera-persistence"
-        height={240}
-        view={recipeView(createCartoonRecipe(), { spin: false })}
-        onCameraChange={onCameraChange}
-      />
-    );
+      rerender(
+        <MolstarViewer
+          pdbId="1ABC"
+          viewerInstanceId="spin-camera-persistence"
+          height={240}
+          view={recipeView(createCartoonRecipe(), { spin: false })}
+          onCameraChange={onCameraChange}
+        />
+      );
 
-    act(() => camera.emit());
-    await waitFor(() => expect(onCameraChange).toHaveBeenCalledTimes(1), { timeout: 1_000 });
-    expect(JSON.parse(onCameraChange.mock.calls[0][0])).toEqual({
-      position: [1, 2, 3],
-      target: [0, 0, 0],
-      up: [0, 1, 0],
-      radius: 12,
-      fog: 50,
-      fov: 45,
-    });
+      act(() => camera.emit());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(650);
+      });
+      expect(onCameraChange).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(onCameraChange.mock.calls[0][0])).toEqual({
+        position: [1, 2, 3],
+        target: [0, 0, 0],
+        up: [0, 1, 0],
+        radius: 12,
+        fog: 50,
+        fov: 45,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('flushes a retiring view camera only to the callback that owns that view', async () => {
@@ -3024,31 +3039,43 @@ describe('MolstarViewer — Electron E2E stub', () => {
     );
     await waitFor(() => expect(camera.drawSubscribe).toHaveBeenCalled());
 
-    camera.getSnapshot.mockReturnValue({ ...camera.getSnapshot(), position: [3, 2, 1] });
-    act(() => camera.emitDraw());
-    await waitFor(() => expect(onCameraChange).toHaveBeenCalledTimes(1), { timeout: 1_000 });
-    expect(JSON.parse(onCameraChange.mock.calls[0][0]).position).toEqual([3, 2, 1]);
-    act(() => {
-      camera.emitDraw();
-      camera.emitDraw();
-    });
-    await new Promise((resolve) => setTimeout(resolve, 650));
-    expect(onCameraChange).toHaveBeenCalledTimes(1);
-    rerender(
-      <MolstarViewer
-        pdbId="1ABC"
-        viewerInstanceId="trackball-camera"
-        height={240}
-        view={recipeView(createCartoonRecipe(), { spin: true })}
-        onCameraChange={onCameraChange}
-      />
-    );
-    camera.getSnapshot.mockReturnValue({ ...camera.getSnapshot(), position: [5, 2, 1] });
-    act(() => camera.emitDraw());
-    await new Promise((resolve) => setTimeout(resolve, 650));
-    expect(onCameraChange).toHaveBeenCalledTimes(1);
-    unmount();
-    expect(camera.drawUnsubscribe).toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      camera.getSnapshot.mockReturnValue({ ...camera.getSnapshot(), position: [3, 2, 1] });
+      act(() => camera.emitDraw());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(650);
+      });
+      expect(onCameraChange).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(onCameraChange.mock.calls[0][0]).position).toEqual([3, 2, 1]);
+      act(() => {
+        camera.emitDraw();
+        camera.emitDraw();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(650);
+      });
+      expect(onCameraChange).toHaveBeenCalledTimes(1);
+      rerender(
+        <MolstarViewer
+          pdbId="1ABC"
+          viewerInstanceId="trackball-camera"
+          height={240}
+          view={recipeView(createCartoonRecipe(), { spin: true })}
+          onCameraChange={onCameraChange}
+        />
+      );
+      camera.getSnapshot.mockReturnValue({ ...camera.getSnapshot(), position: [5, 2, 1] });
+      act(() => camera.emitDraw());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(650);
+      });
+      expect(onCameraChange).toHaveBeenCalledTimes(1);
+      unmount();
+      expect(camera.drawUnsubscribe).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not rerun heavy representation reconciliation after a before-reveal pass', async () => {
@@ -3058,16 +3085,20 @@ describe('MolstarViewer — Electron E2E stub', () => {
       makeRepresentationComponent('Query Polymer', ['query-cartoon', 'query-ball-stick']),
     ]);
 
-    render(
-      <MolstarViewer
-        pdbId="1ABC"
-        viewerInstanceId="before-reveal-style-pass"
-        height={240}
-        view={recipeView(createSurfaceRecipe())}
-      />
-    );
+    vi.useFakeTimers();
+    try {
+      render(
+        <MolstarViewer
+          pdbId="1ABC"
+          viewerInstanceId="before-reveal-style-pass"
+          height={240}
+          view={recipeView(createSurfaceRecipe())}
+        />
+      );
 
-    await waitFor(() => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
       expect(
         updates.filter(
           (update) =>
@@ -3075,15 +3106,9 @@ describe('MolstarViewer — Electron E2E stub', () => {
             (update.payload as { type?: { name?: string } }).type?.name === 'molecular-surface'
         )
       ).toHaveLength(1);
-    });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(
-      updates.filter(
-        (update) =>
-          update.ref === 'context-cartoon' &&
-          (update.payload as { type?: { name?: string } }).type?.name === 'molecular-surface'
-      )
-    ).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps cached unscoped structure polymers visible when a sequence render model is present', async () => {

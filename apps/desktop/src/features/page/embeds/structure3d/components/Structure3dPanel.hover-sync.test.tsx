@@ -1826,26 +1826,35 @@ describe('Structure3dPanel hover sync regression', () => {
       ]);
     });
 
-    await new Promise((resolve) => window.setTimeout(resolve, 25));
-    expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.selected ?? []).toEqual(
-      []
-    );
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(25);
+      });
+      expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.selected ?? []).toEqual(
+        []
+      );
 
-    act(() => {
-      useStructure3dStore.getState().setSelected(STRUCTURE_ID, [
-        {
-          chain: 'A',
-          position: 4,
-          baseChain: 'A',
-          labelAsymId: 'A',
-          authAsymId: 'H',
-          entityId: '1',
-        },
-      ]);
-    });
+      act(() => {
+        useStructure3dStore.getState().setSelected(STRUCTURE_ID, [
+          {
+            chain: 'A',
+            position: 4,
+            baseChain: 'A',
+            labelAsymId: 'A',
+            authAsymId: 'H',
+            entityId: '1',
+          },
+        ]);
+      });
 
-    await new Promise((resolve) => window.setTimeout(resolve, 25));
-    expect(residueStore.getSnapshot()).toHaveLength(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(25);
+      });
+      expect(residueStore.getSnapshot()).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
     act(() => {
       unregisterStore?.();
     });
@@ -2332,18 +2341,24 @@ describe('Structure3dPanel hover sync regression', () => {
         position: 2,
       })
     );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 80));
-    });
-    expect(codons.getSnapshot()).toMatchObject({ start: 3, end: 5, source: 'sequence' });
-    act(() => {
-      if (codons.getSnapshot()?.source === 'sequence') codons.set(null);
-    });
-    await waitFor(() =>
-      expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.hovered).toBeNull()
-    );
-    expect(residues.getSnapshot()).toBeNull();
-    expect(screen.queryByTestId('structure-hover-tooltip')).not.toBeInTheDocument();
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(80);
+      });
+      expect(codons.getSnapshot()).toMatchObject({ start: 3, end: 5, source: 'sequence' });
+      act(() => {
+        if (codons.getSnapshot()?.source === 'sequence') codons.set(null);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(80);
+      });
+      expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.hovered).toBeNull();
+      expect(residues.getSnapshot()).toBeNull();
+      expect(screen.queryByTestId('structure-hover-tooltip')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(['MolStar', 'amino-acid row'] as const)(
@@ -2392,33 +2407,36 @@ describe('Structure3dPanel hover sync regression', () => {
           useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.hovered
         ).toMatchObject({ chain: 'A', position: 2 })
       );
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 80));
-      });
-      const residue = useStructure3dStore.getState().interactionState[STRUCTURE_ID]!.hovered!;
-      if (surface === 'MolStar') act(() => hookMocks.latestMolstarOptions?.onHover?.(residue));
-      else fireEvent.mouseEnter(screen.getByTestId('residue-A-2'));
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 80));
-      });
-      expect(codons.getSnapshot()).toMatchObject({ start: 3, end: 5, source: 'structure' });
-      act(() => {
-        if (codons.getSnapshot()?.source === 'sequence') codons.set(null);
-      });
-      expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.hovered).toMatchObject({
-        chain: 'A',
-        position: 2,
-      });
-      if (surface === 'MolStar') act(() => hookMocks.latestMolstarOptions?.onHover?.(null));
-      else fireEvent.mouseLeave(screen.getByTestId('residue-A-2'));
-      await waitFor(() =>
-        expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.hovered).toBeNull()
-      );
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 80));
-      });
-      expect(codons.getSnapshot()).toBeNull();
-      expect(residues.getSnapshot()).toBeNull();
+      vi.useFakeTimers();
+      try {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(80);
+        });
+        const residue = useStructure3dStore.getState().interactionState[STRUCTURE_ID]!.hovered!;
+        if (surface === 'MolStar') act(() => hookMocks.latestMolstarOptions?.onHover?.(residue));
+        else fireEvent.mouseEnter(screen.getByTestId('residue-A-2'));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(80);
+        });
+        expect(codons.getSnapshot()).toMatchObject({ start: 3, end: 5, source: 'structure' });
+        act(() => {
+          if (codons.getSnapshot()?.source === 'sequence') codons.set(null);
+        });
+        expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.hovered).toMatchObject({
+          chain: 'A',
+          position: 2,
+        });
+        if (surface === 'MolStar') act(() => hookMocks.latestMolstarOptions?.onHover?.(null));
+        else fireEvent.mouseLeave(screen.getByTestId('residue-A-2'));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(80);
+        });
+        expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.hovered).toBeNull();
+        expect(codons.getSnapshot()).toBeNull();
+        expect(residues.getSnapshot()).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
     }
   );
 
@@ -2443,17 +2461,22 @@ describe('Structure3dPanel hover sync regression', () => {
         position: 2,
       })
     );
-    act(() =>
-      hookMocks.latestMolstarOptions?.onHover?.({ chain: 'A', position: 4, compId: 'ATP' })
-    );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 80));
-    });
-    expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.hovered).toMatchObject({
-      compId: 'ATP',
-    });
-    expect(codons.getSnapshot()).toBeNull();
-    expect(residues.getSnapshot()).toBeNull();
+    vi.useFakeTimers();
+    try {
+      act(() =>
+        hookMocks.latestMolstarOptions?.onHover?.({ chain: 'A', position: 4, compId: 'ATP' })
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(80);
+      });
+      expect(useStructure3dStore.getState().interactionState[STRUCTURE_ID]?.hovered).toMatchObject({
+        compId: 'ATP',
+      });
+      expect(codons.getSnapshot()).toBeNull();
+      expect(residues.getSnapshot()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('remounts Molstar when the structure provider identity changes', async () => {

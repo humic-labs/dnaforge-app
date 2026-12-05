@@ -132,7 +132,9 @@ describe('useGitHistory', () => {
   it('does not call any git functions when filePath is null', async () => {
     const { result } = renderHook(() => useGitHistory({ filePath: null }));
 
-    await new Promise((r) => setTimeout(r, 50));
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     expect(mockGitRepoRoot).not.toHaveBeenCalled();
     expect(mockGitFileLog).not.toHaveBeenCalled();
@@ -148,7 +150,9 @@ describe('useGitHistory', () => {
     const { result } = renderHook(() => useGitHistory({ filePath: '/not-a-repo/file.gb' }));
 
     await waitFor(() => expect(mockGitRepoRoot).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 50));
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     expect(mockGitFileLog).not.toHaveBeenCalled();
     expect(result.current.log).toEqual([]);
@@ -263,7 +267,9 @@ describe('useGitHistory', () => {
 
     const { result } = renderHook(() => useGitHistory({ filePath: null, onCommit }));
 
-    await new Promise((r) => setTimeout(r, 50));
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     await act(async () => {
       await result.current.commitFile('should not run');
@@ -294,7 +300,9 @@ describe('useGitHistory', () => {
 
     const { result } = renderHook(() => useGitHistory({ filePath: null, onRevert }));
 
-    await new Promise((r) => setTimeout(r, 50));
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     await act(async () => {
       await result.current.revertFile();
@@ -435,7 +443,9 @@ describe('useGitHistory', () => {
 
     const { result } = renderHook(() => useGitHistory({ filePath: '/repo/sequence.gb' }));
 
-    await new Promise((r) => setTimeout(r, 50));
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     await act(async () => {
       await result.current.selectCommit('abc123');

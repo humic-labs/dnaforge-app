@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdtempSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -324,19 +324,22 @@ process.stdin.on('data', (c) => {
   it('stops the companion proof promptly when the owning turn is cancelled', async () => {
     const launch = fakeCompanion('abortable-hanger', 'setInterval(() => {}, 1000);');
     const controller = new AbortController();
-    const startedAt = Date.now();
-    const pending = proveCliMcpToolsReachable(launch, {
-      requiredToolNames: REQUIRED,
-      timeoutMs: 10_000,
-      abortSignal: controller.signal,
-    });
-    setTimeout(() => controller.abort(), 20);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const pending = proveCliMcpToolsReachable(launch, {
+        requiredToolNames: REQUIRED,
+        timeoutMs: 10_000,
+        abortSignal: controller.signal,
+      });
+      queueMicrotask(() => controller.abort());
 
-    const result = await pending;
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe('aborted');
-    expect(Date.now() - startedAt).toBeLessThan(1_000);
+      const result = await pending;
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.reason).toBe('aborted');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('REFUSES an oversized newline-terminated protocol line', async () => {

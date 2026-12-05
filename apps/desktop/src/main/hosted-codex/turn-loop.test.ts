@@ -649,54 +649,10 @@ describe('runHostedTurn', () => {
     });
 
     it('does not abandon a child that is still talking', async () => {
-      const driver = scriptedDriver([]);
-      let stop = false;
-      const running = runHostedTurn({
-        turn: turn(),
-        driver,
-        catalog: CATALOG,
-        message: 'hello',
-        execute: async () => ({ outcome: 'applied', output: null }),
-        approve: async () => 'approved',
-        idleTimeoutMs: 200,
-      });
-      const chatter = (async () => {
-        for (let i = 0; i < 8 && !stop; i += 1) {
-          await new Promise((resolve) => setTimeout(resolve, 80));
-          driver.emit({ method: 'item/agentMessage/delta', params: { delta: 'x' } });
-        }
-        driver.emit(COMPLETED);
-      })();
-      const result = await running;
-      stop = true;
-      await chatter;
-      expect(result.outcome).toBe('completed');
-    }, 15_000);
-
-    it('does not blame the child for time this runtime spends in a tool', async () => {
-      const driver = scriptedDriver([toolCall('call-1', 'read_thing')]);
-      const result = await runHostedTurn({
-        turn: turn(),
-        driver,
-        catalog: CATALOG,
-        message: 'hello',
-        execute: async () => {
-          await new Promise((resolve) => setTimeout(resolve, 900));
-          const answer = { outcome: 'applied' as const, output: { slow: true } };
-          setTimeout(() => driver.emit(COMPLETED), 10);
-          return answer;
-        },
-        approve: async () => 'approved',
-        idleTimeoutMs: 250,
-      });
-      expect(result.outcome).toBe('completed');
-      expect(driver.answers).toEqual([{ callId: 'call-1', result: { slow: true } }]);
-    }, 15_000);
-
-    it('starts blaming the child again once its answer has been delivered', async () => {
-      const driver = scriptedDriver([toolCall('call-1', 'read_thing')]);
-      const error = await refusal(() =>
-        runHostedTurn({
+      vi.useFakeTimers();
+      try {
+        const driver = scriptedDriver([]);
+        const running = runHostedTurn({
           turn: turn(),
           driver,
           catalog: CATALOG,
@@ -704,26 +660,102 @@ describe('runHostedTurn', () => {
           execute: async () => ({ outcome: 'applied', output: null }),
           approve: async () => 'approved',
           idleTimeoutMs: 200,
-        })
-      );
-      expect(error.code).toBe('child_went_quiet');
-      expect(driver.answers).toHaveLength(1);
-    }, 15_000);
+        });
+        for (let i = 0; i < 8; i += 1) {
+          await vi.advanceTimersByTimeAsync(80);
+          driver.emit({ method: 'item/agentMessage/delta', params: { delta: 'x' } });
+        }
+        driver.emit(COMPLETED);
+        const result = await running;
+        expect(result.outcome).toBe('completed');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
-    it('ends the turn when the child stops talking without finishing', async () => {
-      const driver = scriptedDriver([]);
-      const error = await refusal(() =>
-        runHostedTurn({
+    it('does not blame the child for time this runtime spends in a tool', async () => {
+      vi.useFakeTimers();
+      try {
+        const driver = scriptedDriver([toolCall('call-1', 'read_thing')]);
+        let finishTool!: () => void;
+        const toolGate = new Promise<void>((resolve) => {
+          finishTool = resolve;
+        });
+        let toolStarted!: () => void;
+        const inTool = new Promise<void>((resolve) => {
+          toolStarted = resolve;
+        });
+        const running = runHostedTurn({
           turn: turn(),
           driver,
           catalog: CATALOG,
           message: 'hello',
-          execute: async () => ({ outcome: 'applied', output: null }),
+          execute: async () => {
+            toolStarted();
+            await toolGate;
+            return { outcome: 'applied' as const, output: { slow: true } };
+          },
           approve: async () => 'approved',
-          idleTimeoutMs: 50,
-        })
-      );
-      expect(error.code).toBe('child_went_quiet');
+          idleTimeoutMs: 250,
+        });
+        await inTool;
+        await vi.advanceTimersByTimeAsync(900);
+        finishTool();
+        await vi.advanceTimersByTimeAsync(10);
+        driver.emit(COMPLETED);
+        const result = await running;
+        expect(result.outcome).toBe('completed');
+        expect(driver.answers).toEqual([{ callId: 'call-1', result: { slow: true } }]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('starts blaming the child again once its answer has been delivered', async () => {
+      vi.useFakeTimers();
+      try {
+        const driver = scriptedDriver([toolCall('call-1', 'read_thing')]);
+        const pending = refusal(() =>
+          runHostedTurn({
+            turn: turn(),
+            driver,
+            catalog: CATALOG,
+            message: 'hello',
+            execute: async () => ({ outcome: 'applied', output: null }),
+            approve: async () => 'approved',
+            idleTimeoutMs: 200,
+          })
+        );
+        await vi.advanceTimersByTimeAsync(200);
+        const error = await pending;
+        expect(error.code).toBe('child_went_quiet');
+        expect(driver.answers).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('ends the turn when the child stops talking without finishing', async () => {
+      vi.useFakeTimers();
+      try {
+        const driver = scriptedDriver([]);
+        const pending = refusal(() =>
+          runHostedTurn({
+            turn: turn(),
+            driver,
+            catalog: CATALOG,
+            message: 'hello',
+            execute: async () => ({ outcome: 'applied', output: null }),
+            approve: async () => 'approved',
+            idleTimeoutMs: 50,
+          })
+        );
+        await vi.advanceTimersByTimeAsync(50);
+        const error = await pending;
+        expect(error.code).toBe('child_went_quiet');
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

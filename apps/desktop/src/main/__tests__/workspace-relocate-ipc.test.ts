@@ -740,22 +740,15 @@ describe('relocateEntityFile IPC orchestration', () => {
       expect(pullEntered).toBe(false);
 
       if (mode === 'external') renameSync(oldPath, newPath);
-      let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
         await expect(
-          Promise.race([
-            (mode === 'internal' ? relocateEntityFile : relinkMovedEntityFile)(
-              { workspaceRoot: ws, oldPath, newPath, mutationToken: token },
-              ownerId
-            ),
-            new Promise((_, reject) => {
-              timeout = setTimeout(() => reject(new Error('Nested mutation lease stalled')), 1000);
-            }),
-          ])
+          (mode === 'internal' ? relocateEntityFile : relinkMovedEntityFile)(
+            { workspaceRoot: ws, oldPath, newPath, mutationToken: token },
+            ownerId
+          )
         ).resolves.toMatchObject({ newPath });
         expect(pullEntered).toBe(false);
       } finally {
-        clearTimeout(timeout);
         workspaceMutationCapabilities.release(token, ownerId);
         const release = await pendingPull;
         release();
@@ -814,19 +807,10 @@ describe('relocateEntityFile IPC orchestration', () => {
         { workspaceRoot: ws, oldPath, newPath, mutationToken: token },
         ownerId
       );
-      let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
-        await expect(
-          Promise.race([
-            nested,
-            new Promise((_, reject) => {
-              timeout = setTimeout(() => reject(new Error('Move lock order stalled')), 1000);
-            }),
-          ])
-        ).resolves.toMatchObject({ newPath });
+        await expect(nested).resolves.toMatchObject({ newPath });
         expect(writerEntered).toBe(false);
       } finally {
-        clearTimeout(timeout);
         workspaceMutationCapabilities.release(token, ownerId);
         releaseOuter();
         (await pendingWriter)();
