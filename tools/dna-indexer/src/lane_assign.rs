@@ -203,4 +203,120 @@ mod tests {
         let lanes = assign_lanes(&features);
         assert_eq!(lanes, vec![0, 0, 0]);
     }
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+
+        fn strand_strategy() -> impl Strategy<Value = Strand> {
+            prop_oneof![Just(Strand::Plus), Just(Strand::Minus), Just(Strand::Unknown)]
+        }
+
+        fn feature_strategy() -> impl Strategy<Value = Feature> {
+            (1u64..=200, 0u64..=80, strand_strategy()).prop_map(|(start, len, strand)| {
+                feat_strand(start, start + len, strand)
+            })
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            #[test]
+            fn assigned_lanes_never_overlap_and_preserve_all_features(
+                features in prop::collection::vec(feature_strategy(), 0..=80)
+            ) {
+                let lanes = assign_lanes(&features);
+                prop_assert_eq!(lanes.len(), features.len());
+
+                for &lane in &lanes {
+                    prop_assert!(lane < MAX_LANES || lane == OVERFLOW_LANE);
+                }
+
+                for i in 0..features.len() {
+                    if lanes[i] == OVERFLOW_LANE {
+                        continue;
+                    }
+                    for j in (i + 1)..features.len() {
+                        if features[i].strand == features[j].strand && lanes[i] == lanes[j] {
+                            prop_assert!(
+                                features[i].end() < features[j].start()
+                                    || features[j].end() < features[i].start()
+                            );
+                        }
+                    }
+                }
+
+                for (i, feat_i) in features.iter().enumerate() {
+                    let required_lower = if lanes[i] == OVERFLOW_LANE {
+                        MAX_LANES
+                    } else {
+                        lanes[i]
+                    };
+                    for lower_lane in 0..required_lower {
+                        let blocked_by_lower = features.iter().enumerate().any(|(j, feat_j)| {
+                            j != i
+                                && feat_j.strand == feat_i.strand
+                                && lanes[j] == lower_lane
+                                && (feat_j.start(), feat_j.end(), j)
+                                    < (feat_i.start(), feat_i.end(), i)
+                                && feat_j.end() >= feat_i.start()
+                        });
+                        prop_assert!(blocked_by_lower);
+                    }
+                }
+            }
+
+            #[test]
+            fn strand_lanes_are_independent_and_permutation_invariant_for_distinct_intervals(
+                plus_raw in prop::collection::btree_set((1u64..=200, 1u64..=200), 0..=25),
+                minus_raw in prop::collection::btree_set((1u64..=200, 1u64..=200), 0..=25),
+            ) {
+                let plus: Vec<Feature> = plus_raw
+                    .into_iter()
+                    .map(|(a, b)| feat_strand(a.min(b), a.max(b), Strand::Plus))
+                    .collect();
+                let minus: Vec<Feature> = minus_raw
+                    .into_iter()
+                    .map(|(a, b)| feat_strand(a.min(b), a.max(b), Strand::Minus))
+                    .collect();
+
+                let plus_only = assign_lanes(&plus);
+                let mut combined = plus.clone();
+                combined.extend(minus);
+                let combined_lanes = assign_lanes(&combined);
+                prop_assert_eq!(&combined_lanes[..plus.len()], &plus_only[..]);
+
+                let mut reversed = combined.clone();
+                reversed.reverse();
+                let reversed_lanes = assign_lanes(&reversed);
+                let mut sig_a: Vec<(u8, u64, u64, u32)> = combined
+                    .iter()
+                    .zip(combined_lanes)
+                    .map(|(f, l)| {
+                        let s = match f.strand {
+                            Strand::Plus => 0,
+                            Strand::Minus => 1,
+                            Strand::Unknown => 2,
+                        };
+                        (s, f.start(), f.end(), l)
+                    })
+                    .collect();
+                let mut sig_b: Vec<(u8, u64, u64, u32)> = reversed
+                    .iter()
+                    .zip(reversed_lanes)
+                    .map(|(f, l)| {
+                        let s = match f.strand {
+                            Strand::Plus => 0,
+                            Strand::Minus => 1,
+                            Strand::Unknown => 2,
+                        };
+                        (s, f.start(), f.end(), l)
+                    })
+                    .collect();
+                sig_a.sort();
+                sig_b.sort();
+                prop_assert_eq!(sig_a, sig_b);
+            }
+        }
+    }
 }

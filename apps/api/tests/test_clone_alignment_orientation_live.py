@@ -6,7 +6,13 @@ from pathlib import Path
 import pytest
 from Bio import SeqIO
 
+from src.toolbox.builtins import _find_mafft
 from src.tools.alignment import PairwiseAlignmentRequest, _execute_pairwise_alignment
+
+pytestmark = pytest.mark.skipif(
+    _find_mafft() is None,
+    reason="MAFFT not installed",
+)
 
 
 @pytest.mark.asyncio

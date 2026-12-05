@@ -687,110 +687,395 @@ mod tests {
         assert_eq!(fwd[0].edit_distance, 1);
     }
 
-    #[test]
-    fn forward_origin_crossing_tail_does_not_emit_ghost_truncated_duplicate() {
-        let seed = "ACGTCAGTCAGATCGTAC";
-        let primer_seq = format!("TTGG{seed}");
-        let filler = "C".repeat(78);
-        let target = format!("GG{seed}{filler}TT");
-        assert_eq!(target.len(), 100);
-        let (hits, _) = bind_one_target(&target, &[primer("fwd_wrap", &primer_seq)], 2);
-        let fwd: Vec<_> = hits.iter().filter(|h| h.strand == 1).collect();
-        assert_eq!(fwd.len(), 1, "expected single full hit, got {fwd:?}");
-        assert_eq!(fwd[0].target_start, 98);
-        assert_eq!(fwd[0].target_end, 20);
-        assert_eq!(fwd[0].binding_length, 22);
-        assert_eq!(fwd[0].tail, "");
-    }
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
 
-    #[test]
-    fn reverse_near_origin_does_not_emit_ghost_truncated_duplicate() {
-        let seed = "ACGTCAGTCAGATCGTAC";
-        let primer_seq = format!("TTGG{seed}");
-        let rc_full = String::from_utf8(reverse_complement(primer_seq.as_bytes())).unwrap();
-        let filler = "G".repeat(76);
-        let target = format!("AA{rc_full}{filler}");
-        assert_eq!(target.len(), 100);
-        let (hits, _) = bind_one_target(&target, &[primer("rev_near_ori", &primer_seq)], 2);
-        let rev: Vec<_> = hits.iter().filter(|h| h.strand == -1).collect();
-        assert_eq!(
-            rev.len(),
-            1,
-            "expected single full reverse hit, got {rev:?}"
-        );
-        assert_eq!(rev[0].target_start, 2);
-        assert_eq!(rev[0].target_end, 24);
-        assert_eq!(rev[0].binding_length, 22);
-        assert_eq!(rev[0].tail, "");
-    }
+        const ACGT: &[u8] = b"ACGT";
+        const IUPAC: &[u8] = b"ACGTRYSWKMBDHVN";
 
-    #[test]
-    fn linear_target_does_not_wrap_across_origin() {
-        let seed = "ACGTCAGTCAGATCGTAC";
-        let split = 7;
-        let target = format!("{}{}{}", &seed[split..], "G".repeat(40), &seed[..split]);
-        let (circular_hits, _) =
-            bind_one_target_with_topology(&target, &[primer("wrap", seed)], 2, true);
-        assert_eq!(circular_hits.len(), 1);
-        let (linear_hits, _) =
-            bind_one_target_with_topology(&target, &[primer("wrap", seed)], 2, false);
-        assert!(
-            linear_hits.is_empty(),
-            "linear target must not emit wrap-around hits, got {linear_hits:?}"
-        );
-    }
+        fn independent_complement_byte(base: u8) -> u8 {
+            let set = independent_base_set(base);
+            let complementary =
+                ((set & 1) << 3) | ((set & 2) << 1) | ((set & 4) >> 1) | ((set & 8) >> 3);
+            *IUPAC
+                .iter()
+                .find(|code| independent_base_set(**code) == complementary)
+                .unwrap()
+        }
 
-    #[test]
-    fn reverse_at_seed_start_one_on_50bp_circular_target_has_single_full_hit() {
-        let seed = "ACGTCAGTCAGATCGTAC";
-        let primer_seq = format!("TTGGCCAATTGG{seed}");
-        let rc_full = String::from_utf8(reverse_complement(primer_seq.as_bytes())).unwrap();
-        let target = format!("C{rc_full}{}", "A".repeat(19));
-        assert_eq!(target.len(), 50);
-        let (hits, deferred) = bind_one_target(&target, &[primer("rev_s1", &primer_seq)], 2);
-        assert!(deferred.is_empty());
-        let rev: Vec<_> = hits.iter().filter(|h| h.strand == -1).collect();
-        assert_eq!(
-            rev.len(),
-            1,
-            "expected single full reverse hit, got {rev:?}"
-        );
-        assert_eq!(rev[0].target_start, 1);
-        assert_eq!(rev[0].target_end, 31);
-        assert_eq!(rev[0].binding_length, 30);
-        assert_eq!(rev[0].tail, "");
-    }
+        fn brute_force_bind_one_target(
+            target: &str,
+            primers: &[Primer],
+            max_edit: u32,
+            circular: bool,
+        ) -> (Vec<Binding>, Vec<usize>) {
+            let target_upper = target.to_ascii_uppercase().into_bytes();
+            let target_len = target_upper.len();
+            if target_len == 0 {
+                return (Vec::new(), Vec::new());
+            }
 
-    #[test]
-    fn forward_at_seed_start_zero_on_50bp_circular_target_extends_full_tail_across_origin() {
-        let seed = "ACGTCAGTCAGATCGTAC";
-        let tail = "TTGGCCAATTGG";
-        let primer_seq = format!("{tail}{seed}");
-        let target = format!("{seed}{}{tail}", "A".repeat(20));
-        assert_eq!(target.len(), 50);
-        let (hits, deferred) = bind_one_target(&target, &[primer("fwd_s0", &primer_seq)], 2);
-        assert!(deferred.is_empty());
-        let fwd: Vec<_> = hits.iter().filter(|h| h.strand == 1).collect();
-        assert_eq!(
-            fwd.len(),
-            1,
-            "expected single full forward hit, got {fwd:?}"
-        );
-        assert_eq!(fwd[0].target_start, 38);
-        assert_eq!(fwd[0].target_end, 18);
-        assert_eq!(fwd[0].binding_length, 30);
-        assert_eq!(fwd[0].tail, "");
-    }
+            let mut deferred = Vec::new();
+            let mut results = Vec::new();
+            let effective_max_edit = (max_edit as usize).min(SEED_MAX_EDIT);
 
-    #[test]
-    fn circular_target_shorter_than_seed_cannot_wrap_over_itself() {
-        let target = "ACGTACGTACGT";
-        let primer_seq = "ACGTACGTACGTACGTAC";
-        let (hits, deferred) = bind_one_target(target, &[primer("too_long", primer_seq)], 2);
-        assert!(deferred.is_empty());
-        assert!(
-            hits.is_empty(),
-            "circular target shorter than seed must not emit self-wrapping hits, got {hits:?}"
-        );
+            for (primer_index, primer) in primers.iter().enumerate() {
+                let primer_seq = primer.sequence.to_ascii_uppercase().into_bytes();
+                if primer_seq.len() < 6 {
+                    continue;
+                }
+                if primer_seq.len() < DEFAULT_MIN_BIND_LENGTH {
+                    deferred.push(primer_index);
+                    continue;
+                }
+                if target_len < DEFAULT_MIN_BIND_LENGTH {
+                    continue;
+                }
+
+                let seed_len = DEFAULT_MIN_BIND_LENGTH;
+                let seed = &primer_seq[primer_seq.len() - seed_len..];
+                let rc_seed = independent_reverse_complement(seed);
+                let tail_len = primer_seq.len() - seed_len;
+                let max_ext = tail_len.min(target_len - seed_len);
+                let target_len_i = target_len as i64;
+                let mut hits = Vec::new();
+
+                for seed_start in 0..target_len {
+                    if !circular && seed_start + seed_len > target_len {
+                        continue;
+                    }
+                    let observed: Vec<u8> = (0..seed_len)
+                        .map(|k| target_upper[(seed_start + k) % target_len])
+                        .collect();
+
+                    let fwd_ed = seed
+                        .iter()
+                        .zip(&observed)
+                        .filter(|(left, right)| left != right)
+                        .count();
+                    if fwd_ed <= effective_max_edit {
+                        let mut ext = 0usize;
+                        while ext < max_ext {
+                            let raw_t = seed_start as i64 - 1 - ext as i64;
+                            if !circular && raw_t < 0 {
+                                break;
+                            }
+                            let t_idx = raw_t.rem_euclid(target_len_i) as usize;
+                            let p_idx = primer_seq.len() - seed_len - 1 - ext;
+                            if primer_seq[p_idx] != target_upper[t_idx] {
+                                break;
+                            }
+                            ext += 1;
+                        }
+                        let binding_length = seed_len + ext;
+                        let target_start = (seed_start as i64 - ext as i64).rem_euclid(target_len_i);
+                        let raw_end = (seed_start + seed_len) as i64;
+                        let target_end = if raw_end % target_len_i == 0 {
+                            target_len_i
+                        } else {
+                            raw_end % target_len_i
+                        };
+                        let tail = String::from_utf8(
+                            primer_seq[..primer_seq.len() - binding_length].to_vec(),
+                        )
+                        .unwrap();
+                        hits.push(Binding {
+                            primer_name: primer.name.clone(),
+                            primer_sequence: String::from_utf8(primer_seq.clone()).unwrap(),
+                            target_start,
+                            target_end,
+                            strand: 1,
+                            edit_distance: fwd_ed,
+                            identity: 1.0 - (fwd_ed as f64 / binding_length as f64),
+                            binding_length,
+                            tail,
+                            seed_start: seed_start as i64,
+                        });
+                    }
+
+                    let rev_ed = rc_seed
+                        .iter()
+                        .zip(&observed)
+                        .filter(|(left, right)| left != right)
+                        .count();
+                    if rev_ed <= effective_max_edit {
+                        let mut ext = 0usize;
+                        while ext < max_ext {
+                            let raw_t = seed_start + seed_len + ext;
+                            if !circular && raw_t >= target_len {
+                                break;
+                            }
+                            let t_idx = raw_t % target_len;
+                            let p_idx = primer_seq.len() - seed_len - 1 - ext;
+                            if primer_seq[p_idx] != independent_complement_byte(target_upper[t_idx])
+                            {
+                                break;
+                            }
+                            ext += 1;
+                        }
+                        let binding_length = seed_len + ext;
+                        let target_start = seed_start as i64;
+                        let raw_end = (seed_start + binding_length) as i64;
+                        let target_end = if raw_end % target_len_i == 0 {
+                            target_len_i
+                        } else {
+                            raw_end % target_len_i
+                        };
+                        let tail = String::from_utf8(
+                            primer_seq[..primer_seq.len() - binding_length].to_vec(),
+                        )
+                        .unwrap();
+                        hits.push(Binding {
+                            primer_name: primer.name.clone(),
+                            primer_sequence: String::from_utf8(primer_seq.clone()).unwrap(),
+                            target_start,
+                            target_end,
+                            strand: -1,
+                            edit_distance: rev_ed,
+                            identity: 1.0 - (rev_ed as f64 / binding_length as f64),
+                            binding_length,
+                            tail,
+                            seed_start: seed_start as i64,
+                        });
+                    }
+                }
+
+                let best = best_seed_hits_by_strand(hits);
+                results.extend(best.into_iter().take(MAX_HITS_PER_PRIMER));
+            }
+
+            (results, deferred)
+        }
+
+        fn seq_from_alphabet(
+            alphabet: &'static [u8],
+            len: std::ops::RangeInclusive<usize>,
+        ) -> impl Strategy<Value = Vec<u8>> {
+            prop::collection::vec(prop::sample::select(alphabet), len)
+        }
+
+        fn planted_case() -> impl Strategy<Value = (String, String, u32, bool)> {
+            (
+                any::<bool>(),
+                18usize..=64,
+                0usize..=18,
+                any::<bool>(),
+                any::<bool>(),
+                0u32..=4,
+            )
+                .prop_flat_map(
+                    |(use_iupac, target_len, tail_len, circular, plant_forward, max_edit)| {
+                        let alphabet = if use_iupac { IUPAC } else { ACGT };
+                        let primer_len = DEFAULT_MIN_BIND_LENGTH + tail_len;
+                        let max_seed_start = if circular {
+                            target_len - 1
+                        } else {
+                            target_len - DEFAULT_MIN_BIND_LENGTH
+                        };
+                        let seed_start_strat = prop_oneof![
+                            Just(0usize),
+                            Just(1usize.min(max_seed_start)),
+                            Just(max_seed_start),
+                            0usize..=max_seed_start,
+                        ];
+                        (
+                            seq_from_alphabet(alphabet, target_len..=target_len),
+                            seq_from_alphabet(alphabet, primer_len..=primer_len),
+                            seed_start_strat,
+                            0usize..=tail_len,
+                            prop::collection::vec(
+                                (0usize..DEFAULT_MIN_BIND_LENGTH, prop::sample::select(alphabet)),
+                                0..=3,
+                            ),
+                            Just(circular),
+                            Just(plant_forward),
+                            Just(max_edit),
+                        )
+                    },
+                )
+                .prop_map(
+                    |(
+                        mut target,
+                        primer_bytes,
+                        seed_start,
+                        tail_match_len,
+                        mutations,
+                        circular,
+                        plant_forward,
+                        max_edit,
+                    )| {
+                        let target_len = target.len();
+                        let seed_len = DEFAULT_MIN_BIND_LENGTH;
+                        let seed = &primer_bytes[primer_bytes.len() - seed_len..];
+                        let tail = &primer_bytes[..primer_bytes.len() - seed_len];
+
+                        if plant_forward {
+                            for (k, &b) in seed.iter().enumerate() {
+                                target[(seed_start + k) % target_len] = b;
+                            }
+                            let eff_tail = tail_match_len.min(target_len - seed_len);
+                            for ext in 0..eff_tail {
+                                let raw_t = seed_start as i64 - 1 - ext as i64;
+                                if !circular && raw_t < 0 {
+                                    break;
+                                }
+                                let t_idx = raw_t.rem_euclid(target_len as i64) as usize;
+                                target[t_idx] = tail[tail.len() - 1 - ext];
+                            }
+                        } else {
+                            let rc_seed = independent_reverse_complement(seed);
+                            for (k, &b) in rc_seed.iter().enumerate() {
+                                target[(seed_start + k) % target_len] = b;
+                            }
+                            let eff_tail = tail_match_len.min(target_len - seed_len);
+                            for ext in 0..eff_tail {
+                                let raw_t = seed_start + seed_len + ext;
+                                if !circular && raw_t >= target_len {
+                                    break;
+                                }
+                                let t_idx = raw_t % target_len;
+                                target[t_idx] =
+                                    independent_complement_byte(tail[tail.len() - 1 - ext]);
+                            }
+                        }
+
+                        for (offset, base) in mutations {
+                            target[(seed_start + offset) % target_len] = base;
+                        }
+
+                        (
+                            String::from_utf8(target).unwrap(),
+                            String::from_utf8(primer_bytes).unwrap(),
+                            max_edit,
+                            circular,
+                        )
+                    },
+                )
+        }
+
+        fn hit_signature(h: &Binding) -> (i64, i64, i8, usize, usize, String) {
+            (
+                h.target_start,
+                h.target_end,
+                h.strand,
+                h.edit_distance,
+                h.binding_length,
+                h.tail.clone(),
+            )
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            #[test]
+            fn planted_binding_matches_brute_force_oracle(
+                (target, primer_seq, max_edit, circular) in planted_case()
+            ) {
+                let primers = [primer("p", &primer_seq)];
+                let actual = bind_one_target_with_topology(&target, &primers, max_edit, circular);
+                let expected = brute_force_bind_one_target(&target, &primers, max_edit, circular);
+                prop_assert_eq!(actual, expected);
+            }
+
+            #[test]
+            fn short_and_arbitrary_targets_match_brute_force_oracle(
+                target_bytes in seq_from_alphabet(ACGT, 0..=26),
+                primer_bytes in seq_from_alphabet(ACGT, 1..=28),
+                max_edit in 0u32..=4,
+                circular in any::<bool>(),
+            ) {
+                let target = String::from_utf8(target_bytes).unwrap();
+                let primer_seq = String::from_utf8(primer_bytes).unwrap();
+                let primers = [primer("p", &primer_seq)];
+                let actual = bind_one_target_with_topology(&target, &primers, max_edit, circular);
+                let expected = brute_force_bind_one_target(&target, &primers, max_edit, circular);
+                prop_assert_eq!(actual, expected);
+            }
+
+            #[test]
+            fn circular_target_shorter_than_seed_matches_oracle_for_tiled_primers(
+                target_bytes in seq_from_alphabet(ACGT, 1..=(DEFAULT_MIN_BIND_LENGTH - 1)),
+                primer_len in DEFAULT_MIN_BIND_LENGTH..=30,
+                use_rc in any::<bool>(),
+                max_edit in 0u32..=4,
+            ) {
+                let tiled: Vec<u8> = target_bytes
+                    .iter()
+                    .copied()
+                    .cycle()
+                    .take(primer_len)
+                    .collect();
+                let primer_bytes = if use_rc {
+                    independent_reverse_complement(&tiled)
+                } else {
+                    tiled
+                };
+                let target = String::from_utf8(target_bytes).unwrap();
+                let primer_seq = String::from_utf8(primer_bytes).unwrap();
+                let primers = [primer("p", &primer_seq)];
+                let actual = bind_one_target_with_topology(&target, &primers, max_edit, true);
+                let expected = brute_force_bind_one_target(&target, &primers, max_edit, true);
+                prop_assert_eq!(&actual, &expected);
+                prop_assert!(actual.0.is_empty());
+            }
+
+            #[test]
+            fn strand_duality_mirrors_hits_on_reverse_complement_target(
+                (target, primer_seq, max_edit, circular) in planted_case()
+            ) {
+                let primers = [primer("p", &primer_seq)];
+                let (hits, _) = bind_one_target_with_topology(&target, &primers, max_edit, circular);
+                let rc_target = String::from_utf8(independent_reverse_complement(target.as_bytes())).unwrap();
+                let (rc_hits, _) = bind_one_target_with_topology(&rc_target, &primers, max_edit, circular);
+
+                if hits.len() < MAX_HITS_PER_PRIMER && rc_hits.len() < MAX_HITS_PER_PRIMER {
+                    let len = target.len() as i64;
+                    let mut mirrored: Vec<_> = hits
+                        .iter()
+                        .map(|h| {
+                            let new_start = (len - h.target_end).rem_euclid(len);
+                            let raw_end = len - h.target_start;
+                            let new_end = if raw_end % len == 0 { len } else { raw_end % len };
+                            (new_start, new_end, -h.strand, h.edit_distance, h.binding_length, h.tail.clone())
+                        })
+                        .collect();
+                    let mut observed: Vec<_> = rc_hits.iter().map(hit_signature).collect();
+                    mirrored.sort();
+                    observed.sort();
+                    prop_assert_eq!(observed, mirrored);
+                }
+            }
+
+            #[test]
+            fn circular_rotation_shifts_hit_coordinates_equivariantly(
+                (target, primer_seq, max_edit, _) in planted_case(),
+                shift_raw in 1usize..=64,
+            ) {
+                let len = target.len();
+                let shift = shift_raw % len;
+                let rotated = format!("{}{}", &target[shift..], &target[..shift]);
+                let primers = [primer("p", &primer_seq)];
+                let (orig_hits, _) = bind_one_target_with_topology(&target, &primers, max_edit, true);
+                let (rot_hits, _) = bind_one_target_with_topology(&rotated, &primers, max_edit, true);
+
+                if orig_hits.len() < MAX_HITS_PER_PRIMER && rot_hits.len() < MAX_HITS_PER_PRIMER {
+                    let len_i = len as i64;
+                    let shift_i = shift as i64;
+                    let mut expected: Vec<_> = orig_hits
+                        .iter()
+                        .map(|h| {
+                            let new_start = (h.target_start - shift_i).rem_euclid(len_i);
+                            let new_end = ((h.target_end - 1 - shift_i).rem_euclid(len_i)) + 1;
+                            (new_start, new_end, h.strand, h.edit_distance, h.binding_length, h.tail.clone())
+                        })
+                        .collect();
+                    let mut observed: Vec<_> = rot_hits.iter().map(hit_signature).collect();
+                    expected.sort();
+                    observed.sort();
+                    prop_assert_eq!(observed, expected);
+                }
+            }
+        }
     }
 }

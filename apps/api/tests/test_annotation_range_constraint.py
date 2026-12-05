@@ -95,6 +95,10 @@ class TestExecuteSubrange:
         service._plannotate_available = True
         service._binaries_dir = Path("/x")
         monkeypatch.setattr(
+            "src.annotation.setup.is_annotation_provisioning", lambda: False
+        )
+        monkeypatch.setattr("src.annotation.setup.is_rfam_runtime_ready", lambda: True)
+        monkeypatch.setattr(
             service, "get_database_status", lambda: {"downloaded": True}
         )
         monkeypatch.setattr(
@@ -148,6 +152,10 @@ class TestExecuteSubrange:
 
         service._plannotate_available = True
         service._binaries_dir = Path("/x")
+        monkeypatch.setattr(
+            "src.annotation.setup.is_annotation_provisioning", lambda: False
+        )
+        monkeypatch.setattr("src.annotation.setup.is_rfam_runtime_ready", lambda: True)
         monkeypatch.setattr(
             service, "get_database_status", lambda: {"downloaded": True}
         )

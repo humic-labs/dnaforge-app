@@ -10,3 +10,6 @@ description = "Shared GenBank record reader and location decomposition for DNAFo
 [dependencies]
 gb-io.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

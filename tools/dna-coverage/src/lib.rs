@@ -772,4 +772,158 @@ mod tests {
         assert!(leftovers.is_empty(), "leftover tmp files: {leftovers:?}");
         fs::remove_dir_all(&dir).unwrap();
     }
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+
+        fn brute_force_base_depths(start: i64, end: i64, intervals: &[(i64, i64)]) -> Vec<u32> {
+            let span = (end - start) as usize;
+            let mut depths = vec![0u32; span];
+            for &(raw_s, raw_e) in intervals {
+                let s = raw_s.max(start);
+                let e = raw_e.min(end);
+                if e <= s {
+                    continue;
+                }
+                for pos in s..e {
+                    depths[(pos - start) as usize] += 1;
+                }
+            }
+            depths
+        }
+
+        fn brute_force_max_pool(depths: &[u32], bins: usize, bin_size: usize) -> Vec<f64> {
+            let mut out = vec![0.0_f64; bins];
+            for (offset, &depth) in depths.iter().enumerate() {
+                let bin = (offset / bin_size).min(bins - 1);
+                out[bin] = out[bin].max(f64::from(depth));
+            }
+            out
+        }
+
+        fn window_and_intervals() -> impl Strategy<Value = (i64, i64, Vec<(i64, i64)>)> {
+            (-40i64..200, 1i64..=160).prop_flat_map(|(start, span)| {
+                let end = start + span;
+                let lo = start - 20;
+                let hi = end + 20;
+                (
+                    Just(start),
+                    Just(end),
+                    prop::collection::vec((lo..=hi, lo..=hi), 0..=40),
+                )
+            })
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            #[test]
+            fn max_pool_and_streaming_sweep_match_brute_force_base_depths(
+                (start, end, intervals) in window_and_intervals(),
+                bins in 1usize..=180,
+            ) {
+                let span = (end - start) as usize;
+                let bin_size = coverage_bin_size(span, bins);
+                let depths = brute_force_base_depths(start, end, &intervals);
+                let expected = brute_force_max_pool(&depths, bins, bin_size);
+
+                let actual = max_pool_intervals(start, end, bins, &intervals);
+                prop_assert_eq!(&actual, &expected);
+
+                let mut clipped_sorted: Vec<(i64, i64)> = intervals
+                    .iter()
+                    .filter_map(|&(s, e)| {
+                        let cs = s.max(start);
+                        let ce = e.min(end);
+                        (ce > cs).then_some((cs, ce))
+                    })
+                    .collect();
+                clipped_sorted.sort_unstable();
+                let mut sweep =
+                    StreamingPeakBins::new_window(start, end, bins, bin_size as i64).unwrap();
+                for (s, e) in clipped_sorted {
+                    sweep.add_interval(s, e).unwrap();
+                }
+                let streamed = sweep.finish_f64().unwrap();
+                prop_assert_eq!(streamed, expected);
+            }
+
+            #[test]
+            fn zoom_pyramid_coarsening_is_exact_and_monotone_envelope(
+                (start, end, intervals) in window_and_intervals(),
+                fine_bin_size in 1usize..=16,
+                factor in 1usize..=8,
+            ) {
+                let coarse_bin_size = fine_bin_size * factor;
+                let depths = brute_force_base_depths(start, end, &intervals);
+
+                let mut fine_builder =
+                    MaxPoolBuilder::new_with_bin_size(start, end, fine_bin_size).unwrap();
+                let mut coarse_builder =
+                    MaxPoolBuilder::new_with_bin_size(start, end, coarse_bin_size).unwrap();
+                for &(s, e) in &intervals {
+                    fine_builder.add_interval(s, e).unwrap();
+                    coarse_builder.add_interval(s, e).unwrap();
+                }
+                let fine = fine_builder.finish();
+                let coarse = coarse_builder.finish();
+
+                for (coarse_idx, &coarse_val) in coarse.iter().enumerate() {
+                    let lo = coarse_idx * factor;
+                    let hi = (lo + factor).min(fine.len());
+                    let expected_peak = fine[lo..hi].iter().copied().fold(0.0_f64, f64::max);
+                    prop_assert_eq!(coarse_val, expected_peak);
+                }
+
+                let global_max = depths.iter().copied().max().unwrap_or(0) as f64;
+                let fine_max = fine.iter().copied().fold(0.0_f64, f64::max);
+                let coarse_max = coarse.iter().copied().fold(0.0_f64, f64::max);
+                prop_assert_eq!(fine_max, global_max);
+                prop_assert_eq!(coarse_max, global_max);
+
+                for (offset, &base_depth) in depths.iter().enumerate() {
+                    let f_val = fine[offset / fine_bin_size];
+                    let c_val = coarse[offset / coarse_bin_size];
+                    prop_assert!(f64::from(base_depth) <= f_val);
+                    prop_assert!(f_val <= c_val);
+                    prop_assert!(c_val <= global_max);
+                }
+            }
+
+            #[test]
+            fn adding_intervals_is_monotone_and_order_invariant(
+                (start, end, mut intervals) in window_and_intervals(),
+                extra in prop::collection::vec((-60i64..240, -60i64..240), 0..=10),
+                bins in 1usize..=64,
+            ) {
+                let base = max_pool_intervals(start, end, bins, &intervals);
+                intervals.reverse();
+                let reversed = max_pool_intervals(start, end, bins, &intervals);
+                prop_assert_eq!(&base, &reversed);
+
+                let mut combined = intervals;
+                combined.extend(extra);
+                let augmented = max_pool_intervals(start, end, bins, &combined);
+                for (before, after) in base.iter().zip(augmented.iter()) {
+                    prop_assert!(after >= before);
+                }
+            }
+
+            #[test]
+            fn ceil_div_i64_satisfies_quotient_bounds(
+                value in 0i64..=1_000_000_000,
+                divisor in 1i64..=1_000_000,
+            ) {
+                let q = ceil_div_i64(value, divisor).unwrap();
+                prop_assert!(q >= 0);
+                prop_assert!(q * divisor >= value);
+                if value > 0 {
+                    prop_assert!((q - 1) * divisor < value);
+                } else {
+                    prop_assert_eq!(q, 0);
+                }
+            }
+        }
+    }
 }

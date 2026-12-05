@@ -17,3 +17,6 @@ clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rust-htslib.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

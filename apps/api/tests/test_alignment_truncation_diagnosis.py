@@ -6,6 +6,10 @@ from fastapi import HTTPException
 
 from src.routes import tiles
 from src.services import alignment_tiles, pileup
+from src.services import (
+    coverage_corridor_floor as _coverage_corridor_floor,  # noqa: F401
+)
+from src.services import coverage_pyramid as _coverage_pyramid  # noqa: F401
 
 
 class _Pool:

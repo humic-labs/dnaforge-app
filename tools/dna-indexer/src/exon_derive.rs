@@ -146,4 +146,88 @@ mod tests {
             );
         }
     }
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+
+        fn feature_type_strategy() -> impl Strategy<Value = String> {
+            prop_oneof![
+                Just("mRNA".to_string()),
+                Just("mrna".to_string()),
+                Just("MRNA".to_string()),
+                Just("transcript".to_string()),
+                Just("TRANSCRIPT".to_string()),
+                Just("gene".to_string()),
+                Just("CDS".to_string()),
+                Just("exon".to_string()),
+                Just("ncRNA".to_string()),
+            ]
+        }
+
+        fn sorted_intervals_strategy() -> impl Strategy<Value = Vec<(u64, u64)>> {
+            prop::collection::vec((1u64..=50, 0u64..=40), 0..=6).prop_map(|gaps_and_lens| {
+                let mut cur = 1u64;
+                let mut out = Vec::with_capacity(gaps_and_lens.len());
+                for (gap, len) in gaps_and_lens {
+                    cur += gap;
+                    out.push((cur, cur + len));
+                    cur += len + 1;
+                }
+                out
+            })
+        }
+
+        fn strand_strategy() -> impl Strategy<Value = Strand> {
+            prop_oneof![Just(Strand::Plus), Just(Strand::Minus), Just(Strand::Unknown)]
+        }
+
+        fn arbitrary_feature_strategy() -> impl Strategy<Value = Feature> {
+            (
+                feature_type_strategy(),
+                sorted_intervals_strategy(),
+                strand_strategy(),
+            )
+                .prop_map(|(ftype, intervals, strand)| mrna_feat(&ftype, intervals, strand))
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            #[test]
+            fn derive_all_exons_preserves_bounds_monotonicity_and_parent_indices(
+                features in prop::collection::vec(arbitrary_feature_strategy(), 0..=30)
+            ) {
+                let derived = derive_all_exons(&features);
+
+                let expected_indices: Vec<usize> = features
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, f)| {
+                        (f.feature_type.eq_ignore_ascii_case("mRNA")
+                            || f.feature_type.eq_ignore_ascii_case("transcript"))
+                            && f.intervals.len() > 1
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                let actual_indices: Vec<usize> = derived.iter().map(|(idx, _)| *idx).collect();
+                prop_assert_eq!(actual_indices, expected_indices);
+
+                for (parent_idx, exon) in derived {
+                    let parent = &features[parent_idx];
+                    prop_assert_eq!(exon.feature_type.as_str(), "exon");
+                    prop_assert_eq!(exon.strand, parent.strand);
+                    prop_assert_eq!(&exon.intervals, &parent.intervals);
+                    prop_assert_eq!(exon.start(), parent.start());
+                    prop_assert_eq!(exon.end(), parent.end());
+                    prop_assert_eq!(&exon.qualifiers, &parent.qualifiers);
+                    for pair in exon.intervals.windows(2) {
+                        prop_assert!(pair[0].start <= pair[0].end);
+                        prop_assert!(pair[0].end < pair[1].start);
+                        prop_assert!(pair[1].start <= pair[1].end);
+                    }
+                }
+            }
+        }
+    }
 }

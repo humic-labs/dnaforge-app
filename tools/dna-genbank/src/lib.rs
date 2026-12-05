@@ -465,4 +465,184 @@ ORIGIN
         assert!(decompose_location(&range(0, 0), 500).is_err());
         assert!(decompose_location(&range(10, 10), 500).is_err());
     }
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+
+        fn locus_name_strategy() -> impl Strategy<Value = String> {
+            prop::collection::vec("[A-Za-z0-9_.-]{1,6}", 1..=3)
+                .prop_flat_map(|parts| {
+                    let sep = prop_oneof![Just(":"), Just("_"), Just("-")];
+                    (Just(parts), sep)
+                })
+                .prop_map(|(parts, sep)| parts.join(sep))
+        }
+
+        fn dna_seq_strategy(len: std::ops::RangeInclusive<usize>) -> impl Strategy<Value = String> {
+            prop::collection::vec(prop::sample::select(&b"acgt"[..]), len)
+                .prop_map(|bytes| String::from_utf8(bytes).unwrap())
+        }
+
+        fn format_genbank_record(
+            name: &str,
+            seq: &str,
+            circular: bool,
+            features: &[(u64, u64, bool, bool)],
+        ) -> String {
+            let topo = if circular { "circular" } else { "linear  " };
+            let mut out = format!(
+                "LOCUS       {name:<16} {:>7} bp    DNA     {topo} SYN 01-JAN-2025\n\
+                 FEATURES             Location/Qualifiers\n",
+                seq.len()
+            );
+            for (idx, &(start, end, is_comp, has_fake_locus)) in features.iter().enumerate() {
+                let loc = if is_comp {
+                    format!("complement({start}..{end})")
+                } else {
+                    format!("{start}..{end}")
+                };
+                out.push_str(&format!("     misc_feature    {loc}\n"));
+                out.push_str(&format!("                     /label=\"f{idx}\"\n"));
+                if has_fake_locus {
+                    out.push_str("                     /note=\"LOCUS fake:in_note\"\n");
+                }
+            }
+            out.push_str("ORIGIN\n");
+            for (chunk_idx, chunk) in seq.as_bytes().chunks(60).enumerate() {
+                out.push_str(&format!("{:>9}", chunk_idx * 60 + 1));
+                for group in chunk.chunks(10) {
+                    out.push(' ');
+                    out.push_str(std::str::from_utf8(group).unwrap());
+                }
+                out.push('\n');
+            }
+            out.push_str("//\n");
+            out
+        }
+
+        fn valid_record_strategy() -> impl Strategy<Value = (String, String, bool, Vec<(u64, u64, bool, bool)>)>
+        {
+            (locus_name_strategy(), dna_seq_strategy(10..=120), any::<bool>()).prop_flat_map(
+                |(name, seq, circular)| {
+                    let len = seq.len() as u64;
+                    let feat_strat = (1u64..=len, 1u64..=len, any::<bool>(), any::<bool>())
+                        .prop_map(|(a, b, comp, fake)| (a.min(b), a.max(b), comp, fake));
+                    (
+                        Just(name),
+                        Just(seq),
+                        Just(circular),
+                        prop::collection::vec(feat_strat, 0..=4),
+                    )
+                },
+            )
+        }
+
+        fn location_strategy() -> impl Strategy<Value = Location> {
+            let leaf = prop_oneof![
+                (-5i64..=80, -5i64..=80).prop_map(|(s, e)| range(s, e)),
+                (-5i64..=80, -5i64..=80).prop_map(|(a, b)| Location::Between(a, b)),
+                Just(Location::Gap(gb_io::seq::GapLength::Unknown)),
+                Just(Location::External("EXT1".to_string(), None)),
+            ];
+            leaf.prop_recursive(3, 16, 4, |inner| {
+                prop_oneof![
+                    inner.clone().prop_map(|loc| Location::Complement(Box::new(loc))),
+                    prop::collection::vec(inner.clone(), 0..=3).prop_map(Location::Join),
+                    prop::collection::vec(inner.clone(), 0..=3).prop_map(Location::Order),
+                    prop::collection::vec(inner, 0..=3).prop_map(Location::OneOf),
+                ]
+            })
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(128))]
+
+            #[test]
+            fn genbank_records_round_trip_names_sequences_and_features(
+                records_spec in prop::collection::vec(valid_record_strategy(), 1..=3)
+            ) {
+                let mut payload = String::new();
+                for (name, seq, circular, features) in &records_spec {
+                    payload.push_str(&format_genbank_record(name, seq, *circular, features));
+                }
+
+                let parsed = read_genbank_records(Cursor::new(payload.as_bytes())).unwrap();
+                prop_assert_eq!(parsed.len(), records_spec.len());
+
+                for (record, (name, seq, _circular, features)) in parsed.iter().zip(&records_spec) {
+                    prop_assert_eq!(record.name.as_deref(), Some(name.as_str()));
+                    prop_assert_eq!(
+                        String::from_utf8_lossy(&record.seq).to_ascii_lowercase(),
+                        seq.as_str()
+                    );
+                    prop_assert_eq!(record.features.len(), features.len());
+                    for (feat, &(start, end, is_comp, _)) in record.features.iter().zip(features) {
+                        let decomposed = decompose_location(&feat.location, seq.len() as u64).unwrap();
+                        let expected_strand = if is_comp { Strand::Minus } else { Strand::Plus };
+                        prop_assert_eq!(decomposed.strand, expected_strand);
+                        prop_assert_eq!(
+                            decomposed.spans,
+                            vec![Span1Based {
+                                start,
+                                end,
+                                strand: expected_strand,
+                            }]
+                        );
+                    }
+                }
+
+                let first = read_first_genbank_record(Cursor::new(payload.as_bytes()))
+                    .unwrap()
+                    .unwrap();
+                prop_assert_eq!(first.0.name.as_deref(), Some(records_spec[0].0.as_str()));
+                prop_assert_eq!(first.1, records_spec.len() > 1);
+            }
+
+            #[test]
+            fn decompose_location_obeys_complement_involution_and_bounds(
+                loc in location_strategy(),
+                record_length in 0u64..=100,
+            ) {
+                if let Ok(decomposed) = decompose_location(&loc, record_length) {
+                    for span in &decomposed.spans {
+                        prop_assert!(span.start >= 1);
+                        prop_assert!(span.start <= span.end);
+                    }
+
+                    let comp = Location::Complement(Box::new(loc.clone()));
+                    let comp_decomposed = decompose_location(&comp, record_length).unwrap();
+                    prop_assert_eq!(comp_decomposed.strand, decomposed.strand.flip());
+                    prop_assert_eq!(comp_decomposed.origin_wrapping, decomposed.origin_wrapping);
+                    let expected_spans: Vec<Span1Based> = decomposed
+                        .spans
+                        .iter()
+                        .rev()
+                        .map(|s| Span1Based {
+                            start: s.start,
+                            end: s.end,
+                            strand: s.strand.flip(),
+                        })
+                        .collect();
+                    prop_assert_eq!(comp_decomposed.spans, expected_spans);
+
+                    let double_comp = Location::Complement(Box::new(comp));
+                    let round_trip = decompose_location(&double_comp, record_length).unwrap();
+                    prop_assert_eq!(round_trip, decomposed);
+                }
+            }
+
+            #[test]
+            fn malformed_genbank_bytes_never_panic(
+                raw in prop::collection::vec(any::<u8>(), 0..=512)
+            ) {
+                if let Some((s, e)) = locus_name_bounds(&raw) {
+                    prop_assert!(s < e && e <= raw.len());
+                    prop_assert!(raw[s..e].iter().all(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n')));
+                }
+                let _ = read_genbank_records(Cursor::new(&raw));
+                let _ = read_first_genbank_record(Cursor::new(&raw));
+            }
+        }
+    }
 }
