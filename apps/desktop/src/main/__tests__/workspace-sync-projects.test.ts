@@ -85,7 +85,7 @@ import {
   listWorkspaceSyncProjects,
   materializeDesktopSyncVersionBundle,
   materializeWorkspaceSyncBundleFiles,
-  openWorkspaceSyncProject as openWorkspaceSyncProjectImpl,
+  openWorkspaceSyncProject,
   type OpenWorkspaceSyncProjectInput,
   reconcileInterruptedWorkspaceRestores,
   type WorkspaceSyncProjectsClient,
@@ -161,13 +161,6 @@ const RESTORE_STORAGE_POLICY: WorkspaceSyncStoragePolicy = {
   storageQuotaBytes: 100 * 1024 ** 3,
 };
 
-function openWorkspaceSyncProject(db: Database.Database, input: OpenWorkspaceSyncProjectInput) {
-  return openWorkspaceSyncProjectImpl(db, {
-    getActiveAccountId: () => 'account-a',
-    ...input,
-  });
-}
-
 describe('workspace sync list/open projects', () => {
   let db: Database.Database;
   let managedRoot: string;
@@ -176,6 +169,16 @@ describe('workspace sync list/open projects', () => {
   let downloadLatest: ReturnType<typeof vi.fn>;
   let previousMaxFileBytes: string | undefined;
   let syncObservations: WorkspaceSyncObservation[];
+
+  function openRemoteProject(options: Partial<OpenWorkspaceSyncProjectInput>) {
+    return openWorkspaceSyncProject(db, {
+      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
+      managedRootDir: managedRoot,
+      client,
+      getActiveAccountId: () => 'account-a',
+      ...options,
+    });
+  }
 
   beforeEach(() => {
     syncObservations = [];
@@ -223,10 +226,7 @@ describe('workspace sync list/open projects', () => {
       },
     });
     try {
-      const opened = await openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      const opened = await openRemoteProject({
         createWorkspaceUuid: () => 'workspace-stage-receipts',
       });
       expect(opened).toMatchObject({ ok: true });
@@ -286,10 +286,7 @@ describe('workspace sync list/open projects', () => {
     const readStoragePolicy = vi.fn(async () => policy);
     Object.assign(client, { readStoragePolicy });
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         createWorkspaceUuid: () => 'workspace-a',
       })
     ).resolves.toMatchObject({ ok: true, workspaceUuid: 'workspace-a' });
@@ -324,10 +321,7 @@ describe('workspace sync list/open projects', () => {
       },
     });
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         createWorkspaceUuid: () => 'workspace-a',
       })
     ).resolves.toMatchObject({ ok: false, message: 'Session revoked' });
@@ -354,12 +348,7 @@ describe('workspace sync list/open projects', () => {
 
   it('opens a fresh synced project by materializing the latest bundle into a managed repo', async () => {
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      })
+      openRemoteProject({ nowMs: () => 1000 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
 
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
@@ -429,10 +418,7 @@ describe('workspace sync list/open projects', () => {
     async (fail) => {
       let clock = 1000;
       await expect(
-        openWorkspaceSyncProject(db, {
-          remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-          managedRootDir: managedRoot,
-          client,
+        openRemoteProject({
           nowMs: () => clock,
           createRestoreLockId: () => 'causal-restore-clock',
           durability: {
@@ -476,12 +462,7 @@ describe('workspace sync list/open projects', () => {
     downloadLatest.mockResolvedValueOnce(latestResponse(bundle));
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1025,
-      })
+      openRemoteProject({ nowMs: () => 1025 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
 
     expect(existsSync(join(managedRoot, 'workspace-a', 'repo', 'Lab notes.wpnote.json'))).toBe(
@@ -500,12 +481,7 @@ describe('workspace sync list/open projects', () => {
       downloadManifestFile: async () => new Response(hostedSequenceBytes()),
     };
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      })
+      openRemoteProject({ nowMs: () => 1000 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const acknowledgedHead = bindingRow(db).last_acked_local_head_sha;
@@ -546,6 +522,7 @@ describe('workspace sync list/open projects', () => {
         };
         await expect(
           openWorkspaceSyncProject(sourceDb, {
+            getActiveAccountId: () => 'account-a',
             remoteWorkspaceId: REMOTE_WORKSPACE_ID,
             managedRootDir: sourceManagedRoot,
             client: sourceClient,
@@ -629,12 +606,7 @@ describe('workspace sync list/open projects', () => {
           return new Response(content);
         },
       };
-      const opened = await openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 2000,
-      });
+      const opened = await openRemoteProject({ nowMs: () => 2000 });
       expect(opened, JSON.stringify(opened)).toMatchObject({
         ok: true,
         workspaceUuid: 'workspace-a',
@@ -671,12 +643,7 @@ describe('workspace sync list/open projects', () => {
       downloadManifestFile: async () => new Response(hostedSequenceBytes()),
     };
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      })
+      openRemoteProject({ nowMs: () => 1000 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
     expect(
       existsSync(join(managedRoot, 'workspace-a', 'repo', '.waypoint', 'lims', 'manifest.json'))
@@ -705,12 +672,7 @@ describe('workspace sync list/open projects', () => {
     client = { listWorkspaces, downloadLatest, downloadManifestVersion, downloadManifestFile };
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1100,
-      })
+      openRemoteProject({ nowMs: () => 1100 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
 
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
@@ -784,9 +746,7 @@ describe('workspace sync list/open projects', () => {
       } as DesktopSyncClient);
 
       const restore = () =>
-        openWorkspaceSyncProject(db, {
-          remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-          managedRootDir: managedRoot,
+        openRemoteProject({
           client: realClient,
           nowMs: () => 1100,
         });
@@ -918,10 +878,7 @@ describe('workspace sync list/open projects', () => {
     };
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 1110,
         createRestoreLockId: () => 'lock-manifest-mismatch',
       })
@@ -944,12 +901,7 @@ describe('workspace sync list/open projects', () => {
     client = { listWorkspaces, downloadLatest };
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1120,
-      })
+      openRemoteProject({ nowMs: () => 1120 })
     ).resolves.toMatchObject({
       ok: false,
       message: expect.stringContaining('cannot restore manifest-backed projects'),
@@ -959,12 +911,7 @@ describe('workspace sync list/open projects', () => {
 
   it('waits for an open database transaction before planning filesystem work', async () => {
     db.exec('BEGIN');
-    const opening = openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1050,
-    });
+    const opening = openRemoteProject({ nowMs: () => 1050 });
 
     await Promise.resolve();
     expect(listWorkspaces).not.toHaveBeenCalled();
@@ -984,19 +931,9 @@ describe('workspace sync list/open projects', () => {
         })
     );
 
-    const first = openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1100,
-    });
+    const first = openRemoteProject({ nowMs: () => 1100 });
     await vi.waitFor(() => expect(downloadLatest).toHaveBeenCalledOnce());
-    const second = openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1200,
-    });
+    const second = openRemoteProject({ nowMs: () => 1200 });
 
     await Promise.resolve();
     expect(listWorkspaces).toHaveBeenCalledOnce();
@@ -1014,10 +951,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('scavenges a completed restore recovery copy on the next existing-project open', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
+    await openRemoteProject({
       nowMs: () => 1250,
       createRestoreLockId: () => 'lock-completed-recovery',
     });
@@ -1027,12 +961,7 @@ describe('workspace sync list/open projects', () => {
     expect(existsSync(recoveryPath)).toBe(true);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1260,
-      })
+      openRemoteProject({ nowMs: () => 1260 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
 
     expect(existsSync(recoveryPath)).toBe(false);
@@ -1041,10 +970,7 @@ describe('workspace sync list/open projects', () => {
 
   it('keeps a restore hidden and retryable when its filesystem durability barrier fails', async () => {
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 1300,
         createRestoreLockId: () => 'lock-durability-failure',
         durability: {
@@ -1069,12 +995,7 @@ describe('workspace sync list/open projects', () => {
     });
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1400,
-      })
+      openRemoteProject({ nowMs: () => 1400 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
     expect(bindingRowByUuid(db, 'workspace-a')).toMatchObject({
       remote_workspace_id: REMOTE_WORKSPACE_ID,
@@ -1127,12 +1048,7 @@ describe('workspace sync list/open projects', () => {
     downloadLatest.mockResolvedValueOnce(latestResponse(tamperedBundle));
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      })
+      openRemoteProject({ nowMs: () => 1000 })
     ).resolves.toMatchObject({
       ok: false,
       message: expect.stringContaining('hash'),
@@ -1143,12 +1059,7 @@ describe('workspace sync list/open projects', () => {
 
   it('applies a newer remote bundle over files in an existing clean managed repo', async () => {
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      })
+      openRemoteProject({ nowMs: () => 1000 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
 
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
@@ -1226,12 +1137,7 @@ describe('workspace sync list/open projects', () => {
   describe('cold cache manifest return', () => {
     async function prepareColdCacheReturnFixture() {
       vi.mocked(app.getPath).mockReturnValue(join(managedRoot, 'user-data'));
-      await openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      });
+      await openRemoteProject({ nowMs: () => 1000 });
       const repoPath = join(managedRoot, 'workspace-a', 'repo');
       const assetPath = 'Lab notes/assets/model.bin';
       const originalBytes = Buffer.alloc(2 * 1024 * 1024, 0x81);
@@ -1414,12 +1320,7 @@ describe('workspace sync list/open projects', () => {
     try {
       const originalBundle = validBundle();
       downloadLatest.mockResolvedValueOnce(latestResponse(originalBundle));
-      await openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      });
+      await openRemoteProject({ nowMs: () => 1000 });
       const repoPath = join(managedRoot, 'workspace-a', 'repo');
       const snapshot = await buildWorkspaceSyncSnapshot(db, {
         workspaceUuid: 'workspace-a',
@@ -1480,12 +1381,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('receives a remote edit over an existing read-only attachment', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const attachmentPath = join(repoPath, 'Lab notes', 'assets', 'model.bin');
     const originalBytes = readFileSync(attachmentPath);
@@ -1525,12 +1421,7 @@ describe('workspace sync list/open projects', () => {
   it.each(['file', 'directory'] as const)(
     'restores every moved attachment when its backup %s flush fails',
     async (failedBarrier) => {
-      await openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      });
+      await openRemoteProject({ nowMs: () => 1000 });
       const repoPath = join(managedRoot, 'workspace-a', 'repo');
       const attachmentPath = join(repoPath, 'Lab notes', 'assets', 'model.bin');
       const originalBytes = readFileSync(attachmentPath);
@@ -1591,12 +1482,7 @@ describe('workspace sync list/open projects', () => {
   );
 
   it('advances replica journal phases only after file and Git durability barriers', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -1657,12 +1543,7 @@ describe('workspace sync list/open projects', () => {
   it.each(['archived_at', 'trashed_at'] as const)(
     'refuses to commit a selected pull after the workspace gains %s',
     async (lifecycleColumn) => {
-      await openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      });
+      await openRemoteProject({ nowMs: () => 1000 });
       const repoPath = join(managedRoot, 'workspace-a', 'repo');
       const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
       const productBefore = readFileSync(productPath, 'utf8');
@@ -1703,12 +1584,7 @@ describe('workspace sync list/open projects', () => {
 
   it('keeps the only copy of a changed file when Git reports a clean incoming replica', async () => {
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      })
+      openRemoteProject({ nowMs: () => 1000 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const path = 'designs/pUC19/pUC19.gb';
@@ -1749,12 +1625,7 @@ describe('workspace sync list/open projects', () => {
 
   it('removes syncable files deleted remotely while preserving excluded local-only data', async () => {
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      })
+      openRemoteProject({ nowMs: () => 1000 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
 
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
@@ -1832,12 +1703,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('warns after an existing replica pulls a historical bundle with inert LIMS files', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -1877,12 +1743,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('withholds plain synced while incoming replica files are being installed', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -1945,12 +1806,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('keeps prepared and applied notebook authority in workspace-scoped projection ids', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -1990,12 +1846,7 @@ describe('workspace sync list/open projects', () => {
 
   it('keeps an exact durable renderer refresh notice when post-commit hydration fails', async () => {
     const onReplicaAborted = vi.fn();
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -2069,12 +1920,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('refreshes the prepared renderer before a terminal journal write can fail', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -2129,12 +1975,7 @@ describe('workspace sync list/open projects', () => {
 
   it('rolls the complete prior projection back when an incoming install fails mid-replacement', async () => {
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      })
+      openRemoteProject({ nowMs: () => 1000 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
 
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
@@ -2213,12 +2054,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('detects an external write through an open file while the current replica is moved to recovery', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
     const markerBefore = readFileSync(markerPath, 'utf8');
@@ -2270,12 +2106,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('detects a binary backup mutation even when both byte strings decode to the same replacement text', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const binaryPath = join(repoPath, 'Lab notes', 'assets', 'model.bin');
     const originalBytes = Buffer.from([0xff, 0x00, 0x80]);
@@ -2329,12 +2160,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('refuses to acknowledge installed bytes changed after the managed Git commit', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
@@ -2385,12 +2211,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('pulls a newer version while retaining untracked local Registry bookkeeping', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -2433,12 +2254,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('preserves changed local Registry data when a historical incoming version would overwrite it', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -2544,12 +2360,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('refuses a newer remote bundle when the existing repo has uncommitted local changes', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const expectedLocalHeadSha = await resolveHeadCommit(repoPath);
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
@@ -2580,12 +2391,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rejects a symlinked replacement target before changing any existing repo file', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const outsidePath = join(managedRoot, 'outside.gb');
     const outsideContent = 'OUTSIDE_SENTINEL';
@@ -2636,12 +2442,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('does not create outside directories through a preexisting symlink ancestor', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const outsideRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-outside-'));
     const displacedDesigns = mkdtempSync(join(tmpdir(), 'dnaforge-sync-displaced-'));
@@ -2681,12 +2482,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rejects a remote notebook whose destination crosses a local symlink ancestor', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const outsideRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-notebook-outside-'));
     symlinkSync(outsideRoot, join(repoPath, 'notes'), 'dir');
@@ -2737,12 +2533,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('revalidates directory ancestors after renderer preparation and before replacement', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -2789,12 +2580,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('does not recreate an included file deleted during renderer preparation', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
@@ -2836,12 +2622,7 @@ describe('workspace sync list/open projects', () => {
   it.each([false, true])(
     'refuses to overwrite an excluded local file when the remote includes the same path (allowance increased: %s)',
     async (increaseAllowance) => {
-      await openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      });
+      await openRemoteProject({ nowMs: () => 1000 });
       const repoPath = join(managedRoot, 'workspace-a', 'repo');
       const collisionPath = join(repoPath, 'designs', 'collision.gb');
       const localContent = `LOCUS       local-large       5000 bp    DNA     linear\n${'A'.repeat(5000)}\n//\n`;
@@ -2918,12 +2699,7 @@ describe('workspace sync list/open projects', () => {
         },
       },
     ]);
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -3001,12 +2777,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('recovers accepted file ownership for an older local profile before applying a remote version', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -3062,12 +2833,7 @@ describe('workspace sync list/open projects', () => {
       seed: () => seedRemoteVersionPrimaryKeyCollision(db, '40000000-0000-4000-8000-000000000004'),
     },
   ])('rejects a cross-workspace $label collision before changing files', async ({ seed }) => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
@@ -3113,12 +2879,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rolls files, Git, and SQLite back when final acknowledgement fails', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
@@ -3185,12 +2946,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('treats staging cleanup failure as an orphan cleanup problem after a successful apply', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
@@ -3233,12 +2989,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('restores files and Git even when staging cleanup also fails during rollback', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
@@ -3286,12 +3037,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('preserves a size-excluded pre-existing package product when final acknowledgement rolls back', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     writeFileSync(productPath, `${readFileSync(productPath, 'utf8')}${'N'.repeat(8192)}`, 'utf8');
@@ -3355,12 +3101,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rolls the replica back if sync is disabled during the file replacement', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
@@ -3429,12 +3170,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rejects a semantically malformed staged projection before changing live files', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
@@ -3495,12 +3231,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rejects malformed notebook metadata instead of silently dropping the remote notebook', async () => {
-    await openWorkspaceSyncProject(db, {
-      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-      managedRootDir: managedRoot,
-      client,
-      nowMs: () => 1000,
-    });
+    await openRemoteProject({ nowMs: () => 1000 });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
@@ -3554,12 +3285,7 @@ describe('workspace sync list/open projects', () => {
     seedExistingSyncedWorkspace(db, repoPath);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 2000,
-      })
+      openRemoteProject({ nowMs: () => 2000 })
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
 
     expect(downloadLatest).not.toHaveBeenCalled();
@@ -3581,12 +3307,7 @@ describe('workspace sync list/open projects', () => {
     );
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 2010,
-      })
+      openRemoteProject({ nowMs: () => 2010 })
     ).resolves.toMatchObject({
       ok: false,
       message: expect.stringContaining('injected last-opened failure'),
@@ -3610,10 +3331,7 @@ describe('workspace sync list/open projects', () => {
     ).run(REMOTE_VERSION_ID);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 2000,
         createWorkspaceUuid: () => 'workspace-b',
         withReplacementSourceQuiesced: async (_workspaceUuid, operation) => operation(),
@@ -3645,10 +3363,7 @@ describe('workspace sync list/open projects', () => {
     const tables = ['workspaces', 'workspace_sync_bindings', 'native_catalog_publication_outbox'];
     const before = tables.map((table) => db.prepare(`SELECT * FROM ${table}`).all());
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 2000,
         createWorkspaceUuid: () => 'workspace-b',
         withReplacementSourceQuiesced: async (_id, operation) => operation(),
@@ -3672,10 +3387,7 @@ describe('workspace sync list/open projects', () => {
     seedExistingSyncedWorkspace(db, repoPath);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 2000,
         createWorkspaceUuid: () => 'workspace-b',
       })
@@ -3700,12 +3412,7 @@ describe('workspace sync list/open projects', () => {
     listWorkspaces.mockResolvedValueOnce([]);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 1000,
-      })
+      openRemoteProject({ nowMs: () => 1000 })
     ).resolves.toMatchObject({
       ok: false,
       code: 'INVALID_REQUEST',
@@ -3722,10 +3429,7 @@ describe('workspace sync list/open projects', () => {
     downloadLatest.mockResolvedValueOnce(latestResponse(bundle));
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 3000,
         createWorkspaceUuid: () => 'workspace-b',
       })
@@ -3751,12 +3455,7 @@ describe('workspace sync list/open projects', () => {
     seedExistingRemoteVersion(db, REMOTE_VERSION_ID);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 4000,
-      })
+      openRemoteProject({ nowMs: () => 4000 })
     ).resolves.toMatchObject({
       ok: false,
       code: 'INVALID_REQUEST',
@@ -3776,12 +3475,7 @@ describe('workspace sync list/open projects', () => {
     downloadLatest.mockResolvedValueOnce(latestResponse(bundle));
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 4250,
-      })
+      openRemoteProject({ nowMs: () => 4250 })
     ).resolves.toMatchObject({
       ok: false,
       code: 'INVALID_REQUEST',
@@ -3799,10 +3493,7 @@ describe('workspace sync list/open projects', () => {
 
     try {
       await expect(
-        openWorkspaceSyncProject(db, {
-          remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-          managedRootDir: managedRoot,
-          client,
+        openRemoteProject({
           nowMs: () => 4500,
           createRestoreLockId: () => 'lock-poisoned-path',
         })
@@ -3821,10 +3512,7 @@ describe('workspace sync list/open projects', () => {
       });
 
       await expect(
-        openWorkspaceSyncProject(db, {
-          remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-          managedRootDir: managedRoot,
-          client,
+        openRemoteProject({
           nowMs: () => 5000,
           createWorkspaceUuid: () => 'workspace-b',
           createRestoreLockId: () => 'lock-fresh-path',
@@ -3858,10 +3546,7 @@ describe('workspace sync list/open projects', () => {
 
   it('rejects an unsafe restore lock id before reserving a managed path', async () => {
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 4750,
         createRestoreLockId: () => '../../outside',
       })
@@ -3881,12 +3566,7 @@ describe('workspace sync list/open projects', () => {
       listWorkspaces.mockResolvedValueOnce([{ ...remoteSummary(), clientWorkspaceId }]);
 
       await expect(
-        openWorkspaceSyncProject(db, {
-          remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-          managedRootDir: managedRoot,
-          client,
-          nowMs: () => 4800,
-        })
+        openRemoteProject({ nowMs: () => 4800 })
       ).resolves.toMatchObject({
         ok: false,
         code: 'INVALID_REQUEST',
@@ -3902,10 +3582,7 @@ describe('workspace sync list/open projects', () => {
     seedRemoteVersionPrimaryKeyCollision(db, REMOTE_VERSION_ID);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 5000,
         createRestoreLockId: () => 'lock-late-failure',
       })
@@ -3925,12 +3602,7 @@ describe('workspace sync list/open projects', () => {
     expect(bindingRowByUuid(db, 'workspace-a')).toBeUndefined();
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
-        nowMs: () => 5500,
-      })
+      openRemoteProject({ nowMs: () => 5500 })
     ).resolves.toMatchObject({ ok: false, code: 'INVALID_REQUEST' });
     expect(
       readdirSync(managedRoot).filter((name) => name.startsWith('workspace-a.restore-recovery-'))
@@ -3939,10 +3611,7 @@ describe('workspace sync list/open projects', () => {
     db.prepare(`DELETE FROM workspace_sync_versions WHERE id = ?`).run(REMOTE_VERSION_ID);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 6000,
         createWorkspaceUuid: () => 'workspace-b',
       })
@@ -3984,10 +3653,7 @@ describe('workspace sync list/open projects', () => {
     expect(existsSync(join(managedRoot, 'workspace-a'))).toBe(false);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 7000,
         createWorkspaceUuid: () => 'workspace-b',
       })
@@ -4019,10 +3685,7 @@ describe('workspace sync list/open projects', () => {
     ).run(REMOTE_VERSION_ID, REMOTE_WORKSPACE_ID);
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         getActiveAccountId: async () => 'account-b',
         nowMs: () => 7000,
         createWorkspaceUuid: () => 'workspace-b',
@@ -4095,10 +3758,7 @@ describe('workspace sync list/open projects', () => {
     downloadLatest.mockResolvedValueOnce(latestResponse(bundle));
 
     await expect(
-      openWorkspaceSyncProject(db, {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        managedRootDir: managedRoot,
-        client,
+      openRemoteProject({
         nowMs: () => 5500,
         createRestoreLockId: () => 'lock-corrupt-notebook',
       })
