@@ -31,13 +31,7 @@ function makeLinear(seqLen: number, charsPerLine = 80) {
   return layout;
 }
 
-function makeCircular(
-  seqLen: number,
-  charsPerLine = 80,
-  opts: { bpOffset?: number; virtualRowCount?: number } = {}
-) {
-  const virtualRowCount = opts.virtualRowCount ?? 5;
-  const bpOffset = opts.bpOffset ?? 0;
+function makeCircular(seqLen: number, charsPerLine: number, virtualRowCount: number) {
   const seq: AnnotatedSequence = {
     id: 'circ',
     name: 'circ',
@@ -50,11 +44,7 @@ function makeCircular(
     seq,
     { ...DEFAULT_EDITOR_CONFIG, charsPerLine },
     0,
-    virtualRowCount,
-    [],
-    false,
-    [],
-    bpOffset
+    virtualRowCount
   );
 }
 
@@ -68,21 +58,6 @@ describe('SequenceLayoutSummary — exists and reflects the layout', () => {
     expect(s.realRowCount).toBe(Math.ceil(500 / s.cpr));
     expect(s.totalRows).toBe(s.realRowCount);
     expect(s.totalRows).toBe(layout.lines.length);
-  });
-
-  it('circular: buffer + real + buffer equals totalRows', () => {
-    const layout = makeCircular(500, 80, { virtualRowCount: 5 });
-    const s = layout.summary!;
-    expect(s.topBufferCount).toBe(5);
-    expect(s.bottomBufferCount).toBe(5);
-    expect(s.realRowCount).toBe(Math.ceil(500 / s.cpr));
-    expect(s.totalRows).toBe(s.topBufferCount + s.realRowCount + s.bottomBufferCount);
-    expect(s.totalRows).toBe(layout.lines.length);
-  });
-
-  it('topBp reflects circularOffset + bpOffset', () => {
-    const layout = makeCircular(1000, 80, { bpOffset: 123 });
-    expect(layout.summary!.topBp).toBe(123);
   });
 });
 
@@ -101,23 +76,6 @@ describe('absoluteRowIndexForBp — matches lines[] startPos lookup', () => {
     expect(absoluteRowIndexForBp(-1, layout.summary!)).toBe(-1);
     expect(absoluteRowIndexForBp(10000, layout.summary!)).toBe(-1);
   });
-
-  it('circular: every real row is found at its startPos', () => {
-    const layout = makeCircular(500, 80, { virtualRowCount: 5 });
-    const s = layout.summary!;
-    for (let i = s.topBufferCount; i < s.topBufferCount + s.realRowCount; i++) {
-      const line = layout.lines[i];
-      const got = absoluteRowIndexForBp(line.startPos, s);
-      expect(got).toBe(i);
-    }
-  });
-
-  it('circular: wraps bp beyond seqLength', () => {
-    const layout = makeCircular(500, 80, { virtualRowCount: 5 });
-    const s = layout.summary!;
-    const firstReal = layout.lines[s.topBufferCount];
-    expect(absoluteRowIndexForBp(firstReal.startPos + 500, s)).toBe(s.topBufferCount);
-  });
 });
 
 describe('bpForAbsoluteRowIndex — matches lines[i].startPos', () => {
@@ -125,19 +83,6 @@ describe('bpForAbsoluteRowIndex — matches lines[i].startPos', () => {
     const layout = makeLinear(500);
     for (let i = 0; i < layout.lines.length; i++) {
       const got = bpForAbsoluteRowIndex(i, layout.summary!);
-      expect(got).toBe(layout.lines[i].startPos);
-    }
-  });
-
-  it('circular: matches real rows; buffer rows also produce valid modular bps', () => {
-    const layout = makeCircular(500, 80, { virtualRowCount: 5, bpOffset: 30 });
-    const s = layout.summary!;
-    for (let i = s.topBufferCount; i < s.topBufferCount + s.realRowCount; i++) {
-      const got = bpForAbsoluteRowIndex(i, s);
-      expect(got).toBe(layout.lines[i].startPos);
-    }
-    for (let i = 0; i < layout.lines.length; i++) {
-      const got = bpForAbsoluteRowIndex(i, s);
       expect(got).toBe(layout.lines[i].startPos);
     }
   });
@@ -175,19 +120,11 @@ describe('approximate Y helpers — in-the-ballpark for uniform layouts', () => 
 
 describe('circular scroll buffer detection', () => {
   it('is false when circular layout has no virtual rows', () => {
-    const layout = makeCircular(1000, 100, { virtualRowCount: 0 });
+    const layout = makeCircular(1000, 100, 0);
 
     expect(layout.firstRealRowIndex).toBe(0);
     expect(layout.firstBottomBufferIndex).toBe(layout.lines.length);
     expect(hasCircularScrollBuffers(layout)).toBe(false);
-  });
-
-  it('is true when circular detail layout has top and bottom buffer rows', () => {
-    const layout = makeCircular(1000, 100, { virtualRowCount: 3 });
-
-    expect(layout.firstRealRowIndex).toBe(3);
-    expect(layout.firstBottomBufferIndex).toBeLessThan(layout.lines.length);
-    expect(hasCircularScrollBuffers(layout)).toBe(true);
   });
 });
 
