@@ -81,21 +81,35 @@ test('actual Vitest shards declare exactly their executed files and together qua
   };
   const manifestFile = path.join(root, 'manifest.json');
   writeFileSync(manifestFile, JSON.stringify(manifest));
-  const invoke = (command, extra = []) => {
-    const output = path.join(root, `${command}-${extra.join('-') || 'all'}.json`);
+  const invoke = (command, extra = [], label = extra.join('-') || 'all') => {
+    const output = path.join(root, `${command}-${label.replaceAll(/[^a-zA-Z0-9._-]/g, '_')}.json`);
     const run = spawnSync(
       process.execPath,
       [script, command, '--root', root, '--manifest', manifestFile, '--out', output, ...extra],
       { cwd: root, encoding: 'utf8', env, timeout: 20000 }
     );
-    assert.equal(run.status, 0, `${run.error ?? ''}\n${run.stdout}\n${run.stderr}`);
-    return JSON.parse(readFileSync(output, 'utf8'));
+    return { run, output };
   };
-  const inventory = invoke('inventory');
+  const invokeOk = (command, extra = [], label) => {
+    const { run, output } = invoke(command, extra, label);
+    assert.equal(run.status, 0, `${run.error ?? ''}\n${run.stdout}\n${run.stderr}`);
+    return { data: JSON.parse(readFileSync(output, 'utf8')), output };
+  };
+  const { data: inventory, output: inventoryFile } = invokeOk('inventory');
   assert.deepEqual(inventory.files, [...files].sort());
-  const reports = [1, 2].map((shard) => invoke('desktop', ['--shard', String(shard)]));
+  assert.deepEqual(Object.keys(inventory.shards).sort(), ['1', '2']);
+  assert.deepEqual(Object.values(inventory.shards).flat().sort(), inventory.files);
+  const reports = [1, 2].map(
+    (shard) =>
+      invokeOk(
+        'desktop',
+        ['--shard', String(shard), '--inventory', inventoryFile],
+        `with-inventory-${shard}`
+      ).data
+  );
   for (const report of reports) {
     assert.equal(report.result.success, true);
+    assert.deepEqual(report.expectedFiles, inventory.shards[String(report.shard)]);
     assert.deepEqual(
       [...report.expectedFiles].sort(),
       report.result.testResults.map((file) => file.name).sort(),
@@ -117,4 +131,29 @@ test('actual Vitest shards declare exactly their executed files and together qua
   assert.equal(qualification.files, 4);
   assert.equal(qualification.passed, 4);
   assert.equal(qualification.shards, 2);
+
+  const legacyInventoryFile = path.join(root, 'legacy-inventory.json');
+  const { shards: _omittedShards, ...legacyInventory } = inventory;
+  writeFileSync(legacyInventoryFile, JSON.stringify(legacyInventory));
+  const fallbackReport = invokeOk(
+    'desktop',
+    ['--shard', '1', '--inventory', legacyInventoryFile],
+    'legacy-fallback-1'
+  ).data;
+  assert.deepEqual(fallbackReport.expectedFiles, inventory.shards['1']);
+
+  const directReport = invokeOk('desktop', ['--shard', '2'], 'direct-2').data;
+  assert.deepEqual(directReport.expectedFiles, inventory.shards['2']);
+
+  const tamperedInventoryFile = path.join(root, 'tampered-inventory.json');
+  writeFileSync(
+    tamperedInventoryFile,
+    JSON.stringify({ ...inventory, shards: { '1': [inventory.files[0]], '2': inventory.shards['2'] } })
+  );
+  const tampered = invoke(
+    'desktop',
+    ['--shard', '1', '--inventory', tamperedInventoryFile],
+    'tampered-1'
+  );
+  assert.notEqual(tampered.run.status, 0);
 });
