@@ -582,7 +582,17 @@ function applyDifference(
   label: string
 ): BranchState {
   let { graph, head } = from;
-  const ids = [...new Set([...base.keys(), ...target.keys()])].sort();
+  const ids = [...new Set([...base.keys(), ...target.keys()])].sort((a, b) => {
+    const rank = (id: string): number => {
+      const hasBefore = base.has(id);
+      const hasAfter = target.has(id);
+      if (hasBefore && !hasAfter) return 0;
+      if (hasBefore && hasAfter) return 1;
+      return 2;
+    };
+    const delta = rank(a) - rank(b);
+    return delta !== 0 ? delta : a < b ? -1 : a > b ? 1 : 0;
+  });
   for (const id of ids) {
     const before = base.get(id) ?? null;
     const after = target.get(id) ?? null;

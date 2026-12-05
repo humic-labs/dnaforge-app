@@ -416,10 +416,7 @@ describe('workspace-sync-reconcile property invariants', () => {
       check(m) {
         const target = m[side];
         if (op === 'delete') return target.loose.has(slot);
-        return (
-          !pathOccupiedBySeq(target, slot) &&
-          !pathOccupiedByOtherInBase(m.base, slot, `file:${slot}`)
-        );
+        return !pathOccupiedBySeq(target, slot);
       },
       run(m, r) {
         for (const target of [m[side], r[side]]) {
