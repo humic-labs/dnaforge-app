@@ -3045,11 +3045,10 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       state.incomingReadInput?.records === assignmentJob.records &&
       this.incomingReadBandCoversViewport(state)
     ) {
-      this.scheduleIdleReadAssignment(
-        state,
-        assignmentJob,
-        this.readRowsUrgentAssignRecordsPerFrame - work.assignRecordsProcessed
-      );
+      const idleRecordLimit = state.readRowsSettled
+        ? assignmentLimit
+        : assignmentLimit - work.assignRecordsProcessed;
+      this.scheduleIdleReadAssignment(state, assignmentJob, idleRecordLimit);
     }
     if (assignmentJob?.job.complete) {
       if (assignmentJob.assignment === null) {
@@ -3109,14 +3108,14 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
   private scheduleIdleReadAssignment(
     state: ContainerState,
     assignment: ReadRowsAssignmentBuildJob,
-    remainingRecords: number
+    maxRecords: number
   ): void {
-    if (remainingRecords <= 0) return;
+    if (maxRecords <= 0) return;
     this.scheduleIdleReadWork(state, (availableMs) => {
       if (state.rowsAssignmentBuildJob !== assignment) return;
       const processed = assignment.layout.advanceAssignmentWithinBudget(
         assignment.job,
-        remainingRecords,
+        maxRecords,
         availableMs
       );
       if (processed > 0) {
